@@ -763,6 +763,44 @@ class TeamPageTest final : public QObject {
         QCOMPARE(page.findChild<QLabel*>("teamPageName")->text(), QStringLiteral("Shop 7"));
     }
 
+    // ADR 2026-12-09: a task with steps shows them, only the step in progress open, and the
+    // board names that step after the title.
+    void theTaskDialogShowsStepsWithTheCurrentOneOpen() {
+        QJsonObject team = fixture();
+        QJsonArray tasks = team.value("tasks").toArray();
+        QJsonObject stepped = tasks.at(0).toObject();
+        stepped.insert("steps", QJsonArray{QJsonObject{{"title", "Build the page"}, {"kind", ""}},
+                                           QJsonObject{{"title", "Close the finding"},
+                                                       {"kind", "follow_up"}}});
+        stepped.insert(
+            "criteria",
+            QJsonArray{QJsonObject{{"text", "It renders"}, {"met", true}, {"step", 0}},
+                       QJsonObject{{"text", "It is paid"}, {"met", true}, {"step", 0}},
+                       QJsonObject{{"text", "Finding fixed"}, {"met", false}, {"step", 1}}});
+        stepped.insert("criteria_met", 2);
+        stepped.insert("current_step", 1);
+        tasks.replace(0, stepped);
+        team.insert("tasks", tasks);
+        start(team);
+        QWidget window;
+        window.resize(1024, 640);
+        TeamPage page(teams_.get(), "7", "/work/shop", &window);
+        window.show();
+        QVERIFY(page.tasksTable()->item(0, 1)->text().contains("Step 2 of 2: Close the finding"));
+        auto* dialog = page.openTask("T-1");
+        QVERIFY(dialog->findChild<QWidget*>("teamTaskSteps"));
+        QVERIFY(!dialog->findChild<QLabel*>("teamTaskCriteriaHeading"));
+        QCOMPARE(labels(dialog, "teamTaskStepTitle"),
+                 (QStringList{"Step 1 · Build the page", "Step 2 · Close the finding"}));
+        QVERIFY(labels(dialog, "teamTaskStepsCount").first().startsWith("1 of 2 done"));
+        // Only the step in progress shows its criteria; its fold opens the done one.
+        QCOMPARE(labels(dialog, "teamTaskCriterion"), QStringList{"Finding fixed"});
+        dialog->findChildren<faifo::IconButton*>("teamTaskStepFold").first()->click();
+        QTRY_COMPARE(labels(dialog, "teamTaskCriterion").size(), 3);
+        dialog->findChildren<faifo::IconButton*>("teamTaskStepFold").last()->click();
+        QTRY_COMPARE(labels(dialog, "teamTaskCriterion").size(), 2);
+    }
+
     void theTaskDialogShowsHistoryAndHandsOver() {
         start(fixture());
         QWidget window;

@@ -82,6 +82,62 @@ class TeamAgentToolsTest final : public QObject {
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
+    // ADR 2026-12-09: the leader gives a task steps, adds a follow-up step, and folds a To do
+    // task into it; a developer may do none of it.
+    void theLeaderPlansStepsAndFoldsTasks() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        QVERIFY(!team.id.isEmpty());
+        const QJsonObject created = fixture.agents(
+            team.leader, "agents.team_task_create",
+            {{"title", "Checkout"},
+             {"lane", "Web"},
+             {"steps", QJsonArray{QJsonObject{{"title", "Build"}, {"criteria", QJsonArray{"Pays"}}},
+                                  QJsonObject{{"title", "Check"},
+                                              {"kind", "verify"},
+                                              {"criteria", QJsonArray{"Tests pass"}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.team_task_create",
+                            {{"title", "Receipt"}, {"criteria", QJsonArray{"Sends it"}}})
+                    .value("ok")
+                    .toBool());
+        for (const auto& [tool, input] : QList<std::pair<QString, QJsonObject>>{
+                 {"agents.team_task_step_add",
+                  {{"task_id", "T-1"}, {"title", "Mine"}, {"criteria", QJsonArray{"A"}}}},
+                 {"agents.team_task_fold", {{"task_id", "T-2"}, {"into", "T-1"}}}})
+            QCOMPARE(fixture.agents(team.developer, tool, input).value("error_code").toString(),
+                     QStringLiteral("role_forbidden"));
+        const QJsonObject added = fixture.agents(team.leader, "agents.team_task_step_add",
+                                                 {{"task_id", "T-1"},
+                                                  {"title", "Fix the finding"},
+                                                  {"kind", "follow_up"},
+                                                  {"criteria", QJsonArray{"Finding closed"}}});
+        QVERIFY2(added.value("ok").toBool(), qPrintable(text(added)));
+        const QJsonObject folded = fixture.agents(team.leader, "agents.team_task_fold",
+                                                  {{"task_id", "T-2"}, {"into", "T-1"}});
+        QVERIFY2(folded.value("ok").toBool(), qPrintable(text(folded)));
+        const QJsonObject task =
+            command(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-1"}})
+                .value("task")
+                .toObject();
+        QCOMPARE(task.value("steps").toArray().size(), 4);
+        QCOMPARE(task.value("steps").toArray().at(2).toObject().value("kind").toString(),
+                 QStringLiteral("follow_up"));
+        QCOMPARE(task.value("steps").toArray().at(3).toObject().value("origin").toString(),
+                 QStringLiteral("T-2"));
+        QCOMPARE(task.value("criteria").toArray().at(3).toObject().value("step").toInt(), 3);
+        QVERIFY(!command(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-2"}})
+                     .value("ok")
+                     .toBool());
+        // The leader's list shows the progress of a task with steps.
+        const QJsonArray rows =
+            fixture.agents(team.leader, "agents.team_tasks").value("tasks").toArray();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toObject().value("steps").toString(), QStringLiteral("0/4"));
+    }
+
     void eachRoleMayDoOnlyItsRow() {
         Fixture fixture;
         QVERIFY(fixture.open());

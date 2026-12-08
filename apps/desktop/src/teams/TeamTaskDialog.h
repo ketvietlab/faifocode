@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QWidget>
 
@@ -97,6 +98,8 @@ class TeamTaskDialog final : public QWidget {
     bool historyPending_{false};
     bool historyAgain_{false};
     bool wholeDescription_{false};
+    // The steps the user opened or folded, against the default of only the current one.
+    QSet<int> openedSteps_;
     bool canHandOver_{false};
     // The footer's Change state… and Close findings… follow these.
     QString state_;

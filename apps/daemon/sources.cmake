@@ -230,6 +230,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamBranchNames.h
     src/teams/TeamRules.cpp
     src/teams/TeamRules.h
+    src/teams/TeamSteps.cpp
+    src/teams/TeamSteps.h
     src/teams/TeamAgentTasks.cpp
     src/teams/TeamAgentTasks.h
     src/teams/TeamRemoteView.cpp
@@ -259,6 +261,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamContextReset.cpp
     src/teams/TeamContextReset.h
     src/teams/TeamCoordinatorDone.cpp
+    src/teams/TeamCoordinatorSteps.cpp
     src/teams/TeamCoordinatorRelocations.cpp
     src/teams/TeamCoordinatorBranchNames.cpp
     src/teams/TeamCoordinatorRepository.cpp

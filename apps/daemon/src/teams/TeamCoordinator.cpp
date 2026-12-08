@@ -760,8 +760,9 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                                "(agents_send). Creating the team sent them nothing.");
     }
     body << QString{}
-         << QStringLiteral("Plan the work: create the tasks with their criteria and lanes "
-                           "(team_task_create), then assign them (team_task_assign).");
+         << QStringLiteral("Plan the work: one task per deliverable, its work as steps with "
+                           "their criteria and its lane (team_task_create), then assign it "
+                           "(team_task_assign).");
     wake(*team, {.teamId = team->id,
                  .teamName = team->name,
                  .toSession = leader->sessionId,

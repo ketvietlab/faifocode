@@ -15,6 +15,7 @@
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamTaskForms.h"
+#include "teams/TeamTaskSteps.h"
 
 #include <QDateTime>
 #include <QEvent>
@@ -418,35 +419,29 @@ void TeamTaskDialog::rebuild() {
 
     column->addWidget(new Rule(details_));
     const QJsonArray criteria = task.value(QStringLiteral("criteria")).toArray();
-    const auto met = std::count_if(criteria.begin(), criteria.end(), [](const auto& value) {
-        return value.toObject().value(QStringLiteral("met")).toBool();
-    });
-    auto* criteriaTitle = new QHBoxLayout;
-    criteriaTitle->setSpacing(px(8));
-    criteriaTitle->addWidget(
-        heading(tr("Acceptance criteria"), details_, "teamTaskCriteriaHeading"));
-    auto* count = new Text(criteria.isEmpty() ? tr("None yet")
-                                              : tr("%1 of %2 met").arg(met).arg(criteria.size()),
-                           details_, Text::Fit::Elide);
-    count->setObjectName(QStringLiteral("teamTaskCriteriaCount"));
-    count->setTone(QStringLiteral("text-secondary"));
-    criteriaTitle->addWidget(count, 1);
-    column->addLayout(criteriaTitle);
-    for (const auto& value : criteria) {
-        const QJsonObject criterion = value.toObject();
-        const bool done = criterion.value(QStringLiteral("met")).toBool();
-        auto* line = new QHBoxLayout;
-        line->setSpacing(px(10));
-        // Not colour alone: the icon differs and says so to a screen reader.
-        auto* mark = new faifo::Icon(done ? QStringLiteral("check") : QStringLiteral("circle"), 14,
-                                     details_);
-        mark->setColor(token(done ? u"success" : u"text-muted"));
-        mark->setAccessibleName(done ? tr("Met") : tr("Not met yet"));
-        line->addWidget(mark, 0, Qt::AlignTop);
-        auto* text = new Text(criterion.value(QStringLiteral("text")).toString(), details_);
-        text->setObjectName(QStringLiteral("teamTaskCriterion"));
-        line->addWidget(text, 1);
-        column->addLayout(line);
+    if (TeamTaskSteps::hasSteps(task)) {
+        // ADR 2026-12-09: the criteria by step, the step in progress open.
+        auto* steps = new TeamTaskSteps(task, &openedSteps_, details_);
+        // Queued: the build deletes the button that asked for it.
+        connect(steps, &TeamTaskSteps::toggled, this, [this] { rebuild(); }, Qt::QueuedConnection);
+        column->addWidget(steps);
+    } else {
+        const auto met = std::count_if(criteria.begin(), criteria.end(), [](const auto& value) {
+            return value.toObject().value(QStringLiteral("met")).toBool();
+        });
+        auto* criteriaTitle = new QHBoxLayout;
+        criteriaTitle->setSpacing(px(8));
+        criteriaTitle->addWidget(
+            heading(tr("Acceptance criteria"), details_, "teamTaskCriteriaHeading"));
+        auto* count = new Text(
+            criteria.isEmpty() ? tr("None yet") : tr("%1 of %2 met").arg(met).arg(criteria.size()),
+            details_, Text::Fit::Elide);
+        count->setObjectName(QStringLiteral("teamTaskCriteriaCount"));
+        count->setTone(QStringLiteral("text-secondary"));
+        criteriaTitle->addWidget(count, 1);
+        column->addLayout(criteriaTitle);
+        for (const auto& value : criteria)
+            TeamTaskSteps::addCriterion(column, value.toObject(), details_);
     }
     auto* rule = new Text(tr("The reviewer checks the pull request against them. Edit… changes "
                              "them."),

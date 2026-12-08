@@ -405,7 +405,11 @@ refusal.
 - Full validated `review_findings` rows, when available, replace the compact summary.
   Reviewer/actor identities use the public actor shape; evidence stays opaque.
 - `description`, up to 16 KiB.
-- `criteria`: at most 20, each `{text, met}`.
+- `criteria`: at most 20, each `{text, met}`, and `step` (its step's index) when the task
+  has steps ([team task steps](2026-12-09-team-task-steps.md)).
+- `steps` and `current_step`, only for a task with steps: `[{title, kind}]` in order, and
+  the index of the step in progress or -1. Additive: a phone that ignores them shows the
+  flat criteria.
 - `outside_lane`: always empty since T-10 (ADR 0114 §4). Shipped phones require the array;
   before T-10 it held at most 20 entries `{path, lane, owner_number}`, which the phone
   drew as "<path> belongs to <lane>, the lane of @agent/<owner_number>".

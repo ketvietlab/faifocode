@@ -194,7 +194,27 @@ struct Member final {
 struct Criterion final {
     QString text;
     bool met{false};
+    // The index of the task's step the criterion belongs to; -1 for a task without steps.
+    // The criteria of a step are contiguous and in the order of the steps.
+    int step{-1};
 };
+
+namespace step_kind {
+inline const QString plain;
+inline const QString followUp = QStringLiteral("follow_up");
+inline const QString verify = QStringLiteral("verify");
+} // namespace step_kind
+
+// One ordered part of a task (ADR 2026-12-09). Its state is derived from its criteria.
+struct Step final {
+    QString title;
+    // step_kind: empty, follow_up or verify.
+    QString kind;
+    // The task folded into this step, if any.
+    QString origin;
+};
+
+inline constexpr int maximumSteps = 12;
 
 // One append-only entry of a task's history.
 struct HistoryEntry final {
@@ -244,6 +264,8 @@ struct Task final {
     QString lane;
     QStringList dependsOn;
     QList<Criterion> criteria;
+    // Empty: a task without steps, as every task before ADR 2026-12-09.
+    QList<Step> steps;
     QString owner;
     QString state{state::todo};
     // The state a blocked task returns to when its question is answered.

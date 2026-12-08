@@ -324,6 +324,8 @@ logged. Merging the integration branch onward always stays with the user.
 - Id `T-n` within the team, never reused. Title, description, lane, dependencies,
   ordered acceptance criteria with a met mark, at most one owner (a developer), branch,
   worktree, pull request, review round.
+- Optional ordered steps, each holding a run of the criteria; a task is one deliverable and
+  its follow-ups and checks are steps ([team task steps](2026-12-09-team-task-steps.md)).
 - States: `todo`, `in_progress`, `in_review`, `ready`, `blocked`, `done`.
 
 | Move | Who |

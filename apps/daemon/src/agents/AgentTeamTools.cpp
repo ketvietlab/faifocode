@@ -1,5 +1,6 @@
 #include "agents/AgentTeamTools.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QStringList>
 
@@ -16,6 +17,17 @@ QJsonObject list(const QString& description) {
         {QStringLiteral("type"), QStringLiteral("array")},
         {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
         {QStringLiteral("description"), description}};
+}
+
+// ADR 2026-12-09: one step of a task, with its own criteria.
+QJsonObject stepProperties() {
+    return {{QStringLiteral("title"), text(QStringLiteral("What the step delivers."))},
+            {QStringLiteral("kind"),
+             text(QStringLiteral("follow_up for a fix or finding after the main work, verify for "
+                                 "the build, tests or screenshots that check the task; omit "
+                                 "otherwise."))},
+            {QStringLiteral("criteria"),
+             list(QStringLiteral("The step's acceptance criteria, in order; at least one."))}};
 }
 
 QJsonObject flag(const QString& description) {
@@ -55,6 +67,8 @@ const QStringList& names() {
                                    QStringLiteral("team_task_assign"),
                                    QStringLiteral("team_task_handover"),
                                    QStringLiteral("team_task_criteria"),
+                                   QStringLiteral("team_task_step_add"),
+                                   QStringLiteral("team_task_fold"),
                                    QStringLiteral("team_task_close"),
                                    QStringLiteral("team_review_void"),
                                    QStringLiteral("team_review_decide"),
@@ -219,12 +233,27 @@ QJsonArray teamTools() {
               {QStringLiteral("task_id"), text(QStringLiteral("The task it holds up, if any."))}},
              {QStringLiteral("reason"), QStringLiteral("minutes")}),
         tool(QStringLiteral("team_task_create"),
-             QStringLiteral("Leader: create a task with its acceptance criteria, lane and the "
-                            "tasks it depends on."),
+             QStringLiteral("Leader: create a task for one deliverable (one branch, one pull "
+                            "request, one review) with its lane and the tasks it depends on. "
+                            "Give its work as ordered steps, each with its own acceptance "
+                            "criteria, or give criteria alone for a one-step task; not both."),
              {{QStringLiteral("title"), text(QStringLiteral("What the task delivers."))},
               {QStringLiteral("description"), text(QStringLiteral("Context for the owner."))},
               {QStringLiteral("lane"), text(QStringLiteral("The lane it is planned for."))},
-              {QStringLiteral("criteria"), list(QStringLiteral("Acceptance criteria, in order."))},
+              {QStringLiteral("criteria"),
+               list(QStringLiteral("Acceptance criteria, in order, for a task without steps."))},
+              {QStringLiteral("steps"),
+               QJsonObject{
+                   {QStringLiteral("type"), QStringLiteral("array")},
+                   {QStringLiteral("maxItems"), 12},
+                   {QStringLiteral("items"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                                {QStringLiteral("properties"), stepProperties()},
+                                {QStringLiteral("required"),
+                                 QJsonArray{QStringLiteral("title"), QStringLiteral("criteria")}}}},
+                   {QStringLiteral("description"),
+                    QStringLiteral("The task's steps in order; the last is usually a "
+                                   "verify step. At most 20 criteria in all.")}}},
               {QStringLiteral("depends_on"),
                list(QStringLiteral("Task ids that must be done first."))},
               {QStringLiteral("repository"),
@@ -254,6 +283,25 @@ QJsonArray teamTools() {
              {{QStringLiteral("task_id"), taskId},
               {QStringLiteral("criteria"), list(QStringLiteral("The criteria, in order."))}},
              {QStringLiteral("task_id"), QStringLiteral("criteria")}),
+        tool(QStringLiteral("team_task_step_add"),
+             QStringLiteral("Leader: add a step, with its criteria, at the end of a task that is "
+                            "not done: a follow-up, a fix for a finding, or a check. It stays on "
+                            "the task's branch and pull request. Prefer this to a new task."),
+             [&] {
+                 QJsonObject properties = stepProperties();
+                 properties.insert(QStringLiteral("task_id"), taskId);
+                 return properties;
+             }(),
+             {QStringLiteral("task_id"), QStringLiteral("title"), QStringLiteral("criteria")}),
+        tool(QStringLiteral("team_task_fold"),
+             QStringLiteral("Leader: fold a To do task that was never assigned into another "
+                            "task that is not Ready or done, as its last step with its "
+                            "criteria. The folded task leaves the board; tasks that waited for "
+                            "it wait for the target."),
+             {{QStringLiteral("task_id"), text(QStringLiteral("The To do task to fold, such as "
+                                                              "T-7."))},
+              {QStringLiteral("into"), text(QStringLiteral("The task that takes it as a step."))}},
+             {QStringLiteral("task_id"), QStringLiteral("into")}),
         tool(QStringLiteral("team_task_close"),
              QStringLiteral("Leader: request a trusted completion check for an accepted Ready "
                             "task. Name its exact accepted head or recorded PR. A caller URL/hash "

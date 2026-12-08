@@ -527,10 +527,26 @@ QJsonObject taskDetail(const QJsonObject& local, const QJsonObject& team, const 
         if (criteria.size() >= maximumCriteria)
             break;
         const QJsonObject entry = value.toObject();
-        criteria.append(QJsonObject{{QStringLiteral("text"), entry.value(QStringLiteral("text"))},
-                                    {QStringLiteral("met"), entry.value(QStringLiteral("met"))}});
+        QJsonObject criterion{{QStringLiteral("text"), entry.value(QStringLiteral("text"))},
+                              {QStringLiteral("met"), entry.value(QStringLiteral("met"))}};
+        // ADR 2026-12-09: additive; a phone that does not read steps shows the flat list.
+        if (entry.contains(QStringLiteral("step")))
+            criterion.insert(QStringLiteral("step"), entry.value(QStringLiteral("step")));
+        criteria.append(criterion);
     }
     json.insert(QStringLiteral("criteria"), criteria);
+    if (local.contains(QStringLiteral("steps"))) {
+        QJsonArray steps;
+        for (const QJsonValue& value : local.value(QStringLiteral("steps")).toArray()) {
+            const QJsonObject step = value.toObject();
+            steps.append(QJsonObject{
+                {QStringLiteral("title"), cut(step.value(QStringLiteral("title")).toString(), 300)},
+                {QStringLiteral("kind"), step.value(QStringLiteral("kind")).toString()}});
+        }
+        json.insert(QStringLiteral("steps"), steps);
+        json.insert(QStringLiteral("current_step"),
+                    local.value(QStringLiteral("current_step")).toInt(-1));
+    }
     // T-10: always empty; phones that shipped before read the field as required.
     json.insert(QStringLiteral("outside_lane"), QJsonArray{});
     // The newest change to the criteria, from the whole history the page was read from.
