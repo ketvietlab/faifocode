@@ -10,7 +10,7 @@ inline const QString taskChanged = QStringLiteral("task_changed");
 inline const QString thresholdReached = QStringLiteral("threshold");
 inline const QString contextSize = QStringLiteral("context_size");
 inline const QString cacheCold = QStringLiteral("cache_cold");
-// ADR 0141: not a reset. The member returns to a task it left for another, and the turn
+// ADR 0142: not a reset. The member returns to a task it left for another, and the turn
 // resumes the context it had for that task (session.context_resumed).
 inline const QString taskReturned = QStringLiteral("task_returned");
 // The most contexts a member keeps for tasks it left; the oldest is let go past it.
@@ -44,7 +44,7 @@ inline constexpr qsizetype briefingHistory = 5;
 // context holds minimumColdContextTokens or more.
 [[nodiscard]] bool cacheWentCold(const Team& team, const ThreadActivity& activity);
 
-// ADR 0141: whether the context a member left for its task can be resumed by `adapter` at
+// ADR 0142: whether the context a member left for its task can be resumed by `adapter` at
 // `now`: the same provider, and none of the reset rules would end it (the turn threshold
 // counted in its own turns, the size threshold, a cold cache).
 [[nodiscard]] bool resumable(const Team& team, const ParkedContext& parked, const QString& adapter,

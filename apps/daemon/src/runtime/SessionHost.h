@@ -791,7 +791,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     std::optional<FreshContextUndo> startFreshContext(Session& session, const QString& adapter,
                                                       QString* transcript, QString* error);
     void undoFreshContext(Session& session, const FreshContextUndo& undo);
-    // ADR 0141: the conversation goes back to `thread` of the same provider, the context a
+    // ADR 0142: the conversation goes back to `thread` of the same provider, the context a
     // team member left for the task it returns to; its current thread is retired as a fresh
     // context retires it. What it replaced is returned, to put back if the event fails.
     FreshContextUndo resumeContext(Session& session, const QString& thread,

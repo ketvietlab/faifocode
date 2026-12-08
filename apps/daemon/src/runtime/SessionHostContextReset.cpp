@@ -1,7 +1,7 @@
 // T-1: how a conversation leaves its native thread. A provider handoff and a team's context
 // reset of the same provider take the same path: the transcript is written, the old thread is
 // kept for scoped deletion, and the next turn starts a fresh thread pointed at the transcript.
-// ADR 0141: a team member returning to a task instead resumes the thread it left for it.
+// ADR 0142: a team member returning to a task instead resumes the thread it left for it.
 #include "runtime/ProviderHandoff.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"

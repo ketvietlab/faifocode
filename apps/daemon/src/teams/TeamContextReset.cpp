@@ -55,7 +55,7 @@ QString memberName(const Team& team, const QString& sessionId) {
     return member ? member->name : QStringLiteral("nobody");
 }
 
-// ADR 0141: the task's last review and how to see what changed since, so a later round
+// ADR 0142: the task's last review and how to see what changed since, so a later round
 // starts from the changes instead of the whole branch. Empty before its first review.
 QStringList reviewDelta(const Team& team, const Task& task) {
     QStringList text;

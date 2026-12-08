@@ -1,5 +1,5 @@
 // T-1: when a turn the team starts gets a fresh native context, the team's context reset
-// settings, and the briefing the fresh context begins with. ADR 0141: the context a member
+// settings, and the briefing the fresh context begins with. ADR 0142: the context a member
 // left for another task, resumed when it returns to that task. The coordinator cases use a fake
 // runtime; the protocol cases the scripted fake providers. No real provider is started.
 #include "teams/TeamContextReset.h"
@@ -8,7 +8,6 @@
 #include "storage/LocalJournal.h"
 
 #include <QDir>
-#include <QJsonDocument>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTest>
@@ -186,7 +185,7 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(reason("rev", second_, "rev-thread", 2), QStringLiteral("task_changed"));
     }
 
-    // ADR 0141: a reviewer that reviews T-1, then T-2, then T-1's next round goes back to the
+    // ADR 0142: a reviewer that reviews T-1, then T-2, then T-1's next round goes back to the
     // context it had for T-1, and keeps T-2's for its own return.
     void aReviewerResumesTheContextOfATaskItReturnsTo() {
         const auto warm = activity(5, 20000);
@@ -315,7 +314,7 @@ class TeamContextResetTest final : public QObject {
             QVERIFY(parked.contains(ids.at(index)));
     }
 
-    // A team document from before ADR 0141 has no parked contexts; the new one keeps them.
+    // A team document from before ADR 0142 has no parked contexts; the new one keeps them.
     void parkedContextsRoundTrip() {
         Team stored = team();
         stored.contexts.insert("rev", {.task = first_, .thread = "rev-1", .since = 3});
@@ -341,7 +340,7 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(teamFromJson(json).contexts.value("rev").parked.size(), 1);
     }
 
-    // ADR 0141: a fresh context of a reviewed task starts from its last review and the
+    // ADR 0142: a fresh context of a reviewed task starts from its last review and the
     // changes since, not from the whole branch.
     void theBriefingStartsALaterRoundFromTheChanges() {
         Team reviewed = team();
@@ -994,7 +993,7 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(fixture.count(developer, "session.context_reset"), 0);
     }
 
-    // ADR 0141, through the daemon: a developer that leaves T-1 for T-2 and is then woken for
+    // ADR 0142, through the daemon: a developer that leaves T-1 for T-2 and is then woken for
     // T-1 again resumes T-1's thread, with a session.context_resumed event and the note.
     void aDeveloperResumesItsThreadOnReturn() {
         agent_test::Fixture fixture;
@@ -1089,7 +1088,6 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);
         QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
         QCOMPARE(thread(), first);
-        bool noted = false;
         for (const QJsonValue& value : fixture.events(developer)) {
             const QJsonObject event = value.toObject();
             if (event.value("event_type").toString() == QStringLiteral("session.context_resumed")) {
@@ -1097,13 +1095,9 @@ class TeamContextResetTest final : public QObject {
                 QCOMPARE(payload.value("reason").toString(), QStringLiteral("task_returned"));
                 QCOMPARE(payload.value("task_id").toString(), QStringLiteral("T-1"));
             }
-            if (event.value("event_type").toString() == QStringLiteral("user.message") &&
-                QJsonDocument(event.value("payload").toObject())
-                    .toJson()
-                    .contains("[FaifoCode context resumed]"))
-                noted = true;
         }
-        QVERIFY(noted);
+        // The fake Codex logs each prompt it is given: the resumed turn's begins with the note.
+        QVERIFY(agent_test::logText(fixture.codexLog).contains("[FaifoCode context resumed]"));
         // It stays there for the next wake.
         wake("And again");
         QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);

@@ -1,6 +1,6 @@
 // T-1: a member woken by its team starts a fresh native context at a task boundary or past
 // the team's turn threshold, or when the provider's cache has gone cold, so its context does
-// not grow with every wake. ADR 0141: the context it leaves for another task is kept, and a
+// not grow with every wake. ADR 0142: the context it leaves for another task is kept, and a
 // return to that task resumes it while the same rules would not have ended it.
 #include "teams/TeamContextReset.h"
 #include "teams/TeamCoordinator.h"
@@ -33,7 +33,7 @@ TeamCoordinator::planContextReset(const QString& sessionId, const QString& taskH
             .resume = std::nullopt,
             .next = {.task = task, .thread = {}, .since = turnSequence, .parked = mark->parked}};
         QHash<QString, ParkedContext>& parked = plan.next.parked;
-        // ADR 0141: the context left for another task is kept for a return to it.
+        // ADR 0142: the context left for another task is kept for a return to it.
         if (reason == context_reset::taskChanged && !mark->task.isEmpty() && !thread.isEmpty() &&
             !adapter.isEmpty())
             parked.insert(mark->task, {.adapter = adapter,

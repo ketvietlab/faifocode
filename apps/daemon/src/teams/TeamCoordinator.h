@@ -449,7 +449,7 @@ class TeamCoordinator : public QObject {
     // the task its message named, if any. A plan says the turn starts a fresh context, why,
     // and the briefing it begins with; nothing when it continues the current one. The member's
     // context mark is stored either way, but a reset only by noteContextReset.
-    // ADR 0141: with `resume`, the turn instead resumes the context the member left for that
+    // ADR 0142: with `resume`, the turn instead resumes the context the member left for that
     // task, `reason` is context_reset::taskReturned and `briefing` the note it begins with.
     // `next` is the member's context once the plan is carried out, with what it parks.
     struct ContextResetPlan final {

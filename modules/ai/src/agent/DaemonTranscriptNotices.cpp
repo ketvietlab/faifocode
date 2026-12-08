@@ -169,7 +169,7 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
                       : QStringLiteral("Turn threshold reached")) +
                  QStringLiteral("; the transcript stays readable");
     } else if (type == "session.context_resumed") {
-        // ADR 0141: a team member is back on a task it left, and its context for it continues.
+        // ADR 0142: a team member is back on a task it left, and its context for it continues.
         const QString task = data.value("task_id").toString();
         title = task.isEmpty() ? QStringLiteral("Resumed an earlier context")
                                : QStringLiteral("Resumed the context of ") + task;
