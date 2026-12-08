@@ -74,7 +74,7 @@ std::vector<wchar_t> environmentBlock() {
     QString program = QCoreApplication::applicationName();
     program.remove(QLatin1Char(' '));
     if (program.isEmpty()) {
-        program = QStringLiteral("KetPlusCM");
+        program = QStringLiteral("FaifoCode");
     }
     QString version = QCoreApplication::applicationVersion();
     if (version.isEmpty()) {

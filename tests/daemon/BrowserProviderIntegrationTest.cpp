@@ -82,9 +82,9 @@ class BrowserProviderIntegrationTest final : public QObject {
                 QCOMPARE(received.value("cwd").toString(), root.path());
                 const QString policy = received.value("developerInstructions").toString();
                 QVERIFY(policy.startsWith("Preserve existing host instructions."));
-                QCOMPARE(policy.count("[KetPlus browser policy]"), 1);
-                QCOMPARE(policy.count("[KetPlus reading policy]"), 1);
-                QCOMPARE(policy.count("[KetPlus Mermaid guidance]"), 1);
+                QCOMPARE(policy.count("[FaifoCode browser policy]"), 1);
+                QCOMPARE(policy.count("[FaifoCode reading policy]"), 1);
+                QCOMPARE(policy.count("[FaifoCode Mermaid guidance]"), 1);
                 // Response guidance is daemon policy; direct Codex never carried it.
                 QCOMPARE(policy.count("<ketplus_response_preferences>"), direct ? 0 : 1);
                 QVERIFY(policy.contains("Search with rg"));
@@ -223,8 +223,8 @@ class BrowserProviderIntegrationTest final : public QObject {
             QCOMPARE(policy.contains("report the unclosed sessionIds"), step < 3);
             QCOMPARE(policy.contains("disabled or unavailable"), step >= 3);
             QVERIFY(policy.contains("provider-native browser"));
-            QCOMPARE(policy.count("[KetPlus reading policy]"), 1);
-            QCOMPARE(policy.count("[KetPlus Mermaid guidance]"), 1);
+            QCOMPARE(policy.count("[FaifoCode reading policy]"), 1);
+            QCOMPARE(policy.count("[FaifoCode Mermaid guidance]"), 1);
             QCOMPARE(policy.count("<ketplus_response_preferences>"), 1);
             QVERIFY(policy.contains("Do not cat several files at once"));
             QVERIFY(policy.contains("instead of falling back"));

@@ -44,7 +44,7 @@ class DpapiCredentialBackend final : public CredentialBackend {
         QByteArray plain = value;
         DATA_BLOB input{static_cast<DWORD>(plain.size()), reinterpret_cast<BYTE*>(plain.data())};
         DATA_BLOB output{};
-        const bool sealed = ::CryptProtectData(&input, L"KetPlus credential", nullptr, nullptr,
+        const bool sealed = ::CryptProtectData(&input, L"FaifoCode credential", nullptr, nullptr,
                                                nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output);
         ::SecureZeroMemory(plain.data(), static_cast<SIZE_T>(plain.size()));
         if (!sealed) {

@@ -1612,7 +1612,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (worktreeMissing)
         input.append(QJsonObject{
             {"type", "text"},
-            {"text", QStringLiteral("KetPlus: this conversation's worktree %1 is missing or now "
+            {"text", QStringLiteral("FaifoCode: this conversation's worktree %1 is missing or now "
                                     "holds another repository, so this turn runs in %2. If you "
                                     "recreate a worktree for this work, FaifoCode moves the "
                                     "conversation to it after the turn.")

@@ -199,7 +199,7 @@ void AgentWorkspaceViewTest::teamMemberTitlesFollowTheDaemon() {
     emit server.daemonSessionDiscovered(
         {{QStringLiteral("session_id"), QStringLiteral("member")},
          {QStringLiteral("worktree_path"), path},
-         {QStringLiteral("title"), QStringLiteral("[KetPlus agent message]")},
+         {QStringLiteral("title"), QStringLiteral("[FaifoCode agent message]")},
          {QStringLiteral("state"), QStringLiteral("ready")}});
     emit server.daemonSessionDiscovered({{QStringLiteral("session_id"), QStringLiteral("named")},
                                          {QStringLiteral("worktree_path"), path},

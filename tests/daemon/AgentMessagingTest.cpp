@@ -158,7 +158,7 @@ class AgentMessagingTest final : public QObject {
         QCOMPARE(message.value("kind").toString(), "request");
         QCOMPARE(delivered.value("text").toString(), "Please review the parser.");
         const QByteArray providerLog = logText(fixture.claudeLog);
-        QVERIFY(providerLog.contains("[KetPlus agent message]"));
+        QVERIFY(providerLog.contains("[FaifoCode agent message]"));
         QVERIFY(providerLog.contains("<ketplus_agent_turn>"));
         // A request's final message is forwarded, so the receiver is told to answer with it.
         QVERIFY(providerLog.contains("FaifoCode forwards it as the reply to the request."));
@@ -664,8 +664,8 @@ class AgentMessagingTest final : public QObject {
         QCOMPARE(fixture.start("claude", "ask #" + number + " about it", receiver), receiver);
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.completed"), 2, 5000);
         const QByteArray providerLog = logText(fixture.claudeLog);
-        QVERIFY(providerLog.contains("[KetPlus agent message]"));
-        QVERIFY(providerLog.contains("[KetPlus conversation references]"));
+        QVERIFY(providerLog.contains("[FaifoCode agent message]"));
+        QVERIFY(providerLog.contains("[FaifoCode conversation references]"));
         QVERIFY(providerLog.contains(("- #" + number + ": \"").toUtf8()));
         // `@agent/NNNN`, as the header shows a conversation, resolves the same way.
         QCOMPARE(fixture.start("claude", "ask @agent/" + number + " again", receiver), receiver);

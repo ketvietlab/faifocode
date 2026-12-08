@@ -473,8 +473,8 @@ class TeamContextResetTest final : public QObject {
         QVERIFY(!QFileInfo::exists(
             QDir(fixture.directory.filePath("handoff/" + leader)).filePath("transcript.md")));
         for (const QByteArray& prompt : prompts())
-            QVERIFY(!prompt.contains("[KetPlus context reset]") &&
-                    !prompt.contains("[KetPlus team briefing]"));
+            QVERIFY(!prompt.contains("[FaifoCode context reset]") &&
+                    !prompt.contains("[FaifoCode team briefing]"));
         // The user's turns continue the same thread too.
         QVERIFY(!fixture.start("claude", "hello", leader).isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 5000);
@@ -575,7 +575,7 @@ class TeamContextResetTest final : public QObject {
         wake("Late");
         QCOMPARE(resets(), 0);
         QCOMPARE(storedSession(*fixture.journal, leader)->threadId, firstThread);
-        QVERIFY(!agent_test::logText(fixture.claudeLog).contains("[KetPlus team briefing]"));
+        QVERIFY(!agent_test::logText(fixture.claudeLog).contains("[FaifoCode team briefing]"));
     }
 
     // A daemon restart forgets what it saw of every thread. The journal still says when the

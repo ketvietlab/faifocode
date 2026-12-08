@@ -228,7 +228,7 @@ QString handoffNote(const QString& fromProvider, const QString& transcriptPath,
                     const qint64 seenCursor) {
     QString note =
         QStringLiteral(
-            "[KetPlus handoff] This conversation was being handled by %1 and continues with you. "
+            "[FaifoCode handoff] This conversation was being handled by %1 and continues with you. "
             "The transcript of the conversation so far is at:\n%2\n")
             .arg(providerName(fromProvider), transcriptPath);
     note += seenCursor > 0
@@ -245,7 +245,7 @@ QString handoffNote(const QString& fromProvider, const QString& transcriptPath,
 
 QString contextResetNote(const QString& transcriptPath) {
     return QStringLiteral(
-               "[KetPlus context reset] FaifoCode started a fresh context for this conversation to "
+               "[FaifoCode context reset] FaifoCode started a fresh context for this conversation to "
                "keep it small. The transcript of the conversation so far is at:\n%1\n"
                "Read it only when you need something from earlier turns, starting from its end; "
                "do not replay it. The worktree already contains the changes made so far. Do not "

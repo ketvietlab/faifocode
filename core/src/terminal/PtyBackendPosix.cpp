@@ -152,7 +152,7 @@ class PosixPtyBackend final : public PtyBackend {
         QByteArray terminalProgram = QCoreApplication::applicationName().toUtf8();
         terminalProgram.replace(" ", "");
         if (terminalProgram.isEmpty()) {
-            terminalProgram = QByteArrayLiteral("KetPlusCM");
+            terminalProgram = QByteArrayLiteral("FaifoCode");
         }
         QByteArray terminalProgramVersion = QCoreApplication::applicationVersion().toUtf8();
         if (terminalProgramVersion.isEmpty()) {

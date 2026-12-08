@@ -156,7 +156,7 @@ export class BrowserService {
         navigationKind: true,
       },
       limitations: [
-        "Chromium-family engines only (system Chrome or Edge, or KetPlus-managed Chrome for Testing)",
+        "Chromium-family engines only (system Chrome or Edge, or FaifoCode-managed Chrome for Testing)",
         "Node references are valid only for the latest snapshot of a page and are re-verified by tag, role and name before acting",
         "Subframe content is not included in semantic nodes",
         "Persistent authenticated profiles, downloads and service workers are disabled",

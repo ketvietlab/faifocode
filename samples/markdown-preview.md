@@ -28,7 +28,7 @@ FaifoCode hỗ trợ **bold**, *italic*, ~~strikethrough~~, `inline code` và
 
 ### Ảnh tương đối
 
-![KetPlus logo](../assets/brand/ketplus-mark-256.png)
+![FaifoCode logo](../assets/brand/ketplus-mark-256.png)
 
 ## Code
 

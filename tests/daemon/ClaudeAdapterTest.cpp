@@ -680,7 +680,7 @@ class ClaudeAdapterTest final : public QObject {
         QVERIFY(written.contains("Codex"));
         QVERIFY(!written.contains("Carry on"));
         const QByteArray claudeSeen = logText(claudeLog);
-        QVERIFY(claudeSeen.contains("[KetPlus handoff]"));
+        QVERIFY(claudeSeen.contains("[FaifoCode handoff]"));
         QVERIFY(claudeSeen.contains(transcript.toUtf8()));
         QVERIFY(claudeSeen.contains("Carry on"));
         QVERIFY(events(QStringLiteral("item.completed")).last()["payload"]["provider"].toString() ==

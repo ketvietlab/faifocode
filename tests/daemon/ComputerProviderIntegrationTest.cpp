@@ -119,7 +119,7 @@ class ComputerProviderIntegrationTest final : public QObject {
 
             const QJsonObject server = computerServer(logged(log, "browser:").last(), claude);
             const QString policy = logged(log, "policy:").last().value("instructions").toString();
-            QCOMPARE(policy.count("[KetPlus computer policy]"), 1);
+            QCOMPARE(policy.count("[FaifoCode computer policy]"), 1);
             if (!enabled) {
                 QVERIFY(server.isEmpty());
                 QVERIFY(policy.contains("off or unavailable"));

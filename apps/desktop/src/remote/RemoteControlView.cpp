@@ -528,7 +528,7 @@ QWidget* RemoteControlView::createControlPage() {
         QMenu menu(pairButton_);
         // The mock's Add menu.
         auto* phone = menu.addAction(tr("Pair a phone or tablet"));
-        phone->setToolTip(tr("Scan a code with the KetPlus App"));
+        phone->setToolTip(tr("Scan a code with the FaifoCode App"));
         // Linux pairing goes through its own account, so only phones wait for this Mac's relay.
         phone->setEnabled(!offline_ && !requestInFlight_);
         auto* linux = menu.addAction(tr("Connect a Linux machine"));
@@ -761,7 +761,7 @@ QWidget* RemoteControlView::createControlPage() {
     pairingState_->setAlignment(Qt::AlignCenter);
     pairingBodyLayout->addWidget(pairingState_);
     pairingHelp_ =
-        label(QStringLiteral("In KetPlus on your phone, choose Scan QR code."), "description");
+        label(QStringLiteral("In FaifoCode on your phone, choose Scan QR code."), "description");
     pairingHelp_->setObjectName(QStringLiteral("remotePairingHelp"));
     pairingHelp_->setAlignment(Qt::AlignCenter);
     chrome_geometry::addSpacing(pairingBodyLayout, 8);
@@ -1154,7 +1154,7 @@ faifo::EmptyState* RemoteControlView::devicesEmptyState() {
     // The mock's empty Phones & tablets: what pairing gives, and the way to start it.
     auto* empty = new faifo::EmptyState(
         QStringLiteral("smartphone"), tr("No phone paired"),
-        tr("Pair the KetPlus App to follow and steer conversations from your phone."));
+        tr("Pair the FaifoCode App to follow and steer conversations from your phone."));
     empty->setObjectName(QStringLiteral("remoteDevicesEmpty"));
     auto* pair = empty->setAction(tr("Pair a phone"));
     pair->setObjectName(QStringLiteral("remoteDevicesEmptyPair"));
@@ -1213,8 +1213,8 @@ void RemoteControlView::renderDevices(const QJsonArray& devices) {
         copy->addWidget(label(name, "deviceName"));
         const QString platform = device.value(QStringLiteral("platform")).toString().toUpper();
         copy->addWidget(label(platform.isEmpty()
-                                  ? QStringLiteral("KetPlus App · Paired")
-                                  : QStringLiteral("KetPlus App · Paired · %1").arg(platform),
+                                  ? QStringLiteral("FaifoCode App · Paired")
+                                  : QStringLiteral("FaifoCode App · Paired · %1").arg(platform),
                               "deviceMeta"));
         copy->addStretch(1);
         rowLayout->addLayout(copy, 1);
@@ -1254,7 +1254,7 @@ void RemoteControlView::createPairing() {
         pairingDialog_->open();
     pairingDialogTitle_->setText(QStringLiteral("Connect your phone"));
     pairingState_->setText(QStringLiteral("Take your workspace with you."));
-    pairingHelp_->setText(QStringLiteral("In KetPlus on your phone, choose Scan QR code."));
+    pairingHelp_->setText(QStringLiteral("In FaifoCode on your phone, choose Scan QR code."));
     pairingState_->setProperty("claimReady", false);
     pairingScanSection_->show();
     qrCode_->show();
@@ -1401,7 +1401,7 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
     if (state == QStringLiteral("open")) {
         pairingDialogTitle_->setText(QStringLiteral("Connect your phone"));
         pairingState_->setText(QStringLiteral("Take your workspace with you."));
-        pairingHelp_->setText(QStringLiteral("In KetPlus on your phone, choose Scan QR code."));
+        pairingHelp_->setText(QStringLiteral("In FaifoCode on your phone, choose Scan QR code."));
         pairingScanSection_->show();
         qrCode_->show();
         pairingTimer_->setText(pairingExpiryText(ticket.value(QStringLiteral("expiresAt"))));

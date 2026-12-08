@@ -63,7 +63,7 @@ QString defaultSkillInstructions(const QList<BundledSkill>& skills, const QStrin
             "names or supplies another design system, use theirs instead.");
     };
     QString text = QStringLiteral(
-        "[KetPlus default skills]\n"
+        "[FaifoCode default skills]\n"
         "FaifoCode ships these skills for every workspace. When a task matches, read that "
         "skill's SKILL.md before starting and follow it, reading only the reference files it "
         "points you to. Do not read them for unrelated tasks. A project or user skill with the "
@@ -71,7 +71,7 @@ QString defaultSkillInstructions(const QList<BundledSkill>& skills, const QStrin
     for (const BundledSkill& skill : skills)
         text +=
             QStringLiteral("\n- %1 (%2): when %3").arg(skill.name, skill.file, when(skill.name));
-    return text + QStringLiteral("\n[/KetPlus default skills]");
+    return text + QStringLiteral("\n[/FaifoCode default skills]");
 }
 
 QString defaultSkillInstructions(const QStringView teamRole) {

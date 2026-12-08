@@ -170,7 +170,7 @@ class ComputerToolLaunchTest final : public QObject {
     void instructionsDescribeAvailability() {
         const QString on = computer::agentInstructions(true);
         const QString off = computer::agentInstructions(false);
-        QVERIFY(on.startsWith("[KetPlus computer policy]"));
+        QVERIFY(on.startsWith("[FaifoCode computer policy]"));
         QVERIFY(on.contains("request_access"));
         QVERIFY(on.contains("observe"));
         QVERIFY(on.contains("NEEDS_FOREGROUND"));

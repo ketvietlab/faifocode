@@ -24,7 +24,7 @@ QJsonObject capturedRequest(const QString& path, const QByteArray& prefix) {
 }
 
 void verifyInstructions(const QString& instructions, const QString& role) {
-    QVERIFY(instructions.contains(QStringLiteral("[KetPlus browser policy]")));
+    QVERIFY(instructions.contains(QStringLiteral("[FaifoCode browser policy]")));
     const bool expectSkills = role.isEmpty() || role == QStringLiteral("leader");
     for (const auto* skill : {"enterprise-grade", "ket-design-system", "ket-atlas"})
         QCOMPARE(instructions.contains(QLatin1String(skill) + QStringLiteral("/SKILL.md")),

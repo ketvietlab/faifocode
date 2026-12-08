@@ -45,7 +45,7 @@ final class VirtualCursor {
             .applying(.init(paletteColors: [.systemIndigo]))
         arrow.image = NSImage(systemSymbolName: "cursorarrow", accessibilityDescription: nil)?
             .withSymbolConfiguration(symbol)
-        let label = NSTextField(labelWithString: "KetPlus")
+        let label = NSTextField(labelWithString: "FaifoCode")
         label.font = .systemFont(ofSize: 11, weight: .semibold)
         label.textColor = .white
         label.alignment = .center

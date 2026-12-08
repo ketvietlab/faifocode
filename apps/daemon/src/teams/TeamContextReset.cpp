@@ -111,7 +111,7 @@ QString decide(const Team& team, const Member& member, std::optional<ContextMark
 
 QString briefing(const Team& team, const Member& member, const QString& taskId) {
     QStringList text{
-        QStringLiteral("[KetPlus team briefing] Team \"%1\".").arg(line(team.name, 160)),
+        QStringLiteral("[FaifoCode team briefing] Team \"%1\".").arg(line(team.name, 160)),
         QStringLiteral("Goal: %1").arg(line(team.goal, 600))};
     QString you = QStringLiteral("You are the %1").arg(member.role);
     if (!member.lane.isEmpty())

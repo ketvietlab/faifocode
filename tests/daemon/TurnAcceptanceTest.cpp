@@ -656,13 +656,13 @@ class TurnAcceptanceTest final : public QObject {
             return turns;
         };
         QTRY_COMPARE_WITH_TIMEOUT(prompts().size(), qsizetype(1), 5000);
-        QVERIFY2(prompts().first().contains("[KetPlus handoff]"), prompts().first().constData());
+        QVERIFY2(prompts().first().contains("[FaifoCode handoff]"), prompts().first().constData());
         QCOMPARE(eventCount(journal.eventsAfter(seed.id, 1, 0), "session.provider_changed"), 1);
         // Delivered once: the next Claude turn carries no second note.
         QTRY_COMPARE_WITH_TIMEOUT(journal.sessions().first().state, QString("ready"), 5000);
         QVERIFY(turn("claude-next", "and more", "claude").value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(prompts().size(), qsizetype(2), 5000);
-        QVERIFY(!prompts().last().contains("[KetPlus handoff]"));
+        QVERIFY(!prompts().last().contains("[FaifoCode handoff]"));
     }
     void failedProviderSwitchStaysWithThePreviousProvider() {
         QTemporaryDir dir;
@@ -765,11 +765,11 @@ class TurnAcceptanceTest final : public QObject {
         // The retry still tells Claude where the conversation so far is, once.
         QVERIFY(turn("claude-retry", "continue please", "claude").value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(prompts().size(), qsizetype(1), 5000);
-        QVERIFY2(prompts().first().contains("[KetPlus handoff]"), prompts().first().constData());
+        QVERIFY2(prompts().first().contains("[FaifoCode handoff]"), prompts().first().constData());
         QTRY_COMPARE_WITH_TIMEOUT(journal.sessions().first().state, QString("ready"), 5000);
         QVERIFY(turn("claude-next", "and more", "claude").value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(prompts().size(), qsizetype(2), 5000);
-        QVERIFY(!prompts().last().contains("[KetPlus handoff]"));
+        QVERIFY(!prompts().last().contains("[FaifoCode handoff]"));
         QCOMPARE(eventCount(journal.eventsAfter(seed.id, 1, 0), "session.provider_changed"), 1);
     }
     void finalErrorEndsItsApprovals() {

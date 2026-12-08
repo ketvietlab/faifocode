@@ -320,8 +320,8 @@ class BundledBrowserRuntimeTest final : public QObject {
         }
 
         const QString text = defaultSkillInstructions(bundledSkills(bundle.macos()));
-        QVERIFY(text.startsWith(QStringLiteral("[KetPlus default skills]\n")));
-        QVERIFY(text.endsWith(QStringLiteral("\n[/KetPlus default skills]")));
+        QVERIFY(text.startsWith(QStringLiteral("[FaifoCode default skills]\n")));
+        QVERIFY(text.endsWith(QStringLiteral("\n[/FaifoCode default skills]")));
         QVERIFY(text.contains(QStringLiteral("- ket-atlas (%1): when the user asks for a mock")
                                   .arg(bundledSkills(bundle.macos()).at(0).file)));
         QVERIFY(text.contains(QStringLiteral("has not named or supplied a design system")));

@@ -171,7 +171,7 @@ void CodexAppServer::initialize() {
         QStringLiteral("initialize"),
         {{QStringLiteral("clientInfo"),
           QJsonObject{{QStringLiteral("name"), QStringLiteral("ketplus")},
-                      {QStringLiteral("title"), QStringLiteral("KetPlus")},
+                      {QStringLiteral("title"), QStringLiteral("FaifoCode")},
                       {QStringLiteral("version"), QStringLiteral("0.1.0")}}},
          {QStringLiteral("capabilities"), QJsonObject{{QStringLiteral("experimentalApi"), true}}}},
         [this](const QJsonObject&, const QString& error) {
