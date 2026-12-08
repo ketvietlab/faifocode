@@ -310,11 +310,11 @@ class TeamReviewPolicyTest final : public QObject {
             QCOMPARE(stored->findings.first().actor, QStringLiteral("user"));
             // The same record in a leader's name is not valid.
             QJsonObject forged = review_policy::toJson(*closed);
-            QJsonArray rows = forged["findings"].toArray();
-            QJsonObject row = rows.first().toObject();
+            QJsonArray forgedRows = forged["findings"].toArray();
+            QJsonObject row = forgedRows.first().toObject();
             row["actor"] = "lead";
-            rows[0] = row;
-            forged["findings"] = rows;
+            forgedRows[0] = row;
+            forged["findings"] = forgedRows;
             QVERIFY(!review_policy::fromJson(forged));
         }
     }
