@@ -150,5 +150,6 @@ add_library(faifocode_remote_ssh_backend STATIC
     src/ssh/SshMachineBackend.cpp src/ssh/SshMachineBackend.h
     src/ssh/SshMachineStore.cpp src/ssh/SshMachineStore.h)
 target_link_libraries(faifocode_remote_ssh_backend PUBLIC faifocode_remote_ssh faifocode_remote)
+target_link_libraries(faifocode_remote_ssh_backend PRIVATE FaifoCodeCM::core)
 target_include_directories(faifocode_remote_ssh_backend PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
 faifocode_enable_warnings(faifocode_remote_ssh_backend)
