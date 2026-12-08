@@ -94,7 +94,7 @@ and its exact port; production never reads this setting from the environment.
 The package is the **entire `cmake --install` runtime**, including daemon, CLI,
 Qt libraries/plugins, sidecar and notices. `ketplus-runtime-v1` puts `bin/`,
 `lib/`, `plugins/`, etc. directly at the archive root, **without a CPack wrapper
-or `.` root member**. `bin/ketplus_daemon` and `bin/ketplusctl` are required.
+or `.` root member**. `bin/faifoagent` and `bin/faifoctl` are required.
 Reject traversal/absolute/duplicate names, hard links, special files, privileged
 mode bits and symbolic links escaping the runtime or used as entry ancestors.
 Safe internal runtime symlinks are preserved. The publisher must normalize CPack

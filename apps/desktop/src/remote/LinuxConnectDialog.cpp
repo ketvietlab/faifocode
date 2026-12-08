@@ -165,7 +165,7 @@ RelayPage makeRelayPage(QWidget* parent) {
     relay.link->setPlaceholderText(QStringLiteral("ketplus://pair?ticket=…&secret=…"));
     // The mock's field row: the label beside the field, the instruction as its help.
     auto* row = new faifo::FieldRow(tr("Pairing link"), relay.link,
-                                    tr("Run ketplusctl pairing create on the machine and paste "
+                                    tr("Run faifoctl pairing create on the machine and paste "
                                        "the ketplus:// link it shows."),
                                     relay.pairing);
     row->setObjectName(QStringLiteral("linuxPairingRow"));
@@ -232,7 +232,7 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
             signedIn ? tr("Pairing through the FaifoCode Relay is part of FaifoCode Pro. Use SSH, "
                           "or upgrade your KetSuite account to FaifoCode Pro to pair through the "
                           "Relay.")
-                     : tr("Sign in with the KetSuite account the Linux daemon uses to pair "
+                     : tr("Sign in with the KetSuite account FaifoAgent on Linux uses to pair "
                           "through the FaifoCode Relay."));
         relay.signIn->setVisible(!signedIn);
         relay.pairing->setVisible(entitled);
@@ -431,7 +431,7 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
                         value.toObject().value(QStringLiteral("claimDigest")).toString();
                     showFeedback(relay.feedback,
                                  tr("Compare the first six characters of claimDigest "
-                                    "shown by ketplusctl pairing status: %1")
+                                    "shown by faifoctl pairing status: %1")
                                      .arg(digest.left(6).toUpper()));
                     relay.match->show();
                 });

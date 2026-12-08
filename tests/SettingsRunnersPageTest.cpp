@@ -285,10 +285,10 @@ class SettingsRunnersPageTest final : public QObject {
             << "Sign in to use runners";
         QTest::newRow("entitlement")
             << "entitlement_required" << "" << signedIn << "Runners are not included";
-        QTest::newRow("old daemon")
+        QTest::newRow("old FaifoAgent")
             << "unknown_operation" << "" << signedIn << "Update FaifoCode to use runners";
-        QTest::newRow("no daemon")
-            << "" << "Connection refused" << signedIn << "FaifoCode Daemon is not running";
+        QTest::newRow("no FaifoAgent")
+            << "" << "Connection refused" << signedIn << "FaifoAgent is not running";
         QTest::newRow("network") << "network" << "" << signedIn << "Cannot reach FaifoCode Relay";
     }
     void unavailableCasesHaveTheirOwnWords() {

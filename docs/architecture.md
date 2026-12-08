@@ -502,7 +502,7 @@ daemon's durable owner-wake boundary, not by keeping a Claude query alive.
 The existing `switch_supported` and `switch_available` fields drive both clients;
 no mobile binary or hosted service contract change is required. Cursor remains unsupported.
 
-The independent `ketplus_daemon` executable now owns local Codex, Claude, and
+The independent `faifoagent` executable now owns local Codex, Claude, and
 Cursor adapters, normalized session events, approval arbitration, and a SQLite WAL replay
 journal. Its user-restricted `QLocalSocket` protocol is defined by ADR 0002 and
 tested with client disconnect/reconnect. `modules/remote` implements the Desktop

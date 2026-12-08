@@ -463,7 +463,7 @@ class TeamDigestActorTest final : public QObject {
         QTRY_COMPARE(team().task(first)->state, state::done);
         leaderTurnEnds();
         const QString body = digestTo("lead");
-        QVERIFY2(!body.isEmpty(), "The daemon's consequence of a leader command starts a digest.");
+        QVERIFY2(!body.isEmpty(), "FaifoAgent's consequence of a leader command starts a digest.");
         const QStringList lines = linesWith(body, needle);
         QVERIFY2(!lines.isEmpty(), qPrintable(body));
         QVERIFY2(lines.first().contains("[needs you]"), qPrintable(body));

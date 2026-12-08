@@ -3,7 +3,7 @@ if(NOT DEFINED FAIFOCODE_APP_BUNDLE OR NOT IS_DIRECTORY "${FAIFOCODE_APP_BUNDLE}
 endif()
 
 # macdeployqt signs the frameworks the main executable links, but a framework
-# only Contents/Helpers/ketplus_daemon needs (QtWebSockets) is copied and has
+# only Contents/Helpers/faifoagent needs (QtWebSockets) is copied and has
 # its install names rewritten without being signed again. macOS then kills the
 # daemon on launch. Re-sign whatever it left invalid, then the app, whose seal
 # records the nested signatures.

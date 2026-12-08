@@ -12,7 +12,7 @@
 #include <memory>
 #include <optional>
 
-// ADR 0119 over SSH end to end: a real ketplus_daemon behind a loopback sshd, reached through
+// ADR 0119 over SSH end to end: a real faifoagent behind a loopback sshd, reached through
 // SshTunnel and SshMachineBackend. The provider is FakeCodex, so no provider quota is used.
 using namespace faifocode::remote::ssh;
 using namespace faifocode::remote::ssh::testing;
@@ -233,7 +233,7 @@ class SshDaemonIntegrationTest : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(backend.tunnelState(), SshTunnel::State::DaemonSocketMissing,
                                   patience);
         QCOMPARE(backend.connectionState(), State::Offline);
-        QVERIFY(backend.connectionReason().contains("daemon not installed"));
+        QVERIFY(backend.connectionReason().contains("FaifoAgent not installed"));
     }
 };
 

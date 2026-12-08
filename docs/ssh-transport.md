@@ -70,7 +70,8 @@ child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
    `~/.config/ketplus/daemon.env`, then the unit's default:
    - socket: `FAIFOCODE_DAEMON_SOCKET`, else `$XDG_RUNTIME_DIR` or
      `/run/user/$(id -u)`, else the data directory, followed by
-     `/ketplus-daemon-v0`;
+     `/faifoagent-v0`, or `/ketplus-daemon-v0` when only that socket exists (a host
+     set up before FaifoAgent, ADR 0141);
    - data directory: `FAIFOCODE_DAEMON_DATA_DIR`, else
      `${XDG_DATA_HOME:-~/.local/share}/Ketsuite/KetPlus`;
    - token: `FAIFOCODE_DAEMON_TOKEN_FILE`, else `<data dir>/daemon/local.token`.
@@ -368,7 +369,7 @@ windows queue on the shared backend across a restart and applies each once.
 only while entitled, the hosted service machines connect with Connections hidden) and
 the fallback row's SSH failure and Use SSH.
 `faifocode_remote_ssh_daemon_integration_tests` runs a real
-`ketplus_daemon` with FakeCodex (no provider quota) behind the loopback `sshd`
+`faifoagent` with FakeCodex (no provider quota) behind the loopback `sshd`
 fixture (`tests/daemon/SshFixture.h`). It lists repositories and
 conversations, completes an approval round-trip, pages a transcript,
 reconnects after a Desktop restart as the same machine, and reports a host

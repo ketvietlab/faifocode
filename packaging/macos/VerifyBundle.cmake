@@ -1,6 +1,6 @@
-set(daemon "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/ketplus_daemon")
+set(daemon "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/faifoagent")
 if(NOT EXISTS "${daemon}")
-    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/ketplus_daemon")
+    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/faifoagent")
 endif()
 
 execute_process(
@@ -13,7 +13,7 @@ execute_process(
 if(NOT version_result EQUAL 0)
     message(FATAL_ERROR "Bundled daemon is not executable: ${version_error}")
 endif()
-if(NOT version_output STREQUAL "ketplus-daemon ${FAIFOCODE_PRODUCT_VERSION}")
+if(NOT version_output STREQUAL "faifoagent ${FAIFOCODE_PRODUCT_VERSION}")
     message(FATAL_ERROR
         "Desktop/daemon version mismatch: expected ${FAIFOCODE_PRODUCT_VERSION}, got ${version_output}"
     )
@@ -31,7 +31,7 @@ if(NOT runtime_result EQUAL 0)
         "Bundled daemon cannot load its required Qt plugins: ${runtime_error}"
     )
 endif()
-if(NOT runtime_output STREQUAL "ketplus-daemon runtime ok")
+if(NOT runtime_output STREQUAL "faifoagent runtime ok")
     message(FATAL_ERROR "Unexpected bundled daemon runtime check: ${runtime_output}")
 endif()
 

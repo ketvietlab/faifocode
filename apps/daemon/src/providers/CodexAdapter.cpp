@@ -392,8 +392,8 @@ void CodexAdapter::initialize() {
     sendCall(
         QStringLiteral("initialize"),
         {{QStringLiteral("clientInfo"),
-          QJsonObject{{QStringLiteral("name"), QStringLiteral("ketplus-daemon")},
-                      {QStringLiteral("title"), QStringLiteral("FaifoCode Daemon")},
+          QJsonObject{{QStringLiteral("name"), QStringLiteral("faifoagent")},
+                      {QStringLiteral("title"), QStringLiteral("FaifoAgent")},
                       {QStringLiteral("version"), QStringLiteral("0.1.0")}}},
          {QStringLiteral("capabilities"), QJsonObject{{QStringLiteral("experimentalApi"), true}}}},
         [this](const QJsonObject&, const QString& error) {

@@ -36,7 +36,7 @@
 
 // #419 end to end (ADR 0119): Connections connects a Linux machine, the picker selects it and
 // the window's sidebar, Agent Workspace, worktree picker, composer and approval cards follow its
-// MachineBackend. Over SSH this is a real ketplus_daemon behind a loopback sshd, reached through
+// MachineBackend. Over SSH this is a real faifoagent behind a loopback sshd, reached through
 // SshTunnel; the provider is FakeCodex, so no provider quota is used. Over the Relay it is the
 // loopback relay of SyntheticRelay.h with its synthetic host, so no real relay or host is used.
 using namespace faifocode;
@@ -62,7 +62,7 @@ QByteArray readToken(const QString& path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray{};
 }
 
-// A real ketplus_daemon on the fixture's socket, with FakeCodex as its provider.
+// A real faifoagent on the fixture's socket, with FakeCodex as its provider.
 class LoopbackDaemon {
   public:
     explicit LoopbackDaemon(const SshFixture& fixture) : fixture_(fixture) {}

@@ -231,7 +231,7 @@ job and the daemon finishes it.
    unconfirmed cleanup is recorded in the diagnostics only. The job is `interrupted` only
    when no real result exists (the executor was lost before reporting one), and a stop
    already in progress keeps the state it named (`cancelled`, `timed_out`).
-   That table and the log are the internal diagnostics (daemon log, `ketplusctl`); the
+   That table and the log are the internal diagnostics (daemon log, `faifoctl`); the
    task record, the notices, the agent tools and the UI carry no cleanup wording.
 4. **Slot and resource policy.** The terminal transition releases the execution slot and
    the job stops counting against the nonterminal cap, exactly like any ended job. A

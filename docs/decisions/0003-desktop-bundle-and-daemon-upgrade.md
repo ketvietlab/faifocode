@@ -16,7 +16,7 @@ separate redistribution, update, notice, and provider-authentication decision.
 
 ## Decision
 
-- Distribute one FaifoCode product. On macOS, `ketplus_daemon` is a nested helper
+- Distribute one FaifoCode product. On macOS, `faifoagent` is a nested helper
   in `FaifoCode Pro.app/Contents/Helpers`; other platforms install it beside the
   Desktop executable.
 - Run the helper as the signed-in user. This slice does not install a privileged

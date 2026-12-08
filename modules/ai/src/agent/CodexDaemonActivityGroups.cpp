@@ -11,7 +11,7 @@ void CodexAppServer::readDaemonActivityGroup(const QString& sessionId, const QJs
     const auto found = daemonSessions_.constFind(sessionId);
     if (!daemon_ || !daemon_->hasFeature("transcript.activity_groups/1") ||
         found == daemonSessions_.cend()) {
-        callback({}, "This daemon does not support activity group details.");
+        callback({}, "This FaifoAgent does not support activity group details.");
         return;
     }
     const auto generation = found->generation;

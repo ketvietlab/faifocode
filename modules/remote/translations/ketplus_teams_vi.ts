@@ -1394,7 +1394,7 @@ Lane nào cũng được: %2</translation>
             <translation>Trạng thái</translation>
         </message>
         <message>
-            <source>Still waiting for FaifoCode Daemon. The command stays pending until it answers.</source>
+            <source>Still waiting for FaifoAgent. The command stays pending until it answers.</source>
             <translation>Vẫn đang chờ FaifoCode Daemon. Lệnh vẫn treo cho đến khi nó trả lời.</translation>
         </message>
         <message>
@@ -1446,7 +1446,7 @@ Lane nào cũng được: %2</translation>
             <translation>TEAM · TẠM DỪNG</translation>
         </message>
         <message>
-            <source>Teams need a FaifoCode Daemon that supports them.</source>
+            <source>Teams need a FaifoAgent that supports them.</source>
             <translation>Team cần một FaifoCode Daemon có hỗ trợ team.</translation>
         </message>
         <message>

@@ -38,14 +38,14 @@ int main(int argc, char* argv[]) {
     // provider CLIs (Homebrew, nvm and other Node version managers).
     faifocode::tool_locations::addToolDirectoriesToPath();
     DaemonApplication application(argc, argv);
-    QCoreApplication::setApplicationName(QStringLiteral("ketplus-daemon"));
+    QCoreApplication::setApplicationName(QStringLiteral("faifoagent"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
     QCoreApplication::setOrganizationDomain(QStringLiteral("ketsuite.com"));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
     DaemonApplication::addBundledPluginPath();
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("FaifoCode local session daemon"));
+    parser.setApplicationDescription(QStringLiteral("FaifoAgent, the FaifoCode agent service"));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions(
@@ -92,11 +92,10 @@ int main(int argc, char* argv[]) {
 
     if (parser.isSet(QStringLiteral("check-runtime"))) {
         if (!QSqlDatabase::isDriverAvailable(QStringLiteral("QSQLITE"))) {
-            QTextStream(stderr)
-                << "FaifoCode Daemon runtime check failed: QSQLITE is unavailable.\n";
+            QTextStream(stderr) << "FaifoAgent runtime check failed: QSQLITE is unavailable.\n";
             return 1;
         }
-        QTextStream(stdout) << "ketplus-daemon runtime ok\n";
+        QTextStream(stdout) << "faifoagent runtime ok\n";
         return 0;
     }
 
@@ -124,19 +123,19 @@ int main(int argc, char* argv[]) {
     }
 
     // One line a support log can be matched to a build and a relay by.
-    qInfo("ketplus-daemon %s (%s) relay %s", FAIFOCODE_PRODUCT_VERSION, FAIFOCODE_BUILD_REVISION,
+    qInfo("faifoagent %s (%s) relay %s", FAIFOCODE_PRODUCT_VERSION, FAIFOCODE_BUILD_REVISION,
           qUtf8Printable(CloudControlClient::configuredControlUrl().toString()));
 #if defined(Q_OS_UNIX)
     UnixSignals shutdownSignals;
     if (!shutdownSignals.isReady()) {
-        QTextStream(stderr) << "Unable to install daemon shutdown handlers.\n";
+        QTextStream(stderr) << "Unable to install FaifoAgent shutdown handlers.\n";
         return 1;
     }
 #endif
 #if defined(Q_OS_WIN)
     WindowsShutdown shutdownSignals;
     if (!shutdownSignals.isReady()) {
-        QTextStream(stderr) << "Unable to install daemon shutdown handlers.\n";
+        QTextStream(stderr) << "Unable to install FaifoAgent shutdown handlers.\n";
         return 1;
     }
     // Provider processes and their helpers must not outlive the daemon, even when it is killed.
@@ -146,8 +145,7 @@ int main(int argc, char* argv[]) {
 #endif
     DaemonService service(std::move(configuration));
     if (!service.start()) {
-        QTextStream(stderr) << "FaifoCode Daemon failed to start: " << service.errorString()
-                            << '\n';
+        QTextStream(stderr) << "FaifoAgent failed to start: " << service.errorString() << '\n';
         return 1;
     }
     return application.exec();

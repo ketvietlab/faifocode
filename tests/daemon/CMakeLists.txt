@@ -98,8 +98,8 @@ add_test(NAME faifocode_machine_backend_tests COMMAND faifocode_machine_backend_
 
 faifocode_add_daemon_test(faifocode_headless_daemon_tests HeadlessDaemonTest.cpp)
 target_compile_definitions(faifocode_headless_daemon_tests PRIVATE
-    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>" FAIFOCODE_TEST_CTL="$<TARGET_FILE:ketplusctl>")
-add_dependencies(faifocode_headless_daemon_tests faifocode_fixture_daemon ketplusctl)
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>" FAIFOCODE_TEST_CTL="$<TARGET_FILE:faifoctl>")
+add_dependencies(faifocode_headless_daemon_tests faifocode_fixture_daemon faifoctl)
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_atlas_access_tests AtlasAccessTest.cpp)
 target_sources(faifocode_device_authorization_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
@@ -141,7 +141,7 @@ faifocode_enable_warnings(faifocode_remote_ssh_backend_tests)
 target_link_libraries(faifocode_remote_ssh_backend_tests PRIVATE Qt6::Test faifocode_remote_ssh_backend)
 add_test(NAME faifocode_remote_ssh_backend_tests COMMAND faifocode_remote_ssh_backend_tests)
 
-# ADR 0119 over SSH with a real ketplus_daemon behind a loopback sshd and FakeCodex.
+# ADR 0119 over SSH with a real faifoagent behind a loopback sshd and FakeCodex.
 qt_add_executable(faifocode_remote_ssh_daemon_integration_tests SshDaemonIntegrationTest.cpp)
 faifocode_enable_warnings(faifocode_remote_ssh_daemon_integration_tests)
 target_link_libraries(faifocode_remote_ssh_daemon_integration_tests PRIVATE
@@ -514,7 +514,7 @@ target_link_libraries(faifocode_desktop_activity_groups_tests PRIVATE faifocode_
 
 faifocode_add_daemon_test(faifocode_desktop_daemon_client_tests DesktopDaemonClientTest.cpp)
 target_link_libraries(faifocode_desktop_daemon_client_tests PRIVATE faifocode_ai)
-add_dependencies(faifocode_desktop_daemon_client_tests ketplus_daemon)
+add_dependencies(faifocode_desktop_daemon_client_tests faifoagent)
 
 faifocode_add_daemon_test(faifocode_desktop_transcript_window_tests DesktopTranscriptWindowTest.cpp)
 target_link_libraries(faifocode_desktop_transcript_window_tests PRIVATE faifocode_ai)

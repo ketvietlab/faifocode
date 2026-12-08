@@ -26,8 +26,8 @@ target_include_directories(faifocode_ssh_install_ui_tests PRIVATE
 target_link_libraries(faifocode_ssh_install_ui_tests PRIVATE Qt6::Test Qt6::Widgets
     FaifoQt::Widgets faifocode_remote_ssh_backend faifocode_remote_control)
 target_compile_definitions(faifocode_ssh_install_ui_tests PRIVATE
-    FAIFOCODE_TEST_CTL="$<TARGET_FILE:ketplusctl>")
-add_dependencies(faifocode_ssh_install_ui_tests ketplusctl)
+    FAIFOCODE_TEST_CTL="$<TARGET_FILE:faifoctl>")
+add_dependencies(faifocode_ssh_install_ui_tests faifoctl)
 faifocode_enable_warnings(faifocode_ssh_install_ui_tests)
 add_test(NAME faifocode_ssh_install_ui_tests COMMAND faifocode_ssh_install_ui_tests)
 set_tests_properties(faifocode_ssh_install_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

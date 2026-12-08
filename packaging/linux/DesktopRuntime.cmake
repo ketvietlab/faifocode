@@ -61,7 +61,7 @@ qt6_deploy_qml_imports(TARGET faifocode_pro PLUGINS_FOUND plugins_found)
 qt6_deploy_runtime_dependencies(
     EXECUTABLE \"$<TARGET_FILE:faifocode_pro>\"
     ADDITIONAL_EXECUTABLES \"${faifocode_linux_qt_prefix}/libexec/QtWebEngineProcess\"
-        \"$<TARGET_FILE:ketplus_daemon>\" \"$<TARGET_FILE:ketplusctl>\"
+        \"$<TARGET_FILE:faifoagent>\" \"$<TARGET_FILE:faifoctl>\"
     ADDITIONAL_MODULES \${plugins_found}
     INCLUDE_PLUGIN_TYPES platforms webview imageformats iconengines sqldrivers tls
     INCLUDE_PLUGINS qoffscreen qxcb qsqlite
@@ -82,5 +82,5 @@ add_custom_target(faifocode_linux_packages
         --version "${PROJECT_VERSION}" --architecture "${CMAKE_SYSTEM_PROCESSOR}"
         --expected-control-url "${FAIFOCODE_CONTROL_URL}" --qt-version "${Qt6_VERSION}"
     # Every target the Runtime component installs, or `cmake --install` finds it missing.
-    DEPENDS faifocode_pro ketplus_daemon ketplusctl ketplus-runner faifocode_bundle_browser_runtime
+    DEPENDS faifocode_pro faifoagent faifoctl ketplus-runner faifocode_bundle_browser_runtime
     USES_TERMINAL VERBATIM)

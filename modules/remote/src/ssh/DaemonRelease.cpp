@@ -106,6 +106,6 @@ verifyDaemonRelease(const DaemonReleaseChannel& channel, const QByteArray& manif
             return reject("The signed Linux artifact descriptor is invalid or ambiguous.");
         found = artifact;
     }
-    return found ? found : reject("No matching Linux daemon artifact is available.");
+    return found ? found : reject("No matching Linux FaifoAgent artifact is available.");
 }
 } // namespace faifocode::remote::ssh

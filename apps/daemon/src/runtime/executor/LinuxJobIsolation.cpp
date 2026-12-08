@@ -272,7 +272,7 @@ int linuxIsolationLaunch(const QJsonObject& execution, bool probe) {
     }
     const auto uid = getuid(), gid = getgid();
     if (uid == 0)
-        return isolationFailure("a non-root daemon user is required", "caller_uid",
+        return isolationFailure("a non-root FaifoAgent user is required", "caller_uid",
                                 "require_non_root", EPERM);
     if (unshare(CLONE_NEWUSER) != 0)
         return isolationFailure(namespaceRequirement, "user_namespace", "unshare");

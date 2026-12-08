@@ -206,8 +206,8 @@ build/dev/faifocode_agent_tests
 Build or inspect the headless local daemon with:
 
 ```sh
-cmake --build build/dev --target ketplus_daemon
-build/dev/ketplus_daemon --help
+cmake --build build/dev --target faifoagent
+build/dev/faifoagent --help
 ```
 
 Desktop normally starts this executable on demand. To connect Desktop and a
@@ -257,7 +257,7 @@ ships with the application notices. Porto Faifo Sans is the interface default an
 Faifo Mono the code default in every edition.
 
 The macOS package contains one `FaifoCode Pro.app`; its per-user daemon is embedded at
-`Contents/Helpers/ketplus_daemon`. Codex CLI and Cursor CLI remain external
+`Contents/Helpers/faifoagent`. Codex CLI and Cursor CLI remain external
 integrations and are deliberately not copied into the application.
 
 Build an unsigned production DMG with the `release` preset. This preset enables
@@ -569,7 +569,7 @@ changes FaifoCode. The host origin ceiling is set with
 
 For a Desktop-only staging replacement, configure
 `-DFAIFOCODE_AUTO_UPGRADE_DAEMON=OFF`. The default is `ON`; `OFF` prevents Desktop
-and `ketplusctl` from requesting an idle daemon upgrade while preserving local
+and `faifoctl` from requesting an idle daemon upgrade while preserving local
 authentication and feature negotiation. The complete bundle still includes its
 matching helper for startup when no daemon is running.
 

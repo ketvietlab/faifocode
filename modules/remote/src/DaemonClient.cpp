@@ -80,7 +80,8 @@ bool replaysAfterDisconnect(const QString& type) {
 } // namespace
 
 DaemonClient::DaemonClient(QObject* parent)
-    : QObject(parent), socketPath_(defaultSocketPath()), tokenPath_(defaultTokenPath()),
+    : QObject(parent), socketPath_(defaultSocketPath()), currentSocketPath_(socketPath_),
+      legacySocketPath_(DaemonPaths::legacySocket()), tokenPath_(defaultTokenPath()),
       statePath_(defaultStatePath()),
       clientId_(
           QStringLiteral("desktop-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
@@ -98,10 +99,14 @@ QLocalSocket* DaemonClient::newSocket() {
             [this, socket](QLocalSocket::LocalSocketError error) {
                 if (socket != socket_.data())
                     return;
-                if (error == QLocalSocket::ServerNotFoundError ||
-                    error == QLocalSocket::ConnectionRefusedError) {
+                const bool absent = error == QLocalSocket::ServerNotFoundError ||
+                                    error == QLocalSocket::ConnectionRefusedError;
+                if (onLegacySocket_)
+                    useCurrentSocket();
+                else if (absent && tryLegacySocket())
+                    return;
+                if (absent)
                     launchDaemon();
-                }
                 scheduleReconnect();
             });
     attachSocket(socket);
@@ -162,6 +167,10 @@ void DaemonClient::abortConnection() {
 
 void DaemonClient::handleDisconnected() {
     {
+        // The next attempt starts from the current name again; a daemon still on the old one
+        // is found from there.
+        if (onLegacySocket_)
+            useCurrentSocket();
         const bool wasReady = ready_;
         stableTimer_.stop();
         launched_ = false;
@@ -173,18 +182,20 @@ void DaemonClient::handleDisconnected() {
             if (call.type.startsWith(QStringLiteral("storage."))) {
                 if (call.callback)
                     call.callback(
-                        {}, QStringLiteral(
-                                "Daemon disconnected. Reload storage settings before retrying."));
+                        {},
+                        QStringLiteral(
+                            "FaifoAgent disconnected. Reload storage settings before retrying."));
             } else if (call.type.startsWith(QStringLiteral("provider.claude.credentials."))) {
                 if (call.callback)
                     call.callback(
-                        {}, QStringLiteral("Daemon disconnected. Check the saved credential state "
-                                           "before retrying."));
+                        {},
+                        QStringLiteral("FaifoAgent disconnected. Check the saved credential state "
+                                       "before retrying."));
             } else if (replaysAfterDisconnect(call.type)) {
                 interrupted.append(std::move(call));
             } else if (call.type != QStringLiteral("daemon.hello") &&
                        call.type != QStringLiteral("daemon.prepare_upgrade") && call.callback) {
-                call.callback({}, QStringLiteral("Daemon disconnected before confirming the "
+                call.callback({}, QStringLiteral("FaifoAgent disconnected before confirming the "
                                                  "request. Check its result before retrying."));
             }
         }
@@ -201,21 +212,22 @@ void DaemonClient::handleDisconnected() {
             if (call.type.startsWith(QStringLiteral("storage."))) {
                 if (call.callback)
                     call.callback(
-                        {}, QStringLiteral(
-                                "Daemon disconnected. Reload storage settings before retrying."));
+                        {},
+                        QStringLiteral(
+                            "FaifoAgent disconnected. Reload storage settings before retrying."));
                 continue;
             }
             if (call.type.startsWith(QStringLiteral("provider.claude.credentials."))) {
                 if (call.callback)
-                    call.callback(
-                        {}, QStringLiteral("Daemon disconnected. Retry the credential operation "
-                                           "after reconnecting."));
+                    call.callback({}, QStringLiteral(
+                                          "FaifoAgent disconnected. Retry the credential operation "
+                                          "after reconnecting."));
                 continue;
             }
             enqueue(std::move(call));
         }
         if (wasReady) {
-            emit disconnected(QStringLiteral("FaifoCode Daemon disconnected."));
+            emit disconnected(QStringLiteral("FaifoAgent disconnected."));
         }
         scheduleReconnect();
     }
@@ -377,6 +389,23 @@ QString DaemonClient::daemonLogPath() {
         return {};
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     return path;
+}
+
+bool DaemonClient::tryLegacySocket() {
+    // ADR 0141: a daemon started before FaifoAgent listens on the old name. Talk to it like any
+    // older daemon: an idle one is replaced (replaceIdleDaemon), a busy one keeps its turn and
+    // this client uses it until it stops. Only then does the new FaifoAgent start.
+    if (adopted_ || legacySocketPath_.isEmpty() || legacySocketPath_ == currentSocketPath_)
+        return false;
+    onLegacySocket_ = true;
+    socketPath_ = legacySocketPath_;
+    QTimer::singleShot(0, this, &DaemonClient::connectToDaemon);
+    return true;
+}
+
+void DaemonClient::useCurrentSocket() {
+    onLegacySocket_ = false;
+    socketPath_ = currentSocketPath_;
 }
 
 void DaemonClient::launchDaemon() {
@@ -605,9 +634,8 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
     }
     const QJsonObject payload = envelope.value(QStringLiteral("payload")).toObject();
     if (!payload.value(QStringLiteral("ok")).toBool()) {
-        call.callback(payload,
-                      payload.value(QStringLiteral("error_message"))
-                          .toString(QStringLiteral("FaifoCode Daemon rejected the request.")));
+        call.callback(payload, payload.value(QStringLiteral("error_message"))
+                                   .toString(QStringLiteral("FaifoAgent rejected the request.")));
         return;
     }
     call.callback(payload, {});
@@ -654,15 +682,15 @@ QString DaemonClient::daemonExecutable() {
     const QDir applicationDirectory(QCoreApplication::applicationDirPath());
     // Windows only treats a file with an executable suffix as executable.
 #if defined(Q_OS_WIN)
-    const QString name = QStringLiteral("ketplus_daemon.exe");
+    const QString name = QStringLiteral("faifoagent.exe");
 #else
-    const QString name = QStringLiteral("ketplus_daemon");
+    const QString name = QStringLiteral("faifoagent");
 #endif
     const QStringList candidates{
         applicationDirectory.filePath(name),
         applicationDirectory.filePath(QStringLiteral("../Helpers/") + name),
         applicationDirectory.filePath(QStringLiteral("../../../") + name),
-        QStandardPaths::findExecutable(QStringLiteral("ketplus_daemon"))};
+        QStandardPaths::findExecutable(QStringLiteral("faifoagent"))};
     for (const QString& candidate : candidates) {
         if (!candidate.isEmpty() && QFileInfo(candidate).isExecutable()) {
             return QFileInfo(candidate).absoluteFilePath();

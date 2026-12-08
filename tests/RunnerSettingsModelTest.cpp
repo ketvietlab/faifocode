@@ -169,10 +169,10 @@ class RunnerSettingsModelTest final : public QObject {
         QTest::newRow("plan") << "entitlement_required" << "" << int(Unavailable::NoEntitlement)
                               << "";
         QTest::newRow("network") << "network" << "" << int(Unavailable::Network) << "";
-        QTest::newRow("old daemon")
+        QTest::newRow("old FaifoAgent")
             << "unknown_operation" << "" << int(Unavailable::DaemonUnsupported) << "";
-        QTest::newRow("no daemon")
-            << "" << "daemon not running" << int(Unavailable::DaemonUnreachable) << "";
+        QTest::newRow("no FaifoAgent")
+            << "" << "FaifoAgent not running" << int(Unavailable::DaemonUnreachable) << "";
         QTest::newRow("other") << "rate_limited" << "" << int(Unavailable::None) << "rate_limited";
         QTest::newRow("no code") << "" << "" << int(Unavailable::None) << "invalid_response";
     }

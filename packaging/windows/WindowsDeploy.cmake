@@ -8,7 +8,7 @@
 # (docs/release-process.md).
 
 # The executables each edition builds. A target that is not part of this configuration is skipped.
-set(faifocode_windows_deployed_targets faifocode_pro ketplus_daemon ketplusctl)
+set(faifocode_windows_deployed_targets faifocode_pro faifoagent faifoctl)
 
 foreach(faifocode_deployed_target IN LISTS faifocode_windows_deployed_targets)
     if(NOT TARGET ${faifocode_deployed_target})
@@ -16,7 +16,7 @@ foreach(faifocode_deployed_target IN LISTS faifocode_windows_deployed_targets)
     endif()
     # The headless programs draw nothing: skip the Direct3D shader compilers windeployqt adds.
     set(faifocode_deploy_options "")
-    if(faifocode_deployed_target STREQUAL "ketplus_daemon" OR faifocode_deployed_target STREQUAL "ketplusctl")
+    if(faifocode_deployed_target STREQUAL "faifoagent" OR faifocode_deployed_target STREQUAL "faifoctl")
         set(faifocode_deploy_options DEPLOY_TOOL_OPTIONS
             --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
     endif()
@@ -41,7 +41,7 @@ include(InstallRequiredSystemLibraries)
 
 # OpenSSL is linked dynamically by the daemon and by Qt's OpenSSL TLS backend. windeployqt does not
 # copy it. The DLLs sit in <OpenSSL>/bin next to the import libraries' lib/ folder.
-if(TARGET ketplus_daemon OR TARGET faifocode_pro)
+if(TARGET faifoagent OR TARGET faifocode_pro)
     set(faifocode_openssl_hints "")
     if(OPENSSL_ROOT_DIR)
         list(APPEND faifocode_openssl_hints "${OPENSSL_ROOT_DIR}/bin")

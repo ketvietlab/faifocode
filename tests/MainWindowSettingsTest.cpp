@@ -198,10 +198,10 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     QCOMPARE(page.findChildren<QWidget*>(QStringLiteral("providerRuntime-codex")).size(), 1);
 
     faifocode::SettingsProvidersPage failing(
-        [](bool, auto reply) { reply({}, QStringLiteral("daemon offline")); });
+        [](bool, auto reply) { reply({}, QStringLiteral("FaifoAgent offline")); });
     QTRY_VERIFY(failing.findChild<QLabel*>(QStringLiteral("providersStatus"))
                     ->text()
-                    .contains(QStringLiteral("daemon offline")));
+                    .contains(QStringLiteral("FaifoAgent offline")));
 }
 
 void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {

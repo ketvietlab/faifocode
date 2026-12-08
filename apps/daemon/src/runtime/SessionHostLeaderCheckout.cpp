@@ -142,7 +142,7 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                                                                   team_git::leaderBranch(teamId));
                     if (!moved.value("ok").toBool()) {
                         result = moved;
-                        notice = QStringLiteral("The daemon could not save the checkout change.");
+                        notice = QStringLiteral("FaifoAgent could not save the checkout change.");
                     } else {
                         guard->unusedLeaderCheckouts_.insert(previous);
                     }

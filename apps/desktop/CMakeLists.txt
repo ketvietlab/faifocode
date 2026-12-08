@@ -410,8 +410,8 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}" -E make_directory
             "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "$<TARGET_FILE:ketplus_daemon>"
-            "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers/$<TARGET_FILE_NAME:ketplus_daemon>"
+            "$<TARGET_FILE:faifoagent>"
+            "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers/$<TARGET_FILE_NAME:faifoagent>"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "$<TARGET_FILE:ketplus_job_executor>"
             "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers/$<TARGET_FILE_NAME:ketplus_job_executor>"
@@ -424,7 +424,7 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${PROJECT_SOURCE_DIR}/assets/agent-skills"
             "$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Resources/agent-skills"
-        DEPENDS faifocode_pro ketplus_daemon ketplus_job_executor faifocode_stage_claude_sidecar
+        DEPENDS faifocode_pro faifoagent ketplus_job_executor faifocode_stage_claude_sidecar
         VERBATIM
     )
     # ADR 0030: FaifoComputer is a separately signed app nested in Contents/Helpers so TCC
@@ -648,7 +648,7 @@ if(APPLE)
 endif()
 
 if(APPLE)
-    install(TARGETS ketplus_daemon ketplus_job_executor
+    install(TARGETS faifoagent ketplus_job_executor
         RUNTIME DESTINATION "FaifoCode Pro.app/Contents/Helpers"
         COMPONENT Runtime
     )
@@ -745,7 +745,7 @@ qt6_deploy_runtime_dependencies(
     NO_PLUGINS
     NO_TRANSLATIONS
     DEPLOY_TOOL_OPTIONS
-        \"-executable=FaifoCode Pro.app/Contents/Helpers/ketplus_daemon\"
+        \"-executable=FaifoCode Pro.app/Contents/Helpers/faifoagent\"
         \"-executable=FaifoCode Pro.app/Contents/Helpers/ketplus_job_executor\"
 )
 set(FAIFOCODE_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode Pro.app\")

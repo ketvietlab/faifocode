@@ -13,19 +13,28 @@ QString DaemonPaths::dataDirectory() {
                       QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
                           .filePath("Ketsuite/KetPlus"));
 }
-QString DaemonPaths::socket() {
+namespace {
+QString defaultSocket(const QString& name) {
 #if defined(Q_OS_WIN)
     // A QLocalServer name is a named-pipe name here, not a path. The pipe namespace is shared by
     // every session on the machine, so the user is part of the name; access is limited to the
     // user by the server (QLocalServer::UserAccessOption).
-    return configured("FAIFOCODE_DAEMON_SOCKET",
-                      QStringLiteral("ketplus-daemon-v0-") +
-                          qEnvironmentVariable("USERNAME", QStringLiteral("user")));
-#endif
+    return name + QStringLiteral("-") + qEnvironmentVariable("USERNAME", QStringLiteral("user"));
+#else
     auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (runtime.isEmpty())
-        runtime = dataDirectory();
-    return configured("FAIFOCODE_DAEMON_SOCKET", QDir(runtime).filePath("ketplus-daemon-v0"));
+        runtime = DaemonPaths::dataDirectory();
+    return QDir(runtime).filePath(name);
+#endif
+}
+} // namespace
+QString DaemonPaths::socket() {
+    return configured("FAIFOCODE_DAEMON_SOCKET", defaultSocket(QStringLiteral("faifoagent-v0")));
+}
+QString DaemonPaths::legacySocket() {
+    if (!qEnvironmentVariable("FAIFOCODE_DAEMON_SOCKET").trimmed().isEmpty())
+        return {};
+    return defaultSocket(QStringLiteral("ketplus-daemon-v0"));
 }
 QString DaemonPaths::state() {
     return configured("FAIFOCODE_DAEMON_STATE",

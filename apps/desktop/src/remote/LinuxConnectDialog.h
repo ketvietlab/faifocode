@@ -24,7 +24,7 @@ class LinuxMachineModel;
 //
 // Until the model's backends are attached only the Relay mode is offered.
 //
-// The Relay mode is the existing pairing flow (a one-time ketplus:// link from ketplusctl and
+// The Relay mode is the existing pairing flow (a one-time ketplus:// link from faifoctl and
 // the claim digest check). Without the Pro entitlement it explains that instead of pairing.
 struct LinuxConnectHooks final {
     // The Relay needs a KetSuite account; called when the user asks to sign in.

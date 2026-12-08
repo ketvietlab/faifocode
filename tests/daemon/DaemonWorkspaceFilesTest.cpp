@@ -149,7 +149,7 @@ void DaemonWorkspaceFilesTest::gitInvocationsIgnoreRepositoryFsmonitor() {
     QVERIFY(files.diff(request(revision, QStringLiteral("dirty.txt")))
                 .value(QStringLiteral("ok"))
                 .toBool());
-    QVERIFY2(!QFile::exists(marker), "Repository core.fsmonitor was executed by the daemon.");
+    QVERIFY2(!QFile::exists(marker), "Repository core.fsmonitor was executed by FaifoAgent.");
 
     // Control: an unhardened status does run the hook, so the assertion above is meaningful.
     QProcess plain;
@@ -197,7 +197,7 @@ void DaemonWorkspaceFilesTest::gitInvocationsIgnoreRepositoryFilters() {
                 .value(QStringLiteral("ok"))
                 .toBool());
     QVERIFY2(!QFile::exists(clean) && !QFile::exists(process),
-             "A repository filter driver was executed by the daemon.");
+             "A repository filter driver was executed by FaifoAgent.");
     // Refreshing the stat-dirty entry would also make the control below skip the filter.
     QVERIFY2(indexBytes() == index, "A read rewrote the repository index.");
 

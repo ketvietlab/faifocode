@@ -42,7 +42,7 @@ check_linkage() {
     linkage_ok=0
   fi
 }
-for executable in "$prefix/bin/faifocode-pro" "$prefix/bin/ketplus_daemon" "$prefix/libexec/QtWebEngineProcess"; do
+for executable in "$prefix/bin/faifocode-pro" "$prefix/bin/faifoagent" "$prefix/libexec/QtWebEngineProcess"; do
   check_linkage "$executable"
 done
 while IFS= read -r library; do
@@ -62,8 +62,8 @@ done
 test -S "$FAIFOCODE_DAEMON_SOCKET" || { cat "$work/daemon.log"; exit 1; }
 mkdir "$work/repository"
 git -C "$work/repository" init -q
-"$prefix/bin/ketplusctl" workspace add "$work/repository" > "$work/workspace.json"
-"$prefix/bin/ketplusctl" workspace list | grep -F "$work/repository"
+"$prefix/bin/faifoctl" workspace add "$work/repository" > "$work/workspace.json"
+"$prefix/bin/faifoctl" workspace list | grep -F "$work/repository"
 test "$(stat -c %a "$work/daemon-data/daemon/local.token")" = 600
 kill -TERM "$daemon_pid"
 wait "$daemon_pid"

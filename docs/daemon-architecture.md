@@ -78,7 +78,7 @@ switching between idle Codex turns. Context history and switch events are durabl
 legacy remote resource access stays gated after switching until its provenance
 migration is complete. See [ADR 0015](decisions/0015-conversation-execution-contexts.md).
 
-`apps/daemon` now builds the headless `ketplus_daemon` executable and a reusable
+`apps/daemon` now builds the headless `faifoagent` executable and a reusable
 core target. The local slice includes:
 
 - a user-restricted `QLocalServer` endpoint authenticated by an owner-only local
@@ -759,11 +759,11 @@ FaifoCode never asks for a password. Signing a Mac in is a browser handoff (RFC 
 
 ## Windows daemon (in progress)
 
-The daemon and `ketplusctl` build on Windows (MSVC, Qt 6) with the `daemon-dev` preset. What
+The daemon and `faifoctl` build on Windows (MSVC, Qt 6) with the `daemon-dev` preset. What
 differs from macOS/Linux:
 
 - **Local IPC.** The endpoint is a named pipe, not a socket path. `DaemonPaths::socket()` returns
-  `ketplus-daemon-v0-<USERNAME>` (a `QLocalServer` name; the pipe namespace is machine-wide, so
+  `faifoagent-v0-<USERNAME>` (`ketplus-daemon-v0-<USERNAME>` before FaifoAgent, still tried when the new one is absent) (a `QLocalServer` name; the pipe namespace is machine-wide, so
   the user is part of the name). `LocalIpcServer` keeps `QLocalServer::UserAccessOption`, which
   makes Qt create the pipe with a security descriptor that admits only the current user. The
   bearer credential in `local.token` is still required in `daemon.hello`; the pipe ACL is
@@ -1038,7 +1038,7 @@ returns `deleted_sessions` so reconnecting clients remove stale persisted entrie
 Newer generations are not removed by an older tombstone.
 Tombstone catalogs support opt-in version-1 keyset pages (128 rows/64 KiB), with
 bounded SQL projections and explicit errors for oversized legacy responses. The
-shared transport reader covers Desktop refresh and `ketplusctl sessions`,
+shared transport reader covers Desktop refresh and `faifoctl sessions`,
 fences catalog mutations and stale reconnect callbacks, and reads live sessions
 after the walk. A changed catalog restarts at most three times; CLI output uses a
 private temporary spool instead of accumulating tombstones in memory. See
@@ -1152,7 +1152,7 @@ user turn. The verdict line of the reply, whether it is the final answer or an
 reply is only recorded. `session.reviewer.get/set` are local IPC operations; Desktop
 no longer calls them, since agent teams review instead.
 
-Providers launch `ketplus_daemon --mcp-agents` with the endpoint's absolute path
+Providers launch `faifoagent --mcp-agents` with the endpoint's absolute path
 and the token. `daemon.hello` with `agent_token` authenticates an agents-only
 connection that never receives session events; the MCP server opens one per
 tool call so idle servers do not hold connection slots. Codex receives the

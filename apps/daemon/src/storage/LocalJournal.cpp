@@ -62,7 +62,7 @@ qsizetype replayEventBytes(const QString& sessionId, const QString& type,
 } // namespace
 
 LocalJournal::LocalJournal(const QString& path)
-    : connectionName_(QStringLiteral("ketplus-daemon-%1")
+    : connectionName_(QStringLiteral("faifoagent-%1")
                           .arg(QUuid::createUuid().toString(QUuid::WithoutBraces))),
       database_(QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName_)) {
     database_.setDatabaseName(path);

@@ -13,7 +13,7 @@ namespace faifocode::remote {
 
 namespace {
 
-QString notRunning() { return QStringLiteral("The FaifoCode daemon is not running."); }
+QString notRunning() { return QStringLiteral("FaifoAgent is not running."); }
 
 } // namespace
 
@@ -51,7 +51,7 @@ DaemonMachineBackend::DaemonMachineBackend(DaemonClient* client, QString machine
         setTransportReady(true);
     // Only This Mac launches its own daemon; an SSH route reports "not installed" itself.
     else if (route_ == Route::Local && !client->isAvailable())
-        setTransportUnavailable(QStringLiteral("The FaifoCode daemon is not installed."));
+        setTransportUnavailable(QStringLiteral("FaifoAgent is not installed."));
 }
 
 DaemonMachineBackend::DaemonMachineBackend(QString machineId, const Route route, DaemonCall call,

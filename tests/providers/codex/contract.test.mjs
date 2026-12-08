@@ -66,7 +66,7 @@ test("declared usage exists in every tested snapshot", () => {
   }
 });
 
-test("every Codex method the daemon names is declared", () => {
+test("every Codex method FaifoAgent names is declared", () => {
   const surface = snapshot(tested[tested.length - 1]);
   const namespaces = new Set(
     kinds.flatMap((kind) => Object.keys(surface[kind])).map((method) => method.split("/")[0]),

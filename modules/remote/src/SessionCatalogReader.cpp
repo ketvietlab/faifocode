@@ -74,7 +74,7 @@ class Reader final : public QObject {
         }
         if (liveOnly_ || !liveAfter_.isEmpty()) {
             if (!result.value("sessions").isArray()) {
-                finish({}, "Invalid daemon session page.");
+                finish({}, "Invalid FaifoAgent session page.");
                 return;
             }
             livePage(result);
@@ -84,7 +84,7 @@ class Reader final : public QObject {
             finish(result, {}); // Old daemons ignore the opt-in and return a complete catalog.
             return;
         }
-        const auto fail = [&] { finish({}, "Invalid daemon tombstone page."); };
+        const auto fail = [&] { finish({}, "Invalid FaifoAgent tombstone page."); };
         const auto rows = result.value("deleted_sessions").toArray();
         const auto token = result.value("deleted_sessions_snapshot").toString();
         if (result.value("deleted_sessions_page_version").toInteger(-1) != 1 || token.isEmpty() ||
@@ -143,14 +143,14 @@ class Reader final : public QObject {
                 finish(result, {});
                 return;
             }
-            finish({}, "Invalid daemon session page.");
+            finish({}, "Invalid FaifoAgent session page.");
             return;
         }
         QByteArray previous = liveAfter_.toUtf8();
         for (const auto& value : rows) {
             const auto id = value.toObject().value("session_id").toString().toUtf8();
             if (id.isEmpty() || id <= previous) {
-                finish({}, "Invalid daemon session page.");
+                finish({}, "Invalid FaifoAgent session page.");
                 return;
             }
             previous = id;
@@ -159,7 +159,7 @@ class Reader final : public QObject {
         if (result.value("live_sessions_page_version").toInteger(-1) != 1 || !next.isString() ||
             (!next.toString().isEmpty() &&
              (rows.isEmpty() || next.toString().toUtf8() != previous))) {
-            finish({}, "Invalid daemon session page.");
+            finish({}, "Invalid FaifoAgent session page.");
             return;
         }
         if (liveAfter_.isEmpty())

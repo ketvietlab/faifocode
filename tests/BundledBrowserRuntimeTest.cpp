@@ -49,7 +49,7 @@ QJsonObject validManifest() {
     };
 }
 
-// A fake FaifoCode Pro.app/Contents with MacOS/, Helpers/ketplus_daemon's dir and the runtime.
+// A fake FaifoCode Pro.app/Contents with MacOS/, Helpers/faifoagent's dir and the runtime.
 struct FakeBundle final {
     QTemporaryDir root{QDir::tempPath() + QStringLiteral("/KetPlus bundle-XXXXXX")};
     QString contents() const { return root.filePath(QStringLiteral("FaifoCode Pro.app/Contents")); }

@@ -135,15 +135,15 @@ add_custom_target(faifocode_build_identity
     COMMENT "Recording the daemon's source revision"
     VERBATIM
 )
-add_executable(ketplus_daemon src/main.cpp)
-add_dependencies(ketplus_daemon faifocode_build_identity)
-target_include_directories(ketplus_daemon PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(ketplus_daemon PRIVATE faifocode_daemon_core FaifoCodeCM::core)
-faifocode_enable_warnings(ketplus_daemon)
+add_executable(faifoagent src/main.cpp)
+add_dependencies(faifoagent faifocode_build_identity)
+target_include_directories(faifoagent PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(faifoagent PRIVATE faifocode_daemon_core FaifoCodeCM::core)
+faifocode_enable_warnings(faifoagent)
 
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(src/runtime/executor)
-    add_dependencies(ketplus_daemon ketplus_job_executor)
+    add_dependencies(faifoagent ketplus_job_executor)
     if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
         install(TARGETS ketplus_job_executor RUNTIME DESTINATION bin COMPONENT Runtime)
     endif()
@@ -217,47 +217,47 @@ else()
 endif()
 add_custom_target(faifocode_stage_claude_sidecar ALL
     DEPENDS "${faifocode_claude_sidecar_stamp}")
-add_dependencies(ketplus_daemon faifocode_stage_claude_sidecar)
+add_dependencies(faifoagent faifocode_stage_claude_sidecar)
 
 if(APPLE)
     set(faifocode_copy_claude_sidecar
         COMMAND /bin/cp -R "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}"
-            "$<TARGET_FILE_DIR:ketplus_daemon>/claude-sidecar")
+            "$<TARGET_FILE_DIR:faifoagent>/claude-sidecar")
 else()
     set(faifocode_copy_claude_sidecar
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}"
-            "$<TARGET_FILE_DIR:ketplus_daemon>/claude-sidecar")
+            "$<TARGET_FILE_DIR:faifoagent>/claude-sidecar")
 endif()
-add_custom_command(TARGET ketplus_daemon POST_BUILD
+add_custom_command(TARGET faifoagent POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E rm -rf
-        "$<TARGET_FILE_DIR:ketplus_daemon>/claude-sidecar"
+        "$<TARGET_FILE_DIR:faifoagent>/claude-sidecar"
     ${faifocode_copy_claude_sidecar}
-    COMMENT "Copying Claude sidecar next to ketplus_daemon"
+    COMMENT "Copying Claude sidecar next to faifoagent"
     VERBATIM
 )
 
 if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
-    install(TARGETS ketplus_daemon RUNTIME DESTINATION bin COMPONENT Runtime)
+    install(TARGETS faifoagent RUNTIME DESTINATION bin COMPONENT Runtime)
     install(DIRECTORY "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}/"
         DESTINATION lib/ketplus/claude-sidecar USE_SOURCE_PERMISSIONS COMPONENT Runtime)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/agent-skills"
         DESTINATION lib/ketplus COMPONENT Runtime)
 endif()
 
-add_executable(ketplusctl src/cli/main.cpp)
-target_link_libraries(ketplusctl PRIVATE faifocode_remote FaifoCodeCM::core)
-faifocode_enable_warnings(ketplusctl)
-install(TARGETS ketplusctl RUNTIME DESTINATION bin COMPONENT Runtime)
+add_executable(faifoctl src/cli/main.cpp)
+target_link_libraries(faifoctl PRIVATE faifocode_remote FaifoCodeCM::core)
+faifocode_enable_warnings(faifoctl)
+install(TARGETS faifoctl RUNTIME DESTINATION bin COMPONENT Runtime)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include("${PROJECT_SOURCE_DIR}/packaging/linux/RuntimePlugins.cmake")
     # Qt 6.11 adds the default QPA plugins even when their type is excluded.
-    qt_generate_deploy_app_script(TARGET ketplus_daemon OUTPUT_SCRIPT faifocode_daemon_deploy
+    qt_generate_deploy_app_script(TARGET faifoagent OUTPUT_SCRIPT faifocode_daemon_deploy
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
         EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
     install(SCRIPT "${faifocode_daemon_deploy}" COMPONENT Runtime)
-    qt_generate_deploy_app_script(TARGET ketplusctl OUTPUT_SCRIPT faifocode_ctl_deploy
+    qt_generate_deploy_app_script(TARGET faifoctl OUTPUT_SCRIPT faifocode_ctl_deploy
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
         EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
     install(SCRIPT "${faifocode_ctl_deploy}" COMPONENT Runtime)
@@ -267,4 +267,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(SCRIPT "${faifocode_job_deploy}" COMPONENT Runtime)
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ketplus-daemon.service"
         DESTINATION share/systemd/user COMPONENT Runtime)
+    # ADR 0141: the names from before FaifoAgent, for units and scripts that still start
+    # them. Remove one release after the rename.
+    install(CODE "
+        foreach(pair \"ketplus_daemon;faifoagent\" \"ketplusctl;faifoctl\")
+            list(GET pair 0 legacy)
+            list(GET pair 1 current)
+            file(CREATE_LINK \"\${current}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/\${legacy}\" SYMBOLIC)
+        endforeach()" COMPONENT Runtime)
 endif()

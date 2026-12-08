@@ -38,7 +38,7 @@ class SecretService final : public CredentialBackend {
         if (error)
             *error = QStringLiteral(
                 "Secret Service is unavailable or access was denied. Configure an unlocked default "
-                "collection for the daemon's OS user and retry; no plaintext fallback is used.");
+                "collection for FaifoAgent's OS user and retry; no plaintext fallback is used.");
         return false;
     }
     bool unlocked(QString* error) const {

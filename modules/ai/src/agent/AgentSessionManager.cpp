@@ -497,8 +497,9 @@ void AgentSessionManager::heldMessageAction(const QString& worktreePath, const Q
     const QString path = normalizedPath(worktreePath);
     const SessionPtr session = sessions_.value(path);
     if (!session || session->threadId.isEmpty() || !server_->usesDaemon()) {
-        emit heldMessageResult(path, session ? session->threadId : QString{}, messageId,
-                               {{"error", "Held-message delivery needs a daemon conversation."}});
+        emit heldMessageResult(
+            path, session ? session->threadId : QString{}, messageId,
+            {{"error", "Held-message delivery needs a FaifoAgent conversation."}});
         return;
     }
     const QString conversation = session->threadId;

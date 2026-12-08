@@ -222,8 +222,9 @@ void LinuxMachinesSection::render() {
         auto* layout = message(
             ssh ? tr("Connect over SSH with your own SSH keys; no account is needed. To pair "
                      "through the FaifoCode Relay, sign in with the KetSuite account the Linux "
-                     "daemon uses.")
-                : tr("Sign in with the KetSuite account the Linux daemon uses to pair it through "
+                     "FaifoAgent uses.")
+                : tr("Sign in with the KetSuite account FaifoAgent on Linux uses to pair it "
+                     "through "
                      "the FaifoCode Relay."));
         auto* actions = new QHBoxLayout;
         actions->setSpacing(8);
@@ -249,8 +250,8 @@ void LinuxMachinesSection::render() {
         const QString how =
             ssh ? tr("No Linux machines yet. Connect one over SSH with a host from your "
                      "~/.ssh/config, or pair one through the FaifoCode Relay with the one-time "
-                     "link from ketplusctl pairing create.")
-                : tr("No Linux machines yet. Run ketplusctl pairing create on the Linux machine, "
+                     "link from faifoctl pairing create.")
+                : tr("No Linux machines yet. Run faifoctl pairing create on the Linux machine, "
                      "then paste the one-time pairing link it shows.");
         if (pairingEntryShown_)
             addConnectButton(message(how), faifo::ButtonVariant::Secondary);

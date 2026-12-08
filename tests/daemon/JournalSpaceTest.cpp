@@ -744,8 +744,7 @@ class JournalSpaceTest final : public QObject {
                               {},
                               {}});
         QVERIFY(!second.start());
-        QCOMPARE(second.errorString(),
-                 QStringLiteral("Another FaifoCode Daemon uses this journal."));
+        QCOMPARE(second.errorString(), QStringLiteral("Another FaifoAgent uses this journal."));
     }
 };
 

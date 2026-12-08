@@ -97,14 +97,15 @@ QJsonArray teamTools() {
               {"head_commit", text("Exact full lowercase Git commit.")}},
              {"task_id", "expected_team_revision", "head_commit"}),
         tool(QStringLiteral("team_task_route_decide"),
-             QStringLiteral("Same-team leader: record leader_direct advice, developer_leader "
-                            "verification or developer_reviewer routing through daemon policy. "
-                            "Advice needs no task or receipt. Changes require an existing task "
-                            "and exact head; only host-issued evidence can establish low risk. "
-                            "Confidence is supplementary, never authority. A "
-                            "daemon-validated developer_leader pass moves to Ready at that head; "
-                            "developer_reviewer queues independent review. Neither grants user "
-                            "permission, fabricates a reviewer verdict or completes/merges work."),
+             QStringLiteral(
+                 "Same-team leader: record leader_direct advice, developer_leader "
+                 "verification or developer_reviewer routing through FaifoAgent policy. "
+                 "Advice needs no task or receipt. Changes require an existing task "
+                 "and exact head; only host-issued evidence can establish low risk. "
+                 "Confidence is supplementary, never authority. A "
+                 "FaifoAgent-validated developer_leader pass moves to Ready at that head; "
+                 "developer_reviewer queues independent review. Neither grants user "
+                 "permission, fabricates a reviewer verdict or completes/merges work."),
              {{"task_id", taskId},
               {"expected_team_revision", number("Exact revision from team_get.", 0)},
               {"kind", QJsonObject{{"type", "string"},

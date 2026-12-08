@@ -149,7 +149,7 @@ void TeamCommands::apply(Bound& bound) {
         if (!label || !waiting || bound.waitingShown)
             return;
         bound.waitingShown = true;
-        label->setText(tr("Still waiting for FaifoCode Daemon. The command stays pending until it "
+        label->setText(tr("Still waiting for FaifoAgent. The command stays pending until it "
                           "answers."));
         if (auto* text = qobject_cast<team_page::Text*>(label))
             text->setTone(QStringLiteral("text-secondary"));

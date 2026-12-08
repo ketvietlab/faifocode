@@ -756,7 +756,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         QTest::newRow("pager before another command")
             << "grep -rn Reading modules | head -20; echo done" << "command" << QString();
         QTest::newRow("pager inside a substitution")
-            << "ps -o pid -p $(pgrep -f daemon | head -1) 2>&1" << "command" << QString();
+            << "ps -o pid -p $(pgrep -f faifoagent | head -1) 2>&1" << "command" << QString();
         QTest::newRow("file after a count flag")
             << "head -8 modules/ai/src/agent/AgentSessionHistory.cpp" << "fileRead"
             << "Read: AgentSessionHistory.cpp";

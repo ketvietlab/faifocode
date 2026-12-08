@@ -37,13 +37,14 @@ QWidget* makeLinuxDaemonInstallCard(LinuxMachineModel* model, std::shared_ptr<QS
     auto* review =
         new faifo::Button(tr("Review signed install / upgrade"), faifo::ButtonVariant::Ghost, card);
     review->setObjectName("linuxDaemonReviewInstall");
-    auto* start = new faifo::Button(tr("Start managed daemon"), faifo::ButtonVariant::Ghost, card);
+    auto* start =
+        new faifo::Button(tr("Start managed FaifoAgent"), faifo::ButtonVariant::Ghost, card);
     start->setObjectName("linuxDaemonStart");
     auto* uninstall =
-        new faifo::Button(tr("Uninstall managed daemon…"), faifo::ButtonVariant::Ghost, card);
+        new faifo::Button(tr("Uninstall managed FaifoAgent…"), faifo::ButtonVariant::Ghost, card);
     uninstall->setObjectName("linuxDaemonUninstall");
     auto* confirm =
-        new faifo::Button(tr("Confirm daemon changes"), faifo::ButtonVariant::Primary, card);
+        new faifo::Button(tr("Confirm FaifoAgent changes"), faifo::ButtonVariant::Primary, card);
     confirm->setObjectName("linuxDaemonConfirm");
     auto* decline = new faifo::Button(tr("Decline"), faifo::ButtonVariant::Ghost, card);
     decline->setObjectName("linuxDaemonDecline");
@@ -55,9 +56,9 @@ QWidget* makeLinuxDaemonInstallCard(LinuxMachineModel* model, std::shared_ptr<QS
     const QPointer<LinuxMachineModel> guard(model);
     const auto begin = [guard, pendingHost, review, start, uninstall,
                         confirm](const QString& action) {
-        confirm->setText(action == "install" ? tr("Install / upgrade daemon")
-                         : action == "start" ? tr("Start daemon")
-                                             : tr("Uninstall daemon"));
+        confirm->setText(action == "install" ? tr("Install / upgrade FaifoAgent")
+                         : action == "start" ? tr("Start FaifoAgent")
+                                             : tr("Uninstall FaifoAgent"));
         review->setEnabled(false);
         start->setEnabled(false);
         uninstall->setEnabled(false);
@@ -89,12 +90,12 @@ QWidget* makeLinuxDaemonInstallCard(LinuxMachineModel* model, std::shared_ptr<QS
                                                                               bool configured) {
             if (host != *pendingHost)
                 return;
-            copy->setText(configured
-                              ? tr("No daemon connection yet. Review the signed release metadata "
-                                   "before installing. No remote files change until you confirm.")
-                              : tr("Install unavailable: no trusted release channel. Nothing will "
-                                   "be downloaded. An existing FaifoCode-managed installation can "
-                                   "still be started or uninstalled."));
+            copy->setText(
+                configured ? tr("No FaifoAgent connection yet. Review the signed release metadata "
+                                "before installing. No remote files change until you confirm.")
+                           : tr("Install unavailable: no trusted release channel. Nothing will "
+                                "be downloaded. An existing FaifoCode-managed installation can "
+                                "still be started or uninstalled."));
             review->setEnabled(configured);
             start->setEnabled(true);
             uninstall->setEnabled(true);

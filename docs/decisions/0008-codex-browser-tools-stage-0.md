@@ -219,7 +219,7 @@ every request other than command/file-change approvals with
 
 A provider-neutral daemon `BrowserBroker` owns browser processes, per-conversation
 origin grants and evidence retention, and exposes the API to Claude, Cursor and
-Router API providers through a `ketplus_daemon browser-mcp` stdio shim. Stage 1
+Router API providers through a `faifoagent browser-mcp` stdio shim. Stage 1
 requires packaging Node/Playwright (or a replacement runtime), a dependency and
 licensing audit, per-conversation origin UI, and interactive approval for origin
 expansion and credentialed requests.
