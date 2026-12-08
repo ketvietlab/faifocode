@@ -1,5 +1,6 @@
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
+#include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoSelect.h"
@@ -9,6 +10,7 @@
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamTaskDialog.h"
+#include "teams/TeamTaskForms.h"
 
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -139,6 +141,13 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     box->addWidget(taskHint_);
     fillTasks();
     layout_->addWidget(panel);
+    // The user adds a task of their own under the list.
+    auto* create = new faifo::Button(tr("New task…"), faifo::ButtonVariant::Ghost, column_);
+    create->setObjectName(QStringLiteral("teamTaskCreateOpen"));
+    create->setControlSize(faifo::ControlSize::Small);
+    connect(create, &QAbstractButton::clicked, this,
+            [this] { TeamTaskForms::openCreate(this, teams_, teamId_); });
+    layout_->addWidget(create, 0, Qt::AlignLeft);
 }
 
 void TeamPage::fillTasks() {

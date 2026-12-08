@@ -16,6 +16,7 @@
 #include "FaifoStyle.h"
 #include "FaifoTextArea.h"
 #include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "TeamLanguage.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
@@ -829,6 +830,80 @@ class TeamPageTest final : public QObject {
         dialog->findChild<faifo::Button*>("teamTaskOpenOwner")->click();
         QCOMPARE(asked.size(), 1);
         QCOMPARE(asked.first().first().toString(), QStringLiteral("dev2"));
+    }
+
+    // The user owns the team: they edit a task and its criteria, change its state and add a
+    // task of their own (2026-12-08-owner-controls-team-tasks.md).
+    void theOwnerEditsMovesAndCreatesTasks() {
+        start(fixture());
+        QWidget window;
+        window.resize(1024, 640);
+        TeamPage page(teams_.get(), "7", "/work/shop", &window);
+        window.show();
+        auto* dialog = page.openTask("T-1");
+        QVERIFY(!labels(dialog, "teamTaskCriteriaNote").first().contains("Only the leader"));
+        QVERIFY(dialog->findChild<faifo::Button*>("teamTaskEditOpen")->isVisibleTo(dialog));
+        QVERIFY(dialog->findChild<faifo::Button*>("teamTaskStateOpen")->isVisibleTo(dialog));
+        // No open finding: nothing to close.
+        QVERIFY(!dialog->findChild<faifo::Button*>("teamTaskFindingsOpen")->isVisibleTo(dialog));
+
+        dialog->findChild<faifo::Button*>("teamTaskEditOpen")->click();
+        QPointer<faifo::Dialog> edit = window.findChild<faifo::Dialog*>("teamTaskEditDialog");
+        QVERIFY(edit && edit->isOpen());
+        edit->findChild<faifo::TextField*>("teamTaskFormTitle")->setText("Renamed");
+        auto removes = edit->findChildren<faifo::Button*>("teamTaskFormCriterionRemove");
+        QCOMPARE(removes.size(), 2);
+        removes.at(1)->click();
+        edit->findChild<faifo::Button*>("teamTaskFormAddCriterion")->click();
+        // An empty criterion is not sent.
+        edit->findChild<faifo::Button*>("teamTaskFormSave")->click();
+        QCOMPARE(daemon_.count("team.task.criteria.set"), 0);
+        QVERIFY(!labels(edit, "teamTaskFormError").first().isEmpty());
+        for (auto* field : edit->findChildren<faifo::TextField*>("teamTaskFormCriterionText"))
+            if (field->text().isEmpty())
+                field->setText("Documented");
+        edit->findChild<faifo::Button*>("teamTaskFormSave")->click();
+        QCOMPARE(daemon_.last("team.task.criteria.set").value("criteria").toArray(),
+                 (QJsonArray{"Works", "Documented"}));
+        const QJsonObject update = daemon_.last("team.task.update");
+        QCOMPARE(update.value("title").toString(), QStringLiteral("Renamed"));
+        QCOMPARE(update.value("met").toArray().size(), 2);
+        QVERIFY(update.value("met").toArray().at(0).toObject().value("met").toBool());
+        QVERIFY(!update.value("met").toArray().at(1).toObject().value("met").toBool());
+        QTRY_VERIFY(!edit);
+
+        dialog->findChild<faifo::Button*>("teamTaskStateOpen")->click();
+        QPointer<faifo::Dialog> move = window.findChild<faifo::Dialog*>("teamTaskStateDialog");
+        QVERIFY(move && move->isOpen());
+        QVERIFY(move->findChild<faifo::Choice*>("teamTaskState_done"));
+        QVERIFY(move->findChild<faifo::Choice*>("teamTaskState_todo"));
+        QVERIFY(move->findChild<faifo::Choice*>("teamTaskState_blocked"));
+        // Closing needs a note.
+        move->findChild<faifo::Button*>("teamTaskStateApply")->click();
+        QCOMPARE(daemon_.count("team.task.move"), 0);
+        move->findChild<faifo::TextArea*>("teamTaskStateNote")->setText("Shipped by hand");
+        move->findChild<faifo::Button*>("teamTaskStateApply")->click();
+        const QJsonObject moved = daemon_.last("team.task.move");
+        QCOMPARE(moved.value("state").toString(), QStringLiteral("done"));
+        QVERIFY(moved.value("user_override").toBool());
+        QCOMPARE(moved.value("note").toString(), QStringLiteral("Shipped by hand"));
+        QTRY_VERIFY(!move);
+        dialog->reject();
+
+        window.findChild<faifo::Button*>("teamTaskCreateOpen")->click();
+        QPointer<faifo::Dialog> create = window.findChild<faifo::Dialog*>("teamTaskCreateDialog");
+        QVERIFY(create && create->isOpen());
+        create->findChild<faifo::Button*>("teamTaskFormSave")->click();
+        QCOMPARE(daemon_.count("team.task.create"), 0);
+        create->findChild<faifo::TextField*>("teamTaskFormTitle")->setText("Write the docs");
+        const auto dependencies = create->findChildren<faifo::Checkbox*>("teamTaskFormDependency");
+        QCOMPARE(dependencies.size(), 4);
+        dependencies.first()->setChecked(true);
+        create->findChild<faifo::Button*>("teamTaskFormSave")->click();
+        const QJsonObject created = daemon_.last("team.task.create");
+        QCOMPARE(created.value("title").toString(), QStringLiteral("Write the docs"));
+        QCOMPARE(created.value("depends_on").toArray(), (QJsonArray{"T-1"}));
+        QTRY_VERIFY(!create);
     }
 
     // An answer that arrives after its handover dialog was cancelled belongs to that dialog:

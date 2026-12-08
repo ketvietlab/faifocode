@@ -14,6 +14,10 @@ automatic passes the leader closes `p2` and `nit` findings of any known impact w
 `accept_findings`, as `handed_over` to another task or `accepted`, and the tool is
 `team_review_decide`.
 
+Amended by [the user's task controls](2026-12-08-owner-controls-team-tasks.md): the user,
+from the desktop, closes open findings of any severity with a note; the acceptance source is
+`owner_acceptance`.
+
 ## Context
 
 A lost checkout is not evidence of a reviewer changing it. Counting infrastructure

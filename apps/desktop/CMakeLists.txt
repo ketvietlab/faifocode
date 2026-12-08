@@ -135,6 +135,9 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamTaskDialog.cpp
     src/teams/TeamTaskDialog.h
     src/teams/TeamTaskDialogActions.cpp
+    src/teams/TeamTaskEditDialog.cpp
+    src/teams/TeamTaskForms.h
+    src/teams/TeamTaskStateDialogs.cpp
     src/teams/TeamRepositorySettings.cpp
     src/teams/TeamRepositorySettings.h
     src/teams/TeamReviewSettings.cpp

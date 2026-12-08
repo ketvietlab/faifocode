@@ -490,6 +490,19 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
         return answer(teams_->setCriteria(teamId, taskId,
                                           strings(payload.value(QStringLiteral("criteria"))), user),
                       taskId);
+    if (type == QStringLiteral("team.task.findings.close")) {
+        QList<teams::TeamCoordinator::FindingClosure> closures;
+        for (const QJsonValue& value : payload.value(QStringLiteral("findings")).toArray()) {
+            const QJsonObject row = value.toObject();
+            closures.append({.id = row.value(QStringLiteral("id")).toString(),
+                             .status = row.value(QStringLiteral("status")).toString(),
+                             .task = row.value(QStringLiteral("task")).toString(),
+                             .criterion = row.value(QStringLiteral("criterion")).toString()});
+        }
+        return answer(teams_->closeFindings(teamId, taskId, closures,
+                                            payload.value(QStringLiteral("note")).toString(), user),
+                      taskId);
+    }
     // ADR 0114 §3: decisions, answered only by the user through a client.
     const QString decisionId = payload.value(QStringLiteral("decision_id")).toString();
     if (type == QStringLiteral("team.decision.list")) {

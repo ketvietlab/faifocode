@@ -289,6 +289,35 @@ class TeamReviewPolicyTest final : public QObject {
         forged["findings"] = rows;
         QVERIFY(!review_policy::fromJson(forged));
     }
+    // The user owns the team and closes findings of any severity; the record keeps the user,
+    // and only the user's closure of a p1 stays valid when read back.
+    void theUserClosesFindingsOfAnySeverity() {
+        review_policy::Request req{.action = "accept_findings", .head = QString(40, 'c')};
+        req.resolutions.append({.id = "f1", .status = "accepted", .reason = "owner_closed"});
+        QJsonObject mandatory = finding("p1");
+        mandatory["mandatory_rule"] = true;
+        for (const QJsonObject& severe :
+             {finding("p0"), finding("p1"), finding("unknown"), mandatory}) {
+            const auto rows = review_policy::report(report(severe));
+            QVERIFY(rows);
+            const review_policy::Record record{QString(40, 'a'), "rev", 1, false, *rows};
+            QVERIFY(!review_policy::leaderAccept(record, req, "lead", "2026-12-08T08:00:00.000Z"));
+            const auto closed =
+                review_policy::leaderAccept(record, req, "user", "2026-12-08T08:00:00.000Z");
+            QVERIFY(closed && !review_policy::blocks(*closed));
+            const auto stored = review_policy::fromJson(review_policy::toJson(*closed));
+            QVERIFY(stored && !review_policy::blocks(*stored));
+            QCOMPARE(stored->findings.first().actor, QStringLiteral("user"));
+            // The same record in a leader's name is not valid.
+            QJsonObject forged = review_policy::toJson(*closed);
+            QJsonArray forgedRows = forged["findings"].toArray();
+            QJsonObject row = forgedRows.first().toObject();
+            row["actor"] = "lead";
+            forgedRows[0] = row;
+            forged["findings"] = forgedRows;
+            QVERIFY(!review_policy::fromJson(forged));
+        }
+    }
     void acceptFindingsRequestsAreStrict() {
         const auto json = [](const QJsonArray& resolutions, const QJsonObject& extra = {}) {
             QJsonObject j{{"version", 1},
