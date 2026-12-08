@@ -73,6 +73,12 @@ std::optional<Finding> finding(const QJsonObject& j, bool persisted) {
     } else if (f.status == "accepted_at_limit") {
         if (!minor(f))
             return std::nullopt;
+    } else if (f.status == "handed_over" || f.status == "accepted") {
+        if (!leaderAcceptable(f) || f.actor.isEmpty() || f.actor.size() > 200 || !code(f.reason) ||
+            !revision(f.resolvedRevision) || !f.receipt.isEmpty() || !f.at.endsWith('Z') ||
+            !QDateTime::fromString(f.at, Qt::ISODateWithMs).isValid() ||
+            (f.status == "handed_over" ? !taskReference(f.owner) : !f.owner.isEmpty()))
+            return std::nullopt;
     } else if (f.status == "fixed" || f.status == "deferred") {
         if (!leaderVerifiable(f) || f.actor.isEmpty() || f.actor.size() > 200 || !code(f.reason) ||
             !revision(f.resolvedRevision) || !risk::evidenceId(f.receipt) || !f.at.endsWith('Z') ||
@@ -117,6 +123,14 @@ bool leaderVerifiable(const Finding& f) {
     return (f.severity == "p2" || f.severity == "nit") && f.scope != "unknown" &&
            f.impact != "unknown";
 }
+bool leaderAcceptable(const Finding& f) {
+    return (f.severity == "p2" || f.severity == "nit") && !f.mandatoryRule &&
+           f.impact != "unknown" && f.scope != "unknown";
+}
+bool taskReference(const QString& value) {
+    static const QRegularExpression p(QStringLiteral("\\AT-[1-9][0-9]{0,5}\\z"));
+    return p.match(value).hasMatch();
+}
 bool minor(const Finding& f) {
     return (f.severity == "p2" || f.severity == "nit") && !f.mandatoryRule &&
            (f.impact == "behavior" || f.impact == "preference");
@@ -139,6 +153,8 @@ bool blocks(const Finding& f) {
         return true;
     if (f.status == "fixed" || f.status == "deferred")
         return false;
+    if (f.status == "handed_over" || f.status == "accepted")
+        return !leaderAcceptable(f);
     if (f.status == "accepted_at_limit")
         return !minor(f);
     return f.status != "non_blocking" || f.severity != "nit" || f.mandatoryRule ||
@@ -248,6 +264,39 @@ std::optional<Request> request(const QString& json) {
             return std::nullopt;
         return r;
     }
+    if (r.action == "accept_findings") {
+        if (j.contains("evidence_id") || j.contains("confidence") ||
+            !j.value("resolutions").isArray())
+            return std::nullopt;
+        const auto rows = j.value("resolutions").toArray();
+        if (rows.isEmpty() || rows.size() > 32)
+            return std::nullopt;
+        QSet<QString> seen;
+        for (const auto& value : rows) {
+            if (!value.isObject())
+                return std::nullopt;
+            const auto row = value.toObject();
+            for (auto it = row.begin(); it != row.end(); ++it)
+                if (it.key() != "id" && it.key() != "status" && it.key() != "reason" &&
+                    it.key() != "task" && it.key() != "criterion")
+                    return std::nullopt;
+            Resolution x{.id = row.value("id").toString(),
+                         .status = row.value("status").toString(),
+                         .reason = row.value("reason").toString(),
+                         .task = row.value("task").toString(),
+                         .criterion = row.value("criterion").toString().trimmed()};
+            const bool handedOver = x.status == "handed_over";
+            if (!code(x.id) || !code(x.reason) || seen.contains(x.id) ||
+                (!handedOver && x.status != "accepted") ||
+                (handedOver
+                     ? !taskReference(x.task) || x.criterion.isEmpty() || x.criterion.size() > 2000
+                     : row.contains("task") || row.contains("criterion")))
+                return std::nullopt;
+            seen.insert(x.id);
+            r.resolutions.append(x);
+        }
+        return r;
+    }
     const auto confidence = j.value("confidence");
     r.confidence = confidence.toInt(-1);
     if (!confidence.isDouble() || confidence.toDouble() != r.confidence || r.confidence < 0 ||
@@ -278,6 +327,29 @@ std::optional<Request> request(const QString& json) {
         r.resolutions.append(x);
     }
     return r;
+}
+std::optional<Record> leaderAccept(const Record& record, const Request& request,
+                                   const QString& actor, const QString& at) {
+    if (request.action != "accept_findings" || request.resolutions.isEmpty() || record.legacy ||
+        record.findings.isEmpty() || actor.isEmpty() || !revision(request.head))
+        return std::nullopt;
+    Record result = record;
+    for (const auto& change : request.resolutions) {
+        auto f = std::find_if(result.findings.begin(), result.findings.end(),
+                              [&](const Finding& f) { return f.id == change.id; });
+        if (f == result.findings.end() || f->status != "open" || !leaderAcceptable(*f))
+            return std::nullopt;
+        f->status = change.status;
+        f->actor = actor;
+        f->reason = change.reason;
+        f->owner = change.status == "handed_over" ? change.task : QString();
+        f->resolvedRevision = request.head;
+        f->receipt.clear();
+        f->at = at;
+    }
+    if (blocks(result))
+        return std::nullopt;
+    return fromJson(toJson(result));
 }
 std::optional<Record> resolve(const Record& record, const Request& request,
                               const risk::VerifiedEvidence& receipt, const QString& actor,

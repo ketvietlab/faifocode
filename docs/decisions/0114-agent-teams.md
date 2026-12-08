@@ -121,7 +121,7 @@ history records each such reply as a `verdict` entry with `no_verdict`. The lead
 corrects the record with two tools, refused with `role_forbidden` for any other role:
 `team_review_void` (task and reason) voids the last counted round of a task that is
 `ready`, `in_progress` or blocked by its review, and returns it to `in_review` with the
-round back by one and its open merge decisions withdrawn; `team_review_accept` (task,
+round back by one and its open merge decisions withdrawn; `team_review_decide` (task,
 evidence such as a pull request review's URL, and reason) makes a task in review, or
 blocked by its review, `ready` and drops a queued or running review of it. Both leave
 history (`verdict_voided`, `review_accepted`) and need no new commit.
@@ -161,7 +161,7 @@ the round: it is not counted, the task stays In review, its history gets a
 `review_tampered` update, the owner's conversation a notice, and nothing is reverted. Like
 a reply without a verdict, the reviewer is asked again once; a second change blocks the
 task for the leader (`review_block` `review_tampered`, back to In review when answered),
-and `team_review_accept` does not accept it. A Claude team review round runs under the guard's
+and `team_review_decide` does not accept it. A Claude team review round runs under the guard's
 **verify** profile (ADR 0067): the reviewer may build, run tests and use the browser
 without a prompt and write only in its own scratch directory; it cannot change a
 tracked file, commit, push, merge, approve or close a pull request, delete a branch or
@@ -225,7 +225,7 @@ follows it as it follows a review on the board:
   `place: pull_request` and `comment_url`, not the findings' text;
 - findings return the task to its owner with the comment's link and the findings;
 - the round limit blocks it for the leader, the question naming the link;
-- `team_review_accept` on such a task names the last comment's link in its history
+- `team_review_decide` on such a task names the last comment's link in its history
   (`comment_url`) beside the leader's evidence.
 
 A comment that cannot be posted (no `gh`, not signed in, offline) does not lose the

@@ -795,6 +795,11 @@ class TeamCoordinator : public QObject {
     // request with `user_decision_required`. The task stays blocked until the answer.
     TeamResult askUserForReviewPass(Team& team, const QString& taskId, const QString& head,
                                     const QString& reason, const QString& actor);
+    // accept_findings: the leader closes the task's open p2/nit findings, handing each over to
+    // another task (which gets a criterion for it) or accepting it, and the task becomes Ready.
+    TeamResult acceptFindings(Team& team, const QString& taskId,
+                              const review_policy::Request& request, const QString& reason,
+                              const QString& actor);
     // The user's answer: the first choice sends the task to review for one pass; any other
     // leaves it blocked for the leader to close or hand over.
     void reviewPassAnswered(Team& team, Task& task, const QString& decisionId, bool allowed,

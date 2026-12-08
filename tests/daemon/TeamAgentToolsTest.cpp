@@ -146,13 +146,24 @@ class TeamAgentToolsTest final : public QObject {
                             {{"task_id", "T-1"}, {"owner", "#" + developerNumber}})
                     .value("ok")
                     .toBool());
-        // The leader and the reviewer report on no task; another developer cannot either.
-        QCOMPARE(
-            fixture
-                .agents(team.leader, "agents.team_task_update", {{"task_id", "T-1"}, {"note", "x"}})
-                .value("error_code")
-                .toString(),
-            QStringLiteral("role_forbidden"));
+        // The leader edits and notes any task but does not move it or mark its criteria; the
+        // reviewer reports on no task, and another developer cannot either.
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.team_task_update",
+                            {{"task_id", "T-1"},
+                             {"note", "x"},
+                             {"description", "Narrowed by the leader."},
+                             {"depends_on", QJsonArray{}}})
+                    .value("ok")
+                    .toBool());
+        for (const QJsonObject& owners :
+             {QJsonObject{{"task_id", "T-1"}, {"state", "in_progress"}},
+              QJsonObject{{"task_id", "T-1"},
+                          {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}}})
+            QCOMPARE(fixture.agents(team.leader, "agents.team_task_update", owners)
+                         .value("error_code")
+                         .toString(),
+                     QStringLiteral("role_forbidden"));
         QCOMPARE(fixture
                      .agents(team.reviewer, "agents.team_task_update",
                              {{"task_id", "T-1"}, {"state", "in_progress"}})
@@ -185,14 +196,14 @@ class TeamAgentToolsTest final : public QObject {
                     .toBool());
         // T-19: only the leader voids a review round or accepts a review; T-1 has neither.
         for (const QString& member : {team.developer, team.reviewer})
-            for (const char* operation : {"agents.team_review_void", "agents.team_review_accept"})
+            for (const char* operation : {"agents.team_review_void", "agents.team_review_decide"})
                 QCOMPARE(fixture
                              .agents(member, operation,
                                      {{"task_id", "T-1"}, {"reason", "x"}, {"evidence", "y"}})
                              .value("error_code")
                              .toString(),
                          QStringLiteral("role_forbidden"));
-        for (const char* operation : {"agents.team_review_void", "agents.team_review_accept"})
+        for (const char* operation : {"agents.team_review_void", "agents.team_review_decide"})
             QCOMPARE(fixture
                          .agents(team.leader, operation,
                                  {{"task_id", "T-1"}, {"reason", "x"}, {"evidence", "y"}})
@@ -868,7 +879,7 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(member.contains("team_decision_raise"));
         QVERIFY(member.contains("team_task_close"));
         QVERIFY(member.contains("team_review_void"));
-        QVERIFY(member.contains("team_review_accept"));
+        QVERIFY(member.contains("team_review_decide"));
         const QStringList stranger = listWith({{"ok", true}, {"number", "1234"}});
         QVERIFY(!stranger.contains("team_get"));
         QVERIFY(stranger.contains("agents_send"));

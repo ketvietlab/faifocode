@@ -359,7 +359,7 @@ bool TeamCoordinator::blockAtLoweredLimit(Team& team, Task& task, QList<Update>&
     task.reviewBlock = QStringLiteral("round_limit");
     task.question =
         roundLimitQuestion(team.language, task.round, limit) +
-        say(team.language, QT_TRANSLATE_NOOP("Team", " The team's Max review passes is now %1."))
+        say(team.language, QT_TRANSLATE_NOOP("Team", " This task's review pass limit is now %1."))
             .arg(limit);
     applyMove(team, task, state::blocked, QStringLiteral("daemon"), task.question, updates);
     updates.append(

@@ -233,6 +233,100 @@ class TeamReviewPolicyTest final : public QObject {
         forged["findings"] = rows;
         QVERIFY(!review_policy::fromJson(forged));
     }
+    // The leader closes p2/nit findings of any known impact without a receipt, but never p0,
+    // p1, an unknown finding or a mandatory rule, and only all blocking findings at once.
+    void theLeaderAcceptsOnlyFindingsItMayClose() {
+        const auto record = [](const QList<QJsonObject>& rows) {
+            QJsonArray array;
+            for (const QJsonObject& row : rows)
+                array.append(row);
+            const auto findings =
+                review_policy::report(QJsonObject{{"version", 1}, {"findings", array}});
+            return review_policy::Record{QString(40, 'a'), "rev", 2, false, findings.value()};
+        };
+        const auto with = [](QJsonObject f, const QString& key, const QJsonValue& value) {
+            f[key] = value;
+            return f;
+        };
+        review_policy::Request req;
+        req.action = "accept_findings";
+        req.head = QString(40, 'c');
+        req.resolutions.append({.id = "f1",
+                                .status = "handed_over",
+                                .reason = "route_verifies",
+                                .task = "T-2",
+                                .criterion = "Verify the token."});
+        const QJsonObject requirement = with(finding(), "impact", "requirement");
+        auto accepted = review_policy::leaderAccept(record({requirement}), req, "lead",
+                                                    "2026-12-08T08:00:00.000Z");
+        QVERIFY(accepted && !review_policy::blocks(*accepted));
+        QCOMPARE(accepted->findings.first().status, QStringLiteral("handed_over"));
+        QCOMPARE(accepted->findings.first().owner, QStringLiteral("T-2"));
+        QVERIFY(accepted->findings.first().receipt.isEmpty());
+        const auto stored = review_policy::fromJson(review_policy::toJson(*accepted));
+        QVERIFY(stored && !review_policy::blocks(*stored));
+        QCOMPARE(stored->findings.first().status, QStringLiteral("handed_over"));
+
+        for (const QJsonObject& refused :
+             {finding("p1"), finding("unknown"), with(requirement, "mandatory_rule", true),
+              with(requirement, "impact", "unknown"), with(requirement, "scope", "unknown")})
+            QVERIFY(!review_policy::leaderAccept(record({refused}), req, "lead",
+                                                 "2026-12-08T08:00:00.000Z"));
+        // A second blocking finding left open keeps the task blocked: nothing is closed.
+        QVERIFY(!review_policy::leaderAccept(record({requirement, with(requirement, "id", "f2")}),
+                                             req, "lead", "2026-12-08T08:00:00.000Z"));
+        // The status is valid on a finding the leader may close only.
+        QJsonObject forged = review_policy::toJson(*accepted);
+        QJsonArray rows = forged["findings"].toArray();
+        QJsonObject row = rows.first().toObject();
+        row["severity"] = "p1";
+        rows[0] = row;
+        forged["findings"] = rows;
+        QVERIFY(!review_policy::fromJson(forged));
+        row["severity"] = "p2";
+        row["owner"] = "somebody";
+        rows[0] = row;
+        forged["findings"] = rows;
+        QVERIFY(!review_policy::fromJson(forged));
+    }
+    void acceptFindingsRequestsAreStrict() {
+        const auto json = [](const QJsonArray& resolutions, const QJsonObject& extra = {}) {
+            QJsonObject j{{"version", 1},
+                          {"action", "accept_findings"},
+                          {"expected_team_revision", 3},
+                          {"expected_task_revision", 2},
+                          {"head_commit", QString(40, 'c')},
+                          {"resolutions", resolutions}};
+            for (auto it = extra.begin(); it != extra.end(); ++it)
+                j[it.key()] = it.value();
+            return QString::fromUtf8(QJsonDocument(j).toJson(QJsonDocument::Compact));
+        };
+        const QJsonObject handedOver{{"id", "f1"},
+                                     {"status", "handed_over"},
+                                     {"reason", "route_verifies"},
+                                     {"task", "T-2"},
+                                     {"criterion", "Verify the token."}};
+        const QJsonObject accepted{{"id", "f2"}, {"status", "accepted"}, {"reason", "owner_scope"}};
+        const auto ok = review_policy::request(json({handedOver, accepted}));
+        QVERIFY(ok && ok->resolutions.size() == 2);
+        QCOMPARE(ok->resolutions.first().task, QStringLiteral("T-2"));
+        QCOMPARE(ok->resolutions.first().criterion, QStringLiteral("Verify the token."));
+        QJsonObject noTask = handedOver;
+        noTask.remove("task");
+        QJsonObject noCriterion = handedOver;
+        noCriterion.remove("criterion");
+        QJsonObject badTask = handedOver;
+        badTask["task"] = "T2";
+        QJsonObject acceptedWithTask = accepted;
+        acceptedWithTask["task"] = "T-2";
+        QJsonObject fixed = accepted;
+        fixed["status"] = "fixed";
+        for (const QJsonObject& row : {noTask, noCriterion, badTask, acceptedWithTask, fixed})
+            QVERIFY(!review_policy::request(json({row})));
+        QVERIFY(!review_policy::request(json({})));
+        QVERIFY(!review_policy::request(json({accepted}, {{"evidence_id", QString(64, 'b')}})));
+        QVERIFY(!review_policy::request(json({accepted}, {{"confidence", 99}})));
+    }
     void structuredFieldsAreRequiredAndResolutionIsServerOwned() {
         for (const QString& key : finding().keys()) {
             auto f = finding();

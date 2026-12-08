@@ -39,6 +39,10 @@ struct Resolution final {
     QString status;
     QString reason;
     QString owner;
+    // accept_findings, handed_over: the task that takes the finding over and the criterion it
+    // gets for it.
+    QString task;
+    QString criterion;
 };
 struct Request final {
     QString action;
@@ -64,6 +68,16 @@ struct Request final {
 // known behaviour or preference impact, no mandatory rule. Never p0/p1, unknown, a requirement
 // or a required check.
 [[nodiscard]] bool minor(const Finding& finding);
+// A finding the leader may close without a reviewer verdict once the task has had its review
+// passes: p2 or nit, known impact and scope, no mandatory rule. Never p0, p1 or unknown.
+[[nodiscard]] bool leaderAcceptable(const Finding& finding);
+// accept_findings: every named finding becomes `handed_over` (to resolution.task) or
+// `accepted`, recorded with the leader, reason, head and time. Nothing when a named finding is
+// not open or not leaderAcceptable, or when a finding still blocks afterwards.
+[[nodiscard]] std::optional<Record> leaderAccept(const Record& record, const Request& request,
+                                                 const QString& actor, const QString& at);
+// A task id such as T-3.
+[[nodiscard]] bool taskReference(const QString& value);
 // The record as the last allowed pass leaves it: every open minor finding is
 // `accepted_at_limit`. Nothing when it is legacy or another finding still blocks.
 [[nodiscard]] std::optional<Record> acceptedAtLimit(const Record& record);

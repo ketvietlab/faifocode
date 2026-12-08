@@ -1,6 +1,8 @@
 # Max review passes is the owner's limit
 
-Status: accepted. Amends [ADR 0114](0114-agent-teams.md) (*Review rounds*, §2 and §7) and
+Status: accepted; amended by [the 2026-12-08 decision](2026-12-08-leader-closes-p2-findings.md),
+which lets the leader close p2 findings and renames `team_review_accept` to
+`team_review_decide`. Amends [ADR 0114](0114-agent-teams.md) (*Review rounds*, §2 and §7) and
 [ADR 0132](0132-bounded-review-arbitration.md) (leader arbitration and blocking findings).
 
 ## Problem

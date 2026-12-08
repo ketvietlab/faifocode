@@ -436,8 +436,10 @@ class TeamBranchNameTest final : public QObject {
         const QJsonObject page =
             fixture.agents(leader, "agents.team_tasks", {{"task_id", id}}).value("task").toObject();
         QCOMPARE(page.value("branch_slug").toString(), QStringLiteral("login-form"));
-        // A leader's update with nothing to rename is still not the leader's.
-        QCOMPARE(fixture.agents(leader, "agents.team_task_update", {{"task_id", id}, {"note", "x"}})
+        // Moving the task stays its owner's.
+        QCOMPARE(fixture
+                     .agents(leader, "agents.team_task_update",
+                             {{"task_id", id}, {"state", "in_progress"}})
                      .value("error_code")
                      .toString(),
                  QStringLiteral("role_forbidden"));
