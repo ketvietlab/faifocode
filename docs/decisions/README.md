@@ -46,3 +46,4 @@ decision, retain the old record and link both documents.
 - [Max review passes is the owner's limit](2026-11-30-owner-review-pass-limit.md)
 - [The leader closes p2 findings once the reviewer had its passes](2026-12-08-leader-closes-p2-findings.md)
 - [The user controls a team's tasks from the desktop](2026-12-08-owner-controls-team-tasks.md)
+- [Reporting the pull request keeps a task's acceptance; an unverified merge asks the user](2026-12-08-pr-report-keeps-acceptance.md)

@@ -1,6 +1,8 @@
 # ADR 0134: Acceptance is consumed by Ready and verified completion
 
 Status: proposed (implementation validated; independent review pending)
+Amended by [2026-12-08](2026-12-08-pr-report-keeps-acceptance.md): the pull request link is
+not part of the acceptance, and an unverified merge asks the user.
 Date: 2026-11-17
 
 ## Context

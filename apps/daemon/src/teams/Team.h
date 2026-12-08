@@ -48,6 +48,9 @@ inline const QString leaderMergesChoice = QString::fromLatin1(leaderMergesSource
 namespace decision_kind {
 // A counted review pass beyond the team's Max review passes: the first choice allows it.
 inline const QString reviewPass = QStringLiteral("review_pass");
+// A task's pull request is merged but its completion could not be verified: the first
+// choice closes the task as the user's completion override.
+inline const QString mergedUnverified = QStringLiteral("merged_unverified");
 } // namespace decision_kind
 
 // The choices of the "stalled" decision the watchdog raises (ADR 0114 §8).

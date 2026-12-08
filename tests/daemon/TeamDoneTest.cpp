@@ -241,6 +241,71 @@ class TeamDoneTest final : public QObject {
         QVERIFY(merged.first().text.contains("integration contains it"));
     }
 
+    // The owner reports the pull request after the review accepted the head: a report, not
+    // a change of the work, so the task stays ready and its merge finishes it.
+    void aPullRequestReportedAfterAcceptanceKeepsTheTaskReady() {
+        const QString id = task("Cart");
+        bringTo(id, state::ready);
+        QVERIFY(teams_
+                    ->updateTask(team_, id,
+                                 {{"pull_request", pullRequest},
+                                  {"note", "PR opened at the reviewed head."}},
+                                 "dev1")
+                    .ok());
+        QCOMPARE(get(id).state, state::ready);
+        QVERIFY(get(id).reviewBlock.isEmpty());
+        merge();
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+        QCOMPARE(history(id, "merged").size(), 1);
+    }
+
+    // A merged pull request the daemon cannot take as the completion asks the user once,
+    // instead of leaving the team to wait for a close no member can make.
+    void aMergeThatCannotBeVerifiedAsksTheUserOnceAndTheirAnswerClosesTheTask() {
+        const QString id = task("Cart");
+        recordPullRequest(id);
+        bringTo(id, state::ready);
+        merge();
+        host_.pullRequests[pullRequest].headCommit = QStringLiteral("f").repeated(40);
+        teams_->checkPullRequests(team_);
+        teams_->checkPullRequests(team_);
+        QVERIFY(get(id).state != state::done);
+        QStringList asked;
+        for (const Decision& decision : team().decisions)
+            if (decision.kind == decision_kind::mergedUnverified && decision.taskId == id)
+                asked.append(decision.id);
+        QCOMPARE(asked.size(), 1);
+        const Decision* decision = team().decision(asked.first());
+        QCOMPARE(decision->state, QStringLiteral("open"));
+        QVERIFY(
+            teams_->answerDecision(team_, asked.first(), decision->choices.first(), "user").ok());
+        QCOMPARE(get(id).state, state::done);
+        QCOMPARE(history(id, "user_completion_override").size(), 1);
+    }
+
+    void keepingAnUnverifiedMergeOpenIsNotAskedAgain() {
+        const QString id = task("Cart");
+        recordPullRequest(id);
+        bringTo(id, state::ready);
+        merge();
+        host_.pullRequests[pullRequest].headCommit = QStringLiteral("f").repeated(40);
+        teams_->checkPullRequests(team_);
+        QString asked;
+        for (const Decision& decision : team().decisions)
+            if (decision.kind == decision_kind::mergedUnverified)
+                asked = decision.id;
+        QVERIFY(!asked.isEmpty());
+        QVERIFY(teams_->answerDecision(team_, asked, team().decision(asked)->choices.at(1), "user")
+                    .ok());
+        QVERIFY(get(id).state != state::done);
+        teams_->checkPullRequests(team_);
+        int count = 0;
+        for (const Decision& decision : team().decisions)
+            count += decision.kind == decision_kind::mergedUnverified ? 1 : 0;
+        QCOMPARE(count, 1);
+    }
+
     // Criterion 5.
     void aDependentStartsOnceItsDependencyIsMergedWithoutTheLeader() {
         const QString first = task("Api");
