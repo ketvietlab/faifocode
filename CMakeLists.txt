@@ -102,12 +102,18 @@ include(cmake/Warnings.cmake)
 include(cmake/OffscreenTests.cmake)
 include(cmake/TestLabels.cmake)
 
-set(KETPLUS_DAEMON_RELEASE_MANIFEST_URL
-    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json"
+set(ketplus_daemon_release_manifest_url
+    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json")
+set(KETPLUS_DAEMON_RELEASE_MANIFEST_URL "${ketplus_daemon_release_manifest_url}"
     CACHE STRING "Version-matched GitHub Releases manifest URL; empty disables daemon installation")
+# Build trees configured before the repository rename (ADR 0141) cache the old repository URL.
+if(KETPLUS_DAEMON_RELEASE_MANIFEST_URL MATCHES "^https://github\\.com/ketvietlab/ketplus/releases/")
+    set_property(CACHE KETPLUS_DAEMON_RELEASE_MANIFEST_URL PROPERTY VALUE
+        "${ketplus_daemon_release_manifest_url}")
+    set(KETPLUS_DAEMON_RELEASE_MANIFEST_URL "${ketplus_daemon_release_manifest_url}")
+endif()
 if(NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL "" AND
-   NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL
-       "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json")
+   NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL "${ketplus_daemon_release_manifest_url}")
     message(FATAL_ERROR "Daemon release manifest must use the matching ketvietlab/faifocode GitHub release")
 endif()
 set(KETPLUS_DAEMON_RELEASE_PUBLIC_KEY "" CACHE STRING
