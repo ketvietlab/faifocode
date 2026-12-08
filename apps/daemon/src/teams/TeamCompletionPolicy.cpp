@@ -81,6 +81,9 @@ QString context(const Team& team, const Task& task) {
     accepted.history.clear();
     accepted.mergeOffered = false;
     accepted.leaderMayMerge = false;
+    // Recording the pull request of the accepted head is a report, not a change of the work:
+    // the merge is checked against the accepted head, branch, repository and integration.
+    accepted.pullRequest.clear();
     // A reviewer assesses the requirement itself, not the submitter's checkbox.
     // Fast-pass checkboxes are independently mandatory in valid()/decideRoute().
     for (auto& criterion : accepted.criteria)

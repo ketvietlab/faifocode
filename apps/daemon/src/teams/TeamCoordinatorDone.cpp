@@ -139,6 +139,39 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
                            });
 }
 
+void TeamCoordinator::askToCloseMerged(Team& team, const Task& task, const PullRequestFact& fact,
+                                       QList<Update>& updates) {
+    // Asked once per task: an answer to keep it open leaves it to the leader.
+    for (const Decision& decision : std::as_const(team.decisions))
+        if (decision.kind == decision_kind::mergedUnverified && decision.taskId == task.id)
+            return;
+    const QString question =
+        say(team.language,
+            QT_TRANSLATE_NOOP("Team", "%1 \"%2\": its pull request is merged, but the merge could "
+                                      "not be verified against the reviewed work. Close the "
+                                      "task?"))
+            .arg(task.id, task.title);
+    const QString context =
+        say(team.language,
+            QT_TRANSLATE_NOOP("Team", "%1 is merged as %2 from head %3 into %4. The head the "
+                                      "review accepted is %5. Closing records your completion "
+                                      "override; keeping it open leaves it to the leader, "
+                                      "through another review."))
+            .arg(fact.url, fact.mergeCommit.left(12), fact.headCommit.left(12), fact.baseBranch,
+                 task.headCommit.left(12));
+    const QStringList choices{say(team.language, QT_TRANSLATE_NOOP("Team", "Close the task")),
+                              say(team.language, QT_TRANSLATE_NOOP("Team", "Keep it open"))};
+    const QString id = raiseDecision(team, decision_kind::mergedUnverified, question, context,
+                                     choices, {}, task.id, QStringLiteral("daemon"))
+                           .id;
+    updates.append(
+        {.kind = QStringLiteral("decision_raised"),
+         .text = say(team.language, QT_TRANSLATE_NOOP("Team", "%1 waits for the user: %2"))
+                     .arg(id, question),
+         .taskId = task.id,
+         .data = {{QStringLiteral("decision_id"), id}}});
+}
+
 void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                                             const QHash<QString, PullRequestFact>& facts) {
     Team* team = mutableTeam(teamId);
@@ -184,6 +217,7 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                 if (accepted && (liveHead != task.headCommit || !clean || *clean ||
                                  origin != task.acceptance->repositoryId))
                     invalidateAcceptance(*team, task, note, updates);
+                askToCloseMerged(*team, task, *fact, updates);
                 continue;
             }
             const QString commit = fact->mergeCommit;
