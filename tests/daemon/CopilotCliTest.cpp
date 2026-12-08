@@ -144,7 +144,7 @@ class CopilotCliTest final : public QObject {
 
     void windowsEnvironmentOverrideAndMissingDirectories() {
         DiscoveryFixture fixture(Platform::Windows);
-        fixture.context.environment.insert("ketplus_copilot", "D:\\Tools\\copilot.CMD");
+        fixture.context.environment.insert("faifocode_copilot", "D:\\Tools\\copilot.CMD");
         fixture.runnable.insert("d:/tools/copilot.cmd");
         QCOMPARE(findExecutable({}, fixture.context).executable,
                  QStringLiteral("D:/Tools/copilot.CMD"));
