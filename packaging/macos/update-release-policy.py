@@ -88,8 +88,13 @@ def main():
             if not args.appcast:
                 raise ValueError("appcast is required")
             if args.operation == "seed-feed" and not Path(args.appcast).exists():
-                # generate_appcast adds prefixed elements to the existing RSS root.
-                root = ET.Element("rss", {"version": "2.0", "xmlns:sparkle": SPARKLE_NAMESPACE})
+                # generate_appcast appends prefixed item nodes to the existing RSS root; it
+                # declares namespaces only on a root it creates itself.
+                root = ET.Element("rss", {
+                    "version": "2.0",
+                    "xmlns:sparkle": SPARKLE_NAMESPACE,
+                    "xmlns:dc": "http://purl.org/dc/elements/1.1/",
+                })
                 node = ET.SubElement(root, "channel")
                 ET.SubElement(node, "title").text = "FaifoCode Pro"
                 ET.SubElement(node, "{" + NAMESPACE + "}releaseChannel").text = args.channel

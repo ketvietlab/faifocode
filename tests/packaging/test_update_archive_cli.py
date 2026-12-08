@@ -185,7 +185,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         feed = self.updates / "appcast.xml"
         original = ('<?xml version="1.0"?><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" '
                     'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ketplus="urn:ketplus:release">'
-                    '<channel><title>ketPlus Pro</title><ketplus:releaseChannel>production</ketplus:releaseChannel>'
+                    '<channel><title>FaifoCode Pro</title><ketplus:releaseChannel>production</ketplus:releaseChannel>'
                     '<ketplus:architecture>arm64</ketplus:architecture>'
                     '<ketplus:releaseMode>release</ketplus:releaseMode><!-- preserve this -->'
                     '<item><sparkle:version>1</sparkle:version><sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>'
@@ -201,7 +201,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(feed.read_bytes(), original)
 
-    def test_new_feed_seed_declares_sparkle_namespace(self):
+    def test_new_feed_seed_declares_the_generators_namespaces(self):
         feed = self.root / "seed.xml"
         result = subprocess.run([sys.executable, str(self.script.with_name("update-release-policy.py")),
             "seed-feed", "--channel", "production", "--arch", "arm64", "--download-prefix",
@@ -210,6 +210,14 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         self.assertEqual(result.returncode, 0, result.stderr)
         namespaces = dict(value for _, value in ET.iterparse(feed, events=("start-ns",)))
         self.assertEqual(namespaces.get("sparkle"), "http://www.andymatuschak.org/xml-namespaces/sparkle")
+        self.assertEqual(namespaces.get("dc"), "http://purl.org/dc/elements/1.1/")
+        # generate_appcast appends prefixed nodes to the existing seed rather than
+        # creating a new RSS root with its own namespace declarations.
+        generated = feed.read_text().replace("</channel>", "<item><sparkle:version>2</sparkle:version>"
+            "<dc:creator>fixture</dc:creator><enclosure sparkle:edSignature=\"fixture\" />"
+            "</item></channel>")
+        item = ET.fromstring(generated).find("channel/item")
+        self.assertEqual(item.find("{http://www.andymatuschak.org/xml-namespaces/sparkle}version").text, "2")
 
     def test_external_key_symlink_is_resolved_before_signer(self):
         target = self.root / "external-key"
@@ -289,7 +297,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         result = self.run_update()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.updates / "KetPlus-0.1.50.zip").read_bytes(), b"synthetic archive")
-        self.assertIn("<title>ketPlus Pro</title>", (self.updates / "appcast.xml").read_text())
+        self.assertIn("<title>FaifoCode Pro</title>", (self.updates / "appcast.xml").read_text())
         self.assertEqual(len(self.calls.read_text().splitlines()), 2)
 
     def test_failed_signing_removes_the_partial_release(self):
@@ -331,7 +339,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
              "--sparkle-bin", str(self.bin), "--channel", "production", "--arch", "arm64"],
             env=self.env, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0, result.stderr)
-        self.assertIn("<title>ketPlus Pro</title>", (self.updates / "appcast.xml").read_text())
+        self.assertIn("<title>FaifoCode Pro</title>", (self.updates / "appcast.xml").read_text())
         self.assertTrue((self.updates / "KetPlus-0.1.50.zip").is_file())
 
     def test_accepts_filename_safe_prerelease_version(self):

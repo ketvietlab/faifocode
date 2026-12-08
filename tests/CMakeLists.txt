@@ -13,7 +13,11 @@ if(WIN32)
 endif()
 
 if(APPLE)
+    add_test(NAME ketplus_macos_package_architecture_tests
+        COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/MacPackageArchitectureTest.cmake")
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME ketplus_macos_qa_arch_feed_tests
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/packaging/test_qa_arch_feeds.py")
     add_test(NAME ketplus_macos_signing_cli_tests
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/packaging/test_signing_cli.py")
     add_test(NAME ketplus_macos_update_build_policy_tests

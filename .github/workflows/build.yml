@@ -172,3 +172,60 @@ jobs:
       test-shards: 16
       # Room for the 900-second journal tests on a slow runner.
       test-timeout: 30
+
+  pro-macos-release:
+    name: Pro Release (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: arm64, runner: macos-15}
+          - {arch: x86_64, runner: macos-15-intel}
+    # Native Intel avoids mixing arm64 Homebrew OpenSSL with an Intel Qt build.
+    # macos-13 is retired; both jobs use the same supported macOS/Qt generation.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
+        with:
+          version: "6.11.1"
+          modules: qt5compat qtwebsockets qtwebview
+          cache: true
+      - uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.11.1"
+      - name: Configure architecture-specific Pro Release
+        run: >-
+          cmake -S . -B build-release -G Ninja
+          -DCMAKE_BUILD_TYPE=Release -DKETPLUS_EDITION=pro -DKETPLUS_BUILD_TESTS=OFF
+          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }}
+          -DKETPLUS_BUNDLE_BROWSER_RUNTIME=ON
+          -DKETPLUS_PRODUCTION_RELEASE=ON
+          -DKETPLUS_CONTROL_URL=https://api.ketplus.app
+      - name: Build unsigned DMG
+        run: cmake --build build-release --target package --parallel 3
+      - name: Verify packaged daemon and Node architecture
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          app="$PWD/build-release/KetPlus.app"
+          test "$(lipo -archs "$app/Contents/MacOS/KetPlus")" = "$EXPECTED_ARCH"
+          test "$(lipo -archs "$app/Contents/Helpers/ketplus_daemon")" = "$EXPECTED_ARCH"
+          test "$(lipo -archs "$app/Contents/Resources/ketplus-browser/bin/node")" = "$EXPECTED_ARCH"
+          "$app/Contents/Helpers/ketplus_daemon" --build-info > build-release/daemon-build-info.json
+          python3 -c 'import json; assert json.load(open("build-release/daemon-build-info.json"))["control_url"] == "https://api.ketplus.app"'
+      # CI artifacts are unsigned handoff material, never a published release/feed.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ketplus-pro-macos-${{ matrix.arch }}-unsigned
+          path: |
+            build-release/KetPlus-*-${{ matrix.arch }}.dmg
+            build-release/daemon-build-info.json
+          if-no-files-found: error
+          retention-days: 3

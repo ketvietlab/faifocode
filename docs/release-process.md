@@ -209,6 +209,31 @@ The last command is a dry run. The owner follows the R2 review and execution
 steps below before adding `--execute`. Run the publication sequence manually,
 outside the build and promotion workflows.
 
+### Two architectures
+
+Each architecture is a separate DMG with its own build directory; never combine the
+two into a universal app, because the bundled browser runtime's Node is single
+architecture. Use a Qt SDK and OpenSSL built for the target architecture: Apple
+Silicon Homebrew libraries cannot satisfy an Intel link. Browser runtime staging
+runs the target Node and npm, so a cross-build needs a build-host Node of the target
+architecture (x64 Node under Rosetta through `KETPLUS_NODE_EXECUTABLE`) or a matching
+`KETPLUS_BROWSER_RUNTIME_DIR`; staging refuses a host Node of the wrong architecture.
+The DMG name carries `CMAKE_OSX_ARCHITECTURES` rather than the build host's processor.
+
+For each architecture, check `lipo -archs` on the app, its daemon and the bundled
+browser Node, and run the daemon's `--build-info`: `control_url` must be the intended
+production URL. `sign-notarize-dmg.sh` refuses relative input and output paths before
+it writes anything.
+
+The `pro-macos-release` job in `build.yml` builds both unsigned DMGs on native runners
+(`macos-15` for arm64, `macos-15-intel` for x86_64) and runs those checks. Its
+artifacts are handoff material only, never a signed distribution or a published feed.
+
+`python3 tests/packaging/test_qa_arch_feeds.py` signs synthetic archives with a
+throwaway Ed25519 key for both scoped feeds and checks that a feed of the other
+architecture and tampered, unsigned or wrong-key entries are refused. It needs only
+OpenSSL and the release policy script; it is not a Sparkle client update test.
+
 ### Preparing a scoped macOS update
 
 `publish-update.sh` defaults to `--mode release`: strict code-signature verification,
@@ -341,6 +366,10 @@ For clients already updated, publish a fixed release with a higher version.
 Packaging is not complete yet. Passing CI is necessary but does not by itself
 authorize distribution of an official binary.
 
+The DMG filename follows `CMAKE_OSX_ARCHITECTURES`, including when the build host
+has a different architecture. Verify the filename against the app, daemon and
+browser Node slices; the host processor is not evidence of the target slice.
+
 The unsigned package layout is available through the CMake `package` target as
 a branded drag-to-Applications DMG with a deterministic Finder layout that does
 not require Automation permission during packaging. It installs the per-user
@@ -362,9 +391,10 @@ the first launch waits on an online lookup and a scan of every bundled file
 enough to be reported as not responding.
 
 ```bash
-packaging/macos/sign-notarize-dmg.sh --dmg build/release/KetPlus-<version>-arm64.dmg \
+packaging/macos/sign-notarize-dmg.sh --dmg "$ABSOLUTE_UNSIGNED_DMG" \
+    --output "$ABSOLUTE_SIGNED_DMG" \
     --identity "Developer ID Application: <team name> (<team id>)" \
-    --notary-profile ketplus-notary
+    --notary-profile "$EXISTING_NOTARY_PROFILE"
 ```
 
 The same tool accepts `--app <staged>/KetPlus.app --output <signed>/KetPlus.app`
