@@ -34,7 +34,7 @@ class ManagedBackgroundEndToEndTest final : public QObject {
 
     void registryEventsReachDesktopAndWakeOnlyTheirOwner() {
         QStandardPaths::setTestModeEnabled(true);
-        QTemporaryDir directory;
+        QTemporaryDir directory(QDir::tempPath() + "/kp-bg-e2e-XXXXXX");
         QVERIFY(directory.isValid());
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto otherCwd = directory.filePath("other");

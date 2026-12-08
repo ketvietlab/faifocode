@@ -120,7 +120,7 @@ class DaemonClientReconnectTest final : public QObject {
 
   private slots:
     void aLostConnectionIsReplacedByANewSocketThatStillGetsReplies() {
-        QTemporaryDir directory;
+        QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
         QVERIFY(directory.isValid());
         const Environment environment(directory);
         QVERIFY(environment.ok);
@@ -146,7 +146,7 @@ class DaemonClientReconnectTest final : public QObject {
     }
 
     void aDaemonThatAppearsAfterRefusedAttemptsGetsRepliesToo() {
-        QTemporaryDir directory;
+        QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
         QVERIFY(directory.isValid());
         const Environment environment(directory);
         QVERIFY(environment.ok);

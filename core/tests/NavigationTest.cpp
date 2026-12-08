@@ -284,7 +284,7 @@ void NavigationTest::extractsCppSymbols() {
     for (const auto& symbol : symbols) {
         names.append(symbol.name);
     }
-    QCOMPARE(names, QStringList({QStringLiteral("ketplus"), QStringLiteral("MainWindow"),
+    QCOMPARE(names, QStringList({QStringLiteral("faifocode"), QStringLiteral("MainWindow"),
                                  QStringLiteral("Mode"), QStringLiteral("MainWindow::openFile"),
                                  QStringLiteral("helper")}));
     QCOMPARE(symbols.at(0).kind, QStringLiteral("namespace"));
