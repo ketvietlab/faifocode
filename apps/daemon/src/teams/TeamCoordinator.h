@@ -682,6 +682,18 @@ class TeamCoordinator : public QObject {
                           const QString& actor);
     TeamResult acceptReview(qint64 teamId, const QString& taskId, const QString& evidence,
                             const QString& reason, const QString& actor);
+    // The user's, from the desktop (TeamCoordinatorFindingResolutions.cpp): close the task's open
+    // findings of any severity, each `accepted` or `handed_over` to another task with a
+    // criterion, with a note for the history. The task becomes Ready on the current clean head.
+    struct FindingClosure final {
+        QString id;
+        QString status;
+        QString task;
+        QString criterion;
+    };
+    TeamResult closeFindings(qint64 teamId, const QString& taskId,
+                             const QList<FindingClosure>& closures, const QString& note,
+                             const QString& actor);
     // How many times a reply without a verdict is answered by asking the reviewer again.
     static constexpr int verdictRetries = 1;
 
@@ -797,6 +809,7 @@ class TeamCoordinator : public QObject {
                                     const QString& reason, const QString& actor);
     // accept_findings: the leader closes the task's open p2/nit findings, handing each over to
     // another task (which gets a criterion for it) or accepting it, and the task becomes Ready.
+    // With actor `user` (closeFindings), any severity, at any pass; the reason is the note.
     TeamResult acceptFindings(Team& team, const QString& taskId,
                               const review_policy::Request& request, const QString& reason,
                               const QString& actor);

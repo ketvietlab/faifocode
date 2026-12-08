@@ -6,6 +6,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamTaskDialog.h"
+#include "teams/TeamTaskForms.h"
 
 #include <QDesktopServices>
 #include <QJsonArray>
@@ -200,6 +201,21 @@ faifo::Dialog* TeamTaskDialog::present(QWidget* anchor, TeamDirectory* teams, co
     auto* body = new TeamTaskDialog(teams, teamId, taskId);
     dialog->setBody(body);
     dialog->setCardWidth(kCardWidth);
+    auto* edit = dialog->addButton(tr("Edit…"), faifo::ButtonVariant::Ghost);
+    edit->setObjectName(QStringLiteral("teamTaskEditOpen"));
+    connect(edit, &QAbstractButton::clicked, body, [body, teams, teamId, taskId] {
+        TeamTaskForms::openEdit(body->window(), teams, teamId, taskId);
+    });
+    auto* move = dialog->addButton(tr("Change state…"), faifo::ButtonVariant::Ghost);
+    move->setObjectName(QStringLiteral("teamTaskStateOpen"));
+    connect(move, &QAbstractButton::clicked, body, [body, teams, teamId, taskId] {
+        TeamTaskForms::openState(body->window(), teams, teamId, taskId);
+    });
+    auto* findings = dialog->addButton(tr("Close findings…"), faifo::ButtonVariant::Ghost);
+    findings->setObjectName(QStringLiteral("teamTaskFindingsOpen"));
+    connect(findings, &QAbstractButton::clicked, body, [body, teams, teamId, taskId] {
+        TeamTaskForms::openFindings(body->window(), teams, teamId, taskId);
+    });
     auto* hand = dialog->addButton(tr("Hand over…"), faifo::ButtonVariant::Ghost);
     hand->setObjectName(QStringLiteral("teamHandoverOpen"));
     connect(hand, &QAbstractButton::clicked, body, &TeamTaskDialog::openHandover);
@@ -212,7 +228,13 @@ faifo::Dialog* TeamTaskDialog::present(QWidget* anchor, TeamDirectory* teams, co
     });
     auto* close = dialog->addButton(tr("Close"), faifo::ButtonVariant::Primary);
     connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
-    const auto follow = [hand, owner, body](const bool hasOwner, const bool canHandOver) {
+    const auto follow = [edit, move, findings, hand, owner, body](const bool hasOwner,
+                                                                  const bool canHandOver) {
+        edit->setVisible(!body->state_.isEmpty() && body->state_ != QStringLiteral("done"));
+        move->setVisible(!TeamTaskForms::stateChanges(body->state_).isEmpty());
+        findings->setVisible(body->openFindings_ > 0 &&
+                             (body->state_ == QStringLiteral("in_progress") ||
+                              body->state_ == QStringLiteral("blocked")));
         owner->setVisible(hasOwner);
         hand->setVisible(canHandOver);
         hand->setText(body->ownerSession_.isEmpty() ? tr("Assign…") : tr("Hand over…"));

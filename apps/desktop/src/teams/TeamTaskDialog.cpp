@@ -14,6 +14,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamTaskForms.h"
 
 #include <QDateTime>
 #include <QEvent>
@@ -277,6 +278,8 @@ void TeamTaskDialog::rebuild() {
         task.insert(QStringLiteral("review_findings"), findings);
     ownerSession_.clear();
     canHandOver_ = false;
+    state_.clear();
+    openFindings_ = 0;
     if (task.isEmpty()) {
         auto* gone = new Text(tr("This task no longer exists."), details_);
         gone->setObjectName(QStringLiteral("teamTaskGone"));
@@ -291,6 +294,8 @@ void TeamTaskDialog::rebuild() {
     }
     const QString state = task.value(QStringLiteral("state")).toString();
     ownerSession_ = task.value(QStringLiteral("owner")).toString();
+    state_ = state;
+    openFindings_ = static_cast<int>(TeamTaskForms::openFindingsOf(task).size());
 
     // State and lane.
     auto* badges = new QWidget(details_);
@@ -443,18 +448,13 @@ void TeamTaskDialog::rebuild() {
         line->addWidget(text, 1);
         column->addLayout(line);
     }
-    auto* note = new QHBoxLayout;
-    note->setSpacing(px(8));
-    auto* lock = new faifo::Icon(QStringLiteral("lock"), 13, details_);
-    lock->setColor(token(u"text-muted"));
-    note->addWidget(lock, 0, Qt::AlignTop);
-    auto* rule = new Text(tr("Only the leader changes these. The reviewer checks the pull "
-                             "request against them."),
+    auto* rule = new Text(tr("The reviewer checks the pull request against them. Edit… changes "
+                             "them."),
                           details_);
+    rule->setObjectName(QStringLiteral("teamTaskCriteriaNote"));
     rule->setTone(QStringLiteral("text-muted"));
     rule->setType(12);
-    note->addWidget(rule, 1);
-    column->addLayout(note);
+    column->addWidget(rule);
 
     column->addWidget(new Rule(details_));
     column->addWidget(heading(tr("History"), details_, "teamTaskHistoryHeading"));

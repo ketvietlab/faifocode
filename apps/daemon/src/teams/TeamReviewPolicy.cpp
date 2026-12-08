@@ -74,8 +74,9 @@ std::optional<Finding> finding(const QJsonObject& j, bool persisted) {
         if (!minor(f))
             return std::nullopt;
     } else if (f.status == "handed_over" || f.status == "accepted") {
-        if (!leaderAcceptable(f) || f.actor.isEmpty() || f.actor.size() > 200 || !code(f.reason) ||
-            !revision(f.resolvedRevision) || !f.receipt.isEmpty() || !f.at.endsWith('Z') ||
+        if ((!leaderAcceptable(f) && f.actor != "user") || f.actor.isEmpty() ||
+            f.actor.size() > 200 || !code(f.reason) || !revision(f.resolvedRevision) ||
+            !f.receipt.isEmpty() || !f.at.endsWith('Z') ||
             !QDateTime::fromString(f.at, Qt::ISODateWithMs).isValid() ||
             (f.status == "handed_over" ? !taskReference(f.owner) : !f.owner.isEmpty()))
             return std::nullopt;
@@ -149,6 +150,9 @@ std::optional<Record> acceptedAtLimit(const Record& record) {
     return result;
 }
 bool blocks(const Finding& f) {
+    // The team's owner closed it: any severity, the owner's call.
+    if ((f.status == "handed_over" || f.status == "accepted") && f.actor == "user")
+        return false;
     if (f.severity == "p0" || f.severity == "p1" || f.severity == "unknown")
         return true;
     if (f.status == "fixed" || f.status == "deferred")
@@ -337,7 +341,8 @@ std::optional<Record> leaderAccept(const Record& record, const Request& request,
     for (const auto& change : request.resolutions) {
         auto f = std::find_if(result.findings.begin(), result.findings.end(),
                               [&](const Finding& f) { return f.id == change.id; });
-        if (f == result.findings.end() || f->status != "open" || !leaderAcceptable(*f))
+        if (f == result.findings.end() || f->status != "open" ||
+            (!leaderAcceptable(*f) && actor != "user"))
             return std::nullopt;
         f->status = change.status;
         f->actor = actor;

@@ -1,5 +1,6 @@
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QFile>
@@ -7,6 +8,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 #include <memory>
 
 using namespace faifocode::daemon;
@@ -293,6 +295,86 @@ class TeamFindingResolutionTest final : public QObject {
         blockAtTheLimit();
         QCOMPARE(decide(accept(accepted)), QStringLiteral("review_required"));
         QCOMPARE(task().state, state::blocked);
+    }
+
+    // The user owns the team: any severity, at any pass, with a note; the acceptance names the
+    // user and survives a reload of the journal.
+    void theUserClosesFindingsOfAnySeverity() {
+        using Closure = TeamCoordinator::FindingClosure;
+        const auto close = [&](const QList<Closure>& closures, const QString& note,
+                               const QString& actor = "user") {
+            return teams_->closeFindings(team_, id_, closures, note, actor)
+                .error.value_or(TeamError{})
+                .code;
+        };
+        blockAtTheLimit();
+        const QList<Closure> accepted{{.id = "f1", .status = "accepted"}};
+        QCOMPARE(close(accepted, "Good enough", "lead"), QStringLiteral("role_forbidden"));
+        QCOMPARE(close(accepted, "  "), QStringLiteral("invalid_payload"));
+        QCOMPARE(close({{.id = "f1", .status = "fixed"}}, "Done"),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(
+            close({{.id = "f1", .status = "handed_over", .task = id_, .criterion = "x"}}, "Later"),
+            QStringLiteral("invalid_payload"));
+        QCOMPARE(close({{.id = "f9", .status = "accepted"}}, "Done"),
+                 QStringLiteral("review_required"));
+        QCOMPARE(task().state, state::blocked);
+
+        QVERIFY(close(accepted, "The p1 is a false alarm.").isEmpty());
+        QCOMPARE(task().state, state::ready);
+        QVERIFY(task().acceptance);
+        QCOMPARE(task().acceptance->source, QStringLiteral("owner_acceptance"));
+        QCOMPARE(task().acceptance->actor, QStringLiteral("user"));
+        QVERIFY(completion::valid(*teams_->team(team_), task()));
+        const auto& finding = task().reviewFindings->findings.at(0);
+        QCOMPARE(finding.severity, QStringLiteral("p1"));
+        QCOMPARE(finding.status, QStringLiteral("accepted"));
+        QCOMPARE(finding.actor, QStringLiteral("user"));
+        QCOMPARE(finding.resolvedRevision, fix_);
+        QVERIFY(!review_policy::blocks(*task().reviewFindings));
+        QVERIFY(std::any_of(task().history.cbegin(), task().history.cend(),
+                            [](const auto& e) { return e.kind == "findings_accepted"; }));
+        // A replay finds nothing open.
+        QCOMPARE(close(accepted, "Again"), QStringLiteral("invalid_transition"));
+
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->load();
+        QVERIFY(task().reviewFindings && !task().reviewFindings->legacy);
+        QCOMPARE(task().reviewFindings->findings.at(0).status, QStringLiteral("accepted"));
+        QVERIFY(completion::valid(*teams_->team(team_), task()));
+    }
+    // At the first pass, a finding handed over gives the other task a criterion for it; a
+    // dirty checkout or an unmet criterion closes nothing.
+    void theUserHandsAFindingOverAtTheFirstPass() {
+        QString other;
+        QVERIFY(teams_
+                    ->createTask(team_, {.title = "Route", .lane = "Api", .criteria = {"Routed"}},
+                                 "lead", &other)
+                    .ok());
+        const QList<TeamCoordinator::FindingClosure> handed{
+            {.id = "f1", .status = "handed_over", .task = other, .criterion = "Lines fit."}};
+        QCOMPARE(task().round, 1);
+        host_.dirty.insert(task().worktree);
+        QCOMPARE(teams_->closeFindings(team_, id_, handed, "Later", "user").error->code,
+                 QStringLiteral("stale_revision"));
+        host_.dirty.remove(task().worktree);
+        QVERIFY(teams_
+                    ->updateTask(team_, id_,
+                                 {{"met", QJsonArray{QJsonObject{{"index", 0}, {"met", false}}}}},
+                                 "user")
+                    .ok());
+        QCOMPARE(teams_->closeFindings(team_, id_, handed, "Later", "user").error->code,
+                 QStringLiteral("acceptance_incomplete"));
+        QVERIFY(teams_
+                    ->updateTask(team_, id_,
+                                 {{"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}},
+                                 "user")
+                    .ok());
+        QVERIFY(teams_->closeFindings(team_, id_, handed, "Later", "user").ok());
+        QCOMPARE(task().state, state::ready);
+        QCOMPARE(task().reviewFindings->findings.at(0).owner, other);
+        QCOMPARE(teams_->team(team_)->task(other)->criteria.last().text,
+                 QStringLiteral("Lines fit."));
     }
 
   private:

@@ -23,7 +23,8 @@ class TeamDirectory;
 // reviewer, pull request, branch, worktree, dependencies), the description as Markdown (a long
 // one is cut, with Show all), the acceptance criteria and the history, read a page at a time
 // with team.task.get (ADR 0115). It scrolls inside the dialog and follows the team while open.
-// Hand over… opens a second dialog that needs a new owner and a reason (#457).
+// Hand over… opens a second dialog that needs a new owner and a reason (#457). Edit…, Change
+// state… and Close findings… are the user's own controls (TeamTaskForms).
 class TeamTaskDialog final : public QWidget {
     Q_OBJECT
 
@@ -97,6 +98,9 @@ class TeamTaskDialog final : public QWidget {
     bool historyAgain_{false};
     bool wholeDescription_{false};
     bool canHandOver_{false};
+    // The footer's Change state… and Close findings… follow these.
+    QString state_;
+    int openFindings_{0};
     QJsonObject shown_;
     int builds_{0};
 };

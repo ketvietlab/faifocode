@@ -144,6 +144,7 @@ TeamResult TeamCoordinator::acceptReview(const qint64 teamId, const QString& tas
 // The leader closes p2 and nit findings once the reviewer has had the task's automatic passes:
 // handed over to another task, which gets a criterion for it, or accepted as they are. The
 // reviewer's verdict stays as it was; the record names the leader, the reason and the head.
+// The user (closeFindings) closes findings of any severity at any pass, with a note.
 TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
                                            const review_policy::Request& request,
                                            const QString& reason, const QString& actor) {
@@ -151,8 +152,9 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
     const auto refused = [teamId](const QString& code, const QString& message) {
         return TeamResult{.error = TeamError{code, message}, .teamId = teamId};
     };
+    const bool user = actor == QStringLiteral("user");
     const Task* found = std::as_const(team).task(taskId);
-    if (found->round < std::min(2, team.maxRounds))
+    if (!user && found->round < std::min(2, team.maxRounds))
         return refused("review_required",
                        "The reviewer has not had this task's automatic review passes yet.");
     for (const auto& change : request.resolutions) {
@@ -164,7 +166,7 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
                            QStringLiteral("%1 cannot take a finding over: hand it to another "
                                           "open task of this team.")
                                .arg(change.task));
-        if (!team.leaderWritesRequirements)
+        if (!user && !team.leaderWritesRequirements)
             return refused("role_forbidden",
                            "This team's requirements are written elsewhere: accept the finding "
                            "or ask the user to add the criterion to the other task.");
@@ -177,6 +179,8 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
     }
     const auto accepted =
         review_policy::leaderAccept(*found->reviewFindings, request, actor, nowIso());
+    if (!accepted && user)
+        return refused("review_required", "Close every open finding that blocks the task at once.");
     if (!accepted)
         return refused("review_required",
                        "Only open p2 or nit findings with a known impact and scope and no "
@@ -218,12 +222,14 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
         closed.append(QJsonObject{{QStringLiteral("id"), change.id},
                                   {QStringLiteral("status"), change.status},
                                   {QStringLiteral("task"), change.task}});
+    const QString route =
+        user ? QStringLiteral("owner_acceptance") : QStringLiteral("leader_acceptance");
     addHistory(*task, actor, QStringLiteral("findings_accepted"),
                say(team.language,
                    QT_TRANSLATE_NOOP("Team", "%1 closed the open findings (%2); the reviewer's "
                                              "verdict is unchanged."))
                    .arg(actorName(team, actor), reason),
-               {{QStringLiteral("route"), QStringLiteral("leader_acceptance")},
+               {{QStringLiteral("route"), route},
                 {QStringLiteral("reason"), reason},
                 {QStringLiteral("actor"), actor},
                 {QStringLiteral("revision"), request.head},
@@ -231,18 +237,102 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
                 {QStringLiteral("at"), nowIso()}});
     updates.append(
         {.kind = QStringLiteral("findings_accepted"),
-         .text = say(team.language,
-                     QT_TRANSLATE_NOOP("Team", "%1: the leader closed its open findings (%2)."))
-                     .arg(taskId, reason),
+         .text =
+             user ? say(team.language,
+                        QT_TRANSLATE_NOOP("Team", "%1: the user closed its open findings (%2)."))
+                        .arg(taskId, reason.left(500))
+                  : say(team.language,
+                        QT_TRANSLATE_NOOP("Team", "%1: the leader closed its open findings (%2)."))
+                        .arg(taskId, reason),
          .taskId = taskId});
-    applyMove(team, *task, state::ready, actor, QStringLiteral("findings closed by the leader"),
+    applyMove(team, *task, state::ready, actor,
+              user ? QStringLiteral("findings closed by the user")
+                   : QStringLiteral("findings closed by the leader"),
               updates);
-    completion::seal(team, *task, QStringLiteral("leader_acceptance"), actor,
-                     host_->completionRepository(team, *task));
+    completion::seal(team, *task, route, actor, host_->completionRepository(team, *task));
     offerMerges(team, updates);
     if (auto error = commit(team, before, actor, updates))
         return {.error = error, .teamId = teamId};
     return {.teamId = teamId};
+}
+
+// The user owns the team: any open finding, any severity, at any pass, without the leader's
+// review fences. The task still needs its criteria met, its dependencies done and a clean
+// checkout, whose head the acceptance names.
+TeamResult TeamCoordinator::closeFindings(const qint64 teamId, const QString& taskId,
+                                          const QList<FindingClosure>& closures,
+                                          const QString& note, const QString& actor) {
+    const auto refused = [teamId](const QString& code, const QString& message) {
+        return TeamResult{.error = TeamError{code, message}, .teamId = teamId};
+    };
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return refused("team_not_found", "The team no longer exists.");
+    if (actor != QStringLiteral("user"))
+        return refused("role_forbidden", "Only the user closes findings this way.");
+    const Task* found = std::as_const(*team).task(taskId);
+    if (!found)
+        return refused("task_not_found", QStringLiteral("There is no task %1.").arg(taskId));
+    const QString reason = note.trimmed();
+    if (reason.isEmpty() || reason.size() > 2000)
+        return refused("invalid_payload", "Say in a note why the findings are closed.");
+    if (!found->reviewFindings || found->reviewFindings->legacy)
+        return refused("review_required",
+                       QStringLiteral("%1 has no structured findings to close. Close the task "
+                                      "instead.")
+                           .arg(taskId));
+    if (found->state == state::done || found->state == state::ready ||
+        found->state == state::inReview || team->reviewInFlight(taskId) ||
+        (found->state != state::inProgress && !blockedByReview(*found)))
+        return refused("invalid_transition",
+                       "Findings are closed while the task is in progress or blocked by its "
+                       "review, not during a review.");
+    if (closures.isEmpty() || closures.size() > 32)
+        return refused("invalid_payload", "Name the findings to close.");
+    review_policy::Request request{.action = QStringLiteral("accept_findings"),
+                                   .teamRevision = team->revision,
+                                   .taskRevision = found->changedRevision};
+    for (const FindingClosure& closure : closures) {
+        const bool handedOver = closure.status == QStringLiteral("handed_over");
+        const QString criterion = closure.criterion.trimmed();
+        if ((!handedOver && closure.status != QStringLiteral("accepted")) ||
+            (handedOver && (!review_policy::taskReference(closure.task) || criterion.isEmpty() ||
+                            criterion.toUtf8().size() > 2000)))
+            return refused("invalid_payload",
+                           "Accept each finding, or hand it to another task with a criterion.");
+        request.resolutions.append({.id = closure.id,
+                                    .status = closure.status,
+                                    .reason = QStringLiteral("owner_closed"),
+                                    .task = handedOver ? closure.task : QString(),
+                                    .criterion = handedOver ? criterion : QString()});
+    }
+    const bool complete = std::all_of(found->criteria.cbegin(), found->criteria.cend(),
+                                      [](const Criterion& c) { return c.met; });
+    const bool dependencies =
+        std::all_of(found->dependsOn.cbegin(), found->dependsOn.cend(), [team](const QString& id) {
+            const Task* t = team->task(id);
+            return t && t->state == state::done;
+        });
+    if (!complete || !dependencies)
+        return refused("acceptance_incomplete",
+                       QStringLiteral("Mark every criterion of %1 met and finish its "
+                                      "dependencies first, or close the task.")
+                           .arg(taskId));
+    const Member* owner = team->member(found->owner);
+    if (!owner || owner->role != role::developer)
+        return refused("acceptance_incomplete",
+                       QStringLiteral("%1 has no developer to merge it. Assign it first, or "
+                                      "close the task.")
+                           .arg(taskId));
+    const Team scope = taskScope(*team, *found);
+    const auto dirty = host_->hasUncommittedWork(found->worktree);
+    request.head = host_->taskCommit(scope, *found);
+    if (!review_policy::revision(request.head) || !dirty || *dirty)
+        return refused("stale_revision",
+                       QStringLiteral("The checkout of %1 must be readable and clean: ask its "
+                                      "owner to commit first.")
+                           .arg(taskId));
+    return acceptFindings(*team, taskId, request, reason, actor);
 }
 
 TeamResult TeamCoordinator::askUserForReviewPass(Team& team, const QString& taskId,

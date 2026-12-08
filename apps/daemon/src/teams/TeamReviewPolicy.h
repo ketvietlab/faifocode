@@ -72,8 +72,9 @@ struct Request final {
 // passes: p2 or nit, known impact and scope, no mandatory rule. Never p0, p1 or unknown.
 [[nodiscard]] bool leaderAcceptable(const Finding& finding);
 // accept_findings: every named finding becomes `handed_over` (to resolution.task) or
-// `accepted`, recorded with the leader, reason, head and time. Nothing when a named finding is
-// not open or not leaderAcceptable, or when a finding still blocks afterwards.
+// `accepted`, recorded with the actor, reason, head and time. Nothing when a named finding is
+// not open, or not leaderAcceptable for a leader, or when a finding still blocks afterwards.
+// The user (actor `user`), who owns the team, closes findings of any severity.
 [[nodiscard]] std::optional<Record> leaderAccept(const Record& record, const Request& request,
                                                  const QString& actor, const QString& at);
 // A task id such as T-3.

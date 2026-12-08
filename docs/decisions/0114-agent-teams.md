@@ -1017,6 +1017,9 @@ trusted local clients only (`forbidden` otherwise; agents use the tools below):
 `team.provider.set` (below),
 `team.task.list`, `team.task.get`, `team.task.create`, `team.task.update`,
 `team.task.assign`, `team.task.handover`, `team.task.move`, `team.task.criteria.set`,
+`team.task.findings.close` (`{team_id, task_id, findings: [{id, status: accepted |
+handed_over, task?, criterion?}], note}`; the user closes open review findings of any
+severity, see `2026-12-08-owner-controls-team-tasks.md`),
 `team.decision.list`, `team.decision.answer`, `team.storage.get` (`{team_id}`; answers
 `{storage: {free_bytes, level, warn_bytes, stop_bytes, worktrees: [{task_id, title, branch,
 path, size_bytes}]}}`, `free_bytes` and `size_bytes` null when unknown, `level` `low`,
