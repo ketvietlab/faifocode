@@ -692,14 +692,14 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
                                      Qt::KeepAspectRatio, Qt::SmoothTransformation);
                 image.setDevicePixelRatio(density);
                 // Whole pixels would round the aspect ratio; the row keeps the file's own.
-                image.setText(QStringLiteral("ketplus-natural-size"),
+                image.setText(QStringLiteral("faifocode-natural-size"),
                               QStringLiteral("%1x%2").arg(natural.width()).arg(natural.height()));
                 textDocument->addResource(QTextDocument::ImageResource, source, image);
             }
             const qreal naturalWidth =
                 rasterMermaid ? image.width() / 2.0 : image.deviceIndependentSize().width();
             qreal width = qMin(naturalWidth, qMax(1.0, availableWidth - 2));
-            const auto natural = image.text(QStringLiteral("ketplus-natural-size")).split(u'x');
+            const auto natural = image.text(QStringLiteral("faifocode-natural-size")).split(u'x');
             const qreal aspect = natural.size() == 2 && natural.at(0).toInt() > 0
                                      ? natural.at(1).toDouble() / natural.at(0).toDouble()
                                      : qreal(image.height()) / image.width();

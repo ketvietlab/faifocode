@@ -852,7 +852,7 @@ class RemoteRelayBackendTest final : public QObject {
                 return {};
             QJsonObject scope{{"repositoryId", "repo-1"},
                               {"worktreeId", "wt-empty"},
-                              {"repositoryLabel", "ketplus"},
+                              {"repositoryLabel", "faifocode"},
                               {"worktreeLabel", "repository"}};
             if (mode == QStringLiteral("invalid"))
                 scope.insert("sidebarVisible", "not-a-boolean");
@@ -917,7 +917,7 @@ class RemoteRelayBackendTest final : public QObject {
             return {{"configuration", QJsonObject{}},
                     {"worktree", QJsonObject{{"repositoryId", "repo-1"},
                                              {"worktreeId", "wt-empty"},
-                                             {"repositoryLabel", "ketplus"},
+                                             {"repositoryLabel", "faifocode"},
                                              {"worktreeLabel", "repository"},
                                              {"sidebarVisible", signedVisible}}}};
         };

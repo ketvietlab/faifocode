@@ -141,7 +141,7 @@ QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
 
-// ketplus T-78: a journal grouped before FaifoCode's agents tools left the transcript holds them
+// faifocode T-78: a journal grouped before FaifoCode's agents tools left the transcript holds them
 // in its groups' counts. Each session where one joined a group is grouped again, once, by the
 // bounded passes after open (ADR 0097); canonical and replay events are not changed.
 bool regroupInternalSteps(QSqlDatabase& database, QString* error) {

@@ -128,7 +128,7 @@ SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchSta
     appPath_->setText(settings_.browserAppPath);
     appPath_->setObjectName(QStringLiteral("browserToolsAppPath"));
     const QString detected = browser_tools::detectBrowserAppPath(searchStart_);
-    appPath_->setPlaceholderText(detected.isEmpty() ? QStringLiteral("~/dev/ketplus") : detected);
+    appPath_->setPlaceholderText(detected.isEmpty() ? QStringLiteral("~/dev/faifocode") : detected);
     layout->addWidget(settings_rows::field(
         tr("Allowed origins"),
         tr("Separate origins with commas. Include loopback to allow localhost."), origins_, this));

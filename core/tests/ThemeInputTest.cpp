@@ -276,7 +276,7 @@ class ThemeInputTest : public QObject {
         if (!qEnvironmentVariableIsSet("FAIFOCODE_TEST_WRITE_FILESYSTEM_ROOT"))
             QSKIP("Set FAIFOCODE_TEST_WRITE_FILESYSTEM_ROOT=1 to test a filesystem-root source.");
         const QString root = QDir::rootPath();
-        QTemporaryDir dir(QDir(root).filePath(QStringLiteral("ketplus-include-root-XXXXXX")));
+        QTemporaryDir dir(QDir(root).filePath(QStringLiteral("faifocode-include-root-XXXXXX")));
         if (!dir.isValid())
             QSKIP("The filesystem root is not writable here.");
         QVERIFY(write(dir.filePath("base.json"), "{\"color\":1}"));

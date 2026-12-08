@@ -1,7 +1,7 @@
 # The digest apps/browser/scripts/source-digest.mjs writes to runtime.json as sourceSha256.
 function(faifocode_browser_source_digest app_dir out_var)
     file(GLOB_RECURSE faifocode_digest_files RELATIVE "${app_dir}" LIST_DIRECTORIES false
-        "${app_dir}/src/*" "${app_dir}/.claude/skills/ketplus-browser/*")
+        "${app_dir}/src/*" "${app_dir}/.claude/skills/faifocode-browser/*")
     list(APPEND faifocode_digest_files package.json package-lock.json)
     list(SORT faifocode_digest_files)
     set(faifocode_digest_manifest "")
@@ -39,7 +39,7 @@ function(faifocode_browser_check_runtime app_dir runtime_dir allow_stale)
     endif()
 endfunction()
 
-# Fails unless a prebuilt runtime is the ketplus-browser runtime for this platform and the Node.js
+# Fails unless a prebuilt runtime is the faifocode-browser runtime for this platform and the Node.js
 # version pinned in apps/browser/runtime/node-runtime.json. platform is "darwin-arm64",
 # "win32-x64", ... as package-runtime.mjs writes it.
 function(faifocode_browser_check_runtime_manifest app_dir runtime_dir platform)
@@ -55,13 +55,13 @@ function(faifocode_browser_check_runtime_manifest app_dir runtime_dir platform)
         GET "${faifocode_runtime_json}" nodeVersion)
     string(JSON faifocode_runtime_platform ERROR_VARIABLE faifocode_json_error
         GET "${faifocode_runtime_json}" platform)
-    if(NOT faifocode_runtime_name STREQUAL "ketplus-browser"
+    if(NOT faifocode_runtime_name STREQUAL "faifocode-browser"
        OR NOT faifocode_runtime_node STREQUAL faifocode_node_pin_version
        OR NOT faifocode_runtime_platform STREQUAL platform)
         message(FATAL_ERROR
             "The browser runtime ${runtime_dir} is '${faifocode_runtime_name}' node "
             "'${faifocode_runtime_node}' platform '${faifocode_runtime_platform}'; this build needs "
-            "ketplus-browser node ${faifocode_node_pin_version} ${platform}. "
+            "faifocode-browser node ${faifocode_node_pin_version} ${platform}. "
             "Re-stage it with apps/browser/scripts/package-runtime.mjs.")
     endif()
 endfunction()

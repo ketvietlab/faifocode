@@ -7,7 +7,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 MOCK = Path(__file__).resolve().parents[1]
-PRODUCT = MOCK.parents[1] / "modules/remote/translations/ketplus_teams_vi.ts"
+PRODUCT = MOCK.parents[1] / "modules/remote/translations/faifocode_teams_vi.ts"
 
 
 def catalog(path):

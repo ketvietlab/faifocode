@@ -165,7 +165,7 @@ void scrollThroughHistory(FakeMachineBackend& backend, const QString& session) {
     requestOlder(view, 3);
     QVERIFY(requestCompleted(view, 3));
     QCOMPARE(backend.calls("transcriptPage").size(), pages.size());
-    // ketplus#598: the rich renderer, with no "simplified transcript" note.
+    // faifocode#598: the rich renderer, with no "simplified transcript" note.
     QVERIFY(renderer(view)->transcriptOnly());
     QVERIFY(view.findChild<QLabel*>("machineTranscriptNote") == nullptr);
 }
@@ -248,7 +248,7 @@ class MachineTranscriptPagingTest final : public QObject {
         QVERIFY(view.session()->lastError().isEmpty());
     }
 
-    // ketplus#598: an older page is prepended and a live event appended in place, so the
+    // faifocode#598: an older page is prepended and a live event appended in place, so the
     // renderer keeps the reader's place (it anchors their row) instead of rebuilding the rows.
     void pagesAndLiveEventsKeepTheRenderedRows() {
         FakeMachineBackend ssh("fp-ssh", Route::Ssh);

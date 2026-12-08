@@ -11,13 +11,13 @@
 #include <optional>
 
 // Desktop side of a runner job's source: freeze a worktree's current state, including
-// uncommitted and untracked changes, as a commit in a KetPlus-owned store, then pack what a
+// uncommitted and untracked changes, as a commit in a FaifoCode-owned store, then pack what a
 // runner needs beyond the snapshot it already holds. The user's repository is only read.
 namespace faifocode::runner::snapshot {
 
 struct SnapshotRequest {
     QString worktreePath; // absolute worktree root; a linked worktree is fine
-    // A KetPlus-owned bare repository outside the user's repository, created on first use.
+    // A FaifoCode-owned bare repository outside the user's repository, created on first use.
     // It reads the repository's objects without ever writing to them, and is bound to one
     // repository (all of that repository's worktrees may share it).
     QString storePath;

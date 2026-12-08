@@ -4,7 +4,7 @@
 # it once the new files are in place.
 set -e
 
-service=ketplus-runner.service
+service=faifocode-runner.service
 
 case "$1" in
 remove | deconfigure)

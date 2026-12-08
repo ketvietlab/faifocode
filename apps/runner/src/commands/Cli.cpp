@@ -92,7 +92,7 @@ std::optional<CommandOptions> parse(const QStringList& arguments, const CommandS
 
 QString helpText() {
     return QStringLiteral(
-        "Usage: ketplus-runner COMMAND [OPTIONS]\n"
+        "Usage: faifocode-runner COMMAND [OPTIONS]\n"
         "\n"
         "Commands:\n"
         "  register TOKEN|- [--token-file FILE] [--name NAME] [--label LABEL]...\n"
@@ -105,11 +105,11 @@ QString helpText() {
         "  status              Show the runner and its desktops\n"
         "  run [--work-dir DIR]\n"
         "                      Keep the runner online and run its jobs; workspaces go in DIR\n"
-        "                      (default: $XDG_CACHE_HOME/ketplus-runner/RUNNER_ID/work, else\n"
-        "                      ~/.cache/ketplus-runner/RUNNER_ID/work)\n"
+        "                      (default: $XDG_CACHE_HOME/faifocode-runner/RUNNER_ID/work, else\n"
+        "                      ~/.cache/faifocode-runner/RUNNER_ID/work)\n"
         "\n"
         "Every command takes --state-dir DIR (default: $FAIFOCODE_RUNNER_STATE_DIR, else\n"
-        "$XDG_STATE_HOME/ketplus-runner, else ~/.local/state/ketplus-runner).\n"
+        "$XDG_STATE_HOME/faifocode-runner, else ~/.local/state/faifocode-runner).\n"
         "A token given as \"-\" is read from standard input.\n"
         "\n"
         "Exit codes:\n"
@@ -132,7 +132,7 @@ int runCli(const QStringList& arguments, const Environment& environment) {
         return toInt(arguments.isEmpty() ? ExitCode::Usage : ExitCode::Ok);
     }
     if (arguments.front() == QStringLiteral("--version")) {
-        environment.out(QStringLiteral("ketplus-runner %1").arg(environment.runnerVersion));
+        environment.out(QStringLiteral("faifocode-runner %1").arg(environment.runnerVersion));
         return toInt(ExitCode::Ok);
     }
     for (const CommandSpec& spec : commands()) {
@@ -151,7 +151,7 @@ int runCli(const QStringList& arguments, const Environment& environment) {
 
 ExitCode runRunner(const CommandOptions& options, const Environment& environment) {
     if (!options.positional.isEmpty()) {
-        environment.err(QStringLiteral("Usage: ketplus-runner run"));
+        environment.err(QStringLiteral("Usage: faifocode-runner run"));
         return ExitCode::Usage;
     }
     if (!supportedPlatform(environment))
@@ -163,7 +163,7 @@ ExitCode runRunner(const CommandOptions& options, const Environment& environment
         return ExitCode::State;
     const RunnerState state(*directory);
     if (!state.hasIdentity()) {
-        environment.err(QStringLiteral("This runner is not registered; run `ketplus-runner "
+        environment.err(QStringLiteral("This runner is not registered; run `faifocode-runner "
                                        "register` first."));
         return ExitCode::Usage;
     }

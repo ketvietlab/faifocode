@@ -5,14 +5,14 @@
 # conffile) stay. purge: deletes the state, work and job control directories, the service
 # drop-in and the profile's compiled cache, and the account and group when the package created
 # them; dpkg deletes the conffile. No network: a runner purged without
-# `ketplus-runner deregister` stays listed on the Relay until removed there.
+# `faifocode-runner deregister` stays listed on the Relay until removed there.
 set -e
 
-account=ketplus-runner
-base=/var/lib/ketplus-runner
+account=faifocode-runner
+base=/var/lib/faifocode-runner
 record=$base/package-created
-dropin=/etc/systemd/system/ketplus-runner.service.d
-profile=ketplus-job-executor
+dropin=/etc/systemd/system/faifocode-runner.service.d
+profile=faifocode-job-executor
 
 created() {
     [ -f "$record" ] && grep -qx "$1" "$record"
@@ -37,13 +37,13 @@ purge)
         if [ -d /run/systemd/system ]; then
             systemctl stop "user@$uid.service" || true
         fi
-        rm -rf "/tmp/ketplus-jobs-$uid"
+        rm -rf "/tmp/faifocode-jobs-$uid"
         userdel "$account"
     fi
     if created group && getent group "$account" >/dev/null; then
         groupdel "$account"
     fi
-    rm -rf "$base" /var/cache/ketplus-runner
+    rm -rf "$base" /var/cache/faifocode-runner
     # The profile's compiled cache, written by apparmor_parser -W in postinst.
     rm -f /var/cache/apparmor/*/"$profile" /etc/apparmor.d/cache/"$profile"
     [ ! -d /run/systemd/system ] || systemctl daemon-reload

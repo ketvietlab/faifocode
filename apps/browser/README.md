@@ -71,7 +71,7 @@ Tests use the same selection; run them against Playwright’s Chromium with
 
 `node scripts/package-runtime.mjs --out <dir> [--node-cache <dir>]` stages the
 self-contained runtime that macOS Release builds copy into
-`FaifoCode Pro.app/Contents/Resources/ketplus-browser` (CMake option
+`FaifoCode Pro.app/Contents/Resources/faifocode-browser` (CMake option
 `FAIFOCODE_BUNDLE_BROWSER_RUNTIME`; `FAIFOCODE_BROWSER_RUNTIME_DIR` bundles a prebuilt
 one). It contains the Node.js version pinned with its sha256 in
 `runtime/node-runtime.json`, `src/`, production `node_modules` from `npm ci
@@ -107,8 +107,8 @@ Core methods are `browser.session.create`, `browser.session.request`,
 `browser.observe`, `browser.act`, `browser.wait`, `browser.capture`, and
 `visual.compare`.
 
-Agents should load the `ketplus-browser` skill in
-`.claude/skills/ketplus-browser/`. It covers interface selection, the
+Agents should load the `faifocode-browser` skill in
+`.claude/skills/faifocode-browser/`. It covers interface selection, the
 observe/act loop, error recovery, output budgets and comparison recipes, and
 bundles `scripts/browser-rpc.mjs`, a JSON-RPC client for scripted flows.
 

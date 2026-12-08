@@ -425,7 +425,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                               turnCompletion(*inserted, QStringLiteral("interrupted")));
         // Older builds could persist an entire pasted handoff as a provider title.
         // Repair only that recognizable shape; ordinary and manual titles stay intact.
-        if (stored.title.contains(QStringLiteral("<ketplus_response_preferences>")) &&
+        if (stored.title.contains(QStringLiteral("<faifocode_response_preferences>")) &&
             stored.title.contains(QStringLiteral("User request:"), Qt::CaseInsensitive))
             (void)updateSessionTitle(*inserted, conversation_title::suggest(stored.title), false);
         if (!stored.threadId.isEmpty()) {
@@ -1735,7 +1735,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                                     "was kept."));
     // T-60: only Codex and Claude delete the threads FaifoCode started for a conversation. A
     // thread of another provider (Cursor, or one this daemon does not know) lives in that
-    // provider's own store, outside KetPlus-owned paths: deleting the conversation removes
+    // provider's own store, outside FaifoCode-owned paths: deleting the conversation removes
     // FaifoCode's local data and leaves that history to the provider, as the delete dialog says.
     QJsonArray cleanup;
     for (const auto& value : *targets) {
@@ -3145,7 +3145,7 @@ void SessionHost::routeProviderError(const QJsonValue& taggedId, const QString& 
                                      const QString& message) {
     if (managedTaskPermission(taggedId, {{"decision", "decline"}}))
         return;
-    if (taggedId.toObject().value("ketplus_async_question").toBool())
+    if (taggedId.toObject().value("faifocode_async_question").toBool())
         return;
     QString adapterName;
     QJsonValue requestId = taggedId;

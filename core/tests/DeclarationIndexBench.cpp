@@ -10,7 +10,7 @@
 
 #include "codeindex/DeclarationIndex.h"
 
-#include <ketplus/syntax/SyntaxTree.h>
+#include <faifocode/syntax/SyntaxTree.h>
 
 #include <QCoreApplication>
 #include <QElapsedTimer>

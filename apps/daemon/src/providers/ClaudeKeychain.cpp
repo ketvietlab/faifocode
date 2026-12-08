@@ -13,7 +13,7 @@ ClaudeCredentials::Storage ClaudeCredentials::keychainStorage(const QString& pro
         auto dict = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
                                               &kCFTypeDictionaryValueCallBacks);
         CFDictionarySetValue(dict, kSecClass, kSecClassGenericPassword);
-        CFDictionarySetValue(dict, kSecAttrService, CFSTR("vn.ketviet.ketplus.claude-api"));
+        CFDictionarySetValue(dict, kSecAttrService, CFSTR("dev.faifocode.claude-api"));
         auto name = CFStringCreateWithCString(nullptr, account.constData(), kCFStringEncodingUTF8);
         CFDictionarySetValue(dict, kSecAttrAccount, name);
         CFRelease(name);

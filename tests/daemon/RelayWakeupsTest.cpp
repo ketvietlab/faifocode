@@ -71,8 +71,8 @@ class RelayWakeupsTest final : public QObject {
         QStringList none;
         // A relay served under a tenant path keeps that path.
         QCOMPARE(
-            wakeups(QUrl(QStringLiteral("https://relay.example/native/ketplus")), &none)->url(),
-            QUrl(QStringLiteral("wss://relay.example/native/ketplus/v2/relay")));
+            wakeups(QUrl(QStringLiteral("https://relay.example/native/faifocode")), &none)->url(),
+            QUrl(QStringLiteral("wss://relay.example/native/faifocode/v2/relay")));
         QCOMPARE(wakeups(QUrl(QStringLiteral("http://127.0.0.1:8790")), &none)->url(),
                  QUrl(QStringLiteral("ws://127.0.0.1:8790/v2/relay")));
     }

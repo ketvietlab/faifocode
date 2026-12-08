@@ -588,7 +588,7 @@ class ManagedTaskRemoteHostTest final : public QObject {
         QVERIFY(QFile::copy(self, copy));
         QVERIFY(
             QFile::setPermissions(copy, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        QVERIFY(!QFileInfo::exists(directory.filePath("ketplus_job_executor")));
+        QVERIFY(!QFileInfo::exists(directory.filePath("faifocode_job_executor")));
         QProcess child;
         auto environment = QProcessEnvironment::systemEnvironment();
         environment.insert(withoutExecutor, "1");
@@ -613,7 +613,7 @@ class WithoutExecutorTest final : public QObject {
   private slots:
     void init() {
         QVERIFY(
-            !QFileInfo::exists(QCoreApplication::applicationDirPath() + "/ketplus_job_executor"));
+            !QFileInfo::exists(QCoreApplication::applicationDirPath() + "/faifocode_job_executor"));
     }
 
     // No executor, containment check or Linux probe: the task is reserved, asked for and

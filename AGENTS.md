@@ -1,6 +1,6 @@
 # Agent instructions
 
-These instructions apply to the entire public `faifocode` repository (formerly `ketplus`). It builds two
+These instructions apply to the entire public `faifocode` repository (formerly `faifocode`). It builds two
 editions from one source tree (ADR 0029): FaifoCode (`FAIFOCODE_EDITION=lite`, the
 editor in `core/`) and FaifoCode Pro (`pro`).
 
@@ -46,7 +46,7 @@ distributing daemon changes; never interrupt active turns to install.
 
 When a task needs a real browser (opening a local page, checking rendered UI,
 screenshots, visual comparison), read
-`apps/browser/.claude/skills/ketplus-browser/SKILL.md` first and use the
+`apps/browser/.claude/skills/faifocode-browser/SKILL.md` first and use the
 `faifocode_browser` MCP tools when they are available instead of ad-hoc Playwright.
 
 You MUST close every browser session you create with `browser_close_session` as
@@ -96,7 +96,7 @@ still takes colours or metrics from that stylesheet or from `ThemePalette`:
   shared UI; the Lite application. Used by both editions.
 - `apps/desktop`: Pro executable shell, windows, menus, tabs, and composition.
 - `apps/daemon`: local and headless Linux daemon and `faifoctl`.
-- `apps/runner`: `ketplus-runner`, the process on a Linux build node: state directory,
+- `apps/runner`: `faifocode-runner`, the process on a Linux build node: state directory,
   registration, pairing, access tokens, heartbeat, and `run`, which takes jobs and runs them.
 - `apps/browser`: bundled browser runtime, a separate helper process.
 - `apps/computer`: FaifoComputer, the separately signed macOS app for agent

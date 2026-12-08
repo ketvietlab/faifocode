@@ -42,7 +42,7 @@ class DaemonReleaseTest final : public QObject {
     void cleanupTestCase() { EVP_PKEY_free(key_); }
     void init() {
         manifest_ = {{"schema", 1},
-                     {"product", "ketplus-daemon"},
+                     {"product", "faifoagent"},
                      {"version", "1.2.3"},
                      {"tag", "v1.2.3"},
                      {"revision", QString(40, 'a')},
@@ -50,7 +50,7 @@ class DaemonReleaseTest final : public QObject {
                      {"artifacts",
                       QJsonArray{QJsonObject{{"os", "linux"},
                                              {"arch", "x86_64"},
-                                             {"layout", "ketplus-runtime-v1"},
+                                             {"layout", "faifocode-runtime-v1"},
                                              {"bytes", 1234},
                                              {"sha256", QString(64, 'b')},
                                              {"url", "http://127.0.0.1:8412/runtime.tar.gz"}}}}};

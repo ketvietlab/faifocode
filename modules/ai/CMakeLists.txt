@@ -275,8 +275,8 @@ set_source_files_properties(
 # the Settings appearance preview load it under :/agent/icons.
 foreach(variant "" "-64" "-128")
     set_source_files_properties(
-        "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-mark${variant}.png"
-        PROPERTIES QT_RESOURCE_ALIAS "icons/ketplus-mark${variant}.png"
+        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark${variant}.png"
+        PROPERTIES QT_RESOURCE_ALIAS "icons/faifocode-mark${variant}.png"
     )
 endforeach()
 set_source_files_properties(
@@ -371,5 +371,5 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
 
 
 
-        "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-mark-128.png"
+        "${PROJECT_SOURCE_DIR}/assets/brand/faifocode-mark-128.png"
 )

@@ -172,7 +172,7 @@ void AgentBroker::snapshotWorktree(const QString& worktree,
                // Windows.) A new repository has no index yet; git then starts from an empty one,
                // which is a missing file, because an empty file is not a valid index.
                const QString indexName =
-                   QDir::temp().filePath(QStringLiteral("ketplus-review-%1.index").arg(newId()));
+                   QDir::temp().filePath(QStringLiteral("faifocode-review-%1.index").arg(newId()));
                auto index = std::shared_ptr<QString>(new QString(indexName), [](QString* name) {
                    QFile::remove(*name);
                    QFile::remove(*name + QStringLiteral(".lock"));

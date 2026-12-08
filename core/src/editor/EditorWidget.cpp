@@ -9,9 +9,9 @@
 #include <SciLexer.h>
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
-#include <ketplus/syntax/Lexers.h>
-#include <ketplus/syntax/SyntaxTree.h>
-#include <ketplus/syntax/Tokens.h>
+#include <faifocode/syntax/Lexers.h>
+#include <faifocode/syntax/SyntaxTree.h>
+#include <faifocode/syntax/Tokens.h>
 
 #include <QByteArrayList>
 #include <QColor>

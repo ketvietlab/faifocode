@@ -25,7 +25,7 @@ using namespace faifocode::daemon::executor;
 namespace {
 class Executor final {
   public:
-    QTemporaryDir directory{QStringLiteral("/tmp/ketplus-job-XXXXXX")};
+    QTemporaryDir directory{QStringLiteral("/tmp/faifocode-job-XXXXXX")};
     QString taskId{QUuid::createUuid().toString(QUuid::WithoutBraces)};
     QString lease{QUuid::createUuid().toString(QUuid::WithoutBraces)};
     QProcess helper;
@@ -422,7 +422,7 @@ class NativeJobExecutorTest final : public QObject {
         check.start(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH), {"--check-runtime"});
         QVERIFY(check.waitForFinished(10000));
         QCOMPARE(check.exitCode(), 0);
-        QCOMPARE(check.readAllStandardOutput().trimmed(), "ketplus-job-executor runtime ok");
+        QCOMPARE(check.readAllStandardOutput().trimmed(), "faifocode-job-executor runtime ok");
     }
 
     // The output spool opens before the control socket. A failure there launched nothing, so

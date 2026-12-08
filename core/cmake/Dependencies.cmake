@@ -16,7 +16,7 @@ FetchContent_Declare(
 )
 
 # Which syntax a file gets, its Lexilla lexer and what each lexer style is; shared with the
-# KetPlus phone app so code reads the same on both.
+# FaifoCode phone app so code reads the same on both.
 FetchContent_Declare(
     ketplus_syntax
     GIT_REPOSITORY https://github.com/ketvietlab/ketplus-syntax.git
@@ -63,7 +63,7 @@ file(READ "${libvterm_SOURCE_DIR}/src/screen.c" libvterm_screen)
 set(libvterm_reflow_cursor_upstream
     "if(old_row_start <= old_cursor.row && old_cursor.row < old_row_end) {")
 set(libvterm_reflow_cursor_fixed
-    "if(old_row_start <= old_cursor.row && old_cursor.row <= old_row_end) { /* KetPlus: last row too (core/cmake/Dependencies.cmake) */")
+    "if(old_row_start <= old_cursor.row && old_cursor.row <= old_row_end) { /* FaifoCode: last row too (core/cmake/Dependencies.cmake) */")
 string(FIND "${libvterm_screen}" "${libvterm_reflow_cursor_upstream}" libvterm_reflow_cursor_at)
 if(libvterm_reflow_cursor_at EQUAL -1)
     message(FATAL_ERROR "libvterm's reflow cursor check changed; review the resize abort fix")
@@ -115,7 +115,7 @@ string(REPLACE "\r\n" "\n" scintilla_platqt "${scintilla_platqt}")
 set(scintilla_client_upstream
     "PRectangle Window::GetClientPosition() const\n{\n\t// The client position is the window position\n\treturn GetPosition();\n}")
 set(scintilla_client_origin
-    "PRectangle Window::GetClientPosition() const\n{\n\t// KetPlus: client coordinates start at the origin (core/cmake/Dependencies.cmake).\n\treturn wid ? PRectFromQRect(window(wid)->rect()) : PRectangle(0, 0, 1000, 1000);\n}")
+    "PRectangle Window::GetClientPosition() const\n{\n\t// FaifoCode: client coordinates start at the origin (core/cmake/Dependencies.cmake).\n\treturn wid ? PRectFromQRect(window(wid)->rect()) : PRectangle(0, 0, 1000, 1000);\n}")
 string(FIND "${scintilla_platqt}" "${scintilla_client_upstream}" scintilla_client_at)
 if(scintilla_client_at EQUAL -1)
     message(FATAL_ERROR "Scintilla's Window::GetClientPosition changed; review the client-origin fix")

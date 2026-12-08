@@ -160,7 +160,7 @@ class MainWindow final : public QMainWindow {
     void populateSpotlight();
     void openAtlasPicker();
     void showConversationAtlases();
-    void editAtlasInKetPlus(const AtlasDescriptor& atlas);
+    void editAtlasInFaifoCode(const AtlasDescriptor& atlas);
     void setAtlasWorkspaceVisible(bool visible);
     void setRemoteWorkspaceVisible(bool visible);
     // ADR 0119: a remote machine is composed through its MachineBackend (MainWindowMachine).

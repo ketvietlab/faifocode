@@ -14,7 +14,7 @@ namespace {
 
 QJsonObject builtInManifest() {
     static const QJsonObject manifest = [] {
-        QFile file(QStringLiteral(":/ketplus/daemon/provider-compatibility.json"));
+        QFile file(QStringLiteral(":/faifocode/daemon/provider-compatibility.json"));
         if (!file.open(QIODevice::ReadOnly))
             return QJsonObject{};
         return QJsonDocument::fromJson(file.readAll()).object();

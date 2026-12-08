@@ -53,7 +53,7 @@ without a new broker. Their adapters receive launch configuration on each turn.
 Bundling (`decisions/0009-bundled-browser-runtime.md`): macOS Release bundles
 copy a staged runtime (pinned Node, `apps/browser` source, production
 `node_modules`, the skill, notices, `runtime.json`) into
-`FaifoCode Pro.app/Contents/Resources/ketplus-browser`. It is still a separate process
+`FaifoCode Pro.app/Contents/Resources/faifocode-browser`. It is still a separate process
 started over stdio; Desktop, the daemon and CM targets do not link or embed
 JavaScript. `modules/browser/src/BundledBrowserRuntime.*` only validates the
 manifest and builds a `ToolLaunch`. The bundle contains no browser binary. Any

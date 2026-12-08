@@ -27,7 +27,7 @@ bool run(QSqlDatabase& database, const QString& statement, QString* error = null
 
 QString nextConnectionName() {
     static std::atomic<int> counter{0};
-    return QStringLiteral("ketplus-declarations-%1").arg(counter.fetch_add(1));
+    return QStringLiteral("faifocode-declarations-%1").arg(counter.fetch_add(1));
 }
 
 } // namespace

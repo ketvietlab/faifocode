@@ -113,9 +113,9 @@ bool preferSkill(const QVariantMap& candidate, const QVariantMap& current) {
            current.value(QStringLiteral("path")).toString();
 }
 
-// The ketplus-browser skill ships with the browser tools. While the tools are enabled it is
+// The faifocode-browser skill ships with the browser tools. While the tools are enabled it is
 // offered as a built-in skill in every repository (not auto-enabled: its full text is only
-// added to a turn when the user mentions $ketplus-browser or enables it).
+// added to a turn when the user mentions $faifocode-browser or enables it).
 QString builtInBrowserSkillFile() {
     return browser_tools::browserSkillFile(browser_tools::loadSettings());
 }

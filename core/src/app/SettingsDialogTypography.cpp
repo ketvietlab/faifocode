@@ -145,7 +145,7 @@ class TypographyPreview final : public QWidget {
                                : settings_.terminalFontFamily);
         terminalFont.setPixelSize(settings_.terminal.fontSizePixels);
         drawLines(painter, top + gap, terminalFont, settings_.terminal.lineHeightPixels, muted,
-                  QStringLiteral("\u279C ketplus-desktop git:(develop)"));
+                  QStringLiteral("\u279C faifocode-desktop git:(develop)"));
     }
 
   private:

@@ -226,14 +226,14 @@ void AcpAdapter::failPending(const QString& reason) {
     browserSessions_.clear();
     agentSessions_.clear();
     computerSessions_.clear();
-    acpSessionByKetplus_.clear();
-    ketplusByAcp_.clear();
+    acpSessionByFaifoCode_.clear();
+    faifocodeByAcp_.clear();
     resetProviderState();
     const auto turns = std::exchange(turns_, {});
     for (const TurnState& turn : turns) {
-        emit canonicalEvent(turn.ketplusSessionId, QStringLiteral("runtime.error"),
+        emit canonicalEvent(turn.faifocodeSessionId, QStringLiteral("runtime.error"),
                             {{QStringLiteral("message"), reason}});
-        emit canonicalEvent(turn.ketplusSessionId, QStringLiteral("turn.completed"),
+        emit canonicalEvent(turn.faifocodeSessionId, QStringLiteral("turn.completed"),
                             {{QStringLiteral("status"), QStringLiteral("failed")},
                              {QStringLiteral("thread_id"), turn.acpSessionId}});
     }

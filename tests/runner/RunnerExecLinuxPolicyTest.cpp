@@ -12,9 +12,9 @@
 namespace runner_exec_test {
 namespace {
 
-const QString program = QStringLiteral("/opt/runner/ketplus_job_executor");
+const QString program = QStringLiteral("/opt/runner/faifocode_job_executor");
 const QString runtime = QStringLiteral("/run/user/1000");
-const QString state = QStringLiteral("/home/runner/.local/state/ketplus-runner");
+const QString state = QStringLiteral("/home/runner/.local/state/faifocode-runner");
 const QString work = QStringLiteral("/srv/runner/work");
 
 class FakeLinuxHost final : public LinuxHost {
@@ -132,7 +132,7 @@ void RunnerExecLinuxPolicyTest::eachFailedCheckIsUnavailable() {
     else if (broken == "cgroup")
         host.files.clear();
 
-    QLoggingCategory::setFilterRules(QStringLiteral("ketplus.runner.exec*=true"));
+    QLoggingCategory::setFilterRules(QStringLiteral("faifocode.runner.exec*=true"));
     logged.clear();
     const QtMessageHandler previous = qInstallMessageHandler(capture);
     LinuxPolicy policy(host, program);
@@ -205,7 +205,7 @@ void RunnerExecLinuxPolicyTest::nestedRunnerDirectoriesAreUnavailable() {
     QFETCH(QString, runtimeReal);
     FakeLinuxHost host;
     host.realPaths = {{state, stateReal}, {work, workReal}, {runtime, runtimeReal}};
-    QLoggingCategory::setFilterRules(QStringLiteral("ketplus.runner.exec*=true"));
+    QLoggingCategory::setFilterRules(QStringLiteral("faifocode.runner.exec*=true"));
     logged.clear();
     const QtMessageHandler previous = qInstallMessageHandler(capture);
     LinuxPolicy policy(host, program, {state, work});

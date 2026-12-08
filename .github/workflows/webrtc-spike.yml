@@ -43,7 +43,7 @@ jobs:
       - name: Start a loopback TURN server
         run: |
           turnserver -n --listening-ip=127.0.0.1 --relay-ip=127.0.0.1 --listening-port=3479 \
-            --min-port=49160 --max-port=49260 --lt-cred-mech --user=spike:spike --realm=ketplus.test \
+            --min-port=49160 --max-port=49260 --lt-cred-mech --user=spike:spike --realm=faifocode.test \
             --no-tls --allow-loopback-peers --no-cli --log-file=stdout --simple-log > "$RUNNER_TEMP/turn.log" 2>&1 &
           for _ in $(seq 1 20); do nc -z 127.0.0.1 3479 && exit 0; sleep 0.5; done
           tail -n 40 "$RUNNER_TEMP/turn.log"

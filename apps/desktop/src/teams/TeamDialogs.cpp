@@ -436,7 +436,7 @@ bool NewTeamForm::validate() {
                                      ? tr("The reviewer needs Claude. Set up Claude in "
                                           "Settings → Agents.")
                                      : tr("Choose an agent."));
-    // ketplus#295: the daemon refuses it too; say it on the row before asking.
+    // faifocode#295: the daemon refuses it too; say it on the row before asking.
     if (agents_.value(reviewer).provider ==
             QLatin1String(team_agents::fullAccessReviewerProvider) &&
         permissions_->currentData().toString() != QStringLiteral("full"))
@@ -830,7 +830,7 @@ bool AddMemberForm::validate() {
     if (!named && !several)
         name_->setFocus();
     bool chosen = !agents_.value(role_).isEmpty();
-    // ketplus#295: a member chosen before the team lost Full access.
+    // faifocode#295: a member chosen before the team lost Full access.
     if (reviewing &&
         agents_.value(role_).provider == QLatin1String(team_agents::fullAccessReviewerProvider) &&
         !fullAccessTeam()) {

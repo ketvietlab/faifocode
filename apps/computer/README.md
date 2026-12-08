@@ -1,15 +1,15 @@
 # FaifoComputer
 
-`FaifoComputer.app` (`dev.ketplus.computer`) is the only FaifoCode process that
+`FaifoComputer.app` (`dev.faifocode.computer`) is the only FaifoCode process that
 captures the screen or posts input, so macOS attributes Screen Recording and
 Accessibility to it. It also enforces who may control what (ADR 0030). Input runs
 in the background, so the user keeps their pointer and front app (ADR 0031).
 Granted apps move to a work display, a secondary display by default (ADR 0032).
-`ketplus-computer-mcp`, inside the same bundle, is the stdio MCP server that
+`faifocomputer-mcp`, inside the same bundle, is the stdio MCP server that
 providers launch. It never captures or clicks itself.
 
 ```text
-provider ── stdio ──> ketplus-computer-mcp   (env: FAIFOCODE_COMPUTER_CONVERSATION / _TOKEN from the daemon)
+provider ── stdio ──> faifocomputer-mcp   (env: FAIFOCODE_COMPUTER_CONVERSATION / _TOKEN from the daemon)
                         │ computer.v0: newline JSON, conversation + HMAC token
                         ▼ <FaifoCode data>/computer/agent.sock   (0700 directory, peer UID checked)
                       FaifoComputer.app   (opened with `open -g -a`, parent launchd)
@@ -44,7 +44,7 @@ display without activating the app (`raised`), and otherwise lists them under
 ### Local MCP clients
 
 An agent outside FaifoCode, such as a terminal coding agent, can use the same tools
-with `ketplus-computer-mcp --local-client <name>`. The front mints the token from
+with `faifocomputer-mcp --local-client <name>`. The front mints the token from
 `host.key` itself and uses the conversation `local:<name>`, so its grants, lease
 and audit stay apart from daemon conversations. It still needs the approval panel
 for every app. This adds no access: `host.key` is 0600 and any process of the same
@@ -52,7 +52,7 @@ user could already read it. Without a host key (FaifoCode never opened) it exits
 with `UNAUTHORIZED`. For example:
 
 ```sh
-claude mcp add ketplus-computer -- "<FaifoCode Pro.app>/Contents/Helpers/FaifoComputer.app/Contents/MacOS/ketplus-computer-mcp" --local-client claude-code
+claude mcp add faifocomputer -- "<FaifoCode Pro.app>/Contents/Helpers/FaifoComputer.app/Contents/MacOS/faifocomputer-mcp" --local-client claude-code
 ```
 
 Files in `<FaifoCode data>/computer` (`FAIFOCODE_COMPUTER_DIR`):
@@ -77,7 +77,7 @@ The desktop CMake build runs the same script into `FaifoCode Pro.app/Contents/He
 requirement (bundle ID and team), so a real identity keeps them across rebuilds.
 An ad-hoc signature resets them.
 
-`swift build -c release && .build/release/KetPlusComputer --render-previews <dir>`
+`swift build -c release && .build/release/FaifoComputer --render-previews <dir>`
 writes the approval alert, the control banner and the overlay pointer as PNGs
 in light and dark appearance. It needs no TCC grant.
 

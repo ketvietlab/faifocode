@@ -312,7 +312,7 @@ class TeamDialogsTest final : public QObject {
     }
 
     void theReviewerChoosesCodexOnlyWithFullAccess() {
-        // ketplus#295: without Full access Codex is listed, disabled, and Claude is kept.
+        // faifocode#295: without Full access Codex is listed, disabled, and Claude is kept.
         TeamAgentChooser chooser(bothProviders, {"codex", "gpt-5", {}}, AgentChoice::reviewer);
         QCOMPARE(chooser.providers()->count(), 2);
         QCOMPARE(chooser.providers()->currentData().toString(), QStringLiteral("claude"));

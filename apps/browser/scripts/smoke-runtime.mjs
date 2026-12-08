@@ -22,9 +22,9 @@ const server = http.createServer((_request, response) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), "ketplus-runtime-smoke-"));
+const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), "faifocode-runtime-smoke-"));
 
-const client = new Client({ name: "ketplus-runtime-smoke", version: "0.1.0" });
+const client = new Client({ name: "faifocode-runtime-smoke", version: "0.1.0" });
 const env = { PATH: "/usr/bin:/bin", HOME: os.homedir(), FAIFOCODE_BROWSER_ARTIFACTS: artifacts, FAIFOCODE_BROWSER_ALLOWED_ORIGINS: "loopback" };
 for (const name of ["FAIFOCODE_BROWSER_ENGINE", "FAIFOCODE_BROWSER_CACHE", "FAIFOCODE_BROWSER_DOWNLOAD"]) if (process.env[name]) env[name] = process.env[name];
 await client.connect(new StdioClientTransport({

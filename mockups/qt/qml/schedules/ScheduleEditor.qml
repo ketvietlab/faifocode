@@ -90,7 +90,7 @@ FaifoDialog {
             width: parent.width; visible: editor.target === 1; spacing: editor.px(10)
             FaifoFieldRow {
                 width: parent.width; label: "Repo"
-                FaifoSelect { id: repoPicker; width: parent.width; model: ["ketplus", "website"]; Accessible.name: "Repository for new conversations" }
+                FaifoSelect { id: repoPicker; width: parent.width; model: ["faifocode", "website"]; Accessible.name: "Repository for new conversations" }
             }
             FaifoFieldRow {
                 width: parent.width; label: "Model & context"

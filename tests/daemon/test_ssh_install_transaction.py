@@ -33,11 +33,11 @@ class InstallerTransactionTests(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / 'data'),
                         XDG_CONFIG_HOME=str(self.home / 'config'),
                         XDG_RUNTIME_DIR=str(self.home / 'runtime'),
-                        FAIFOCODE_DAEMON_DATA_DIR=str(self.home / 'data/Ketsuite/KetPlus'),
-                        FAIFOCODE_DAEMON_STATE=str(self.home / 'data/Ketsuite/KetPlus/daemon/journal.sqlite3'),
+                        FAIFOCODE_DAEMON_DATA_DIR=str(self.home / 'data/Ketsuite/FaifoCode'),
+                        FAIFOCODE_DAEMON_STATE=str(self.home / 'data/Ketsuite/FaifoCode/daemon/journal.sqlite3'),
                         FAIFOCODE_DAEMON_SOCKET=str(self.home / 'daemon.sock'),
-                        FAIFOCODE_DAEMON_TOKEN_FILE=str(self.home / 'data/Ketsuite/KetPlus/daemon/local.token'))
-        self.root = self.home / '.local/opt/ketplus'
+                        FAIFOCODE_DAEMON_TOKEN_FILE=str(self.home / 'data/Ketsuite/FaifoCode/daemon/local.token'))
+        self.root = self.home / '.local/opt/faifocode'
 
     def tearDown(self):
         # Only the QA child whose pid this fixture created; never search for daemon names.
@@ -78,7 +78,7 @@ class InstallerTransactionTests(unittest.TestCase):
                   "if '--build-info' in sys.argv: print(" + repr(json.dumps(info)) + ");sys.exit()\n"
                   "if '--check-runtime' in sys.argv: sys.exit(" + str(int(bad_runtime)) + ")\n"
                   "if (Path(os.environ['HOME'])/'require-clean-stage-on-restart').exists() and "
-                  + repr(version) + "=='1.2.3' and list((Path(os.environ['HOME'])/'.local/opt/ketplus').glob('.ssh-stage-*')): sys.exit(3)\n"
+                  + repr(version) + "=='1.2.3' and list((Path(os.environ['HOME'])/'.local/opt/faifocode').glob('.ssh-stage-*')): sys.exit(3)\n"
                   "p=Path(os.environ['HOME'])/'qa-child.pid'\n"
                   "s=socket.socket(socket.AF_UNIX);path=os.environ['FAIFOCODE_DAEMON_SOCKET']\n"
                   "def stop(*args): raise SystemExit()\n"
@@ -160,7 +160,7 @@ class InstallerTransactionTests(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_parent_traversal_in_state_path_is_refused(self):
-        self.env['FAIFOCODE_DAEMON_STATE'] = str(self.home / 'data/Ketsuite/KetPlus/../outside.sqlite')
+        self.env['FAIFOCODE_DAEMON_STATE'] = str(self.home / 'data/Ketsuite/FaifoCode/../outside.sqlite')
         result, rows = self.call({'action': 'preflight', 'socket': str(self.home / 'daemon.sock')})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('parent traversal', rows[0]['error'])

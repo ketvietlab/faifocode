@@ -140,7 +140,7 @@ class AgentWorkspaceView final : public QWidget {
     // Unscaled pixels; 0 lets the conversation fill the pane.
     Q_PROPERTY(int conversationWidth READ conversationWidth WRITE setConversationWidth NOTIFY
                    conversationWidthChanged)
-    // ketplus#598: only the transcript is shown (a conversation on another machine).
+    // faifocode#598: only the transcript is shown (a conversation on another machine).
     Q_PROPERTY(bool transcriptOnly READ transcriptOnly NOTIFY transcriptOnlyChanged)
   public:
     static constexpr int defaultConversationWidth = 760;
@@ -390,7 +390,7 @@ class AgentWorkspaceView final : public QWidget {
     void setRestoring(bool restoring);
     void setCompactMode(bool compact);
     void setProductSidebarVisible(bool visible);
-    // ketplus#598: shows only the transcript, without the sidebar, header, composer or local
+    // faifocode#598: shows only the transcript, without the sidebar, header, composer or local
     // panes, for a conversation that lives on another machine. Actions that need this Mac's
     // files or panes (open, diff, reveal, report, team task) report `localActionReason`
     // through composerErrorOccurred() instead of acting on a local path.

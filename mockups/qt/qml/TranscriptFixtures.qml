@@ -258,7 +258,7 @@ QtObject {
         { type: "commentary", text: "Retention never reclaims free pages. I'll measure the journal before changing it." },
         { type: "activity", summary: "Ran 2 commands", steps: [
             { kind: "command", title: "Ran", detail: "sqlite3 -readonly journal.sqlite3 \"pragma freelist_count\"", duration: "0.2 s",
-              cwd: "~/Library/Application Support/Ketsuite/KetPlus/daemon", command: "sqlite3 -readonly journal.sqlite3 \"pragma page_count; pragma freelist_count\"",
+              cwd: "~/Library/Application Support/Ketsuite/FaifoCode/daemon", command: "sqlite3 -readonly journal.sqlite3 \"pragma page_count; pragma freelist_count\"",
               output: "2205637\n1261337" },
             { kind: "command", title: "Build the daemon", detail: "cmake --build build --target faifoagent", status: "running", duration: "38 s",
               command: "cmake --build build --target faifoagent", output: "[412/980] Building CXX object apps/daemon/CMakeFiles/…/LocalJournal.cpp.o\n[413/980] Building CXX object apps/daemon/CMakeFiles/…/SessionHost.cpp.o" }
@@ -298,7 +298,7 @@ QtObject {
         { type: "error", title: "Selected model is at capacity", message: "Codex could not finish the turn. Try again, or pick another model for this conversation.",
           action: "Switch model" },
         { type: "event", text: "Model changed to GPT-5.6 Luna · Medium" },
-        { type: "event", text: "Moved to worktree feat/journal-storage", detail: "The agent now works in ketplus-journal" },
+        { type: "event", text: "Moved to worktree feat/journal-storage", detail: "The agent now works in faifocode-journal" },
         { type: "answer", status: "interrupted", markdown: "The daemon now reports `journal.size` in `session.list` and warns past **80%** of the limit. Still to do:" },
         { type: "turn", status: "interrupted", text: "1m 08s · stopped by you" },
         { type: "queued", text: "Then add the Storage settings page." }

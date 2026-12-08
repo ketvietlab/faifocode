@@ -356,7 +356,7 @@ QVariantMap AgentMessageModel::normalized(QVariantMap item) {
     }
     // Keep every tool event in sourceItems_ for copy/export. As in the mock, the transcript
     // shows the browser's page steps, not its session housekeeping.
-    if (item.value("subtype").toString() == QStringLiteral("ketplusBrowser"))
+    if (item.value("subtype").toString() == QStringLiteral("faifocodeBrowser"))
         item.insert("presentationHidden",
                     item.value("eventType").toString() == QStringLiteral("browser.session"));
     if (item.value("subtype").toString().isEmpty() &&

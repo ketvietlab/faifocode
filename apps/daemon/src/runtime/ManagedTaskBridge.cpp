@@ -65,7 +65,7 @@ bool ManagedTaskBridge::initialize(QString* error) {
     }
     runtime_ = std::make_unique<ManagedTaskRuntime>(
         ledger_, directory + "/background-jobs",
-        QCoreApplication::applicationDirPath() + "/ketplus_job_executor", this);
+        QCoreApplication::applicationDirPath() + "/faifocode_job_executor", this);
     runtime_->setCallbacks([this](const QJsonObject& task) { changed(task); },
                            [this](const QJsonObject& task, const QJsonObject& execution) {
                                requestPermission(task, execution);

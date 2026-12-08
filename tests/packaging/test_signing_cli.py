@@ -14,13 +14,13 @@ IDENTITY = "Developer ID Application: Test Company (TESTTEAM01)"
 
 class SigningCliTest(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="ketplus-sign-test-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="faifocode-sign-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.source = self.root / "staged app/FaifoCode Pro.app"
         self.output = self.root / "signed app/FaifoCode Pro.app"
         for relative in ["MacOS/FaifoCode Pro", "Helpers/faifoagent",
-                         "Resources/ketplus-browser/bin/node", "Resources/foreign"]:
+                         "Resources/faifocode-browser/bin/node", "Resources/foreign"]:
             path = self.source / "Contents" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(bytes.fromhex("cffaedfe") + b"synthetic")
@@ -44,7 +44,7 @@ elif "-dv" in args:
     print("TeamIdentifier=" + team)
 elif "-r-" in args:
     print('designated => cdhash H"1234"' if os.environ.get("BAD_REQUIREMENT")
-          else 'designated => identifier "dev.ketplus.editor" and anchor apple generic and certificate leaf[subject.OU] = "TESTTEAM01"')
+          else 'designated => identifier "dev.faifocode.pro" and anchor apple generic and certificate leaf[subject.OU] = "TESTTEAM01"')
 elif "--entitlements" in args:
     print("<plist><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>")
 ''')
@@ -68,7 +68,7 @@ elif "--entitlements" in args:
         self.assertEqual(calls[-1][-1], str(self.output))
         node = next(call for call in calls if call[-1].endswith("/bin/node"))
         self.assertIn("--entitlements", node)
-        self.assertTrue(node[node.index("--entitlements") + 1].endswith("ketplus-browser-node.entitlements"))
+        self.assertTrue(node[node.index("--entitlements") + 1].endswith("faifocode-browser-node.entitlements"))
         helper = next(call for call in calls if call[-1].endswith("/Helpers/faifoagent"))
         self.assertNotIn("--entitlements", helper)
         self.assertFalse(any(call[-1].endswith("/foreign") for call in calls))

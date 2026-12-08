@@ -430,7 +430,7 @@ void RemoteControlViewTest::sectionsFollowTheMock() {
     // An enrollment from before the daemon kept the name.
     view.applyStatus({{QStringLiteral("configured"), true}});
     QCOMPARE(text("remoteAccountName"), QStringLiteral("Signed in"));
-    QCOMPARE(accounts.constLast().at(0).toString(), QString()); // the sidebar keeps "ketPlus"
+    QCOMPARE(accounts.constLast().at(0).toString(), QString()); // the sidebar keeps "FaifoCode"
     view.applyStatus({{QStringLiteral("configured"), false},
                       {QStringLiteral("account"),
                        QJsonObject{{QStringLiteral("display_name"), QStringLiteral("Stale")}}}});
@@ -874,7 +874,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
             section->model()->setMachines({});
             QTemporaryDir store;
             const auto socket =
-                QStringLiteral("ketplus-capture-%1").arg(QCoreApplication::applicationPid());
+                QStringLiteral("faifocode-capture-%1").arg(QCoreApplication::applicationPid());
             remote::ssh::testing::FakeDaemon daemon(socket);
             daemon.fingerprint =
                 QStringLiteral("SHA256:9f2cQx0aA1bB2cC3dD4eE5fF6gG7hH8iI9jJ0kKa41e");

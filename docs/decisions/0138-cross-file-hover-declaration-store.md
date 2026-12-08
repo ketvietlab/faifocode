@@ -29,7 +29,7 @@ card's footer. Inferred types stay out of scope.
   value over 1,500 bytes and stored at most 2,000 bytes. `importAt` names the import
   a name under the cursor comes from.
 - **Store (`core/src/codeindex/DeclarationStore`).** One SQLite file per user,
-  `<cache>/KetPlus/declarations.sqlite` (WAL), through Qt Sql. A module is keyed by
+  `<cache>/FaifoCode/declarations.sqlite` (WAL), through Qt Sql. A module is keyed by
   the Git blob id of its content, never by path, branch or commit: the same file in
   any worktree or commit is one row, and an edited file is a new key, so no row can
   go stale. Rows hold declarations as written and no path. A store of another

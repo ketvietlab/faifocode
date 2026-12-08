@@ -713,7 +713,7 @@ class CloudPrivacyTest final : public QObject {
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QTRY_VERIFY(Access::idle(*c.client));
         QVERIFY(!r03::credentials.contains(
-            "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1"));
+            "dev.faifocode.daemon.control/uploaded-cursor-session-synthetic-1"));
         QVERIFY(c.journal.pruneAcknowledgedCloudEvents());
         QCOMPARE(c.journal.cloudEvent("session-synthetic", 1, 1), cached);
         QCOMPARE(c.journal.eventsAfter("session-synthetic", 1, 0).size(), 1);
@@ -744,7 +744,7 @@ class CloudPrivacyTest final : public QObject {
         QTRY_VERIFY(Access::idle(*c.client));
         QCOMPARE(Access::error(*c.client), QString("Cloud upload cache receipt was not stored."));
         QVERIFY(!r03::credentials.contains(
-            "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1"));
+            "dev.faifocode.daemon.control/uploaded-cursor-session-synthetic-1"));
         const auto firstBody = c.transport.bodies.first();
         QVERIFY(query.exec("SELECT upload_acked FROM cloud_events WHERE cursor=1"));
         QVERIFY(query.next());
@@ -765,7 +765,7 @@ class CloudPrivacyTest final : public QObject {
             QVERIFY(c.journal.pruneAcknowledgedCloudEvents());
         qInfo() << "Progress after next successful batch"
                 << r03::credentials.value(
-                       "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1");
+                       "dev.faifocode.daemon.control/uploaded-cursor-session-synthetic-1");
         LocalJournal reopened(path);
         QVERIFY(reopened.isOpen());
         QVERIFY(reopened.pruneAcknowledgedCloudEvents());
@@ -781,7 +781,7 @@ class CloudPrivacyTest final : public QObject {
         QTemporaryDir dir;
         const auto path = dir.filePath("receipt-restart.sqlite");
         const QString cursorAccount =
-            "dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1";
+            "dev.faifocode.daemon.control/uploaded-cursor-session-synthetic-1";
         {
             Context c(path);
             c.item("completed");
@@ -2597,7 +2597,7 @@ class CloudPrivacyTest final : public QObject {
     void enrollmentFromAnotherRelayIsKeptButNotUsed() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
-        const QString service = QStringLiteral("dev.ketplus.daemon.control/");
+        const QString service = QStringLiteral("dev.faifocode.daemon.control/");
         r03::credentials.insert(service + "machine-id", "machine-elsewhere");
         r03::credentials.insert(service + "workspace-id", "workspace-elsewhere");
         r03::credentials.insert(service + "control-url", "https://other-relay.invalid");
@@ -2624,7 +2624,7 @@ class CloudPrivacyTest final : public QObject {
     void enrollmentWithoutARecordedRelayAdoptsThisBuildsRelay() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
-        const QString service = QStringLiteral("dev.ketplus.daemon.control/");
+        const QString service = QStringLiteral("dev.faifocode.daemon.control/");
         r03::credentials.insert(service + "machine-id", "machine-legacy");
         r03::credentials.insert(service + "workspace-id", "workspace-legacy");
         r03::credentials.insert(service + "uploaded-cursor-session-synthetic-1", "42");
@@ -3533,7 +3533,7 @@ class CloudPrivacyTest final : public QObject {
                         {"username", "synthetic.user"},
                         {"displayName", "Synthetic User"}});
         QTRY_VERIFY(answered);
-        const QString service = QStringLiteral("dev.ketplus.daemon.control/");
+        const QString service = QStringLiteral("dev.faifocode.daemon.control/");
         QCOMPARE(r03::credentials.value(service + "account-name"), QByteArray("Synthetic User"));
         QJsonObject status;
         c.client->handleLocal(
@@ -3564,7 +3564,7 @@ class CloudPrivacyTest final : public QObject {
     void signingOutRemovesTheEnrollmentAndEveryCursorInOneRewrite() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
-        const QString service = QStringLiteral("dev.ketplus.daemon.control/");
+        const QString service = QStringLiteral("dev.faifocode.daemon.control/");
         r03::credentials.insert(service + "machine-id", "machine-synthetic");
         r03::credentials.insert(service + "workspace-id", "workspace-synthetic");
         r03::credentials.insert(service + "control-url",
@@ -3604,7 +3604,7 @@ class CloudPrivacyTest final : public QObject {
     void deletedConversationsLoseTheirKeysWrapsAndCursors() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
-        const QString service = QStringLiteral("dev.ketplus.daemon.control/");
+        const QString service = QStringLiteral("dev.faifocode.daemon.control/");
         const auto accounts = [&service](const QString& session) {
             return QStringList{service + QStringLiteral("session-key-%1-1-1")
                                              .arg(QString::fromLatin1(
@@ -3677,10 +3677,10 @@ class CloudPrivacyTest final : public QObject {
         const QByteArray first = Access::crypto(*c.client).sessionKey("session-synthetic", 1);
         QCOMPARE(first.size(), 32);
         const QString wrap =
-            QStringLiteral("dev.ketplus.daemon.control/wrapped-session-synthetic-1-phone-a-1");
+            QStringLiteral("dev.faifocode.daemon.control/wrapped-session-synthetic-1-phone-a-1");
         r03::credentials.insert(wrap, "wrapped for a phone of workspace-a");
         const QString cursor =
-            QStringLiteral("dev.ketplus.daemon.control/uploaded-cursor-session-synthetic-1");
+            QStringLiteral("dev.faifocode.daemon.control/uploaded-cursor-session-synthetic-1");
         r03::credentials.insert(cursor, "42");
 
         // Signing in to the same workspace again keeps them: the relay holds their wraps.
@@ -3699,7 +3699,7 @@ class CloudPrivacyTest final : public QObject {
         r03::failWritesTo.clear();
         {
             // This build's relay, as the enrollment would have been stored outside the test.
-            r03::credentials.insert("dev.ketplus.daemon.control/control-url",
+            r03::credentials.insert("dev.faifocode.daemon.control/control-url",
                                     CloudControlClient::configuredControlUrl().toString().toUtf8());
             CloudControlClient restarted(&c.journal, &c.host);
             QCOMPARE(Access::machineId(restarted), QStringLiteral("machine-workspace-a"));
@@ -3739,7 +3739,7 @@ class CloudPrivacyTest final : public QObject {
     void aFailedJournalReadRemovesNoConversationCredentials() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
-        const QString service = QStringLiteral("dev.ketplus.daemon.control/");
+        const QString service = QStringLiteral("dev.faifocode.daemon.control/");
         const QStringList accounts{service +
                                        QStringLiteral("wrapped-session-synthetic-1-mobile-1-1"),
                                    service + QStringLiteral("uploaded-cursor-session-synthetic-1")};
@@ -3773,7 +3773,7 @@ class CloudPrivacyTest final : public QObject {
     void anEarlierEnrollmentRecordsItsWorkspaceAtStart() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));
-        const QString service = QStringLiteral("dev.ketplus.daemon.control/");
+        const QString service = QStringLiteral("dev.faifocode.daemon.control/");
         r03::credentials.insert(service + "machine-id", "machine-legacy");
         r03::credentials.insert(service + "workspace-id", "workspace-legacy");
         CloudControlClient client(&c.journal, &c.host);

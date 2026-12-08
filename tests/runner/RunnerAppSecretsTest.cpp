@@ -127,7 +127,7 @@ void RunnerAppRunTest::helpListsEveryExitCode() {
     QCOMPARE(host.run({"register", "--label"}), 2);
     QCOMPARE(faifocode::runner::app::runCli({}, host.environment()), 2);
     QCOMPARE(host.run({"--version"}), 0);
-    QVERIFY(host.output().contains("ketplus-runner 0.1.0-test"));
+    QVERIFY(host.output().contains("faifocode-runner 0.1.0-test"));
 }
 
 } // namespace runner_app_test

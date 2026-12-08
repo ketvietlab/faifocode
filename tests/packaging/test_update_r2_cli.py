@@ -73,7 +73,7 @@ else:
 
 class UpdateR2Test(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="ketplus-r2-test-")
+        temporary = tempfile.TemporaryDirectory(prefix="faifocode-r2-test-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.local = self.root / "updates" / SCOPE
@@ -101,12 +101,12 @@ class UpdateR2Test(unittest.TestCase):
             (self.local / "FaifoCode1-0.delta").write_bytes(b"delta")
             delta = (f'<sparkle:deltas><enclosure url="{prefix}FaifoCode1-0.delta" length="5" '
                      'sparkle:deltaFrom="1.0"/></sparkle:deltas>')
-        mode_node = f"<ketplus:releaseMode>{mode}</ketplus:releaseMode>" if mode else ""
-        feed = (f'<rss xmlns:ketplus="urn:ketplus:release" '
+        mode_node = f"<faifocode:releaseMode>{mode}</faifocode:releaseMode>" if mode else ""
+        feed = (f'<rss xmlns:faifocode="urn:faifocode:release" '
                 'xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>'
-                f'<ketplus:releaseChannel>{channel}</ketplus:releaseChannel>'
-                f'<ketplus:architecture>{arch}</ketplus:architecture>{mode_node}'
-                f'<item><sparkle:channel>ketplus-{arch}</sparkle:channel>'
+                f'<faifocode:releaseChannel>{channel}</faifocode:releaseChannel>'
+                f'<faifocode:architecture>{arch}</faifocode:architecture>{mode_node}'
+                f'<item><sparkle:channel>faifocode-{arch}</sparkle:channel>'
                 f'<enclosure url="{prefix}{archive}" length="13"/>{delta}</item></channel></rss>')
         (self.local / "appcast.xml").write_text(feed)
         return feed.encode()
@@ -179,7 +179,7 @@ class UpdateR2Test(unittest.TestCase):
 
     def test_item_architecture_must_match_before_s3(self):
         data = self.prepare()
-        tag = b"<sparkle:channel>ketplus-arm64</sparkle:channel>"
+        tag = b"<sparkle:channel>faifocode-arm64</sparkle:channel>"
         for replacement in (b"", tag.replace(b"arm64", b"x86_64"), tag + tag):
             with self.subTest(replacement=replacement):
                 (self.local / "appcast.xml").write_bytes(data.replace(tag, replacement))
@@ -188,7 +188,7 @@ class UpdateR2Test(unittest.TestCase):
                 self.assertFalse(self.calls.exists())
 
     def test_migration_snapshots_legacy_feed_without_allowing_rollback_to_it(self):
-        old = self.prepare().replace(b"<sparkle:channel>ketplus-arm64</sparkle:channel>", b"")
+        old = self.prepare().replace(b"<sparkle:channel>faifocode-arm64</sparkle:channel>", b"")
         self.remote.mkdir(parents=True)
         (self.remote / "appcast.xml").write_bytes(old)
         new = self.prepare("2.0")

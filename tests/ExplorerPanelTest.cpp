@@ -60,7 +60,7 @@ void ExplorerPanelTest::loadsOnlyAfterReceivingARoot() {
     QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("nested")));
     QFile file(directory.filePath(QStringLiteral("readme.txt")));
     QVERIFY(file.open(QIODevice::WriteOnly));
-    QCOMPARE(file.write("KetPlus"), 7);
+    QCOMPARE(file.write("FaifoCode"), 7);
     file.close();
 
     explorer.setRootPath(directory.path());
@@ -596,15 +596,15 @@ void ExplorerPanelTest::ordersRepositoriesByNameRegardlessOfConversationActivity
                           true,
                           {conversation(QStringLiteral("crm"), QStringLiteral("CRM"), 10)}},
                          {QStringLiteral("/work/zeta"), QStringLiteral("zeta"), false, {}},
-                         {QStringLiteral("/work/ketplus"),
-                          QStringLiteral("KetPlus"),
+                         {QStringLiteral("/work/faifocode"),
+                          QStringLiteral("FaifoCode"),
                           false,
                           {conversation(QStringLiteral("untitled-b"), QStringLiteral("b draft"), 0),
                            conversation(QStringLiteral("untitled-a"), QStringLiteral("A draft"), 0),
                            conversation(QStringLiteral("sidebar"), QStringLiteral("Sidebar"), 30)}},
                          {QStringLiteral("/work/atlas"), QStringLiteral("atlas"), false, {}}});
     QCOMPARE(repositoryOrder(),
-             (QStringList{QStringLiteral("/work/atlas"), QStringLiteral("/work/ketplus"),
+             (QStringList{QStringLiteral("/work/atlas"), QStringLiteral("/work/faifocode"),
                           QStringLiteral("/work/sample-project"), QStringLiteral("/work/zeta")}));
     QCOMPARE(conversationOrder(),
              (QStringList{QStringLiteral("sidebar"), QStringLiteral("untitled-a"),

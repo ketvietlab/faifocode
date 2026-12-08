@@ -1,4 +1,4 @@
-// ketplus#295 (ADR 0114 §2): a Codex reviewer reviews with Full access, and the broker compares
+// faifocode#295 (ADR 0114 §2): a Codex reviewer reviews with Full access, and the broker compares
 // the task's branch before and after each of its review turns. A change voids that review: the
 // round is not counted and the task is blocked for an explicit recovery decision.
 // Missing source is an interruption, never proof that the reviewer edited it.

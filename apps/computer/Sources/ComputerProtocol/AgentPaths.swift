@@ -7,7 +7,7 @@ import Foundation
 /// whose running turn was started remotely, and per-conversation audit logs.
 /// modules/computer derives the same paths (ADR 0030).
 public struct AgentPaths: Sendable {
-    public static let bundleIdentifier = "dev.ketplus.computer"
+    public static let bundleIdentifier = "dev.faifocode.computer"
     public static let protocolVersion = "computer.v0"
 
     public let directory: URL

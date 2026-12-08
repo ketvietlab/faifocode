@@ -2,13 +2,13 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ketplus-lockup-dark.png">
-    <img src="assets/brand/ketplus-lockup-light.png" alt="FaifoCode" height="72">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/faifocode-lockup-dark.png">
+    <img src="assets/brand/faifocode-lockup-light.png" alt="FaifoCode" height="72">
   </picture>
 </p>
 
 `core/` is the fast, lightweight, cross-platform editor shared by both editions
-(ADR 0029). Built alone it is **FaifoCode** (formerly FaifoCode), the Lite edition and the default
+(ADR 0029). Built alone it is **FaifoCode**, the Lite edition and the default
 editor on Lampion; FaifoCode Pro adds its own modules on top. It was released as
 FaifoCode until version 0.3.6.
 
@@ -61,7 +61,7 @@ Run the development build:
 ```sh
 open "build/lite-dev/core/FaifoCode.app"   # macOS
 open "build/lite-dev/core/FaifoTerm.app" # standalone terminal on macOS
-./build/lite-dev/core/ketplus-cm             # Linux
+./build/lite-dev/core/faifocode-cm             # Linux
 build\\lite-dev\\core\\FaifoCode.exe        # Windows
 ```
 
@@ -70,7 +70,7 @@ build\\lite-dev\\core\\FaifoCode.exe        # Windows
 macOS builds `FaifoTerm.app` by default alongside the editor; Finder, the
 Dock and the menu bar show it as FaifoTerm (ADR 0029), while the file name,
 bundle identifier and settings stay. Its icon is the drawing
-`assets/brand/ketplus-terminal.svg` (SIL OFL 1.1); `assets/icons/generate-terminal-icon.sh`
+`assets/brand/faifoterm.svg` (SIL OFL 1.1); `assets/icons/generate-terminal-icon.sh`
 renders the `.icns` and window icon from it. It is a
 small native terminal app backed by the same PTY, libvterm core, and bounded
 scrollback as the embedded panel, with tabs, multiple windows, copy/paste,
@@ -120,7 +120,7 @@ FaifoCode can also be embedded without building its application or tests:
 set(FAIFOCODE_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
 set(FAIFOCODE_CM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(FAIFOCODE_CM_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
-add_subdirectory(vendor/ketplus-cm EXCLUDE_FROM_ALL)
+add_subdirectory(vendor/faifocode-cm EXCLUDE_FROM_ALL)
 
 target_link_libraries(my_app PRIVATE
     FaifoCodeCM::core

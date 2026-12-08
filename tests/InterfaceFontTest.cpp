@@ -46,8 +46,8 @@ class InterfaceFontTest final : public QObject {
 };
 
 void InterfaceFontTest::initTestCase() {
-    QCoreApplication::setOrganizationName(QStringLiteral("KetPlus"));
-    QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
+    QCoreApplication::setOrganizationName(QStringLiteral("FaifoCode"));
+    QCoreApplication::setApplicationName(QStringLiteral("FaifoCode"));
 }
 
 void InterfaceFontTest::resolvedFamilyPrefersEmbeddedPortoFaifoSans() {

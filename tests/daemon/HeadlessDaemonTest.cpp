@@ -243,7 +243,7 @@ class HeadlessDaemonTest final : public QObject {
         const auto database = directory.filePath("journal.db");
         {
             LocalJournal journal(database);
-            CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+            CodexAdapter adapter("/nonexistent/faifocode-test-codex");
             SessionHost host(&journal, &adapter);
             QVERIFY(journal.sessions().isEmpty());
             QVERIFY(host.handleCommand(command("workspace.register", path), "admin")
@@ -255,7 +255,7 @@ class HeadlessDaemonTest final : public QObject {
             QCOMPARE(journal.worktreePaths(), QStringList{path});
         }
         LocalJournal journal(database);
-        CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
         SessionHost host(&journal, &adapter);
         const auto entries =
             host.handleCommand(command("workspace.list"), "admin").value("workspaces").toArray();
@@ -287,7 +287,7 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(journal.rememberWorktree(main));
         QVERIFY(journal.rememberWorktree(linked));
         QVERIFY(journal.rememberWorktree(broken));
-        CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
         SessionHost host(&journal, &adapter);
         QHash<QString, QString> repositoryOf;
         for (const auto& value :
@@ -313,7 +313,7 @@ class HeadlessDaemonTest final : public QObject {
     void workspaceEnrollmentRequiresALocalAdministratorAndARealCheckout() {
         QTemporaryDir directory;
         LocalJournal journal(directory.filePath("journal.db"));
-        CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
         SessionHost host(&journal, &adapter);
         QVERIFY(!host.handleCommand(command("workspace.register", directory.path()), "admin")
                      .value("ok")
@@ -390,7 +390,7 @@ class HeadlessDaemonTest final : public QObject {
             team.name = "Idle team";
             team.repository = repository;
             QVERIFY(journal.insertTeam(repository, teams::toJson(team), {}).has_value());
-            CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+            CodexAdapter adapter("/nonexistent/faifocode-test-codex");
             SessionHost host(&journal, &adapter);
 
             const auto preview = repositoryCommand(host, previewRequest);
@@ -604,7 +604,7 @@ class HeadlessDaemonTest final : public QObject {
         const auto realGit = QStandardPaths::findExecutable("git");
         QVERIFY(!realGit.isEmpty());
         LocalJournal journal(directory.filePath("journal.db"));
-        CodexAdapter adapter("/nonexistent/ketplus-test-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
         SessionHost host(&journal, &adapter);
         const auto originalPath = qgetenv("PATH");
         const auto releaseGit = [&] { return writeCredential(gate, {}); };

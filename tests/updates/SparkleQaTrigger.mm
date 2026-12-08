@@ -77,7 +77,7 @@ __attribute__((constructor)) static void installSparkleQaTrigger() {
             rawSettings == nullptr ? nil : [NSString stringWithUTF8String:rawSettings];
         NSString* feed = [bundle objectForInfoDictionaryKey:@"SUFeedURL"];
         NSURL* feedUrl = [NSURL URLWithString:feed ?: @""];
-        const bool qaIdentity = [bundle.bundleIdentifier hasPrefix:@"dev.ketplus.audit."];
+        const bool qaIdentity = [bundle.bundleIdentifier hasPrefix:@"dev.faifocode.audit."];
         const bool scratchBundle = isChildOf(bundle.bundlePath, root);
         const bool scratchSettings = isChildOf(settings, root);
         const bool loopbackFeed = [feedUrl.scheme isEqualToString:@"http"] &&

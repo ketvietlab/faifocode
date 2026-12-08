@@ -19,7 +19,7 @@ export function jsonRpcCode(apiCode) {
 
 const service = new BrowserService({
   artifactsDir:
-    process.env.FAIFOCODE_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `ketplus-browser-rpc-${process.pid}`),
+    process.env.FAIFOCODE_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `faifocode-browser-rpc-${process.pid}`),
   allowedOrigins: parseOriginList(process.env.FAIFOCODE_BROWSER_ALLOWED_ORIGINS),
 });
 const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });

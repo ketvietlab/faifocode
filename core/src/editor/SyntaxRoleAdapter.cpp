@@ -1,6 +1,6 @@
 #include "editor/SyntaxRoleAdapter.h"
 #include <SciLexer.h>
-#include <ketplus/syntax/Tokens.h>
+#include <faifocode/syntax/Tokens.h>
 
 namespace faifocode {
 namespace {

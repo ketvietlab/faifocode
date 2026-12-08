@@ -177,7 +177,7 @@ struct SshFixture {
     }
     SshTunnel::Options options() const {
         SshTunnel::Options options;
-        options.knownHostsFile = path("ketplus/known_hosts");
+        options.knownHostsFile = path("faifocode/known_hosts");
         options.sshArguments = {"-F", path("ssh_config")};
         options.stepTimeoutMilliseconds = 20000;
         options.initialBackoffMilliseconds = 100;

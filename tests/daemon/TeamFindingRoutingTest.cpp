@@ -87,7 +87,7 @@ QString reply(const QString& reviewer, const QString& reviewed, const bool defer
     for (const QString& key :
          {"status", "actor", "reason", "owner", "resolved_revision", "receipt", "at"})
         finding.remove(key);
-    return "```ketplus-findings-v1\n" +
+    return "```faifocode-findings-v1\n" +
            QString::fromUtf8(
                QJsonDocument(QJsonObject{{"version", 1}, {"findings", QJsonArray{finding}}})
                    .toJson(QJsonDocument::Compact)) +

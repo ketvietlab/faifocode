@@ -68,8 +68,9 @@ void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
                                                              {"from_title", "Reviewer"},
                                                              {"from_provider", "claude"}}}}}),
         // A turn of only internal calls: nothing, not an empty group.
-        journaled(10, 2, "item.completed", toolCall("report", "mcp__ketplus_agents__work_report")),
-        journaled(11, 2, "item.completed", toolCall("inbox", "agents_inbox", "ketplus_agents")),
+        journaled(10, 2, "item.completed",
+                  toolCall("report", "mcp__faifocode_agents__work_report")),
+        journaled(11, 2, "item.completed", toolCall("inbox", "agents_inbox", "faifocode_agents")),
         journaled(12, 2, "item.completed",
                   {{"item", QJsonObject{{"id", "done"},
                                         {"type", "agentMessage"},
@@ -93,8 +94,9 @@ void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
         QVERIFY(view.quickView()->grabWindow().save(capture));
     }
     const QString shown = texts.join('\n');
-    for (const auto* internal : {"faifocode_agents", "ketplus_agents", "agents_send", "team_tasks",
-                                 "work_report", "agents_inbox", "Tasks Changed", "tasks changed"})
+    for (const auto* internal :
+         {"faifocode_agents", "faifocode_agents", "agents_send", "team_tasks", "work_report",
+          "agents_inbox", "Tasks Changed", "tasks changed"})
         QVERIFY2(!shown.contains(QLatin1String(internal), Qt::CaseInsensitive),
                  qPrintable(QStringLiteral("drawn: ") + QLatin1String(internal)));
     QVERIFY(shown.contains("Ask the reviewer to look at T-78"));

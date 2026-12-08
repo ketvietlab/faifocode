@@ -10,10 +10,10 @@ def reconcile_recipe_sources(payload, evidence, kind, source_commit, version, pi
     """Attach exact recipe/runtime provenance without concluding transitive licenses."""
     path = evidence / "COMPONENT-REVIEW.template.json"
     review = json.loads(path.read_text())
-    prefix = "opt/ketplus-pro" if kind == "deb" else "rootfs/usr"
-    license_path = prefix + "/share/licenses/ketplus/LICENSE"
-    wrappers = ({"usr/bin/faifocode-pro", "usr/lib/systemd/user/ketplus-pro-daemon.service", "DEBIAN/control"}
-                if kind == "deb" else {"rootfs/AppRun", "rootfs/ketplus-pro.desktop"})
+    prefix = "opt/faifocode-pro" if kind == "deb" else "rootfs/usr"
+    license_path = prefix + "/share/licenses/faifocode/LICENSE"
+    wrappers = ({"usr/bin/faifocode-pro", "usr/lib/systemd/user/faifocode-pro-agent.service", "DEBIAN/control"}
+                if kind == "deb" else {"rootfs/AppRun", "rootfs/faifocode-pro.desktop"})
     source = "https://github.com/ketvietlab/faifocode/blob/" + source_commit + "/packaging/linux/build-packages.py"
     for component in review["components"]:
         if component["id"] in {"file:" + name for name in wrappers}:
@@ -21,7 +21,7 @@ def reconcile_recipe_sources(payload, evidence, kind, source_commit, version, pi
                 raise ValueError("Final package lacks its wrapper license")
             component.update(version=version, source=source, license="MPL-2.0", notices=[license_path])
         elif kind == "appimage" and component["id"] == "file:runtime-prefix":
-            notice = prefix + "/share/licenses/ketplus/AppImage-runtime.txt"
+            notice = prefix + "/share/licenses/faifocode/AppImage-runtime.txt"
             if not (payload / notice).is_file() or digest(payload / notice) != pin["licenseSha256"]:
                 raise ValueError("Final AppImage runtime notice is absent or differs from its source pin")
             component.update(version=pin["sourceCommit"], source=pin["sourceUrl"], notices=[notice])

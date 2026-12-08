@@ -1,7 +1,7 @@
 #pragma once
 
 // Git off the event loop, for the broker's turn reviews (ADR 0067) and its branch check
-// around a Codex review turn (ketplus#295).
+// around a Codex review turn (faifocode#295).
 #include <QString>
 #include <QStringList>
 

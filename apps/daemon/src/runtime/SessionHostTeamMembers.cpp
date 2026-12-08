@@ -124,7 +124,7 @@ QJsonObject SessionHost::addTeamMembers(const qint64 teamId, const QJsonObject& 
                        reviewer ? QStringLiteral("Choose the reviewer's agent.")
                                 : QStringLiteral("Choose the developer's agent."),
                        role);
-    // ketplus#295: a new Codex reviewer takes the team's Full access; Claude keeps its own.
+    // faifocode#295: a new Codex reviewer takes the team's Full access; Claude keeps its own.
     const QString reviewerPolicy = reviewer::teamReviewerPolicy(provider, team->executionPolicy);
     if (reviewer && !reviewer::supported(provider, reviewerPolicy))
         return failure(QStringLiteral("reviewer_unsupported"),

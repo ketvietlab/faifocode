@@ -150,7 +150,7 @@ task. The daemon reads the diff off its event loop before the review
 starts and stores nothing until it has it: the task stays queued meanwhile, a restart asks
 again, and a diff that is no longer for the next task or the team's integration branch is
 read again. The reviewer is a Claude conversation, the provider that enforces the review
-guard, or (ketplus#295) a Codex conversation with Full access: a new Codex reviewer takes
+guard, or (faifocode#295) a Codex conversation with Full access: a new Codex reviewer takes
 the team's `execution_policy` only when it is `full`, and is refused with
 `reviewer_unsupported` ("Codex can review only with Full access.") otherwise. A Codex review
 round runs with that Full access, and the daemon compares the task's worktree HEAD,
@@ -1043,7 +1043,7 @@ those conversations when the team starts them, at creation and for a developer a
 later; the user changes one member in its conversation. A Claude reviewer is not in it:
 its review turns run under the verify profile whatever its conversation's policy is (ADR
 0067). A Codex reviewer is started with `full` when the team's policy is `full`, and is
-refused otherwise (ketplus#295).
+refused otherwise (faifocode#295).
 
 `team.provider.set` (T-2) moves members to another agent:
 `{team_id, provider, model?, effort?, members?, execution_policy?, risk_acknowledged?,

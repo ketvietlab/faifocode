@@ -99,7 +99,7 @@ class SshTunnelTest : public QObject {
 #endif
         QTemporaryDir dir(QDir::tempPath() + "/kp-probe-XXXXXX");
         QDir().mkpath(dir.filePath("run"));
-        QDir().mkpath(dir.filePath(".config/ketplus"));
+        QDir().mkpath(dir.filePath(".config/faifocode"));
         QDir().mkpath(dir.filePath("data/daemon"));
         auto environment = QProcessEnvironment::systemEnvironment();
         for (const auto* name : {"FAIFOCODE_DAEMON_SOCKET", "FAIFOCODE_DAEMON_TOKEN_FILE",
@@ -127,7 +127,7 @@ class SshTunnelTest : public QObject {
         const auto owner = QFile::ReadOwner | QFile::WriteOwner;
         QVERIFY(writeFile(dir.filePath("data/daemon/local.token"), "default"));
         QVERIFY(QFile::setPermissions(dir.filePath("data/daemon/local.token"), owner));
-        QVERIFY(writeFile(dir.filePath(".config/ketplus/daemon.env"),
+        QVERIFY(writeFile(dir.filePath(".config/faifocode/daemon.env"),
                           ("FAIFOCODE_DAEMON_DATA_DIR=" + dir.filePath("data") + "\n").toUtf8()));
         resolve();
         QCOMPARE(probe.token, DaemonProbe::Token::Present);
@@ -135,7 +135,7 @@ class SshTunnelTest : public QObject {
         QVERIFY(writeFile(dir.filePath("env.token"), "from-env-file"));
         QVERIFY(QFile::setPermissions(dir.filePath("env.token"), owner));
         QVERIFY(writeFile(
-            dir.filePath(".config/ketplus/daemon.env"),
+            dir.filePath(".config/faifocode/daemon.env"),
             ("FAIFOCODE_DAEMON_TOKEN_FILE=\"" + dir.filePath("env.token") + "\"\n").toUtf8()));
         resolve();
         QCOMPARE(probe.credential, QByteArray("from-env-file"));
@@ -159,7 +159,7 @@ class SshTunnelTest : public QObject {
         QCOMPARE(probe.token, DaemonProbe::Token::Permissive);
         QVERIFY(probe.credential.isEmpty());
 
-        QVERIFY(writeFile(dir.filePath(".config/ketplus/daemon.env"),
+        QVERIFY(writeFile(dir.filePath(".config/faifocode/daemon.env"),
                           "FAIFOCODE_DAEMON_SOCKET=\"/srv/kp/sock\"\n"));
         QCOMPARE(resolve(), QStringLiteral("missing /srv/kp/sock"));
         environment.insert("FAIFOCODE_DAEMON_SOCKET", "/env/sock");
@@ -173,7 +173,7 @@ class SshTunnelTest : public QObject {
         if (!fixture.start())
             QSKIP(qPrintable(fixture.skip));
         logged().clear();
-        QLoggingCategory::setFilterRules("ketplus.remote.ssh*=true");
+        QLoggingCategory::setFilterRules("faifocode.remote.ssh*=true");
         const auto previous = qInstallMessageHandler(capture);
         SshTunnel tunnel({"fixture", {}, 0}, fixture.options());
         QList<HostKey> asked;
@@ -189,7 +189,7 @@ class SshTunnelTest : public QObject {
         QCOMPARE(tunnel.fingerprint(), fixture.hostKey.fingerprint());
         QCOMPARE(tunnel.hostKeyStatus(), HostKeyStatus::Verified);
         QCOMPARE(tunnel.remoteSocketPath(), fixture.path("daemon.sock"));
-        QFile recorded(fixture.path("ketplus/known_hosts"));
+        QFile recorded(fixture.path("faifocode/known_hosts"));
         QVERIFY(recorded.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromUtf8(recorded.readAll()),
                  QStringLiteral("%1 %2 %3\n")
@@ -230,7 +230,7 @@ class SshTunnelTest : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(tunnel.state(), SshTunnel::State::HostKeyRejected, patience);
         QTest::qWait(300);
         QCOMPARE(tunnel.state(), SshTunnel::State::HostKeyRejected);
-        QVERIFY(!QFile::exists(fixture.path("ketplus/known_hosts")));
+        QVERIFY(!QFile::exists(fixture.path("faifocode/known_hosts")));
         QCOMPARE(fixture.daemonConnections.size(), 0);
         QVERIFY(!tunnel.device());
     }
@@ -396,7 +396,7 @@ class SshTunnelTest : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(tunnel.state(), SshTunnel::State::HostKeyMismatch, patience);
         QCOMPARE(tunnel.lastError(), "The host key is revoked.");
         QVERIFY(!asked);
-        QVERIFY(!QFile::exists(fixture.path("ketplus/known_hosts")));
+        QVERIFY(!QFile::exists(fixture.path("faifocode/known_hosts")));
         // A CA line for the host hands the check to ssh, which needs a certificate this host
         // does not present: it fails closed rather than prompting.
         fixture.trust(publicKey(fixture.path("other"), {}), "@cert-authority");

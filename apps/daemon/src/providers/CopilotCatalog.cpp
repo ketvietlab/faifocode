@@ -168,7 +168,7 @@ CopilotCatalog::CopilotCatalog(QObject* parent, int timeoutMs, int freshMs)
         send(1, "initialize",
              {{"protocolVersion", 1},
               {"clientCapabilities", QJsonObject{}},
-              {"clientInfo", QJsonObject{{"name", "ketplus-catalog"}, {"version", "1"}}}});
+              {"clientInfo", QJsonObject{{"name", "faifocode-catalog"}, {"version", "1"}}}});
     });
     connect(process_, &QProcess::readyReadStandardOutput, this, &CopilotCatalog::drain);
     connect(process_, &QProcess::readyReadStandardError, this, &CopilotCatalog::drain);
@@ -332,7 +332,7 @@ void CopilotAdapter::prepareSessionModel(const QString& sessionId, const QString
     // A provider without session/load creates a new ACP id each turn. Drop its
     // superseded catalog instead of retaining one model list per historical turn.
     for (auto it = sessionModels_.begin(); it != sessionModels_.end();) {
-        if (!ketplusByAcp_.contains(it.key()))
+        if (!faifocodeByAcp_.contains(it.key()))
             it = sessionModels_.erase(it);
         else
             ++it;
@@ -373,7 +373,7 @@ void CopilotAdapter::prepareSessionModel(const QString& sessionId, const QString
 void CopilotAdapter::handleSessionUpdate(const QJsonObject& params) {
     const auto update = params.value("update").toObject();
     const auto id = params.value("sessionId").toString();
-    if (ketplusByAcp_.contains(id) && update.value("sessionUpdate") == "config_option_update")
+    if (faifocodeByAcp_.contains(id) && update.value("sessionUpdate") == "config_option_update")
         sessionModels_.insert(id, copilot_catalog::parse(update));
     AcpAdapter::handleSessionUpdate(params);
 }

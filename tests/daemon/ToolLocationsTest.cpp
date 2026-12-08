@@ -201,7 +201,7 @@ class ToolLocationsTest final : public QObject {
 #endif
 
     void findToolSearchesPathThenTheCommonDirectories() {
-        QVERIFY(tools::findTool(QStringLiteral("ketplus-no-such-tool-for-test")).isEmpty());
+        QVERIFY(tools::findTool(QStringLiteral("faifocode-no-such-tool-for-test")).isEmpty());
 #if !defined(Q_OS_WIN)
         QVERIFY(tools::commonToolDirectories().contains(QStringLiteral("/usr/local/bin")));
         QVERIFY(!tools::findTool(QStringLiteral("sh")).isEmpty());

@@ -222,7 +222,7 @@ void runner_link_test::captureLogs() { previousHandler = qInstallMessageHandler(
 
 int main(int argc, char* argv[]) {
     QCoreApplication application(argc, argv);
-    QLoggingCategory::setFilterRules(QStringLiteral("ketplus.daemon.runner.link.debug=true"));
+    QLoggingCategory::setFilterRules(QStringLiteral("faifocode.daemon.runner.link.debug=true"));
     int failures = 0;
     {
         runner_link_test::RunnerLinkOfferTest test;

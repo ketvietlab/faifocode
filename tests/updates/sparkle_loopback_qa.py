@@ -58,7 +58,7 @@ def make_feed(path, base_url, version, archive, signature, architecture):
     ET.SubElement(item, f"{{{SPARKLE}}}version").text = version
     ET.SubElement(item, f"{{{SPARKLE}}}shortVersionString").text = version
     if architecture != "missing":
-        ET.SubElement(item, f"{{{SPARKLE}}}channel").text = "ketplus-" + architecture
+        ET.SubElement(item, f"{{{SPARKLE}}}channel").text = "faifocode-" + architecture
     ET.SubElement(item, "enclosure", {
         "url": base_url + "/update.zip",
         "length": str(archive.stat().st_size),
@@ -314,7 +314,7 @@ def run_case(args, socket_directory):
         if architecture not in ("arm64", "x86_64"):
             raise ValueError("Use a thin QA bundle or specify --item-architecture")
     expected_url = f"http://127.0.0.1:{args.port}"
-    if (not re.fullmatch(r"dev\.ketplus\.audit\.[a-z0-9-]+", identifier)
+    if (not re.fullmatch(r"dev\.faifocode\.audit\.[a-z0-9-]+", identifier)
             or info.get("SUFeedURL") != expected_url + "/appcast.xml"):
         raise ValueError("Use a unique QA bundle ID and the requested HTTP loopback feed")
     feed = root / "feed"

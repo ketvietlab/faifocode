@@ -1,11 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const M = require("../../ketplus.ketatlas/screens/repository-picker-model.js");
+const M = require("../../faifocode.ketatlas/screens/repository-picker-model.js");
 
 test("current repository stays first, including while searching another repository", () => {
     const state = M.createState();
     state.repoQuery = "sample-project";
-    assert.deepEqual(M.rankedRepositories(state).map(repo => repo.id), ["ketplus-desktop", "sample-project"]);
+    assert.deepEqual(M.rankedRepositories(state).map(repo => repo.id), ["faifocode-desktop", "sample-project"]);
 });
 test("search is scoped to the selected repository and re-evaluated after switching", () => {
     const state = M.createState(new URLSearchParams("search=pilot"));
@@ -17,7 +17,7 @@ test("acknowledged repository switch preserves conversation, draft and current p
     const state = M.createState();
     const original = { id: state.conversationId, title: state.title, draft: state.draft, agentTree: state.agentTree };
     const request = M.beginSwitch(state, "sample-project");
-    assert.equal(state.repo, "ketplus-desktop", "request alone does not mislabel the conversation");
+    assert.equal(state.repo, "faifocode-desktop", "request alone does not mislabel the conversation");
     assert.equal(M.completeSwitch(state, request), true);
     assert.equal(state.repo, "sample-project");
     assert.equal(state.tree, "sample-project-pilot");
@@ -28,7 +28,7 @@ test("acknowledged repository switch preserves conversation, draft and current p
 test("failed switch keeps all current scope and records a retry target", () => {
     const state = M.createState();
     M.completeSwitch(state, M.beginSwitch(state, "sample-project"), false);
-    assert.equal(state.repo, "ketplus-desktop");
+    assert.equal(state.repo, "faifocode-desktop");
     assert.equal(state.tree, "desktop-main");
     assert.equal(state.failed.repo, "sample-project");
     const target = state.failed;
@@ -41,7 +41,7 @@ test("late acknowledgment cannot overwrite a newer repository choice", () => {
     const old = M.beginSwitch(state, "sample-project");
     const latest = M.beginSwitch(state, "sample-mobile");
     assert.equal(M.completeSwitch(state, old), false);
-    assert.equal(state.repo, "ketplus-desktop");
+    assert.equal(state.repo, "faifocode-desktop");
     assert.equal(M.completeSwitch(state, latest), true);
     assert.equal(state.repo, "sample-mobile");
 });

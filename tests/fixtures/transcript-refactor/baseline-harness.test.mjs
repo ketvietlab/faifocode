@@ -39,7 +39,7 @@ if (manifest) {
 }
 
 test('fixture generation failure exits nonzero and skips requested benchmark', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-harness-fail-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-harness-fail-'))
   const out = join(dir, 'report.json')
   const generator = executableScript(dir, 'generator-fail.mjs', `#!/usr/bin/env node
 process.stderr.write('generator failed on purpose\\n')
@@ -61,7 +61,7 @@ for (const [name, artifact] of [
   ['wrong integrity', JSON.stringify({ ...buildManifest(), scenarios: [] })],
 ]) {
   test(`exit zero with ${name} artifact fails validation and skips benchmark`, () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ketplus-artifact-'))
+    const dir = mkdtempSync(join(tmpdir(), 'faifocode-artifact-'))
     const out = join(dir, 'report.json')
     const manifest = join(dir, 'manifest.json')
     // Even a valid stale destination must not rescue a generator that writes nothing.
@@ -78,7 +78,7 @@ for (const [name, artifact] of [
 }
 
 test('report/manifest collision fails before subprocess', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-collision-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-collision-'))
   const out = join(dir, 'same.json')
   const result = runHarness(['--out', out, '--manifest', out, '--run-daemon-restore'])
   assert.notEqual(result.status, 0)
@@ -88,7 +88,7 @@ test('report/manifest collision fails before subprocess', () => {
 })
 
 test('missing generator executable is reported as failed', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-harness-missing-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-harness-missing-'))
   const out = join(dir, 'report.json')
   const result = runHarness(['--generator-script', join(dir, 'missing.mjs'), '--out', out])
   const report = JSON.parse(readFileSync(out, 'utf8'))
@@ -99,7 +99,7 @@ test('missing generator executable is reported as failed', () => {
 })
 
 test('empty seed failure propagates from generator and skips requested benchmark', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-harness-empty-seed-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-harness-empty-seed-'))
   const out = join(dir, 'report.json')
   const result = runHarness(['--seed', '', '--out', out, '--run-daemon-restore'])
   const report = JSON.parse(readFileSync(out, 'utf8'))
@@ -111,7 +111,7 @@ test('empty seed failure propagates from generator and skips requested benchmark
 })
 
 test('unsupported release build dir is rejected with diagnostic report', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-harness-args-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-harness-args-'))
   const out = join(dir, 'report.json')
   const result = runHarness(['--release-build-dir', 'build/release', '--out', out])
   const report = JSON.parse(readFileSync(out, 'utf8'))
@@ -123,7 +123,7 @@ test('unsupported release build dir is rejected with diagnostic report', () => {
 })
 
 test('requested daemon restore failure exits nonzero after successful fixture generation', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-harness-restore-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-harness-restore-'))
   const out = join(dir, 'report.json')
   const manifest = join(dir, 'manifest.json')
   const generator = successGenerator(dir)
@@ -141,7 +141,7 @@ exit 7
 })
 
 test('native capture permission does not mark capture measured', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ketplus-harness-capture-'))
+  const dir = mkdtempSync(join(tmpdir(), 'faifocode-harness-capture-'))
   const out = join(dir, 'report.json')
   const manifest = join(dir, 'manifest.json')
   const generator = successGenerator(dir)

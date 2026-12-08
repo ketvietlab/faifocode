@@ -60,7 +60,7 @@ RepositoryLocation locateRepository(const QString& path) {
 QString endpointForIdentity(const QString& identity) {
     const auto key =
         QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + ":" + identity;
-    return "ketplus-repo-v2-" +
+    return "faifocode-repo-v2-" +
            QString::fromLatin1(
                QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(32));
 }

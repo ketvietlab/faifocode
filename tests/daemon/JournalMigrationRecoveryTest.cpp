@@ -27,8 +27,7 @@ constexpr auto childFlag = "--open-journal";
 
 QSqlDatabase journalConnection(const QString& path) {
     for (const auto& name : QSqlDatabase::connectionNames())
-        if (name.startsWith("faifoagent-") &&
-            QSqlDatabase::database(name).databaseName() == path)
+        if (name.startsWith("faifoagent-") && QSqlDatabase::database(name).databaseName() == path)
             return QSqlDatabase::database(name);
     return {};
 }
@@ -181,7 +180,7 @@ class MountedImage {
   public:
     explicit MountedImage(const QString& dir) : image_(dir + "/disk.dmg"), mount_(dir + "/mnt") {
         if (QProcess::execute("hdiutil", {"create", "-size", "256m", "-fs", "HFS+", "-volname",
-                                          "ketplus-full", "-layout", "NONE", image_, "-quiet"}) ==
+                                          "faifocode-full", "-layout", "NONE", image_, "-quiet"}) ==
             0)
             mounted_ = QProcess::execute("hdiutil", {"attach", image_, "-mountpoint", mount_,
                                                      "-nobrowse", "-quiet"}) == 0;

@@ -10,7 +10,7 @@
 
 namespace runner_desktop_test {
 
-// The real ketplus-runner binary in a state and work directory of the test, talking to the
+// The real faifocode-runner binary in a state and work directory of the test, talking to the
 // in-process Relay. One command at a time; its standard output and error are kept in memory.
 class RunnerProcess {
   public:

@@ -15,7 +15,7 @@ namespace snapshot = faifocode::runner::snapshot;
 
 namespace {
 
-Q_LOGGING_CATEGORY(lcRetention, "ketplus.runner.sync")
+Q_LOGGING_CATEGORY(lcRetention, "faifocode.runner.sync")
 
 const QString confirmedPrefix = QStringLiteral("confirmed/");
 

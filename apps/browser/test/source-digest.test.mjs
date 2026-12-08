@@ -25,14 +25,14 @@ function cmakeDigest(dir) {
 }
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ketplus-source-digest-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "faifocode-source-digest-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const [file, text] of [
     ["package.json", "{}"],
     ["package-lock.json", "{}"],
     ["src/mcp.mjs", "export {};"],
     ["src/nested/policy.mjs", "export const a = 1;"],
-    [".claude/skills/ketplus-browser/SKILL.md", "# skill"],
+    [".claude/skills/faifocode-browser/SKILL.md", "# skill"],
   ]) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), text);
@@ -51,7 +51,7 @@ test("the staged source digest matches CMake's and changes with any source", (t)
   assert.notEqual(sourceDigest(dir), before);
   fs.writeFileSync(path.join(dir, "src/nested/policy.mjs"), "export const a = 1;");
   assert.equal(sourceDigest(dir), before);
-  fs.writeFileSync(path.join(dir, ".claude/skills/ketplus-browser/extra.md"), "x");
+  fs.writeFileSync(path.join(dir, ".claude/skills/faifocode-browser/extra.md"), "x");
   assert.notEqual(sourceDigest(dir), before);
 });
 
@@ -68,7 +68,7 @@ test("the build-time check refuses a runtime the sources moved away from", (t) =
     return t.skip("cmake not found");
   }
   const dir = fixture(t);
-  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "ketplus-runtime-check-"));
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "faifocode-runtime-check-"));
   t.after(() => fs.rmSync(runtime, { recursive: true, force: true }));
   const stage = () =>
     fs.writeFileSync(path.join(runtime, "runtime.json"), JSON.stringify({ sourceSha256: sourceDigest(dir) }));

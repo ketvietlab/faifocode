@@ -1,4 +1,4 @@
-// ketplus#598: the Agent Workspace showing only the transcript of a conversation that lives on
+// faifocode#598: the Agent Workspace showing only the transcript of a conversation that lives on
 // another machine.
 #include "agent/AgentWorkspaceView.h"
 

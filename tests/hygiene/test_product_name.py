@@ -1,7 +1,8 @@
-"""The product is FaifoCode (ADR 0141). Old product names must not come back in text people read.
+"""The product is FaifoCode (ADR 0141). The old name must not come back.
 
-Code identifiers, data paths and protocol constants still say ketplus until their own steps land;
-this guard covers the names that are already gone. Diagnostics print paths and line numbers only.
+Only two kinds of KetPlus names stay: protocol constants shared with the hosted relay and the
+mobile app, and the names of the external KetPlus Syntax dependency. Diagnostics print paths and
+line numbers only.
 """
 from pathlib import Path
 import re
@@ -9,50 +10,74 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD_NAMES = re.compile(
-    r"KétPlus"
-    r"|KetPlus(?:\.app|\.exe| Pro\b| App\b| Mobile\b| Computer\b| Terminal\b| CM\b)"
-    r"|github\.com/ketvietlab/ketplus(?![-\w])"
+OLD_NAME = re.compile(r"k[eé]tplus", re.I)
+KEPT = re.compile(
+    # Protocol constants shared with the hosted relay and the mobile app (ADR 0141).
+    r"ketplus\.(?:control\.v2|atlas\.v1|cloud-item-key\.v1|relay)"
+    r"|ketplus-session-key-v1"
+    r"|dev\.ketplus\.remote\.control\."
+    r"|X-KetPlus-[\w-]*"
+    r"|ketplus://"
+    r"|ketplus_device_"
+    r"|\\?\"ketplus\\?\""  # the canonical tuple's first element, also escaped
+    r"|api\.ketplus\.app"
+    r"|ketplus-staging\.ketviet\.vn"
+    # The external KetPlus Syntax library and the FaifoQt profile named after it.
+    r"|ketplus::syntax"
+    r"|KETPLUS_SYNTAX_\w*"
+    r"|ketplus[-_]syntax"
+    r"|KetPlus[- ]Syntax"
+    r"|faifo::Profile::ketPlus"
 )
-# Records of what shipped under the old name, and the places that explain the rename.
+# Records of what shipped under the old name, and the files that explain the rename.
 HISTORY = (
-    "docs/security-audit/artifacts/",
+    "docs/security-audit/",
     "docs/evidence/",
     "benchmarks/results/",
     "core/benchmarks/results/",
 )
 EXPLAINS_RENAME = {
     "tests/hygiene/test_product_name.py",
+    "tests/hygiene/test_public_tree.py",  # names private repositories so they stay out
+    "TRADEMARKS.md",  # the earlier names stay trademarks
     "docs/decisions/0141-faifocode-rename.md",
-    "docs/project-status.md",
-    "core/tests/TerminalAppTest.cpp",  # asserts the old name is gone from the window
 }
-# Settings names; they move with the settings migration (ADR 0141, step 3).
-MIGRATES_LATER = {"core/src/main.cpp", "core/src/terminal_app/main.cpp"}
+
+
+def exempt(name):
+    return name.startswith(HISTORY) or "/evidence/" in name or name in EXPLAINS_RENAME
+
+
+def has_old_name(text):
+    return bool(OLD_NAME.search(KEPT.sub("", text)))
 
 
 def old_name_lines(name, text):
-    if name.startswith(HISTORY) or name in EXPLAINS_RENAME | MIGRATES_LATER:
+    if exempt(name):
         return []
-    return [number for number, line in enumerate(text.splitlines(), 1) if OLD_NAMES.search(line)]
+    return [number for number, line in enumerate(text.splitlines(), 1) if has_old_name(line)]
 
 
 class ProductNameTest(unittest.TestCase):
-    def test_rejects_old_product_names(self):
-        for payload in ("Open KétPlus", "KetPlus.app/Contents", "KetPlus Pro", "Pair the KetPlus App",
-                        "KetPlus Computer.app", "https://github.com/ketvietlab/ketplus/issues"):
-            self.assertTrue(old_name_lines("docs/example.md", payload), payload)
+    def test_rejects_old_names(self):
+        for payload in ("Open KétPlus", "KetPlus.app/Contents", "ketplus_daemon", "KETPLUS_EDITION",
+                        "Ketsuite/KetPlus", "dev.ketplus.editor", "[KetPlus agent message]",
+                        "https://github.com/ketvietlab/ketplus/issues", "ketPlusVersion"):
+            self.assertTrue(old_name_lines("src/example.cpp", payload), payload)
 
-    def test_allows_identifiers_and_constants(self):
-        for payload in ("FaifoCodeCM::ui", "ketplus_daemon", "ketplus.control.v2", "Ketsuite/KetPlus",
-                        "[KetPlus agent message]", "https://github.com/ketvietlab/ketplus-syntax",
-                        "X-KetPlus-Control-Version", "KetPlus Syntax"):
+    def test_allows_protocol_constants_and_dependency_names(self):
+        for payload in ("ketplus.control.v2", "X-KetPlus-Control-Version", "ketplus://pair?code=1",
+                        "QStringLiteral(\"ketplus\")", "[\\\"ketplus\\\",2,", "dev.ketplus.remote.control.sessions",
+                        "ketplus::syntax::Token", "https://github.com/ketvietlab/ketplus-syntax.git",
+                        "KetPlus-Syntax-MPL-2.0.txt", "faifo::Profile::ketPlus"):
             self.assertEqual(old_name_lines("src/example.cpp", payload), [], payload)
 
     def test_tracked_tree(self):
         names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
         failures = []
-        for name in names:
+        for name in filter(None, names):
+            if not exempt(name) and has_old_name(name):
+                failures.append(f"{name}: path")
             path = ROOT / name
             if not path.is_file():
                 continue
@@ -64,7 +89,7 @@ class ProductNameTest(unittest.TestCase):
             except (UnicodeError, OSError):
                 continue
             failures.extend(f"{name}:{line}" for line in old_name_lines(name, text))
-        self.assertEqual(failures, [], "Old product names (ADR 0141):\n" + "\n".join(failures))
+        self.assertEqual(failures, [], "Old product name (ADR 0141):\n" + "\n".join(failures))
 
 
 if __name__ == "__main__":

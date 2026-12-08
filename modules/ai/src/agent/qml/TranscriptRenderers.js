@@ -9,7 +9,7 @@ const families = {
     webSearch: { icon: "globe", family: "search" },
     codeSearch: { icon: "search", family: "search" },
     fileSearch: { icon: "search", family: "search" },
-    ketplusBrowser: { icon: "globe", family: "browser" },
+    faifocodeBrowser: { icon: "globe", family: "browser" },
     browserOpen: { icon: "globe", family: "browser" },
     browserNavigate: { icon: "globe", family: "browser" },
     browserClick: { icon: "globe", family: "browser" },
@@ -73,7 +73,7 @@ function browserError(row) {
 }
 
 function detail(row) {
-    if (row.subtype === "ketplusBrowser")
+    if (row.subtype === "faifocodeBrowser")
         return row.status === "failed" || row.status === "interrupted" ? browserError(row) : row.target || ""
 
     const family = renderer(row.subtype).family

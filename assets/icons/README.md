@@ -1,7 +1,7 @@
 # Application icon and brand sources
 
-The mark (`assets/brand/ketplus-mark.png`, 1024 px) is the approved artwork
-from `mockups/qt/assets/ketplus-mark-v2.png`, in the interface's accent blue. It is
+The mark (`assets/brand/faifocode-mark.png`, 1024 px) is the approved artwork
+from `mockups/qt/assets/faifocode-mark-v2.png`, in the interface's accent blue. It is
 not licensed under MPL 2.0; all rights reserved. The wordmark is `FaifoCode` in
 Porto Faifo Sans Bold 700 (SIL OFL 1.1), with "Code" and the framed Pro badge in the
 accent-text blue (`#1238DB` light, `#9EB5FF` dark). The product was named FaifoCode until
@@ -23,22 +23,22 @@ Run `assets/icons/generate-app-icons.sh` on macOS (swiftc with AppKit/CoreText,
 
 | Output | Lite (`core/`) | Pro |
 | --- | --- | --- |
-| macOS icon, 16–512 @1x/@2x | `core/assets/icons/KetPlus.icns` | `assets/icons/KetPlus.icns` |
+| macOS icon, 16–512 @1x/@2x | `core/assets/icons/FaifoCode.icns` | `assets/icons/FaifoCode.icns` |
 | Windows icon, 16–256 | `core/assets/icons/FaifoCode.ico` | `assets/icons/FaifoCode.ico` |
-| Window icon, 1024 px | `core/assets/brand/ketplus-app-icon.png` | `assets/brand/ketplus-app-icon.png` |
-| Linux hicolor, 16–512 | `core/assets/linux/hicolor` (`ketplus`) | `packaging/linux/hicolor` (`ketplus-pro`) |
-| Widget lockup mark, 256 px | `core/assets/brand/ketplus-mark-256.png` | `assets/brand/ketplus-mark-256.png` |
-| README lockup, light/dark | `core/assets/brand/ketplus-lockup-*.png` | `assets/brand/ketplus-pro-lockup-*.png` |
+| Window icon, 1024 px | `core/assets/brand/faifocode-app-icon.png` | `assets/brand/faifocode-app-icon.png` |
+| Linux hicolor, 16–512 | `core/assets/linux/hicolor` (`faifocode`) | `packaging/linux/hicolor` (`faifocode-pro`) |
+| Widget lockup mark, 256 px | `core/assets/brand/faifocode-mark-256.png` | `assets/brand/faifocode-mark-256.png` |
+| README lockup, light/dark | `core/assets/brand/faifocode-lockup-*.png` | `assets/brand/faifocode-pro-lockup-*.png` |
 | DMG lockup | | `packaging/macos/dmg-lockup.png` |
 
-The Linux desktop entries are `core/assets/linux/ketplus.desktop` and
-`packaging/linux/ketplus-pro.desktop`; each edition installs its entry and icons
+The Linux desktop entries are `core/assets/linux/faifocode.desktop` and
+`packaging/linux/faifocode-pro.desktop`; each edition installs its entry and icons
 into `share/applications` and `share/icons/hicolor`. `core/` keeps its own copies
 because it builds without the Pro directories.
 
-FaifoTerm keeps its own icon (`core/assets/brand/ketplus-terminal.svg`,
+FaifoTerm keeps its own icon (`core/assets/brand/faifoterm.svg`,
 SIL OFL 1.1, see `third_party/licenses/Porto-Faifo-OFL-1.1.txt`), exported by
 `core/assets/icons/generate-terminal-icon.sh`.
 
 Bundle identifiers, executable names, file names and settings locations keep the
-ketplus names; renaming them needs a migration.
+faifocode names; renaming them needs a migration.

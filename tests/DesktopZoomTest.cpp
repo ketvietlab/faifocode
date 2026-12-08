@@ -59,8 +59,8 @@ class DesktopZoomTest final : public QObject {
   private slots:
     void initTestCase() {
         QVERIFY(settings_.isValid());
-        QCoreApplication::setOrganizationName(QStringLiteral("KetPlusZoomTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeZoomTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("FaifoCode"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         qputenv("FAIFOCODE_CONVERSATION_WORKTREES",

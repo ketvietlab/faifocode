@@ -5,16 +5,16 @@
 # AppArmor profile. No network. What the package created is recorded for purge.
 set -e
 
-account=ketplus-runner
-base=/var/lib/ketplus-runner
+account=faifocode-runner
+base=/var/lib/faifocode-runner
 record=$base/package-created
-dropin=/etc/systemd/system/ketplus-runner.service.d
-service=ketplus-runner.service
-profile=/etc/apparmor.d/ketplus-job-executor
+dropin=/etc/systemd/system/faifocode-runner.service.d
+service=faifocode-runner.service
+profile=/etc/apparmor.d/faifocode-job-executor
 
 [ "$1" = configure ] || exit 0
 
-install -d -o root -g root -m 0755 "$base" /var/cache/ketplus-runner
+install -d -o root -g root -m 0755 "$base" /var/cache/faifocode-runner
 touch "$record"
 chmod 0644 "$record"
 
@@ -32,12 +32,12 @@ if ! getent passwd "$account" >/dev/null; then
     remember account
 fi
 install -d -o "$account" -g "$account" -m 0700 "$base/home" "$base/state" \
-    /var/cache/ketplus-runner/work
+    /var/cache/faifocode-runner/work
 uid=$(id -u "$account")
 
 install -d -m 0755 "$dropin"
 cat >"$dropin/50-account.conf.new" <<UNIT
-# Written by the ketplus-runner package for account uid $uid.
+# Written by the faifocode-runner package for account uid $uid.
 [Unit]
 Wants=user@$uid.service
 After=user@$uid.service

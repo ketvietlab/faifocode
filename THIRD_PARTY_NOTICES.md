@@ -9,7 +9,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 
 | Component | Version | License file |
 | --- | --- | --- |
-| FaifoCode | `cm-v0.3.6` — https://github.com/ketvietlab/faifocode/tree/cm-v0.3.6 | `KetPlus-CM-MPL-2.0.txt` |
+| FaifoCode | `cm-v0.3.6` — https://github.com/ketvietlab/faifocode/tree/cm-v0.3.6 | `FaifoCode-CM-MPL-2.0.txt` |
 | Qt | 6.11 or later | Generated from the exact deployed Qt build before release |
 | AppImage type2 runtime (Linux engineering packages) | `fedfad51acc2860b2916a1eef32ba4a500ff31ef` — https://github.com/AppImage/type2-runtime | `AppImage-runtime.txt`; lists static dependencies; their corresponding source/relink obligations remain a publication gate |
 | KetPlus Syntax | `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` — https://github.com/ketvietlab/ketplus-syntax/tree/2a189e6ee279aafa7d1cd2567b00566c8f6ff279 | `KetPlus-Syntax-MPL-2.0.txt` |
@@ -23,7 +23,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | FaifoQt | `5a2c9b6ab4003dcbf8a506e4ff3958ea37789018` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
-| FaifoTerm app icon (`core/assets/brand/ketplus-terminal.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |
+| FaifoTerm app icon (`core/assets/brand/faifoterm.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
 | Sparkle (macOS builds with in-app updates) | 2.10.0 — https://github.com/sparkle-project/Sparkle/releases/tag/2.10.0 | `Sparkle-MIT.txt` |
 

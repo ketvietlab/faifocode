@@ -60,7 +60,7 @@ void capture(QtMsgType, const QMessageLogContext&, const QString& message) {
 // A runner's directories like the real ones: state, work with two workspaces of two jobs.
 struct Layout {
     explicit Layout(const QString& parent)
-        : temp(parent + QStringLiteral("/ketplus-linux-job-XXXXXX")) {
+        : temp(parent + QStringLiteral("/faifocode-linux-job-XXXXXX")) {
         base = QFileInfo(temp.path()).canonicalFilePath();
         state = base + QStringLiteral("/state");
         work = base + QStringLiteral("/work");
@@ -297,9 +297,9 @@ class RunnerLinuxJobTest : public QObject {
     void jobSeesOnlyItsWorkspace() {
         QFETCH(QString, parent);
         const QString hostMarker =
-            QStringLiteral("/tmp/ketplus-host-") + QUuid::createUuid().toString(QUuid::Id128);
+            QStringLiteral("/tmp/faifocode-host-") + QUuid::createUuid().toString(QUuid::Id128);
         QVERIFY(writeFile(hostMarker, "host"));
-        QLoggingCategory::setFilterRules(QStringLiteral("ketplus.runner.exec*=true"));
+        QLoggingCategory::setFilterRules(QStringLiteral("faifocode.runner.exec*=true"));
         logged.clear();
         const QtMessageHandler previous = qInstallMessageHandler(capture);
         Linux rig(parent);

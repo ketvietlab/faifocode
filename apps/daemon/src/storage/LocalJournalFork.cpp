@@ -159,7 +159,7 @@ std::unique_ptr<ForkCopy> LocalJournal::beginFork(const QString& sourceId,
     };
     // A second connection holds one read snapshot for the whole copy, so the fork matches the
     // source at this instant even while the source keeps running or is compacted.
-    copy->readerName = QStringLiteral("ketplus-fork-reader-%1")
+    copy->readerName = QStringLiteral("faifocode-fork-reader-%1")
                            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
     QSqlDatabase reader = QSqlDatabase::cloneDatabase(database_, copy->readerName);
     if (!reader.open())

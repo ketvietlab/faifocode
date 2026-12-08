@@ -155,7 +155,7 @@ class MermaidLaunchTest final : public QObject {
     // End to end on Windows: a shim in a folder with spaces, run through cmd.exe, receives each
     // argument intact, including & ^ ( ) and spaces.
     void cmdRunsAShimWhosePathAndArgumentsHaveSpaces() {
-        QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/ketplus mermaid XXXXXX"));
+        QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/faifocode mermaid XXXXXX"));
         QVERIFY(directory.isValid());
         const QDir root(directory.path());
         QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("npm bin"))));

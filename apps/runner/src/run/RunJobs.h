@@ -5,7 +5,7 @@
 #include "state/RunnerState.h"
 #include "state/StateDirectory.h"
 
-// `ketplus-runner run`: the production wiring of the run loop, until a stop signal or an exit.
+// `faifocode-runner run`: the production wiring of the run loop, until a stop signal or an exit.
 namespace faifocode::runner::app {
 
 [[nodiscard]] ExitCode runJobs(PairingContext& context, const RunnerIdentity& identity,

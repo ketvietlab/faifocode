@@ -46,7 +46,7 @@ class Peer:
         self.process.stdin.flush()
 
     def initialize(self):
-        result = self.call("initialize", dict(clientInfo=dict(name="ketplus-offline-probe",
+        result = self.call("initialize", dict(clientInfo=dict(name="faifocode-offline-probe",
                            version="offline"), capabilities=dict(experimentalApi=True)))
         self.send(dict(method="initialized", params={}))
         return result
@@ -154,7 +154,7 @@ for line in sys.stdin:
     if id is None: continue
     if method=="initialize":
         result=dict(protocolVersion="2024-11-05",capabilities=dict(tools={}),
-                    serverInfo=dict(name="ketplus-offline-fixture",version="1"))
+                    serverInfo=dict(name="faifocode-offline-fixture",version="1"))
     elif method=="tools/list":
         result=dict(tools=[dict(name=name,description="Offline fixture",inputSchema=dict(type="object"))
                     for name in ("agents_whoami","background_task_start","background_task_stop")])

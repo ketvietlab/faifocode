@@ -38,7 +38,7 @@ void writeFile(const QString& path, const QByteArray& bytes = {},
 
 QJsonObject validManifest() {
     return QJsonObject{
-        {QStringLiteral("name"), QStringLiteral("ketplus-browser")},
+        {QStringLiteral("name"), QStringLiteral("faifocode-browser")},
         {QStringLiteral("version"), QStringLiteral("0.1.0")},
         {QStringLiteral("nodeVersion"), QStringLiteral("v24.21.0")},
         {QStringLiteral("node"), QString::fromLatin1(nodeRelativePath)},
@@ -46,13 +46,13 @@ QJsonObject validManifest() {
         {QStringLiteral("entrypoints"),
          QJsonObject{{QStringLiteral("mcp"), QStringLiteral("src/mcp.mjs")},
                      {QStringLiteral("jsonrpc"), QStringLiteral("src/cli.mjs")}}},
-        {QStringLiteral("skill"), QStringLiteral(".claude/skills/ketplus-browser/SKILL.md")},
+        {QStringLiteral("skill"), QStringLiteral(".claude/skills/faifocode-browser/SKILL.md")},
     };
 }
 
 // A fake FaifoCode Pro.app/Contents with MacOS/, Helpers/faifoagent's dir and the runtime.
 struct FakeBundle final {
-    QTemporaryDir root{QDir::tempPath() + QStringLiteral("/KetPlus bundle-XXXXXX")};
+    QTemporaryDir root{QDir::tempPath() + QStringLiteral("/FaifoCode bundle-XXXXXX")};
     QString contents() const { return root.filePath(QStringLiteral("FaifoCode Pro.app/Contents")); }
     QString macos() const { return contents() + QStringLiteral("/MacOS"); }
     QString helpers() const { return contents() + QStringLiteral("/Helpers"); }
@@ -60,7 +60,7 @@ struct FakeBundle final {
     QString runtimeParent{};
     QString runtime() const {
         return (runtimeParent.isEmpty() ? resources() : runtimeParent) +
-               QStringLiteral("/ketplus-browser");
+               QStringLiteral("/faifocode-browser");
     }
 
     void create(const QJsonObject& manifest = validManifest(), const bool executableNode = true) {
@@ -76,7 +76,7 @@ struct FakeBundle final {
 #endif
         writeFile(runtime() + QStringLiteral("/src/mcp.mjs"));
         writeFile(runtime() + QStringLiteral("/src/cli.mjs"));
-        writeFile(runtime() + QStringLiteral("/.claude/skills/ketplus-browser/SKILL.md"));
+        writeFile(runtime() + QStringLiteral("/.claude/skills/faifocode-browser/SKILL.md"));
         writeManifest(manifest);
     }
     void writeManifest(const QJsonObject& manifest) const {
@@ -104,13 +104,13 @@ class BundledBrowserRuntimeTest final : public QObject {
             QCOMPARE(runtime->mcpEntry, canonicalRoot + QStringLiteral("/src/mcp.mjs"));
             QCOMPARE(runtime->jsonRpcEntry, canonicalRoot + QStringLiteral("/src/cli.mjs"));
             QCOMPARE(runtime->skillFile,
-                     canonicalRoot + QStringLiteral("/.claude/skills/ketplus-browser/SKILL.md"));
+                     canonicalRoot + QStringLiteral("/.claude/skills/faifocode-browser/SKILL.md"));
             QCOMPARE(runtime->version, QStringLiteral("0.1.0"));
             QCOMPARE(runtime->nodeVersion, QStringLiteral("v24.21.0"));
         }
         QVERIFY(!findBundledBrowserRuntime(bundle.root.path()).has_value());
 
-        // Also found in Contents/Helpers/ketplus-browser, and as the daemon's sibling.
+        // Also found in Contents/Helpers/faifocode-browser, and as the daemon's sibling.
         for (const QString& parent : {QStringLiteral("Helpers"), QStringLiteral("MacOS")}) {
             FakeBundle other;
             other.runtimeParent = other.contents() + QLatin1Char('/') + parent;
@@ -120,15 +120,15 @@ class BundledBrowserRuntimeTest final : public QObject {
             QCOMPARE(runtime->rootDir, QFileInfo(other.runtime()).canonicalFilePath());
         }
         QCOMPARE(bundledBrowserRuntimeCandidates(QStringLiteral("/A/Contents/Helpers")),
-                 (QStringList{QStringLiteral("/A/Contents/Resources/ketplus-browser"),
-                              QStringLiteral("/A/Contents/Helpers/ketplus-browser"),
-                              QStringLiteral("/A/Contents/lib/ketplus/ketplus-browser")}));
+                 (QStringList{QStringLiteral("/A/Contents/Resources/faifocode-browser"),
+                              QStringLiteral("/A/Contents/Helpers/faifocode-browser"),
+                              QStringLiteral("/A/Contents/lib/faifocode/faifocode-browser")}));
         QVERIFY(!findBundledBrowserRuntime(QString()).has_value());
     }
 
     void findsTheInstalledLinuxPrefix() {
         FakeBundle prefix;
-        prefix.runtimeParent = prefix.root.filePath(QStringLiteral("usr/lib/ketplus"));
+        prefix.runtimeParent = prefix.root.filePath(QStringLiteral("usr/lib/faifocode"));
         prefix.create();
         const QString bin = prefix.root.filePath(QStringLiteral("usr/bin"));
         QVERIFY(QDir().mkpath(bin));
@@ -255,7 +255,8 @@ class BundledBrowserRuntimeTest final : public QObject {
         QTemporaryDir workspace;
         Settings settings;
         const QString expected =
-            QFileInfo(bundle.runtime() + QStringLiteral("/.claude/skills/ketplus-browser/SKILL.md"))
+            QFileInfo(bundle.runtime() +
+                      QStringLiteral("/.claude/skills/faifocode-browser/SKILL.md"))
                 .canonicalFilePath();
         QCOMPARE(browserSkillFile(settings, bundle.macos()), expected);
         // Match runtime precedence even if a saved checkout path is stale.
@@ -270,7 +271,7 @@ class BundledBrowserRuntimeTest final : public QObject {
         QTemporaryDir application;
         QTemporaryDir repository;
         const QString planted =
-            repository.filePath(QStringLiteral("apps/browser/.claude/skills/ketplus-browser"));
+            repository.filePath(QStringLiteral("apps/browser/.claude/skills/faifocode-browser"));
         QVERIFY(QDir().mkpath(planted));
         QVERIFY(QDir().mkpath(repository.filePath(QStringLiteral("apps/browser/src"))));
         for (const QString& file :

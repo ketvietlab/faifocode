@@ -158,7 +158,7 @@ class TeamProviderDialogTest final : public QObject {
         QVERIFY(daemon_.sent.isEmpty());
     }
 
-    // ketplus#295: without the team's Full access a reviewer stays where it is on a move to
+    // faifocode#295: without the team's Full access a reviewer stays where it is on a move to
     // Codex, and the dialog says why; the user may give the team Full access with the switch,
     // acknowledged as Create does, and the reviewer moves too.
     void aCodexReviewerNeedsFullAccess() {

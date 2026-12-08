@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>dev.ketplus.computer</string>
+	<string>dev.faifocode.computer</string>
 	<key>CFBundleName</key>
 	<string>FaifoComputer</string>
 	<key>CFBundleDisplayName</key>
 	<string>FaifoComputer</string>
 	<key>CFBundleExecutable</key>
-	<string>KetPlusComputer</string>
+	<string>FaifoComputer</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

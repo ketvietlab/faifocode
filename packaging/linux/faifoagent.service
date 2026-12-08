@@ -1,0 +1,19 @@
+[Unit]
+Description=FaifoAgent, the headless FaifoCode agent service
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/opt/faifocode/current/bin/faifoagent
+Environment=FAIFOCODE_DAEMON_DATA_DIR=%h/.local/share/Ketsuite/FaifoCode
+Environment=FAIFOCODE_DAEMON_SOCKET=%t/faifoagent-v0
+Environment=PATH=%h/.local/bin:%h/.local/opt/faifocode/current/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-%h/.config/faifocode/daemon.env
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy=default.target

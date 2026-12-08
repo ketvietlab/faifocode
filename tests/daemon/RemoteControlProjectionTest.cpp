@@ -40,9 +40,9 @@ const QJsonObject metadata{{"branch", "feature/sealed"},
                            {"title", "Sealed title"},
                            {"state", "running"},
                            {"repositoryId", "repo-1"},
-                           {"repositoryLabel", "ketplus"},
+                           {"repositoryLabel", "faifocode"},
                            {"worktreeId", "wt-a"},
-                           {"worktreeLabel", "ketplus"}};
+                           {"worktreeLabel", "faifocode"}};
 
 } // namespace
 
@@ -59,7 +59,7 @@ class RemoteControlProjectionTest final : public QObject {
     void projectionShowsOnlyHostVerifiedConversationsAndReportsTheRest() {
         QFETCH(QString, adapter);
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network);
         const auto own = client.identity();
         const QJsonObject recipient{
@@ -115,17 +115,17 @@ class RemoteControlProjectionTest final : public QObject {
                                QJsonArray{QJsonObject{{"workspaceId", "workspace"},
                                                       {"machineId", "linux-host"},
                                                       {"repositoryId", "repo-1"},
-                                                      {"repositoryLabel", "ketplus"},
+                                                      {"repositoryLabel", "faifocode"},
                                                       {"worktreeId", "wt-a"},
-                                                      {"worktreeLabel", "ketplus"},
+                                                      {"worktreeLabel", "faifocode"},
                                                       {"catalogRevision", 0},
                                                       {"lifecycleRevision", 0}},
                                           QJsonObject{{"workspaceId", "workspace"},
                                                       {"machineId", "linux-host"},
                                                       {"repositoryId", "repo-1"},
-                                                      {"repositoryLabel", "ketplus"},
+                                                      {"repositoryLabel", "faifocode"},
                                                       {"worktreeId", "wt-b"},
-                                                      {"worktreeLabel", "ketplus-fix"},
+                                                      {"worktreeLabel", "faifocode-fix"},
                                                       {"catalogRevision", 0},
                                                       {"lifecycleRevision", 0}},
                                           QJsonObject{{"workspaceId", "workspace"},
@@ -159,7 +159,7 @@ class RemoteControlProjectionTest final : public QObject {
         // Nothing the relay alone supplies reaches the projection.
         const auto serialized = QJsonDocument(result).toJson();
         for (const auto* forged :
-             {"Relay title", "Injected title", "attacker", "ketplus-fix", "forged-placement"})
+             {"Relay title", "Injected title", "attacker", "faifocode-fix", "forged-placement"})
             QVERIFY2(!serialized.contains(forged), forged);
         QStringList rejected;
         for (const auto& value : result.value("rejected").toArray())
@@ -176,7 +176,7 @@ class RemoteControlProjectionTest final : public QObject {
         const auto repositories = result.value("repositories").toArray();
         QCOMPARE(repositories.size(), 1);
         QCOMPARE(repositories.at(0).toObject().value("label").toString(),
-                 QStringLiteral("ketplus"));
+                 QStringLiteral("faifocode"));
         const auto worktrees = repositories.at(0).toObject().value("worktrees").toArray();
         QCOMPARE(worktrees.size(), 1);
         const auto worktree = worktrees.at(0).toObject();
@@ -187,7 +187,7 @@ class RemoteControlProjectionTest final : public QObject {
 
     void pagingReassemblesALargeEventAndPagesBackwardsLosslessly() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network);
         RemoteControlTestAccess::restorePoll(client, 1);
         RestoreHost host(fixture);
@@ -239,7 +239,7 @@ class RemoteControlProjectionTest final : public QObject {
     void anOversizedPageIsRequestedAgainWithFewerEvents() {
         for (const bool as410 : {true, false}) {
             FixtureTransport network;
-            ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+            ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
             EncryptedFixture fixture(client, network);
             RemoteControlTestAccess::restorePoll(client, 1);
             RestoreHost host(fixture);
@@ -277,7 +277,7 @@ class RemoteControlProjectionTest final : public QObject {
         for (const bool tamper : {true, false}) {
             r03::resetCredentials();
             FixtureTransport network;
-            ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+            ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
             EncryptedFixture fixture(client, network);
             RemoteControlTestAccess::restorePoll(client, 1);
             RestoreHost host(fixture);
@@ -310,7 +310,7 @@ class RemoteControlProjectionTest final : public QObject {
 
     void anUnpinnedHostKeyFailsProjectionAndPagingClosed() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network, false);
         // The client paired with another key for this host before; the relay now serves this one.
         CredentialStore otherStore("other-host");

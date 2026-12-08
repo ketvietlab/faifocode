@@ -30,7 +30,7 @@ kind.
    leader. The team menu changes it later with `team.update {language}`, which logs an Update
    of kind `language` (`data: {from, to}`), written in the new language.
 3. **Qt Linguist, one catalog.** English is the source text. The Vietnamese text lives in
-   `modules/remote/translations/ketplus_teams_vi.ts`, compiled by `lrelease` at build time
+   `modules/remote/translations/faifocode_teams_vi.ts`, compiled by `lrelease` at build time
    into the `faifocode_team_language` library's resources. Every team text, desktop or daemon,
    is in one context, `Team`: the desktop's helper `tr()` functions translate under contexts
    lupdate cannot see, and a team text means the same wherever it shows.

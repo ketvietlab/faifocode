@@ -10,7 +10,7 @@ next ready item. Do not close a mixed UI/backend issue on backend evidence alone
 
 ## Scope and boundaries
 
-- Work in the public ketplus repository, isolated branches from integration; PRs
+- Work in the public faifocode repository, isolated branches from integration; PRs
   target integration. Preserve public/private ownership and existing protocols.
 - No UI implementation: no QML, widgets, layouts, themes, design-system changes,
   settings pages, transcript rendering, sidebar banners, mocks or screenshots.

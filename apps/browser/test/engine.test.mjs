@@ -35,7 +35,7 @@ test("auto prefers system Chrome, then Edge, without touching the cache", async 
 
 test("auto falls back to cached, then downloaded Chrome for Testing", async () => {
   let probes = fakeProbes({ cached: "/cache/cft" });
-  assert.deepEqual(await selectEngine({ cacheDir: "/cache", probes }), { name: "bundled", source: "ketplus-cache", executablePath: "/cache/cft" });
+  assert.deepEqual(await selectEngine({ cacheDir: "/cache", probes }), { name: "bundled", source: "faifocode-cache", executablePath: "/cache/cft" });
   assert.ok(!probes.calls.some((call) => call.startsWith("install")));
 
   probes = fakeProbes({ install: "/cache/new" });
@@ -115,7 +115,7 @@ test("a Chrome for Testing install without INSTALLATION_COMPLETE is not used and
   const os = await import("node:os");
   const path = await import("node:path");
   const { runInstaller } = await import("../src/engine.mjs");
-  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "ketplus-cft-cache-"));
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "faifocode-cft-cache-"));
   const cache = path.join(tmp, "browser-runtime", "chrome");
   try {
     const where = JSON.parse(await runInstaller("--where", cache, 15_000, {}));
@@ -148,7 +148,7 @@ test("visual.compare blocks captures from different browser engines", async () =
   const { compareSnapshots } = await import("../src/comparator.mjs");
   const environment = { viewport: { width: 10, height: 10 }, deviceScaleFactor: 1, theme: "light", locale: "en-US", reducedMotion: "reduce", browserVersion: "140.0" };
   const snapshot = { nodes: [] };
-  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "ketplus-engine-compare-"));
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "faifocode-engine-compare-"));
   try {
     const result = await compareSnapshots({
       referenceSnapshot: snapshot,
@@ -184,7 +184,7 @@ test("package-runtime refuses dangerous --out directories", async () => {
   for (const out of [" ", "/", os.homedir(), path.dirname(os.homedir()), path.resolve(appDir, "..", ".."), appDir, os.tmpdir()]) {
     assert.equal(check(out), 3, out);
   }
-  assert.equal(check(path.join(os.tmpdir(), "ketplus-stage-check", "ketplus-browser")), 0);
+  assert.equal(check(path.join(os.tmpdir(), "faifocode-stage-check", "faifocode-browser")), 0);
 });
 
 

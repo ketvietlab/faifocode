@@ -314,7 +314,8 @@ printf '%s' '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><r
                         const QTextCharFormat format = fragment.fragment().charFormat();
                         if (format.isImageFormat() && format.isAnchor()) {
                             diagramLink = format.anchorHref();
-                            return diagramLink.startsWith(QStringLiteral("ketplus-mermaid-open:"));
+                            return diagramLink.startsWith(
+                                QStringLiteral("faifocode-mermaid-open:"));
                         }
                     }
                 }
@@ -340,7 +341,8 @@ void MarkdownPreviewPaneTest::rendersMermaidThroughACmdShimInAFolderWithSpaces()
 #else
     // The shim's folder has spaces, as a user profile can; the renderer must still start it
     // and pass the -o path through intact.
-    QTemporaryDir temporaryDirectory(QDir::tempPath() + QStringLiteral("/ketplus mermaid XXXXXX"));
+    QTemporaryDir temporaryDirectory(QDir::tempPath() +
+                                     QStringLiteral("/faifocode mermaid XXXXXX"));
     QVERIFY(temporaryDirectory.isValid());
     QVERIFY(QDir().mkpath(temporaryDirectory.filePath(QStringLiteral("npm bin"))));
     const QString executablePath = temporaryDirectory.filePath(QStringLiteral("npm bin/mmdc.cmd"));
@@ -379,7 +381,7 @@ void MarkdownPreviewPaneTest::rendersMermaidThroughACmdShimInAFolderWithSpaces()
                         const QTextCharFormat format = fragment.fragment().charFormat();
                         if (format.isImageFormat() && format.isAnchor())
                             return format.anchorHref().startsWith(
-                                QStringLiteral("ketplus-mermaid-open:"));
+                                QStringLiteral("faifocode-mermaid-open:"));
                     }
                 }
                 return false;

@@ -25,7 +25,7 @@ std::optional<Error> checkStore(const QString& storePath) {
 
 // The read-only view of the repository's objects the store was bound to.
 QString alternate(const QString& storePath) {
-    QFile file(QDir(storePath).filePath(QStringLiteral("ketplus-source-objects")));
+    QFile file(QDir(storePath).filePath(QStringLiteral("faifocode-source-objects")));
     if (!file.open(QIODevice::ReadOnly))
         return {};
     return QStringLiteral("GIT_ALTERNATE_OBJECT_DIRECTORIES=") + QString::fromUtf8(file.readAll());

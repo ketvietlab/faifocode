@@ -37,7 +37,7 @@ class SshLink : public QObject {
     [[nodiscard]] virtual QLocalSocket* connection() const = 0;
     // The remote daemon's local credential for daemon.hello, held in memory only.
     [[nodiscard]] virtual QByteArray daemonCredential() const = 0;
-    // The KetPlus-owned known_hosts file accepted keys are recorded in; empty records none.
+    // The FaifoCode-owned known_hosts file accepted keys are recorded in; empty records none.
     [[nodiscard]] virtual QString knownHostsFile() const { return {}; }
     // Asked once per unknown host key, as SshTunnel::setHostKeyPrompt().
     virtual void setHostKeyPrompt(SshTunnel::HostKeyPrompt prompt) { Q_UNUSED(prompt) }

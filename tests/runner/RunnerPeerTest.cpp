@@ -298,7 +298,7 @@ void runner_peer_test::captureLogs() { previousHandler = qInstallMessageHandler(
 
 int main(int argc, char* argv[]) {
     QCoreApplication application(argc, argv);
-    QLoggingCategory::setFilterRules(QStringLiteral("ketplus.runner.peer.debug=true"));
+    QLoggingCategory::setFilterRules(QStringLiteral("faifocode.runner.peer.debug=true"));
     int failures = 0;
     {
         runner_peer_test::RunnerRelayLinkTest test;

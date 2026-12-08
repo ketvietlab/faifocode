@@ -1,5 +1,5 @@
 # FaifoCode Qt mock: the interactive design reference for FaifoCode Pro, built with the Faifo Qt kit
-# (ketvietlab/faifo-qt). It replaces ketplus.ketatlas (ADR 0033). It is a standalone project and
+# (ketvietlab/faifo-qt). It replaces faifocode.ketatlas (ADR 0033). It is a standalone project and
 # is not part of the Lite or Pro build.
 cmake_minimum_required(VERSION 3.24)
 project(faifocode_qt_mock VERSION 0.1.0 LANGUAGES CXX)
@@ -38,19 +38,19 @@ endif()
 if(FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE)
     set(porto_faifo_mono_url "${FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE}")
 endif()
-FetchContent_Declare(ketplus_mock_porto_faifo_sans
+FetchContent_Declare(faifocode_mock_porto_faifo_sans
     URL "${porto_faifo_sans_url}"
     URL_HASH SHA256=aae6d9f4f40bede041790cb259427230656ba4dd95177d67e33995c6cd492f0c
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )
-FetchContent_Declare(ketplus_mock_porto_faifo_mono
+FetchContent_Declare(faifocode_mock_porto_faifo_mono
     URL "${porto_faifo_mono_url}"
     URL_HASH SHA256=053f91d08b5f1f0eb85221ccabdebae6da0b1233c9d2159cadb076b2f184574e
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR no-cmake-project
 )
-FetchContent_MakeAvailable(ketplus_mock_porto_faifo_sans ketplus_mock_porto_faifo_mono)
+FetchContent_MakeAvailable(faifocode_mock_porto_faifo_sans faifocode_mock_porto_faifo_mono)
 
 qt_add_executable(faifocode_qt_mock MACOSX_BUNDLE src/main.cpp src/MockController.h
                   src/MockController.cpp src/MacTitleBar.h)
@@ -65,7 +65,7 @@ endif()
 set_target_properties(faifocode_qt_mock PROPERTIES OUTPUT_NAME "FaifoCodeMock")
 
 # Share T-56's product wording; keep only additional mock copy in the local catalog.
-qt_add_lrelease(TS_FILES ../../modules/remote/translations/ketplus_teams_vi.ts
+qt_add_lrelease(TS_FILES ../../modules/remote/translations/faifocode_teams_vi.ts
                         translations/mock_teams_vi.ts
                 QM_FILES_OUTPUT_VARIABLE mock_team_qm_files)
 qt_add_resources(faifocode_qt_mock mock_team_translations
@@ -78,7 +78,7 @@ qt_add_qml_module(faifocode_qt_mock
     URI FaifoCodeMock
     VERSION 1.0
     QML_FILES ${mock_qml}
-    RESOURCES assets/ketplus-mark-v2.png assets/ketplus-mark-v2-64.png assets/ketplus-mark-v2-128.png
+    RESOURCES assets/faifocode-mark-v2.png assets/faifocode-mark-v2-64.png assets/faifocode-mark-v2-128.png
               assets/screenshot-sidebar.png assets/screenshot-editor.png
               assets/screenshot-settings.png
               assets/mermaid/shared-clock-light@2x.png assets/mermaid/shared-clock-dark@2x.png
@@ -87,8 +87,8 @@ qt_add_qml_module(faifocode_qt_mock
               assets/connections/mobile-question-light.png assets/connections/mobile-question-dark.png
 )
 
-set(porto_faifo_sans_ttf "${ketplus_mock_porto_faifo_sans_SOURCE_DIR}/TTF")
-set(porto_faifo_mono_ttf "${ketplus_mock_porto_faifo_mono_SOURCE_DIR}/TTF")
+set(porto_faifo_sans_ttf "${faifocode_mock_porto_faifo_sans_SOURCE_DIR}/TTF")
+set(porto_faifo_mono_ttf "${faifocode_mock_porto_faifo_mono_SOURCE_DIR}/TTF")
 qt_add_resources(faifocode_qt_mock mock_fonts
     PREFIX "/fonts"
     BASE "${porto_faifo_sans_ttf}"

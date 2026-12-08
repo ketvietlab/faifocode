@@ -4,7 +4,7 @@ class RemoteControlClientTest final : public QObject {
   private slots:
     void init() { r03::resetCredentials(); }
     void hostPinReadFailureCannotBecomeLegacyAdoption() {
-        const QUrl origin("https://synthetic.invalid/native/ketplus");
+        const QUrl origin("https://synthetic.invalid/native/faifocode");
         FixtureTransport network;
         ControlV2Client previous(origin);
         EncryptedFixture fixture(previous, network);
@@ -33,16 +33,16 @@ class RemoteControlClientTest final : public QObject {
     }
     void browserSignInReturnsOnlyTheRelayPageAndCanBeCanceled() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         network.replies.insert(
             prefix + "/v2/auth/handoffs",
-            QJsonObject{{"authorizationUrl", "https://synthetic.invalid/native/ketplus/signin"}});
+            QJsonObject{{"authorizationUrl", "https://synthetic.invalid/native/faifocode/signin"}});
         bool answered = false;
         client.startSignIn([&](const QJsonValue& value, const QString& error) {
             QVERIFY(error.isEmpty());
             QCOMPARE(value.toObject().value("authorizationUrl").toString(),
-                     QStringLiteral("https://synthetic.invalid/native/ketplus/signin"));
+                     QStringLiteral("https://synthetic.invalid/native/faifocode/signin"));
             QVERIFY(!value.toObject().contains("accessToken"));
             answered = true;
         });
@@ -53,7 +53,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void pairingApprovalBindsTheLocalKeyAndCancellationCannotAcceptALateTicket() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         QVERIFY(client.setCredential(credential()));
         const auto own = client.identity();
@@ -122,7 +122,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void hostKeysUnwrapOnlyForTheAddressedClientAndSignedEventsAreDecoded() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network);
         const auto event = fixture.event();
         const QString path = prefix + "/v2/mobile/sessions/opaque-session/events";
@@ -186,7 +186,7 @@ class RemoteControlClientTest final : public QObject {
         };
         {
             FixtureTransport network;
-            ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+            ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
             EncryptedFixture fixture(client, network);
             network.replies.insert(eventsPath,
                                    QJsonObject{{"sessionId", "opaque-session"},
@@ -207,7 +207,7 @@ class RemoteControlClientTest final : public QObject {
         {
             // Paired before pins: the first host keys are adopted once, then pinned.
             FixtureTransport network;
-            ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+            ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
             EncryptedFixture fixture(client, network, false);
             network.replies.insert(eventsPath,
                                    QJsonObject{{"sessionId", "opaque-session"},
@@ -224,7 +224,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void hostPinsTheRelayReturnsWithACredentialAreIgnored() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network);
         CredentialStore relayStore("relay-pin-injection");
         const QJsonObject relayKeys = CloudCrypto(&relayStore).publicKeys();
@@ -256,7 +256,7 @@ class RemoteControlClientTest final : public QObject {
         QVERIFY(RemoteControlTestAccess::hostPins(client).isEmpty());
     }
     void aFailedAccountSwitchOrSignOutNeverReopensHostAdoption() {
-        const QUrl origin("https://synthetic.invalid/native/ketplus");
+        const QUrl origin("https://synthetic.invalid/native/faifocode");
         CredentialStore relayStore("relay-after-storage-failure");
         const QJsonObject relayKeys = CloudCrypto(&relayStore).publicKeys();
         const auto refusesRelayKeys = [&](ControlV2Client& client, FixtureTransport& network,
@@ -313,7 +313,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void terminalResultsRequireTheHostSignatureAndOriginalCommandScope() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network);
         const QJsonObject intent{
             {"id", "result-command"},        {"idempotencyKey", "result-retry"},
@@ -363,7 +363,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void preparedCommandRetriesUseIdenticalCiphertextAndTheHostDecryptsIt() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network);
         const QJsonObject intent{{"id", "command"},
                                  {"idempotencyKey", "same-retry"},
@@ -410,7 +410,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void accountReplacementFencesPendingReads() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         QVERIFY(client.setCredential(credential()));
         network.replies.insert(prefix + "/v2/mobile/worktrees", QJsonArray{});
@@ -425,7 +425,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void revokedRefreshFencesAlreadyPendingReads() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         QVERIFY(client.setCredential(credential()));
         network.replies.insert(prefix + "/v2/mobile/sessions", QJsonArray{});
@@ -455,7 +455,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void signOutReportsFailureToRemovePersistedCredentials() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         QVERIFY(client.setCredential(credential()));
         network.replies.insert(prefix + "/v2/auth/logout", QJsonObject{{"ok", true}});
@@ -471,7 +471,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void signOutRevokesTheServerSessionEvenWithAnExpiredAccessToken() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         QVERIFY(client.setCredential(credential()));
         RemoteControlTestAccess::expireCredential(client);
@@ -494,7 +494,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void aRotatedCredentialThatCannotBeStoredKeepsThisProcessSignedIn() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         QVERIFY(client.setCredential(credential()));
         RemoteControlTestAccess::paired(client);
@@ -503,8 +503,8 @@ class RemoteControlClientTest final : public QObject {
                                          CloudCrypto(&hostStore).publicKeys());
         RemoteControlTestAccess::expireCredential(client);
         auto rotated = credential();
-        rotated.insert("accessToken", "ketplus_access_" + QString(43, 'C'));
-        rotated.insert("refreshToken", "ketplus_refresh_" + QString(43, 'D'));
+        rotated.insert("accessToken", "faifocode_access_" + QString(43, 'C'));
+        rotated.insert("refreshToken", "faifocode_refresh_" + QString(43, 'D'));
         network.replies.insert(prefix + "/v2/auth/refresh", rotated);
         network.replies.insert(prefix + "/v2/mobile/worktrees", QJsonArray{});
         const auto stored = [] {
@@ -531,7 +531,7 @@ class RemoteControlClientTest final : public QObject {
     }
     void refreshRetriesKeepOneOperationIdentityAfterTransportLoss() {
         FixtureTransport network;
-        ControlV2Client client(QUrl("https://synthetic.invalid/native/ketplus"));
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         RemoteControlTestAccess::transport(client, network);
         QVERIFY(client.setCredential(credential()));
         RemoteControlTestAccess::expireCredential(client);

@@ -12,7 +12,7 @@ inline void isolateTestSettings(const QString& applicationName) {
     if (done || !directory.isValid())
         return;
     done = true;
-    QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTests"));
+    QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeTests"));
     QCoreApplication::setApplicationName(applicationName);
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());

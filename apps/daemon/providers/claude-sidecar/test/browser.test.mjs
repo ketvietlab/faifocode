@@ -9,13 +9,13 @@ import test from "node:test";
 
 test("sidecar supplies host MCP servers on resume and scopes auto-approval to injected tools", { timeout: 10000 }, async (t) => {
   // Run the real sidecar against a fake SDK; never import or call an authenticated provider.
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-claude-browser-"));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-claude-browser-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   for (const file of ["authentication.mjs", "index.mjs", "transcript.mjs", "input.mjs", "tasks.mjs", "resume.mjs", "session-delete.mjs", "session-usage.mjs", "review-guard.mjs", "background-policy.mjs", "process-barrier.mjs", "compaction.mjs"])
     await fs.copyFile(new URL(`../${file}`, import.meta.url), path.join(root, file));
   for (const [directory, name] of [
     ["", "project-build"],
-    ["apps/browser", "ketplus-browser"],
+    ["apps/browser", "faifocode-browser"],
     ["apps/browser", "browser-project"],
     ["apps/browser", "enterprise-grade"],
     ["", "ket-design-system"],
@@ -76,9 +76,9 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
   const iterator = lines[Symbol.asyncIterator]();
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
   const server = { type: "stdio", command: "/test/node", args: ["/test/mcp.mjs"], env: { FAIFOCODE_BROWSER_ALLOWED_ORIGINS: "loopback" } };
-  const computerServer = { type: "stdio", command: "/test/ketplus-computer-mcp", args: [],
+  const computerServer = { type: "stdio", command: "/test/faifocomputer-mcp", args: [],
     env: { FAIFOCODE_COMPUTER_CONVERSATION: "session-1", FAIFOCODE_COMPUTER_TOKEN: "t" } };
-  const teamSkills = ["ketplusdev", "ketvietdev", "ketplus-browser"];
+  const teamSkills = ["faifocodedev", "ketvietdev", "faifocode-browser"];
   const cases = [
     { id: 1, browser: true, computer: true },
     { id: 2, browser: false, computer: false, teamRole: "leader" },

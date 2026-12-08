@@ -80,7 +80,7 @@ void specRows() {
         return [name](S& f) { f.env = {{name, QStringLiteral("v")}}; };
     };
     spec<S>("env name underscore", envName("_A1"));
-    spec<S>("env name lower prefix", envName("ketplus_ok"));
+    spec<S>("env name lower prefix", envName("faifocode_ok"));
     spec<S>("env name digit first", envName("1A"), "env");
     spec<S>("env name dash", envName("A-B"), "env");
     spec<S>("env name empty", envName(""), "env");

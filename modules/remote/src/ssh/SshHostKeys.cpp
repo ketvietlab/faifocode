@@ -189,14 +189,14 @@ QString remoteSocketProbe() {
     // No single quote anywhere: the caller wraps it in sh -c '...'. Each setting comes from the
     // environment, then the unit's daemon.env, then the unit's default.
     return QStringLiteral(
-        "e=\"$HOME/.config/ketplus/daemon.env\"; "
+        "e=\"$HOME/.config/faifocode/daemon.env\"; "
         "v() { if [ -r \"$e\" ]; then sed -n \"s/^[[:space:]]*$1=//p\" \"$e\" | tail -n 1 | "
         "tr -d \"\\\"\"; fi; }; "
         "s=\"${FAIFOCODE_DAEMON_SOCKET:-}\"; "
         "if [ -z \"$s\" ]; then s=$(v FAIFOCODE_DAEMON_SOCKET); fi; "
         "d=\"${FAIFOCODE_DAEMON_DATA_DIR:-}\"; "
         "if [ -z \"$d\" ]; then d=$(v FAIFOCODE_DAEMON_DATA_DIR); fi; "
-        "if [ -z \"$d\" ]; then d=\"${XDG_DATA_HOME:-$HOME/.local/share}/Ketsuite/KetPlus\"; "
+        "if [ -z \"$d\" ]; then d=\"${XDG_DATA_HOME:-$HOME/.local/share}/Ketsuite/FaifoCode\"; "
         "fi; "
         "if [ -z \"$s\" ]; then r=\"${XDG_RUNTIME_DIR:-}\"; "
         "if [ -z \"$r\" ] && [ -d \"/run/user/$(id -u)\" ]; then r=\"/run/user/$(id -u)\"; fi; "
@@ -205,21 +205,22 @@ QString remoteSocketProbe() {
         "if [ -z \"$k\" ]; then k=$(v FAIFOCODE_DAEMON_TOKEN_FILE); fi; "
         "if [ -z \"$k\" ]; then k=\"$d/daemon/local.token\"; fi; "
         "if [ -S \"$s\" ]; then t=present; else t=missing; fi; "
-        "printf \"ketplus-socket %s %s\\n\" \"$t\" \"$s\"; "
+        "printf \"faifocode-socket %s %s\\n\" \"$t\" \"$s\"; "
         "if [ \"$t\" = present ]; then "
         "if [ ! -f \"$k\" ] || [ ! -s \"$k\" ] || [ \"$(wc -c < \"$k\" | tr -d \" \")\" -gt 4096 "
         "]; then "
-        "echo ketplus-token-missing; else "
+        "echo faifocode-token-missing; else "
         "m=$(ls -lnL \"$k\" | cut -c2-10); o=$(ls -lnL \"$k\" | awk \"{print \\$3}\"); "
         "case \"$m\" in ???------) p=yes;; *) p=no;; esac; "
         "if [ \"$p\" = yes ] && [ \"$o\" = \"$(id -u)\" ]; then "
-        "printf \"ketplus-token %s\\n\" \"$(base64 < \"$k\" | tr -d \"\\n\")\"; "
-        "else echo ketplus-token-permissive; fi; fi; fi");
+        "printf \"faifocode-token %s\\n\" \"$(base64 < \"$k\" | tr -d \"\\n\")\"; "
+        "else echo faifocode-token-permissive; fi; fi; fi");
 }
 
 bool parseDaemonProbe(const QByteArray& output, DaemonProbe* probe) {
-    static const QRegularExpression socket("^ketplus-socket (present|missing) (/[^\\s:]{1,1023})$");
-    static const QRegularExpression token("^ketplus-token ([A-Za-z0-9+/]{1,8192}={0,2})$");
+    static const QRegularExpression socket(
+        "^faifocode-socket (present|missing) (/[^\\s:]{1,1023})$");
+    static const QRegularExpression token("^faifocode-token ([A-Za-z0-9+/]{1,8192}={0,2})$");
     bool found = false;
     DaemonProbe result;
     for (const auto& raw : output.split('\n')) {
@@ -232,7 +233,7 @@ bool parseDaemonProbe(const QByteArray& output, DaemonProbe* probe) {
             result.credential = QByteArray::fromBase64(value.captured(1).toLatin1());
             result.token = result.credential.isEmpty() ? DaemonProbe::Token::Missing
                                                        : DaemonProbe::Token::Present;
-        } else if (line == "ketplus-token-permissive" && found) {
+        } else if (line == "faifocode-token-permissive" && found) {
             result.token = DaemonProbe::Token::Permissive;
         }
     }

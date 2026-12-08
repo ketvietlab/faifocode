@@ -16,7 +16,7 @@ const maxImagePixels = Number(process.env.FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS) ||
 // The origin ceiling comes from the host environment, never from tool input.
 const service = new BrowserService({
   artifactsDir:
-    process.env.FAIFOCODE_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `ketplus-browser-mcp-${process.pid}`),
+    process.env.FAIFOCODE_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `faifocode-browser-mcp-${process.pid}`),
   allowedOrigins: parseOriginList(process.env.FAIFOCODE_BROWSER_ALLOWED_ORIGINS),
   exposeArtifactPaths: true,
 });
@@ -81,7 +81,7 @@ const TOOLS = [
 
 function createServer() {
   const server = new McpServer(
-    { name: "ketplus-browser-prototype", version: "0.2.0" },
+    { name: "faifocode-browser-prototype", version: "0.2.0" },
     { instructions: SERVER_INSTRUCTIONS },
   );
   for (const [name, method, description, artifactOf] of TOOLS) {

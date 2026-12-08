@@ -18,7 +18,7 @@ The repository and licensing split is (ADR 0029):
 The Lite edition contains only `core/`: the native editor, workspace, Git
 integration, terminal, and local document preview. Pro adds Agent Workspace,
 model-provider adapters, Atlas, the daemon, and the service client. Until ADR 0029
-Pro was the proprietary `ketplus-desktop` repository; the copyright holder
+Pro was a separate proprietary repository; the copyright holder
 relicensed that source under MPL 2.0 when importing it here.
 
 MPL 2.0 applies at file level. Files that are not MPL-covered state their own
@@ -31,7 +31,7 @@ Reference: https://www.mozilla.org/en-US/MPL/2.0/FAQ/
 ## Trademarks
 
 The FaifoCode and FaifoCode Pro names, the earlier FaifoCode and FaifoCode Pro names, the
-mark (`mockups/qt/assets/ketplus-mark-v2.png` and every derivative: app icons, lockups,
+mark (`mockups/qt/assets/faifocode-mark-v2.png` and every derivative: app icons, lockups,
 installer artwork) and the wordmark lockups are trademarks, all rights reserved.
 They are visible in the public tree but not licensed: not by MPL 2.0, and not by the
 OFL texts that cover Porto Faifo Symbols, the Terminal icon and the fonts.
@@ -57,7 +57,7 @@ application.
 | tree-sitter-javascript | v0.25.0, commit `44c892e0` (inside KetPlus Syntax) | Generated parser compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-javascript-MIT.txt`) |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
-| FaifoTerm app icon | `core/assets/brand/ketplus-terminal.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
+| FaifoTerm app icon | `core/assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the Terminal app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and two Mono faces (Regular, Medium) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
 | Sparkle | 2.10.0 release archive pinned by SHA-256 | Unmodified framework in `Contents/Frameworks`, only when `FAIFOCODE_UPDATE_FEED_URL` is set (ADR 0019) | MIT, plus the bsdiff and other notices in its `LICENSE` | Ship `Sparkle-MIT.txt` complete |
@@ -185,10 +185,10 @@ Mermaid CLI: https://github.com/mermaid-js/mermaid-cli
 
 `apps/browser` is not linked into FaifoCode, but macOS Release bundles built with
 `FAIFOCODE_BUNDLE_BROWSER_RUNTIME` (default ON) redistribute it as a separate
-helper process in `FaifoCode Pro.app/Contents/Resources/ketplus-browser`
-(on Windows, the Pro package installs the same tree in `lib\ketplus\ketplus-browser` with the
+helper process in `FaifoCode Pro.app/Contents/Resources/faifocode-browser`
+(on Windows, the Pro package installs the same tree in `lib\faifocode\faifocode-browser` with the
 same pinned Node.js, as `node.exe`, and copies its notices to
-`share\licenses\ketplus\browser-runtime`)
+`share\licenses\faifocode\browser-runtime`)
 (`decisions/0009-bundled-browser-runtime.md`). That directory contains:
 
 | Component | Pinned version | Integration | License | Distribution requirement |
@@ -201,8 +201,8 @@ same pinned Node.js, as `node.exe`, and copies its notices to
 | Zod | 4.6.5 | JavaScript package | MIT | Ship license text |
 
 `apps/browser/scripts/package-runtime.mjs` copies every production package's
-license and notice files into `ketplus-browser/licenses/` and generates
-`ketplus-browser/THIRD_PARTY_NOTICES.md`, so a dependency update cannot silently
+license and notice files into `faifocode-browser/licenses/` and generates
+`faifocode-browser/THIRD_PARTY_NOTICES.md`, so a dependency update cannot silently
 drop a notice. The `playwright` package (test runner and CLI) and the MCP client
 SDK 2.0.0 (MIT) are development-only and are not bundled. The browser server
 source and skill are MPL 2.0 with the rest of the repository.
@@ -240,7 +240,7 @@ Claude Agent SDK and its platform CLI (`@anthropic-ai/claude-agent-sdk`,
 © Anthropic PBC; use is subject to
 [Anthropic's legal agreements](https://code.claude.com/docs/en/legal-and-compliance)).
 Node is not duplicated: the daemon executes `index.mjs` with
-`Contents/Resources/ketplus-browser/bin/node`. The native `claude` CLI binary
+`Contents/Resources/faifocode-browser/bin/node`. The native `claude` CLI binary
 inside `node_modules` is nested Mach-O and must be signed inside-out with the
 app for notarized releases; `VerifyBundle.cmake` checks every Mach-O file in
 the sidecar tree when it verifies signatures.
@@ -285,7 +285,7 @@ Each official binary distribution should expose at least:
 
 ```text
 licenses/
-  KetPlus-MPL-2.0.txt
+  FaifoCode-MPL-2.0.txt
   Qt-LGPL-3.0.txt
   GPL-3.0.txt
   Qt-Third-Party-Notices.txt

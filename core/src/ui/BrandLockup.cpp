@@ -33,7 +33,7 @@ QFont wordmarkFont(qreal pixelSize) {
 } // namespace
 
 BrandLockup::BrandLockup(const Edition edition, QWidget* parent)
-    : QWidget(parent), edition_(edition), mark_(QStringLiteral(":/brand/ketplus-mark-256.png")) {
+    : QWidget(parent), edition_(edition), mark_(QStringLiteral(":/brand/faifocode-mark-256.png")) {
     setObjectName(QStringLiteral("brandLockup"));
     setAttribute(Qt::WA_TranslucentBackground);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);

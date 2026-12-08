@@ -69,14 +69,14 @@ jobs:
           ctest --test-dir build/daemon --output-on-failure --parallel 2
       - name: Stage complete runtime and inspect build information
         run: |
-          cmake --install build/daemon --prefix "$RUNNER_TEMP/ketplus-daemon"
-          env -u LD_LIBRARY_PATH "$RUNNER_TEMP/ketplus-daemon/bin/faifoagent" --check-runtime
-          "$RUNNER_TEMP/ketplus-daemon/bin/faifoagent" --build-info
+          cmake --install build/daemon --prefix "$RUNNER_TEMP/faifoagent"
+          env -u LD_LIBRARY_PATH "$RUNNER_TEMP/faifoagent/bin/faifoagent" --check-runtime
+          "$RUNNER_TEMP/faifoagent/bin/faifoagent" --build-info
           cpack --config build/daemon/CPackConfig.cmake -B build/packages
       - name: Verify installed daemon and CLI in a clean Ubuntu runtime
         run: |
-          docker build -f packaging/linux/Dockerfile.runtime-test -t ketplus-daemon-runtime-test packaging/linux
-          docker run --rm -v "$RUNNER_TEMP/ketplus-daemon:/runtime:ro" ketplus-daemon-runtime-test
+          docker build -f packaging/linux/Dockerfile.runtime-test -t faifoagent-runtime-test packaging/linux
+          docker run --rm -v "$RUNNER_TEMP/faifoagent:/runtime:ro" faifoagent-runtime-test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-daemon-x86_64
@@ -111,7 +111,7 @@ jobs:
         env:
           FAIFOCODE_BROWSER_ENGINE: playwright
         run: |
-          out="$RUNNER_TEMP/ketplus-browser-runtime"
+          out="$RUNNER_TEMP/faifocode-browser-runtime"
           node scripts/package-runtime.mjs --out "$out"
           node scripts/smoke-runtime.mjs "$out"
       - name: Claude browser integration without provider calls

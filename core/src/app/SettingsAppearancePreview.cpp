@@ -204,7 +204,7 @@ void WorkspacePreview::paintEvent(QPaintEvent*) {
     // A finished agent message under the code, with the badge placed by layoutBadge().
     const int top = height() - messageHeight();
     // The approved FaifoCode mark, which each application embeds (as the mock's preview row).
-    const QPixmap mark(QStringLiteral(":/brand/ketplus-mark-256.png"));
+    const QPixmap mark(QStringLiteral(":/brand/faifocode-mark-256.png"));
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     if (!mark.isNull())
         painter.drawPixmap(

@@ -67,21 +67,21 @@ child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
    runs a POSIX sh program that resolves them as the user unit does
    ([`linux-headless-daemon.md`](linux-headless-daemon.md)). Each setting comes
    from the environment, then the last matching line of
-   `~/.config/ketplus/daemon.env`, then the unit's default:
+   `~/.config/faifocode/daemon.env`, then the unit's default:
    - socket: `FAIFOCODE_DAEMON_SOCKET`, else `$XDG_RUNTIME_DIR` or
      `/run/user/$(id -u)`, else the data directory, followed by
-     `/faifoagent-v0`, or `/ketplus-daemon-v0` when only that socket exists (a host
+     `/faifoagent-v0`, or `/faifoagent-v0` when only that socket exists (a host
      set up before FaifoAgent, ADR 0141);
    - data directory: `FAIFOCODE_DAEMON_DATA_DIR`, else
-     `${XDG_DATA_HOME:-~/.local/share}/Ketsuite/KetPlus`;
+     `${XDG_DATA_HOME:-~/.local/share}/Ketsuite/FaifoCode`;
    - token: `FAIFOCODE_DAEMON_TOKEN_FILE`, else `<data dir>/daemon/local.token`.
 
-   It prints `ketplus-socket <present|missing> <path>` (a path with whitespace
+   It prints `faifocode-socket <present|missing> <path>` (a path with whitespace
    or `:` is refused) and, for a present socket, one token line:
-   `ketplus-token <base64>` only when the file is a regular file of at most
+   `faifocode-token <base64>` only when the file is a regular file of at most
    4 KiB owned by the user with no group or other permission bits,
-   `ketplus-token-permissive` when it is readable by others (its bytes are
-   never printed), or `ketplus-token-missing`. A present socket without a token
+   `faifocode-token-permissive` when it is readable by others (its bytes are
+   never printed), or `faifocode-token-missing`. A present socket without a token
    is `DaemonSocketMissing` ("FaifoCode daemon not installed or not
    initialised"); a permissive token is `DaemonTokenInsecure` and fails closed.
 5. **Bridge.** `ssh -W <remote socket> <alias>` carries the daemon socket on the
@@ -152,7 +152,7 @@ is destroyed while it runs.
   passphrases and keys stay with OpenSSH and the agent.
 - The target alias and user are restricted to ssh_config tokens (no leading
   `-`, no whitespace or shell metacharacters), so they cannot become options.
-- Logs (`ketplus.remote.ssh`) contain at most the alias, the state and the
+- Logs (`faifocode.remote.ssh`) contain at most the alias, the state and the
   fingerprint. ssh's stderr is only classified, never logged or shown. Each
   pattern is anchored to a whole line in ssh's own wording.
 - The daemon token is read only over a verified, authenticated connection,
@@ -385,7 +385,7 @@ verified with a build-pinned Ed25519 public key, then checked by SHA-256 before
 upload through an immutable SSH trust snapshot. The default release key is
 unset, so production shows **no trusted release channel** and downloads nothing.
 
-Managed runtime, activation and receipt live under `~/.local/opt/ketplus`.
+Managed runtime, activation and receipt live under `~/.local/opt/faifocode`.
 Startup is an explicitly consented user process, with no sudo or automatic
 login service. Details → Manage daemon offers a signed newer upgrade, an
 explicit Start for a stopped managed daemon, and an idle-only Uninstall that

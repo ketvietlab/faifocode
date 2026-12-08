@@ -1,4 +1,4 @@
-// ketplus#295 (ADR 0067, ADR 0114 §2): a Codex reviewer reviews with its own Full access. The
+// faifocode#295 (ADR 0067, ADR 0114 §2): a Codex reviewer reviews with its own Full access. The
 // broker records each reviewed branch before the review turn starts and again after it ends,
 // with any status. A change voids that review: no verdict, no round, nothing reverted, and the
 // working conversation (and for a team, its history and leader) is told what changed.

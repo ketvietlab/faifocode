@@ -19,7 +19,7 @@ struct Candidate final {
     QString sessionId;
     QString repository;
     QString provider;
-    // A Codex reviewer needs "full" (ketplus#295).
+    // A Codex reviewer needs "full" (faifocode#295).
     QString executionPolicy;
     // The team it is on already, 0 for none.
     qint64 teamId{0};

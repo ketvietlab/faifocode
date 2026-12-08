@@ -15,10 +15,10 @@ case "$artifact" in
     ;;
   *.deb)
     dpkg -i "$artifact"
-    prefix=/opt/ketplus-pro
-    launcher="$prefix/ketplus-pro"
-    test -f /usr/lib/systemd/user/ketplus-pro-daemon.service
-    systemd-analyze verify --man=no /usr/lib/systemd/user/ketplus-pro-daemon.service
+    prefix=/opt/faifocode-pro
+    launcher="$prefix/faifocode-pro"
+    test -f /usr/lib/systemd/user/faifocode-pro-agent.service
+    systemd-analyze verify --man=no /usr/lib/systemd/user/faifocode-pro-agent.service
     ;;
   *) echo 'Unsupported artifact' >&2; exit 1 ;;
 esac
@@ -49,7 +49,7 @@ while IFS= read -r library; do
   check_linkage "$library"
 done < <(find "$prefix/lib" "$prefix/plugins" "$prefix/qml" -type f \( -name '*.so' -o -name '*.so.[0-9]*' \))
 test "$linkage_ok" = 1
-"$prefix/lib/ketplus/ketplus-browser/bin/node" --version
+"$prefix/lib/faifocode/faifocode-browser/bin/node" --version
 export FAIFOCODE_DAEMON_DATA_DIR="$work/daemon-data" FAIFOCODE_DAEMON_SOCKET="$work/daemon.sock"
 daemon_pid=
 trap 'if [ -n "$daemon_pid" ]; then kill -TERM "$daemon_pid"; wait "$daemon_pid"; fi' EXIT

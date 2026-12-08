@@ -8,7 +8,7 @@ runtime_prefix=${1:?Pass the installed runtime prefix}
 test ! -d "$runtime_prefix/plugins/platforms"
 env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH "$runtime_prefix/bin/faifoagent" --check-runtime
 "$runtime_prefix/bin/faifoagent" --build-info
-smoke_root=$(mktemp -d /tmp/ketplus-runtime-smoke.XXXXXX)
+smoke_root=$(mktemp -d /tmp/faifocode-runtime-smoke.XXXXXX)
 daemon_pid=
 cleanup() {
     if [ -n "$daemon_pid" ]; then
@@ -56,11 +56,11 @@ grep -Fq "$smoke_root/repository" "$smoke_root/restarted.json"
 kill -TERM "$daemon_pid"
 wait "$daemon_pid"
 daemon_pid=
-unit="$runtime_prefix/share/systemd/user/ketplus-daemon.service"
-grep -Fxq 'ExecStart=%h/.local/opt/ketplus/current/bin/faifoagent' "$unit"
+unit="$runtime_prefix/share/systemd/user/faifoagent.service"
+grep -Fxq 'ExecStart=%h/.local/opt/faifocode/current/bin/faifoagent' "$unit"
 # Validate the complete unit against this staging prefix without installing/enabling a service.
-sed "s|^ExecStart=.*|ExecStart=$runtime_prefix/bin/faifoagent|" "$unit" > "$smoke_root/ketplus-daemon.service"
-systemd-analyze verify --man=no "$smoke_root/ketplus-daemon.service" > "$smoke_root/unit.log" 2>&1 || {
+sed "s|^ExecStart=.*|ExecStart=$runtime_prefix/bin/faifoagent|" "$unit" > "$smoke_root/faifoagent.service"
+systemd-analyze verify --man=no "$smoke_root/faifoagent.service" > "$smoke_root/unit.log" 2>&1 || {
     cat "$smoke_root/unit.log"
     exit 1
 }

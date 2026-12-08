@@ -114,7 +114,7 @@ struct ReleaseServer : QTcpServer {
             return false;
         const QJsonObject descriptor{
             {"schema", 1},
-            {"product", "ketplus-daemon"},
+            {"product", "faifoagent"},
             {"version", channel.version},
             {"tag", "v" + channel.version},
             {"revision", info.value("build_revision")},
@@ -122,7 +122,7 @@ struct ReleaseServer : QTcpServer {
             {"artifacts",
              QJsonArray{QJsonObject{{"os", "linux"},
                                     {"arch", "x86_64"},
-                                    {"layout", "ketplus-runtime-v1"},
+                                    {"layout", "faifocode-runtime-v1"},
                                     {"bytes", file.size()},
                                     {"sha256", QString::fromLatin1(hash.result().toHex())},
                                     {"url", origin + "/runtime.tar.gz"}}}}};
@@ -149,7 +149,7 @@ void isolate(SshFixture& fixture) {
     fixture.extraServerEnvironment =
         QStringLiteral(" HOME=%1 XDG_CONFIG_HOME=%1/config XDG_DATA_HOME=%1/data "
                        "XDG_RUNTIME_DIR=%1/runtime "
-                       "FAIFOCODE_DAEMON_DATA_DIR=%1/data/Ketsuite/KetPlus "
+                       "FAIFOCODE_DAEMON_DATA_DIR=%1/data/Ketsuite/FaifoCode "
                        "FAIFOCODE_CONTROL_URL=http://127.0.0.1:9")
             .arg(fixture.dir.path());
 }
@@ -195,7 +195,7 @@ class SshInstallUiTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, patience);
         QCOMPARE(consent.size(), 0);
         QCOMPARE(server.requests, missingKey ? 0 : 2);
-        QVERIFY(!QFileInfo::exists(fixture.path(".local/opt/ketplus")));
+        QVERIFY(!QFileInfo::exists(fixture.path(".local/opt/faifocode")));
         QVERIFY(!QFileInfo::exists(fixture.path("daemon.sock")));
         const auto message = failed.first().at(2).toString();
         QVERIFY(message.contains(missingKey ? "no trusted release channel" : "signature"));
@@ -269,7 +269,7 @@ class SshInstallUiTest final : public QObject {
         QCOMPARE(finished.first().first().toBool(), false);
         QCOMPARE(installer.state(), SshDaemonInstaller::State::Cancelled);
         QCOMPARE(connection.size(), 0);
-        QVERIFY(!QFileInfo::exists(fixture.path(".local/opt/ketplus")));
+        QVERIFY(!QFileInfo::exists(fixture.path(".local/opt/faifocode")));
         QVERIFY(!QFileInfo::exists(fixture.path("data")));
         QVERIFY(!QFileInfo::exists(fixture.path("local.token")));
         QVERIFY(!QFileInfo::exists(fixture.path("daemon.sock")));
@@ -300,14 +300,14 @@ class SshInstallUiTest final : public QObject {
             auto env = QProcessEnvironment::systemEnvironment();
             env.insert("HOME", fixture.dir.path());
             env.insert("XDG_DATA_HOME", fixture.path("data"));
-            env.insert("FAIFOCODE_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
+            env.insert("FAIFOCODE_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/FaifoCode"));
             stop.setProcessEnvironment(env);
             stop.start(FAIFOCODE_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
                                             fixture.path("local.token"), "--timeout", "5", "call",
                                             "daemon.stop_if_idle", "{}"});
             stop.waitForFinished(10000);
         });
-        const auto root = fixture.path(".local/opt/ketplus");
+        const auto root = fixture.path(".local/opt/faifocode");
         const auto options = fixture.options();
         LinuxMachineModel model;
         LinuxSshMachines machines(
@@ -409,7 +409,8 @@ class SshInstallUiTest final : public QObject {
         const auto requestsBeforeStart = server.requests;
         QProcess stop;
         auto stopEnvironment = QProcessEnvironment::systemEnvironment();
-        stopEnvironment.insert("FAIFOCODE_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
+        stopEnvironment.insert("FAIFOCODE_DAEMON_DATA_DIR",
+                               fixture.path("data/Ketsuite/FaifoCode"));
         stop.setProcessEnvironment(stopEnvironment);
         stop.start(FAIFOCODE_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
                                         fixture.path("local.token"), "--timeout", "5", "call",

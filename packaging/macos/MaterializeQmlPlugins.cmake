@@ -1,9 +1,9 @@
 if(NOT DEFINED FAIFOCODE_QML_IMPORTS_FILE OR
    NOT EXISTS "${FAIFOCODE_QML_IMPORTS_FILE}")
-    message(FATAL_ERROR "KetPlus QML import scan is unavailable")
+    message(FATAL_ERROR "FaifoCode QML import scan is unavailable")
 endif()
 if(NOT DEFINED FAIFOCODE_BUNDLE_PLUGIN_DIR)
-    message(FATAL_ERROR "KetPlus bundle plugin directory is unavailable")
+    message(FATAL_ERROR "FaifoCode bundle plugin directory is unavailable")
 endif()
 get_filename_component(faifocode_bundle_contents_dir
     "${FAIFOCODE_BUNDLE_PLUGIN_DIR}" DIRECTORY)

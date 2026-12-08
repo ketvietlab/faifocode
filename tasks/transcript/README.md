@@ -10,7 +10,7 @@ gian như “mình đang kiểm tra…” hoặc reasoning không nằm trong tr
 
 | Thành phần | Baseline khi lập kế hoạch |
 |---|---|
-| Kho triển khai `ketplus-desktop` | `8d464fbc2fe9`, nhánh `feat/worktree-base-and-delete` |
+| Kho triển khai `faifocode-desktop` | `8d464fbc2fe9`, nhánh `feat/worktree-base-and-delete` |
 | Phạm vi giữ nguyên | daemon journal, transcript window, protocol, encryption và approval |
 | Phạm vi thay thế | projection/normalization trên Desktop, model trình bày và transcript QML |
 

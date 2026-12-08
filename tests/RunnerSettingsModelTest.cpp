@@ -284,8 +284,8 @@ class RunnerSettingsModelTest final : public QObject {
                  QStringLiteral("secret"));
         QVERIFY(pairingToken({{"token", 5}}).isEmpty());
         // The command never carries the token.
-        QCOMPARE(nodeCommand(true), QStringLiteral("ketplus-runner register -"));
-        QCOMPARE(nodeCommand(false), QStringLiteral("ketplus-runner pair -"));
+        QCOMPARE(nodeCommand(true), QStringLiteral("faifocode-runner register -"));
+        QCOMPARE(nodeCommand(false), QStringLiteral("faifocode-runner pair -"));
     }
 };
 

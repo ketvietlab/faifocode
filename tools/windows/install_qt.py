@@ -5,7 +5,7 @@ aqtinstall does not yet understand the per-architecture repository layout used
 for Qt 6.11, so this reads Updates.xml directly and unpacks the 7z archives.
 Needs `py7zr` (pip install py7zr). No Qt account is required.
 
-  python install_qt.py --version 6.11.3 --dest C:\\ketplus-tools\\Qt \\
+  python install_qt.py --version 6.11.3 --dest C:\\faifocode-tools\\Qt \\
       --module qtwebsockets --module qtwebview
 """
 import argparse

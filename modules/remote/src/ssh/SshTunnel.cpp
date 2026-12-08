@@ -13,7 +13,7 @@
 #include <QTimer>
 
 namespace faifocode::remote::ssh {
-Q_LOGGING_CATEGORY(lcSsh, "ketplus.remote.ssh")
+Q_LOGGING_CATEGORY(lcSsh, "faifocode.remote.ssh")
 
 namespace {
 // ssh_config tokens only: never an option ("-..."), whitespace or a shell metacharacter.

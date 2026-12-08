@@ -35,8 +35,8 @@ app="$out/FaifoComputer.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$here/packaging/Info.plist" "$app/Contents/Info.plist"
-cp "$bin/KetPlusComputer" "$app/Contents/MacOS/KetPlusComputer"
-cp "$bin/ketplus-computer-mcp" "$app/Contents/MacOS/ketplus-computer-mcp"
+cp "$bin/FaifoComputer" "$app/Contents/MacOS/FaifoComputer"
+cp "$bin/faifocomputer-mcp" "$app/Contents/MacOS/faifocomputer-mcp"
 
 if [[ "$identity" == "-" ]]; then
     echo "warning: ad-hoc signature; TCC grants reset on every rebuild" >&2
@@ -45,7 +45,7 @@ else
     sign=(codesign --force --timestamp --options runtime --sign "$identity")
 fi
 # Sign the nested tool first, then the bundle (no --deep).
-"${sign[@]}" "$app/Contents/MacOS/ketplus-computer-mcp"
+"${sign[@]}" "$app/Contents/MacOS/faifocomputer-mcp"
 "${sign[@]}" "$app"
 codesign --verify --strict "$app"
 echo "$app"

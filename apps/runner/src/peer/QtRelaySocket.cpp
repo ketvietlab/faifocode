@@ -9,7 +9,7 @@
 namespace faifocode::runner::peer {
 namespace {
 
-// Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
+// Protocol constant: keeps the FaifoCode name after the FaifoCode rename (ADR 0141).
 const QString relayProtocol = QStringLiteral("ketplus.control.v2");
 constexpr qint64 messageLimit = 64 * 1024;
 constexpr qint64 writeBacklogLimit = 256 * 1024;

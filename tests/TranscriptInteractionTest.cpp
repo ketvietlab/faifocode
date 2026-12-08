@@ -134,7 +134,7 @@ void AgentWorkspaceViewTest::browserEvidenceStaysVisible() {
     QTRY_VERIFY((row = evidenceRow()));
     QTRY_VERIFY(findVisualItem(row, "transcriptActivityGallery")->isVisible());
     // Missing media keeps a visible placeholder rather than silently disappearing.
-    completed.insert("images", QVariantList{"ketplus-media-unavailable:0"});
+    completed.insert("images", QVariantList{"faifocode-media-unavailable:0"});
     view.updateMessage(1, completed);
     QTRY_VERIFY((row = evidenceRow()));
     QQuickItem* placeholder = nullptr;
@@ -335,7 +335,7 @@ void AgentWorkspaceViewTest::activityIconsFollowTheMock_data() {
     QTest::newRow("file search") << "fileSearch" << "" << "search";
     QTest::newRow("web search") << "webSearch" << "" << "globe";
     QTest::newRow("web fetch") << "webFetch" << "" << "globe";
-    QTest::newRow("browser") << "ketplusBrowser" << "" << "globe";
+    QTest::newRow("browser") << "faifocodeBrowser" << "" << "globe";
     QTest::newRow("generated image") << "imageGeneration" << "" << "sparkles";
     QTest::newRow("reasoning") << "reasoning" << "" << "sparkles";
     QTest::newRow("plan") << "plan" << "" << "map";

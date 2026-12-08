@@ -337,7 +337,8 @@ class DaemonWorktreeContextTest final : public QObject {
             if (line.startsWith("provider-input:")) {
                 const auto input = QJsonDocument::fromJson(line.mid(15)).array();
                 QCOMPARE(input.size(), 1);
-                QVERIFY(!input.first()["text"].toString().contains("ketplus_response_preferences"));
+                QVERIFY(
+                    !input.first()["text"].toString().contains("faifocode_response_preferences"));
                 continue;
             }
             if (!line.startsWith("setup:"))
@@ -345,7 +346,7 @@ class DaemonWorktreeContextTest final : public QObject {
             ++setups;
             const auto suffix =
                 QJsonDocument::fromJson(line.mid(6)).object()["developerInstructions"].toString();
-            QCOMPARE(suffix.count("<ketplus_response_preferences>"), 1);
+            QCOMPARE(suffix.count("<faifocode_response_preferences>"), 1);
             QVERIFY(suffix.endsWith(faifocode::daemon::responseGuidance()));
             QVERIFY(suffix.contains("refer to yourself as 'tui'"));
             QVERIFY(suffix.contains("next task or action and who will do it"));
@@ -371,7 +372,7 @@ class DaemonWorktreeContextTest final : public QObject {
         QVERIFY(setups > 0);
         const auto events =
             QJsonDocument(f.journal->eventsAfter("conversation", 1, 0, 100)).toJson();
-        QVERIFY(!events.contains("ketplus_response_preferences"));
+        QVERIFY(!events.contains("faifocode_response_preferences"));
         QVERIFY(!events.contains("flirt-comedy"));
         f.provider->stop();
     }

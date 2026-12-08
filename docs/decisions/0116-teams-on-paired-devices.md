@@ -434,7 +434,7 @@ metadata. The phone never reads the role from a tag, and nothing here carries ta
 ## Consequences
 
 - Each of the three parts can be built against this record and the contract
-  (`ketplus-control-v2.openapi.json`, its `x-ketplus-teams` section and the fixture
+  (`faifocode-control-v2.openapi.json`, its `x-faifocode-teams` section and the fixture
   `team-remote-v1.json`) without another design round.
 - **Older parts.** An older phone, hosted service or daemon never shows a partial team UI. It
   shows the members as conversations.
@@ -465,7 +465,7 @@ metadata. The phone never reads the role from a tag, and nothing here carries ta
 
 ## Follow-up tasks
 
-### Daemon (ketplus `apps/daemon`)
+### Daemon (faifocode `apps/daemon`)
 
 1. Advertise `teams.remote/1` in the heartbeat's capabilities.
 2. Add the `team` field (`id`, `revision`, `role`) to the member conversations' sealed
@@ -506,7 +506,7 @@ metadata. The phone never reads the role from a tag, and nothing here carries ta
     `team.create`, the `full` policy without the acknowledgement, the audit entries,
     and the metadata with a team, without one, and after deletion.
 
-### iOS core (KetPlusRemoteCore, no UI)
+### iOS core (FaifoCodeRemoteCore, no UI)
 
 1. Advertise `teams.remote/1` on the device record. Enable teams per machine only when
    `Machine.capabilities` lists it; otherwise expose no teams.

@@ -246,7 +246,7 @@ add_library(faifocode_preview STATIC
     src/preview/MermaidRenderer.h
 )
 qt_add_resources(faifocode_preview "faifocode_mermaid_themes"
-    PREFIX "/ketplus/mermaid"
+    PREFIX "/faifocode/mermaid"
     BASE "resources/mermaid"
     FILES resources/mermaid/light.json resources/mermaid/dark.json
 )
@@ -453,8 +453,8 @@ if(FAIFOCODE_CM_BUILD_APP)
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
         FILES
-            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-app-icon.png"
-            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-mark-256.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
     )
 
     if(APPLE)
@@ -468,7 +468,7 @@ if(FAIFOCODE_CM_BUILD_APP)
     set_target_properties(faifocode_cm PROPERTIES
         OUTPUT_NAME "${faifocode_output_name}"
         MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.cm"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "dev.faifocode.lite"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     )
@@ -490,7 +490,7 @@ if(FAIFOCODE_CM_BUILD_APP)
         DESTINATION "${faifocode_app_licenses}")
     if(UNIX AND NOT APPLE)
         # The desktop entry and the hicolor icons (assets/icons/generate-app-icons.sh).
-        install(FILES assets/linux/ketplus.desktop DESTINATION share/applications)
+        install(FILES assets/linux/faifocode.desktop DESTINATION share/applications)
         install(DIRECTORY assets/linux/hicolor/ DESTINATION share/icons/hicolor)
     endif()
     # THIRD_PARTY_NOTICES.md names these texts by their path in this tree.
@@ -551,13 +551,13 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     qt_add_resources(faifocode_terminal_app "faifocode_terminal_brand"
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
-        FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-terminal-icon.png"
+        FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifoterm-icon.png"
     )
 
     set_target_properties(faifocode_terminal_app PROPERTIES
         OUTPUT_NAME "FaifoTerm"
         MACOSX_BUNDLE_BUNDLE_NAME "FaifoTerm"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.terminal"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "dev.faifocode.term"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_ICON_FILE "FaifoTerm.icns"
@@ -669,14 +669,14 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
 
     add_executable(faifocode_theme_input_tests tests/ThemeInputTest.cpp)
-    target_link_libraries(faifocode_theme_input_tests PRIVATE Qt6::Test faifocode_theme_io ketplus_miniz)
+    target_link_libraries(faifocode_theme_input_tests PRIVATE Qt6::Test faifocode_theme_io faifocode_miniz)
     faifocode_enable_warnings(faifocode_theme_input_tests)
     faifocode_cm_add_test(faifocode_theme_input_tests faifocode_theme_input_tests)
     set_tests_properties(faifocode_theme_input_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(faifocode_vscode_import_tests tests/VsCodeImportTest.cpp)
     target_link_libraries(faifocode_vscode_import_tests PRIVATE Qt6::Test faifocode_vscode_import)
-    target_include_directories(faifocode_vscode_import_tests SYSTEM PRIVATE "${ketplus_miniz_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz-include")
+    target_include_directories(faifocode_vscode_import_tests SYSTEM PRIVATE "${faifocode_miniz_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz-include")
     target_compile_definitions(faifocode_vscode_import_tests PRIVATE
         VSCODE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/vscode")
     faifocode_enable_warnings(faifocode_vscode_import_tests)
@@ -685,7 +685,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_jetbrains_import_tests tests/JetBrainsImportTest.cpp)
     target_link_libraries(faifocode_jetbrains_import_tests PRIVATE Qt6::Test faifocode_jetbrains_import)
-    target_include_directories(faifocode_jetbrains_import_tests SYSTEM PRIVATE "${ketplus_miniz_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz-include")
+    target_include_directories(faifocode_jetbrains_import_tests SYSTEM PRIVATE "${faifocode_miniz_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz-include")
     target_compile_definitions(faifocode_jetbrains_import_tests PRIVATE
         JETBRAINS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/jetbrains")
     faifocode_enable_warnings(faifocode_jetbrains_import_tests)
@@ -719,7 +719,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     qt_add_resources(faifocode_brand_lockup_tests "faifocode_brand_lockup_mark"
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
-        FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/ketplus-mark-256.png"
+        FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
     )
     faifocode_enable_warnings(faifocode_brand_lockup_tests)
     faifocode_cm_add_test(faifocode_brand_lockup_tests faifocode_brand_lockup_tests)

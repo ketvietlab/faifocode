@@ -13,7 +13,7 @@ SOURCE = Path(__file__).resolve().parents[2] / "packaging/macos/publish-update.s
 
 class UpdateArchiveCliTest(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="ketplus-update-test-")
+        temporary = tempfile.TemporaryDirectory(prefix="faifocode-update-test-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.app = self.root / "staged app/FaifoCode Pro.app"
@@ -34,11 +34,11 @@ class UpdateArchiveCliTest(unittest.TestCase):
         self.script.write_text(source)
         self.script.with_name("update-release-policy.py").write_text(SOURCE.with_name("update-release-policy.py").read_text())
         (self.app / "Contents/MacOS").mkdir()
-        (self.app / "Contents/MacOS/ketplus").write_text("synthetic Mach-O")
+        (self.app / "Contents/MacOS/faifocode").write_text("synthetic Mach-O")
         self.stub("PlistBuddy", '''import os,sys
 key = sys.argv[2]
 if "CFBundleShortVersionString" in key: print(os.environ["UPDATE_VERSION"])
-elif "CFBundleExecutable" in key: print("ketplus")
+elif "CFBundleExecutable" in key: print("faifocode")
 else: print(os.environ.get("UPDATE_FEED", "https://updates.example.invalid/production/arm64/appcast.xml"))
 ''')
         self.stub("lipo", '''import os
@@ -81,10 +81,10 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
 ''')
 
     def feed(self, channel="production", architecture="arm64"):
-        return ('<rss xmlns:ketplus="urn:ketplus:release"><channel><title>published appcast</title>'
-                + "<ketplus:releaseChannel>" + channel + "</ketplus:releaseChannel>"
-                + "<ketplus:architecture>" + architecture + "</ketplus:architecture>"
-                + "<ketplus:releaseMode>release</ketplus:releaseMode></channel></rss>")
+        return ('<rss xmlns:faifocode="urn:faifocode:release"><channel><title>published appcast</title>'
+                + "<faifocode:releaseChannel>" + channel + "</faifocode:releaseChannel>"
+                + "<faifocode:architecture>" + architecture + "</faifocode:architecture>"
+                + "<faifocode:releaseMode>release</faifocode:releaseMode></channel></rss>")
 
     def stub(self, name, body):
         path = self.bin / name
@@ -121,7 +121,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Do not publish", result.stderr)
         feed = ET.parse(self.updates / "appcast.xml").getroot()
-        self.assertEqual(feed.findtext("channel/{urn:ketplus:release}releaseMode"), "local-qa")
+        self.assertEqual(feed.findtext("channel/{urn:faifocode:release}releaseMode"), "local-qa")
 
     def test_release_cannot_reuse_local_qa_feed(self):
         self.updates.mkdir()
@@ -132,7 +132,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         self.assertEqual(feed.read_text(), original)
 
     def test_generated_items_must_declare_the_release_architecture(self):
-        for channel in ("", "ketplus-x86_64"):
+        for channel in ("", "faifocode-x86_64"):
             with self.subTest(channel=channel):
                 self.env["UPDATE_GENERATED_CHANNEL"] = channel
                 result = self.run_update()
@@ -184,12 +184,12 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         self.updates.mkdir()
         feed = self.updates / "appcast.xml"
         original = ('<?xml version="1.0"?><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" '
-                    'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ketplus="urn:ketplus:release">'
-                    '<channel><title>ketPlus Pro</title><ketplus:releaseChannel>production</ketplus:releaseChannel>'
-                    '<ketplus:architecture>arm64</ketplus:architecture>'
-                    '<ketplus:releaseMode>release</ketplus:releaseMode><!-- preserve this -->'
+                    'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:faifocode="urn:faifocode:release">'
+                    '<channel><title>FaifoCode Pro</title><faifocode:releaseChannel>production</faifocode:releaseChannel>'
+                    '<faifocode:architecture>arm64</faifocode:architecture>'
+                    '<faifocode:releaseMode>release</faifocode:releaseMode><!-- preserve this -->'
                     '<item><sparkle:version>1</sparkle:version><sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>'
-                    '<sparkle:channel>ketplus-arm64</sparkle:channel>'
+                    '<sparkle:channel>faifocode-arm64</sparkle:channel>'
                     '<enclosure url="https://updates.example.invalid/production/arm64/FaifoCode-0.1.1.zip" '
                     'sparkle:edSignature="synthetic-signature" /></item></channel></rss>').encode()
         feed.write_bytes(original)
@@ -240,10 +240,10 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
                                               "--download-url-prefix", prefix])
                     self.assertEqual(result.returncode, 0, result.stderr)
                     node = ET.parse(self.updates / "appcast.xml").getroot().find("channel")
-                    self.assertEqual(node.find("{urn:ketplus:release}releaseChannel").text, channel)
-                    self.assertEqual(node.find("{urn:ketplus:release}architecture").text, arch)
+                    self.assertEqual(node.find("{urn:faifocode:release}releaseChannel").text, channel)
+                    self.assertEqual(node.find("{urn:faifocode:release}architecture").text, arch)
                     self.assertEqual(node.findtext("item/{http://www.andymatuschak.org/xml-namespaces/sparkle}channel"),
-                                     "ketplus-" + arch)
+                                     "faifocode-" + arch)
                     self.assertTrue(node.find("item/enclosure").get("url").startswith(prefix))
 
     def test_bundle_architecture_must_match(self):
@@ -281,15 +281,15 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         result = self.run_update()
         self.assertEqual(result.returncode, 0, result.stderr)
         node = ET.parse(self.updates / "appcast.xml").getroot().find("channel")
-        self.assertEqual(node.find("{urn:ketplus:release}releaseChannel").text, "production")
-        self.assertEqual(node.find("{urn:ketplus:release}architecture").text, "arm64")
+        self.assertEqual(node.find("{urn:faifocode:release}releaseChannel").text, "production")
+        self.assertEqual(node.find("{urn:faifocode:release}architecture").text, "arm64")
         self.assertTrue(node.find("item/enclosure").get("url").startswith("https://updates.example.invalid/production/arm64/"))
 
     def test_prepares_valid_archive_without_notes(self):
         result = self.run_update()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.updates / "FaifoCode-0.1.50.zip").read_bytes(), b"synthetic archive")
-        self.assertIn("<title>ketPlus Pro</title>", (self.updates / "appcast.xml").read_text())
+        self.assertIn("<title>FaifoCode Pro</title>", (self.updates / "appcast.xml").read_text())
         self.assertEqual(len(self.calls.read_text().splitlines()), 2)
 
     def test_failed_signing_removes_the_partial_release(self):
@@ -310,7 +310,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         self.assertTrue((self.updates / "FaifoCode-0.1.50.zip").is_file())
         self.assertIn("<description>synthetic item</description>", (self.updates / "appcast.xml").read_text())
         self.assertEqual(sorted(path.name for path in self.root.iterdir()
-                                if path.name.startswith(".ketplus-appcast")), [])
+                                if path.name.startswith(".faifocode-appcast")), [])
 
     def test_updated_appcast_keeps_its_mode(self):
         self.updates.mkdir()
@@ -331,7 +331,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
              "--sparkle-bin", str(self.bin), "--channel", "production", "--arch", "arm64"],
             env=self.env, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0, result.stderr)
-        self.assertIn("<title>ketPlus Pro</title>", (self.updates / "appcast.xml").read_text())
+        self.assertIn("<title>FaifoCode Pro</title>", (self.updates / "appcast.xml").read_text())
         self.assertTrue((self.updates / "FaifoCode-0.1.50.zip").is_file())
 
     def test_accepts_filename_safe_prerelease_version(self):

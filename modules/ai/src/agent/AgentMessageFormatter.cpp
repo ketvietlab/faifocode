@@ -366,7 +366,7 @@ QString retainedTextSuffix(const QJsonObject& item) {
 
 // FaifoCode browser API (apps/browser MCP facade, ADR 0008). Inline screenshots go to the
 // owner-only transcript media cache; rows keep only file URLs and a sanitized payload.
-QVariantMap ketplusBrowserMessage(const QJsonObject& item, const bool completed) {
+QVariantMap faifocodeBrowserMessage(const QJsonObject& item, const bool completed) {
     const QString tool = item.value(QStringLiteral("tool")).toString();
     const QHash<QString, QString> operations{
         {QStringLiteral("browser_open"), QStringLiteral("open")},
@@ -407,7 +407,7 @@ QVariantMap ketplusBrowserMessage(const QJsonObject& item, const bool completed)
     title += retainedTextSuffix(item);
     auto entry = message(QStringLiteral("tool"), summary, QStringLiteral("Browser"), {},
                          item.value(QStringLiteral("id")).toString());
-    entry.insert(QStringLiteral("subtype"), QStringLiteral("ketplusBrowser"));
+    entry.insert(QStringLiteral("subtype"), QStringLiteral("faifocodeBrowser"));
     entry.insert(QStringLiteral("running"), !completed);
     entry.insert(QStringLiteral("details"), safePayload.toObject().toVariantMap());
     entry.insert(QStringLiteral("sanitizedPayload"), safePayload.toObject().toVariantMap());
@@ -708,7 +708,7 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed) {
     }
     if (type == QStringLiteral("mcpToolCall") &&
         browser_tools::isServerName(item.value(QStringLiteral("server")).toString()))
-        return ketplusBrowserMessage(item, completed);
+        return faifocodeBrowserMessage(item, completed);
     if (type == QStringLiteral("mcpToolCall") || type == QStringLiteral("dynamicToolCall")) {
         const QString subtype = semanticToolSubtype(item);
         const QJsonValue safePayload = sanitizedJson(item);

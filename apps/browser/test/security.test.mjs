@@ -84,7 +84,7 @@ async function setup(t) {
         html(response, `<main><button id="first">First</button><button id="second">Second</button></main>`);
     }
   });
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-security-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-security-"));
   const service = new BrowserService({ artifactsDir });
   t.after(async () => {
     await service.close();
@@ -137,7 +137,7 @@ test("origin policy covers redirects, subresources, frames, sockets and popups",
 });
 
 test("sessions cannot widen the host origin policy", async (t) => {
-  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-ceiling-"));
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-ceiling-"));
   const service = new BrowserService({ artifactsDir });
   t.after(async () => {
     await service.close();

@@ -64,7 +64,7 @@ QJsonObject SessionHost::conversationReviewer(const QJsonObject& request, const 
             if (!reviewerId.isEmpty() && !sessions_.contains(reviewerId))
                 return failure(QStringLiteral("reviewer_not_found"),
                                QStringLiteral("The reviewer conversation no longer exists."));
-            // A new reviewer starts read-only, so only Claude can be a new one (ketplus#295).
+            // A new reviewer starts read-only, so only Claude can be a new one (faifocode#295).
             const QString provider =
                 reviewerId.isEmpty() ? newProvider : sessions_.value(reviewerId).stored.adapter;
             const QString policy = reviewerId.isEmpty()

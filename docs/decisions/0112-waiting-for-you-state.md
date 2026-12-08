@@ -17,7 +17,7 @@ permission request.
   column), listed by `session.list` and survives a daemon restart. Feature:
   `session.awaiting_reply/1`.
 - Two signals set it:
-  - explicit: the agent calls the `ketplus` MCP tool
+  - explicit: the agent calls the `faifocode` MCP tool
     `request_user_decision { summary }` during the turn (daemon operation
     `agents.request_user_decision`). Session instructions tell every agent to
     call it when the final answer needs approval;

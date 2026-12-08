@@ -68,7 +68,7 @@ struct Native {
         return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed().toLongLong() : 0;
     }
 
-    QTemporaryDir temp{QStringLiteral("/tmp/ketplus-runner-XXXXXX")};
+    QTemporaryDir temp{QStringLiteral("/tmp/faifocode-runner-XXXXXX")};
     QString root;
     QString workspace;
     NativeExecutor executor{QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)};

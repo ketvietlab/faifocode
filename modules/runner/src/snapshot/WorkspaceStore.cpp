@@ -141,8 +141,8 @@ WorkspaceState workspaceState(const QString& mirrorPath, const QString& canonica
             .toHex()
             .left(32));
     return {QDir(QDir::cleanPath(mirrorPath))
-                .filePath(QStringLiteral("ketplus-workspaces/") + key + QStringLiteral(".index")),
-            QStringLiteral("refs/ketplus/workspaces/") + key};
+                .filePath(QStringLiteral("faifocode-workspaces/") + key + QStringLiteral(".index")),
+            QStringLiteral("refs/faifocode/workspaces/") + key};
 }
 
 Result<bool> mirrorHasCommit(const QString& mirrorPath, const QString& commit,

@@ -122,8 +122,8 @@ class BrandLockupTest : public QObject {
         const QList<Layout> layouts{
             {Edition::Lite, "Lite.app/Contents/MacOS", "Lite.app/Contents/Resources/licenses"},
             {Edition::Pro, "Pro.app/Contents/MacOS", "Pro.app/Contents/Resources/licenses"},
-            {Edition::Lite, "bin", "share/licenses/ketplus-cm"},
-            {Edition::Pro, "bin", "share/licenses/ketplus"},
+            {Edition::Lite, "bin", "share/licenses/faifocode-cm"},
+            {Edition::Pro, "bin", "share/licenses/faifocode"},
             {Edition::Lite, ".", "licenses"},
             {Edition::Pro, ".", "licenses"}};
         for (const auto& layout : layouts) {

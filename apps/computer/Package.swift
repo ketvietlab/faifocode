@@ -3,16 +3,16 @@ import PackageDescription
 
 // ADR 0030 spike: the FaifoComputer agent app and its stdio MCP front.
 let package = Package(
-    name: "KetPlusComputer",
+    name: "FaifoComputer",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "KetPlusComputer", targets: ["KetPlusComputer"]),
-        .executable(name: "ketplus-computer-mcp", targets: ["KetPlusComputerMCP"]),
+        .executable(name: "FaifoComputer", targets: ["FaifoComputer"]),
+        .executable(name: "faifocomputer-mcp", targets: ["FaifoComputerMCP"]),
     ],
     targets: [
         .target(name: "ComputerProtocol"),
-        .executableTarget(name: "KetPlusComputer", dependencies: ["ComputerProtocol"]),
-        .executableTarget(name: "KetPlusComputerMCP", dependencies: ["ComputerProtocol"]),
+        .executableTarget(name: "FaifoComputer", dependencies: ["ComputerProtocol"]),
+        .executableTarget(name: "FaifoComputerMCP", dependencies: ["ComputerProtocol"]),
         .testTarget(name: "ComputerProtocolTests", dependencies: ["ComputerProtocol"]),
     ],
     swiftLanguageModes: [.v5]

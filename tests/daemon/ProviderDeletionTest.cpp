@@ -905,7 +905,7 @@ class ProviderDeletionTest final : public QObject {
     }
     // T-60: a provider without thread cleanup (Cursor, or one this daemon does not know)
     // no longer blocks deletion. The conversation's FaifoCode data goes; its provider history,
-    // outside KetPlus-owned paths, stays; a Codex thread it handed off from is still cleaned.
+    // outside FaifoCode-owned paths, stays; a Codex thread it handed off from is still cleaned.
     void providerWithoutCleanupIsDeletedLocally_data() {
         QTest::addColumn<QString>("provider");
         QTest::newRow("cursor") << QStringLiteral("cursor");

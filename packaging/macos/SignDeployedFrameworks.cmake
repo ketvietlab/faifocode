@@ -1,5 +1,5 @@
 if(NOT DEFINED FAIFOCODE_APP_BUNDLE OR NOT IS_DIRECTORY "${FAIFOCODE_APP_BUNDLE}")
-    message(FATAL_ERROR "KetPlus app bundle is unavailable for signing")
+    message(FATAL_ERROR "FaifoCode app bundle is unavailable for signing")
 endif()
 
 # macdeployqt signs the frameworks the main executable links, but a framework

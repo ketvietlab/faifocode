@@ -248,7 +248,7 @@ int main(int argc, char** argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     QStandardPaths::setTestModeEnabled(true);
     QApplication app(argc, argv);
-    app.setOrganizationName("KetPlusQA");
+    app.setOrganizationName("FaifoCodeQA");
     app.setApplicationName("CopilotPresentation");
     CopilotPresentationTest test;
     return QTest::qExec(&test, argc, argv);

@@ -29,9 +29,9 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
-    // Matches core/assets/linux/ketplus.desktop, so Wayland compositors use its name and icon.
-    QGuiApplication::setDesktopFileName(QStringLiteral("ketplus"));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-app-icon.png")));
+    // Matches core/assets/linux/faifocode.desktop, so Wayland compositors use its name and icon.
+    QGuiApplication::setDesktopFileName(QStringLiteral("faifocode"));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/faifocode-app-icon.png")));
 
     // Capture/benchmark runs use a clean temporary preference store and cannot
     // overwrite the installed application's session, theme or window state.

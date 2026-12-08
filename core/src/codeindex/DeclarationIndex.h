@@ -3,7 +3,7 @@
 #include "codeindex/DeclarationStore.h"
 #include "codeindex/ModuleResolver.h"
 
-#include <ketplus/syntax/SyntaxTree.h>
+#include <faifocode/syntax/SyntaxTree.h>
 
 #include <QByteArray>
 #include <QDateTime>

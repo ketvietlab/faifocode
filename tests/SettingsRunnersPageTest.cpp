@@ -417,7 +417,7 @@ class SettingsRunnersPageTest final : public QObject {
         QCOMPARE(field->echoMode(), QLineEdit::Password);
         QVERIFY(field->isReadOnly());
         const auto* command = pairing->dialog()->findChild<QLabel*>("runnerPairingCommand");
-        QCOMPARE(command->text(), QStringLiteral("ketplus-runner register -"));
+        QCOMPARE(command->text(), QStringLiteral("faifocode-runner register -"));
         QVERIFY(!pairing->dialog()->findChild<QLabel*>("runnerPairingExpiry")->text().isEmpty());
         QVERIFY(!pairing->approveButton()->isVisible());
         // Copying needs a click, and copies the token itself.
@@ -492,7 +492,7 @@ class SettingsRunnersPageTest final : public QObject {
         page.row("r2")->button(RowAction::Pair)->click();
         QCOMPARE(daemon.last("runner.pairing.create"), QJsonObject({{"runner_id", "r2"}}));
         QCOMPARE(page.pairingDialog()->dialog()->findChild<QLabel*>("runnerPairingCommand")->text(),
-                 QStringLiteral("ketplus-runner pair -"));
+                 QStringLiteral("faifocode-runner pair -"));
         QVERIFY(page.pairingDialog()->dialog()->title().contains("beta"));
     }
 
@@ -637,7 +637,8 @@ class SettingsRunnersPageTest final : public QObject {
         // Space on a focused button is a deliberate press; Tab reaches the copy buttons.
         pairing->copyCommandButton()->setFocus();
         QTest::keyClick(pairing->copyCommandButton(), Qt::Key_Space);
-        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("ketplus-runner register -"));
+        QCOMPARE(QGuiApplication::clipboard()->text(),
+                 QStringLiteral("faifocode-runner register -"));
         QGuiApplication::clipboard()->clear();
     }
 

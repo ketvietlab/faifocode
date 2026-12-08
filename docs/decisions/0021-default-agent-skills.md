@@ -19,7 +19,7 @@ desktop's skill wrapping.
   in `FaifoCode Pro.app/Contents/Resources/agent-skills`. Desktop (`Contents/MacOS`) and
   the daemon (`Contents/Helpers`) both resolve `../Resources/agent-skills`.
   `VerifyBundle.cmake` rejects a bundle missing one of them.
-- `hostAgentInstructions` appends a `[KetPlus default skills]` block naming each
+- `hostAgentInstructions` appends a `[FaifoCode default skills]` block naming each
   shipped skill, its `SKILL.md` path and when to read it. Every provider and
   transport that already receives the host policy (Codex developer instructions,
   Claude system prompt append, Cursor context block) therefore gets it, whether

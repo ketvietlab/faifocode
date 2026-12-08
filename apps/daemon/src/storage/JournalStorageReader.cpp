@@ -23,7 +23,7 @@ namespace {
 class Reader final {
   public:
     explicit Reader(const QString& path)
-        : name_(QStringLiteral("ketplus-journal-reader-%1")
+        : name_(QStringLiteral("faifocode-journal-reader-%1")
                     .arg(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
         auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name_);
         database.setDatabaseName(path);
@@ -394,7 +394,7 @@ std::optional<QJsonObject> exportConversations(const QString& databasePath,
         if (!row.archivedAt.isEmpty())
             conversation.insert("archived_at", row.archivedAt);
         // Streamed one event at a time; a large item is at most 32 MiB.
-        file.write(R"({"format":"ketplus.conversation-export/1","conversation":)");
+        file.write(R"({"format":"faifocode.conversation-export/1","conversation":)");
         file.write(QJsonDocument(conversation).toJson(QJsonDocument::Compact));
         file.write(R"(,"events":[)");
         events.bindValue(0, row.id);

@@ -598,7 +598,7 @@ QString ClaudeAdapter::findExecutable() {
     const QDir executableDirectory(QCoreApplication::applicationDirPath());
     const QStringList candidates{
         executableDirectory.filePath(QStringLiteral("claude-sidecar/index.mjs")),
-        executableDirectory.filePath(QStringLiteral("../lib/ketplus/claude-sidecar/index.mjs")),
+        executableDirectory.filePath(QStringLiteral("../lib/faifocode/claude-sidecar/index.mjs")),
         executableDirectory.filePath(QStringLiteral("../Resources/claude-sidecar/index.mjs")),
         QDir(executableDirectory.filePath(QStringLiteral("../Resources")))
             .filePath(QStringLiteral("claude-sidecar/index.mjs")),

@@ -300,7 +300,7 @@ RemoteConnectionsIntro::RemoteConnectionsIntro(QWidget* parent) : QWidget(parent
     auto* copy = new QVBoxLayout(copy_);
     chrome_geometry::margins(copy, 0, 10, 0, 10);
     chrome_geometry::spacing(copy, 0);
-    copy->addWidget(text(QStringLiteral("KETPLUS CONNECTIONS"), "eyebrow", copy_));
+    copy->addWidget(text(QStringLiteral("FAIFOCODE CONNECTIONS"), "eyebrow", copy_));
     chrome_geometry::addSpacing(copy, 16);
     auto* headline = text(QStringLiteral("Your workspace.\nWithin reach."), "heroTitle", copy_);
     headline->setObjectName(QStringLiteral("remoteWelcomeHeadline"));

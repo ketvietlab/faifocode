@@ -14,8 +14,8 @@ struct Environment;
 
 class WorkDirectory {
   public:
-    // --work-dir, else $XDG_CACHE_HOME/ketplus-runner/<runnerId>/work, else
-    // ~/.cache/ketplus-runner/<runnerId>/work. Empty when none can be named.
+    // --work-dir, else $XDG_CACHE_HOME/faifocode-runner/<runnerId>/work, else
+    // ~/.cache/faifocode-runner/<runnerId>/work. Empty when none can be named.
     [[nodiscard]] static QString resolve(const QString& option, const QString& runnerId,
                                          const Environment& environment);
     // Creates the directory with mode 0700 or checks the one there, then locks it.

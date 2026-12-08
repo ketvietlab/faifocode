@@ -193,11 +193,11 @@ bool isClosingFence(const QString& line, const QString& openingFence) {
 }
 
 QUrl diagramUrl(const QString& cacheKey) {
-    return QUrl(QStringLiteral("ketplus-mermaid://diagram/%1").arg(cacheKey));
+    return QUrl(QStringLiteral("faifocode-mermaid://diagram/%1").arg(cacheKey));
 }
 
 QUrl diagramOpenUrl(const QString& cacheKey) {
-    return QUrl(QStringLiteral("ketplus-mermaid-open://diagram/%1").arg(cacheKey));
+    return QUrl(QStringLiteral("faifocode-mermaid-open://diagram/%1").arg(cacheKey));
 }
 
 } // namespace
@@ -248,7 +248,7 @@ MarkdownPreviewPane::MarkdownPreviewPane(QWidget* parent)
             browser_->scrollToAnchor(url.fragment());
             return;
         }
-        if (url.scheme() == QStringLiteral("ketplus-mermaid-open")) {
+        if (url.scheme() == QStringLiteral("faifocode-mermaid-open")) {
             const QString cacheKey = url.path().section(QLatin1Char('/'), -1);
             const QString svgPath = diagramFiles_.value(cacheKey);
             if (!svgPath.isEmpty()) {
@@ -795,7 +795,7 @@ void MarkdownPreviewPane::linkMermaidImages() {
                 continue;
             }
             const QUrl imageUrl(format.toImageFormat().name());
-            if (imageUrl.scheme() != QStringLiteral("ketplus-mermaid")) {
+            if (imageUrl.scheme() != QStringLiteral("faifocode-mermaid")) {
                 continue;
             }
             const QString cacheKey = imageUrl.path().section(QLatin1Char('/'), -1);

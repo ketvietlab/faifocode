@@ -14,7 +14,7 @@ has opened a repository.
 ## Decision
 
 - Build the daemon independently with `FAIFOCODE_BUILD_DESKTOP=OFF`; keep it private
-  in `ketplus-desktop`. Public CM remains immutable and has no remote-control code.
+  in `faifocode-desktop`. Public CM remains immutable and has no remote-control code.
 - Use the existing outbound HTTPS/WebSocket hosted service. A Unix socket is
   strictly local administration; no daemon TCP listener is introduced.
 - Add an installation- and PKCE-bound, ten-minute device authorization grant.

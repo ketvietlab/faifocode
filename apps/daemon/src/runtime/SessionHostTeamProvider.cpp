@@ -238,7 +238,7 @@ void SessionHost::applyTeamProviderSwitch(Session& session,
     // Empty is the provider's default; startTurn applies a non-empty one from the options.
     session.stored.model = change.applies->model;
     session.stored.effort = change.applies->effort;
-    // ketplus#295: a Codex reviewer takes the team's Full access (checked when taken); any
+    // faifocode#295: a Codex reviewer takes the team's Full access (checked when taken); any
     // other reviewer keeps a conversation's default. The team's own policy never changes here;
     // team.provider.set changes it, with the user's acknowledgement (T-3).
     const teams::Team* team = teams_->teamOf(session.stored.id);

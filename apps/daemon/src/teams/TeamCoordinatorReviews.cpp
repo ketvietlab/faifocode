@@ -167,7 +167,7 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                             "summary. End with exactly one line: \"Verdict: findings\" or "
                             "\"Verdict: no findings\".");
     lines << QStringLiteral(
-        "For findings, include one fenced ketplus-findings-v1 JSON object before the verdict: "
+        "For findings, include one fenced faifocode-findings-v1 JSON object before the verdict: "
         "{\"version\":1,\"findings\":[{\"id\":\"f1\",\"severity\":\"p2\","
         "\"impact\":\"behavior\",\"scope\":\"task\",\"evidence\":\"<64 lowercase hex evidence "
         "digest>\","

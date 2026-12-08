@@ -74,11 +74,11 @@ QString StateDirectory::resolve(const QString& option, const Environment& enviro
         return QDir::cleanPath(QDir::current().absoluteFilePath(configured));
     const QString xdg = environment.variable("XDG_STATE_HOME");
     if (!xdg.isEmpty() && QDir::isAbsolutePath(xdg))
-        return QDir::cleanPath(xdg + QStringLiteral("/ketplus-runner"));
+        return QDir::cleanPath(xdg + QStringLiteral("/faifocode-runner"));
     const QString home = environment.variable("HOME");
     if (home.isEmpty() || !QDir::isAbsolutePath(home))
         return {};
-    return QDir::cleanPath(home + QStringLiteral("/.local/state/ketplus-runner"));
+    return QDir::cleanPath(home + QStringLiteral("/.local/state/faifocode-runner"));
 }
 
 std::optional<StateDirectory> StateDirectory::open(const QString& path, QString* error,
@@ -105,7 +105,7 @@ std::optional<StateDirectory> StateDirectory::open(const QString& path, QString*
         const int code = errno;
         ::close(fd);
         *error = code == EWOULDBLOCK
-                     ? QStringLiteral("Another ketplus-runner is using %1").arg(path)
+                     ? QStringLiteral("Another faifocode-runner is using %1").arg(path)
                      : systemError(QStringLiteral("Cannot lock %1").arg(lockPath), code);
         return std::nullopt;
     }

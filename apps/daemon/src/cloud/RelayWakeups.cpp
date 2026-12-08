@@ -15,7 +15,7 @@
 namespace faifocode::daemon {
 namespace {
 
-// Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
+// Protocol constant: keeps the FaifoCode name after the FaifoCode rename (ADR 0141).
 const QString relayProtocol = QStringLiteral("ketplus.control.v2");
 // A connection that lasted this long was healthy: its end starts the backoff over.
 constexpr qint64 healthyMilliseconds = 30'000;

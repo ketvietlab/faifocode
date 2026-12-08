@@ -268,7 +268,7 @@ QMap<QString, Entry> WorktreeSnapshotTest::treeOf(const QString& gitDir, const Q
     // every tree itself: the listing below runs on the store alone.
     QStringList alternate;
     if (const QByteArray objects =
-            readFile(QDir(gitDir).filePath(QStringLiteral("ketplus-source-objects")));
+            readFile(QDir(gitDir).filePath(QStringLiteral("faifocode-source-objects")));
         !objects.isEmpty())
         alternate << QStringLiteral("GIT_ALTERNATE_OBJECT_DIRECTORIES=") +
                          QString::fromUtf8(objects);
@@ -507,9 +507,9 @@ void WorktreeSnapshotTest::snapshotOfLinkedWorktree() {
     QCOMPARE(mismatch.error().code, ErrorCode::StoreMismatch);
     // And it may never live inside the repository it reads.
     const auto insideRepo =
-        createSnapshot({repo, QDir(repo).filePath(QStringLiteral(".git/ketplus-store"))});
+        createSnapshot({repo, QDir(repo).filePath(QStringLiteral(".git/faifocode-store"))});
     QCOMPARE(insideRepo.error().code, ErrorCode::InvalidArgument);
-    QVERIFY(!QFileInfo::exists(QDir(repo).filePath(QStringLiteral(".git/ketplus-store"))));
+    QVERIFY(!QFileInfo::exists(QDir(repo).filePath(QStringLiteral(".git/faifocode-store"))));
 }
 
 void WorktreeSnapshotTest::userRepositoryIsUnchanged() {
@@ -945,7 +945,7 @@ void WorktreeSnapshotTest::gitRunsSealed() {
     QVERIFY(!tree.contains(QStringLiteral("user.cfg")));
     QCOMPARE(readFile(QDir(workspace).filePath(QStringLiteral("a.txt"))), QByteArray("hello\n"));
     QCOMPARE(readFile(QDir(workspace).filePath(QStringLiteral("u.txt"))), QByteArray("world\n"));
-    // No sample hooks or other template content in the KetPlus-owned repositories either.
+    // No sample hooks or other template content in the FaifoCode-owned repositories either.
     QVERIFY(QDir(QDir(store).filePath(QStringLiteral("hooks"))).isEmpty());
 }
 

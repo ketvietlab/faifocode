@@ -73,8 +73,8 @@ std::optional<PairingView> parsePairing(const QJsonObject& result) {
 QString pairingToken(const QJsonObject& result) { return text(result, QStringLiteral("token")); }
 
 QString nodeCommand(const bool newRunner) {
-    return newRunner ? QStringLiteral("ketplus-runner register -")
-                     : QStringLiteral("ketplus-runner pair -");
+    return newRunner ? QStringLiteral("faifocode-runner register -")
+                     : QStringLiteral("faifocode-runner pair -");
 }
 
 } // namespace faifocode::runners

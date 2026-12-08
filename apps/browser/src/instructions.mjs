@@ -1,5 +1,5 @@
 // Guidance every MCP host receives at initialize. It carries the essentials of the
-// ketplus-browser skill so an agent can use the tools correctly without being told
+// faifocode-browser skill so an agent can use the tools correctly without being told
 // to read the skill; the full skill stays available for longer recipes.
 export const SERVER_INSTRUCTIONS = [
   "Real Chromium via a fenced API.",

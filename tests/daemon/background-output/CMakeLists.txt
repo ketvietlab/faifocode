@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    project(KetPlusBackgroundOutputTests LANGUAGES CXX)
+    project(FaifoCodeBackgroundOutputTests LANGUAGES CXX)
     enable_testing()
     find_package(Qt6 6.11 REQUIRED COMPONENTS Core Network Sql Test)
 endif()
@@ -10,7 +10,7 @@ endif()
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 20)
 set(FAIFOCODE_BACKGROUND_OUTPUT_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
-if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NOT TARGET ketplus_job_executor)
+if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NOT TARGET faifocode_job_executor)
     add_subdirectory("${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor" executor)
 endif()
 add_executable(faifocode_background_output_tests
@@ -89,9 +89,9 @@ if(APPLE)
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src")
     target_link_libraries(faifocode_native_job_executor_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test proc)
     target_compile_definitions(faifocode_native_job_executor_tests PRIVATE
-        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>"
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>"
         FAIFOCODE_JOB_WORKLOAD_PATH="$<TARGET_FILE:faifocode_native_job_workload>")
-    add_dependencies(faifocode_native_job_executor_tests ketplus_job_executor faifocode_native_job_workload)
+    add_dependencies(faifocode_native_job_executor_tests faifocode_job_executor faifocode_native_job_workload)
     add_test(NAME faifocode_native_job_executor_tests COMMAND faifocode_native_job_executor_tests)
     add_executable(faifocode_managed_task_runtime_tests
         ../ManagedTaskRuntimeTest.cpp
@@ -121,8 +121,8 @@ if(APPLE)
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src")
     target_link_libraries(faifocode_managed_task_runtime_tests PRIVATE Qt6::Core Qt6::Network Qt6::Sql Qt6::Test proc)
     target_compile_definitions(faifocode_managed_task_runtime_tests PRIVATE
-        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
-    add_dependencies(faifocode_managed_task_runtime_tests ketplus_job_executor)
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
+    add_dependencies(faifocode_managed_task_runtime_tests faifocode_job_executor)
     add_test(NAME faifocode_managed_task_runtime_tests COMMAND faifocode_managed_task_runtime_tests)
 endif()
 
@@ -146,8 +146,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET faifocode_linux_job_executo
     target_link_libraries(faifocode_linux_job_executor_tests PRIVATE
         Qt6::Core Qt6::Network Qt6::Sql Qt6::Test)
     target_compile_definitions(faifocode_linux_job_executor_tests PRIVATE
-        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:ketplus_job_executor>")
-    add_dependencies(faifocode_linux_job_executor_tests ketplus_job_executor)
+        FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
+    add_dependencies(faifocode_linux_job_executor_tests faifocode_job_executor)
     add_test(NAME faifocode_linux_job_executor_tests COMMAND faifocode_linux_job_executor_tests)
 endif()
 

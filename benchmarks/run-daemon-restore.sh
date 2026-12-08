@@ -29,7 +29,7 @@ cmake --build "$build_dir" --target faifocode_daemon_restore_benchmark --paralle
 mkdir -p "$(dirname "$result_file")"
 
 {
-    echo "KetPlus daemon restore benchmark raw results"
+    echo "FaifoCode daemon restore benchmark raw results"
     echo "timestamp_utc=$timestamp"
     echo "commit=$commit"
     echo "os=$(uname -srvmp)"

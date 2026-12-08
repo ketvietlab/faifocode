@@ -1,6 +1,6 @@
 #!/bin/sh
 # Export the approved FaifoCode brand rasters for both editions from the 1024 px mark
-# (assets/brand/ketplus-mark.png) and Porto Faifo Sans Bold. Writes, per edition:
+# (assets/brand/faifocode-mark.png) and Porto Faifo Sans Bold. Writes, per edition:
 #   macOS .icns (16–512 @1x/@2x), a PNG-backed Windows .ico, the 1024 px window icon PNG and
 #   the Linux hicolor set (16–512): core/assets/linux/hicolor (Lite), packaging/linux/hicolor
 #   (Pro). Jay's decision: both editions share one icon; "Pro" appears only in the lockup.
@@ -12,7 +12,7 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mark="$root/assets/brand/ketplus-mark.png"
+mark="$root/assets/brand/faifocode-mark.png"
 
 if [ -z "${WORDMARK_FONT:-}" ]; then
     # The Porto Faifo 1.1.1 Sans archive the approved lockup rasters are drawn with.
@@ -29,13 +29,13 @@ render() { "$work/render" "$@"; }
 # The mark derivatives the apps embed, so neither scales 1024 px down at runtime: QML (sidebar
 # lockup, empty state) loads 128 px; the widget lockup loads 256 px (core's copy serves Lite).
 for size in 128 256; do
-    sips -z "$size" "$size" "$mark" --out "$root/assets/brand/ketplus-mark-$size.png" >/dev/null
+    sips -z "$size" "$size" "$mark" --out "$root/assets/brand/faifocode-mark-$size.png" >/dev/null
 done
-cp "$root/assets/brand/ketplus-mark-256.png" "$root/core/assets/brand/ketplus-mark-256.png"
+cp "$root/assets/brand/faifocode-mark-256.png" "$root/core/assets/brand/faifocode-mark-256.png"
 
 export_edition() {
     edition="$1"   # lite | pro
-    brand_dir="$2" # where ketplus-app-icon.png goes
+    brand_dir="$2" # where faifocode-app-icon.png goes
     icon_dir="$3"  # where FaifoCode.icns / FaifoCode.ico go
     icon_name="$4" # Linux icon name (the .desktop Icon= value)
     hicolor="$5"   # Linux hicolor theme directory
@@ -44,7 +44,7 @@ export_edition() {
     for size in 16 32 48 64 128 256 512 1024; do
         render icon "$edition" "$mark" "$WORDMARK_FONT" "$size" "$out/$size.png"
     done
-    cp "$out/1024.png" "$brand_dir/ketplus-app-icon.png"
+    cp "$out/1024.png" "$brand_dir/faifocode-app-icon.png"
     iconset="$out/FaifoCode.iconset"
     mkdir "$iconset"
     for size in 16 32 128 256 512; do
@@ -73,16 +73,16 @@ PYICO
 }
 
 # core/ builds without the Pro directories, so Lite's Linux files live inside it.
-export_edition lite "$root/core/assets/brand" "$root/core/assets/icons" ketplus \
+export_edition lite "$root/core/assets/brand" "$root/core/assets/icons" faifocode \
     "$root/core/assets/linux/hicolor"
-export_edition pro "$root/assets/brand" "$root/assets/icons" ketplus-pro \
+export_edition pro "$root/assets/brand" "$root/assets/icons" faifocode-pro \
     "$root/packaging/linux/hicolor"
 # README lockups, @2x of a 48 px wordmark, one per GitHub colour scheme.
 for theme in light dark; do
     render lockup lite "$mark" "$WORDMARK_FONT" 96 "$theme" \
-        "$root/core/assets/brand/ketplus-lockup-$theme.png"
+        "$root/core/assets/brand/faifocode-lockup-$theme.png"
     render lockup pro "$mark" "$WORDMARK_FONT" 96 "$theme" \
-        "$root/assets/brand/ketplus-pro-lockup-$theme.png"
+        "$root/assets/brand/faifocode-pro-lockup-$theme.png"
 done
 # The DMG installs Pro; its background is dark, so the lockup uses the dark-theme colours.
 # 2× the sidebar's 17 px wordmark, drawn at half size on the 660 × 420 pt background.

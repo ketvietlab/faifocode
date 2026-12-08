@@ -10,7 +10,7 @@
 namespace faifocode::remote {
 namespace {
 QString storageNamespace(const QUrl& origin) {
-    // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
+    // Protocol constant: keeps the FaifoCode name after the FaifoCode rename (ADR 0141).
     return "dev.ketplus.remote.control." +
            QString::fromLatin1(
                QCryptographicHash::hash(origin.toEncoded(), QCryptographicHash::Sha256)

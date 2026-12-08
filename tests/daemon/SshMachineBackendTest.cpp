@@ -35,7 +35,7 @@ namespace {
 
 struct Fixture {
     Fixture()
-        : name(QStringLiteral("ketplus-ssh-backend-%1").arg(QCoreApplication::applicationPid())),
+        : name(QStringLiteral("faifocode-ssh-backend-%1").arg(QCoreApplication::applicationPid())),
           daemon(name) {}
 
     [[nodiscard]] QString storePath() const { return directory.filePath("machines.json"); }

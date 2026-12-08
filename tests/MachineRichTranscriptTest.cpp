@@ -162,7 +162,7 @@ class MachineRichTranscriptTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    // ketplus#598: a conversation on a Linux machine over SSH renders through This Mac's rich
+    // faifocode#598: a conversation on a Linux machine over SSH renders through This Mac's rich
     // renderer, and a live event in the session.event shape updates it in place.
     void sshConversationRendersRichRows() {
         FakeMachineBackend ssh("fp-ssh", Route::Ssh);

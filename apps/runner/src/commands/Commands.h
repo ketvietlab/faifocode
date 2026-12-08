@@ -7,7 +7,7 @@
 
 #include <optional>
 
-// The ketplus-runner commands. Each prints through the environment and returns its exit code.
+// The faifocode-runner commands. Each prints through the environment and returns its exit code.
 namespace faifocode::runner::app {
 
 struct Environment;

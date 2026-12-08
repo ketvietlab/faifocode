@@ -97,7 +97,7 @@ int compactedEventCount(const QString& state, int* pageCount, qint64* lastCursor
 
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
-    QCoreApplication::setOrganizationName(QStringLiteral("KetPlusBenchmark"));
+    QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeBenchmark"));
     QCoreApplication::setApplicationName(QStringLiteral("DaemonRestore"));
     QSettings().clear();
 
@@ -129,7 +129,7 @@ int main(int argc, char* argv[]) {
     qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
 
     DaemonService service(
-        {state, token, socket, QStringLiteral("/nonexistent/ketplus-benchmark-codex")});
+        {state, token, socket, QStringLiteral("/nonexistent/faifocode-benchmark-codex")});
     if (!service.start()) {
         return 2;
     }

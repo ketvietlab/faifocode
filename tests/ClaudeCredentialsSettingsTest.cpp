@@ -30,7 +30,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setOrganizationName("KetPlusTests");
+        QCoreApplication::setOrganizationName("FaifoCodeTests");
         QCoreApplication::setApplicationName("ClaudeCredentialsSettingsTest");
     }
     // A card applies its theme at once; Escape closes without taking it back.

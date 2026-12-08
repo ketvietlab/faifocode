@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=FaifoCode Pro
+GenericName=AI Code Workspace
+Comment=Agent Workspace, editor and Git in one app
+Exec=faifocode-pro %F
+Icon=faifocode-pro
+Terminal=false
+Categories=Development;IDE;
+MimeType=text/plain;inode/directory;
+StartupNotify=true
+StartupWMClass=faifocode-pro

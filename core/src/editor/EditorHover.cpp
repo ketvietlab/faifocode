@@ -8,8 +8,8 @@
 #include "FaifoHoverCard.h"
 #include "FaifoRecipes.h"
 
-#include <ketplus/syntax/Lexers.h>
-#include <ketplus/syntax/SyntaxTree.h>
+#include <faifocode/syntax/Lexers.h>
+#include <faifocode/syntax/SyntaxTree.h>
 
 #include <Scintilla.h>
 #include <ScintillaMessages.h>

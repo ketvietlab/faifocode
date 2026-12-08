@@ -17,7 +17,7 @@ set(USE_NICE OFF CACHE BOOL "" FORCE)
 # client relayed over TCP never connects. libjuice cb52376 is 1.7.4 plus only that fix (#356).
 # Drop the checkout once a libdatachannel release pins libjuice 1.7.5 or later.
 find_package(Git REQUIRED)
-FetchContent_Declare(ketplus_libdatachannel
+FetchContent_Declare(faifocode_libdatachannel
     GIT_REPOSITORY https://github.com/paullouisageneau/libdatachannel.git
     GIT_TAG 6b1e2e620f1e37f0eafeee702eaea0043cb305fd # v0.24.6
     GIT_SUBMODULES deps/libjuice deps/usrsctp deps/plog
@@ -27,11 +27,11 @@ FetchContent_Declare(ketplus_libdatachannel
         COMMAND "${GIT_EXECUTABLE}" -C deps/libjuice checkout --quiet
                 cb523763255f241442da1fbdd72c498f33a54b35
 )
-FetchContent_MakeAvailable(ketplus_libdatachannel)
+FetchContent_MakeAvailable(faifocode_libdatachannel)
 
 
 # Product installers ship the linked daemon, not upstream development libraries or headers.
-set_property(DIRECTORY "${ketplus_libdatachannel_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
+set_property(DIRECTORY "${faifocode_libdatachannel_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
 
 # faifocode_peer_link: the session-host independent half of apps/daemon/src/transport (ADR 0025),
 # shared by the daemon (answering side) and processes that create the offer. It depends on QtCore

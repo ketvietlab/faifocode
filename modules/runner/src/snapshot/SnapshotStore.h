@@ -13,7 +13,7 @@
 // touches the repository the store reads from.
 namespace faifocode::runner::snapshot {
 
-inline constexpr auto storeRefPrefix = "refs/ketplus/";
+inline constexpr auto storeRefPrefix = "refs/faifocode/";
 
 // A ref name below storeRefPrefix: segments of [A-Za-z0-9_-] (a dot only inside a segment),
 // separated by '/', at most 200 characters.

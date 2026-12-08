@@ -385,7 +385,7 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
             {{"type", "commandExecution"},
              {"command",
               "sqlite3 -readonly journal.sqlite3 \"pragma page_count; pragma freelist_count\""},
-             {"cwd", "~/Library/Application Support/Ketsuite/KetPlus/daemon"},
+             {"cwd", "~/Library/Application Support/Ketsuite/FaifoCode/daemon"},
              {"aggregatedOutput", "2205637\n1261337"},
              {"durationMs", 200},
              {"exitCode", 0}});
@@ -483,7 +483,7 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
                        {"changed", QJsonArray{"model", "effort"}}});
         journal.event("conversation.context_changed", {{"context_revision", 2},
                                                        {"branch", "feat/journal-storage"},
-                                                       {"worktree_name", "ketplus-journal"}});
+                                                       {"worktree_name", "faifocode-journal"}});
         journal.agent("final_answer",
                       "The daemon now reports `journal.size` in `session.list` and warns past "
                       "**80%** of the limit. Still to do:");

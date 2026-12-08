@@ -45,8 +45,8 @@ members, without extracting or executing them:
 ```sh
 python3 packaging/npm_payload_evidence.py --stage "$STAGE" \
   --inventory "$EVIDENCE/STAGED-INVENTORY.json" --archives "$NPM_ARCHIVES" \
-  --lock "opt/ketplus-pro/lib/ketplus/ketplus-browser=$SOURCE/apps/browser/package-lock.json" \
-  --lock "opt/ketplus-pro/lib/ketplus/claude-sidecar=$SOURCE/apps/daemon/providers/claude-sidecar/package-lock.json" \
+  --lock "opt/faifocode-pro/lib/faifocode/faifocode-browser=$SOURCE/apps/browser/package-lock.json" \
+  --lock "opt/faifocode-pro/lib/faifocode/claude-sidecar=$SOURCE/apps/daemon/providers/claude-sidecar/package-lock.json" \
   --out "$EVIDENCE/NPM-PAYLOAD-EVIDENCE.json"
 ```
 
@@ -71,7 +71,7 @@ Apache license is not substituted for the JavaScript library's MIT license.
 
 The Linux assembler first completes both packages, then extracts each final
 artifact without executing it. `dpkg-deb --raw-extract` includes control metadata,
-maintainer scripts and all data, including wrappers outside `/opt/ketplus-pro`.
+maintainer scripts and all data, including wrappers outside `/opt/faifocode-pro`.
 AppImage collection uses `unsquashfs` at the verified runtime offset and preserves
 the actual binary prefix as `runtime-prefix`, alongside the complete `rootfs/`
 (AppRun, desktop entries, icons and installed product). A prefix-only inventory

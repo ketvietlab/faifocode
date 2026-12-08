@@ -14,7 +14,7 @@
 namespace faifocode::daemon::team_git {
 namespace {
 
-constexpr auto ownershipMarker = "ketplus-leader-checkout";
+constexpr auto ownershipMarker = "faifocode-leader-checkout";
 
 QString ownershipPath(const QString& worktree) {
     const QString git = worktreeGitDirectory(worktree);

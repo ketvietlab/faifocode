@@ -1,6 +1,6 @@
 // ADR 0027: a turn the broker started ends; each request that expected a reply gets the turn's
 // answer, or fails with why. ADR 0067 and ADR 0114 §2 read a review's answer as its verdict;
-// a Codex review's branch is checked first (ketplus#295, AgentBrokerIntegrity.cpp).
+// a Codex review's branch is checked first (faifocode#295, AgentBrokerIntegrity.cpp).
 #include "agents/AgentBroker.h"
 #include "storage/LocalJournal.h"
 

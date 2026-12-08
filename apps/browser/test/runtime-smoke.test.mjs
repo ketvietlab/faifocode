@@ -7,7 +7,7 @@ import test from "node:test";
 import { smokeRuntime } from "../scripts/runtime-smoke.mjs";
 
 function fixture(t, source) {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "ketplus-runtime-smoke-"));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "faifocode-runtime-smoke-"));
   t.after(() => fs.rmSync(work, { recursive: true, force: true }));
   const stage = path.join(work, "stage");
   const library = path.join(stage, "node_modules/playwright-core/lib");

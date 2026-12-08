@@ -157,7 +157,7 @@ class MachineWindowTest final : public QObject {
     void twoWindowsShareOneSetOfLinuxMachines() {
         QTemporaryDir store;
         const QString socket =
-            QStringLiteral("ketplus-machine-shared-%1").arg(QCoreApplication::applicationPid());
+            QStringLiteral("faifocode-machine-shared-%1").arg(QCoreApplication::applicationPid());
         remote::ssh::testing::FakeDaemon daemon(socket);
         int tunnels = 0;
         int relayLinks = 0;
@@ -277,7 +277,7 @@ class MachineWindowTest final : public QObject {
         LinuxMachinesSection* section = connections->linuxMachines();
         QTemporaryDir store;
         const QString socket =
-            QStringLiteral("ketplus-machine-window-%1").arg(QCoreApplication::applicationPid());
+            QStringLiteral("faifocode-machine-window-%1").arg(QCoreApplication::applicationPid());
         remote::ssh::testing::FakeDaemon daemon(socket);
         section->attachSshBackend(
             store.filePath("machines.json"),

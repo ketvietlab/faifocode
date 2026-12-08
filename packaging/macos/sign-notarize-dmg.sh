@@ -4,8 +4,8 @@
 # both on other Macs without a warning or a long first-launch check.
 #
 # Signing is inside-out and never uses --deep: every Mach-O file, then nested .xpc/.app bundles,
-# then frameworks, then the app. Contents/Resources/ketplus-browser/bin/node gets
-# ketplus-browser-node.entitlements (ADR 0009) instead of its upstream signature. Any other nested
+# then frameworks, then the app. Contents/Resources/faifocode-browser/bin/node gets
+# faifocode-browser-node.entitlements (ADR 0009) instead of its upstream signature. Any other nested
 # executable already carrying another team's valid Developer ID signature (the Claude Agent SDK
 # binary) keeps it.
 #
@@ -16,7 +16,7 @@ set -euo pipefail
 
 usage() {
     cat >&2 <<'EOF'
-usage: sign-notarize-dmg.sh --dmg KetPlus.dmg --identity "Developer ID Application: ..."
+usage: sign-notarize-dmg.sh --dmg FaifoCode.dmg --identity "Developer ID Application: ..."
                             --notary-profile PROFILE [--output signed.dmg] [--skip-notarize]
        sign-notarize-dmg.sh --app "FaifoCode Pro.app" --identity "Developer ID Application: ..."
                             [--output signed.app] [--notary-profile PROFILE] [--skip-notarize]
@@ -63,11 +63,11 @@ fi
 [[ ! -e "$output" ]] || { echo "error: $output already exists" >&2; exit 1; }
 
 script_dir="$(cd "$(dirname "$0")" && pwd)"
-node_entitlements="$script_dir/ketplus-browser-node.entitlements"
+node_entitlements="$script_dir/faifocode-browser-node.entitlements"
 team="$(sed -n 's/.*(\([A-Z0-9]*\))$/\1/p' <<<"$identity")"
 [[ -n "$team" ]] || { echo "error: the identity must include its Team ID" >&2; exit 1; }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/ketplus-sign.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/faifocode-sign.XXXXXX")"
 mount="$work/mount"
 cleanup() {
     [[ -d "$mount" ]] && hdiutil detach -quiet -force "$mount" 2>/dev/null || true
@@ -125,7 +125,7 @@ echo "==> Signing nested code"
 main_exec="$app/Contents/MacOS/$(defaults read "$app/Contents/Info.plist" CFBundleExecutable)"
 while IFS= read -r file; do
     [[ "$file" != "$main_exec" ]] && is_macho "$file" || continue
-    if [[ "$file" == "$app/Contents/Resources/ketplus-browser/bin/node" ]]; then
+    if [[ "$file" == "$app/Contents/Resources/faifocode-browser/bin/node" ]]; then
         # Upstream node is notarized with far broader entitlements (get-task-allow, dyld
         # environment variables); ADR 0009 allows only JIT.
         sign --entitlements "$node_entitlements" "$file"
@@ -159,7 +159,7 @@ if ! grep -q 'designated =>.*anchor apple' <<<"$requirement" ||
     echo "error: a build-specific cdhash cannot identify replacement builds" >&2
     exit 1
 fi
-codesign -d --entitlements - "$app/Contents/Resources/ketplus-browser/bin/node" 2>/dev/null |
+codesign -d --entitlements - "$app/Contents/Resources/faifocode-browser/bin/node" 2>/dev/null |
     grep -q allow-jit || { echo "error: bundled node lost its JIT entitlement" >&2; exit 1; }
 
 # Gatekeeper checks the app copied to /Applications, not the DMG it came from. Without its own
@@ -181,8 +181,8 @@ notarize_file() {
 
 if [[ $notarize -eq 1 ]]; then
     echo "==> Notarizing the app (this usually takes a few minutes)"
-    ditto -c -k --keepParent "$app" "$work/KetPlus.zip"
-    notarize_file "$work/KetPlus.zip"
+    ditto -c -k --keepParent "$app" "$work/FaifoCode.zip"
+    notarize_file "$work/FaifoCode.zip"
     xcrun stapler staple -q "$app"
     xcrun stapler validate -q "$app"
 fi

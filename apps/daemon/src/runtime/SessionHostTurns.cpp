@@ -21,7 +21,7 @@ bool reviewGuard(const QJsonObject& options) {
     return options.value(QStringLiteral("review_guard")).toBool();
 }
 
-// ketplus#295: a Codex reviewer reviews with its own Full access, never with less; the broker
+// faifocode#295: a Codex reviewer reviews with its own Full access, never with less; the broker
 // checks the reviewed branch after the turn instead of guarding each tool call.
 bool fullAccessReview(const QJsonObject& options) {
     return reviewGuard(options) &&

@@ -71,7 +71,7 @@ const fakeSdk = `
 `;
 
 async function fixture(t, attempts = []) {
-  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-review-profile-")));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-review-profile-")));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const sidecar = path.join(root, "sidecar");
   await fs.mkdir(sidecar);

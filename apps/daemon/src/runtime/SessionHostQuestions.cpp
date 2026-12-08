@@ -26,7 +26,7 @@ void SessionHost::registerAssistantQuestions(Session& session, const QJsonObject
                                      {"options", options},
                                      {"isOther", true}});
     }
-    const QJsonObject tag{{"ketplus_async_question", true},
+    const QJsonObject tag{{"faifocode_async_question", true},
                           {"session_id", session.stored.id},
                           {"generation", session.stored.generation},
                           {"turn_id", session.stored.turnId},
@@ -41,7 +41,7 @@ void SessionHost::registerAssistantQuestions(Session& session, const QJsonObject
 
 bool SessionHost::answerAssistantQuestions(const QJsonValue& id, const QJsonObject& result) {
     const auto tag = id.toObject();
-    if (!tag.value("ketplus_async_question").toBool())
+    if (!tag.value("faifocode_async_question").toBool())
         return false;
     const auto answers = result.value("answers").toObject();
     if (answers.isEmpty())

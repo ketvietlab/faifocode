@@ -2,10 +2,9 @@
 .pragma library
 
 // The branding data: the lockup (BrandLockup.qml) draws from it, and the Brand screen lists
-// it for copying. The product is being renamed from FaifoCode to FaifoCode; the mark is unchanged.
+// it for copying.
 var name = "FaifoCode"
 var editions = { lite: "FaifoCode", pro: "FaifoCode Pro" }
-var previousName = "ketPlus"
 
 // The wordmark: the first part in the text colour, the second in the accent.
 var wordmark = {
@@ -28,17 +27,17 @@ var colours = [
 
 // The mark, unchanged by the rename. Trademark, all rights reserved (TRADEMARKS.md).
 var markAssets = [
-    { file: "assets/ketplus-mark-v2.png", size: "1024 × 1024" },
-    { file: "assets/ketplus-mark-v2-128.png", size: "128 × 128" },
-    { file: "assets/ketplus-mark-v2-64.png", size: "64 × 64" }
+    { file: "assets/faifocode-mark-v2.png", size: "1024 × 1024" },
+    { file: "assets/faifocode-mark-v2-128.png", size: "128 × 128" },
+    { file: "assets/faifocode-mark-v2-64.png", size: "64 × 64" }
 ]
-var markSource = "qrc:/qt/qml/FaifoCodeMock/assets/ketplus-mark-v2.png"
+var markSource = "qrc:/qt/qml/FaifoCodeMock/assets/faifocode-mark-v2.png"
 var rights = "The mark, its derivatives and the lockups are trademarks, all rights reserved; " +
              "no licence is granted."
 
 function asJson() {
     return JSON.stringify({
-        name: name, editions: editions, previousName: previousName, wordmark: wordmark,
+        name: name, editions: editions, wordmark: wordmark,
         colours: colours, markAssets: markAssets, rights: rights
     }, null, 2)
 }

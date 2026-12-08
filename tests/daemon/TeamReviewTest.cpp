@@ -520,7 +520,7 @@ class TeamReviewTest final : public QObject {
         }
     }
 
-    // ketplus#295: a Codex reviewer reviews with the team's Full access, and the daemon compares
+    // faifocode#295: a Codex reviewer reviews with the team's Full access, and the daemon compares
     // the task's branch before and after each review turn. A change voids that round (not
     // counted, nothing reverted), the history and the leader say what changed, and the reviewer
     // waits for explicit recovery; no automatic review loop is started.

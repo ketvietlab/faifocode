@@ -22,7 +22,7 @@ QByteArray fixedSecret() {
 const QString account = QString::fromLatin1(runnerSecretAccount);
 
 QByteArray storedRecord() {
-    return r03::credentials.value(QStringLiteral("dev.ketplus.daemon.control/") + account);
+    return r03::credentials.value(QStringLiteral("dev.faifocode.daemon.control/") + account);
 }
 
 } // namespace
@@ -104,7 +104,7 @@ class SnapshotKeysTest final : public QObject {
     }
     void aBrokenSecretIsAnErrorAndNeverReplaced() {
         QFETCH(QByteArray, record);
-        r03::credentials.insert(QStringLiteral("dev.ketplus.daemon.control/") + account, record);
+        r03::credentials.insert(QStringLiteral("dev.faifocode.daemon.control/") + account, record);
         faifocode::daemon::CredentialStore store;
         QString error;
         QVERIFY(!RunnerSecret(store).obtain(&error).has_value());
@@ -131,7 +131,7 @@ class SnapshotKeysTest final : public QObject {
     void errorsNeverHoldTheSecret() {
         const QByteArray valid =
             R"({"version":1,"secret":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"})";
-        r03::credentials.insert(QStringLiteral("dev.ketplus.daemon.control/") + account,
+        r03::credentials.insert(QStringLiteral("dev.faifocode.daemon.control/") + account,
                                 valid.left(valid.size() - 1)); // truncated record
         faifocode::daemon::CredentialStore store;
         QString error;

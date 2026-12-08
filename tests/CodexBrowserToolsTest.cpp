@@ -31,9 +31,9 @@ void touch(const QString& path, const QFileDevice::Permissions permissions = {})
 struct Checkout final {
 #if defined(Q_OS_WIN)
     // A double quote is not a legal file name character on Windows.
-    QTemporaryDir root{QDir::tempPath() + QStringLiteral("/ketplus browser 'quoted'-XXXXXX")};
+    QTemporaryDir root{QDir::tempPath() + QStringLiteral("/faifocode browser 'quoted'-XXXXXX")};
 #else
-    QTemporaryDir root{QDir::tempPath() + QStringLiteral("/ketplus browser \"quoted\"-XXXXXX")};
+    QTemporaryDir root{QDir::tempPath() + QStringLiteral("/faifocode browser \"quoted\"-XXXXXX")};
 #endif
     QString app() const { return root.filePath(QStringLiteral("apps/browser")); }
 #if defined(Q_OS_WIN)
@@ -364,7 +364,7 @@ void CodexBrowserToolsTest::sourceCheckoutProviderResolvesBrowserPackage() {
     checkout.create();
     QFile manifest(checkout.app() + QStringLiteral("/package.json"));
     QVERIFY(manifest.open(QIODevice::WriteOnly));
-    manifest.write(R"({"name":"@ketplus/browser","version":"0.3.1"})");
+    manifest.write(R"({"name":"@faifocode/browser","version":"0.3.1"})");
     manifest.close();
     Settings settings;
     settings.nodePath = checkout.node();
@@ -381,7 +381,7 @@ void CodexBrowserToolsTest::sourceCheckoutProviderResolvesBrowserPackage() {
     QCOMPARE(launch->packageVersion, QStringLiteral("0.3.1"));
     QCOMPARE(launch->source, QStringLiteral("source-checkout"));
 
-    QVERIFY(!provider.resolve(QStringLiteral("ketplus.other"), QLatin1String(mcpStdioProtocol)));
+    QVERIFY(!provider.resolve(QStringLiteral("faifocode.other"), QLatin1String(mcpStdioProtocol)));
     QVERIFY(!provider.resolve(QLatin1String(browserToolId), QStringLiteral("json-rpc")));
     settings.nodePath = QStringLiteral("/missing/node");
     QVERIFY(!SourceCheckoutProvider(settings, checkout.root.path())

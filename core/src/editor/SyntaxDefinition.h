@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ketplus/syntax/SyntaxDefinition.h>
+#include <faifocode/syntax/SyntaxDefinition.h>
 
 #include <cstddef>
 #include <vector>
@@ -9,7 +9,7 @@ class QString;
 
 namespace faifocode {
 
-// The syntax tables live in ketplus-syntax, shared with the KetPlus phone app; these take Qt
+// The syntax tables live in ketplus-syntax, shared with the FaifoCode phone app; these take Qt
 // strings.
 inline constexpr std::size_t syntaxKeywordSetCount = ketplus::syntax::keywordSetCount;
 

@@ -144,7 +144,7 @@ for line in sys.stdin:
         if params.get('managedTransportEpoch'):
             result['managedTransportEpoch']=params['managedTransportEpoch']
         emit({'id': message_id, 'result': result})
-        params['prompt'] = params.get('prompt', '').split('\n\n<ketplus_response_preferences>')[0]
+        params['prompt'] = params.get('prompt', '').split('\n\n<faifocode_response_preferences>')[0]
         if params.get('compact'):
             log('compact:' + session_id + ':' + params.get('prompt', '') + ':' +
                 str(params.get('resume')))
@@ -211,7 +211,7 @@ for line in sys.stdin:
         for image in params.get('images', []):
             with open(image, 'rb') as data:
                 log('steer-image:' + hashlib.sha256(data.read()).hexdigest())
-        params['prompt'] = params.get('prompt', '').split('\n\n<ketplus_response_preferences>')[0]
+        params['prompt'] = params.get('prompt', '').split('\n\n<faifocode_response_preferences>')[0]
         if params.get('prompt') == 'unanswered steer':
             pass
         elif params.get('prompt') == 'refused steer':

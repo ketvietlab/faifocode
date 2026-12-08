@@ -17,7 +17,7 @@
 #include <SciLexer.h>
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
-#include <ketplus/syntax/Lexers.h>
+#include <faifocode/syntax/Lexers.h>
 using namespace faifocode;
 namespace {
 constexpr unsigned int message(Scintilla::Message value) {
@@ -29,7 +29,7 @@ class SchemeConsumerTest final : public QObject {
     Q_OBJECT
   private slots:
     void initTestCase() {
-        QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTests"));
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeTests"));
         QCoreApplication::setApplicationName(QStringLiteral("SchemeConsumers"));
         QStandardPaths::setTestModeEnabled(true);
         QSettings::setDefaultFormat(QSettings::IniFormat);

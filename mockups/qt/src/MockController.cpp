@@ -12,7 +12,7 @@
 using faifo::Appearance;
 
 MockController::MockController(QObject* parent) : QObject(parent) {
-    if (!teamCatalog_.load(QStringLiteral(":/mock/i18n/ketplus_teams_vi.qm")) ||
+    if (!teamCatalog_.load(QStringLiteral(":/mock/i18n/faifocode_teams_vi.qm")) ||
         !mockTeamCatalog_.load(QStringLiteral(":/mock/i18n/mock_teams_vi.qm")))
         qWarning("QML mock team translation catalogs could not be loaded");
     connect(&Appearance::instance(), &Appearance::themeChanged, this,

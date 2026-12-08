@@ -167,18 +167,18 @@ class Transaction:
         self.description = description
         self.home = Path(os.environ['HOME'])
         owned(self.home, True)
-        self.root = self.home / '.local/opt/ketplus'
+        self.root = self.home / '.local/opt/faifocode'
         self.current = self.root / 'current'
         self.receipt = self.root / 'ssh-install.json'
         self.data = Path(environment('DAEMON_DATA_DIR') or
                          str(Path(os.environ.get('XDG_DATA_HOME') or self.home / '.local/share') /
-                             'Ketsuite/KetPlus'))
+                             'Ketsuite/FaifoCode'))
         # Custom daemon.env needs manual installation: do not reinterpret shell/environment
         # syntax, and do not silently replace an existing service's configuration.
-        require(not (self.home / '.config/ketplus/daemon.env').exists(),
+        require(not (self.home / '.config/faifocode/daemon.env').exists(),
                 'Custom daemon.env is present. Manage this installation manually.')
         for config in {self.home / '.config', Path(os.environ.get('XDG_CONFIG_HOME') or self.home / '.config')}:
-            require(not (config / 'systemd/user/ketplus-daemon.service').exists(),
+            require(not (config / 'systemd/user/faifoagent.service').exists(),
                     'An existing user service must be managed manually, not replaced by an SSH process.')
         self.socket = Path(description['socket'])
         self.token = Path(environment('DAEMON_TOKEN_FILE') or

@@ -104,7 +104,7 @@ include(cmake/OffscreenTests.cmake)
 include(cmake/TestLabels.cmake)
 
 set(faifocode_daemon_release_manifest_url
-    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json")
+    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/faifoagent-linux-manifest.json")
 set(FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL "${faifocode_daemon_release_manifest_url}"
     CACHE STRING "Version-matched GitHub Releases manifest URL; empty disables daemon installation")
 if(NOT FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL STREQUAL "" AND
@@ -207,11 +207,11 @@ endif()
 
 if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
     install(FILES LICENSE THIRD_PARTY_NOTICES.md
-        DESTINATION share/licenses/ketplus
+        DESTINATION share/licenses/faifocode
         COMPONENT Runtime
     )
     install(DIRECTORY third_party/licenses/
-        DESTINATION share/licenses/ketplus
+        DESTINATION share/licenses/faifocode
         COMPONENT Runtime
     )
 endif()

@@ -48,7 +48,7 @@ merge or approve access from a prompt.
 
 Cursor is not a reviewer: it forwards permission prompts.
 
-### Codex reviews with Full access (ketplus#295, 2026-11-14)
+### Codex reviews with Full access (faifocode#295, 2026-11-14)
 
 Codex cannot be held read-only. Codex 0.154 launches the browser MCP server for the
 whole app-server process with `default_tools_approval_mode = "approve"`, and

@@ -1,4 +1,4 @@
-KetPlus benchmark raw results
+FaifoCode benchmark raw results
 timestamp_utc=20260909T093239Z
 commit=c93128b
 os=Darwin 25.2.0 Darwin Kernel Version 25.2.0: Tue Nov 18 21:09:40 PST 2025; root:xnu-12377.61.12~1/RELEASE_ARM64_T6000 arm64 arm
@@ -17,7 +17,7 @@ DETAIL replace_all_matches=145636
 
 [app-startup-native]
 CASE=empty RUN=1
-KETPLUS_STARTUP_MS=406.345
+FAIFOCODE_STARTUP_MS=406.345
         0.82 real         0.21 user         0.07 sys
            130072576  maximum resident set size
                    0  average shared memory size
@@ -37,7 +37,7 @@ KETPLUS_STARTUP_MS=406.345
            853127208  cycles elapsed
             46451072  peak memory footprint
 CASE=empty RUN=2
-KETPLUS_STARTUP_MS=485.253
+FAIFOCODE_STARTUP_MS=485.253
         0.63 real         0.21 user         0.06 sys
            130220032  maximum resident set size
                    0  average shared memory size
@@ -57,7 +57,7 @@ KETPLUS_STARTUP_MS=485.253
            862197779  cycles elapsed
             46680448  peak memory footprint
 CASE=empty RUN=3
-KETPLUS_STARTUP_MS=382.519
+FAIFOCODE_STARTUP_MS=382.519
         0.51 real         0.20 user         0.06 sys
            130105344  maximum resident set size
                    0  average shared memory size
@@ -77,7 +77,7 @@ KETPLUS_STARTUP_MS=382.519
            823702676  cycles elapsed
             46582144  peak memory footprint
 CASE=empty RUN=4
-KETPLUS_STARTUP_MS=387.649
+FAIFOCODE_STARTUP_MS=387.649
         0.50 real         0.20 user         0.06 sys
            130416640  maximum resident set size
                    0  average shared memory size
@@ -97,7 +97,7 @@ KETPLUS_STARTUP_MS=387.649
            813750632  cycles elapsed
             46909888  peak memory footprint
 CASE=empty RUN=5
-KETPLUS_STARTUP_MS=373.808
+FAIFOCODE_STARTUP_MS=373.808
         0.48 real         0.20 user         0.06 sys
            130056192  maximum resident set size
                    0  average shared memory size
@@ -117,7 +117,7 @@ KETPLUS_STARTUP_MS=373.808
            793578263  cycles elapsed
             46549440  peak memory footprint
 CASE=empty RUN=6
-KETPLUS_STARTUP_MS=385.170
+FAIFOCODE_STARTUP_MS=385.170
         0.52 real         0.21 user         0.06 sys
            130220032  maximum resident set size
                    0  average shared memory size
@@ -137,7 +137,7 @@ KETPLUS_STARTUP_MS=385.170
            825689303  cycles elapsed
             46746048  peak memory footprint
 CASE=empty RUN=7
-KETPLUS_STARTUP_MS=454.622
+FAIFOCODE_STARTUP_MS=454.622
         0.62 real         0.22 user         0.07 sys
            130449408  maximum resident set size
                    0  average shared memory size
@@ -157,7 +157,7 @@ KETPLUS_STARTUP_MS=454.622
            879277931  cycles elapsed
             46991744  peak memory footprint
 CASE=1mib_txt RUN=1
-KETPLUS_STARTUP_MS=484.561
+FAIFOCODE_STARTUP_MS=484.561
         0.57 real         0.21 user         0.07 sys
            119619584  maximum resident set size
                    0  average shared memory size
@@ -177,7 +177,7 @@ KETPLUS_STARTUP_MS=484.561
            869002873  cycles elapsed
             37259648  peak memory footprint
 CASE=1mib_txt RUN=2
-KETPLUS_STARTUP_MS=527.468
+FAIFOCODE_STARTUP_MS=527.468
         0.62 real         0.21 user         0.08 sys
            119750656  maximum resident set size
                    0  average shared memory size
@@ -197,7 +197,7 @@ KETPLUS_STARTUP_MS=527.468
            892931960  cycles elapsed
             37439808  peak memory footprint
 CASE=1mib_txt RUN=3
-KETPLUS_STARTUP_MS=425.191
+FAIFOCODE_STARTUP_MS=425.191
         0.57 real         0.21 user         0.07 sys
            134299648  maximum resident set size
                    0  average shared memory size
@@ -217,7 +217,7 @@ KETPLUS_STARTUP_MS=425.191
            870565814  cycles elapsed
             50776448  peak memory footprint
 CASE=1mib_txt RUN=4
-KETPLUS_STARTUP_MS=429.567
+FAIFOCODE_STARTUP_MS=429.567
         0.57 real         0.22 user         0.07 sys
            134758400  maximum resident set size
                    0  average shared memory size
@@ -237,7 +237,7 @@ KETPLUS_STARTUP_MS=429.567
            861015799  cycles elapsed
             51202368  peak memory footprint
 CASE=1mib_txt RUN=5
-KETPLUS_STARTUP_MS=387.443
+FAIFOCODE_STARTUP_MS=387.443
         0.45 real         0.19 user         0.05 sys
            119554048  maximum resident set size
                    0  average shared memory size
@@ -257,7 +257,7 @@ KETPLUS_STARTUP_MS=387.443
            766880712  cycles elapsed
             37226944  peak memory footprint
 CASE=1mib_txt RUN=6
-KETPLUS_STARTUP_MS=381.204
+FAIFOCODE_STARTUP_MS=381.204
         0.49 real         0.21 user         0.06 sys
            134512640  maximum resident set size
                    0  average shared memory size
@@ -277,7 +277,7 @@ KETPLUS_STARTUP_MS=381.204
            816828082  cycles elapsed
             50956672  peak memory footprint
 CASE=1mib_txt RUN=7
-KETPLUS_STARTUP_MS=404.825
+FAIFOCODE_STARTUP_MS=404.825
         0.52 real         0.21 user         0.06 sys
            134234112  maximum resident set size
                    0  average shared memory size
@@ -297,7 +297,7 @@ KETPLUS_STARTUP_MS=404.825
            824230433  cycles elapsed
             50678144  peak memory footprint
 CASE=10mib_txt RUN=1
-KETPLUS_STARTUP_MS=395.925
+FAIFOCODE_STARTUP_MS=395.925
         0.51 real         0.21 user         0.07 sys
            162742272  maximum resident set size
                    0  average shared memory size
@@ -317,7 +317,7 @@ KETPLUS_STARTUP_MS=395.925
            859133576  cycles elapsed
             79186368  peak memory footprint
 CASE=10mib_txt RUN=2
-KETPLUS_STARTUP_MS=433.202
+FAIFOCODE_STARTUP_MS=433.202
         0.56 real         0.22 user         0.07 sys
            163037184  maximum resident set size
                    0  average shared memory size
@@ -337,7 +337,7 @@ KETPLUS_STARTUP_MS=433.202
            888827695  cycles elapsed
             79513984  peak memory footprint
 CASE=10mib_txt RUN=3
-KETPLUS_STARTUP_MS=397.580
+FAIFOCODE_STARTUP_MS=397.580
         0.52 real         0.21 user         0.06 sys
            163119104  maximum resident set size
                    0  average shared memory size
@@ -357,7 +357,7 @@ KETPLUS_STARTUP_MS=397.580
            864823878  cycles elapsed
             79596032  peak memory footprint
 CASE=10mib_txt RUN=4
-KETPLUS_STARTUP_MS=451.591
+FAIFOCODE_STARTUP_MS=451.591
         0.53 real         0.21 user         0.06 sys
            148193280  maximum resident set size
                    0  average shared memory size
@@ -377,7 +377,7 @@ KETPLUS_STARTUP_MS=451.591
            835396501  cycles elapsed
             65866112  peak memory footprint
 CASE=10mib_txt RUN=5
-KETPLUS_STARTUP_MS=431.790
+FAIFOCODE_STARTUP_MS=431.790
         0.50 real         0.21 user         0.06 sys
            148045824  maximum resident set size
                    0  average shared memory size
@@ -397,7 +397,7 @@ KETPLUS_STARTUP_MS=431.790
            831540937  cycles elapsed
             65751616  peak memory footprint
 CASE=10mib_txt RUN=6
-KETPLUS_STARTUP_MS=401.702
+FAIFOCODE_STARTUP_MS=401.702
         0.52 real         0.21 user         0.07 sys
            162840576  maximum resident set size
                    0  average shared memory size
@@ -417,7 +417,7 @@ KETPLUS_STARTUP_MS=401.702
            862934967  cycles elapsed
             79268288  peak memory footprint
 CASE=10mib_txt RUN=7
-KETPLUS_STARTUP_MS=413.024
+FAIFOCODE_STARTUP_MS=413.024
         0.55 real         0.22 user         0.06 sys
            163086336  maximum resident set size
                    0  average shared memory size
@@ -437,7 +437,7 @@ KETPLUS_STARTUP_MS=413.024
            862848959  cycles elapsed
             79563264  peak memory footprint
 CASE=50mib_txt RUN=1
-KETPLUS_STARTUP_MS=467.832
+FAIFOCODE_STARTUP_MS=467.832
         0.54 real         0.23 user         0.09 sys
            278921216  maximum resident set size
                    0  average shared memory size
@@ -457,7 +457,7 @@ KETPLUS_STARTUP_MS=467.832
            976458277  cycles elapsed
            196709184  peak memory footprint
 CASE=50mib_txt RUN=2
-KETPLUS_STARTUP_MS=522.635
+FAIFOCODE_STARTUP_MS=522.635
         0.61 real         0.23 user         0.11 sys
            279396352  maximum resident set size
                    0  average shared memory size
@@ -477,7 +477,7 @@ KETPLUS_STARTUP_MS=522.635
           1011783984  cycles elapsed
            197118656  peak memory footprint
 CASE=50mib_txt RUN=3
-KETPLUS_STARTUP_MS=477.612
+FAIFOCODE_STARTUP_MS=477.612
         0.64 real         0.25 user         0.10 sys
            293666816  maximum resident set size
                    0  average shared memory size
@@ -497,7 +497,7 @@ KETPLUS_STARTUP_MS=477.612
           1042085444  cycles elapsed
            210127488  peak memory footprint
 CASE=50mib_txt RUN=4
-KETPLUS_STARTUP_MS=796.089
+FAIFOCODE_STARTUP_MS=796.089
         0.95 real         0.25 user         0.11 sys
            279019520  maximum resident set size
                    0  average shared memory size
@@ -517,7 +517,7 @@ KETPLUS_STARTUP_MS=796.089
           1081938227  cycles elapsed
            197036800  peak memory footprint
 CASE=50mib_txt RUN=5
-KETPLUS_STARTUP_MS=610.260
+FAIFOCODE_STARTUP_MS=610.260
         0.88 real         0.27 user         0.11 sys
            294518784  maximum resident set size
                    0  average shared memory size
@@ -537,7 +537,7 @@ KETPLUS_STARTUP_MS=610.260
           1133330004  cycles elapsed
            211569344  peak memory footprint
 CASE=50mib_txt RUN=6
-KETPLUS_STARTUP_MS=631.152
+FAIFOCODE_STARTUP_MS=631.152
         1.03 real         0.26 user         0.11 sys
            294305792  maximum resident set size
                    0  average shared memory size
@@ -557,7 +557,7 @@ KETPLUS_STARTUP_MS=631.152
           1120445318  cycles elapsed
            210881280  peak memory footprint
 CASE=50mib_txt RUN=7
-KETPLUS_STARTUP_MS=662.674
+FAIFOCODE_STARTUP_MS=662.674
         0.92 real         0.27 user         0.12 sys
            294633472  maximum resident set size
                    0  average shared memory size
@@ -577,7 +577,7 @@ KETPLUS_STARTUP_MS=662.674
           1157354590  cycles elapsed
            211258176  peak memory footprint
 CASE=10mib_generic RUN=1
-KETPLUS_STARTUP_MS=504.102
+FAIFOCODE_STARTUP_MS=504.102
         0.64 real         0.23 user         0.07 sys
            164528128  maximum resident set size
                    0  average shared memory size
@@ -597,7 +597,7 @@ KETPLUS_STARTUP_MS=504.102
            916144128  cycles elapsed
             79907264  peak memory footprint
 CASE=10mib_generic RUN=2
-KETPLUS_STARTUP_MS=490.633
+FAIFOCODE_STARTUP_MS=490.633
         0.67 real         0.24 user         0.08 sys
            163020800  maximum resident set size
                    0  average shared memory size
@@ -617,7 +617,7 @@ KETPLUS_STARTUP_MS=490.633
            965233063  cycles elapsed
             79497600  peak memory footprint
 CASE=10mib_generic RUN=3
-KETPLUS_STARTUP_MS=511.631
+FAIFOCODE_STARTUP_MS=511.631
         0.70 real         0.24 user         0.08 sys
            162152448  maximum resident set size
                    0  average shared memory size
@@ -637,7 +637,7 @@ KETPLUS_STARTUP_MS=511.631
            971925871  cycles elapsed
             79628864  peak memory footprint
 CASE=10mib_generic RUN=4
-KETPLUS_STARTUP_MS=449.981
+FAIFOCODE_STARTUP_MS=449.981
         0.69 real         0.23 user         0.08 sys
            164462592  maximum resident set size
                    0  average shared memory size
@@ -657,7 +657,7 @@ KETPLUS_STARTUP_MS=449.981
            952931850  cycles elapsed
             79874560  peak memory footprint
 CASE=10mib_generic RUN=5
-KETPLUS_STARTUP_MS=472.729
+FAIFOCODE_STARTUP_MS=472.729
         0.67 real         0.24 user         0.08 sys
            162709504  maximum resident set size
                    0  average shared memory size
@@ -677,7 +677,7 @@ KETPLUS_STARTUP_MS=472.729
            957064318  cycles elapsed
             79792512  peak memory footprint
 CASE=10mib_generic RUN=6
-KETPLUS_STARTUP_MS=671.032
+FAIFOCODE_STARTUP_MS=671.032
         0.86 real         0.24 user         0.08 sys
            163545088  maximum resident set size
                    0  average shared memory size
@@ -697,7 +697,7 @@ KETPLUS_STARTUP_MS=671.032
            973252008  cycles elapsed
             79972800  peak memory footprint
 CASE=10mib_generic RUN=7
-KETPLUS_STARTUP_MS=665.824
+FAIFOCODE_STARTUP_MS=665.824
         0.91 real         0.29 user         0.09 sys
            163545088  maximum resident set size
                    0  average shared memory size
@@ -717,7 +717,7 @@ KETPLUS_STARTUP_MS=665.824
           1082244688  cycles elapsed
             79809024  peak memory footprint
 CASE=10mib_cpp RUN=1
-KETPLUS_STARTUP_MS=593.973
+FAIFOCODE_STARTUP_MS=593.973
         0.90 real         0.26 user         0.09 sys
            164233216  maximum resident set size
                    0  average shared memory size
@@ -737,7 +737,7 @@ KETPLUS_STARTUP_MS=593.973
           1024619526  cycles elapsed
             79727104  peak memory footprint
 CASE=10mib_cpp RUN=2
-KETPLUS_STARTUP_MS=507.048
+FAIFOCODE_STARTUP_MS=507.048
         0.61 real         0.23 user         0.08 sys
            148307968  maximum resident set size
                    0  average shared memory size
@@ -757,7 +757,7 @@ KETPLUS_STARTUP_MS=507.048
            926549381  cycles elapsed
             66046464  peak memory footprint
 CASE=10mib_cpp RUN=3
-KETPLUS_STARTUP_MS=548.043
+FAIFOCODE_STARTUP_MS=548.043
         0.70 real         0.22 user         0.09 sys
            148717568  maximum resident set size
                    0  average shared memory size
@@ -777,7 +777,7 @@ KETPLUS_STARTUP_MS=548.043
            926779983  cycles elapsed
             66374080  peak memory footprint
 CASE=10mib_cpp RUN=4
-KETPLUS_STARTUP_MS=552.171
+FAIFOCODE_STARTUP_MS=552.171
         0.75 real         0.24 user         0.08 sys
            162922496  maximum resident set size
                    0  average shared memory size
@@ -797,7 +797,7 @@ KETPLUS_STARTUP_MS=552.171
            988962527  cycles elapsed
             79350272  peak memory footprint
 CASE=10mib_cpp RUN=5
-KETPLUS_STARTUP_MS=518.177
+FAIFOCODE_STARTUP_MS=518.177
         0.62 real         0.23 user         0.08 sys
            148291584  maximum resident set size
                    0  average shared memory size
@@ -817,7 +817,7 @@ KETPLUS_STARTUP_MS=518.177
            909790342  cycles elapsed
             65948160  peak memory footprint
 CASE=10mib_cpp RUN=6
-KETPLUS_STARTUP_MS=530.582
+FAIFOCODE_STARTUP_MS=530.582
         0.65 real         0.23 user         0.08 sys
            147898368  maximum resident set size
                    0  average shared memory size
@@ -837,7 +837,7 @@ KETPLUS_STARTUP_MS=530.582
            918561567  cycles elapsed
             65669504  peak memory footprint
 CASE=10mib_cpp RUN=7
-KETPLUS_STARTUP_MS=623.004
+FAIFOCODE_STARTUP_MS=623.004
         0.89 real         0.29 user         0.09 sys
            163250176  maximum resident set size
                    0  average shared memory size

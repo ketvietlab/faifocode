@@ -306,7 +306,7 @@ int linuxIsolationLaunch(const QJsonObject& execution, bool probe) {
     }
     if (mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, nullptr) != 0)
         _exit(isolationFailure("an isolated proc mount is required", "proc_mount", "mount"));
-    char mountpoint[] = "/tmp/ketplus-cgroup-view-XXXXXX";
+    char mountpoint[] = "/tmp/faifocode-cgroup-view-XXXXXX";
     if (!mkdtemp(mountpoint))
         _exit(isolationFailure("a private cgroup view directory is required", "cgroup_directory",
                                "mkdtemp"));
@@ -385,7 +385,7 @@ int linuxContainmentProbe(const QString& task, const QString& lease, bool mounts
         const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
         QByteArray pattern =
             QFile::encodeName((runtime.startsWith('/') ? runtime : QStringLiteral("/tmp")) +
-                              "/ketplus-mount-probe-XXXXXX");
+                              "/faifocode-mount-probe-XXXXXX");
         if (mkdtemp(pattern.data())) {
             probeBase = QFile::decodeName(pattern);
             execution = mountProbeExecution(QFileInfo(probeBase).canonicalFilePath());

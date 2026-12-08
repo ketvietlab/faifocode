@@ -15,7 +15,7 @@ set(faifocode_linux_browser_stage "${CMAKE_CURRENT_BINARY_DIR}/linux-browser-run
 file(GLOB_RECURSE faifocode_linux_browser_sources CONFIGURE_DEPENDS
     "${faifocode_linux_browser_app}/src/*"
     "${faifocode_linux_browser_app}/scripts/*"
-    "${faifocode_linux_browser_app}/.claude/skills/ketplus-browser/*")
+    "${faifocode_linux_browser_app}/.claude/skills/faifocode-browser/*")
 add_custom_command(OUTPUT "${faifocode_linux_browser_stage}/runtime.json"
     COMMAND "${faifocode_linux_node}" "${faifocode_linux_browser_app}/scripts/package-runtime.mjs"
         --out "${faifocode_linux_browser_stage}"
@@ -32,9 +32,9 @@ include(\"${PROJECT_SOURCE_DIR}/cmake/FaifoCodeBrowserRuntime.cmake\")
 faifocode_browser_check_runtime(\"${faifocode_linux_browser_app}\" \"${faifocode_linux_browser_stage}\" FALSE)
 " COMPONENT Runtime)
 install(DIRECTORY "${faifocode_linux_browser_stage}/"
-    DESTINATION lib/ketplus/ketplus-browser USE_SOURCE_PERMISSIONS COMPONENT Runtime)
+    DESTINATION lib/faifocode/faifocode-browser USE_SOURCE_PERMISSIONS COMPONENT Runtime)
 install(PROGRAMS "${PROJECT_SOURCE_DIR}/packaging/linux/run-desktop.sh"
-    DESTINATION . RENAME ketplus-pro COMPONENT Runtime)
+    DESTINATION . RENAME faifocode-pro COMPONENT Runtime)
 
 # Agent/Atlas QML lives in resource collections, rather than an executable-owned module.
 file(GLOB faifocode_linux_qml CONFIGURE_DEPENDS
@@ -82,5 +82,5 @@ add_custom_target(faifocode_linux_packages
         --version "${PROJECT_VERSION}" --architecture "${CMAKE_SYSTEM_PROCESSOR}"
         --expected-control-url "${FAIFOCODE_CONTROL_URL}" --qt-version "${Qt6_VERSION}"
     # Every target the Runtime component installs, or `cmake --install` finds it missing.
-    DEPENDS faifocode_pro faifoagent faifoctl ketplus-runner faifocode_bundle_browser_runtime
+    DEPENDS faifocode_pro faifoagent faifoctl faifocode-runner faifocode_bundle_browser_runtime
     USES_TERMINAL VERBATIM)

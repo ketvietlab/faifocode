@@ -23,7 +23,7 @@ QString unsupportedMessage(const int version) {
 Status check(const QString& path, QString* error) {
     if (!QFileInfo::exists(path))
         return Status::Supported;
-    const QString name = QStringLiteral("ketplus-journal-format-%1")
+    const QString name = QStringLiteral("faifocode-journal-format-%1")
                              .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
     std::optional<int> version;
     QString failure;

@@ -77,8 +77,8 @@ class RemoteControlTestAccess {
 } // namespace faifocode::remote
 namespace {
 QJsonObject credential(const QString& subject = "fixture-owner") {
-    return {{"accessToken", "ketplus_access_" + QString(43, 'A')},
-            {"refreshToken", "ketplus_refresh_" + QString(43, 'B')},
+    return {{"accessToken", "faifocode_access_" + QString(43, 'A')},
+            {"refreshToken", "faifocode_refresh_" + QString(43, 'B')},
             {"tokenType", "Bearer"},
             {"expiresIn", 900},
             {"sessionId", "fixture-session"},
@@ -136,7 +136,7 @@ class FixtureTransport final : public QNetworkAccessManager {
         return latestReply;
     }
 };
-const QString prefix = "/native/ketplus";
+const QString prefix = "/native/faifocode";
 const QJsonObject session{{"id", "opaque-session"},
                           {"generation", 3},
                           {"workspaceId", "workspace"},

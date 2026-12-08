@@ -158,7 +158,7 @@ void JobPeerSession::onBrokenFrame(Link& link, const FrameError& error) {
 // Closes a connection of the session. `lost` reports a welcomed one lost to the record.
 void JobPeerSession::closeLink(const QString& connectionId, const QString& reason,
                                const bool lost) {
-    qCInfo(ketplusRunnerPeer).noquote()
+    qCInfo(faifocodeRunnerPeer).noquote()
         << "job" << jobId_ << "connection" << connectionId << "closed:" << reason;
     ports_.links.close(connectionId, reason);
     if (lost) {

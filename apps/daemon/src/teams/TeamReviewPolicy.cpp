@@ -181,7 +181,7 @@ std::optional<QList<Finding>> report(const QJsonObject& j) {
 }
 std::optional<Record> reply(const QString& text, const QString& head, const QString& reviewer,
                             const int round, const bool findingsVerdict) {
-    const QString marker = QStringLiteral("```ketplus-findings-v1\n");
+    const QString marker = QStringLiteral("```faifocode-findings-v1\n");
     const qsizetype begin = text.indexOf(marker);
     if (begin < 0 && !findingsVerdict)
         return std::nullopt;

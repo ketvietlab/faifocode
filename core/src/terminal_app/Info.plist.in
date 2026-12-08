@@ -11,7 +11,7 @@
     <key>CFBundleIconFile</key>
     <string>FaifoTerm.icns</string>
     <key>CFBundleIdentifier</key>
-    <string>com.ketsuite.ketplus.terminal</string>
+    <string>dev.faifocode.term</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>

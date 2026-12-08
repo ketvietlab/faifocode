@@ -759,7 +759,7 @@ void AgentWorkspaceViewTest::presentsStateAxesIndependently() {
     QCOMPARE(state.value("history").toString(), QStringLiteral("partial"));
     QCOMPARE(state.value("turn").toString(), QStringLiteral("working"));
 
-    view.setActivePath(QStringLiteral("/path-that-must-not-exist/ketplus-worktree"));
+    view.setActivePath(QStringLiteral("/path-that-must-not-exist/faifocode-worktree"));
     view.setAgentAvailable(false);
     view.setHistoryState({{QStringLiteral("error"), QStringLiteral("offline")}});
     state = view.presentationState();
@@ -1575,12 +1575,12 @@ void AgentWorkspaceViewTest::builtInBrowserSkillFollowsBrowserTools() {
     QTemporaryDir browserApp;
     QVERIFY(browserApp.isValid());
     const QString skillDirectory =
-        browserApp.filePath(QStringLiteral(".claude/skills/ketplus-browser"));
+        browserApp.filePath(QStringLiteral(".claude/skills/faifocode-browser"));
     QVERIFY(QDir().mkpath(skillDirectory));
     QFile skillFile(QDir(skillDirectory).filePath(QStringLiteral("SKILL.md")));
     QVERIFY(skillFile.open(QIODevice::WriteOnly | QIODevice::Text));
     skillFile.write(
-        "---\nname: ketplus-browser\ndescription: Drive the FaifoCode browser API.\n---\n");
+        "---\nname: faifocode-browser\ndescription: Drive the FaifoCode browser API.\n---\n");
     skillFile.close();
 
     faifocode::browser_tools::Settings settings;
@@ -1597,7 +1597,8 @@ void AgentWorkspaceViewTest::builtInBrowserSkillFollowsBrowserTools() {
     const auto builtInSkill = [&view]() -> QVariantMap {
         for (const QVariant& value : view.skills()) {
             const QVariantMap skill = value.toMap();
-            if (skill.value(QStringLiteral("name")).toString() == QStringLiteral("ketplus-browser"))
+            if (skill.value(QStringLiteral("name")).toString() ==
+                QStringLiteral("faifocode-browser"))
                 return skill;
         }
         return {};
@@ -1606,9 +1607,9 @@ void AgentWorkspaceViewTest::builtInBrowserSkillFollowsBrowserTools() {
     QCOMPARE(builtInSkill().value(QStringLiteral("source")).toString(), QStringLiteral("Built-in"));
     QCOMPARE(builtInSkill().value(QStringLiteral("enabled")).toBool(), false);
     bool mentioned = false;
-    for (const QVariant& value : view.skillSuggestions(QStringLiteral("ketplus")))
+    for (const QVariant& value : view.skillSuggestions(QStringLiteral("faifocode")))
         mentioned = mentioned || value.toMap().value(QStringLiteral("mention")).toString() ==
-                                     QStringLiteral("$ketplus-browser");
+                                     QStringLiteral("$faifocode-browser");
     QVERIFY(mentioned);
 
     settings.enabled = false;
@@ -1876,7 +1877,7 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
     QTRY_VERIFY(popup->property("y").toDouble() + popup->property("height").toDouble() <=
                 view.height());
     QTest::qWait(100);
-    QVERIFY(view.quickView()->grabWindow().save("/tmp/ketplus-claude-usage.png"));
+    QVERIFY(view.quickView()->grabWindow().save("/tmp/faifocode-claude-usage.png"));
     faifocode::ThemeManager theme(*qApp);
     theme.previewMode(faifocode::ThemeManager::Mode::Light);
     view.applyTheme(theme.palette());
@@ -1887,7 +1888,7 @@ void AgentWorkspaceViewTest::claudeUsageBudget() {
     content->setProperty(
         "contentY", qMax(0.0, content->property("contentHeight").toDouble() - content->height()));
     QTest::qWait(100);
-    QVERIFY(view.quickView()->grabWindow().save("/tmp/ketplus-claude-usage-light.png"));
+    QVERIFY(view.quickView()->grabWindow().save("/tmp/faifocode-claude-usage-light.png"));
     view.setClaudeUsageRequester(
         [](faifocode::AgentWorkspaceView::UsageReply reply) { reply({}, "Admin access denied"); });
     auto* refresh = findVisualItem(content, "claudeAccountRefresh");

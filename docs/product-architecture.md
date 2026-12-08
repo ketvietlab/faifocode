@@ -11,17 +11,17 @@ ERP are independent products that share platform capabilities.
 | FaifoCode (Lite) | Lightweight native editor with workspace, Git, terminal, and document preview; default editor on Lampion | Public `faifocode`, `FAIFOCODE_EDITION=lite`, MPL 2.0 | Free open-source distribution |
 | FaifoCode Pro | Full productivity IDE with Agent Workspace, Atlas, daemon, and remote sessions | Public `faifocode`, `FAIFOCODE_EDITION=pro`, MPL 2.0 | Free desktop client that drives paid services |
 | FaifoCode App | iOS/Android remote session client | Private the private mobile app, proprietary | App Store and Play Store subscription or purchase |
-| FaifoCode Daemon | Local and headless Linux session/process control plane | Public `ketplus/apps/daemon`, MPL 2.0 | Host side of managed remote sessions |
+| FaifoCode Daemon | Local and headless Linux session/process control plane | Public `faifocode/apps/daemon`, MPL 2.0 | Host side of managed remote sessions |
 | KétRouter | Multi-provider model gateway similar to OpenRouter | Private service | Usage-based credits and billing |
 | Flow | Organization task and work management | Separate product outside ERP | Organization subscription |
 
-FaifoCode is distributed from `ketsuite.com/products/ketplus`. The unavailable
-`ketplus.com` domain does not require changing the product name.
+FaifoCode is distributed from `ketsuite.com/products/faifocode`. The unavailable
+`faifocode.com` domain does not require changing the product name.
 
 ## Repository boundary
 
 ```text
-ketplus/                         public, MPL-2.0 (ADR 0029)
+faifocode/                         public, MPL-2.0 (ADR 0029)
   core/                          editor, workspace, Git, terminal, preview; Lite app
   apps/{desktop,daemon,browser}/ Pro shell, daemon and faifoctl, browser runtime
   modules/{ai,atlas,browser,remote}/
@@ -30,7 +30,7 @@ ketplus/                         public, MPL-2.0 (ADR 0029)
 Mobile clients and hosted services live in private repositories.
 ```
 
-Until ADR 0029 the Pro desktop was the private `ketplus-desktop` repository,
+Until ADR 0029 the Pro desktop was a separate private repository,
 which pinned the public editor as a Git submodule. That repository is archived;
 its history is not published.
 

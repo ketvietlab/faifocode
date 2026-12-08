@@ -451,7 +451,7 @@ class ManagedAtlasViewersTest final : public QObject {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    QCoreApplication::setOrganizationName("KetPlusTests");
+    QCoreApplication::setOrganizationName("FaifoCodeTests");
     QCoreApplication::setApplicationName("ManagedAtlasViewersTest");
     ManagedAtlasViewersTest test;
     return QTest::qExec(&test, argc, argv);

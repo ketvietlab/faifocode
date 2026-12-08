@@ -11,7 +11,7 @@ import { extractSurface } from "./extract-surface.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
-const usage = readJson(path.join(here, "ketplus-usage.json"));
+const usage = readJson(path.join(here, "faifocode-usage.json"));
 const manifest = readJson(path.join(root, "apps/daemon/src/providers/compat/provider-compatibility.json"));
 const tested = manifest.providers.codex.tested;
 const snapshot = (version) => readJson(path.join(here, "schemas", version, "surface.json"));
@@ -80,7 +80,7 @@ test("every Codex method FaifoAgent names is declared", () => {
         undeclared.add(`${literal} (${source})`);
     }
   }
-  assert.deepEqual([...undeclared], [], "add these to tests/providers/codex/ketplus-usage.json");
+  assert.deepEqual([...undeclared], [], "add these to tests/providers/codex/faifocode-usage.json");
 });
 
 test("surface extraction follows references, unions and arrays", () => {

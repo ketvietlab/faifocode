@@ -36,7 +36,7 @@ QString WorkDirectory::resolve(const QString& option, const QString& runnerId,
                                const Environment& environment) {
     if (!option.isEmpty())
         return QDir::cleanPath(QDir::current().absoluteFilePath(option));
-    const QString tail = QStringLiteral("/ketplus-runner/%1/work").arg(runnerId);
+    const QString tail = QStringLiteral("/faifocode-runner/%1/work").arg(runnerId);
     const QString xdg = environment.variable("XDG_CACHE_HOME");
     if (!xdg.isEmpty() && QDir::isAbsolutePath(xdg))
         return QDir::cleanPath(xdg + tail);
@@ -94,7 +94,7 @@ std::optional<WorkDirectory> WorkDirectory::open(const QString& path, const QStr
         const int code = errno;
         ::close(fd);
         *error = code == EWOULDBLOCK
-                     ? QStringLiteral("Another ketplus-runner is using %1").arg(path)
+                     ? QStringLiteral("Another faifocode-runner is using %1").arg(path)
                      : systemError(QStringLiteral("Cannot lock %1").arg(path), code);
         return std::nullopt;
     }

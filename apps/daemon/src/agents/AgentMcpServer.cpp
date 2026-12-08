@@ -321,7 +321,7 @@ class DaemonConnection final {
         QJsonObject hello;
         if (!exchange(QStringLiteral("daemon.hello"),
                       {{QStringLiteral("agent_token"), token_},
-                       {QStringLiteral("client_id"), QStringLiteral("ketplus-agents-mcp")}},
+                       {QStringLiteral("client_id"), QStringLiteral("faifocode-agents-mcp")}},
                       &hello) ||
             !hello.value(QStringLiteral("ok")).toBool()) {
             if (lastError_.isEmpty())

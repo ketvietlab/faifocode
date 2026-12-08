@@ -48,7 +48,7 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoTerm"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-terminal-icon.png")));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/faifoterm-icon.png")));
 
     // The kit draws the window: the KÉT fonts (its font-sans and the profile's monospace), the
     // FaifoCode metrics, the saved appearance, then the style.

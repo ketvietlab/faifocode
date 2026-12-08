@@ -45,7 +45,7 @@ Schedule conversationSchedule() {
 Schedule newSchedule() {
     Schedule schedule = baseSchedule();
     schedule.target.kind = TargetKind::NewConversation;
-    schedule.target.workspace = QStringLiteral("/repo/ketplus");
+    schedule.target.workspace = QStringLiteral("/repo/faifocode");
     schedule.target.provider = QStringLiteral("codex");
     schedule.target.model = QStringLiteral("gpt-5");
     schedule.target.effort = QStringLiteral("medium");

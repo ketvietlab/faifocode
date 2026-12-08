@@ -169,9 +169,6 @@ from a UNC share (`\\localhost\C$`) run in `faifocode_theme_input_tests`. The
 case with a filesystem root as the source (`C:\` or `/`) writes a scratch
 directory there, so it runs only with `FAIFOCODE_TEST_WRITE_FILESYSTEM_ROOT=1`
 and is skipped otherwise. Rendering Mermaid needs the external `mmdc` tool.
-The rename compatibility of ADR 0141 has its own core tests:
-`faifocode_legacy_environment_tests` moves pre-rename `KETPLUS_*` variables, and
-`faifocode_legacy_app_data_tests` moves the pre-rename data directory and settings.
 
 Launching the app for a smoke check needs a desktop. An ssh session has none,
 so the default `windows` Qt platform plugin aborts at startup. Deploy the
@@ -263,11 +260,11 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Desktop snapshot sync | `faifocode_runner_snapshot_store_tests`, `faifocode_snapshot_keys_tests`, `faifocode_snapshot_preparation_tests`, `faifocode_snapshot_retention_tests`, `faifocode_snapshot_sender_tests`, `faifocode_snapshot_sync_integration_tests` | Store refs and pruning with the user's repository unchanged, source `HEAD` read from files, workspace keys against fixed vectors, preparing a job's snapshot, the pack cache's restart, age and size limits, the sender's offer, chunk, ack, error and ready rules over fake ports, and a real snapshot sent, released and applied into a workspace; a job cancelled while a thread has its pack open (hashing or reading) leaves no pack file: Windows cannot delete an open file, so `SnapshotWorker` removes the pack again once the thread has answered, and `cancellingWhileHashingLeavesNoRefOrFile` only fails on Windows without that |
 | Runner pairing | `faifocode_runner_pairing_tests` | Fixed vectors computed with Python's standard library and the OpenSSL command line: pairing token encode and parse (each malformed, missing, mistyped and oversized case refused, the token never in QDebug output or error codes), runner and desktop fingerprints, pairing digest and confirmation code, each digest input changing the code, the desktop key check, canonical bytes and Ed25519 signatures of each signed payload with every field, key, key version and issuedAt window failure, pin records round trip and corrupt records refused; builds in the `daemon-dev` preset too |
 | Runner peer protocol frames | `faifocode_runner_protocol_tests` | `faifocode_runner_protocol` only, no network: round trip of every frame including optional and null fields, exact-limit and limit-plus-one values for every frame size and field limit, malformed JSON, invalid UTF-8, wrong field types, unknown fields and types, channel and direction routing, error code strings |
-| Runner process | `faifocode_runner_app_tests` | `ketplus-runner` against an in-process hosted service on 127.0.0.1 with a fake clock: state directory mode, owner, lock, atomic writes and corrupt files; register and pair until the pin is active (token from argument, stdin and file), local refusals with no hosted service call, desktop key mismatch, approvals that do not verify, ended pairings and lost answers; access token challenge signature, refresh credential rotation, lost answers and stops between rotation and store; each hosted service refusal (exit code or backoff capped at 60 seconds), the 30-second heartbeat through the production `run` wiring (which reports `draining` while no command runner is ready), `run` from the command line with the real event loop (removed runner, stop), unpair, deregister, status, every exit code in `--help`, and no secret in output, logs or the state directory |
-| Runner run loop | `faifocode_runner_run_tests` (its real Linux jobs with `FAIFOCODE_RUN_LINUX_JOB_TESTS=1`) | `ketplus-runner run` over a fake hosted service, socket, peer transport, command runner and clock, with the real job pieces, journal, accepted-jobs file and pins: start-up clean-up before the journal and any acquire (bounded at 90 seconds), `draining` until started and while the command runner is not ready or a record cannot be read, acquire only on `pending` or `job.available` with every condition holding and once per answer, a heartbeat 2 seconds after a state change, a lease without spec given back while draining, restart from a journal step, hosted service calls never nested (a nested event loop counts the depth), at most one waiting heartbeat, `job.cancel` renewing once, whole jobs, refusals, reconnection, cancel and timeout, stop signals (idle, acquire in flight, with a job, second signal and the restart after it), fatal refusals during a job, no secret in logs; then one job with a real git snapshot through the snapshot receiver, and one over a real peer transport connection on this machine |
+| Runner process | `faifocode_runner_app_tests` | `faifocode-runner` against an in-process hosted service on 127.0.0.1 with a fake clock: state directory mode, owner, lock, atomic writes and corrupt files; register and pair until the pin is active (token from argument, stdin and file), local refusals with no hosted service call, desktop key mismatch, approvals that do not verify, ended pairings and lost answers; access token challenge signature, refresh credential rotation, lost answers and stops between rotation and store; each hosted service refusal (exit code or backoff capped at 60 seconds), the 30-second heartbeat through the production `run` wiring (which reports `draining` while no command runner is ready), `run` from the command line with the real event loop (removed runner, stop), unpair, deregister, status, every exit code in `--help`, and no secret in output, logs or the state directory |
+| Runner run loop | `faifocode_runner_run_tests` (its real Linux jobs with `FAIFOCODE_RUN_LINUX_JOB_TESTS=1`) | `faifocode-runner run` over a fake hosted service, socket, peer transport, command runner and clock, with the real job pieces, journal, accepted-jobs file and pins: start-up clean-up before the journal and any acquire (bounded at 90 seconds), `draining` until started and while the command runner is not ready or a record cannot be read, acquire only on `pending` or `job.available` with every condition holding and once per answer, a heartbeat 2 seconds after a state change, a lease without spec given back while draining, restart from a journal step, hosted service calls never nested (a nested event loop counts the depth), at most one waiting heartbeat, `job.cancel` renewing once, whole jobs, refusals, reconnection, cancel and timeout, stop signals (idle, acquire in flight, with a job, second signal and the restart after it), fatal refusals during a job, no secret in logs; then one job with a real git snapshot through the snapshot receiver, and one over a real peer transport connection on this machine |
 | Runner job session | `faifocode_runner_session_tests` | `faifocode_runner_session` over fake channel, lease, snapshot receiver, command runner and clock: handshake, broken frames, spec refusals, start/accepted/started order, at-most-once launch, output paging, acknowledgement, resume and the 16 MiB ring, cancel, deadline, lost connection and lease, result delivery and finish. |
 | Runner command executor | `faifocode_runner_exec_plan_tests`, `faifocode_runner_exec_tests`, `faifocode_runner_exec_native_tests` (macOS; Linux with `FAIFOCODE_RUN_LINUX_JOB_TESTS=1`), `faifocode_runner_linux_job_tests` and `faifocode_runner_assembly_linux_tests` (Linux with `FAIFOCODE_RUN_LINUX_JOB_TESTS=1`) | Launch, mount (including state, work and runtime directories nested in any order), task id and result tables; the Linux policy refusing nested runner directories and becoming ready once they are apart; job directories (mode, identity, refused and unidentified ones); the command runner over a fake executor and policy: readiness states, the closed policy, launch refusals, the busy refusal, the backstop, 32-page output pacing, lost bytes, draining before the end, one end per command, kill and its 60-second wait, unverified ends, restart cleanup, and no command data in logs; then the real job executor: the request's environment only, cwd, exit codes, a 6 MiB binary and UTF-8 output by digest, kill of a group ignoring SIGTERM, and a job left by a runner that went away; then `run` as the runner's main assembles it, with the paired desktop played over the fake hosted service: a job that exits 0, one that exits non-zero and one that times out, and a runner killed during its job and started again, which ends the job at the hosted service as interrupted once without running it twice |
-| Runner with the desktop | `faifocode_runner_desktop_e2e_tests` (label `runner_desktop_e2e`, not in the fast set; Linux with job containment, a Debug build with `FAIFOCODE_ENABLE_REMOTE_DEMO=ON`, and `FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1`; it skips with the reason otherwise) | The real `ketplus-runner` and the desktop's real remote job parts, composed by the test as the remote job service composes them, with the desktop's sign-in and runner capability set through the test access, over a fake hosted service that checks every request and message, and real WebRTC on loopback: committed, modified and untracked files reaching the job with its output byte for byte; a non-zero exit; Stop; the deadline; a second job on the confirmed snapshot; a runner killed during its job and started again (the hosted service hears interrupted once, the desktop record ends interrupted, runner unreachable, after 20 minutes on a moved desktop job clock); a lost peer channel; no matching runner; pairing with the same code and refusing a wrong one; a job that expires in the hosted service queue; nothing left behind and no request beyond loopback |
+| Runner with the desktop | `faifocode_runner_desktop_e2e_tests` (label `runner_desktop_e2e`, not in the fast set; Linux with job containment, a Debug build with `FAIFOCODE_ENABLE_REMOTE_DEMO=ON`, and `FAIFOCODE_RUN_RUNNER_DESKTOP_E2E=1`; it skips with the reason otherwise) | The real `faifocode-runner` and the desktop's real remote job parts, composed by the test as the remote job service composes them, with the desktop's sign-in and runner capability set through the test access, over a fake hosted service that checks every request and message, and real WebRTC on loopback: committed, modified and untracked files reaching the job with its output byte for byte; a non-zero exit; Stop; the deadline; a second job on the confirmed snapshot; a runner killed during its job and started again (the hosted service hears interrupted once, the desktop record ends interrupted, runner unreachable, after 20 minutes on a moved desktop job clock); a lost peer channel; no matching runner; pairing with the same code and refusing a wrong one; a job that expires in the hosted service queue; nothing left behind and no request beyond loopback |
 | Runner snapshot receiver | `faifocode_runner_receiver_tests` | `faifocode_runner_snapshot_receiver` with real packs from the snapshot library and the system git: key checks, have/need and resume after restart, chunk pairing, ordering, repeats and corruption, error codes leaving the workspace unchanged, incremental apply and clean, base_missing, disk_full, foreign owners, cancel at each step, partial pack expiry, budget eviction and the held list. |
 | Runner hosted service socket and peer connection | `faifocode_runner_peer_tests` | `faifocode_runner_peer` over fake socket, token source, clock, transports, signer and pins, then real links on 127.0.0.1: ready and role, 401 renew once, 403 and unknown refusals with backoff, close codes 4001, 4003 and others, the wake-up table, signed offer bytes against the pairing vector, every answer and `signal.error` failure, desktop `signal.end` reasons, candidate limits and order, the 20-second deadline, retry delays and start spacing, open and lost reported once, frame and transfer limits on the three channels, a 4 MiB transfer and four interleaved ones, a desktop `WebRtcPeerLink` answerer through an in-process hosted service, a tampered answer that never opens, the hosted service socket adapter against local WebSocket and HTTP servers, and no token, fallback transport credential, SDP, candidate or signature in any log line; builds in the `daemon-dev` preset too |
 | Runner job delivery | `faifocode_runner_delivery_tests` | `faifocode_runner_delivery` over fake hosted service calls, session, journal, pins and clock: acquire triggers, acquireId journaled first and repeated after a lost answer, each acquire refusal, `runner_busy`, requester pin and label checks, 60-second renewal and each renewal answer, start, finish and release repeated unchanged, journal steps before their effects and failed writes, restart from each journal step, draining and heartbeat fields. The job calls, the journal and accepted-jobs files and pin trust run against the in-process hosted service in `faifocode_runner_app_tests`. |
@@ -429,7 +426,7 @@ Claude usage/budget regressions additionally run `faifocode_claude_account_usage
 rotation and sanitized authorization failure), sidecar `session-usage.test.mjs` and
 `usage.test.mjs`, the daemon Claude adapter suite, and native workspace/settings suites.
 These use fake SDK/network/storage only. The native panel test checks distinct query
-budget/session total/account total and captures `/tmp/ketplus-claude-usage.png`.
+budget/session total/account total and captures `/tmp/faifocode-claude-usage.png`.
 Live organization reporting requires the user's separately configured Admin key; tests
 never use a real key, Keychain item or inference quota.
 
@@ -1082,7 +1079,7 @@ For a synthetic native zoom capture (no provider calls):
 
 ```sh
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
-FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1 FAIFOCODE_ZOOM_CAPTURE=/tmp/ketplus-zoom \
+FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1 FAIFOCODE_ZOOM_CAPTURE=/tmp/faifocode-zoom \
   build/dev/faifocode_desktop_zoom_tests fontAndGeometryFollowZoomWithoutCompounding
 ```
 
@@ -1109,7 +1106,7 @@ index flags, unpushed commits, an external process with a nested cwd, and litera
 branch and checkout names. Run the cwd case on Linux and macOS because the probes
 differ. All fixtures use temporary repositories and fake providers.
 
-Build `faifocode_execution_worktree_ui_tests`, `faifocode_daemon_worktree_context_tests`, `faifocode_daemon_context_relay_tests`, and `faifocode_desktop_daemon_client_tests` in the isolated context worktree. These cover the 1,248-entry paged picker, usage attribution, signed encrypted read/switch commands through a fresh loopback HTTP hosted service, and stable desktop conversation identity across switch/reconnect. Fake providers only. The dialog test captures `/tmp/ketplus-worktree-desktop-ui.png`; this is a widget interaction artifact, not production theme/device parity evidence.
+Build `faifocode_execution_worktree_ui_tests`, `faifocode_daemon_worktree_context_tests`, `faifocode_daemon_context_relay_tests`, and `faifocode_desktop_daemon_client_tests` in the isolated context worktree. These cover the 1,248-entry paged picker, usage attribution, signed encrypted read/switch commands through a fresh loopback HTTP hosted service, and stable desktop conversation identity across switch/reconnect. Fake providers only. The dialog test captures `/tmp/faifocode-worktree-desktop-ui.png`; this is a widget interaction artifact, not production theme/device parity evidence.
 
 ## Atlas live isolated lane
 
@@ -1204,7 +1201,7 @@ The daemon build adds focused origin and Codex-isolation tests:
 
 ```sh
 cmake --build build/daemon-dev --target faifocode_managed_task_origin_host_tests faifocode_codex_session_isolation_tests
-ctest --test-dir build/daemon-dev -R 'ketplus_(managed_task_origin_host|codex_session_isolation)_tests' --output-on-failure
+ctest --test-dir build/daemon-dev -R 'faifocode_(managed_task_origin_host|codex_session_isolation)_tests' --output-on-failure
 node --test tests/daemon/claude-sidecar/managed-transport.test.mjs apps/daemon/providers/claude-sidecar/test/process-barrier.test.mjs
 ```
 
@@ -1663,7 +1660,7 @@ control, provider invocation, toolchain change or production fix.
 #### Daemon-owned cleanup
 
 The daemon settles every job's cleanup itself (ADR 0127 §4a), so the former attention
-incident suite (`ketplus_managed_attention_recovery_tests`, with its opt-in real-native
+incident suite (`faifocode_managed_attention_recovery_tests`, with its opt-in real-native
 flag) is retired. Its guarantees are covered by:
 
 - `ManagedTaskRuntimeTest::lostSupervisorOutcomeFollowsTheJobGroup` (macOS, real
@@ -2062,8 +2059,8 @@ client would connect as the same device), then run:
 
 ```sh
 python3 -c 'import sqlite3,sys; s=sqlite3.connect(f"file:{sys.argv[1]}?mode=ro",uri=True); d=sqlite3.connect(sys.argv[2]); s.backup(d)' \
-  "<journal.sqlite3>" "$HOME/KetPlus-journal-size-check/journal.sqlite3"
-FAIFOCODE_JOURNAL_SIZE_CHECK="$HOME/KetPlus-journal-size-check/journal.sqlite3" \
+  "<journal.sqlite3>" "$HOME/FaifoCode-journal-size-check/journal.sqlite3"
+FAIFOCODE_JOURNAL_SIZE_CHECK="$HOME/FaifoCode-journal-size-check/journal.sqlite3" \
   QTEST_FUNCTION_TIMEOUT=3600000 QT_QPA_PLATFORM=offscreen ./faifocode_daemon_storage_jobs_tests journalCopyShrinksOnFirstCompaction
 ```
 
@@ -2226,7 +2223,7 @@ clang++ -std=c++20 -fobjc-arc -dynamiclib -F "$SPARKLE_SDK_DIR" \
   tests/updates/SparkleQaTrigger.mm -o "$qa_scratch/SparkleQaTrigger.dylib"
 ```
 
-The trigger accepts only a disposable bundle with a `dev.ketplus.audit.*`
+The trigger accepts only a disposable bundle with a `dev.faifocode.audit.*`
 identifier and a loopback HTTP `SUFeedURL`. It requests a background check and
 records Sparkle's cycle and error codes. Sparkle may install a downloaded
 update when the app exits, so both the launch and candidate bundles must be
@@ -2326,10 +2323,10 @@ Native evidence is opt-in and refuses to show a window unless a DELL screen is
 found. Ordinary offscreen runs skip these two manual cases:
 
 ```sh
-QT_QPA_PLATFORM=cocoa FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR=/tmp/ketplus-native-colors \
+QT_QPA_PLATFORM=cocoa FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR=/tmp/faifocode-native-colors \
   build/lite-dev/core/faifocode_scheme_consumer_tests nativeBuiltinComparisonOnDell
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1 \
-  FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR=/tmp/ketplus-native-colors \
+  FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR=/tmp/faifocode-native-colors \
   build/dev/faifocode_scheme_chat_tests nativeBuiltinComparisonOnDell
 ```
 

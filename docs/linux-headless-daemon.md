@@ -74,28 +74,28 @@ install or start a systemd service.
 ## Run as a dedicated user
 
 Extract the entire staged package into a versioned directory under
-`~/.local/opt/ketplus/`, and point `current` at that directory. Verify the
+`~/.local/opt/faifocode/`, and point `current` at that directory. Verify the
 extracted daemon's `--build-info` URL and version before starting it. Install the
-user unit from `share/systemd/user/ketplus-daemon.service` into
+user unit from `share/systemd/user/faifoagent.service` into
 `~/.config/systemd/user/`, then reload the user's systemd manager and start
-`ketplus-daemon.service`. A system administrator can enable lingering for that
+`faifoagent.service`. A system administrator can enable lingering for that
 dedicated user when the server must run after SSH logout.
 
 The supplied unit uses:
 
 | Setting | Value |
 | --- | --- |
-| Executable | `%h/.local/opt/ketplus/current/bin/faifoagent` |
-| Data | `%h/.local/share/Ketsuite/KetPlus` |
-| Socket | `%t/ketplus-daemon-v0` |
-| Optional environment | `%h/.config/ketplus/daemon.env` |
+| Executable | `%h/.local/opt/faifocode/current/bin/faifoagent` |
+| Data | `%h/.local/share/Ketsuite/FaifoCode` |
+| Socket | `%t/faifoagent-v0` |
+| Optional environment | `%h/.config/faifocode/daemon.env` |
 | Secrets/files | owner-only, `UMask=0077` |
 | Restart | on failure, after five seconds |
 
 The CLI and daemon share `FAIFOCODE_DAEMON_DATA_DIR`, `FAIFOCODE_DAEMON_SOCKET`,
 `FAIFOCODE_DAEMON_STATE` and `FAIFOCODE_DAEMON_TOKEN_FILE`. Export the same settings
 in an administrative shell, especially the unit's socket path
-`$XDG_RUNTIME_DIR/ketplus-daemon-v0`. Defaults are derived from the user data
+`$XDG_RUNTIME_DIR/faifoagent-v0`. Defaults are derived from the user data
 directory and runtime directory, with a shared data-directory fallback.
 Linux credentials use an unlocked default Secret Service collection on this user's
 local Unix session bus. Provision the service and unlock the collection using the
@@ -114,12 +114,12 @@ Provider login is distinct from FaifoCode account login.
 ## Enroll, register and pair
 
 ```sh
-export FAIFOCODE_DAEMON_SOCKET="$XDG_RUNTIME_DIR/ketplus-daemon-v0"
-~/.local/opt/ketplus/current/bin/faifoctl doctor
-~/.local/opt/ketplus/current/bin/faifoctl login
-~/.local/opt/ketplus/current/bin/faifoctl workspace add /srv/repositories/project
-~/.local/opt/ketplus/current/bin/faifoctl workspace list
-~/.local/opt/ketplus/current/bin/faifoctl pairing create
+export FAIFOCODE_DAEMON_SOCKET="$XDG_RUNTIME_DIR/faifoagent-v0"
+~/.local/opt/faifocode/current/bin/faifoctl doctor
+~/.local/opt/faifocode/current/bin/faifoctl login
+~/.local/opt/faifocode/current/bin/faifoctl workspace add /srv/repositories/project
+~/.local/opt/faifocode/current/bin/faifoctl workspace list
+~/.local/opt/faifocode/current/bin/faifoctl pairing create
 ```
 
 `login` prints an approval URL and an eight-character confirmation code. Open the

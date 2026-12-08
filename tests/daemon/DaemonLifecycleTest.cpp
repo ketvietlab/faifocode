@@ -156,7 +156,7 @@ class DaemonLifecycleTest final : public QObject {
         stored.state = QStringLiteral("ready");
         stored.title = QStringLiteral(
             "# Long handoff\nPrevious context.\nUser request: Fix the conversation title\n"
-            "<ketplus_response_preferences>Do not use this as a title");
+            "<faifocode_response_preferences>Do not use this as a title");
         QVERIFY(journal.upsertSession(stored));
         CodexAdapter adapter(QStringLiteral("/missing-codex-for-title-repair"));
         SessionHost host(&journal, &adapter);
@@ -672,12 +672,13 @@ class DaemonLifecycleTest final : public QObject {
         SessionHost host(&journal, &adapter);
 
         const QJsonObject started = host.handleCommand(
-            request(QStringLiteral("session.start_turn"), QStringLiteral("start-rename"),
-                    {{QStringLiteral("worktree_path"), directory.path()},
-                     {QStringLiteral("prompt"),
-                      QStringLiteral("# Long handoff\nPrevious context.\n"
-                                     "User request: Fix the conversation title\n"
-                                     "<ketplus_response_preferences>Do not use this as a title")}}),
+            request(
+                QStringLiteral("session.start_turn"), QStringLiteral("start-rename"),
+                {{QStringLiteral("worktree_path"), directory.path()},
+                 {QStringLiteral("prompt"),
+                  QStringLiteral("# Long handoff\nPrevious context.\n"
+                                 "User request: Fix the conversation title\n"
+                                 "<faifocode_response_preferences>Do not use this as a title")}}),
             QStringLiteral("desktop-test"));
         QVERIFY(started.value(QStringLiteral("ok")).toBool());
         const QString sessionId = started.value(QStringLiteral("session_id")).toString();
@@ -753,7 +754,7 @@ class DaemonLifecycleTest final : public QObject {
             {{QStringLiteral("threadId"), QStringLiteral("thread-1")},
              {QStringLiteral("threadName"),
               QStringLiteral("# Handoff\nUser request: Fix the diff gutter\n"
-                             "<ketplus_response_preferences>More instructions")}});
+                             "<faifocode_response_preferences>More instructions")}});
         const auto shortProviderTitle = host.handleCommand(
             request(QStringLiteral("session.list"), QStringLiteral("list-short-provider-title")),
             QStringLiteral("desktop-test"));
@@ -1652,7 +1653,7 @@ class DaemonLifecycleTest final : public QObject {
         other.id = "other-session";
         other.threadId = "other-thread";
         QVERIFY(journal.upsertSession(other));
-        CodexAdapter adapter("/nonexistent/ketplus-image-test-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-image-test-codex");
         SessionHost host(&journal, &adapter);
         emit adapter.notificationReceived(
             "item/completed",
@@ -2195,7 +2196,7 @@ class DaemonLifecycleTest final : public QObject {
         QTemporaryDir directory(QDir::tempPath() + "/kp-read-bound-XXXXXX");
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath("journal.sqlite3"));
-        CodexAdapter adapter("/nonexistent/ketplus-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-codex");
         SessionHost host(&journal, &adapter);
         const QString endpoint = directory.filePath("read-bound.sock");
         const QByteArray token("local-test-token-with-at-least-32-bytes");
@@ -2256,7 +2257,7 @@ class DaemonLifecycleTest final : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath("journal.sqlite3"));
-        CodexAdapter adapter("/nonexistent/ketplus-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-codex");
         SessionHost host(&journal, &adapter);
         const QString endpoint = directory.filePath("bounded.sock");
         LocalIpcServer server(&host, endpoint, "local-test-token-with-at-least-32-bytes");
@@ -2280,7 +2281,7 @@ class DaemonLifecycleTest final : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath("journal.sqlite3"));
-        CodexAdapter adapter("/nonexistent/ketplus-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-codex");
         SessionHost host(&journal, &adapter);
         const QString endpoint = directory.filePath("minor.sock");
         const QByteArray token("local-test-token-with-at-least-32-bytes");
@@ -2324,7 +2325,7 @@ class DaemonLifecycleTest final : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath("journal.sqlite3"));
-        CodexAdapter adapter("/nonexistent/ketplus-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-codex");
         SessionHost host(&journal, &adapter);
         const QString endpoint = directory.filePath("hello.sock");
         const QByteArray token("local-test-token-with-at-least-32-bytes");
@@ -2347,7 +2348,7 @@ class DaemonLifecycleTest final : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         LocalJournal journal(directory.filePath("journal.sqlite3"));
-        CodexAdapter adapter("/nonexistent/ketplus-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-codex");
         SessionHost host(&journal, &adapter);
         const QString endpoint = directory.filePath("limit.sock");
         const QByteArray token("local-test-token-with-at-least-32-bytes");
@@ -2396,7 +2397,7 @@ class DaemonLifecycleTest final : public QObject {
                                         {{"padding", padding}}, &error) > 0);
             QVERIFY2(error.isEmpty(), qPrintable(error));
         }
-        CodexAdapter adapter("/nonexistent/ketplus-codex");
+        CodexAdapter adapter("/nonexistent/faifocode-codex");
         SessionHost host(&journal, &adapter);
         const QString endpoint = directory.filePath("burst.sock");
         const QByteArray token("local-test-token-with-at-least-32-bytes");

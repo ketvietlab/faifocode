@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
                                    "unavailable.\n";
             return 1;
         }
-        QTextStream(stdout) << "ketplus-job-executor runtime ok\n";
+        QTextStream(stdout) << "faifocode-job-executor runtime ok\n";
         return 0;
     }
     if (arguments.size() != 4 || arguments[2].isEmpty() || arguments[2].size() > 128 ||

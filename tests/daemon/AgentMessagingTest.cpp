@@ -159,7 +159,7 @@ class AgentMessagingTest final : public QObject {
         QCOMPARE(delivered.value("text").toString(), "Please review the parser.");
         const QByteArray providerLog = logText(fixture.claudeLog);
         QVERIFY(providerLog.contains("[FaifoCode agent message]"));
-        QVERIFY(providerLog.contains("<ketplus_agent_turn>"));
+        QVERIFY(providerLog.contains("<faifocode_agent_turn>"));
         // A request's final message is forwarded, so the receiver is told to answer with it.
         QVERIFY(providerLog.contains("FaifoCode forwards it as the reply to the request."));
 

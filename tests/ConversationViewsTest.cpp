@@ -127,8 +127,8 @@ class ConversationViewsTest final : public QObject {
   private slots:
     void initTestCase() {
         QVERIFY(settings_.isValid() && repository_.isValid());
-        QCoreApplication::setOrganizationName(QStringLiteral("KetPlusConversationViewsTests"));
-        QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
+        QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeConversationViewsTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("FaifoCode"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         qputenv("FAIFOCODE_CONVERSATION_WORKTREES",

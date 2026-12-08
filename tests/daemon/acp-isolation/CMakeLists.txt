@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    project(KetPlusAcpIsolationTests LANGUAGES CXX)
+    project(FaifoCodeAcpIsolationTests LANGUAGES CXX)
     enable_testing()
     find_package(Qt6 6.11 REQUIRED COMPONENTS Core Network Test)
 endif()

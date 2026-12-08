@@ -29,8 +29,8 @@ faifocode_enable_warnings(faifocode_agent_idle_benchmark)
 if(APPLE)
     set_target_properties(faifocode_agent_idle_benchmark PROPERTIES
         MACOSX_BUNDLE TRUE
-        MACOSX_BUNDLE_GUI_IDENTIFIER dev.ketplus.benchmark.idle
-        MACOSX_BUNDLE_BUNDLE_NAME "KetPlus Idle Benchmark"
+        MACOSX_BUNDLE_GUI_IDENTIFIER dev.faifocode.benchmark.idle
+        MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Idle Benchmark"
     )
 endif()
 

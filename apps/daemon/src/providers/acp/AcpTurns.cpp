@@ -101,7 +101,7 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback) {
                 return;
             }
             TurnState turn;
-            turn.ketplusSessionId = sessionId;
+            turn.faifocodeSessionId = sessionId;
             turn.acpSessionId = result.value(QStringLiteral("sessionId")).toString();
             turn.turnId = QStringLiteral("%1-turn-%2").arg(name()).arg(nextTurnNumber_++);
             turn.itemId = QStringLiteral("%1-answer-%2").arg(name(), turn.turnId);
@@ -123,42 +123,42 @@ void AcpAdapter::sendPrompt(TurnState& turn, const QJsonObject& params) {
     auto prompt = promptContent(params);
     const QString teamRole = params.value(QStringLiteral("teamRole")).toString();
     QString hostText =
-        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.ketplusSessionId),
+        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.faifocodeSessionId),
                                              teamRole) +
         QStringLiteral("\n\n") +
-        computer_tools::agentInstructions(computerSessions_.contains(turn.ketplusSessionId));
-    const bool agentTools = agentSessions_.contains(turn.ketplusSessionId);
-    if (agentTools && !agentInstructions_.value(turn.ketplusSessionId).isEmpty())
-        hostText += QStringLiteral("\n\n") + agentInstructions_.value(turn.ketplusSessionId);
+        computer_tools::agentInstructions(computerSessions_.contains(turn.faifocodeSessionId));
+    const bool agentTools = agentSessions_.contains(turn.faifocodeSessionId);
+    if (agentTools && !agentInstructions_.value(turn.faifocodeSessionId).isEmpty())
+        hostText += QStringLiteral("\n\n") + agentInstructions_.value(turn.faifocodeSessionId);
     hostText = withResponseGuidance(hostText, agentTools);
     prompt.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                {QStringLiteral("text"), hostText}});
-    emit canonicalEvent(turn.ketplusSessionId, QStringLiteral("turn.started"),
+    emit canonicalEvent(turn.faifocodeSessionId, QStringLiteral("turn.started"),
                         {{QStringLiteral("turn_id"), turn.turnId},
                          {QStringLiteral("thread_id"), turn.acpSessionId}});
-    sendCall(
-        QStringLiteral("session/prompt"),
-        {{QStringLiteral("sessionId"), turn.acpSessionId}, {QStringLiteral("prompt"), prompt}},
-        [this, sessionId = turn.ketplusSessionId](const QJsonObject& result, const QString& error) {
-            auto it = turns_.find(sessionId);
-            if (it == turns_.end())
-                return;
-            if (!error.isEmpty()) {
-                finishTurn(sessionId, QStringLiteral("failed"), turnFailureMessage(error));
-                return;
-            }
-            if (isFailureText(it->assistantText)) {
-                finishTurn(sessionId, QStringLiteral("failed"),
-                           turnFailureMessage(it->assistantText));
-                return;
-            }
-            emitContextUsage(sessionId, result);
-            const QString stop = result.value(QStringLiteral("stopReason")).toString();
-            finishTurn(sessionId,
-                       stop == QStringLiteral("cancelled") || stop == QStringLiteral("interrupted")
-                           ? QStringLiteral("interrupted")
-                           : QStringLiteral("completed"));
-        });
+    sendCall(QStringLiteral("session/prompt"),
+             {{QStringLiteral("sessionId"), turn.acpSessionId}, {QStringLiteral("prompt"), prompt}},
+             [this, sessionId = turn.faifocodeSessionId](const QJsonObject& result,
+                                                         const QString& error) {
+                 auto it = turns_.find(sessionId);
+                 if (it == turns_.end())
+                     return;
+                 if (!error.isEmpty()) {
+                     finishTurn(sessionId, QStringLiteral("failed"), turnFailureMessage(error));
+                     return;
+                 }
+                 if (isFailureText(it->assistantText)) {
+                     finishTurn(sessionId, QStringLiteral("failed"),
+                                turnFailureMessage(it->assistantText));
+                     return;
+                 }
+                 emitContextUsage(sessionId, result);
+                 const QString stop = result.value(QStringLiteral("stopReason")).toString();
+                 finishTurn(sessionId, stop == QStringLiteral("cancelled") ||
+                                               stop == QStringLiteral("interrupted")
+                                           ? QStringLiteral("interrupted")
+                                           : QStringLiteral("completed"));
+             });
 }
 
 QJsonArray AcpAdapter::promptContent(const QJsonObject& params) const {
@@ -187,7 +187,7 @@ QJsonArray AcpAdapter::promptContent(const QJsonObject& params) const {
 
 void AcpAdapter::interruptTurn(const QJsonObject& params, Callback callback) {
     const QString sessionId = params.value(QStringLiteral("sessionId")).toString();
-    const QString acpId = acpSessionByKetplus_.value(sessionId);
+    const QString acpId = acpSessionByFaifoCode_.value(sessionId);
     if (acpId.isEmpty()) {
         callback(
             {},
@@ -204,21 +204,21 @@ void AcpAdapter::interruptTurn(const QJsonObject& params, Callback callback) {
     callback({}, {});
 }
 
-void AcpAdapter::finishTurn(const QString& ketplusSessionId, const QString& status,
+void AcpAdapter::finishTurn(const QString& faifocodeSessionId, const QString& status,
                             const QString& errorMessage) {
-    const auto it = turns_.find(ketplusSessionId);
+    const auto it = turns_.find(faifocodeSessionId);
     if (it == turns_.end())
         return;
-    cancelPermissions(ketplusSessionId);
+    cancelPermissions(faifocodeSessionId);
     const TurnState turn = it.value();
     turns_.erase(it);
-    if (const QString signal = browserSessions_.value(ketplusSessionId);
+    if (const QString signal = browserSessions_.value(faifocodeSessionId);
         !signal.isEmpty() && !browser_tools::signalTurnEnd(signal))
         qWarning("Unable to signal the browser server that a turn of %s ended",
-                 qUtf8Printable(ketplusSessionId));
+                 qUtf8Printable(faifocodeSessionId));
     if (!turn.assistantText.isEmpty() && !isFailureText(turn.assistantText)) {
         emit canonicalEvent(
-            ketplusSessionId, QStringLiteral("item.completed"),
+            faifocodeSessionId, QStringLiteral("item.completed"),
             {{QStringLiteral("item_id"), turn.itemId},
              {QStringLiteral("item_type"), QStringLiteral("agentMessage")},
              {QStringLiteral("text"), turn.assistantText},
@@ -233,10 +233,10 @@ void AcpAdapter::finishTurn(const QString& ketplusSessionId, const QString& stat
         QJsonObject payload{{QStringLiteral("message"), errorMessage}};
         if (const qint64 resetsAt = failureResetsAt(errorMessage); resetsAt > 0)
             payload.insert(QStringLiteral("resets_at"), resetsAt);
-        emit canonicalEvent(ketplusSessionId, QStringLiteral("runtime.error"), payload);
+        emit canonicalEvent(faifocodeSessionId, QStringLiteral("runtime.error"), payload);
     }
     emit canonicalEvent(
-        ketplusSessionId, QStringLiteral("turn.completed"),
+        faifocodeSessionId, QStringLiteral("turn.completed"),
         {{QStringLiteral("status"), turn.interrupted ? QStringLiteral("interrupted") : status},
          {QStringLiteral("thread_id"), turn.acpSessionId}});
 }
@@ -254,7 +254,7 @@ void AcpAdapter::handleSessionUpdate(const QJsonObject& params) {
     if (update.isEmpty() && params.contains(QStringLiteral("sessionUpdate")))
         update = params;
     const QString acpId = params.value(QStringLiteral("sessionId")).toString();
-    const QString sessionId = ketplusByAcp_.value(acpId);
+    const QString sessionId = faifocodeByAcp_.value(acpId);
     if (sessionId.isEmpty())
         return;
     const QString kind = update.value(QStringLiteral("sessionUpdate")).toString();

@@ -10,7 +10,7 @@
 namespace faifocode::daemon::runner::remote {
 
 namespace {
-Q_LOGGING_CATEGORY(lcRemoteJobs, "ketplus.runner.remote")
+Q_LOGGING_CATEGORY(lcRemoteJobs, "faifocode.runner.remote")
 
 const QString runnerUnavailable = QStringLiteral("runner_unavailable");
 const QString resourceExhausted = QStringLiteral("resource_exhausted");

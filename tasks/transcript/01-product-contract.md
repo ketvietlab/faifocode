@@ -61,7 +61,7 @@ không suy đoán reasoning bằng nội dung câu chữ.
 
 ### App, connector và tool
 
-- Hiện app/server/tool và động từ có nghĩa: `Used Dev.ketplus.editor`, `Queried Google Drive`.
+- Hiện app/server/tool và động từ có nghĩa: `Used Dev.faifocode.editor`, `Queried Google Drive`.
 - Payload input/output mở trong detail khi an toàn.
 - Summary kết hợp như `Used editor and browser, edited files, ran commands` chỉ là group header
   dẫn xuất. Canonical events bên dưới vẫn độc lập.

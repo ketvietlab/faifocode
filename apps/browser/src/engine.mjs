@@ -1,6 +1,6 @@
 // Browser engine selection. FaifoCode never downloads a browser when a usable one
 // is installed: it prefers the system Google Chrome, then Microsoft Edge, and
-// only then a KetPlus-managed Chrome for Testing that Playwright's registry
+// only then a FaifoCode-managed Chrome for Testing that Playwright's registry
 // downloads over HTTPS on first need. Every engine is launched with a fresh
 // temporary profile by Playwright; the user's personal profile is never used.
 import { execFile } from "node:child_process";
@@ -148,7 +148,7 @@ export async function selectEngine({
     if (found) return found;
   }
   const existing = await probes.findBundledBrowser(cacheDir).catch(() => null);
-  if (existing) return { name: "bundled", source: "ketplus-cache", executablePath: existing };
+  if (existing) return { name: "bundled", source: "faifocode-cache", executablePath: existing };
   const prefix = preference === "auto" ? "Neither Google Chrome nor Microsoft Edge is installed, and " : "";
   if (!allowDownload) {
     throw unavailable(`${prefix}Chrome for Testing is not in ${cacheDir} and downloads are disabled (FAIFOCODE_BROWSER_DOWNLOAD=0)`, {

@@ -7,8 +7,8 @@ Supersedes: [0001](0001-public-private-source-boundary.md)
 ## Context
 
 FaifoCode shipped as two products from two repositories: the public FaifoCode editor
-(`ketplus`, MPL 2.0) and the private full desktop (`ketplus-desktop`, proprietary), which
-consumed CM through the pinned `vendor/ketplus-cm` submodule. Every editor change was
+(`faifocode`, MPL 2.0) and the private full desktop (`faifocode-desktop`, proprietary), which
+consumed CM through the pinned `vendor/faifocode-cm` submodule. Every editor change was
 released in the public repository first and then pulled in by a gitlink update.
 
 The desktop is now open source. Revenue comes from the mobile apps and the hosted service,
@@ -17,8 +17,8 @@ Lampion.
 
 ## Decision
 
-- The product keeps its name (KetPlus then, FaifoCode since ADR 0141) and the repository
-  keeps the name `ketplus` (`faifocode` since ADR 0141). One
+- The product keeps its name (FaifoCode then, FaifoCode since ADR 0141) and the repository
+  keeps the name `faifocode` (`faifocode` since ADR 0141). One
   source tree builds two editions, selected by `FAIFOCODE_EDITION`:
 
   | Edition | Product | Contents | Default on |
@@ -32,9 +32,9 @@ Lampion.
   directory and contains no edition checks; Pro links its exported `FaifoCodeCM::*` targets.
   The submodule and the public-first release step are removed. A change to both lands in
   one pull request.
-- The private desktop source is imported as one commit (ketplus-desktop `ae3add63`,
+- The private desktop source is imported as one commit (faifocode-desktop `ae3add63`,
   desktop 0.1.50) after a secret, path and license review. Its history is not published;
-  `ketplus-desktop` is archived as a private repository. Open pull requests there are
+  `faifocode-desktop` is archived as a private repository. Open pull requests there are
   ported as new pull requests here.
 - The whole repository is MPL 2.0. Third-party licenses are unchanged and are listed in
   `docs/licensing.md`. The bundled `ket-atlas`, `enterprise-grade` and
@@ -78,8 +78,8 @@ Lampion.
 - **Hosted service client as a private package or plugin:** the protocol is still readable from the
   binary and traffic, users cannot verify the encryption, the daemon's host side would
   have to close too, and Linux distributions cannot ship it.
-- **New empty repository:** loses the public history, tags and redirects of `ketplus`.
-- **Make `ketplus-desktop` public as it is:** publishes 700+ commits that were never
+- **New empty repository:** loses the public history, tags and redirects of `faifocode`.
+- **Make `faifocode-desktop` public as it is:** publishes 700+ commits that were never
   reviewed for publication.
 - **Keep two repositories:** keeps the two-step release for every editor change with no
   remaining licensing reason for the split.

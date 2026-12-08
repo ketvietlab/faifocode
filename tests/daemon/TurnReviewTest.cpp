@@ -247,7 +247,7 @@ class TurnReviewTest final : public QObject {
         QCOMPARE(fixture.count(reviewer, "turn.completed"), 2);
     }
 
-    // ketplus#295: Codex may review only with Full access, checked when it is chosen and again
+    // faifocode#295: Codex may review only with Full access, checked when it is chosen and again
     // when a review is requested or delivered.
     void aCodexReviewerNeedsFullAccess() {
         Fixture fixture;
@@ -284,7 +284,7 @@ class TurnReviewTest final : public QObject {
         QCOMPARE(fixture.count(full, "turn.completed"), 2);
     }
 
-    // ketplus#295: a Codex review turn runs with the conversation's own Full access, and the
+    // faifocode#295: a Codex review turn runs with the conversation's own Full access, and the
     // daemon compares the worktree before and after it. A change voids the verdict.
     void aCodexReviewIsCheckedAroundTheTurn_data() {
         QTest::addColumn<QString>("action");

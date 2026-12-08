@@ -234,7 +234,7 @@ class TeamTitleTest final : public QObject {
         QVERIFY(agent_messaging::isDeliveryText(QStringLiteral("[FaifoCode agent message]")));
         QVERIFY(agent_messaging::isDeliveryText(
             QStringLiteral("  [FaifoCode agent message]\nFrom conversation #12.")));
-        QVERIFY(!agent_messaging::isDeliveryText(QStringLiteral("Fix the [KetPlus] bug")));
+        QVERIFY(!agent_messaging::isDeliveryText(QStringLiteral("Fix the [FaifoCode] bug")));
     }
 };
 

@@ -12,9 +12,9 @@ must remain explicit for modified public files.
 
 ## Decision
 
-FaifoCode lives in the public `faifocode` repository (then `ketplus`) under MPL 2.0. The private
-`ketplus-desktop` repository consumes an exact production-tagged CM commit as the
-`vendor/ketplus-cm` Git submodule and links exported `FaifoCodeCM::*` CMake targets.
+FaifoCode lives in the public `faifocode` repository (then `faifocode`) under MPL 2.0. The private
+`faifocode-desktop` repository consumes an exact production-tagged CM commit as the
+`vendor/faifocode-cm` Git submodule and links exported `FaifoCodeCM::*` CMake targets.
 Private implementations remain in separate private files and modules.
 
 Public `develop` is integration and public `main` is production. A private CM

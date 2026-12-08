@@ -29,7 +29,7 @@ class TeamFindingResolutionTest final : public QObject {
         return QString::fromUtf8(QJsonDocument(j).toJson(QJsonDocument::Compact));
     }
     QString findings(const QString& severity = "p2", const QString& impact = "behavior") const {
-        return "```ketplus-findings-v1\n" +
+        return "```faifocode-findings-v1\n" +
                encoded({{"version", 1},
                         {"findings", QJsonArray{QJsonObject{{"id", "f1"},
                                                             {"severity", severity},

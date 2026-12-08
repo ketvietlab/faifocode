@@ -25,7 +25,7 @@ class CloudPrivacyTestAccess {
     }
     static void deviceTransport(CloudControlClient& client, QNetworkAccessManager& transport) {
         client.transport_ = &transport;
-        client.baseUrl_ = QUrl("https://synthetic.invalid/native/ketplus");
+        client.baseUrl_ = QUrl("https://synthetic.invalid/native/faifocode");
     }
     static void pollDevice(CloudControlClient& client) {
         client.deviceSignInTimer_.stop();

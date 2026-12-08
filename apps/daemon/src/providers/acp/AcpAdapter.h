@@ -85,7 +85,7 @@ class AcpAdapter : public ProviderAdapter {
     };
 
     struct TurnState final {
-        QString ketplusSessionId;
+        QString faifocodeSessionId;
         QString acpSessionId;
         QString turnId;
         QString itemId;
@@ -100,13 +100,13 @@ class AcpAdapter : public ProviderAdapter {
     void initialize();
     void startTurn(const QJsonObject& params, Callback callback);
     void interruptTurn(const QJsonObject& params, Callback callback);
-    void ensureAcpSession(const QString& ketplusSessionId, const QString& cwd,
+    void ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                           const QString& resume, const QString& model, Callback callback);
     void applyConfigOptions(const QString& acpSessionId, QList<QPair<QString, QString>> options,
                             std::function<void()> done);
     void sendPrompt(TurnState& turn, const QJsonObject& params);
     void emitContextUsage(const QString& sessionId, const QJsonObject& source);
-    void finishTurn(const QString& ketplusSessionId, const QString& status,
+    void finishTurn(const QString& faifocodeSessionId, const QString& status,
                     const QString& errorMessage = {});
     static QString requestKey(const QJsonValue& id);
     void sendCall(const QString& method, const QJsonObject& params, Callback callback);
@@ -143,8 +143,8 @@ class AcpAdapter : public ProviderAdapter {
     QHash<quint64, QString> pendingMethods_;
     compat::CapabilityNarrowing narrowing_;
     QList<QueuedCall> queued_;
-    QHash<QString, QString> acpSessionByKetplus_;
-    QHash<QString, QString> ketplusByAcp_;
+    QHash<QString, QString> acpSessionByFaifoCode_;
+    QHash<QString, QString> faifocodeByAcp_;
     QHash<QString, TurnState> turns_;
     QHash<QString, QJsonArray> permissionOptionsByRequest_;
     QHash<QString, QString> permissionBySession_;

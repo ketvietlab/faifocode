@@ -31,7 +31,7 @@ void JobPeerSession::applyStep(const OutputStep& step) {
         spoolBlocked_ = true;
         if (!spoolReported_) {
             spoolReported_ = true;
-            qCWarning(ketplusRunnerPeer).noquote()
+            qCWarning(faifocodeRunnerPeer).noquote()
                 << "job" << jobId_ << "spool write failed at offset" << intake_.size();
         }
         ports_.clock.arm(jobId_, PeerTimer::SpoolRetry, spoolRetryMs);

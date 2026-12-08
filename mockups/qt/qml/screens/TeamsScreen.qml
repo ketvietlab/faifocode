@@ -2229,7 +2229,7 @@ Item {
         model: planned ? planned.model : addMemberDialog.agentModel
         effort: planned ? planned.effort : addMemberDialog.agentEffort
         // Claude keeps a review read-only (ADR 0067). Codex reviews only when the team starts
-        // members with Full access (ketplus#295); the mock's team does not, so Claude only.
+        // members with Full access (faifocode#295); the mock's team does not, so Claude only.
         onlyProvider: target === "reviewer" || (target === "" && addMemberDialog.reviewer) ? "claude" : ""
         onlyReason: screen.copy("The reviewer runs on Claude, which keeps a review read-only. Codex can review only with Full access.")
         onChosen: (provider, model, effort) => {

@@ -98,7 +98,7 @@ QJsonArray sampleSchedules() {
             scheduleDocument(QStringLiteral("ci"), QStringLiteral("Summarize failing CI"), true,
                              QStringLiteral("Summarize the failures."),
                              {{QStringLiteral("kind"), QStringLiteral("new")},
-                              {QStringLiteral("workspace"), QStringLiteral("~/dev/ketplus")},
+                              {QStringLiteral("workspace"), QStringLiteral("~/dev/faifocode")},
                               {QStringLiteral("provider"), QStringLiteral("codex")},
                               {QStringLiteral("model"), QStringLiteral("GPT-5.6 Sol")},
                               {QStringLiteral("effort"), QStringLiteral("medium")},

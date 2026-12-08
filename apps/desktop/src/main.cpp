@@ -84,9 +84,9 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode Pro"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
     QCoreApplication::setOrganizationName(organization);
-    // Matches packaging/linux/ketplus-pro.desktop, so Wayland compositors use its name and icon.
-    QGuiApplication::setDesktopFileName(QStringLiteral("ketplus-pro"));
-    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/ketplus-app-icon.png")));
+    // Matches packaging/linux/faifocode-pro.desktop, so Wayland compositors use its name and icon.
+    QGuiApplication::setDesktopFileName(QStringLiteral("faifocode-pro"));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/brand/faifocode-app-icon.png")));
     // Benchmarks and captures against large fixtures: preferences and per-app data live in this
     // directory, so a run never reads or overwrites the installed app's windows, repositories or
     // conversation worktrees. Point FAIFOCODE_DAEMON_* at a separate daemon as well.
@@ -95,7 +95,7 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(profile);
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, profile);
-        QCoreApplication::setApplicationName(QStringLiteral("KetPlus-Profile-") +
+        QCoreApplication::setApplicationName(QStringLiteral("FaifoCode-Profile-") +
                                              QString::number(qHash(QDir(profile).absolutePath())));
     }
 

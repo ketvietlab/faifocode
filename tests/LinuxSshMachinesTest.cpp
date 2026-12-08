@@ -27,7 +27,7 @@ const HostKey devboxKey{QStringLiteral("[devbox]:2222"), QStringLiteral("ssh-ed2
 // A temporary store and known_hosts file, and links to a fake daemon that the test can reach.
 struct Fixture {
     Fixture()
-        : name(QStringLiteral("ketplus-linux-ssh-%1").arg(QCoreApplication::applicationPid())),
+        : name(QStringLiteral("faifocode-linux-ssh-%1").arg(QCoreApplication::applicationPid())),
           daemon(name) {}
 
     [[nodiscard]] QString storePath() const { return directory.filePath("machines.json"); }

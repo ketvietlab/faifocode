@@ -207,7 +207,7 @@ for line in sys.stdin:
                 parts.append(item.get('text') or '')
         prompt = '\n'.join(parts)
         log('prompt:' + session_id + ':' + prompt)
-        prompt = prompt.split('\n\n<ketplus_response_preferences>')[0]
+        prompt = prompt.split('\n\n<faifocode_response_preferences>')[0]
         if prompt == 'create-plan':
             plan_id = 'plan-' + str(message_id)
             waiting[plan_id] = (message_id, session_id)

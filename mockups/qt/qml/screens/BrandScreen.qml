@@ -47,7 +47,7 @@ Basic.ScrollView {
                             model: [16, 32, 64, 128]
                             Image {
                                 required property int modelData
-                                source: "qrc:/qt/qml/FaifoCodeMock/assets/ketplus-mark-v2.png"
+                                source: "qrc:/qt/qml/FaifoCodeMock/assets/faifocode-mark-v2.png"
                                 Layout.preferredWidth: modelData; Layout.preferredHeight: modelData
                                 sourceSize: Qt.size(modelData * 2, modelData * 2)
                             }
@@ -66,7 +66,7 @@ Basic.ScrollView {
                                         PathSvg { path: "M30 0 C54 0 60 6 60 30 C60 54 54 60 30 60 C6 60 0 54 0 30 C0 6 6 0 30 0 Z" }
                                     }
                                 }
-                                Image { anchors.fill: parent; anchors.margins: 4; source: "qrc:/qt/qml/FaifoCodeMock/assets/ketplus-mark-v2.png"; sourceSize: Qt.size(1024, 1024) }
+                                Image { anchors.fill: parent; anchors.margins: 4; source: "qrc:/qt/qml/FaifoCodeMock/assets/faifocode-mark-v2.png"; sourceSize: Qt.size(1024, 1024) }
                             }
                         }
                         Text { text: "iOS · 60 pt"; color: panel.modelData ? "#F5F5F7" : "#202024"; font.pixelSize: 13 }
@@ -95,19 +95,10 @@ Basic.ScrollView {
                     }
                     CopyButton { label: "Copy all as JSON"; value: Brand.asJson(); objectName: "brandCopyAll" }
                 }
-                Text {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: "The product is renamed from " + Brand.previousName + " to " + Brand.name
-                          + ". The mark is unchanged."
-                    color: FaifoTheme.t.textSecondary
-                    font.family: FaifoTheme.fontFamily; font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
-                }
                 Repeater {
                     model: [
                         { label: "Name", value: Brand.name },
                         { label: "Editions", value: Brand.editions.lite + " · " + Brand.editions.pro },
-                        { label: "Previous name", value: Brand.previousName },
                         { label: "Wordmark", value: "“" + Brand.wordmark.parts[0] + "” in the text colour, “"
                                                     + Brand.wordmark.parts[1] + "” in the accent" },
                         { label: "Typeface", value: Brand.wordmark.font + ", weight " + Brand.wordmark.weight

@@ -595,7 +595,7 @@ class AtlasTest final : public QObject {
 int main(int argc, char** argv) {
     QtWebView::initialize();
     QApplication app(argc, argv);
-    QCoreApplication::setOrganizationName("KetPlusTests");
+    QCoreApplication::setOrganizationName("FaifoCodeTests");
     QCoreApplication::setApplicationName("AtlasTest");
     AtlasTest test;
     return QTest::qExec(&test, argc, argv);

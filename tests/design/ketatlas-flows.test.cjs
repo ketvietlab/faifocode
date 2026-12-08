@@ -290,7 +290,7 @@ test("selected conversation renames by sidebar double-click without a header men
 });
 test("a pasted handoff titles a new conversation from its user request", () => {
     const a = screen();
-    const handoff = "# Prior context\nMany instructions.\nUser request: Fix the diff gutter\n<ketplus_response_preferences>more";
+    const handoff = "# Prior context\nMany instructions.\nUser request: Fix the diff gutter\n<faifocode_response_preferences>more";
     assert.equal(a.K.suggestConversationTitle(handoff), "Fix the diff gutter");
     assert.equal(a.K.suggestConversationTitle("Review the current implementation"),
         "Review the current implementation");
@@ -320,7 +320,7 @@ test("restored device IDs and pending operations must match the demo contract", 
 
     const operation = JSON.parse(JSON.stringify(baseline.K.demo));
     operation.operation = {
-        kind: "create", page: "workspace", scope: "ketplus-desktop:develop",
+        kind: "create", page: "workspace", scope: "faifocode-desktop:develop",
         conversation: "navigation", payload: { tree: { invalid: true } },
         due: 0, outcome: "success", epoch: 2,
     };
@@ -351,7 +351,7 @@ test("execution worktree stays in a visible pending state until acknowledgment",
 test("demo fragments cannot inject a conversation route into the sidebar", () => {
     const baseline = screen();
     const malicious = JSON.parse(JSON.stringify(baseline.K.demo));
-    malicious.scopes["ketplus-desktop:develop"].conversations.navigation.page =
+    malicious.scopes["faifocode-desktop:develop"].conversations.navigation.page =
         'workspace"><img id="injected">';
     const address = `screens/workspace.html#${new URLSearchParams({ demo: JSON.stringify(malicious) })}`;
     const recovered = screen(address);
@@ -410,12 +410,12 @@ test("repository groups collapse without switching or stopping conversations", (
         assert.ok(row.title.split("\n")[1], "worktree remains available in the tooltip");
     }
     const count = a.document.querySelectorAll(".conversation").length;
-    a.click('[data-action="toggle-repository"][data-repo="ketplus-desktop"]');
+    a.click('[data-action="toggle-repository"][data-repo="faifocode-desktop"]');
     const collapsed = a.follow();
-    assert.equal(collapsed.K.repo, "ketplus-desktop");
+    assert.equal(collapsed.K.repo, "faifocode-desktop");
     assert.ok(collapsed.document.querySelectorAll(".conversation").length < count);
     assert.equal(collapsed.K.scope.conversations.startup.turn, "running");
-    collapsed.click('[data-action="toggle-repository"][data-repo="ketplus-desktop"]');
+    collapsed.click('[data-action="toggle-repository"][data-repo="faifocode-desktop"]');
     const restored = collapsed.follow();
     assert.equal(restored.document.querySelectorAll(".conversation").length, count);
     assert.equal(restored.document.querySelectorAll('.repository-groups [data-action="new-chat"][data-repo]').length, 6);
@@ -424,7 +424,7 @@ test("new conversation brings its repository to the top of the selected machine"
     const a = screen("screens/workspace.html?repo=sample-project");
     const order = () => [...a.document.querySelectorAll(".repository-group-name[data-repo]")]
         .map(node => node.dataset.repo);
-    assert.equal(order()[0], "ketplus-desktop");
+    assert.equal(order()[0], "faifocode-desktop");
     a.K.queue("new-conversation", { tree: "develop", base: "develop", branch: "",
         provider: "Codex", model: "GPT-5.6 Luna", effort: "Medium", mode: "workspace-write" });
     a.tick();

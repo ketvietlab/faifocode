@@ -4,7 +4,7 @@
 
 #include <functional>
 
-// Edits of the KetPlus-owned known_hosts file (SshTunnel::defaultKnownHostsFile()), where
+// Edits of the FaifoCode-owned known_hosts file (SshTunnel::defaultKnownHostsFile()), where
 // SshTunnel records the host keys a user accepted. The user's own known_hosts files are never
 // edited: a stale key there is theirs to remove with `ssh-keygen -R`.
 namespace faifocode::remote::ssh {

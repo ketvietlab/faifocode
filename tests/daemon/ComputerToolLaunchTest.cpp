@@ -124,7 +124,7 @@ class ComputerToolLaunchTest final : public QObject {
 
     void serversMergeWithoutReplacingOthers() {
         computer::Launch launch;
-        launch.command = QStringLiteral("/app/ketplus-computer-mcp");
+        launch.command = QStringLiteral("/app/faifocomputer-mcp");
         launch.env.insert(QStringLiteral("FAIFOCODE_COMPUTER_TOKEN"), QStringLiteral("t"));
         const QJsonObject browser{{"faifocode_browser", QJsonObject{{"command", "node"}}}};
         QCOMPARE(computer::withClaudeMcpServer(browser, std::nullopt), browser);
