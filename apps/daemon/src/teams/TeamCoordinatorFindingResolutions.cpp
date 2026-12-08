@@ -154,7 +154,7 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
     };
     const bool user = actor == QStringLiteral("user");
     const Task* found = std::as_const(team).task(taskId);
-    if (!user && found->round < std::min(2, team.maxRounds))
+    if (!user && found->round < team.maxRounds)
         return refused("review_required",
                        "The reviewer has not had this task's automatic review passes yet.");
     for (const auto& change : request.resolutions) {

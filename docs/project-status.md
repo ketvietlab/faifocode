@@ -1273,8 +1273,9 @@ there is no automatic cleanup capability.
 ## Bounded review lifecycle (pending review)
 
 [ADR 0132](decisions/0132-bounded-review-arbitration.md) defines structured findings,
-leader arbitration after at most two automatic content rounds and separate source
-interruption handling. Max review passes is the owner's limit
+leader arbitration after the automatic content rounds and separate source
+interruption handling. Max review passes is the owner's limit, and every pass up to it runs
+automatically ([decision 2026-12-08](decisions/2026-12-08-max-review-passes-run-automatically.md))
 ([decision 2026-11-30](decisions/2026-11-30-owner-review-pass-limit.md)): the leader grants
 a further pass only below it, the user answers a `review_pass` decision for one beyond it,
 and the last allowed pass keeps minor findings on the task instead of blocking it. The implementation adds exact-revision consumer guards and separate host recipes

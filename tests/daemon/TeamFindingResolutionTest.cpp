@@ -202,32 +202,34 @@ class TeamFindingResolutionTest final : public QObject {
         QCOMPARE(decide(request()), "stale_revision");
         QCOMPARE(task().state, state::inProgress);
     }
-    // Up to the team's Max review passes the leader grants one pass at a time; the automatic
-    // limit stays at two rounds.
-    void twoRoundsRequireExplicitSinglePassArbitrationAndCannotReplay() {
+    // Max review passes is the automatic limit: with four, the third and fourth passes run
+    // without the leader, and past them the leader's request needs the user.
+    void theTeamsMaxReviewPassesRunWithoutTheLeader() {
         QVERIFY(teams_->update(team_, {{"max_rounds", 4}}, "user").ok());
+        for (const int round : {2, 3}) {
+            QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+            finishReview(*teams_, "rev", findings("p1"), false);
+            QCOMPARE(task().round, round);
+            QCOMPARE(task().state, state::inProgress);
+        }
         QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
         finishReview(*teams_, "rev", findings("p1"), false);
+        QCOMPARE(task().round, 4);
         QCOMPARE(task().state, state::blocked);
-        QCOMPARE(task().round, 2);
-        QVERIFY(!teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
-        QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
-        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
-        QCOMPARE(task().state, state::blocked);
-        QCOMPARE(task().round, 2);
+        QCOMPARE(task().reviewBlock, QStringLiteral("round_limit"));
+        QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
+    }
+
+    // A limit raised while a task is blocked at the old one: the leader grants the next pass,
+    // once; the same request grants no other.
+    void aRaisedLimitLetsTheLeaderGrantOnePassThatCannotReplay() {
+        blockAtTheLimit();
+        QVERIFY(teams_->update(team_, {{"max_rounds", 4}}, "user").ok());
         const auto j = request("request_review");
         QVERIFY(decide(j).isEmpty());
         QCOMPARE(task().round, 3);
         QCOMPARE(task().state, state::inReview);
         QVERIFY(!decide(j).isEmpty());
-        finishReview(*teams_, "rev", findings("p1"), false);
-        QCOMPARE(task().state, state::blocked);
-        QCOMPARE(task().round, 3);
-        QVERIFY(!teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
-        QVERIFY(teams_->moveTask(team_, id_, state::inProgress, "dev1").ok());
-        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
-        QCOMPARE(task().state, state::blocked);
-        QCOMPARE(task().round, 3);
         QVERIFY(teams_->team(team_)->decisions.isEmpty());
     }
 

@@ -80,7 +80,7 @@ int passLimit(const Team& team, const Task& task) {
 } // namespace
 
 int TeamCoordinator::roundLimit(const Team& team, const Task& task) {
-    const int normal = std::min(2, task.roundLimit > 0 ? task.roundLimit : team.maxRounds);
+    const int normal = task.roundLimit > 0 ? task.roundLimit : team.maxRounds;
     return task.arbitrationHead == task.headCommit ? std::max(normal, task.arbitratedRound)
                                                    : normal;
 }
@@ -280,7 +280,7 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
     ++task->round;
     task->reviewer = reviewerSession;
     // T-40: the team's settings as the task enters this round; a change applies afterwards.
-    task->roundLimit = std::min(2, team->maxRounds);
+    task->roundLimit = team->maxRounds;
     task->passLimit = team->maxRounds;
     if (task->arbitrationHead == task->headCommit)
         task->roundLimit = std::max(task->roundLimit, task->arbitratedRound);

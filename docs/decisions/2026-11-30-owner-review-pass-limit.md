@@ -1,6 +1,7 @@
 # Max review passes is the owner's limit
 
-Status: accepted; amended by [the 2026-12-08 decision](2026-12-08-leader-closes-p2-findings.md),
+Status: accepted; decision 1 is amended by [the 2026-12-08 decision on automatic passes](2026-12-08-max-review-passes-run-automatically.md),
+which runs every pass up to the setting automatically; amended by [the 2026-12-08 decision](2026-12-08-leader-closes-p2-findings.md),
 which lets the leader close p2 findings and renames `team_review_accept` to
 `team_review_decide`. Amends [ADR 0114](0114-agent-teams.md) (*Review rounds*, §2 and §7) and
 [ADR 0132](0132-bounded-review-arbitration.md) (leader arbitration and blocking findings).

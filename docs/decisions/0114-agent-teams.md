@@ -3,7 +3,9 @@
 Review lifecycle amendment: [ADR 0132](0132-bounded-review-arbitration.md) supersedes
 free-form manual acceptance, automatic retry after source-integrity failure and
 execution beyond two content rounds. Historical settings remain readable; further
-review requires explicit leader arbitration. The original decisions below describe
+review requires explicit leader arbitration. [The 2026-12-08 decision on automatic
+passes](2026-12-08-max-review-passes-run-automatically.md) runs every pass up to Max review
+passes automatically. The original decisions below describe
 the earlier contract where the amendment does not say otherwise.
 [The 2026-11-30 decision](2026-11-30-owner-review-pass-limit.md) makes Max review passes
 the owner's limit: the leader grants a further pass only below it, the user allows one

@@ -349,7 +349,7 @@ TeamResult TeamCoordinator::setCriteria(const qint64 teamId, const QString& task
 // gets the pass it asked for. Checked as the task enters review and again as a reviewer
 // takes it, since the limit can be lowered while it waits in the queue.
 bool TeamCoordinator::blockAtLoweredLimit(Team& team, Task& task, QList<Update>& updates) {
-    const int normal = std::min(2, team.maxRounds);
+    const int normal = team.maxRounds;
     const int limit =
         task.arbitrationHead == task.headCommit ? std::max(normal, task.arbitratedRound) : normal;
     if (task.round < limit)

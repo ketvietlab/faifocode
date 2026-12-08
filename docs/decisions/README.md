@@ -46,3 +46,4 @@ decision, retain the old record and link both documents.
 - [Max review passes is the owner's limit](2026-11-30-owner-review-pass-limit.md)
 - [The leader closes p2 findings once the reviewer had its passes](2026-12-08-leader-closes-p2-findings.md)
 - [The user controls a team's tasks from the desktop](2026-12-08-owner-controls-team-tasks.md)
+- [Max review passes is the number of passes that run by themselves](2026-12-08-max-review-passes-run-automatically.md)
