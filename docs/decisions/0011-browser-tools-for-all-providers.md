@@ -73,5 +73,5 @@ It consumes no provider quota. Real authenticated provider turns remain opt-in.
 
 A new shared broker would add lifecycle and approval protocols without being
 required for the current stdio worker. User/project MCP configuration files
-would persist machine paths outside KetPlus settings and make disabling or
-changing browser policy inconsistent, so KetPlus passes configuration directly.
+would persist machine paths outside FaifoCode settings and make disabling or
+changing browser policy inconsistent, so FaifoCode passes configuration directly.

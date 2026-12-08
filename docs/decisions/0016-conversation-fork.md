@@ -7,7 +7,7 @@ Date: 2026-09-25
 
 Codex (`thread/fork`) and the Claude Agent SDK (`forkSession`) can copy a
 conversation into a new one that continues on its own. Users want to try another
-direction from the same point without losing the original. A KetPlus
+direction from the same point without losing the original. A FaifoCode
 conversation has two histories that must stay in step: the provider's native
 thread, which the model resumes, and the daemon journal, which Desktop renders.
 Cursor's ACP has no fork operation.
@@ -53,7 +53,7 @@ Cursor's ACP has no fork operation.
   later turns.
 - Journal size grows by a copy of the source history per fork.
 - The provider transcript files (Codex rollouts, Claude session JSONL) are
-  owned by the provider. Deleting a KetPlus conversation still leaves them, as
+  owned by the provider. Deleting a FaifoCode conversation still leaves them, as
   it does today.
 - Forking from an earlier message (Codex `lastTurnId`, SDK `upToMessageId`) is
   not offered yet. It needs a journal cut point that matches the provider's.

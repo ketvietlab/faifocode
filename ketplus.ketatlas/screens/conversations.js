@@ -226,7 +226,7 @@ K.scope = K.ensureScope();
 K.bundleTitles = Object.assign(Object.create(null), {
     desktop: "FaifoCode Desktop",
     onboarding: "Onboarding experience",
-    mobile: "KetPlus Mobile",
+    mobile: "FaifoCode App",
     workspace: "Workspace",
     ...(K.demo.bundles || {}),
     ...(K.scope.atlasBundles || {}),

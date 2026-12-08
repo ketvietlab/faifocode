@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a reproducible, non-security problem in KétPlus
+about: Report a reproducible, non-security problem in FaifoCode
 ---
 
 <!-- Suspected vulnerability? Follow SECURITY.md; do not post details here.

@@ -6,7 +6,7 @@ Date: 2026-09-11
 
 ## Context
 
-KetPlus is downloaded directly from KetSuite. Requiring a second daemon
+FaifoCode is downloaded directly from KetSuite. Requiring a second daemon
 installer creates a second update channel and makes it possible for Desktop and
 daemon versions to drift. Replacing a running daemon during an application
 upgrade can also terminate a live provider turn.
@@ -16,8 +16,8 @@ separate redistribution, update, notice, and provider-authentication decision.
 
 ## Decision
 
-- Distribute one KetPlus product. On macOS, `ketplus_daemon` is a nested helper
-  in `KetPlus.app/Contents/Helpers`; other platforms install it beside the
+- Distribute one FaifoCode product. On macOS, `ketplus_daemon` is a nested helper
+  in `FaifoCode Pro.app/Contents/Helpers`; other platforms install it beside the
   Desktop executable.
 - Run the helper as the signed-in user. This slice does not install a privileged
   system daemon or register a login-time service.
@@ -32,8 +32,8 @@ separate redistribution, update, notice, and provider-authentication decision.
 - If a turn is active, replacement fails closed with `daemon_busy`; the new
   Desktop keeps using the compatible old daemon. A later application launch
   retries the rollover. An older Desktop never requests a downgrade.
-- Do not copy, install, or download Codex CLI as part of KetPlus packaging.
-- Do not copy, install, or download Cursor CLI (`agent`) as part of KetPlus
+- Do not copy, install, or download Codex CLI as part of FaifoCode packaging.
+- Do not copy, install, or download Cursor CLI (`agent`) as part of FaifoCode
   packaging. ACP clients spawn a user-installed binary.
 - For the direct KetSuite distribution, the user opens the DMG and replaces the
   single application in `/Applications`. Installation itself does not stop or

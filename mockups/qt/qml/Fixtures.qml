@@ -853,7 +853,7 @@ to a local queue and are sent in order when the device reconnects. See
         + "> Record the dataset and build number in the work report before approving the release."
 
     readonly property string designSystem:
-        "# Design system\n\nKetPlus uses **Két Design System** through the Két Qt kit.\n\n"
+        "# Design system\n\nFaifoCode uses **Két Design System** through the Két Qt kit.\n\n"
         + "- Colours come only from tokens.\n- Product metrics live in `faifo::Profile`.\n"
         + "- Every component has a Qt Widgets and a Qt Quick twin.\n\n"
         + "## Code samples\n\nSyntax colours follow the fence's language.\n\n"
@@ -1048,7 +1048,7 @@ to a local queue and are sent in order when the device reconnects. See
                  ["Location", "~/.local/bin/codex"], ["Update with", "npm install -g @openai/codex@latest"]] },
         { id: "claude", name: "Claude Agent SDK", note: "", badge: "Ready", tone: "success",
           rows: [["Version", "Agent SDK 0.3.322 · Claude Code 2.1.322"], ["Signed in", "Claude subscription"],
-                 ["Location", "/Applications/KetPlus.app/Contents/Resources/claude-sidecar/index.mjs"]] },
+                 ["Location", "/Applications/FaifoCode Pro.app/Contents/Resources/claude-sidecar/index.mjs"]] },
         { id: "cursor", name: "Cursor CLI", note: "", badge: "Ready", tone: "success",
           rows: [["Version", "2026.9.18"], ["Supported", "2026.6.25 or newer · tested up to 2026.9.18"],
                  ["Location", "~/.local/bin/agent"]] }
@@ -1075,7 +1075,7 @@ to a local queue and are sent in order when the device reconnects. See
             provider: "cursor", name: "Cursor", model: "Composer 2", blocking: true, tone: "danger",
             badge: "Not installed", title: "Cursor CLI isn't installed",
             reason: "FaifoCode runs Cursor through the Cursor CLI on this Mac and couldn't find it. The Cursor app alone is not enough.",
-            error: "Cursor CLI was not found.", source: "KetPlus",
+            error: "Cursor CLI was not found.", source: "FaifoCode",
             steps: [
                 { text: "Install the Cursor CLI in a terminal.", command: "curl https://cursor.com/install -fsS | bash" },
                 { text: "Sign in with the account that has your Cursor plan. A browser window opens.", command: "agent login" },
@@ -1129,7 +1129,7 @@ to a local queue and are sent in order when the device reconnects. See
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: true, tone: "danger",
             badge: "Damaged install", title: "FaifoCode can't find its Claude runtime",
             reason: "The Claude Agent SDK that ships inside FaifoCode is missing, often after an interrupted update. Your conversations are safe.",
-            error: "Claude Agent SDK sidecar was not found.", source: "KetPlus",
+            error: "Claude Agent SDK sidecar was not found.", source: "FaifoCode",
             steps: [
                 { text: "Install the latest FaifoCode over this copy from Settings › Updates, or download it again." },
                 { text: "Reopen FaifoCode. Nothing else needs to change." }
@@ -1137,7 +1137,7 @@ to a local queue and are sent in order when the device reconnects. See
             primary: "Check for updates", primaryAction: "settings/updates",
             secondary: "Use Codex instead", secondaryAction: "switch:codex",
             ready: "Claude is ready",
-            rows: [["Version", "Not found"], ["Expected at", "/Applications/KetPlus.app/Contents/Resources/claude-sidecar/index.mjs"]]
+            rows: [["Version", "Not found"], ["Expected at", "/Applications/FaifoCode Pro.app/Contents/Resources/claude-sidecar/index.mjs"]]
         },
         "expired": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: false, tone: "danger",
@@ -1158,7 +1158,7 @@ to a local queue and are sent in order when the device reconnects. See
             badge: "Key rejected", title: "Anthropic rejected your API key",
             reason: "FaifoCode is set to use your Anthropic API key, and Anthropic refused it. The key may have been revoked, or its organization disabled.",
             summary: "Anthropic refuses the saved API key, so Claude turns fail. The key may have been revoked, or its organization disabled.",
-            error: "Anthropic rejected this API key.", source: "KetPlus",
+            error: "Anthropic rejected this API key.", source: "FaifoCode",
             steps: [
                 { text: "Create a new key in Anthropic Console › API keys." },
                 { text: "Paste it in Settings › Providers › Claude API access and save." },

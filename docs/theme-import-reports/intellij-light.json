@@ -9,7 +9,7 @@
     "items": [
         {
             "disposition": "approximated",
-            "reason": "IDE parent 'Default' is unavailable; approximate KetPlus light/dark base replaces it",
+            "reason": "IDE parent 'Default' is unavailable; approximate FaifoCode light/dark base replaces it",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/@parent_scheme",
             "targetPath": "extends"
         },
@@ -39,13 +39,13 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Invalid or empty XML color; KetPlus fallback retained",
+            "reason": "Invalid or empty XML color; FaifoCode fallback retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/colors/SELECTION_FOREGROUND",
             "targetPath": "editor.selectionFg"
         },
         {
             "disposition": "skipped",
-            "reason": "IDE color has no equivalent KetPlus token",
+            "reason": "IDE color has no equivalent FaifoCode token",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/colors/TEARLINE_COLOR",
             "targetPath": ""
         },
@@ -57,19 +57,19 @@
         },
         {
             "disposition": "skipped",
-            "reason": "IDE color has no equivalent KetPlus token",
+            "reason": "IDE color has no equivalent FaifoCode token",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/colors/FOLDED_TEXT_BORDER_COLOR",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/ANNOTATION_NAME_ATTRIBUTES",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/CTRL_CLICKABLE/FOREGROUND",
             "targetPath": ""
         },
@@ -93,13 +93,13 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/CUSTOM_KEYWORD1_ATTRIBUTES",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/CUSTOM_KEYWORD2_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -111,7 +111,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/CUSTOM_KEYWORD3_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -123,7 +123,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/CUSTOM_KEYWORD4_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -135,19 +135,19 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/CUSTOM_NUMBER_ATTRIBUTES",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/CUSTOM_STRING_ATTRIBUTES",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_ATTRIBUTE/FOREGROUND",
             "targetPath": ""
         },
@@ -189,7 +189,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_DOC_COMMENT_TAG_VALUE/FOREGROUND",
             "targetPath": ""
         },
@@ -207,7 +207,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_ENTITY/FOREGROUND",
             "targetPath": ""
         },
@@ -231,7 +231,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_INVALID_STRING_ESCAPE/FOREGROUND",
             "targetPath": ""
         },
@@ -339,7 +339,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DEFAULT_VALID_STRING_ESCAPE/FOREGROUND",
             "targetPath": ""
         },
@@ -357,7 +357,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/DIFF_MODIFIED/ERROR_STRIPE_COLOR",
             "targetPath": ""
         },
@@ -369,7 +369,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/FOLDED_TEXT_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -393,7 +393,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/FOLLOWED_HYPERLINK_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -417,7 +417,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GHERKIN_PYSTRING/FOREGROUND",
             "targetPath": ""
         },
@@ -429,7 +429,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GHERKIN_REGEXP_PARAMETER/FOREGROUND",
             "targetPath": ""
         },
@@ -441,7 +441,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_BUILTIN_CONSTANT/FOREGROUND",
             "targetPath": ""
         },
@@ -453,7 +453,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_BUILTIN_FUNCTION_CALL/FOREGROUND",
             "targetPath": ""
         },
@@ -465,7 +465,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_BUILTIN_TYPE_REFERENCE/FOREGROUND",
             "targetPath": ""
         },
@@ -477,7 +477,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_BUILTIN_VARIABLE/FOREGROUND",
             "targetPath": ""
         },
@@ -489,7 +489,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_EXPORTED_FUNCTION/FOREGROUND",
             "targetPath": ""
         },
@@ -501,7 +501,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_EXPORTED_FUNCTION_CALL/FOREGROUND",
             "targetPath": ""
         },
@@ -513,7 +513,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_LOCAL_CONSTANT/FOREGROUND",
             "targetPath": ""
         },
@@ -525,7 +525,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_LOCAL_FUNCTION/FOREGROUND",
             "targetPath": ""
         },
@@ -537,7 +537,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_LOCAL_FUNCTION_CALL/FOREGROUND",
             "targetPath": ""
         },
@@ -549,7 +549,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_METHOD_RECEIVER/FOREGROUND",
             "targetPath": ""
         },
@@ -561,7 +561,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_PACKAGE/FOREGROUND",
             "targetPath": ""
         },
@@ -573,7 +573,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_PACKAGE_EXPORTED_CONSTANT/FOREGROUND",
             "targetPath": ""
         },
@@ -585,7 +585,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_PACKAGE_LOCAL_CONSTANT/FOREGROUND",
             "targetPath": ""
         },
@@ -597,7 +597,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_TYPE_REFERENCE/FOREGROUND",
             "targetPath": ""
         },
@@ -609,7 +609,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_COMMENT_REFERENCE/FOREGROUND",
             "targetPath": ""
         },
@@ -621,7 +621,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GO_SHADOWING_VARIABLE/FOREGROUND",
             "targetPath": ""
         },
@@ -639,13 +639,13 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/GROOVY_KEYWORD",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/HYPERLINK_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -675,7 +675,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/IDENTIFIER_UNDER_CARET_ATTRIBUTES/ERROR_STRIPE_COLOR",
             "targetPath": ""
         },
@@ -687,7 +687,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/IMPLICIT_ANONYMOUS_CLASS_PARAMETER_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -699,13 +699,13 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/INSTANCE_FIELD_ATTRIBUTES",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/JS.GLOBAL_VARIABLE/FOREGROUND",
             "targetPath": ""
         },
@@ -717,7 +717,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/JS.LOCAL_VARIABLE/FOREGROUND",
             "targetPath": ""
         },
@@ -729,7 +729,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/JS.REGEXP/FOREGROUND",
             "targetPath": ""
         },
@@ -741,7 +741,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/List/map to object conversion/FOREGROUND",
             "targetPath": ""
         },
@@ -777,7 +777,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/PROPERTIES.KEY/FOREGROUND",
             "targetPath": ""
         },
@@ -789,7 +789,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/SASS_MIXIN/FOREGROUND",
             "targetPath": ""
         },
@@ -801,13 +801,13 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/STATIC_FIELD_ATTRIBUTES",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "No authored value; IDE baseAttributes inheritance unavailable, KetPlus base retained",
+            "reason": "No authored value; IDE baseAttributes inheritance unavailable, FaifoCode base retained",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/STATIC_FINAL_FIELD_ATTRIBUTES",
             "targetPath": ""
         },
@@ -825,7 +825,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/TEMPLATE_VARIABLE_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -855,7 +855,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/TEXT_SEARCH_RESULT_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -867,7 +867,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/TEXT_SEARCH_RESULT_ATTRIBUTES/ERROR_STRIPE_COLOR",
             "targetPath": ""
         },
@@ -879,7 +879,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/TODO_DEFAULT_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -891,7 +891,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/TODO_DEFAULT_ATTRIBUTES/ERROR_STRIPE_COLOR",
             "targetPath": ""
         },
@@ -903,7 +903,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/TYPE_PARAMETER_NAME_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -921,7 +921,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/WARNING_ATTRIBUTES/ERROR_STRIPE_COLOR",
             "targetPath": ""
         },
@@ -945,7 +945,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/WRITE_IDENTIFIER_UNDER_CARET_ATTRIBUTES/ERROR_STRIPE_COLOR",
             "targetPath": ""
         },
@@ -957,7 +957,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/WRONG_REFERENCES_ATTRIBUTES/FOREGROUND",
             "targetPath": ""
         },
@@ -987,7 +987,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/YAML_ANCHOR/FOREGROUND",
             "targetPath": ""
         },
@@ -999,7 +999,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/XPATH.FUNCTION/FOREGROUND",
             "targetPath": ""
         },
@@ -1011,7 +1011,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/XPATH.XPATH_NAME/FOREGROUND",
             "targetPath": ""
         },
@@ -1023,7 +1023,7 @@
         },
         {
             "disposition": "skipped",
-            "reason": "No equivalent KetPlus attribute property",
+            "reason": "No equivalent FaifoCode attribute property",
             "sourcePath": "platform/platform-resources/src/themes/Light.xml/attributes/XPATH.KEYWORD/FOREGROUND",
             "targetPath": ""
         },
@@ -1077,19 +1077,19 @@
         },
         {
             "disposition": "mapped",
-            "reason": "Explicit UI theme kind selects KetPlus base",
+            "reason": "Explicit UI theme kind selects FaifoCode base",
             "sourcePath": "_prepared/intellij-light.theme.json/dark",
             "targetPath": "kind"
         },
         {
             "disposition": "approximated",
-            "reason": "IDE UI base definitions are unavailable; KetPlus built-in base supplies unmapped UI",
+            "reason": "IDE UI base definitions are unavailable; FaifoCode built-in base supplies unmapped UI",
             "sourcePath": "_prepared/intellij-light.theme.json",
             "targetPath": "extends"
         },
         {
             "disposition": "approximated",
-            "reason": "JetBrains component color mapped to nearest KetPlus component; UI engines differ",
+            "reason": "JetBrains component color mapped to nearest FaifoCode component; UI engines differ",
             "sourcePath": "_prepared/intellij-light.theme.json/ui/ToolWindow.background",
             "targetPath": "ui.sidebar.bg"
         },

@@ -171,7 +171,7 @@ route reaches it:
 
 An SSH machine has two keys, and they rotate independently:
 
-- **The SSH host key** (OpenSSH's, checked against the KetPlus known_hosts
+- **The SSH host key** (OpenSSH's, checked against the FaifoCode known_hosts
   file, docs/ssh-transport.md). A changed key is `HostKeyMismatch`: the
   machine is Offline with the reason and Desktop never bypasses it. The user
   checks the new key on the host, removes the old entry and connects again,
@@ -255,9 +255,9 @@ to another user's socket.
 - **Host authentication** comes from SSH. The host key is verified against the
   user's `known_hosts`. For a host not yet known, Connections displays the
   host key's SHA256 fingerprint and the user explicitly accepts it on first use;
-  Desktop then adds it to its own KetPlus `known_hosts` file, never the user's. A changed host key is refused and the
+  Desktop then adds it to its own FaifoCode `known_hosts` file, never the user's. A changed host key is refused and the
   machine is Offline with the reason; Desktop never offers to bypass it.
-- **Client authentication** comes from the user's SSH keys or SSH agent. KetPlus
+- **Client authentication** comes from the user's SSH keys or SSH agent. FaifoCode
   never stores, prompts for or forwards an SSH password, and runs `ssh` in batch
   mode so a password or keyboard-interactive prompt fails instead of appearing.
 - **Daemon authentication**: the hello still needs the daemon's local token.
@@ -266,7 +266,7 @@ to another user's socket.
   that connection is up and never writes it to This Mac. A token readable by
   other users is refused (`DaemonTokenInsecure`).
 - The SSH route is the user's own access to their own account, so it needs no
-  KetPlus account, pairing or hosted service. Approvals on that host are answered by
+  FaifoCode account, pairing or hosted service. Approvals on that host are answered by
   whoever holds that SSH access, exactly as `ketplusctl` on the host would.
 
 ### Hosted-service backend
@@ -285,7 +285,7 @@ The hosted route keeps end-to-end encryption between Desktop and the host and ho
 
 ### Entitlement
 
-SSH is free; the hosted route is KétPlus Pro, and the account service decides who has it. Desktop reads one field of the signed-in user session: `entitlements`, an array of strings. The value that enables the hosted route lets the account pair Linux machines and work on them through it.
+SSH is free; the hosted route is FaifoCode Pro, and the account service decides who has it. Desktop reads one field of the signed-in user session: `entitlements`, an array of strings. The value that enables the hosted route lets the account pair Linux machines and work on them through it.
 
 - A session without the field, with the field in another shape, or without that value is not entitled. Desktop fails closed: the hosted route is disabled with an upgrade hint, and SSH stays available.
 - Desktop never gates the route on its build edition. The hosted service authorizes each request by account and entitlement and trusts nothing a client says about itself; the client-side gate only explains the refusal before the user meets it.
@@ -333,13 +333,13 @@ The code is `ControlV2Client::entitlements()` and `apps/desktop/src/remote/Accou
   (encrypted commands, signed results, event pages). Subclassing would force
   the hosted service to fake a socket. The interface sits above both instead.
 - **SSH carrying Control v2 instead of the local protocol.** It would give SSH
-  a second end-to-end layer on top of SSH's own, and need pairing and a KetPlus
+  a second end-to-end layer on top of SSH's own, and need pairing and a FaifoCode
   account for a user who already has shell access to their account. SSH
   already authenticates the host and the user and ends at the user's own
   socket, so a second layer adds keys to manage and no protection.
 - **A TCP listener on the Linux daemon.** Rejected: it adds an inbound port and
   a new authentication surface (ADR 0022 keeps the host outbound-only).
-- **Password authentication for SSH.** Rejected: KetPlus would hold or hosted service a
+- **Password authentication for SSH.** Rejected: FaifoCode would hold or hosted service a
   secret it cannot protect better than the user's SSH agent.
 
 ## Remote attachment staging

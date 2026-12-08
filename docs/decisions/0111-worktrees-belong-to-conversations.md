@@ -23,7 +23,7 @@ conversation as if they were work of their own.
   - from New conversation, which starts a conversation in it;
   - from the repository picker's **Create worktree…**. The card opens in place on the
     repository the picker lists (not the open folder). After Git creates the worktree,
-    KetPlus sends `session.worktree.switch` with the picker's context revision, so the
+    FaifoCode sends `session.worktree.switch` with the picker's context revision, so the
     conversation that opened the picker runs its next turn there. The open folder does
     not change. The worktree is recorded as that conversation's, so deleting the
     conversation offers to remove it. If the switch is refused (for example a stale
@@ -33,7 +33,7 @@ conversation as if they were work of their own.
   (`session.worktree.switch`, ADR 0105). The editor's Git > Switch Worktree menu
   still lists the linked worktrees.
 - A worktree can be removed with its conversation, from the worktree menu, or
-  outside KetPlus. The desktop delete actions, repository removal and daemon team
+  outside FaifoCode. The desktop delete actions, repository removal and daemon team
   cleanup refuse main checkouts, dirty checkouts (including index flags that
   suppress change detection), and HEAD commits absent from the local
   remote-tracking refs. The desktop and repository removal also keep a checkout
@@ -53,12 +53,12 @@ conversation as if they were work of their own.
 
 ## Consequences
 
-- KetPlus no longer runs `git status` for every linked worktree, so it does less
+- FaifoCode no longer runs `git status` for every linked worktree, so it does less
   work in the background.
 - `AgentWorktreeCreator::prune` stays, but no UI calls it. A missing worktree
   folder still shows in its conversation (the missing-worktree state), but its
   stale Git entry is not cleaned up: `git worktree add` to the same path fails
   until `git worktree prune` runs. Successful in-app removal attempts to prune
   stale registrations, and a later prune error is logged separately.
-- Worktrees made outside KetPlus with no conversation do not appear anywhere
+- Worktrees made outside FaifoCode with no conversation do not appear anywhere
   except Git > Switch Worktree and the New conversation base list.

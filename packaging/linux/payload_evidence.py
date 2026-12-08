@@ -14,7 +14,7 @@ def reconcile_recipe_sources(payload, evidence, kind, source_commit, version, pi
     license_path = prefix + "/share/licenses/ketplus/LICENSE"
     wrappers = ({"usr/bin/faifocode-pro", "usr/lib/systemd/user/ketplus-pro-daemon.service", "DEBIAN/control"}
                 if kind == "deb" else {"rootfs/AppRun", "rootfs/ketplus-pro.desktop"})
-    source = "https://github.com/ketvietlab/ketplus/blob/" + source_commit + "/packaging/linux/build-packages.py"
+    source = "https://github.com/ketvietlab/faifocode/blob/" + source_commit + "/packaging/linux/build-packages.py"
     for component in review["components"]:
         if component["id"] in {"file:" + name for name in wrappers}:
             if not (payload / license_path).is_file():

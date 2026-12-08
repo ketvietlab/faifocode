@@ -103,12 +103,12 @@ include(cmake/OffscreenTests.cmake)
 include(cmake/TestLabels.cmake)
 
 set(KETPLUS_DAEMON_RELEASE_MANIFEST_URL
-    "https://github.com/ketvietlab/ketplus/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json"
+    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json"
     CACHE STRING "Version-matched GitHub Releases manifest URL; empty disables daemon installation")
 if(NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL "" AND
    NOT KETPLUS_DAEMON_RELEASE_MANIFEST_URL STREQUAL
-       "https://github.com/ketvietlab/ketplus/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json")
-    message(FATAL_ERROR "Daemon release manifest must use the matching ketvietlab/ketplus GitHub release")
+       "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/ketplus-daemon-linux-manifest.json")
+    message(FATAL_ERROR "Daemon release manifest must use the matching ketvietlab/faifocode GitHub release")
 endif()
 set(KETPLUS_DAEMON_RELEASE_PUBLIC_KEY "" CACHE STRING
     "Pinned Ed25519 public key for FaifoCode Linux release manifests (64 hex digits; empty disables installs)")

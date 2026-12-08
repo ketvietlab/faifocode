@@ -187,7 +187,7 @@ const handlers = {
             "beforeend",
             K.modal(
                 "iPhone 16",
-                `<div class="device-facts"><span>App</span><b>KetPlus App · iOS</b><span>Access</span><b>Paired</b><span>Last active</span><b>Yesterday, 18:42</b></div>`,
+                `<div class="device-facts"><span>App</span><b>FaifoCode App · iOS</b><span>Access</span><b>Paired</b><span>Last active</span><b>Yesterday, 18:42</b></div>`,
                 K.button("Close", "close-dialog"),
             ),
         );

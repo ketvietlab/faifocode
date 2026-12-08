@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// End-to-end check of FaifoCode Computer on a real Mac (ADR 0030, 0031, 0032). Needs a test build
+// End-to-end check of FaifoComputer on a real Mac (ADR 0030, 0031, 0032). Needs a test build
 // (build-app.sh --testing) that already holds Screen Recording and Accessibility, and the
 // fixture and fixture-cover from build-fixture.sh. Uses no provider quota. The background
 // part must not move the pointer; the foreground part moves and clicks the real pointer.
-// Usage: node e2e.mjs "<FaifoCode Computer.app>" "<FaifoCode Computer Fixture.app>" [--manual-esc]
+// Usage: node e2e.mjs "<FaifoComputer.app>" "<FaifoComputer Fixture.app>" [--manual-esc]
 // --manual-esc asks you to press Esc and then click Stop: synthetic events from an untrusted
 // shell never reach the kill switch, so only real input verifies them.
 import { execFileSync, spawn } from "node:child_process";
@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 const manualEsc = process.argv.includes("--manual-esc");
 const [app, fixtureApp] = process.argv.slice(2).filter((arg) => !arg.startsWith("--")).map((path) => resolve(path));
 if (!app || !fixtureApp) {
-  console.error('usage: e2e.mjs "<FaifoCode Computer.app>" "<FaifoCode Computer Fixture.app>"');
+  console.error('usage: e2e.mjs "<FaifoComputer.app>" "<FaifoComputer Fixture.app>"');
   process.exit(2);
 }
 const dir = "/tmp/kpc-e2e"; // short: Unix socket paths are limited to 104 bytes
@@ -124,7 +124,7 @@ if (displays.length > 1) check("the work display defaults to a secondary display
 const listed = apps.find((entry) => entry.bundleId === fixtureId);
 check("list_apps shows the fixture as full and not granted", listed?.tier === "full" && listed?.granted === false);
 const ketplus = apps.find((entry) => entry.bundleId === "dev.ketplus.editor");
-if (ketplus) check("KetPlus itself is blocked", ketplus.tier === "blocked");
+if (ketplus) check("FaifoCode itself is blocked", ketplus.tier === "blocked");
 
 const blocked = json(await a.call("request_access", { apps: ["com.apple.keychainaccess"], reason: "e2e" }));
 check("blocked apps are never offered for approval", blocked.blocked.length === 1 && blocked.granted.length === 0);
@@ -164,7 +164,7 @@ const zoom = await a.call("zoom", { region: [zx, zy, zx + frames.field[2], zy + 
 check("zoom returns an image", zoom.content.some((part) => part.type === "image"));
 
 const pointerBefore = json(await a.call("cursor_position")).coordinate;
-const typed = "Xin chào KetPlus ✓";
+const typed = "Xin chào FaifoCode ✓";
 const focus = text(await a.call("left_click", { coordinate: centre(frames.field) }));
 check("a background click focuses the covered field", /"action":"focus"/.test(focus) && /"mode":"background"/.test(focus),
   focus.slice(0, 120));
@@ -254,7 +254,7 @@ const auditText = () => (existsSync(audit) ? readFileSync(audit, "utf8") : "");
 const entries = () => auditText().trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
 check("the audit log records actions without typed text",
   entries().some((entry) => entry.tool === "type" && entry.characters === typed.length + 1 && entry.mode === "background")
-    && !auditText().includes("KetPlus ✓"));
+    && !auditText().includes("FaifoCode ✓"));
 
 if (manualEsc) {
   // Esc stops the agent while a granted app is frontmost; the fixture activates itself.
@@ -276,7 +276,7 @@ if (manualEsc) {
   check("Esc is audited", entries().some((entry) => entry.tool === "esc" && entry.outcome === "cancelled_by_user"));
   json(await a.call("request_access", { apps: [fixtureId], reason: "e2e" }));
   await a.call("screenshot");
-  const afterStop = await waitFor(`Click Stop on the KetPlus banner at the top of the ${work?.name ?? "work"} display`);
+  const afterStop = await waitFor(`Click Stop on the FaifoCode banner at the top of the ${work?.name ?? "work"} display`);
   check("the Stop button stops the conversation", afterStop.startsWith("CANCELLED"), afterStop.slice(0, 50));
   check("Stop is audited", entries().some((entry) => entry.tool === "stop" && entry.outcome === "cancelled_by_user"));
   fixture.process.kill();

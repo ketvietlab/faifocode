@@ -5,7 +5,7 @@ Date: 2026-10-04
 
 ## Context
 
-KetPlus Desktop is distributed as one `KetPlus.app` that embeds the per-user
+FaifoCode Desktop is distributed as one `FaifoCode Pro.app` that embeds the per-user
 daemon (ADR 0003). Users update by downloading a DMG and replacing the app by
 hand, so many keep running old builds and the daemon rollover only happens when
 they remember to. Agent turns run in the daemon for minutes or hours, so an
@@ -55,7 +55,7 @@ path that must not trust the download server or the network.
   or is missing. A disposable bundle with a different identifier can use Sparkle
   under its own preference domain.
 - Sparkle's standard windows show release notes, download progress and the
-  install prompt. KetPlus adds Settings → Updates, a "Check for Updates…"
+  install prompt. FaifoCode adds Settings → Updates, a "Check for Updates…"
   item in the application menu and the sidebar user menu, and a sidebar
   reminder. Since #166 the page follows the design mock. It has:
   - a version card: "Up to date" with the last check, "Available", or "Ready"
@@ -69,8 +69,8 @@ path that must not trust the download server or the network.
   The mock's Channel select is left out, because the feed has a single channel.
 - Automatic checks are on by default (`SUEnableAutomaticChecks`), so Sparkle
   never asks for permission on the second launch. Background downloads are off
-  until the user turns them on. KetPlus always asks before relaunching.
-- Scheduled checks use Sparkle's gentle reminders: if KetPlus is not in focus,
+  until the user turns them on. FaifoCode always asks before relaunching.
+- Scheduled checks use Sparkle's gentle reminders: if FaifoCode is not in focus,
   Sparkle does not raise a modal alert. The sidebar shows "Update ready" until
   the user opens it or Sparkle ends the update session. Its detail reads
   "Restart to install" once Sparkle has downloaded the update, and "Review and
@@ -117,7 +117,7 @@ path that must not trust the download server or the network.
 
 ## Alternatives considered
 
-- A KetPlus-specific updater (download a DMG, verify it, swap the bundle with a
+- A FaifoCode-specific updater (download a DMG, verify it, swap the bundle with a
   helper). It would duplicate Sparkle's signed-update verification, safe
   bundle replacement and relaunch, which are the security-sensitive parts.
 - Updating through the hosted service or the daemon. That would tie desktop updates to

@@ -467,6 +467,7 @@ QByteArray CloudCrypto::derive(const QByteArray& privateBytes, const QByteArray&
     PKeyContext hkdf(EVP_PKEY_CTX_new_id(EVP_PKEY_HKDF, nullptr), EVP_PKEY_CTX_free);
     QByteArray result(32, Qt::Uninitialized);
     size_t resultSize = static_cast<size_t>(result.size());
+    // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
     const QByteArray info("ketplus-session-key-v1");
     if (!hkdf || EVP_PKEY_derive_init(hkdf.get()) != 1 ||
         EVP_PKEY_CTX_hkdf_mode(hkdf.get(), EVP_PKEY_HKDEF_MODE_EXTRACT_AND_EXPAND) != 1 ||
@@ -549,6 +550,7 @@ QJsonObject CloudCrypto::wrapSessionKey(const QString& sessionId, const qint64 g
         {QStringLiteral("tag"), QString::fromLatin1(base64Url(tag))},
         {QStringLiteral("signature"), QString{}},
         {QStringLiteral("createdAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}};
+    // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
     QByteArray signingInput =
         canonical({QStringLiteral("ketplus"), 2, QStringLiteral("wrapped-session-key"), sessionId,
                    generation, keyEpoch, recipientId, recipientVersion, senderDeviceId,
@@ -582,6 +584,7 @@ bool CloudCrypto::importSessionKey(const QJsonObject& envelope, const QByteArray
     };
     const auto session = envelope.value("sessionId").toString();
     const auto generation = envelope.value("sessionGeneration").toInteger();
+    // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
     auto input =
         canonical({"ketplus", 2, "wrapped-session-key", session, generation, 1, recipientDeviceId,
                    recipientKeyVersion, envelope.value("senderDeviceId"),

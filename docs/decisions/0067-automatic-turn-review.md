@@ -11,7 +11,7 @@ Users already pair conversations by hand: a working agent finishes a turn, the u
 asks another conversation to review it, and pastes the findings back. ADR 0027 gives
 conversations numbers and an `AgentBroker` that delivers messages, wakes idle
 receivers, turns a final answer into a reply and limits automatic turns. #120 asks
-KetPlus to run that loop itself, with a reviewer that can never change the
+FaifoCode to run that loop itself, with a reviewer that can never change the
 repository.
 
 ## Decision

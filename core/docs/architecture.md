@@ -1,4 +1,4 @@
-# KetPlus CM architecture
+# FaifoCode architecture
 
 ## Boundaries
 
@@ -28,7 +28,7 @@ Qt application shell
 ```
 
 - `src/app` owns windows, menus, tabs, and user interaction.
-- `src/editor` adapts Scintilla to KetPlus CM concepts. Scintilla API calls must not
+- `src/editor` adapts Scintilla to FaifoCode concepts. Scintilla API calls must not
   leak into the application shell. Editor typography is normalized and persisted
   here, then shared with read-only diff views.
 - `src/core` owns documents and persistence. It must not depend on Qt Widgets.
@@ -59,7 +59,7 @@ Qt application shell
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;
   mouse-wheel and native trackpad pinch gestures zoom the vector scene without
   rasterizing it.
-- Proprietary FaifoCode features consume a pinned KetPlus CM revision and live in
+- Proprietary FaifoCode features consume a pinned FaifoCode revision and live in
   separate files and targets. They must not be added behind compile flags in
   this repository or implemented by modifying CM files without publishing those
   modifications under MPL 2.0.

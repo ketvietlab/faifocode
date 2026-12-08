@@ -65,7 +65,7 @@ exceeding the bound is an explicit error, never truncation or a file fallback.
   local Unix session bus. The collection must already exist and be unlocked.
   Locked/unavailable collections, denied access, malformed replies and operations
   requiring a prompt fail explicitly. Prompt objects are dismissed, never displayed;
-  KetPlus does not unlock a collection or collect its password. Calls have a
+  FaifoCode does not unlock a collection or collect its password. Calls have a
   three-second timeout. The `plain` session algorithm is restricted to the local Unix
   bus; it is not network encryption. Secret Service provides the at-rest store.
 - Other platforms currently return an unavailable-store error. Pro Windows release

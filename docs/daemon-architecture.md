@@ -321,7 +321,7 @@ reports the daemon product version: a newer Desktop asks an older idle daemon to
 exit and then launches its bundled helper, but it continues using an older
 protocol-compatible daemon while any turn or approval is active. Launching an
 older Desktop never downgrades a newer daemon.
-Terminal ownership remains in KetPlus CM. The daemon now enrolls its locally
+Terminal ownership remains in FaifoCode. The daemon now enrolls its locally
 generated X25519/Ed25519 identity through native Ketsuite credentials, obtains
 short-lived challenge credentials, publishes generation-fenced session state,
 uploads stable AES-256-GCM event envelopes from a durable retry cache (key epoch
@@ -1094,7 +1094,7 @@ retained catalog are checked; see
 [ADR 0057](decisions/0057-preserve-unsupported-provider-ownership.md).
 Cursor has no supported
 thread-deletion API in this integration, and its ACP sessions live in Cursor's own store
-outside KetPlus-owned paths. Deleting a Cursor conversation, or one of a provider this
+outside FaifoCode-owned paths. Deleting a Cursor conversation, or one of a provider this
 daemon does not know, removes its local transcript, journal entry, handoff and review
 scratch directories and media, and queues no provider cleanup: that provider's history
 stays with the provider, as the delete dialog says (T-60, 2026-11-12; it was rejected

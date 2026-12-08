@@ -130,7 +130,7 @@ def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
         "creationInfo": {"created": created, "creators": ["Tool: FaifoCode Linux packaging"]},
         "packages": [
             {"SPDXID": "SPDXRef-FaifoCode", "name": "FaifoCode Pro", "versionInfo": version,
-             "downloadLocation": "https://github.com/ketvietlab/ketplus", "filesAnalyzed": False,
+             "downloadLocation": "https://github.com/ketvietlab/faifocode", "filesAnalyzed": False,
              "licenseConcluded": "MPL-2.0", "licenseDeclared": "MPL-2.0", "copyrightText": "NOASSERTION"},
             {"SPDXID": "SPDXRef-Qt", "name": "Qt", "versionInfo": qt_version,
              "downloadLocation": "https://download.qt.io/official_releases/qt/",

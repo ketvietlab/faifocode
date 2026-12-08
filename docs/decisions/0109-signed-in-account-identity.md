@@ -32,7 +32,7 @@ no usage, and no allowance is defined anywhere.
     before this change. That enrollment gets the names at its next sign-in.
   - Nothing goes to remote clients. `remote.status` is local only, as before.
 - **Settings → Account & devices** is a page:
-  - an avatar with initials, the display name, and "username · KétPlus Pro";
+  - an avatar with initials, the display name, and "username · FaifoCode Pro";
   - Manage connections opens Connections;
   - Sign out opens Connections, which asks first, as its own button does;
   - when signed out, the page says "Not signed in" and offers Sign in….

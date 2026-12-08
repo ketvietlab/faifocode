@@ -155,7 +155,7 @@ These are opt-in Linux tests. They reject guest-root driver execution and do
 not belong in the normal macOS/offscreen or provider suites. Every synthetic
 worker has a 25-second self-expiry; each test also kills its owned job and
 escape-control domains in cleanup. No provider account, model, runtime build,
-privileged product broker or new dependency in KetPlus is required.
+privileged product broker or new dependency in FaifoCode is required.
 
 ## Recorded observations
 
@@ -184,7 +184,7 @@ controls deliberately demonstrate the opposite and require the escape.
 
 ## Deployment requirements and unverified behavior
 
-The supplied KetPlus Linux user unit does not yet declare the per-job user-unit
+The supplied FaifoCode Linux user unit does not yet declare the per-job user-unit
 and namespace arrangement tested here. Having a normal daemon user service is
 not equivalent to the tested executor supervisor being that job unit's MainPID.
 The initial image's lack of a user bus also shows why the daemon must check

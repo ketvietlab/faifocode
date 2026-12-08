@@ -430,9 +430,9 @@ if(APPLE)
     # attributes Screen Recording and Accessibility to it. TCC keys grants to the signature's
     # designated requirement: an ad-hoc identity resets them on every rebuild.
     option(KETPLUS_BUNDLE_COMPUTER_AGENT
-        "Build FaifoCode Computer.app (Swift) into FaifoCode Pro.app/Contents/Helpers" ON)
+        "Build FaifoComputer.app (Swift) into FaifoCode Pro.app/Contents/Helpers" ON)
     set(KETPLUS_COMPUTER_SIGN_IDENTITY "-" CACHE STRING
-        "codesign identity for FaifoCode Computer.app; '-' signs ad hoc")
+        "codesign identity for FaifoComputer.app; '-' signs ad hoc")
     if(KETPLUS_BUNDLE_COMPUTER_AGENT)
         add_custom_target(ketplus_bundle_computer_agent ALL
             COMMAND "${PROJECT_SOURCE_DIR}/apps/computer/scripts/build-app.sh"
@@ -445,13 +445,13 @@ if(APPLE)
         )
         # ditto keeps the nested app's own signature.
         install(CODE "
-            set(computer_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Helpers/FaifoCode Computer.app\")
+            set(computer_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Helpers/FaifoComputer.app\")
             file(REMOVE_RECURSE \"\${computer_destination}\")
             execute_process(
-                COMMAND /usr/bin/ditto \"$<TARGET_BUNDLE_DIR:ketplus>/Contents/Helpers/FaifoCode Computer.app\" \"\${computer_destination}\"
+                COMMAND /usr/bin/ditto \"$<TARGET_BUNDLE_DIR:ketplus>/Contents/Helpers/FaifoComputer.app\" \"\${computer_destination}\"
                 RESULT_VARIABLE computer_copy_result)
             if(NOT computer_copy_result EQUAL 0)
-                message(FATAL_ERROR \"Unable to embed FaifoCode Computer.app\")
+                message(FATAL_ERROR \"Unable to embed FaifoComputer.app\")
             endif()"
             COMPONENT Runtime
         )

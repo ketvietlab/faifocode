@@ -142,7 +142,7 @@ class BrandLockupTest : public QObject {
                 layout.edition, root.filePath(layout.application), revision);
             QCOMPARE(information.revision, revision);
             QCOMPARE(information.source.toString(),
-                     "https://github.com/ketvietlab/ketplus/tree/" + revision);
+                     "https://github.com/ketvietlab/faifocode/tree/" + revision);
             QCOMPARE(QDir(information.licenses.toLocalFile()).absolutePath(),
                      QDir(root.filePath(layout.licenses)).absolutePath());
             QVERIFY(QFileInfo::exists(information.notices.toLocalFile()));
@@ -155,7 +155,7 @@ class BrandLockupTest : public QObject {
         window.show();
         const QString revision(40, QLatin1Char('a'));
         ketplus::AboutInformation information{
-            revision, QUrl("https://github.com/ketvietlab/ketplus/tree/" + revision),
+            revision, QUrl("https://github.com/ketvietlab/faifocode/tree/" + revision),
             QUrl::fromLocalFile("/synthetic/licenses/THIRD_PARTY_NOTICES.md"),
             QUrl::fromLocalFile("/synthetic/licenses")};
         QDesktopServices::setUrlHandler("https", this, "recordUrl");
@@ -200,7 +200,7 @@ class BrandLockupTest : public QObject {
         window.show();
         const QString revision(40, QLatin1Char('a'));
         const ketplus::AboutInformation information{
-            revision, QUrl("https://github.com/ketvietlab/ketplus/tree/" + revision), {}, {}};
+            revision, QUrl("https://github.com/ketvietlab/faifocode/tree/" + revision), {}, {}};
         ketplus::showAboutDialog(&window, BrandLockup::Edition::Pro, information);
         for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
             appearance.setMode(mode);

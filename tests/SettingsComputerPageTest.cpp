@@ -33,11 +33,11 @@ class SettingsComputerPageTest final : public QObject {
 
     void togglesAndDenyListPersist() {
 #if defined(Q_OS_WIN)
-        QSKIP("Computer use ships only with the macOS app bundle (FaifoCode Computer.app)");
+        QSKIP("Computer use ships only with the macOS app bundle (FaifoComputer.app)");
 #endif
         QTemporaryDir root;
         const QString helpers = root.filePath(QStringLiteral("Helpers"));
-        const QString front = helpers + QStringLiteral("/FaifoCode Computer.app/") +
+        const QString front = helpers + QStringLiteral("/FaifoComputer.app/") +
                               QLatin1String(computer::frontExecutable);
         QVERIFY(QDir().mkpath(QFileInfo(front).absolutePath()));
         QFile script(front);
@@ -84,11 +84,11 @@ class SettingsComputerPageTest final : public QObject {
 
     void failedSaveRevertsTheToggle() {
 #if defined(Q_OS_WIN)
-        QSKIP("Computer use ships only with the macOS app bundle (FaifoCode Computer.app)");
+        QSKIP("Computer use ships only with the macOS app bundle (FaifoComputer.app)");
 #endif
         QTemporaryDir root;
         const QString helpers = root.filePath(QStringLiteral("Helpers"));
-        const QString front = helpers + QStringLiteral("/FaifoCode Computer.app/") +
+        const QString front = helpers + QStringLiteral("/FaifoComputer.app/") +
                               QLatin1String(computer::frontExecutable);
         QVERIFY(QDir().mkpath(QFileInfo(front).absolutePath()));
         QFile script(front);

@@ -65,9 +65,9 @@ Each edition keeps its own version:
 | Edition | Version source | Tag |
 | --- | --- | --- |
 | FaifoCode (Lite) | `project(KetPlusCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
-| FaifoCode Pro | `project(KetPlus VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
+| FaifoCode Pro | `project(FaifoCode VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
-Tags up to `cm-v0.3.6` are KetPlus CM releases from before the merge (ADR 0029)
+Tags up to `cm-v0.3.6` are FaifoCode releases from before the merge (ADR 0029)
 and stay as they are. To release:
 
 1. Promote the change into `develop` and require every CI job to pass.
@@ -190,12 +190,12 @@ prepare its scoped feed. Use the `bin` directory of the pinned Sparkle SDK as
 Keep the same update prefix, channel and architecture through the R2 upload.
 
 ```sh
-packaging/macos/sign-notarize-dmg.sh --app "$INSTALL_STAGE/KetPlus.app" \
-  --output "$SIGNED_STAGE/KetPlus.app" --identity "$DEVELOPER_ID_IDENTITY" \
+packaging/macos/sign-notarize-dmg.sh --app "$INSTALL_STAGE/FaifoCode Pro.app" \
+  --output "$SIGNED_STAGE/FaifoCode Pro.app" --identity "$DEVELOPER_ID_IDENTITY" \
   --notary-profile "$NOTARY_PROFILE"
 
 UPDATE_DIR="$UPDATE_ROOT/$KETPLUS_UPDATE_CHANNEL/$KETPLUS_UPDATE_ARCH"
-packaging/macos/publish-update.sh --app "$SIGNED_STAGE/KetPlus.app" \
+packaging/macos/publish-update.sh --app "$SIGNED_STAGE/FaifoCode Pro.app" \
   --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
   --channel "$KETPLUS_UPDATE_CHANNEL" --arch "$KETPLUS_UPDATE_ARCH" \
   --sparkle-bin "$SPARKLE_BIN"
@@ -270,7 +270,7 @@ remains an owner-operated pre-release check.
 
 Cloudflare R2 serves the static feed and update assets. The release owner maps
 the approved public HTTPS prefix to the R2 keys `<channel>/<arch>/appcast.xml`,
-`<channel>/<arch>/KetPlus-<version>.zip`, and sibling delta and release-note
+`<channel>/<arch>/FaifoCode-<version>.zip`, and sibling delta and release-note
 files. Snapshots are stored at
 `<channel>/<arch>/snapshots/<version>/<sha256>.xml`. Keep snapshots and every
 object they reference for the rollback window. The public route only needs to
@@ -344,7 +344,7 @@ authorize distribution of an official binary.
 The unsigned package layout is available through the CMake `package` target as
 a branded drag-to-Applications DMG with a deterministic Finder layout that does
 not require Automation permission during packaging. It installs the per-user
-daemon inside `KetPlus.app` and deliberately excludes Codex CLI. Replacing the
+daemon inside `FaifoCode Pro.app` and deliberately excludes Codex CLI. Replacing the
 app preserves journal/token state outside the bundle; on first open, version
 negotiation replaces an older daemon only when it has no active turn. Package
 creation fails if the helper, Qt/QML runtime, SQLite driver, or nested code
@@ -362,12 +362,12 @@ the first launch waits on an online lookup and a scan of every bundled file
 enough to be reported as not responding.
 
 ```bash
-packaging/macos/sign-notarize-dmg.sh --dmg build/release/KetPlus-<version>-arm64.dmg \
+packaging/macos/sign-notarize-dmg.sh --dmg build/release/FaifoCode-<version>-arm64.dmg \
     --identity "Developer ID Application: <team name> (<team id>)" \
     --notary-profile ketplus-notary
 ```
 
-The same tool accepts `--app <staged>/KetPlus.app --output <signed>/KetPlus.app`
+The same tool accepts `--app <staged>/FaifoCode Pro.app --output <signed>/FaifoCode Pro.app`
 for a complete app-only replacement. It copies the source, signs nested code in
 the same order, requires a Developer ID authority and matching Team ID, and checks
 that the app's designated requirement is not a cdhash. `--skip-notarize` does not

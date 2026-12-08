@@ -145,7 +145,7 @@ is not a performance benchmark or a substitute for real-device iOS measurements.
 | Archive conversation | Retained | Continue; visible in Archived | Hidden from main conversation list |
 | Archive worktree | Retained; descendant conversations hidden | Continue; monitor/Stop in Archived | Hidden from main worktree list |
 | Restore from Settings → Archived | Original ownership retained | Does not start/rerun a turn | Stay in Settings; restored item returns to its original list |
-| Delete conversation | Remove KetPlus-owned record/history only after acknowledgment | Block until stopped | Not restorable from Archived; provider-owned history is separate |
+| Delete conversation | Remove FaifoCode-owned record/history only after acknowledgment | Block until stopped | Not restorable from Archived; provider-owned history is separate |
 | Delete worktree | Remove clean linked folder; keep branch; archive conversations | Block until all stopped | History stays bound to original missing folder |
 
 Delete requires typed DELETE, never force-removes dirty files, and blocks the main worktree.
@@ -156,7 +156,7 @@ confirmation copy; Archive is the reversible option.
 
 Native implementation must define the archive/tombstone records and daemon/client sync
 contract before wiring these buttons. Conversation deletion requires a scoped acknowledged
-operation across KetPlus-owned journal/cache/cloud projections and reconnect tombstones;
+operation across FaifoCode-owned journal/cache/cloud projections and reconnect tombstones;
 this prototype does not promise provider deletion or cryptographic erasure. Worktree removal
 belongs to the owning Git/workspace implementation, with identity/dirty/active checks and no
 unrequested branch removal. These are explicit implementation dependencies, not existing APIs.

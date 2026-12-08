@@ -1,11 +1,11 @@
-# KetPlus performance checkpoint — Qt Quick Agent Workspace — 2026-09-09
+# FaifoCode performance checkpoint — Qt Quick Agent Workspace — 2026-09-09
 
 ## Environment
 
 - Base revision: `be4a4d1`
 - Source state: working tree with the Qt Quick Agent Workspace UI mock
 - Build: Release, AppleClang
-- KetPlus: 0.1.0
+- FaifoCode: 0.1.0
 - Qt: 6.11.1
 - OS: macOS 26.2, Darwin 25.2.0
 - Hardware: Apple M1 Pro, 10 CPU cores, 32 GiB RAM

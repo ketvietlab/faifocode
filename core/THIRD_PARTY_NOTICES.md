@@ -1,6 +1,6 @@
 # Third-party notices
 
-KetPlus CM includes or links the components below. Their complete license texts
+FaifoCode includes or links the components below. Their complete license texts
 are stored in `third_party/licenses` and must accompany binary distributions.
 
 The FaifoCode names, mark and lockups are trademarks, all rights reserved, and are

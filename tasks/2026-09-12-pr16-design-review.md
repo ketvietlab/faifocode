@@ -143,7 +143,7 @@ Cam kết mã hóa phải khớp contract/security verification riêng, không s
 ### D06 — P2: Atlas library chưa giữ identity xuyên suốt journey
 
 Card truyền `project`, nhưng `K.url()` không giữ key này cho bước tiếp theo. Probe chọn
-KetPlus Mobile rồi mở preview làm mất project; phần builder chat còn hard-code Onboarding.
+FaifoCode App rồi mở preview làm mất project; phần builder chat còn hard-code Onboarding.
 Với nhiều Atlas thật, flow hiện không chứng minh được người dùng đang sửa/preview đúng bundle.
 
 - private companion service documentation.
@@ -190,7 +190,7 @@ làm mất map đang dùng. Không tự coi receipt demo là kết quả kiểm 
 | Atlas map + floating chat | `AtlasBuilderTab`, `AtlasTab`, KetAtlas viewer | Layout overlay đã có; thêm stable bundle/flow context và bridge public có version |
 | Atlas thumbnails | `AtlasIndex` + library model/cache | Cần bounded/lazy thumbnail generation; không mở WebView cho toàn bộ thư viện |
 | Connections | `RemoteControlView` + daemon IPC/control plane | Sign-in/pair/approve/revoke đã có; map trạng thái thật và acknowledgment, không mang demo bypass sang Release |
-| Editor/Git/terminal/settings/shared UI | Public KetPlus CM, rồi release/pin vào Desktop | Không sửa trong private vendor submodule hoặc tạo bản sao private |
+| Editor/Git/terminal/settings/shared UI | Public FaifoCode, rồi release/pin vào Desktop | Không sửa trong private vendor submodule hoặc tạo bản sao private |
 
 Không port DOM mock thành toàn bộ app. Dùng Két Design System làm nguồn token/interaction,
 mapping qua native theme/components. Viewer Atlas vẫn do KetAtlas cung cấp; thay đổi public

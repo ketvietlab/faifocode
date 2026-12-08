@@ -15,31 +15,31 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "reason": "Theme metadata/property has no supported FaifoCode behavior",
             "sourcePath": "extension/theme/dracula.json/$schema",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "reason": "Theme metadata/property has no supported FaifoCode behavior",
             "sourcePath": "extension/theme/dracula.json/author",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "reason": "Theme metadata/property has no supported FaifoCode behavior",
             "sourcePath": "extension/theme/dracula.json/dracula",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "reason": "Theme metadata/property has no supported FaifoCode behavior",
             "sourcePath": "extension/theme/dracula.json/maintainers",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Theme metadata/property has no supported KetPlus behavior",
+            "reason": "Theme metadata/property has no supported FaifoCode behavior",
             "sourcePath": "extension/theme/dracula.json/semanticClass",
             "targetPath": ""
         },
@@ -63,13 +63,13 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.foreground",
             "targetPath": "editor.caret"
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.background",
             "targetPath": "editor.gutterBg"
         },
@@ -111,13 +111,13 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/foreground",
             "targetPath": "ui.chrome.textSecondary"
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/panel.border",
             "targetPath": "ui.chrome.border"
         },
@@ -141,13 +141,13 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/foreground",
             "targetPath": "ui.sidebar.fg"
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/panel.border",
             "targetPath": "ui.sidebar.border"
         },
@@ -189,7 +189,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/foreground",
             "targetPath": "ui.list.fg"
         },
@@ -237,7 +237,7 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/button.background",
             "targetPath": "ui.button.hover"
         },
@@ -255,13 +255,13 @@
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/terminal.foreground",
             "targetPath": "terminal.cursor"
         },
         {
             "disposition": "approximated",
-            "reason": "First available fallback color used for nearest KetPlus component",
+            "reason": "First available fallback color used for nearest FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.selectionBackground",
             "targetPath": "terminal.selection"
         },
@@ -375,277 +375,277 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/activityBar.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/activityBar.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/activityBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/activityBar.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/activityBar.inactiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/activityBarBadge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/activityBarBadge.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/badge.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/badge.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/breadcrumb.activeSelectionForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/breadcrumb.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/breadcrumb.focusForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/breadcrumb.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/breadcrumbPicker.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/button.secondaryBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/button.secondaryForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/button.secondaryHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/debugToolBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/dropdown.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/dropdown.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/dropdown.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.findMatchBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.findMatchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.findRangeHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.foldBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.hoverHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.lineHighlightBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.rangeHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.selectionHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.snippetFinalTabstopHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.snippetFinalTabstopHighlightBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.snippetTabstopHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.snippetTabstopHighlightBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.wordHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editor.wordHighlightStrongBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorBracketHighlight.foreground1",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorBracketHighlight.foreground2",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorBracketHighlight.foreground3",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorBracketHighlight.foreground4",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorBracketHighlight.foreground5",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorBracketHighlight.foreground6",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorBracketHighlight.unexpectedBracket.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorCodeLens.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorError.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorGroup.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorGroup.dropBackground",
             "targetPath": ""
         },
@@ -657,277 +657,277 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorGutter.addedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorGutter.deletedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorGutter.modifiedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorHoverWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorHoverWidget.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorIndentGuide.activeBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorIndentGuide.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorLink.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorMarkerNavigation.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.addedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.currentContentForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.deletedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.errorForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.incomingContentForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.infoForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.modifiedForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.selectionHighlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.wordHighlightForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorOverviewRuler.wordHighlightStrongForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorRuler.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorSuggestWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorSuggestWidget.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorSuggestWidget.selectedBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorWarning.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorWhitespace.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/editorWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/extensionButton.prominentBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/extensionButton.prominentForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/extensionButton.prominentHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/gitDecoration.conflictingResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/gitDecoration.deletedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/gitDecoration.ignoredResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/gitDecoration.modifiedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/gitDecoration.untrackedResourceForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/inlineChat.regionHighlight",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/input.placeholderForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/inputOption.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/inputValidation.errorBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/inputValidation.infoBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/inputValidation.warningBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/list.dropBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/list.errorForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/list.focusBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/list.highlightForeground",
             "targetPath": ""
         },
@@ -939,343 +939,343 @@
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/list.warningForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/listFilterWidget.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/listFilterWidget.noMatchesOutline",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/listFilterWidget.outline",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/merge.currentHeaderBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/merge.incomingHeaderBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/panelTitle.activeBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/panelTitle.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/panelTitle.inactiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekView.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewEditor.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewEditor.matchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewResult.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewResult.fileForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewResult.lineForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewResult.matchHighlightBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewResult.selectionBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewResult.selectionForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewTitle.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewTitleDescription.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/peekViewTitleLabel.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/pickerGroup.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/pickerGroup.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/progressBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/selection.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.checkboxBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.checkboxBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.checkboxForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.dropdownBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.dropdownBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.dropdownForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.headerForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.modifiedItemIndicator",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.numberInputBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.numberInputBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.numberInputForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.textInputBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.textInputBorder",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/settings.textInputForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/sideBarSectionHeader.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/sideBarTitle.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBar.background",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBar.debuggingBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBar.debuggingForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBar.foreground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBar.noFolderBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBar.noFolderForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBarItem.prominentBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBarItem.prominentHoverBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBarItem.remoteBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/statusBarItem.remoteForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/tab.activeBorderTop",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/tab.border",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/titleBar.activeForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/titleBar.inactiveBackground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/titleBar.inactiveForeground",
             "targetPath": ""
         },
         {
             "disposition": "skipped",
-            "reason": "Workbench color ID has no corresponding KetPlus component",
+            "reason": "Workbench color ID has no corresponding FaifoCode component",
             "sourcePath": "extension/theme/dracula.json/colors/walkThrough.embeddedEditorBackground",
             "targetPath": ""
         },

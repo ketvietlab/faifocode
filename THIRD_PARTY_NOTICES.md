@@ -9,7 +9,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 
 | Component | Version | License file |
 | --- | --- | --- |
-| KetPlus CM | `cm-v0.3.6` — https://github.com/ketvietlab/ketplus/tree/cm-v0.3.6 | `KetPlus-CM-MPL-2.0.txt` |
+| FaifoCode | `cm-v0.3.6` — https://github.com/ketvietlab/faifocode/tree/cm-v0.3.6 | `KetPlus-CM-MPL-2.0.txt` |
 | Qt | 6.11 or later | Generated from the exact deployed Qt build before release |
 | AppImage type2 runtime (Linux engineering packages) | `fedfad51acc2860b2916a1eef32ba4a500ff31ef` — https://github.com/AppImage/type2-runtime | `AppImage-runtime.txt`; lists static dependencies; their corresponding source/relink obligations remain a publication gate |
 | KetPlus Syntax | `2a189e6ee279aafa7d1cd2567b00566c8f6ff279` — https://github.com/ketvietlab/ketplus-syntax/tree/2a189e6ee279aafa7d1cd2567b00566c8f6ff279 | `KetPlus-Syntax-MPL-2.0.txt` |

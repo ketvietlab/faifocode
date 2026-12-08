@@ -43,7 +43,7 @@ int main() {
 
 ```json
 {
-  "editor": "KetPlus",
+  "editor": "FaifoCode",
   "preview": true,
   "languages": ["Markdown", "Mermaid"]
 }

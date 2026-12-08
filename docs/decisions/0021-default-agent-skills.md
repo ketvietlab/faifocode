@@ -1,11 +1,11 @@
-# 0021: Default agent skills shipped with KetPlus
+# 0021: Default agent skills shipped with FaifoCode
 
 Status: accepted
 Date: 2026-10-08
 
 ## Context
 
-Mockups, Atlas bundles and UI work in KetPlus should follow the same standards
+Mockups, Atlas bundles and UI work in FaifoCode should follow the same standards
 without the user mentioning a skill every turn: KetAtlas for mocks and the Atlas
 screen, the enterprise-grade bar for UI and frontend work, and Két Design System
 when the user has not chosen a design system. User skill folders differ between
@@ -15,8 +15,8 @@ desktop's skill wrapping.
 
 ## Decision
 
-- KetPlus ships `assets/agent-skills/{ket-atlas,enterprise-grade,ket-design-system}`
-  in `KetPlus.app/Contents/Resources/agent-skills`. Desktop (`Contents/MacOS`) and
+- FaifoCode ships `assets/agent-skills/{ket-atlas,enterprise-grade,ket-design-system}`
+  in `FaifoCode Pro.app/Contents/Resources/agent-skills`. Desktop (`Contents/MacOS`) and
   the daemon (`Contents/Helpers`) both resolve `../Resources/agent-skills`.
   `VerifyBundle.cmake` rejects a bundle missing one of them.
 - `hostAgentInstructions` appends a `[KetPlus default skills]` block naming each
@@ -34,7 +34,7 @@ desktop's skill wrapping.
 
 ## Consequences
 
-- Updating a shipped skill is a KetPlus release: copy the new text into
+- Updating a shipped skill is a FaifoCode release: copy the new text into
   `assets/agent-skills` and advance the product version. The ket-design-system copy
   keeps its MIT `LICENSE`; the other two are Két Việt proprietary.
 - The policy is model guidance, not enforcement.

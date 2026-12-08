@@ -2,7 +2,7 @@
 
 Date: 2026-09-12
 
-KetPlus treats archive, restore, and delete as different operations:
+FaifoCode treats archive, restore, and delete as different operations:
 
 - Archive is reversible metadata and remains available while a turn runs. Archiving does not
   interrupt the daemon session.
@@ -10,7 +10,7 @@ KetPlus treats archive, restore, and delete as different operations:
   the archived Git administration-directory identity; a
   conversation's worktree must still exist. Failed validation leaves the archived marker intact.
 - Conversation delete requires an idle turn, explicit typed confirmation, daemon acknowledgement,
-  and a transactional purge of the KetPlus journal projections. Remote deletion additionally uses
+  and a transactional purge of the FaifoCode journal projections. Remote deletion additionally uses
   a server-issued two-minute challenge bound to owner, device, scope, generation, lifecycle
   revision, and action. HTTP 202 means accepted only: the cloud lifecycle moves from revision N to
   pending N+1, and only a successful daemon result creates the durable N+2 tombstone. The daemon

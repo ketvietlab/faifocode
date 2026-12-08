@@ -2,11 +2,11 @@
 
 Wave 1 audits native public foundations and proposes public extension seams for
 future consumers. It does not port private product UI and does not change default
-KetPlus CM behavior.
+FaifoCode behavior.
 
 Base revision:
 
-- Public repository: `ketvietlab/ketplus`
+- Public repository: `ketvietlab/faifocode`
 - Base branch: `origin/develop`
 - Base SHA: `7ac9d758f1b095b4f85362d40fe4b6e55c261680`
 

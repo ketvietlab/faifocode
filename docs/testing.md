@@ -176,14 +176,14 @@ offscreen plugin next to the executable and use the review capture (see
 `docs/design-system.md`):
 
 ```bat
-windeployqt --no-translations --compiler-runtime build\lite-dev\core\KetPlusCM.exe
+windeployqt --no-translations --compiler-runtime build\lite-dev\core\FaifoCode.exe
 copy %QT_ROOT%\plugins\platforms\qoffscreend.dll build\lite-dev\core\platforms\
 set QT_QPA_PLATFORM=offscreen
 set KETPLUS_CAPTURE=smoke.png
-build\lite-dev\core\KetPlusCM.exe <repository-folder>
+build\lite-dev\core\FaifoCode.exe <repository-folder>
 ```
 
-The Debug executable is `core\KetPlusCM.exe` and needs the OpenSSL `bin`
+The Debug executable is `core\FaifoCode.exe` and needs the OpenSSL `bin`
 directory on `PATH`. A capture of a folder holding a Markdown file and a Git
 repository shows the Markdown preview, `Git: <branch>` with the changed-file
 count, the file's CRLF and UTF-8 BOM, and the light and dark themes. The
@@ -1589,7 +1589,7 @@ before destructor cleanup. The same diagnostic opt-in includes passing iteration
 It retains the 12 iterations and existing deadlines, and logs no protocol bodies,
 lease values or command arguments.
 
-Integration acceptance at `cc914a05` ([PR #763](https://github.com/ketvietlab/ketplus/pull/763))
+Integration acceptance at `cc914a05` ([PR #763](https://github.com/ketvietlab/faifocode/pull/763))
 ran the fresh serialized Pro matrix: 242 passed, one skipped and eight failed
 out of 251 suites. Failures were in ChatMermaid, DaemonLifecycle, SessionFork,
 AgentMessaging, DesktopDaemonClient, ConversationAttentionDaemon,
@@ -2161,7 +2161,7 @@ directory:
 qa_home="$(mktemp -d)"
 HOME="$qa_home" CFFIXED_USER_HOME="$qa_home" \
   KETPLUS_QA_SETTINGS_DIR="$qa_home/settings" KETPLUS_DISABLE_DAEMON_AUTOSTART=1 \
-  "$qa_bundle/Contents/MacOS/KetPlus"
+  "$qa_bundle/Contents/MacOS/FaifoCode Pro"
 ```
 
 Desktop routes default QSettings to INI files under the directory's `user` and

@@ -7,7 +7,7 @@ Date: 2026-12-05
 
 Resting the mouse on an identifier in the editor shows nothing. Editors usually
 answer that from a language server. A server per language and per worktree is
-too heavy for how KétPlus is used: one window often holds many worktrees of the
+too heavy for how FaifoCode is used: one window often holds many worktrees of the
 same repository while agents edit them in the background, and `tsserver` or
 `clangd` each take hundreds of megabytes to gigabytes per project. ADR 0135
 already starts clangd on demand for C/C++ navigation; hover should not make that

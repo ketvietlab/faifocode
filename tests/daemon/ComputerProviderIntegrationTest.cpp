@@ -66,7 +66,7 @@ class ComputerProviderIntegrationTest final : public QObject {
         QTemporaryDir root;
         QVERIFY(!qEnvironmentVariable("KETPLUS_COMPUTER_TOOLS_CONFIG").isEmpty());
         QVERIFY(!qEnvironmentVariable("KETPLUS_COMPUTER_DIR").isEmpty());
-        const QString app = root.filePath(QStringLiteral("FaifoCode Computer.app"));
+        const QString app = root.filePath(QStringLiteral("FaifoComputer.app"));
         const QString front = app + QStringLiteral("/") + QLatin1String(computer::frontExecutable);
         QVERIFY(QDir().mkpath(QFileInfo(front).absolutePath()));
         QFile script(front);

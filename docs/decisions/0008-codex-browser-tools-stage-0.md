@@ -59,7 +59,7 @@ every session uses an isolated temporary profile.
   now by default.
 
 The stage 0 text below is kept for history; where it says opt-in, `loopback`
-default, `*` rejected or "restart KetPlus", wave 1 applies.
+default, `*` rejected or "restart FaifoCode", wave 1 applies.
 
 ## Context
 
@@ -105,7 +105,7 @@ experimental, default-off setting, from a source checkout only.
   ADR 0009 (not written yet). Artifacts live in the owner-only
   `$GenericDataLocation/Ketsuite/KetPlus/browser/artifacts`. Settings are read
   at each Codex process start; a running provider keeps its configuration until
-  it restarts (restart KetPlus and the daemon to apply immediately). Any invalid
+  it restarts (restart FaifoCode and the daemon to apply immediately). Any invalid
   origin list or missing runtime file launches Codex without the server.
 - **Transcript.** `mcpToolCall` items from `ketplus_browser` render as activity
   rows (`browser.<operation>`, tool name, status, sanitized argument summary).
@@ -144,7 +144,7 @@ experimental, default-off setting, from a source checkout only.
   for navigations, subresources, popups, WebSockets and `browser.session.request`.
   Tool input can only narrow it.
 - The desktop Codex path runs turns with `approvalPolicy: never`, and the daemon
-  does too under the `full` execution policy (otherwise `on-request`). KetPlus
+  does too under the `full` execution policy (otherwise `on-request`). FaifoCode
   adds no browser-specific approval, so the user-configured ceiling is the guard.
   Keep it at `loopback` unless a remote origin is explicitly required.
 - `browser.session.request` sends same-session cookies to allowed origins. A
@@ -208,7 +208,7 @@ every request other than command/file-change approvals with
   (`approval.requested`, `request_type = "mcp_tool_call"`) for desktop and remote
   clients, answered `{"action":"accept","content":{}}` or
   `{"action":"decline"}`; expiry declines.
-- Requests KetPlus cannot answer (URL/user-verification or real input
+- Requests FaifoCode cannot answer (URL/user-verification or real input
   elicitations, `item/permissions/requestApproval`, `item/tool/call`, unknown
   methods) are refused in their own response shape and journaled as
   `provider.request_declined` (`method`, `reason`, optional `server_name`; no
@@ -228,6 +228,6 @@ expansion and credentialed requests.
 
 - Passing settings over daemon IPC: more protocol surface for a single-user,
   same-machine file; deferred to stage 1's broker.
-- Writing `~/.codex/config.toml`: mutates user configuration outside KetPlus.
+- Writing `~/.codex/config.toml`: mutates user configuration outside FaifoCode.
 - Developer instructions via `-c developer_instructions`: would override a
   user's own value; the skill pointer and MCP instructions are sufficient.

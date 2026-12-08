@@ -13,7 +13,7 @@ Column {
 
     required property var window
     property string platform: "windows" // or "linux"
-    property string title: "KétPlus"
+    property string title: "FaifoCode"
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 

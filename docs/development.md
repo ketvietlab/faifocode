@@ -114,7 +114,7 @@ cmake --build --preset daemon-release --target package
 
 `package` runs `cmake --install` into CPack's staging tree, so nothing is copied from the build
 tree by hand, and zips `bin\`, `plugins\`, `lib\ketplus\` and `share\licenses\ketplus\` as
-`KetPlus-Daemon-<version>-Windows-AMD64.zip` (`KetPlus-<version>-windows-AMD64.zip` for the
+`FaifoCode-Daemon-<version>-Windows-AMD64.zip` (`FaifoCode-<version>-windows-AMD64.zip` for the
 desktop). The install rules are in `packaging/windows/WindowsDeploy.cmake`: `windeployqt` runs on
 every executable (Qt DLLs and plugins), the MSVC runtime DLLs and the two OpenSSL 3 DLLs are
 installed beside them, and the license texts come from the shared rules. `Qt-Third-Party-Notices.txt` is generated at install time by `packaging/windows/QtNotices.cmake` from the SBOM that the Qt build installs in its `sbom/` folder, for the Qt libraries and image-format plugins actually staged; the Qt installation must contain `sbom/`, otherwise `cmake --install` fails. To install without
@@ -127,12 +127,12 @@ directories, so a local Qt or OpenSSL cannot hide a missing DLL):
 cmake -DSTAGE=<dir> -DKETPLUS_VERSION=<x.y.z> -P packaging/windows/VerifyStagedTree.cmake
 ```
 
-On the Pro tree it also starts `KetPlus.exe` with `QT_QPA_PLATFORM=offscreen` and expects it to
+On the Pro tree it also starts `FaifoCodePro.exe` with `QT_QPA_PLATFORM=offscreen` and expects it to
 still be running after a few seconds; a missing Qt DLL or plugin shows as an early exit. That
 proves the libraries load, not that the window looks right.
 
 The Pro package (`release` preset, `KETPLUS_BUNDLE_BROWSER_RUNTIME` default ON for Release) also
-installs the browser runtime in `lib\ketplus\ketplus-browser`, where `KetPlus.exe` finds it
+installs the browser runtime in `lib\ketplus\ketplus-browser`, where `FaifoCodePro.exe` finds it
 (ADR 0009): the pinned `node.exe` (win32-x64 zip, sha256 in `apps/browser/runtime/node-runtime.json`),
 the `apps/browser` production dependencies and the skill, staged by
 `apps/browser/scripts/package-runtime.mjs` (`packaging/windows/BrowserRuntime.cmake`). Staging needs
@@ -165,7 +165,7 @@ replacement bundles advance it so an older installed daemon can upgrade when its
 - `release`: Release build without tests in `build/release`.
 - `KETPLUS_BUILD_TESTS`: controls Pro tests.
 - `KETPLUS_BUILD_BENCHMARKS`: controls benchmark executables.
-- `KETPLUS_USE_COMPILER_CACHE`: inherited from KetPlus CM and enabled by
+- `KETPLUS_USE_COMPILER_CACHE`: inherited from FaifoCode and enabled by
   default. CMake selects `sccache`, then `ccache`, if installed.
 
 ### Copilot CLI policy helpers
@@ -218,9 +218,9 @@ local Control API to one already-running daemon, give both processes the same
 Run the desktop application with:
 
 ```sh
-open build/dev/KetPlus.app         # macOS
-./build/dev/KetPlus                # Linux
-build\dev\KetPlus.exe              # Windows
+open "build/dev/FaifoCode Pro.app"       # macOS
+./build/dev/faifocode-pro            # Linux
+build\dev\FaifoCodePro.exe              # Windows
 ```
 
 For UI-only review of the Connections sign-in and Add-device QR flow, configure
@@ -232,7 +232,7 @@ cmake -S . -B build/remote-demo -G Ninja \
   -DKETPLUS_ENABLE_REMOTE_DEMO=ON \
   -DCMAKE_PREFIX_PATH="$QT_ROOT"
 cmake --build build/remote-demo --target ketplus
-KETPLUS_REMOTE_DEMO=1 open build/remote-demo/KetPlus.app
+KETPLUS_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode Pro.app"
 ```
 
 Both the compile-time option and environment flag are required. Continue in
@@ -256,7 +256,7 @@ required). The fonts are compiled into Qt resources and registered at startup; t
 ships with the application notices. Porto Faifo Sans is the interface default and Porto
 Faifo Mono the code default in every edition.
 
-The macOS package contains one `KetPlus.app`; its per-user daemon is embedded at
+The macOS package contains one `FaifoCode Pro.app`; its per-user daemon is embedded at
 `Contents/Helpers/ketplus_daemon`. Codex CLI and Cursor CLI remain external
 integrations and are deliberately not copied into the application.
 
@@ -308,8 +308,8 @@ as a replacement for the user's installed app, sign a copy with the same Develop
 ID Application identity used for previous replacements:
 
 ```sh
-packaging/macos/sign-notarize-dmg.sh --app <stage>/KetPlus.app \
-    --output <signed-stage>/KetPlus.app \
+packaging/macos/sign-notarize-dmg.sh --app <stage>/FaifoCode Pro.app \
+    --output <signed-stage>/FaifoCode Pro.app \
     --identity "Developer ID Application: <team name> (<team id>)" --skip-notarize
 ```
 
@@ -470,7 +470,7 @@ upload. Without a feed, Settings → Updates says that
 the build is not configured.
 
 The direct-download install flow is: open the KetSuite-provided DMG, drag
-`KetPlus.app` to its `Applications` shortcut, and replace the existing app when
+`FaifoCode Pro.app` to its `Applications` shortcut, and replace the existing app when
 upgrading. There is no separate daemon or Codex installer. Opening the installed
 application negotiates the daemon product version. An idle older daemon exits
 and Desktop launches the new bundled helper. An active daemon is retained until
@@ -541,7 +541,7 @@ Mermaid CLI, and KetAtlas are runtime integrations. Their installation and
 opt-in checks are documented in `agent-workspace.md`, the root README, and
 `testing.md`.
 
-On macOS the desktop build also builds `KetPlus Computer.app` from
+On macOS the desktop build also builds `FaifoComputer.app` from
 `apps/computer` with the Xcode Swift toolchain (`KETPLUS_BUNDLE_COMPUTER_AGENT`,
 default ON). The default ad-hoc signature changes on every build, which resets
 its Screen Recording and Accessibility grants. To keep the grants across

@@ -24,7 +24,7 @@ Run `assets/icons/generate-app-icons.sh` on macOS (swiftc with AppKit/CoreText,
 | Output | Lite (`core/`) | Pro |
 | --- | --- | --- |
 | macOS icon, 16–512 @1x/@2x | `core/assets/icons/KetPlus.icns` | `assets/icons/KetPlus.icns` |
-| Windows icon, 16–256 | `core/assets/icons/KetPlus.ico` | `assets/icons/KetPlus.ico` |
+| Windows icon, 16–256 | `core/assets/icons/FaifoCode.ico` | `assets/icons/FaifoCode.ico` |
 | Window icon, 1024 px | `core/assets/brand/ketplus-app-icon.png` | `assets/brand/ketplus-app-icon.png` |
 | Linux hicolor, 16–512 | `core/assets/linux/hicolor` (`ketplus`) | `packaging/linux/hicolor` (`ketplus-pro`) |
 | Widget lockup mark, 256 px | `core/assets/brand/ketplus-mark-256.png` | `assets/brand/ketplus-mark-256.png` |

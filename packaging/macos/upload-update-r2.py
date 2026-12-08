@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 POLICY = runpy.run_path(str(Path(__file__).with_name("update-release-policy.py")))
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 VERSION = r"[0-9][A-Za-z0-9.+_-]*"
-ARCHIVE = re.compile(r"KetPlus-(" + VERSION + r")\.zip")
+ARCHIVE = re.compile(r"FaifoCode-(" + VERSION + r")\.zip")
 SNAPSHOT = re.compile(VERSION + r"/[0-9a-f]{64}\.xml")
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]*")
 MIME = {".zip": "application/zip", ".delta": "application/octet-stream",

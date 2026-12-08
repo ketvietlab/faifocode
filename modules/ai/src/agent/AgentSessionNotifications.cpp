@@ -420,7 +420,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         session->historyError = QStringLiteral("Unable to refresh pending approvals: %1")
                                     .arg(params.value("message").toString());
         session->historyErrorNewer = false;
-        qWarning().noquote() << "KetPlus:" << session->historyError;
+        qWarning().noquote() << "FaifoCode:" << session->historyError;
         emitHistoryState(session);
         emit errorOccurred(session->historyError);
         return;

@@ -232,7 +232,7 @@ Basic.ApplicationWindow {
                     id: editor
                     window: app
                     explorerVisible: app.screen === "explorer" && app.sidebarOpen
-                    productName: "KétPlus"
+                    productName: "FaifoCode"
                     singleStatusBar: true
                     quickOpenKey: app.modKey + "P"
                 }

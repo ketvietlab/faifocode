@@ -5,7 +5,7 @@ Status: accepted (Jay, 2026-11-11). Amends ADR 0107 and ADR 0113.
 ## Context
 
 ADR 0107 stored a conversation's tags in the daemon, and ADR 0113 added the tag
-catalog, **Manage tags…** and the `tags.changed` push. KétPlus Pro drew them in the
+catalog, **Manage tags…** and the `tags.changed` push. FaifoCode Pro drew them in the
 conversation header (tag chips, **Add tag**, the tag menu, click to filter), in the
 sidebar rows and in the "Tagged <label>" filter above the repositories. The Qt mock
 (`mockups/qt`, ADR 0033) drew the same.
@@ -16,7 +16,7 @@ group the work. Jay decided that tags leave the UI and that the daemon stays as 
 
 ## Decision
 
-- KétPlus Pro and the Qt mock draw no user tag: no chips in the conversation header,
+- FaifoCode Pro and the Qt mock draw no user tag: no chips in the conversation header,
   no **Add tag** or tag menu, no **Manage tags…**, no tag filter above the
   repositories, no tags in sidebar rows, hints, accessible descriptions, the compact
   window, search or menus.

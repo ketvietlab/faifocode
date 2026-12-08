@@ -57,7 +57,7 @@ inherit the build user's browser settings, credentials or Node preloads.
 ## Installed layout and checks
 
 The AppImage has `AppRun` and `usr/`; the deb installs the same runtime under
-`/opt/ketplus-pro`, with a `KetPlus` launcher, desktop entry and hicolor icons.
+`/opt/ketplus-pro`, with a `faifocode-pro` launcher, desktop entry and hicolor icons.
 `ketplus-pro --build-info` reports the bundled daemon's build identity and fixed
 production URL. `ketplus-pro --daemon` starts that daemon. Both formats include
 dynamic Qt libraries, QPA/QML plugins, the WebView backend, QtWebEngineProcess,
@@ -124,7 +124,7 @@ job and both clean-format smokes must finish green before release acceptance.
 There is no release upload, feed update, production secret or signing step.
 No manual release workflow dispatch is needed. Native ARM CI is the selected
 execution route; never enable host emulation as a fallback.
-Native ARM run [43395056220](https://github.com/ketvietlab/ketplus/actions/runs/43395056220)
+Native ARM run [43395056220](https://github.com/ketvietlab/faifocode/actions/runs/43395056220)
 already passed compilation, tests and both SDK-free artifact smokes. That earlier
 build-only PR run remains engineering evidence; its integration PR caller was
 removed, and no replacement run is dispatched for the review fixes.

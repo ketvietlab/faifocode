@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Manual check of the real approval panel (ADR 0030) on a release build, for example
-// FaifoCode Pro.app/Contents/Helpers/FaifoCode Computer.app from the desktop build. Uses no
+// FaifoCode Pro.app/Contents/Helpers/FaifoComputer.app from the desktop build. Uses no
 // provider quota and posts no input. You answer the panel three times: Deny, Esc, Allow.
 // Allow is disabled for the first second after the panel appears.
 // The agent is started with KETPLUS_COMPUTER_TEST_APPROVAL=allow on purpose: a release
 // build must ignore it and still show the panel.
-// Usage: node approval-check.mjs "<FaifoCode Computer.app>" "<FaifoCode Computer Fixture.app>"
+// Usage: node approval-check.mjs "<FaifoComputer.app>" "<FaifoComputer Fixture.app>"
 import { execFileSync, spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +15,7 @@ import { stdin, stdout } from "node:process";
 
 const [app, fixtureApp] = process.argv.slice(2).map((path) => resolve(path));
 if (!app || !fixtureApp) {
-  console.error('usage: approval-check.mjs "<FaifoCode Computer.app>" "<FaifoCode Computer Fixture.app>"');
+  console.error('usage: approval-check.mjs "<FaifoComputer.app>" "<FaifoComputer Fixture.app>"');
   process.exit(2);
 }
 const dir = "/tmp/kpc-approval"; // short: Unix socket paths are limited to 104 bytes
@@ -58,7 +58,7 @@ const terminal = createInterface({ input: stdin, output: stdout });
 const ask = (question) => new Promise((done) => terminal.question(question, done));
 
 async function request(instruction) {
-  console.log(`\n>>> A "FaifoCode Computer" panel opens. ${instruction}`);
+  console.log(`\n>>> A "FaifoComputer" panel opens. ${instruction}`);
   const started = Date.now();
   const answer = JSON.parse(await call("request_access", {
     apps: ["dev.ketplus.computer.fixture"], reason: "Approval check: type into the fixture's field.",

@@ -27,7 +27,7 @@ bool DaemonReleaseChannel::permits(const QUrl& url) const {
     if (url.scheme() != "https" || (url.port() != -1 && url.port() != 443))
         return false;
     return (url.host() == "github.com" &&
-            url.path().startsWith("/ketvietlab/ketplus/releases/download/v" + version + "/")) ||
+            url.path().startsWith("/ketvietlab/faifocode/releases/download/v" + version + "/")) ||
            url.host() == "release-assets.githubusercontent.com" ||
            url.host() == "objects.githubusercontent.com";
 }

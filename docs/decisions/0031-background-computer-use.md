@@ -5,7 +5,7 @@ Date: 2026-10-19
 
 ## Context
 
-The first `KetPlus Computer` release (ADR 0030) posts HID events. It moves the
+The first `FaifoComputer` release (ADR 0030) posts HID events. It moves the
 user's pointer, types into the frontmost app, and can only click a window that
 is on top at the point. The user cannot work while the agent acts. A system
 banner over the target makes a click fail. Codex computer use works in the

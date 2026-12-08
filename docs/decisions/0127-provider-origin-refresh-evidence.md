@@ -309,7 +309,7 @@ and provider configuration directories, and do not inherit authentication or
 user configuration. Codex additionally forces file credential storage in its
 test profile: `login status` exits 1 and reports not logged in. Cursor `status`
 exits 0 but reports not authenticated. Those isolated profiles lacked auth;
-this did not assess the existing KetPlus authentication integration. See the
+this did not assess the existing FaifoCode authentication integration. See the
 corrected follow-up below. Official references describe
 [Codex file storage and login](https://learn.chatgpt.com/docs/auth) and
 [Cursor login](https://cursor.com/docs/cli/reference/authentication).
@@ -381,7 +381,7 @@ or mutation-support acceptance criteria.
 ## Official authentication route and bounded probe follow-up
 
 The clean-HOME login checkpoint above was a test-environment mismatch. The user
-confirmed that all three providers already work through KetPlus. The follow-up
+confirmed that all three providers already work through FaifoCode. The follow-up
 therefore keeps the inherited provider environment and official credential-store
 integration used by the production adapters, and separates only the new
 synthetic conversation and cwd. It does not copy credentials, inspect previous

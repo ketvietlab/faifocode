@@ -29,7 +29,7 @@ native desktop UI tasks remain unaffected.
   prompt. Caller-supplied policy metadata is overwritten at the daemon boundary.
 - Cursor ACP has no system-prompt field. Each prompt carries a separate leading
   text block derived from the session's injected MCP state. User text and image
-  blocks remain separate and unchanged. KetPlus does not journal the host block
+  blocks remain separate and unchanged. FaifoCode does not journal the host block
   as user-authored conversation text.
 - Disabled, invalid or unresolved browser configurations produce explicit
   unavailable guidance, replacing stale instructions when a session resumes.
@@ -56,12 +56,12 @@ The host backs this with cleanup when a turn ends, since a model can forget:
   sessions created before that time. A session a following turn already opened
   is kept.
 
-So a session never carries into a later turn inside KetPlus, even at the user's
-request; the retention exception applies only outside KetPlus.
+So a session never carries into a later turn inside FaifoCode, even at the user's
+request; the retention exception applies only outside FaifoCode.
 
 This adds model instructions, not a security enforcement layer. It does not
 remove other provider tools or change their permission modes. The existing
-browser origin proxy remains the enforcement boundary for KetPlus browser calls.
+browser origin proxy remains the enforcement boundary for FaifoCode browser calls.
 
 ## Verification
 

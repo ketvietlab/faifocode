@@ -249,7 +249,7 @@ void AgentSessionManager::readDaemonHistoryBatchPage(
             // The only record of why a window stopped loading: the notice itself
             // names no cause, and the tooltip carrying this string is reachable
             // only while the reader keeps the pointer on the retry control.
-            qWarning().noquote() << "KetPlus: transcript history page failed ("
+            qWarning().noquote() << "FaifoCode: transcript history page failed ("
                                  << (batch->newer ? "newer" : "older")
                                  << "), code=" << page.value("error_code").toString("<none>") << ":"
                                  << error;
@@ -364,7 +364,7 @@ void AgentSessionManager::refenceDaemonHistory(const SessionPtr& session, const 
                     failDaemonHistoryCatchup(session, head, failure);
                     return;
                 }
-                qWarning().noquote() << "KetPlus: transcript head read failed:" << failure;
+                qWarning().noquote() << "FaifoCode: transcript head read failed:" << failure;
                 session->historyError = failure;
                 session->historyErrorNewer = newer;
                 emitHistoryState(session);

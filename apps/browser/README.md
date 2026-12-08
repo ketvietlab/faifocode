@@ -71,7 +71,7 @@ Tests use the same selection; run them against Playwright’s Chromium with
 
 `node scripts/package-runtime.mjs --out <dir> [--node-cache <dir>]` stages the
 self-contained runtime that macOS Release builds copy into
-`KetPlus.app/Contents/Resources/ketplus-browser` (CMake option
+`FaifoCode Pro.app/Contents/Resources/ketplus-browser` (CMake option
 `KETPLUS_BUNDLE_BROWSER_RUNTIME`; `KETPLUS_BROWSER_RUNTIME_DIR` bundles a prebuilt
 one). It contains the Node.js version pinned with its sha256 in
 `runtime/node-runtime.json`, `src/`, production `node_modules` from `npm ci

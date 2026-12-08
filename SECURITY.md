@@ -11,7 +11,7 @@ A repository owner needs to establish a private reporting channel; this guide
 does not create an email address, response-time commitment, or disclosure policy.
 
 Check the repository's
-[Security page](https://github.com/ketvietlab/ketplus/security) for an updated
+[Security page](https://github.com/ketvietlab/faifocode/security) for an updated
 private reporting option. If GitHub offers **Report a vulnerability**, use that
 private form. If no private option is available, keep the report details private.
 You may open a minimal public issue asking maintainers to establish a private

@@ -15,7 +15,7 @@ namespace ketplus::computer_tools {
 // ADR 0030. The FaifoComputer agent app enforces access; this module decides whether a
 // conversation gets the stdio front at all and mints the token the agent checks.
 inline constexpr auto serverName = "ketplus_computer";
-inline constexpr auto agentAppName = "FaifoCode Computer.app";
+inline constexpr auto agentAppName = "FaifoComputer.app";
 inline constexpr auto frontExecutable = "Contents/MacOS/ketplus-computer-mcp";
 
 // The agent app is macOS-only (ADR 0030), so Windows hosts never offer or launch computer use.

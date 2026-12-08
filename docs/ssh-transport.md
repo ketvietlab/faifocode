@@ -39,7 +39,7 @@ child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
    ssh refuses the host before authentication, so the probe offers no
    credential and runs nothing on the host.
 3. **Verify.** `ssh-keygen -F <name>` looks the name up in each user file and
-   in the KetPlus-owned file, matching plain, `[host]:port` and hashed entries
+   in the FaifoCode-owned file, matching plain, `[host]:port` and hashed entries
    as ssh does. `ssh -G` prints known_hosts paths unquoted, so a path with a
    space is rejoined when the joined path exists.
    - **Verified**: a known key of the offered type matches.
@@ -252,7 +252,7 @@ read. `parseSshDestination()` splits Connections' `user@host[:port]` (or
 ### Accepted host keys
 
 A first-use host key that the user accepts in Connections goes into the
-KetPlus-owned known_hosts file (`SshTunnel::defaultKnownHostsFile()`), and
+FaifoCode-owned known_hosts file (`SshTunnel::defaultKnownHostsFile()`), and
 its known_hosts name (`[host]:port` or the `HostKeyAlias`) is recorded with the
 target in `machines.json` (`accepted_host_keys`). `KnownHostsFile.h` edits only
 that file: `removeKnownHost()` removes a name from plain and hashed (`|1|`)

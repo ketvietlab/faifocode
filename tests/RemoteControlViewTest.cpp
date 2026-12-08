@@ -614,7 +614,7 @@ void RemoteControlViewTest::signedOutIntroFollowsTheMockAtEveryWidth() {
         QCOMPARE(position(intro->steps_, intro->stepCells_[index]), QPoint(index, 0));
     QCOMPARE(position(intro->stepsHeader_, intro->stepsNote_), QPoint(1, 0));
     QCOMPARE(intro->stepCells_[1]->accessibleName(),
-             QStringLiteral("Step 2: Scan with KetPlus Mobile. Open the app on your phone and "
+             QStringLiteral("Step 2: Scan with FaifoCode App. Open the app on your phone and "
                             "scan the pairing code."));
 
     // Below 860 px the scene goes under the copy and the steps stack.
@@ -955,7 +955,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     captureWindow(view, QStringLiteral("pairing"));
     QVERIFY(!qr->pixmap().isNull());
     QCOMPARE(pairTitle->text(), QStringLiteral("Take your workspace with you."));
-    QCOMPARE(pairHelp->text(), QStringLiteral("In KetPlus on your phone, choose Scan QR code."));
+    QCOMPARE(pairHelp->text(), QStringLiteral("In FaifoCode on your phone, choose Scan QR code."));
     QVERIFY(pairTimer->isVisible());
     QVERIFY(pairSteps->isVisible());
     QCOMPARE(pairAction->text(), QStringLiteral("Simulate scan"));

@@ -8,9 +8,9 @@ ERP are independent products that share platform capabilities.
 
 | Product | Position | Source model | Revenue role |
 | --- | --- | --- | --- |
-| FaifoCode (Lite) | Lightweight native editor with workspace, Git, terminal, and document preview; default editor on Lampion | Public `ketplus`, `KETPLUS_EDITION=lite`, MPL 2.0 | Free open-source distribution |
-| FaifoCode Pro | Full productivity IDE with Agent Workspace, Atlas, daemon, and remote sessions | Public `ketplus`, `KETPLUS_EDITION=pro`, MPL 2.0 | Free desktop client that drives paid services |
-| KétPlus App | iOS/Android remote session client | Private the private mobile app, proprietary | App Store and Play Store subscription or purchase |
+| FaifoCode (Lite) | Lightweight native editor with workspace, Git, terminal, and document preview; default editor on Lampion | Public `faifocode`, `KETPLUS_EDITION=lite`, MPL 2.0 | Free open-source distribution |
+| FaifoCode Pro | Full productivity IDE with Agent Workspace, Atlas, daemon, and remote sessions | Public `faifocode`, `KETPLUS_EDITION=pro`, MPL 2.0 | Free desktop client that drives paid services |
+| FaifoCode App | iOS/Android remote session client | Private the private mobile app, proprietary | App Store and Play Store subscription or purchase |
 | FaifoCode Daemon | Local and headless Linux session/process control plane | Public `ketplus/apps/daemon`, MPL 2.0 | Host side of managed remote sessions |
 | KétRouter | Multi-provider model gateway similar to OpenRouter | Private service | Usage-based credits and billing |
 | Flow | Organization task and work management | Separate product outside ERP | Organization subscription |

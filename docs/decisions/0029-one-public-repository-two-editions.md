@@ -6,7 +6,7 @@ Supersedes: [0001](0001-public-private-source-boundary.md)
 
 ## Context
 
-KetPlus shipped as two products from two repositories: the public KetPlus CM editor
+FaifoCode shipped as two products from two repositories: the public FaifoCode editor
 (`ketplus`, MPL 2.0) and the private full desktop (`ketplus-desktop`, proprietary), which
 consumed CM through the pinned `vendor/ketplus-cm` submodule. Every editor change was
 released in the public repository first and then pulled in by a gitlink update.
@@ -17,16 +17,17 @@ Lampion.
 
 ## Decision
 
-- The product keeps the name KétPlus and the repository keeps the name `ketplus`. One
+- The product keeps its name (KetPlus then, FaifoCode since ADR 0141) and the repository
+  keeps the name `ketplus` (`faifocode` since ADR 0141). One
   source tree builds two editions, selected by `KETPLUS_EDITION`:
 
   | Edition | Product | Contents | Default on |
   | --- | --- | --- | --- |
-  | `lite` | KétPlus | `core/`: editor, workspace, Git, terminal, preview | Linux, Windows |
-  | `pro` | KétPlus Pro | `core/` plus `apps/` and `modules/`: Agent Workspace, Atlas, daemon, remote sessions | macOS |
+  | `lite` | FaifoCode | `core/`: editor, workspace, Git, terminal, preview | Linux, Windows |
+  | `pro` | FaifoCode Pro | `core/` plus `apps/` and `modules/`: Agent Workspace, Atlas, daemon, remote sessions | macOS |
 
-  Lite is the former KetPlus CM and the default editor on Lampion. Pro is the former
-  KetPlus Desktop.
+  Lite is the former FaifoCode and the default editor on Lampion. Pro is the former
+  FaifoCode Desktop.
 - The CM source moves to `core/` with its history. `core/` builds without any Pro
   directory and contains no edition checks; Pro links its exported `KetPlusCM::*` targets.
   The submodule and the public-first release step are removed. A change to both lands in
@@ -45,7 +46,7 @@ Lampion.
   because it shares the protocol and keys with the client.
 - the private mobile app (iOS and Android) and the hosted service, gateway, account and KétRouter services
   remain private and proprietary. Paid features are enforced by those services,
-  never by a build flag: anyone may build KétPlus Pro from source.
+  never by a build flag: anyone may build FaifoCode Pro from source.
 - Each edition keeps its own version and tag (`lite-v*`, `pro-v*`;
   `docs/release-process.md`). Earlier `cm-v*` tags stay as they are.
 
@@ -60,15 +61,15 @@ Lampion.
   revisions. Its CI gates (`design-evidence.yml`) and `tests/design/integration-evidence`
   cannot run without that history and are retired. The mixed private-source evidence
   was removed from the public tree; public acceptance instructions remain in docs/testing.md.
-- User-visible names change to KétPlus and KétPlus Pro. Bundle identifiers, settings and
+- User-visible names change to FaifoCode and FaifoCode Pro. Bundle identifiers, settings and
   data directories are unchanged in this step, so existing installs, Sparkle updates and
   paired phones keep working; renaming them needs a migration of its own.
-- Forks that use another hosted service must not use the KétPlus name or icon; a trademark policy,
+- Forks that use another hosted service must not use the FaifoCode name or icon; a trademark policy,
   not the license, says so.
 
 ## Open questions
 
-- A trademark policy for the KétPlus name and logo.
+- A trademark policy for the FaifoCode name and logo.
 
 ## Alternatives considered
 

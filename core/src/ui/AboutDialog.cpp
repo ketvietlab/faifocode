@@ -35,8 +35,8 @@ AboutInformation aboutInformation(const BrandLockup::Edition edition,
     const QRegularExpression identity(QStringLiteral("^([0-9a-f]{40}|[0-9a-f]{64})(-dirty)?$"));
     const auto match = identity.match(revision);
     if (match.hasMatch())
-        information.source =
-            QUrl(QStringLiteral("https://github.com/ketvietlab/ketplus/tree/") + match.captured(1));
+        information.source = QUrl(QStringLiteral("https://github.com/ketvietlab/faifocode/tree/") +
+                                  match.captured(1));
     const QDir application(applicationDirectory);
     const QString product = edition == BrandLockup::Edition::Pro ? QStringLiteral("ketplus")
                                                                  : QStringLiteral("ketplus-cm");

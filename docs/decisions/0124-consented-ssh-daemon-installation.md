@@ -3,7 +3,7 @@
 Status: accepted; production installs remain disabled until the release owner supplies the public key
 Date: 2026-11-13
 
-Issue: [#666](https://github.com/ketvietlab/ketplus/issues/666), following #419.
+Issue: [#666](https://github.com/ketvietlab/faifocode/issues/666), following #419.
 Extends [ADR 0119](0119-remote-machine-composition.md).
 
 ## Decision
@@ -24,7 +24,7 @@ installation, SSH configuration change or service enrolment is included.
 
 ### Release channel and publisher contract
 
-The release owner's decision is GitHub Releases in **ketvietlab/ketplus**, with a
+The release owner's decision is GitHub Releases in **ketvietlab/faifocode**, with a
 dedicated ketPlus Ed25519 release key. The owner holds the private key; a future
 Linux packaging/release job signs through repository secret
 `KETPLUS_RELEASE_SIGNING_KEY`. This task documents that contract only: it does
@@ -34,8 +34,8 @@ Desktop resolves its own product version, not `latest`, to tag `v<version>` and
 build-configured `KETPLUS_DAEMON_RELEASE_MANIFEST_URL` (default):
 
 ```text
-https://github.com/ketvietlab/ketplus/releases/download/v<version>/ketplus-daemon-linux-manifest.json
-https://github.com/ketvietlab/ketplus/releases/download/v<version>/ketplus-daemon-linux-manifest.json.sig
+https://github.com/ketvietlab/faifocode/releases/download/v<version>/ketplus-daemon-linux-manifest.json
+https://github.com/ketvietlab/faifocode/releases/download/v<version>/ketplus-daemon-linux-manifest.json.sig
 ```
 
 `KETPLUS_DAEMON_RELEASE_PUBLIC_KEY` is one CMake cache constant containing exactly
@@ -72,7 +72,7 @@ The future job must delete that temporary file. The manifest schema is:
     "os": "linux",
     "arch": "x86_64",
     "layout": "ketplus-runtime-v1",
-    "url": "https://github.com/ketvietlab/ketplus/releases/download/v1.2.3/ketplus-daemon-linux-x86_64.tar.gz",
+    "url": "https://github.com/ketvietlab/faifocode/releases/download/v1.2.3/ketplus-daemon-linux-x86_64.tar.gz",
     "bytes": 123456,
     "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   }]

@@ -10,7 +10,7 @@
 `core/` is the fast, lightweight, cross-platform editor shared by both editions
 (ADR 0029). Built alone it is **FaifoCode** (formerly FaifoCode), the Lite edition and the default
 editor on Lampion; FaifoCode Pro adds its own modules on top. It was released as
-KetPlus CM until version 0.3.6.
+FaifoCode until version 0.3.6.
 
 The first milestone deliberately stays small: reliable file editing, tabs,
 UTF-8, syntax lexing, and a native desktop experience without a browser runtime.
@@ -59,15 +59,15 @@ All presets share downloaded sources through `.cache/fetchcontent`. CMake uses
 Run the development build:
 
 ```sh
-open "build/lite-dev/core/KetPlus CM.app"   # macOS
-open "build/lite-dev/core/KetPlus Terminal.app" # standalone terminal on macOS
+open "build/lite-dev/core/FaifoCode.app"   # macOS
+open "build/lite-dev/core/FaifoTerm.app" # standalone terminal on macOS
 ./build/lite-dev/core/ketplus-cm             # Linux
-build\\lite-dev\\core\\KetPlusCM.exe        # Windows
+build\\lite-dev\\core\\FaifoCode.exe        # Windows
 ```
 
 ### Standalone terminal for macOS
 
-macOS builds `KetPlus Terminal.app` by default alongside the editor; Finder, the
+macOS builds `FaifoTerm.app` by default alongside the editor; Finder, the
 Dock and the menu bar show it as FaifoTerm (ADR 0029), while the file name,
 bundle identifier and settings stay. Its icon is the drawing
 `assets/brand/ketplus-terminal.svg` (SIL OFL 1.1); `assets/icons/generate-terminal-icon.sh`
@@ -101,7 +101,7 @@ a staging directory after building:
 cmake --preset release
 cmake --build --preset release
 cmake --install build/release --prefix dist
-open "dist/KetPlus Terminal.app"
+open "dist/FaifoTerm.app"
 ```
 
 Signing and notarization still belong to the downstream distribution pipeline.
@@ -114,7 +114,7 @@ inside that app.
 
 ## Use as a CMake dependency
 
-KetPlus CM can also be embedded without building its application or tests:
+FaifoCode can also be embedded without building its application or tests:
 
 ```cmake
 set(KETPLUS_CM_BUILD_APP OFF CACHE BOOL "" FORCE)
@@ -144,13 +144,13 @@ Consumers should pin an immutable release commit or tag. `develop` is the
 integration branch; `main` and `cm-v*` tags identify production revisions.
 
 Mermaid blocks in Markdown preview are optional. To enable them, install the
-official Mermaid CLI and restart KetPlus CM (or edit the document again):
+official Mermaid CLI and restart FaifoCode (or edit the document again):
 
 ```sh
 npm install -g @mermaid-js/mermaid-cli
 ```
 
-KetPlus CM also checks `KETPLUS_MMDC` when a custom `mmdc` executable path is needed.
+FaifoCode also checks `KETPLUS_MMDC` when a custom `mmdc` executable path is needed.
 
 Diagrams look as they do on mermaid.live: the ELK layout, the neo look and the redux
 (light) or redux-dark theme, configured in `resources/mermaid/` and described in
@@ -182,7 +182,7 @@ stylesheet colours.
   with mouse selection/copy, bounded scrollback search, clear/restart actions,
   bracketed paste, TUI mouse reporting with Shift-to-select, and a core separated
   from its Qt Widgets UI; hiding the panel keeps the shell session alive
-- Standalone `KetPlus Terminal.app` on macOS with lightweight per-tab PTY
+- Standalone `FaifoTerm.app` on macOS with lightweight per-tab PTY
   sessions, native menus, multiple windows, Finder folder/script opening, zoom,
   full screen, and optional shell-script file association
 - KetJS-inspired compact visual system with matching semantic color tokens
@@ -203,7 +203,7 @@ Performance baselines and the repeatable Release-mode benchmark suite live in
 
 ## License
 
-KetPlus CM is licensed under the Mozilla Public License 2.0. The full FaifoCode
+FaifoCode is licensed under the Mozilla Public License 2.0. The full FaifoCode
 desktop product, AI features, account and entitlement code, KetRouter
 integration, remote sessions, and daemon are developed separately and are not
 covered by this repository's license.

@@ -1,6 +1,6 @@
 # Settings architecture
 
-KetPlus CM owns the reusable settings shell and preferences that are useful
+FaifoCode owns the reusable settings shell and preferences that are useful
 without a proprietary service. Product-specific consumers may add pages through
 `SettingsPage`, but CM does not know the meaning or storage contract of those
 pages.

@@ -63,7 +63,7 @@ The daemon accepts `--copilot <path>` and `KETPLUS_COPILOT`. Resolve in this ord
 | Linux | `~/.local/bin/copilot`, `/home/linuxbrew/.linuxbrew/bin/copilot`, `/usr/local/bin/copilot`, `/usr/bin/copilot` |
 | Windows | `%APPDATA%\npm\copilot.cmd`, `%APPDATA%\npm\copilot.ps1`, `%LOCALAPPDATA%\Microsoft\WinGet\Links\copilot.exe` |
 
-This ordering and these fallbacks are KetPlus policy, not a promise about every
+This ordering and these fallbacks are FaifoCode policy, not a promise about every
 installer. GitHub documents npm, Homebrew, WinGet and script installation [G3];
 custom npm prefixes, package managers and Windows link locations may differ.
 Use the override for those installs. Validate file type and runnability; an
@@ -80,7 +80,7 @@ set the daemon's --copilot path.” Link to [the installation guide][G3].
 
 Authentication remains owned by Copilot CLI. GitHub documents `copilot login`
 and token precedence `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` [G2].
-KetPlus neither imports tokens into its journal nor starts an OAuth flow or ACP
+FaifoCode neither imports tokens into its journal nor starts an OAuth flow or ACP
 `authenticate` request. An installed binary is not proof of a signed-in account.
 GitHub also documents BYOK sessions without GitHub login [G1]; absence of a
 GitHub token alone must therefore never reject a session.
@@ -95,7 +95,7 @@ the turn pending forever. Preserve a bounded, sanitized provider explanation
 without exposing credentials or replacing it with raw JSON.
 
 The user-facing authentication guidance is: “GitHub Copilot CLI needs sign-in.
-Run `copilot login` in a terminal on the machine running the KetPlus daemon,
+Run `copilot login` in a terminal on the machine running the FaifoCode daemon,
 then retry. For headless use, configure a supported Copilot token in that
 daemon's environment.” A retry starts a fresh process after an authentication
 failure. This also avoids retaining stale in-process credentials reported
@@ -137,7 +137,7 @@ catalog shapes and setters; they do not verify a particular live Copilot release
 
 ### Permission requests
 
-Translate `session/request_permission` through KetPlus's existing authoritative
+Translate `session/request_permission` through FaifoCode's existing authoritative
 approval broker. Bind each request to its adapter, process generation, ACP
 session, active turn and request id. Preserve the offered `optionId` values;
 approval selects the offered `allow_once` option, refusal selects
@@ -153,7 +153,7 @@ enforces a filesystem sandbox. Until a permission mode's semantics are verified,
 report it unsupported rather than quietly weakening the selected policy. Do
 not add blanket `--allow-all*` flags to make browser tools work.
 
-### KetPlus browser MCP and routing
+### FaifoCode browser MCP and routing
 
 Reuse `BrowserToolLaunch` and its host-owned settings. Pass the resolved stdio
 server in ACP `mcpServers` with the conversation cwd on `session/new` and on
@@ -185,7 +185,7 @@ The daemon implementation retains normal approval for every Copilot permission
 request, including injected browser tools. No verified Copilot server/tool
 identity fixture is available, so the exemption above remains disabled. Cursor's
 `rawInput` fields, familiar titles and tool-name prefixes never establish identity.
-KetPlus's binary approval card selects only advertised `allow_once` / `reject_once`
+FaifoCode's binary approval card selects only advertised `allow_once` / `reject_once`
 IDs. An `allow_always` option is not supported by this card and cannot substitute
 for one-time consent; absent applicable options cancel. Until provider permission
 modes are verified, even Full access does not bypass Copilot cards.

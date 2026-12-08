@@ -174,8 +174,9 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                 // A replay covers the whole window rather than one direction, and the
                 // retry control reloads it as an older page.
                 session->historyErrorNewer = false;
-                qWarning().noquote() << "KetPlus: transcript replay failed (pruned=" << eventsPruned
-                                     << "):" << error;
+                qWarning().noquote()
+                    << "FaifoCode: transcript replay failed (pruned=" << eventsPruned
+                    << "):" << error;
                 if (eventsPruned) {
                     session->historyCursor.clear();
                     session->historyNewerCursor.clear();

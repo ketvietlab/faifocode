@@ -1,11 +1,11 @@
-# KetPlus performance checkpoint — styled inline Git diff — 2026-09-09
+# FaifoCode performance checkpoint — styled inline Git diff — 2026-09-09
 
 ## Environment
 
 - Base revision reported by the benchmark: `053a5de`
 - Source state: working tree with the styled inline Git diff applied
 - Build: Release, AppleClang
-- KetPlus: 0.1.0
+- FaifoCode: 0.1.0
 - Qt: 6.11.1
 - OS: macOS 26.2, Darwin 25.2.0
 - Hardware: Apple M1 Pro, 10 CPU cores, 32 GiB RAM

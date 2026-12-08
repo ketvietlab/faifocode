@@ -1,6 +1,7 @@
 // T-26: a team member's conversation keeps its member name. Its turns start from the envelope
-// of an agent message ("[KetPlus agent message]", now "[FaifoCode agent message]"), which earlier builds took for a title when
-// Codex had no name for the thread. Run with QT_QPA_PLATFORM=offscreen.
+// of an agent message ("[KetPlus agent message]", now "[FaifoCode agent message]"), which earlier
+// builds took for a title when Codex had no name for the thread. Run with
+// QT_QPA_PLATFORM=offscreen.
 #include "AgentTestFixture.h"
 #include "agents/AgentInstructions.h"
 #include "storage/LocalJournal.h"

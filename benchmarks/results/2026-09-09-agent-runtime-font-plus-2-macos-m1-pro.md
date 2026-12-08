@@ -1,4 +1,4 @@
-# KetPlus performance checkpoint — agent runtime and +2 px UI type — 2026-09-09
+# FaifoCode performance checkpoint — agent runtime and +2 px UI type — 2026-09-09
 
 ## Environment
 
@@ -6,7 +6,7 @@
 - Source state: working tree with Codex app-server runtime and Agent Workspace
   typography increased by 2 px
 - Build: Release, AppleClang
-- KetPlus: 0.1.0
+- FaifoCode: 0.1.0
 - Qt: 6.11.1
 - Codex CLI: 0.153.4
 - OS: macOS 26.2, Darwin 25.2.0

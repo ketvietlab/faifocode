@@ -1,7 +1,7 @@
 # Security audit remediation status
 
 Reconciliation date: 2026-11-17. Task: T-16. Integration evidence cutoff:
-[`4f6493c4bdbb4f56822b65233264299ff8e24923`](https://github.com/ketvietlab/ketplus/commit/4f6493c4bdbb4f56822b65233264299ff8e24923).
+[`4f6493c4bdbb4f56822b65233264299ff8e24923`](https://github.com/ketvietlab/faifocode/commit/4f6493c4bdbb4f56822b65233264299ff8e24923).
 This is a documentation reconciliation, not a new runtime audit, risk acceptance,
 release approval or authorization to publish source/history/binaries.
 
@@ -34,19 +34,19 @@ ancestry. Evidence from a prior tested code-equivalent commit is scoped separate
 
 | PR / task | Reviewed head | Integration merge | Recorded scope |
 | --- | --- | --- | --- |
-| [#705](https://github.com/ketvietlab/ketplus/pull/705) / T-2 | [`05ee9a8ad4ad`](https://github.com/ketvietlab/ketplus/commit/05ee9a8ad4adb57870b610f659052c6e03a024d1) | [`769e45b75157`](https://github.com/ketvietlab/ketplus/commit/769e45b75157a82e45d9c5abf2b5cfcb4dc83ef3) | Accepted PS-01–PS-06 historical report; no product fix. |
-| [#706](https://github.com/ketvietlab/ketplus/pull/706) / T-1 | [`9cf3a535d1ee`](https://github.com/ketvietlab/ketplus/commit/9cf3a535d1eeadcb3c70c78ad61455a179648cbb) | [`eaafe6b32fb3`](https://github.com/ketvietlab/ketplus/commit/eaafe6b32fb3550b02e8aaca7dbab04cb0da58b8) | Accepted DA-01–DA-03 historical report; no product fix. |
-| [#707](https://github.com/ketvietlab/ketplus/pull/707) / T-3 | [`90e5ca47dcd5`](https://github.com/ketvietlab/ketplus/commit/90e5ca47dcd5931c0f8f0bcc42c28f960ce3d41d) | [`85ec7b0e8cbd`](https://github.com/ketvietlab/ketplus/commit/85ec7b0e8cbd1106eb91afb7409cb0abb4407fa8) | Accepted disposition plan; no release approval or product fix. |
-| [#709](https://github.com/ketvietlab/ketplus/pull/709) / T-4 | [`efb3f5e29e92`](https://github.com/ketvietlab/ketplus/commit/efb3f5e29e926519373e9ed365bd4e27cd1c1082) | [`7e6b267c73f0`](https://github.com/ketvietlab/ketplus/commit/7e6b267c73f04cccc2a237d0b8126bd1ac70636a) | DA-01 callback/enrollment fencing remediation merged; scoped synthetic regressions reviewed. |
-| [#713](https://github.com/ketvietlab/ketplus/pull/713) / T-5 | [`d884425e7629`](https://github.com/ketvietlab/ketplus/commit/d884425e76292f3de2e233f93a46b545823bae10) | [`728498452a71`](https://github.com/ketvietlab/ketplus/commit/728498452a717ceb10bd52877ca7678557481a59) | DA-02 cache invalidation/pin rechecks remediation merged; scoped synthetic regressions reviewed. |
-| [#711](https://github.com/ketvietlab/ketplus/pull/711) / T-7 | [`bbba178fee53`](https://github.com/ketvietlab/ketplus/commit/bbba178fee530900bb57b3f36b798bcaae54b064) | [`52cd89fd2bbe`](https://github.com/ketvietlab/ketplus/commit/52cd89fd2bbe459d7bc006b7529a2d9299d6adcd) | PS-01 desktop per-launch consent remediation merged; scope remains the reviewed entry points. |
-| [#717](https://github.com/ketvietlab/ketplus/pull/717) / T-6 | [`49663b9c1c50`](https://github.com/ketvietlab/ketplus/commit/49663b9c1c506e0b87a7ac74c03353a860c9d692) | [`1c87abda5369`](https://github.com/ketvietlab/ketplus/commit/1c87abda53694256780642bc4d93f114f798e2ca) | DA-03 native OS-store implementation/contract remediation merged; platform acceptance remains bounded below. |
+| [#705](https://github.com/ketvietlab/faifocode/pull/705) / T-2 | [`05ee9a8ad4ad`](https://github.com/ketvietlab/faifocode/commit/05ee9a8ad4adb57870b610f659052c6e03a024d1) | [`769e45b75157`](https://github.com/ketvietlab/faifocode/commit/769e45b75157a82e45d9c5abf2b5cfcb4dc83ef3) | Accepted PS-01–PS-06 historical report; no product fix. |
+| [#706](https://github.com/ketvietlab/faifocode/pull/706) / T-1 | [`9cf3a535d1ee`](https://github.com/ketvietlab/faifocode/commit/9cf3a535d1eeadcb3c70c78ad61455a179648cbb) | [`eaafe6b32fb3`](https://github.com/ketvietlab/faifocode/commit/eaafe6b32fb3550b02e8aaca7dbab04cb0da58b8) | Accepted DA-01–DA-03 historical report; no product fix. |
+| [#707](https://github.com/ketvietlab/faifocode/pull/707) / T-3 | [`90e5ca47dcd5`](https://github.com/ketvietlab/faifocode/commit/90e5ca47dcd5931c0f8f0bcc42c28f960ce3d41d) | [`85ec7b0e8cbd`](https://github.com/ketvietlab/faifocode/commit/85ec7b0e8cbd1106eb91afb7409cb0abb4407fa8) | Accepted disposition plan; no release approval or product fix. |
+| [#709](https://github.com/ketvietlab/faifocode/pull/709) / T-4 | [`efb3f5e29e92`](https://github.com/ketvietlab/faifocode/commit/efb3f5e29e926519373e9ed365bd4e27cd1c1082) | [`7e6b267c73f0`](https://github.com/ketvietlab/faifocode/commit/7e6b267c73f04cccc2a237d0b8126bd1ac70636a) | DA-01 callback/enrollment fencing remediation merged; scoped synthetic regressions reviewed. |
+| [#713](https://github.com/ketvietlab/faifocode/pull/713) / T-5 | [`d884425e7629`](https://github.com/ketvietlab/faifocode/commit/d884425e76292f3de2e233f93a46b545823bae10) | [`728498452a71`](https://github.com/ketvietlab/faifocode/commit/728498452a717ceb10bd52877ca7678557481a59) | DA-02 cache invalidation/pin rechecks remediation merged; scoped synthetic regressions reviewed. |
+| [#711](https://github.com/ketvietlab/faifocode/pull/711) / T-7 | [`bbba178fee53`](https://github.com/ketvietlab/faifocode/commit/bbba178fee530900bb57b3f36b798bcaae54b064) | [`52cd89fd2bbe`](https://github.com/ketvietlab/faifocode/commit/52cd89fd2bbe459d7bc006b7529a2d9299d6adcd) | PS-01 desktop per-launch consent remediation merged; scope remains the reviewed entry points. |
+| [#717](https://github.com/ketvietlab/faifocode/pull/717) / T-6 | [`49663b9c1c50`](https://github.com/ketvietlab/faifocode/commit/49663b9c1c506e0b87a7ac74c03353a860c9d692) | [`1c87abda5369`](https://github.com/ketvietlab/faifocode/commit/1c87abda53694256780642bc4d93f114f798e2ca) | DA-03 native OS-store implementation/contract remediation merged; platform acceptance remains bounded below. |
 
 For #711, the final merge-reconciliation head is bbba178fee53; earlier renderer
 checks do not themselves prove the final delta. The task records supplemental
 review of that exact head. For #717, the final head changes ADR evidence only
 after fully tested code-equivalent `fab40c16ddd8850aee9c2f97fc2afa66e0950e9d`.
-[ADR 0130 at the reviewed head](https://github.com/ketvietlab/ketplus/blob/49663b9c1c506e0b87a7ac74c03353a860c9d692/docs/decisions/0130-os-credential-storage.md)
+[ADR 0130 at the reviewed head](https://github.com/ketvietlab/faifocode/blob/49663b9c1c506e0b87a7ac74c03353a860c9d692/docs/decisions/0130-os-credential-storage.md)
 records the unfiltered macOS run: 213 passed, zero failed, one Linux-only suite
 skipped out of 214. This is attributed implementation evidence, not a suite rerun
 by this documentation task or Linux/Windows acceptance.

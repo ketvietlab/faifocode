@@ -76,7 +76,7 @@ class DaemonReleaseTest final : public QObject {
         production.publicKey.clear();
         QVERIFY(!production.configured());
         QVERIFY(!production.permits(
-            QUrl("http://github.com/ketvietlab/ketplus/releases/download/v1/a")));
+            QUrl("http://github.com/ketvietlab/faifocode/releases/download/v1/a")));
         QVERIFY(!production.permits(QUrl("https://github.com.evil.example/a")));
     }
     void rejectsMismatches_data() {
@@ -114,7 +114,8 @@ class DaemonReleaseTest final : public QObject {
     void releasePathsCannotEscapeTheVersionDirectory() {
         auto channel = channel_;
         channel.loopbackQA = false;
-        const QByteArray prefix = "https://github.com/ketvietlab/ketplus/releases/download/v1.2.3/";
+        const QByteArray prefix =
+            "https://github.com/ketvietlab/faifocode/releases/download/v1.2.3/";
         QVERIFY(channel.permits(QUrl::fromEncoded(prefix + "daemon.tar.gz")));
         for (const auto* path : {"../daemon.tar.gz", "./daemon.tar.gz", "a/../../daemon.tar.gz",
                                  "%2e%2e/daemon.tar.gz", "a%2f..%2fdaemon.tar.gz"})

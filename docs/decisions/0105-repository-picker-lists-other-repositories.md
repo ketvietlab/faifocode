@@ -24,7 +24,7 @@ exact Git worktree root.
 - The cloud already strips `repository_path` from phone commands and now also removes
   it from results, so phones keep their granted opaque catalog (ADR 0015).
 - A desktop that sends `repository_path` and receives a result without it is talking
-  to an older daemon. It shows "Restart KétPlus to list another repository's
+  to an older daemon. It shows "Restart FaifoCode to list another repository's
   worktrees." instead of listing the wrong repository.
 - The desktop picker follows the mock:
   - Selecting a repository lists its worktrees, and the current or last-used one is
