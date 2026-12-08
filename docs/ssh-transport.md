@@ -60,7 +60,7 @@ child environment sets `SSH_ASKPASS_REQUIRE=never`, which also covers
      no valid certificate fails closed in ssh (`HostKeyMismatch`).
    - **Unknown**: nothing is known for the name. The host-key prompt callback
      receives the key; accepting appends it to the FaifoCode known_hosts file
-     (`<GenericDataLocation>/Ketsuite/KetPlus/ssh/known_hosts`, file 0600,
+     (`<GenericDataLocation>/Ketsuite/FaifoCode/ssh/known_hosts`, file 0600,
      directory 0700). Refusing, or having no callback, ends in
      `HostKeyRejected`. The user's own known_hosts files are never written.
 4. **Locate the daemon socket and token.** `ssh <alias> "exec /bin/sh -c '...'"`
@@ -234,7 +234,7 @@ has without a cloud sign-in. The remote client requires it
 one from the trusted id, fails closed before any queued request is sent.
 
 `SshMachineStore` keeps, in
-`<GenericDataLocation>/Ketsuite/KetPlus/ssh/machines.json` (file 0600,
+`<GenericDataLocation>/Ketsuite/FaifoCode/ssh/machines.json` (file 0600,
 directory 0700), each target (alias, user, port), the machine id last trusted
 for it and the conversation bindings (`conversation id -> machine id`). It
 holds no token, key or password, and it never overwrites a file it cannot
@@ -321,7 +321,7 @@ tests) makes its own when Connections opens.
 the hosted-service machine list (apps/desktop) is the hosted service half. It owns one
 the hosted-service machine backend for each host that the hosted service's worktree index lists,
 with one owner-only outbox file per host
-(`<GenericDataLocation>/Ketsuite/KetPlus/hosted service/outbox-<hash>.json`). The links
+(`<GenericDataLocation>/Ketsuite/FaifoCode/hosted service/outbox-<hash>.json`). The links
 run only while the signed-in account holds the hosted service entitlement (ADR 0119
 "hosted service entitlement"). Without it, each hosted service row shows "Needs Pro" with an
 upgrade hint and offers no Connect; SSH stays free. A row named by the pinned

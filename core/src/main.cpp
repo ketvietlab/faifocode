@@ -1,5 +1,6 @@
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
+#include "core/LegacyAppData.h"
 #include "core/LegacyEnvironment.h"
 #include "ui/BundledFonts.h"
 #include "ui/Theme.h"
@@ -26,8 +27,9 @@ int main(int argc, char* argv[]) {
     startupTimer.start();
 
     QApplication app(argc, argv);
-    // The name keeps the settings location of KetPlus CM installs; users see FaifoCode.
-    QCoreApplication::setApplicationName(QStringLiteral("KetPlus CM"));
+    // The name places settings and per-application data; before the rename it was "KetPlus CM"
+    // (ADR 0141). Users see FaifoCode.
+    QCoreApplication::setApplicationName(QStringLiteral("FaifoCode Lite"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
@@ -46,6 +48,9 @@ int main(int argc, char* argv[]) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, captureSettings->path());
         faifocode::prepareReviewCapture();
+    } else {
+        faifocode::importLegacyApplicationData(QStringLiteral("Ketsuite"),
+                                               QStringLiteral("KetPlus CM"));
     }
 
     faifocode::registerBundledFonts();

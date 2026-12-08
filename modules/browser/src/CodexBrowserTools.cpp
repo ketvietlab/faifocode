@@ -1,5 +1,6 @@
 #include "CodexBrowserTools.h"
 #include "BrowserToolLaunch.h"
+#include "core/LegacyAppData.h"
 
 #include "ToolLocations.h"
 #include "ToolPackageRegistry.h"
@@ -26,10 +27,7 @@
 namespace faifocode::browser_tools {
 namespace {
 
-QString dataRoot() {
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
-        .filePath(QStringLiteral("Ketsuite/KetPlus"));
-}
+QString dataRoot() { return productDataDirectory(); }
 
 int nodeMajor(const QString& version) {
     const QString trimmed = version.trimmed();

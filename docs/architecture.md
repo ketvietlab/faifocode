@@ -100,7 +100,7 @@ Qt application shell
   it comes from: `core/src/codeindex` resolves the specifier as the TypeScript
   compiler does (relative paths, tsconfig `paths`, workspace and installed packages)
   and reads the module's exports from a SQLite store keyed by the Git blob id of the
-  file's content (`DeclarationStore`, `<cache>/KetPlus/declarations.sqlite`). A file
+  file's content (`DeclarationStore`, `<cache>/FaifoCode/declarations.sqlite`). A file
   whose content is not stored yet is parsed when a hover needs it, so the store never
   goes stale, identical files in any worktree or commit are stored once, and nothing
   runs in the background. No language server is started for hover. The card is the

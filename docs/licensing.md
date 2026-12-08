@@ -248,7 +248,7 @@ the sidecar tree when it verifies signatures.
 No browser is redistributed. The runtime drives the user's installed Google
 Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing through
 Playwright's registry into the user's data directory
-(`Ketsuite/KetPlus/browser-runtime/chrome`). Chrome for Testing is subject to
+(`Ketsuite/FaifoCode/browser-runtime/chrome`). Chrome for Testing is subject to
 Google's terms and Chromium's notices as downloaded by the user's machine; a
 future build that ships any browser binary must add that exact build's notices
 and source obligations before the release gate can pass. Source checkouts keep

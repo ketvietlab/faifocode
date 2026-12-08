@@ -31,6 +31,7 @@ add_library(faifocode_remote STATIC
 target_compile_definitions(faifocode_remote PRIVATE
     FAIFOCODE_AUTO_UPGRADE_DAEMON=$<BOOL:${FAIFOCODE_AUTO_UPGRADE_DAEMON}>)
 target_link_libraries(faifocode_remote PUBLIC Qt6::Core Qt6::Network faifocode_product_version)
+target_link_libraries(faifocode_remote PRIVATE FaifoCodeCM::core)
 if(WIN32)
     target_link_libraries(faifocode_remote PRIVATE advapi32)
 endif()
@@ -140,6 +141,7 @@ qt_add_resources(faifocode_remote_ssh "DaemonInstaller"
     PREFIX "/ketplus/ssh-install" BASE "src/ssh/install"
     FILES src/ssh/install/transaction.py)
 target_link_libraries(faifocode_remote_ssh PUBLIC Qt6::Core Qt6::Network faifocode_product_version OpenSSL::Crypto)
+target_link_libraries(faifocode_remote_ssh PRIVATE FaifoCodeCM::core)
 target_include_directories(faifocode_remote_ssh PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
 faifocode_enable_warnings(faifocode_remote_ssh)
 

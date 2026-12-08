@@ -109,7 +109,7 @@ class DaemonClient final : public QObject {
     void abortConnection();
     void connectToDaemon();
     void scheduleReconnect();
-    // ~/Library/Logs/KetPlus/daemon.log, rotated once past 8 MiB; empty if it cannot be made.
+    // <data directory>/logs/daemon.log, rotated once past 8 MiB; empty if it cannot be made.
     [[nodiscard]] static QString daemonLogPath();
     void launchDaemon();
     bool tryLegacySocket();

@@ -60,7 +60,7 @@ struct Probes final {
 
 // A missing file loads the defaults; a corrupt or oversized one loads disabled (fail closed).
 // JSON settings file shared by desktop and daemon (both run as the same user):
-// $GenericDataLocation/Ketsuite/KetPlus/browser-tools.json, overridable with
+// productDataDirectory()/browser-tools.json, overridable with
 // FAIFOCODE_BROWSER_TOOLS_CONFIG for tests.
 [[nodiscard]] QString settingsFilePath();
 [[nodiscard]] QString defaultArtifactsDirectory();

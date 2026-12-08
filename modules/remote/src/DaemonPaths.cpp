@@ -1,4 +1,5 @@
 #include "DaemonPaths.h"
+#include "core/LegacyAppData.h"
 #include <QDir>
 #include <QStandardPaths>
 namespace faifocode::remote {
@@ -9,9 +10,14 @@ QString configured(const char* name, const QString& fallback) {
 }
 } // namespace
 QString DaemonPaths::dataDirectory() {
-    return configured("FAIFOCODE_DAEMON_DATA_DIR",
-                      QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
-                          .filePath("Ketsuite/KetPlus"));
+    return configured("FAIFOCODE_DAEMON_DATA_DIR", productDataDirectory());
+}
+bool DaemonPaths::moveLegacyDataDirectory() {
+    // A configured directory is the user's; it does not move.
+    if (!qEnvironmentVariable("FAIFOCODE_DAEMON_DATA_DIR").trimmed().isEmpty())
+        return false;
+    return moveLegacyProductDataDirectory(
+        QDir(legacyProductDataDirectory()).filePath("daemon/journal.sqlite3.lock"));
 }
 namespace {
 QString defaultSocket(const QString& name) {

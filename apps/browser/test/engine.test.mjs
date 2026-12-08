@@ -68,11 +68,16 @@ test("explicit engine preferences do not fall back", async () => {
 
 test("cache and system paths follow the platform conventions", () => {
   assert.equal(
-    defaultBrowserCacheDir({ platform: "darwin", env: {}, homedir: "/Users/u" }),
-    "/Users/u/Library/Application Support/Ketsuite/KetPlus/browser-runtime/chrome",
+    defaultBrowserCacheDir({ platform: "darwin", env: {}, homedir: "/Users/u", exists: () => false }),
+    "/Users/u/Library/Application Support/Ketsuite/FaifoCode/browser-runtime/chrome",
   );
   assert.equal(
-    defaultBrowserCacheDir({ platform: "linux", env: { XDG_DATA_HOME: "/x" }, homedir: "/h" }),
+    defaultBrowserCacheDir({ platform: "linux", env: { XDG_DATA_HOME: "/x" }, homedir: "/h", exists: () => false }),
+    "/x/Ketsuite/FaifoCode/browser-runtime/chrome",
+  );
+  // A data directory from before the rename that has not moved yet (ADR 0141).
+  assert.equal(
+    defaultBrowserCacheDir({ platform: "linux", env: { XDG_DATA_HOME: "/x" }, homedir: "/h", exists: (p) => p === "/x/Ketsuite/KetPlus" }),
     "/x/Ketsuite/KetPlus/browser-runtime/chrome",
   );
   assert.deepEqual(systemBrowserCandidates("chrome", { platform: "darwin", homedir: "/Users/u" }), [

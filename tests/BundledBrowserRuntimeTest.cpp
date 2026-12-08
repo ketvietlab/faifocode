@@ -1,6 +1,7 @@
 #include "BundledBrowserRuntime.h"
 #include "BrowserToolLaunch.h"
 #include "BundledAgentSkills.h"
+#include "core/LegacyAppData.h"
 
 #include <QDir>
 #include <QFile>
@@ -351,9 +352,9 @@ class BundledBrowserRuntimeTest final : public QObject {
         }
     }
 
-    void defaultCacheDirIsUnderKetPlusData() {
-        QVERIFY(defaultBrowserCacheDir().endsWith(
-            QStringLiteral("/Ketsuite/KetPlus/browser-runtime/chrome")));
+    void defaultCacheDirIsUnderTheProductData() {
+        QCOMPARE(defaultBrowserCacheDir(),
+                 QDir(faifocode::productDataDirectory()).filePath("browser-runtime/chrome"));
     }
 };
 

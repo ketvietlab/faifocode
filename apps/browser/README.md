@@ -49,8 +49,8 @@ No browser is bundled. At the first session the server picks, in order:
 1. installed Google Chrome,
 2. installed Microsoft Edge,
 3. Chrome for Testing in `FAIFOCODE_BROWSER_CACHE` (default
-   `~/Library/Application Support/Ketsuite/KetPlus/browser-runtime/chrome` on macOS,
-   `$XDG_DATA_HOME/Ketsuite/KetPlus/browser-runtime/chrome` on Linux), downloaded on
+   `~/Library/Application Support/Ketsuite/FaifoCode/browser-runtime/chrome` on macOS,
+   `$XDG_DATA_HOME/Ketsuite/FaifoCode/browser-runtime/chrome` on Linux), downloaded on
    first need through Playwright’s registry (pinned revision; HTTPS from Playwright’s CDN, no archive checksum, used only once `INSTALLATION_COMPLETE` exists).
 
 `FAIFOCODE_BROWSER_ENGINE` overrides the order: `auto` (default), `chrome`,

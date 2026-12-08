@@ -34,7 +34,7 @@ struct SshMachineRecord {
 
 class SshMachineStore final {
   public:
-    // <GenericDataLocation>/Ketsuite/KetPlus/ssh/machines.json, beside the FaifoCode known_hosts.
+    // productDataDirectory()/ssh/machines.json, beside the FaifoCode known_hosts.
     [[nodiscard]] static QString defaultPath();
 
     explicit SshMachineStore(QString path = defaultPath());

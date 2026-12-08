@@ -38,7 +38,7 @@ inline constexpr auto browserV0Protocol = "browser.v0";
     const QString& applicationDirPath = QCoreApplication::applicationDirPath());
 
 // Where the runtime keeps a downloaded Chrome for Testing when neither Google Chrome nor
-// Microsoft Edge is installed: $GenericDataLocation/Ketsuite/KetPlus/browser-runtime/chrome.
+// Microsoft Edge is installed: productDataDirectory()/browser-runtime/chrome.
 [[nodiscard]] QString defaultBrowserCacheDir();
 
 // Resolves ketplus.browser + mcp-stdio to the bundled node + src/mcp.mjs with

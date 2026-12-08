@@ -1,4 +1,5 @@
 #include "ssh/SshMachineStore.h"
+#include "core/LegacyAppData.h"
 
 #include <QDir>
 #include <QFile>
@@ -83,8 +84,7 @@ QString sshKnownHostsName(const SshTarget& target) {
 }
 
 QString SshMachineStore::defaultPath() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
-           QStringLiteral("/Ketsuite/KetPlus/ssh/machines.json");
+    return productDataDirectory() + QStringLiteral("/ssh/machines.json");
 }
 
 SshMachineStore::SshMachineStore(QString path) : path_(std::move(path)) { load(); }
