@@ -1,5 +1,5 @@
 // T-26: a team member's conversation keeps its member name. Its turns start from the envelope
-// of an agent message ("[KetPlus agent message]", now "[FaifoCode agent message]"), which earlier
+// of an agent message ("[FaifoCode agent message]"), which earlier
 // builds took for a title when Codex had no name for the thread. Run with
 // QT_QPA_PLATFORM=offscreen.
 #include "AgentTestFixture.h"
@@ -204,8 +204,8 @@ class TeamTitleTest final : public QObject {
         for (const StoredSession& session : fixture_->journal->sessions())
             if (session.id == developer_)
                 stored = session;
-        // The shape earlier builds stored, before the rename.
-        stored.title = QStringLiteral("[KetPlus agent message]");
+        // The shape earlier builds stored.
+        stored.title = QStringLiteral("[FaifoCode agent message]");
         QVERIFY(fixture_->journal->upsertSession(stored));
         fixture_->restart(true);
         QCOMPARE(title(developer_), QStringLiteral("Developer 1"));
@@ -232,8 +232,6 @@ class TeamTitleTest final : public QObject {
         QTest::qWait(300);
         QCOMPARE(title(plain), QStringLiteral("Fix the cart"));
         QVERIFY(agent_messaging::isDeliveryText(QStringLiteral("[FaifoCode agent message]")));
-        // Journals from before the rename.
-        QVERIFY(agent_messaging::isDeliveryText(QStringLiteral("[KetPlus agent message]")));
         QVERIFY(agent_messaging::isDeliveryText(
             QStringLiteral("  [FaifoCode agent message]\nFrom conversation #12.")));
         QVERIFY(!agent_messaging::isDeliveryText(QStringLiteral("Fix the [KetPlus] bug")));

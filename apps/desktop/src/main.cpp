@@ -1,10 +1,7 @@
-#include "DaemonPaths.h"
 #include "app/ApplicationAttributes.h"
 #include "app/MainWindow.h"
 #include "app/QaSettingsIsolation.h"
 #include "app/RepositoryRouter.h"
-#include "core/LegacyAppData.h"
-#include "core/LegacyEnvironment.h"
 #include "remote/LinuxMachines.h"
 #include "ui/InterfaceFont.h"
 #include "ui/Theme.h"
@@ -34,7 +31,6 @@
 #include <functional>
 
 int main(int argc, char* argv[]) {
-    faifocode::importLegacyEnvironment();
     QElapsedTimer startupTimer;
     startupTimer.start();
 
@@ -83,8 +79,7 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 #endif
-    // The names place settings and per-application data; before the rename both were
-    // "KetPlus" (ADR 0141).
+    // The names place settings and per-application data; users see the display name.
     QCoreApplication::setApplicationName(application);
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode Pro"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
@@ -102,11 +97,6 @@ int main(int argc, char* argv[]) {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, profile);
         QCoreApplication::setApplicationName(QStringLiteral("KetPlus-Profile-") +
                                              QString::number(qHash(QDir(profile).absolutePath())));
-    } else if (!qEnvironmentVariableIsSet("FAIFOCODE_QA_SETTINGS_DIR")) {
-        // ADR 0141: settings and data from before the rename, before anything reads them.
-        faifocode::importLegacyApplicationData(QStringLiteral("KetPlus"),
-                                               QStringLiteral("KetPlus"));
-        faifocode::remote::DaemonPaths::moveLegacyDataDirectory();
     }
 
     faifocode::ThemeManager theme(app);

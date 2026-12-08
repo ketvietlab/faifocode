@@ -5,10 +5,6 @@
 # FAIFOCODE_WIN_NAME   optional   folder/session name (default: this worktree's directory name)
 export PATH="$HOME/.local/bin:$PATH"
 
-# The KETPLUS_WIN_* names from before the FaifoCode rename still work (ADR 0141).
-FAIFOCODE_WIN_HOST="${FAIFOCODE_WIN_HOST:-${KETPLUS_WIN_HOST:-}}"
-FAIFOCODE_WIN_ROOT="${FAIFOCODE_WIN_ROOT:-${KETPLUS_WIN_ROOT:-}}"
-FAIFOCODE_WIN_NAME="${FAIFOCODE_WIN_NAME:-${KETPLUS_WIN_NAME:-}}"
 : "${FAIFOCODE_WIN_HOST:?set FAIFOCODE_WIN_HOST to the ssh target (user@host)}"
 FAIFOCODE_WIN_ROOT="${FAIFOCODE_WIN_ROOT:-C:/ketplus-work}"
 REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"

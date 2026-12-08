@@ -303,10 +303,7 @@ QString deliveryText(const QList<AgentMessageRecord>& messages) {
 }
 
 bool isDeliveryText(const QString& text) {
-    // Journals written before the rename carry the KetPlus prefix.
-    const QString trimmed = text.trimmed();
-    return trimmed.startsWith(QStringLiteral("[FaifoCode agent message]")) ||
-           trimmed.startsWith(QStringLiteral("[KetPlus agent message]"));
+    return text.trimmed().startsWith(QStringLiteral("[FaifoCode agent message]"));
 }
 
 QString automaticTurnGuidance(const QJsonArray& messages) {

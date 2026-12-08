@@ -47,7 +47,7 @@ Rename in steps, each its own pull request:
    stay.
 5. **Data and settings.** The data directory FaifoCode Pro shares with FaifoAgent
    moves from `<GenericDataLocation>/Ketsuite/KetPlus` to `Ketsuite/FaifoCode`
-   (`core/src/core/LegacyAppData.h`). It moves when the desktop app starts, when it
+   (`core/src/core/ProductData.h`). It moves when the desktop app starts, when it
    is about to start FaifoAgent and when FaifoAgent starts on its own, and only while
    no daemon holds the journal lock inside it; until then every reader keeps using
    the old directory. On macOS and Linux the old path is left as a link to the new

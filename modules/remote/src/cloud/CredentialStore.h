@@ -12,7 +12,6 @@ namespace faifocode::daemon {
 class CredentialBackend;
 class CredentialStore final {
   public:
-    // ADR 0141: an installed identity; it keeps the KetPlus name.
     explicit CredentialStore(QString service = QStringLiteral("dev.ketplus.daemon.control"));
     // Explicit backend/path injection is for isolated fixtures; production uses the OS store.
     CredentialStore(QString service, std::shared_ptr<CredentialBackend> backend,

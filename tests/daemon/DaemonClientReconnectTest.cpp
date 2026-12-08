@@ -163,33 +163,6 @@ class DaemonClientReconnectTest final : public QObject {
         QVERIFY(callAnswered(client));
         QTRY_COMPARE(client.findChildren<QLocalSocket*>().size(), 1);
     }
-
-    // ADR 0141: a daemon started before FaifoAgent still listens on the old socket name. The
-    // client talks to it while it runs and moves to the current name once it stops.
-    void aDaemonOnTheLegacySocketIsUsedUntilItStops() {
-        QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
-        QVERIFY(directory.isValid());
-        const Environment environment(directory);
-        QVERIFY(environment.ok);
-        auto legacy = std::make_unique<FakeDaemon>(directory.filePath(QStringLiteral("old.sock")));
-        QVERIFY(legacy->listening);
-
-        faifocode::remote::DaemonClient client;
-        client.setLegacySocketPath(directory.filePath(QStringLiteral("old.sock")));
-        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
-        QVERIFY(callAnswered(client));
-        QCOMPARE(legacy->connections, 1);
-
-        legacy->server.close();
-        legacy->current->disconnectFromServer();
-        legacy.reset();
-        QTRY_VERIFY_WITH_TIMEOUT(!client.isReady(), 10'000);
-        FakeDaemon current(environment.socket);
-        QVERIFY(current.listening);
-        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 15'000);
-        QVERIFY(callAnswered(client));
-        QVERIFY(current.connections >= 1);
-    }
 };
 
 QTEST_MAIN(DaemonClientReconnectTest)

@@ -1,5 +1,5 @@
 #include "BundledBrowserRuntime.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 
 #include <QDir>
 #include <QFile>

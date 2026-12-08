@@ -13,18 +13,14 @@ import { BrowserApiError } from "./errors.mjs";
 export const ENGINE_PREFERENCES = ["auto", "chrome", "msedge", "bundled", "playwright"];
 const INSTALLER = path.join(path.dirname(fileURLToPath(import.meta.url)), "engine-installer.mjs");
 
-// Mirrors productDataDirectory() (core/LegacyAppData.h) + browser-runtime/chrome, which the
-// desktop and daemon pass as FAIFOCODE_BROWSER_CACHE: Ketsuite/FaifoCode, or Ketsuite/KetPlus
-// while only the directory from before the rename exists (ADR 0141).
-export function defaultBrowserCacheDir({ platform = process.platform, env = process.env, homedir = os.homedir(), exists = fs.existsSync } = {}) {
+// Mirrors productDataDirectory() (core/ProductData.h) + browser-runtime/chrome, which the
+// desktop and daemon pass as FAIFOCODE_BROWSER_CACHE.
+export function defaultBrowserCacheDir({ platform = process.platform, env = process.env, homedir = os.homedir() } = {}) {
   let base;
   if (platform === "darwin") base = path.join(homedir, "Library", "Application Support");
   else if (platform === "win32") base = env.LOCALAPPDATA || path.join(homedir, "AppData", "Local");
   else base = env.XDG_DATA_HOME || path.join(homedir, ".local", "share");
-  const current = path.join(base, "Ketsuite", "FaifoCode");
-  const legacy = path.join(base, "Ketsuite", "KetPlus");
-  const root = !exists(current) && exists(legacy) ? legacy : current;
-  return path.join(root, "browser-runtime", "chrome");
+  return path.join(base, "Ketsuite", "FaifoCode", "browser-runtime", "chrome");
 }
 
 export function systemBrowserCandidates(channel, { platform = process.platform, env = process.env, homedir = os.homedir() } = {}) {

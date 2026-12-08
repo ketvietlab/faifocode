@@ -218,46 +218,6 @@ class InstallerTransactionTests(unittest.TestCase):
             time.sleep(.02)
         self.assertTrue((self.home / 'daemon.sock').exists())
 
-    def test_upgrade_replaces_a_runtime_from_before_faifoagent(self):
-        # ADR 0141: a runtime installed before the rename names its executables ketplus_daemon
-        # and ketplusctl. Make the installed one look like that, run it under that name, and
-        # upgrade it.
-        self.installed()
-        self.assertEqual(subprocess.run([str(self.root / 'current/bin/faifoctl')], env=self.env,
-                                        stdout=subprocess.DEVNULL, timeout=5).returncode, 0)
-        for _ in range(100):
-            if not (self.home / 'daemon.sock').exists():
-                break
-            time.sleep(.02)
-        runtime = (self.root / 'current').resolve()
-        (runtime / 'bin/faifoagent').rename(runtime / 'bin/ketplus_daemon')
-        (runtime / 'bin/faifoctl').rename(runtime / 'bin/ketplusctl')
-        receipt = json.loads((self.root / 'ssh-install.json').read_text())
-        receipt['inventory'] = transaction.inventory(runtime)
-        receipt['binaries'] = {name: transaction.file_hash(runtime / 'bin' / name)
-                               for name in ('ketplus_daemon', 'ketplusctl')}
-        (self.root / 'ssh-install.json').write_text(json.dumps(receipt))
-        result, rows = self.call(self.request(b'', action='start'), b'commit\n')
-        self.assertEqual(result.returncode, 0, rows)
-        for _ in range(100):
-            if (self.home / 'daemon.sock').exists():
-                break
-            time.sleep(.02)
-        self.assertTrue((self.home / 'daemon.sock').exists())
-
-        archive = self.archive(version='1.2.4')
-        result, rows = self.call(self.request(archive, action='upgrade', version='1.2.4'),
-                                 archive + b'commit\n')
-        self.assertEqual(result.returncode, 0, rows)
-        installed = json.loads((self.root / 'ssh-install.json').read_text())
-        self.assertEqual(installed['version'], '1.2.4')
-        self.assertEqual(sorted(installed['binaries']), ['faifoagent', 'faifoctl'])
-        for _ in range(100):
-            if (self.home / 'daemon.sock').exists():
-                break
-            time.sleep(.02)
-        self.assertTrue((self.home / 'daemon.sock').exists())
-
     def test_start_stopped_managed_daemon_keeps_receipt(self):
         self.installed()
         receipt = (self.root / 'ssh-install.json').read_bytes()

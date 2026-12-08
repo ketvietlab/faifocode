@@ -181,8 +181,7 @@ void SessionHost::loadTeams() {
     for (const teams::Team* team : teams_->teams())
         (void)branchTaken(team->repository, QString());
     // T-26: earlier builds titled a member from its first agent message, so the conversation
-    // read "[KetPlus agent message]" or "[FaifoCode agent message]". Only that shape is repaired; a
-    // user's rename stays.
+    // read "[FaifoCode agent message]". Only that shape is repaired; a user's rename stays.
     for (const teams::Team* team : teams_->teams()) {
         for (const teams::Member& member : team->members) {
             auto it = sessions_.find(member.sessionId);

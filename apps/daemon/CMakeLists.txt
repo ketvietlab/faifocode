@@ -267,12 +267,4 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(SCRIPT "${faifocode_job_deploy}" COMPONENT Runtime)
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/ketplus-daemon.service"
         DESTINATION share/systemd/user COMPONENT Runtime)
-    # ADR 0141: the names from before FaifoAgent, for units and scripts that still start
-    # them. Remove one release after the rename.
-    install(CODE "
-        foreach(pair \"ketplus_daemon;faifoagent\" \"ketplusctl;faifoctl\")
-            list(GET pair 0 legacy)
-            list(GET pair 1 current)
-            file(CREATE_LINK \"\${current}\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/\${legacy}\" SYMBOLIC)
-        endforeach()" COMPONENT Runtime)
 endif()

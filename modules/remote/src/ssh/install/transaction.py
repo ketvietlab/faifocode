@@ -24,19 +24,12 @@ class Refused(Exception):
     pass
 
 
-# ADR 0141: hosts set up before FaifoAgent use KETPLUS_ variables, and runtimes installed then
-# name their executables ketplus_daemon and ketplusctl. Remove one release after the rename.
-LEGACY_EXECUTABLES = {'faifoagent': 'ketplus_daemon', 'faifoctl': 'ketplusctl'}
-
-
 def environment(name):
-    return os.environ.get('FAIFOCODE_' + name) or os.environ.get('KETPLUS_' + name)
+    return os.environ.get('FAIFOCODE_' + name)
 
 
 def executable(runtime, name):
-    path = runtime / 'bin' / name
-    legacy = runtime / 'bin' / LEGACY_EXECUTABLES[name]
-    return legacy if not path.exists() and legacy.exists() else path
+    return runtime / 'bin' / name
 
 
 def require(ok, message):
@@ -195,9 +188,7 @@ class Transaction:
         settings = {'DAEMON_DATA_DIR': str(self.data), 'DAEMON_SOCKET': str(self.socket),
                     'DAEMON_TOKEN_FILE': str(self.token), 'DAEMON_STATE': str(self.state),
                     'DISABLE_DAEMON_AUTOSTART': '1'}
-        # Both names: the previous runtime's control tool may predate FaifoAgent.
-        self.env = dict(os.environ, **{prefix + name: value for name, value in settings.items()
-                                       for prefix in ('FAIFOCODE_', 'KETPLUS_')})
+        self.env = dict(os.environ, **{'FAIFOCODE_' + name: value for name, value in settings.items()})
         # A profile is identified during preflight and must not change after consent.
         self.profile = hashlib.sha256(json.dumps([str(self.home), str(self.root), str(self.data),
                          str(self.socket), str(self.token), str(self.state)]).encode()).hexdigest()

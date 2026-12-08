@@ -80,8 +80,7 @@ bool replaysAfterDisconnect(const QString& type) {
 } // namespace
 
 DaemonClient::DaemonClient(QObject* parent)
-    : QObject(parent), socketPath_(defaultSocketPath()), currentSocketPath_(socketPath_),
-      legacySocketPath_(DaemonPaths::legacySocket()), tokenPath_(defaultTokenPath()),
+    : QObject(parent), socketPath_(defaultSocketPath()), tokenPath_(defaultTokenPath()),
       statePath_(defaultStatePath()),
       clientId_(
           QStringLiteral("desktop-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces))) {
@@ -99,13 +98,8 @@ QLocalSocket* DaemonClient::newSocket() {
             [this, socket](QLocalSocket::LocalSocketError error) {
                 if (socket != socket_.data())
                     return;
-                const bool absent = error == QLocalSocket::ServerNotFoundError ||
-                                    error == QLocalSocket::ConnectionRefusedError;
-                if (onLegacySocket_)
-                    useCurrentSocket();
-                else if (absent && tryLegacySocket())
-                    return;
-                if (absent)
+                if (error == QLocalSocket::ServerNotFoundError ||
+                    error == QLocalSocket::ConnectionRefusedError)
                     launchDaemon();
                 scheduleReconnect();
             });
@@ -167,10 +161,6 @@ void DaemonClient::abortConnection() {
 
 void DaemonClient::handleDisconnected() {
     {
-        // The next attempt starts from the current name again; a daemon still on the old one
-        // is found from there.
-        if (onLegacySocket_)
-            useCurrentSocket();
         const bool wasReady = ready_;
         stableTimer_.stop();
         launched_ = false;
@@ -391,23 +381,6 @@ QString DaemonClient::daemonLogPath() {
     return path;
 }
 
-bool DaemonClient::tryLegacySocket() {
-    // ADR 0141: a daemon started before FaifoAgent listens on the old name. Talk to it like any
-    // older daemon: an idle one is replaced (replaceIdleDaemon), a busy one keeps its turn and
-    // this client uses it until it stops. Only then does the new FaifoAgent start.
-    if (adopted_ || legacySocketPath_.isEmpty() || legacySocketPath_ == currentSocketPath_)
-        return false;
-    onLegacySocket_ = true;
-    socketPath_ = legacySocketPath_;
-    QTimer::singleShot(0, this, &DaemonClient::connectToDaemon);
-    return true;
-}
-
-void DaemonClient::useCurrentSocket() {
-    onLegacySocket_ = false;
-    socketPath_ = currentSocketPath_;
-}
-
 void DaemonClient::launchDaemon() {
     if (adopted_ || launched_ || qEnvironmentVariableIsSet("FAIFOCODE_DISABLE_DAEMON_AUTOSTART")) {
         return;
@@ -416,16 +389,6 @@ void DaemonClient::launchDaemon() {
     if (executable.isEmpty()) {
         return;
     }
-#if !defined(Q_OS_WIN)
-    // ADR 0141: nothing answers, so no daemon holds the journal from before the rename and its
-    // directory can move. The old path stays a link to the new one, so paths read before the
-    // move still work. Windows moves it only when the app starts, before any path is read.
-    if (statePath_ == defaultStatePath() && tokenPath_ == defaultTokenPath() &&
-        DaemonPaths::moveLegacyDataDirectory()) {
-        statePath_ = defaultStatePath();
-        tokenPath_ = defaultTokenPath();
-    }
-#endif
     QProcess process;
     process.setProgram(executable);
     process.setArguments({QStringLiteral("--socket"), socketPath_, QStringLiteral("--state"),

@@ -187,27 +187,22 @@ bool recordHostKey(const QString& file, const HostKey& key, QString* error) {
 
 QString remoteSocketProbe() {
     // No single quote anywhere: the caller wraps it in sh -c '...'. Each setting comes from the
-    // environment, then the unit's daemon.env, then the unit's default. The KETPLUS_ names and
-    // the ketplus-daemon-v0 socket are what a host set up before FaifoAgent uses (ADR 0141).
+    // environment, then the unit's daemon.env, then the unit's default.
     return QStringLiteral(
         "e=\"$HOME/.config/ketplus/daemon.env\"; "
         "v() { if [ -r \"$e\" ]; then sed -n \"s/^[[:space:]]*$1=//p\" \"$e\" | tail -n 1 | "
         "tr -d \"\\\"\"; fi; }; "
-        "w() { x=$(v FAIFOCODE_$1); if [ -z \"$x\" ]; then x=$(v KETPLUS_$1); fi; "
-        "printf %s \"$x\"; }; "
-        "s=\"${FAIFOCODE_DAEMON_SOCKET:-${KETPLUS_DAEMON_SOCKET:-}}\"; "
-        "if [ -z \"$s\" ]; then s=$(w DAEMON_SOCKET); fi; "
-        "d=\"${FAIFOCODE_DAEMON_DATA_DIR:-${KETPLUS_DAEMON_DATA_DIR:-}}\"; "
-        "if [ -z \"$d\" ]; then d=$(w DAEMON_DATA_DIR); fi; "
+        "s=\"${FAIFOCODE_DAEMON_SOCKET:-}\"; "
+        "if [ -z \"$s\" ]; then s=$(v FAIFOCODE_DAEMON_SOCKET); fi; "
+        "d=\"${FAIFOCODE_DAEMON_DATA_DIR:-}\"; "
+        "if [ -z \"$d\" ]; then d=$(v FAIFOCODE_DAEMON_DATA_DIR); fi; "
         "if [ -z \"$d\" ]; then d=\"${XDG_DATA_HOME:-$HOME/.local/share}/Ketsuite/KetPlus\"; "
         "fi; "
         "if [ -z \"$s\" ]; then r=\"${XDG_RUNTIME_DIR:-}\"; "
         "if [ -z \"$r\" ] && [ -d \"/run/user/$(id -u)\" ]; then r=\"/run/user/$(id -u)\"; fi; "
-        "if [ -z \"$r\" ]; then r=\"$d\"; fi; s=\"$r/faifoagent-v0\"; "
-        "if [ ! -S \"$s\" ] && [ -S \"$r/ketplus-daemon-v0\" ]; then s=\"$r/ketplus-daemon-v0\"; "
-        "fi; fi; "
-        "k=\"${FAIFOCODE_DAEMON_TOKEN_FILE:-${KETPLUS_DAEMON_TOKEN_FILE:-}}\"; "
-        "if [ -z \"$k\" ]; then k=$(w DAEMON_TOKEN_FILE); fi; "
+        "if [ -z \"$r\" ]; then r=\"$d\"; fi; s=\"$r/faifoagent-v0\"; fi; "
+        "k=\"${FAIFOCODE_DAEMON_TOKEN_FILE:-}\"; "
+        "if [ -z \"$k\" ]; then k=$(v FAIFOCODE_DAEMON_TOKEN_FILE); fi; "
         "if [ -z \"$k\" ]; then k=\"$d/daemon/local.token\"; fi; "
         "if [ -S \"$s\" ]; then t=present; else t=missing; fi; "
         "printf \"ketplus-socket %s %s\\n\" \"$t\" \"$s\"; "

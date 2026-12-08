@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
 
-include("${CMAKE_CURRENT_LIST_DIR}/cmake/LegacyCacheNames.cmake")
 
 project(
     FaifoCodeCM
@@ -133,10 +132,8 @@ add_library(FaifoCodeCM::jetbrains_import ALIAS faifocode_jetbrains_import)
 add_library(faifocode_core STATIC
     src/core/Document.cpp
     src/core/Document.h
-    src/core/LegacyAppData.cpp
-    src/core/LegacyAppData.h
-    src/core/LegacyEnvironment.cpp
-    src/core/LegacyEnvironment.h
+    src/core/ProductData.cpp
+    src/core/ProductData.h
 )
 target_link_libraries(faifocode_core PUBLIC Qt6::Core)
 target_include_directories(faifocode_core PUBLIC
@@ -471,7 +468,6 @@ if(FAIFOCODE_CM_BUILD_APP)
     set_target_properties(faifocode_cm PROPERTIES
         OUTPUT_NAME "${faifocode_output_name}"
         MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode"
-        # ADR 0141: an installed identity; it keeps the KetPlus name.
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.cm"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -561,7 +557,6 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     set_target_properties(faifocode_terminal_app PROPERTIES
         OUTPUT_NAME "FaifoTerm"
         MACOSX_BUNDLE_BUNDLE_NAME "FaifoTerm"
-        # ADR 0141: an installed identity; it keeps the KetPlus name.
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.ketsuite.ketplus.terminal"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -711,15 +706,6 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     faifocode_cm_add_test(faifocode_tests faifocode_tests)
 
-    add_executable(faifocode_legacy_environment_tests tests/LegacyEnvironmentTest.cpp)
-    target_link_libraries(faifocode_legacy_environment_tests PRIVATE Qt6::Test faifocode_core)
-    faifocode_enable_warnings(faifocode_legacy_environment_tests)
-    faifocode_cm_add_test(faifocode_legacy_environment_tests faifocode_legacy_environment_tests)
-
-    add_executable(faifocode_legacy_app_data_tests tests/LegacyAppDataTest.cpp)
-    target_link_libraries(faifocode_legacy_app_data_tests PRIVATE Qt6::Test faifocode_core)
-    faifocode_enable_warnings(faifocode_legacy_app_data_tests)
-    faifocode_cm_add_test(faifocode_legacy_app_data_tests faifocode_legacy_app_data_tests)
 
     add_executable(faifocode_editor_file_refresh_tests tests/EditorFileRefreshTest.cpp)
     target_link_libraries(faifocode_editor_file_refresh_tests PRIVATE Qt6::Test FaifoCodeCM::editor)

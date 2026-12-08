@@ -87,7 +87,6 @@ void specRows() {
     spec<S>("env name non-ASCII", envName(QStringLiteral("É")), "env");
     spec<S>("env FAIFOCODE_ prefix", envName("FAIFOCODE_X"), "env");
     spec<S>("env FAIFOCODE_ alone", envName("FAIFOCODE_"), "env");
-    spec<S>("env KETPLUS_ prefix", envName("KETPLUS_X"), "env");
     spec<S>(
         "env value NUL",
         [](S& f) { f.env = {{QStringLiteral("A"), QStringLiteral("a") + QChar()}}; }, "env");

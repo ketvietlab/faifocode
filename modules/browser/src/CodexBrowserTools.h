@@ -14,11 +14,7 @@
 namespace faifocode::browser_tools {
 
 inline constexpr auto serverName = "faifocode_browser";
-// The server's name before the FaifoCode rename (ADR 0141), still found in older journals.
-inline constexpr auto legacyServerName = "ketplus_browser";
-inline bool isServerName(const QString& name) {
-    return name == QLatin1String(serverName) || name == QLatin1String(legacyServerName);
-}
+inline bool isServerName(const QString& name) { return name == QLatin1String(serverName); }
 inline constexpr auto defaultToolsApprovalMode = "approve";
 inline constexpr int minimumNodeMajor = 22;
 // browser-tools.json schema. Files without `schemaVersion` were written by the stage-0

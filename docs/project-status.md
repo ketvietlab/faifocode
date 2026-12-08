@@ -77,7 +77,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   The shared data directory is `Ketsuite/FaifoCode` and settings use the names
   `FaifoCode Pro`, `FaifoCode Lite` and `FaifoTerm`; each moves or copies what the
   KetPlus names held on first start, deferring the data directory while a daemon
-  from before still holds it (`core/src/core/LegacyAppData.h`). Relay requests send
+  from before still holds it (`core/src/core/ProductData.h`). Relay requests send
   `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones. Linux package and unit names
   still use the old name until their migration lands. Bundle identifiers, the
   FaifoAgent signing identifier and credential storage names keep the KetPlus name for

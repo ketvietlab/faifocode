@@ -117,10 +117,6 @@ class SshTunnelTest : public QObject {
                           : QString();
         };
         QCOMPARE(resolve(), "missing " + dir.filePath("run/faifoagent-v0"));
-        // A host set up before FaifoAgent still serves the old socket name (ADR 0141).
-        QLocalServer legacy;
-        QVERIFY(legacy.listen(dir.filePath("run/ketplus-daemon-v0")));
-        QCOMPARE(resolve(), "present " + dir.filePath("run/ketplus-daemon-v0"));
         QLocalServer server;
         QVERIFY(server.listen(dir.filePath("run/faifoagent-v0")));
         QCOMPARE(resolve(), "present " + dir.filePath("run/faifoagent-v0"));

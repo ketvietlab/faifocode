@@ -1,5 +1,5 @@
 #include "ssh/SshTunnel.h"
-#include "core/LegacyAppData.h"
+#include "core/ProductData.h"
 #include "ssh/SshProcess.h"
 #include <QDir>
 #include <QFile>

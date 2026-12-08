@@ -13,7 +13,6 @@ ClaudeCredentials::Storage ClaudeCredentials::keychainStorage(const QString& pro
         auto dict = CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
                                               &kCFTypeDictionaryValueCallBacks);
         CFDictionarySetValue(dict, kSecClass, kSecClassGenericPassword);
-        // ADR 0141: an installed identity; it keeps the KetPlus name.
         CFDictionarySetValue(dict, kSecAttrService, CFSTR("vn.ketviet.ketplus.claude-api"));
         auto name = CFStringCreateWithCString(nullptr, account.constData(), kCFStringEncodingUTF8);
         CFDictionarySetValue(dict, kSecAttrAccount, name);

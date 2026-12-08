@@ -67,8 +67,7 @@ void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
                                                              {"from_number", "8941"},
                                                              {"from_title", "Reviewer"},
                                                              {"from_provider", "claude"}}}}}),
-        // A turn of only internal calls: nothing, not an empty group. Journaled before the
-        // FaifoCode rename, under the server's old name (ADR 0141).
+        // A turn of only internal calls: nothing, not an empty group.
         journaled(10, 2, "item.completed", toolCall("report", "mcp__ketplus_agents__work_report")),
         journaled(11, 2, "item.completed", toolCall("inbox", "agents_inbox", "ketplus_agents")),
         journaled(12, 2, "item.completed",
