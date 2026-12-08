@@ -209,7 +209,7 @@ class TeamReviewPlaceTest final : public QObject {
         QCOMPARE(reviewsTo("rev").size(), sent);
         QVERIFY(task(id).question.startsWith(
             QStringLiteral("Review round limit reached (1 of 1) with findings.")));
-        QVERIFY(task(id).question.contains("Max review passes is now 1"));
+        QVERIFY(task(id).question.contains("review pass limit is now 1"));
         bool limit = false;
         for (const auto& update : journal_->teamUpdates(team_, true, 100))
             limit =
@@ -241,7 +241,7 @@ class TeamReviewPlaceTest final : public QObject {
         QCOMPARE(task(waiting).round, 1);
         QCOMPARE(task(waiting).roundLimit, 1);
         QCOMPARE(reviewsTo("rev").size(), sent);
-        QVERIFY(task(waiting).question.contains("Max review passes is now 1"));
+        QVERIFY(task(waiting).question.contains("review pass limit is now 1"));
         QVERIFY(team().reviewSlot("rev")->reviewing.isEmpty());
     }
 

@@ -9,6 +9,11 @@ is the user's to allow, and at the last allowed pass a minor finding (`p2` or `n
 behavior or preference impact, no mandatory rule) is stored as `accepted_at_limit` and
 does not block.
 
+Amended by [the 2026-12-08 decision](2026-12-08-leader-closes-p2-findings.md): after the
+automatic passes the leader closes `p2` and `nit` findings of any known impact with
+`accept_findings`, as `handed_over` to another task or `accepted`, and the tool is
+`team_review_decide`.
+
 ## Context
 
 A lost checkout is not evidence of a reviewer changing it. Counting infrastructure

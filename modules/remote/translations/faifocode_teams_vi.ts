@@ -48,8 +48,8 @@
             <translation> Đã tới giới hạn số vòng: bạn quyết định.</translation>
         </message>
         <message>
-            <source> The team's Max review passes is now %1.</source>
-            <translation> Số vòng review tối đa của team hiện là %1.</translation>
+            <source> This task's review pass limit is now %1.</source>
+            <translation> Giới hạn số vòng review của task này hiện là %1.</translation>
         </message>
         <message>
             <source> · Outside its lane</source>

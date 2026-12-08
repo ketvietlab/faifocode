@@ -16,7 +16,7 @@ bool fullHead(const QString& head) {
 }
 bool sourceKnown(const QString& source) {
     return source == "leader_policy" || source == "independent_review" ||
-           source == "leader_targeted_verification";
+           source == "leader_targeted_verification" || source == "leader_acceptance";
 }
 } // namespace
 

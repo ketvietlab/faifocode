@@ -359,18 +359,18 @@ class TeamFindingRoutingTest final : public QObject {
                 {"evidence", QString::fromUtf8(QJsonDocument(d).toJson(QJsonDocument::Compact))},
                 {"reason", "bounded_fix_verified"}};
         };
-        QCOMPARE(fixture.agents(developer, "agents.team_review_accept", payload(decision))
+        QCOMPARE(fixture.agents(developer, "agents.team_review_decide", payload(decision))
                      .value("error_code")
                      .toString(),
                  "role_forbidden");
         auto invented = decision;
         invented["evidence_id"] = QString(64, 'f');
-        QCOMPARE(fixture.agents(leader, "agents.team_review_accept", payload(invented))
+        QCOMPARE(fixture.agents(leader, "agents.team_review_decide", payload(invented))
                      .value("error_code")
                      .toString(),
                  "evidence_missing");
         const auto accepted =
-            fixture.agents(leader, "agents.team_review_accept", payload(decision));
+            fixture.agents(leader, "agents.team_review_decide", payload(decision));
         QVERIFY2(accepted.value("ok").toBool(), qPrintable(text(accepted)));
         QCOMPARE(task().value("state").toString(), "ready");
         QCOMPARE(task().value("head_commit").toString(), head);
@@ -385,7 +385,7 @@ class TeamFindingRoutingTest final : public QObject {
         if (deferring)
             QCOMPARE(closed.value("owner").toString(), "followup_owner");
         QCOMPARE(closed.value("actor").toString(), leader);
-        QVERIFY(!fixture.agents(leader, "agents.team_review_accept", payload(decision))
+        QVERIFY(!fixture.agents(leader, "agents.team_review_decide", payload(decision))
                      .value("ok")
                      .toBool());
     }

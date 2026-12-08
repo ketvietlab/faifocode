@@ -216,17 +216,26 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
         return {{QStringLiteral("ok"), true}, {QStringLiteral("wakes_in_minutes"), minutes}};
     }
     if (operation == QStringLiteral("team_task_update")) {
-        // T-93: the leader renames the branch of a task not started yet, and nothing else.
+        // The leader edits any task of the team: its text, dependencies, notes and pull
+        // request, and the branch of a task not started yet (T-93). Moving a task and marking
+        // its criteria stay its owner's.
         if (role == teams::role::leader) {
+            if (payload.contains(QStringLiteral("state")) ||
+                payload.contains(QStringLiteral("met")))
+                return refusal(QStringLiteral("role_forbidden"),
+                               QStringLiteral("Only the task's owner moves it or marks its "
+                                              "criteria."));
             QJsonObject changes;
-            for (const QString& key :
-                 {QStringLiteral("branch_type"), QStringLiteral("branch_slug")})
+            for (const QString& key : {QStringLiteral("branch_type"), QStringLiteral("branch_slug"),
+                                       QStringLiteral("title"), QStringLiteral("description"),
+                                       QStringLiteral("depends_on"), QStringLiteral("note"),
+                                       QStringLiteral("pull_request")})
                 if (payload.contains(key))
                     changes.insert(key, payload.value(key));
             if (changes.isEmpty())
-                return onlyFor(QStringLiteral("developers, on their own task, and the leader "
-                                              "renaming a branch"),
-                               operation);
+                return refusal(QStringLiteral("role_forbidden"),
+                               QStringLiteral("Give the leader's change: title, description, "
+                                              "depends_on, note, pull_request or the branch."));
             return answer(teams_->updateTask(teamId, taskId, changes, sessionId), taskId);
         }
         if (role != teams::role::developer)
@@ -305,7 +314,7 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                                          payload.value(QStringLiteral("reason")).toString(),
                                          sessionId),
                       taskId);
-    if (operation == QStringLiteral("team_review_accept"))
+    if (operation == QStringLiteral("team_review_decide"))
         return answer(teams_->acceptReview(
                           teamId, taskId, payload.value(QStringLiteral("evidence")).toString(),
                           payload.value(QStringLiteral("reason")).toString(), sessionId),

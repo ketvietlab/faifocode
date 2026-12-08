@@ -57,7 +57,7 @@ const QStringList& names() {
                                    QStringLiteral("team_task_criteria"),
                                    QStringLiteral("team_task_close"),
                                    QStringLiteral("team_review_void"),
-                                   QStringLiteral("team_review_accept"),
+                                   QStringLiteral("team_review_decide"),
                                    QStringLiteral("team_lane_set"),
                                    QStringLiteral("team_repository_set"),
                                    QStringLiteral("team_decision_raise"),
@@ -146,9 +146,10 @@ QJsonArray teamTools() {
         tool(QStringLiteral("team_task_update"),
              QStringLiteral("Developers, on their own task: move it (in_progress, in_review once "
                             "committed, blocked with a question), add a note, mark criteria or "
-                            "set the pull request. Leader: rename a task's branch with "
-                            "branch_type/branch_slug before its worktree exists. Starts no turn "
-                            "of anybody."),
+                            "set the pull request. Leader, on any task: change its title, "
+                            "description or depends_on, add a note, set the pull request, or "
+                            "rename its branch with branch_type/branch_slug before its worktree "
+                            "exists. Starts no turn of anybody."),
              {{QStringLiteral("task_id"), taskId},
               {QStringLiteral("state"),
                QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
@@ -179,7 +180,17 @@ QJsonArray teamTools() {
                            {QStringLiteral("description"),
                             QStringLiteral("Criteria marks by zero-based index.")}}},
               {QStringLiteral("branch_type"), branchType},
-              {QStringLiteral("branch_slug"), branchSlug}},
+              {QStringLiteral("branch_slug"), branchSlug},
+              {QStringLiteral("title"), text(QStringLiteral("Leader: the task's new title."))},
+              {QStringLiteral("description"),
+               text(QStringLiteral("Leader: the task's new description."))},
+              {QStringLiteral("depends_on"),
+               QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                           {QStringLiteral("items"),
+                            QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
+                           {QStringLiteral("description"),
+                            QStringLiteral("Leader: the task ids this task waits for; replaces "
+                                           "the list.")}}}},
              {QStringLiteral("task_id")}),
         tool(QStringLiteral("team_wait"),
              QStringLiteral("Leader and developers: record what you wait for. Developers can "
@@ -261,16 +272,23 @@ QJsonArray teamTools() {
               {QStringLiteral("reason"), text(QStringLiteral("Why the verdict does not count."))}},
              {QStringLiteral("task_id"), QStringLiteral("reason")}),
         tool(
-            QStringLiteral("team_review_accept"),
+            QStringLiteral("team_review_decide"),
             QStringLiteral(
-                "Leader: submit a version1 review decision. Resolve only host-verified bounded "
-                "findings, or explicitly authorize one further independent review. Does not cancel "
-                "active/queued review, create a reviewer verdict, merge or bypass user decisions."),
+                "Leader: decide a reviewed task with a version1 decision. accept_findings closes "
+                "its open p2/nit findings yourself once it had its automatic review passes "
+                "(hand each to another task or accept it) and makes it Ready; request_review "
+                "asks for one more independent pass and accepts nothing; resolve_findings "
+                "closes host-verified fixes. Does not cancel active/queued review, create a "
+                "reviewer verdict, merge or bypass user decisions."),
             {{QStringLiteral("task_id"), taskId},
              {QStringLiteral("evidence"),
               text(QStringLiteral(
-                  "JSON string: version:1, action:resolve_findings|request_review, "
-                  "expected_team_revision, expected_task_revision, head_commit. resolve_findings "
+                  "JSON string: version:1, action:accept_findings|request_review|resolve_findings, "
+                  "expected_team_revision, expected_task_revision, head_commit. accept_findings "
+                  "also requires resolutions:[{id,status:handed_over|accepted,reason, and for "
+                  "handed_over: task (another open task id) and criterion (the text that task "
+                  "gets)}], covering every blocking finding; all criteria must be met and no "
+                  "decision open on the task. resolve_findings "
                   "also requires confidence integer >90, evidence_id from host route_verify, "
                   "resolutions:[{id,status:fixed|deferred,reason,owner only when deferred}]. "
                   "request_review accepts no evidence/resolutions/confidence; past the team's Max "

@@ -78,6 +78,24 @@ class TeamFindingResolutionTest final : public QObject {
             .error.value_or(TeamError{})
             .code;
     }
+    QString twoFindings(const QString& severity, const QString& impact) const {
+        QJsonArray rows;
+        for (const QString& id : {QStringLiteral("f1"), QStringLiteral("f2")})
+            rows.append(QJsonObject{{"id", id},
+                                    {"severity", severity},
+                                    {"impact", impact},
+                                    {"scope", "task"},
+                                    {"evidence", QString(64, 'e')},
+                                    {"close_when", "reuse_or_handover"},
+                                    {"mandatory_rule", false}});
+        return "```faifocode-findings-v1\n" + encoded({{"version", 1}, {"findings", rows}}) +
+               "\n```\nVerdict: findings";
+    }
+    QJsonObject accept(const QJsonArray& resolutions) const {
+        QJsonObject j = request("accept_findings");
+        j["resolutions"] = resolutions;
+        return j;
+    }
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
     void init() {
@@ -209,6 +227,72 @@ class TeamFindingResolutionTest final : public QObject {
         QCOMPARE(task().state, state::blocked);
         QCOMPARE(task().round, 3);
         QVERIFY(teams_->team(team_)->decisions.isEmpty());
+    }
+
+    // Once the reviewer had the automatic passes, the leader closes p2 findings itself: one
+    // handed over to another task, which gets the criterion, one accepted. The task is Ready
+    // without another review and without asking the user.
+    void theLeaderClosesP2FindingsAfterTheAutomaticPasses() {
+        QString other;
+        QVERIFY(teams_
+                    ->createTask(team_, {.title = "Route", .lane = "Api", .criteria = {"Routed"}},
+                                 "lead", &other)
+                    .ok());
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", twoFindings("p2", "requirement"), false);
+        QCOMPARE(task().state, state::blocked);
+        QCOMPARE(task().reviewBlock, QStringLiteral("round_limit"));
+        const QJsonArray resolutions{
+            QJsonObject{{"id", "f1"},
+                        {"status", "handed_over"},
+                        {"reason", "route_verifies"},
+                        {"task", other},
+                        {"criterion", "The route verifies the token."}},
+            QJsonObject{{"id", "f2"}, {"status", "accepted"}, {"reason", "owner_scope"}}};
+        QCOMPARE(decide(accept(resolutions), "dev1"), QStringLiteral("role_forbidden"));
+        QJsonArray itself = resolutions;
+        QJsonObject self = itself[0].toObject();
+        self["task"] = id_;
+        itself[0] = self;
+        QCOMPARE(decide(accept(itself)), QStringLiteral("invalid_payload"));
+        self["task"] = "T-99";
+        itself[0] = self;
+        QCOMPARE(decide(accept(itself)), QStringLiteral("invalid_payload"));
+        // Closing one of two blocking findings closes nothing.
+        QCOMPARE(decide(accept({resolutions[1]})), QStringLiteral("review_required"));
+        QCOMPARE(task().state, state::blocked);
+
+        QVERIFY(decide(accept(resolutions)).isEmpty());
+        QCOMPARE(task().state, state::ready);
+        QVERIFY(task().acceptance);
+        QCOMPARE(task().acceptance->source, QStringLiteral("leader_acceptance"));
+        QVERIFY(!review_policy::blocks(*task().reviewFindings));
+        QCOMPARE(task().reviewFindings->findings.at(0).status, QStringLiteral("handed_over"));
+        QCOMPARE(task().reviewFindings->findings.at(0).owner, other);
+        QCOMPARE(task().reviewFindings->findings.at(1).status, QStringLiteral("accepted"));
+        const Task& target = *teams_->team(team_)->task(other);
+        QCOMPARE(target.criteria.size(), 2);
+        QCOMPARE(target.criteria.last().text, QStringLiteral("The route verifies the token."));
+        QVERIFY(!target.criteria.last().met);
+        int accepted = 0;
+        for (const auto& entry : task().history) {
+            QVERIFY(entry.kind != "review_accepted");
+            accepted += entry.kind == "findings_accepted";
+        }
+        QCOMPARE(accepted, 1);
+        QVERIFY(teams_->team(team_)->decisions.isEmpty());
+        // A replay finds nothing open.
+        QVERIFY(!decide(accept(resolutions)).isEmpty());
+    }
+    // Before the automatic passes, and for p0/p1, the reviewer decides.
+    void theLeaderCannotCloseFindingsEarlyOrAboveP2() {
+        const QJsonArray accepted{
+            QJsonObject{{"id", "f1"}, {"status", "accepted"}, {"reason", "owner_scope"}}};
+        QCOMPARE(task().round, 1);
+        QCOMPARE(decide(accept(accepted)), QStringLiteral("review_required"));
+        blockAtTheLimit();
+        QCOMPARE(decide(accept(accepted)), QStringLiteral("review_required"));
+        QCOMPARE(task().state, state::blocked);
     }
 
   private:
