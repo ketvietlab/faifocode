@@ -2,6 +2,7 @@
 
 #include <QRegularExpression>
 #include <QStringList>
+#include <algorithm>
 
 namespace faifocode::daemon::teams::context_reset {
 namespace {
@@ -52,6 +53,48 @@ QStringList readingList(const Task& task) {
 QString memberName(const Team& team, const QString& sessionId) {
     const Member* member = sessionId.isEmpty() ? nullptr : team.member(sessionId);
     return member ? member->name : QStringLiteral("nobody");
+}
+
+// ADR 0142: the task's last review and how to see what changed since, so a later round
+// starts from the changes instead of the whole branch. Empty before its first review.
+QStringList reviewDelta(const Team& team, const Task& task) {
+    QStringList text;
+    if (!task.reviewFindings || !review_policy::revision(task.reviewFindings->revision))
+        return text;
+    const review_policy::Record& record = *task.reviewFindings;
+    text << QStringLiteral("Last review: round %1 by %2 at %3.")
+                .arg(record.round)
+                .arg(memberName(team, record.reviewer), record.revision.left(12));
+    constexpr qsizetype shown = 6;
+    for (qsizetype index = 0; index < std::min(shown, record.findings.size()); ++index) {
+        const review_policy::Finding& finding = record.findings.at(index);
+        text << QStringLiteral("- %1 %2, %3: %4")
+                    .arg(finding.id, finding.severity, finding.status, line(finding.evidence, 200));
+    }
+    if (record.findings.size() > shown)
+        text << QStringLiteral("- %1 more findings; read them with team_tasks task_id=%2.")
+                    .arg(record.findings.size() - shown)
+                    .arg(task.id);
+    text << QStringLiteral("Changes since that review: git diff %1..HEAD in the task worktree. "
+                           "Start from them and read the rest of the branch only where they "
+                           "need it.")
+                .arg(record.revision);
+    return text;
+}
+
+QStringList lastHistory(const Team& team, const Task& task) {
+    QStringList text;
+    const qsizetype first = std::max<qsizetype>(0, task.history.size() - briefingHistory);
+    if (first < task.history.size()) {
+        text << QStringLiteral("Last history entries:");
+        for (qsizetype index = first; index < task.history.size(); ++index) {
+            const HistoryEntry& entry = task.history.at(index);
+            text << QStringLiteral("- %1 %2 (%3): %4")
+                        .arg(entry.at, entry.kind, memberName(team, entry.actor),
+                             line(entry.text, 280));
+        }
+    }
+    return text;
 }
 
 } // namespace
@@ -137,24 +180,61 @@ QString briefing(const Team& team, const Member& member, const QString& taskId) 
                             .arg(criterion.met ? QStringLiteral("x") : QStringLiteral(" "),
                                  line(criterion.text, 240));
         }
+        text << reviewDelta(team, *task);
         text << QStringLiteral(
                     "Read the full task with team_tasks task_id=%1, the team with team_get.")
                     .arg(task->id);
-        const qsizetype first = std::max<qsizetype>(0, task->history.size() - briefingHistory);
-        if (first < task->history.size()) {
-            text << QStringLiteral("Last history entries:");
-            for (qsizetype index = first; index < task->history.size(); ++index) {
-                const HistoryEntry& entry = task->history.at(index);
-                text << QStringLiteral("- %1 %2 (%3): %4")
-                            .arg(entry.at, entry.kind, memberName(team, entry.actor),
-                                 line(entry.text, 280));
-            }
-        }
+        text << lastHistory(team, *task);
     } else {
         text << QString{}
              << QStringLiteral("Read your tasks with team_tasks mine=true, the team with "
                                "team_get.");
     }
+    return withinBytes(text.join(QLatin1Char('\n')) + QStringLiteral("\n\n"), maximumBriefingBytes);
+}
+
+bool resumable(const Team& team, const ParkedContext& parked, const QString& adapter,
+               const QDateTime& now) {
+    if (parked.thread.isEmpty() || adapter.isEmpty() || parked.adapter != adapter)
+        return false;
+    if (team.contextResetTurns > 0 && parked.turns >= team.contextResetTurns)
+        return false;
+    if (team.contextResetTokens > 0 && parked.contextTokens >= team.contextResetTokens)
+        return false;
+    return !cacheWentCold(
+        team,
+        {.lastTurnEnded = parked.lastTurnEnded, .contextTokens = parked.contextTokens, .now = now});
+}
+
+void keepParked(const Team& team, QHash<QString, ParkedContext>& parked) {
+    parked.removeIf([&](const auto& entry) {
+        const Task* task = team.task(entry.key());
+        return !task || task->state == state::done;
+    });
+    while (parked.size() > maximumParkedContexts) {
+        auto oldest = parked.begin();
+        for (auto it = parked.begin(); it != parked.end(); ++it)
+            if (it->lastTurnEnded < oldest->lastTurnEnded)
+                oldest = it;
+        parked.erase(oldest);
+    }
+}
+
+QString resumeNote(const Team& team, const Member& member, const QString& taskId) {
+    const Task* task = taskId.isEmpty() ? nullptr : team.task(taskId);
+    if (!task)
+        return {};
+    QStringList text{
+        QStringLiteral("[FaifoCode context resumed] You worked on other tasks since; this is the "
+                       "context you had for task %1 \"%2\", which continues here.")
+            .arg(task->id, line(task->title, 200)),
+        QStringLiteral("It is now %1, round %2, owner %3; you are its %4.")
+            .arg(task->state)
+            .arg(task->round)
+            .arg(memberName(team, task->owner), member.role)};
+    if (!task->worktree.isEmpty())
+        text << QStringLiteral("Worktree: %1").arg(task->worktree);
+    text << reviewDelta(team, *task) << lastHistory(team, *task);
     return withinBytes(text.join(QLatin1Char('\n')) + QStringLiteral("\n\n"), maximumBriefingBytes);
 }
 

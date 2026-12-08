@@ -165,6 +165,7 @@ QSet<QString> ActivityNormalizer::registeredProtocolEventTypes() {
             QStringLiteral("session.renamed"),
             QStringLiteral("session.provider_changed"),
             QStringLiteral("session.context_reset"),
+            QStringLiteral("session.context_resumed"),
             QStringLiteral("session.configuration_changed"),
             QStringLiteral("conversation.context_changed"),
             QStringLiteral("session.forked"),

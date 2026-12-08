@@ -39,6 +39,7 @@ decision, retain the old record and link both documents.
 - [0139: Compact a resting conversation before its prompt cache expires](0139-idle-compaction.md)
 - [0140: A team task's worktree lives until its work is merged](0140-team-worktree-lives-until-merge.md)
 - [0141: Rename the product to FaifoCode](0141-faifocode-rename.md)
+- [0142: A team member resumes its context when it returns to a task](0142-team-member-resumes-task-context.md)
 
 - [English UI and prompt-driven team content](2026-11-18-english-ui-team-content.md)
 - [The leader keeps its context, team messages arrive in batches, the leader can interrupt](2026-11-25-team-batched-delivery-and-leader-interrupt.md)

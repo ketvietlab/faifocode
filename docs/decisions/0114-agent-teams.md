@@ -749,7 +749,9 @@ conversation never reaches that point.
   for the idle either.
 - A developer or reviewer starts fresh when the turn is about another task than its
   context's (`task_changed`): the task the team's message named, else the developer's task
-  in progress or the task the reviewer reviews now. The leader works across tasks and only
+  in progress or the task the reviewer reviews now. Amended by [ADR 0142](0142-team-member-resumes-task-context.md):
+  the context it leaves is kept, and a later turn for that task resumes it while these rules
+  would not have ended it; the briefing names the task's last review and the changes since. The leader works across tasks and only
   has the threshold. Every role starts fresh when its context already holds at least the
   threshold's turns (`threshold`); user turns on that thread count too.
 - Every role, the leader included, also starts fresh when the provider's cache of the

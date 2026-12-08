@@ -449,18 +449,25 @@ class TeamCoordinator : public QObject {
     // the task its message named, if any. A plan says the turn starts a fresh context, why,
     // and the briefing it begins with; nothing when it continues the current one. The member's
     // context mark is stored either way, but a reset only by noteContextReset.
+    // ADR 0142: with `resume`, the turn instead resumes the context the member left for that
+    // task, `reason` is context_reset::taskReturned and `briefing` the note it begins with.
+    // `next` is the member's context once the plan is carried out, with what it parks.
     struct ContextResetPlan final {
         QString reason;
         QString task;
         QString briefing;
+        std::optional<ParkedContext> resume;
+        ContextMark next;
     };
     // `activity` is what the daemon knows of the thread: when its last turn ended, how large
     // its context was, and now (the cache_cold reason; see context_reset::ThreadActivity).
+    // `adapter` is the provider the thread belongs to; without one nothing is parked or resumed.
     std::optional<ContextResetPlan>
     planContextReset(const QString& sessionId, const QString& taskHint, const QString& thread,
-                     qint64 turnSequence, const context_reset::ThreadActivity& activity = {});
-    // The fresh context of a plan began: its turn is turn `turnSequence` + 1.
-    void noteContextReset(const QString& sessionId, const QString& task, qint64 turnSequence);
+                     qint64 turnSequence, const context_reset::ThreadActivity& activity = {},
+                     const QString& adapter = {});
+    // The plan was carried out: the fresh or resumed context is the member's from now on.
+    void noteContextReset(const QString& sessionId, const ContextResetPlan& plan);
     // The repository of a worktree the team made for one of its tasks; nothing for another
     // path. Such a worktree belongs to its team's repository, so git is not asked (T-32).
     [[nodiscard]] QString taskWorktreeRepository(const QString& worktree) const;

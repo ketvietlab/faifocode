@@ -1,5 +1,6 @@
 // T-1: when a turn the team starts gets a fresh native context, the team's context reset
-// settings, and the briefing the fresh context begins with. The coordinator cases use a fake
+// settings, and the briefing the fresh context begins with. ADR 0142: the context a member
+// left for another task, resumed when it returns to that task. The coordinator cases use a fake
 // runtime; the protocol cases the scripted fake providers. No real provider is started.
 #include "teams/TeamContextReset.h"
 #include "AgentTestFixture.h"
@@ -8,6 +9,7 @@
 
 #include <QDir>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTest>
 #include <QTimeZone>
@@ -119,7 +121,7 @@ class TeamContextResetTest final : public QObject {
         QVERIFY(planned->briefing.contains(second_));
         // Not reset until the host says so: the same turn asks again and gets the same answer.
         QCOMPARE(reason("dev1", second_, "thread-a", 4), QStringLiteral("task_changed"));
-        teams_->noteContextReset("dev1", second_, 4);
+        teams_->noteContextReset("dev1", *planned);
         QCOMPARE(reason("dev1", second_, "thread-b", 5), QString{});
         QCOMPARE(team().contexts.value("dev1").thread, QStringLiteral("thread-b"));
         QCOMPARE(team().contexts.value("dev1").task, second_);
@@ -182,6 +184,197 @@ class TeamContextResetTest final : public QObject {
     void aReviewerStartsFreshForAnotherReview() {
         QCOMPARE(reason("rev", first_, "rev-thread", 1), QString{});
         QCOMPARE(reason("rev", second_, "rev-thread", 2), QStringLiteral("task_changed"));
+    }
+
+    // ADR 0142: a reviewer that reviews T-1, then T-2, then T-1's next round goes back to the
+    // context it had for T-1, and keeps T-2's for its own return.
+    void aReviewerResumesTheContextOfATaskItReturnsTo() {
+        const auto warm = activity(5, 20000);
+        QVERIFY(!teams_->planContextReset("rev", first_, "rev-1", 1, warm, "claude"));
+        QVERIFY(!teams_->planContextReset("rev", first_, "rev-1", 3, warm, "claude"));
+        const auto away = teams_->planContextReset("rev", second_, "rev-1", 4, warm, "claude");
+        QVERIFY(away);
+        QCOMPARE(away->reason, QStringLiteral("task_changed"));
+        QVERIFY(!away->resume);
+        QCOMPARE(away->next.task, second_);
+        QCOMPARE(away->next.since, qint64{4});
+        QCOMPARE(away->next.parked.value(first_),
+                 (ParkedContext{.adapter = "claude",
+                                .thread = "rev-1",
+                                .turns = 3,
+                                .lastTurnEnded = warm.lastTurnEnded,
+                                .contextTokens = 20000}));
+        teams_->noteContextReset("rev", *away);
+        QVERIFY(!teams_->planContextReset("rev", second_, "rev-2", 5, warm, "claude"));
+        QVERIFY(!teams_->planContextReset("rev", second_, "rev-2", 6, warm, "claude"));
+
+        const auto back = teams_->planContextReset("rev", first_, "rev-2", 7, warm, "claude");
+        QVERIFY(back);
+        QCOMPARE(back->reason, QStringLiteral("task_returned"));
+        QVERIFY(back->resume);
+        QCOMPARE(back->resume->thread, QStringLiteral("rev-1"));
+        QVERIFY(back->briefing.startsWith("[FaifoCode context resumed]"));
+        QVERIFY(back->briefing.contains(first_));
+        QCOMPARE(back->next.thread, QStringLiteral("rev-1"));
+        // Its own three turns still count toward the threshold.
+        QCOMPARE(back->next.since, qint64{4});
+        QVERIFY(!back->next.parked.contains(first_));
+        QCOMPARE(back->next.parked.value(second_).thread, QStringLiteral("rev-2"));
+        QCOMPARE(back->next.parked.value(second_).turns, qint64{3});
+        teams_->noteContextReset("rev", *back);
+        QVERIFY(!teams_->planContextReset("rev", first_, "rev-1", 8, warm, "claude"));
+        QCOMPARE(team().contexts.value("rev").thread, QStringLiteral("rev-1"));
+        // T-2's context outlives the daemon.
+        load();
+        QCOMPARE(team().contexts.value("rev").parked.value(second_).thread,
+                 QStringLiteral("rev-2"));
+        QCOMPARE(team().contexts.value("rev").parked.value(second_).lastTurnEnded,
+                 warm.lastTurnEnded);
+        // Past the threshold counted in its own turns, the resumed context starts fresh.
+        QCOMPARE(reason("rev", first_, "rev-1", 16), QStringLiteral("threshold"));
+    }
+
+    // A context the reset rules would end is not resumed: the return starts fresh, and the
+    // left context goes.
+    void aContextPastTheRulesIsNotResumed() {
+        const Member& reviewer = *team().member("rev");
+        const ParkedContext parked{.adapter = "claude",
+                                   .thread = "old",
+                                   .turns = 2,
+                                   .lastTurnEnded = activity(5, 0).lastTurnEnded,
+                                   .contextTokens = 20000};
+        const QDateTime now = activity(0, 0).now;
+        QVERIFY(context_reset::resumable(team(), parked, "claude", now));
+        // Another provider's thread.
+        QVERIFY(!context_reset::resumable(team(), parked, "codex", now));
+        QVERIFY(!context_reset::resumable(team(), parked, {}, now));
+        // Its own turns at the threshold.
+        ParkedContext changed = parked;
+        changed.turns = 12;
+        QVERIFY(!context_reset::resumable(team(), changed, "claude", now));
+        // Its context at the size threshold.
+        changed = parked;
+        changed.contextTokens = team().contextResetTokens;
+        QVERIFY(!context_reset::resumable(team(), changed, "claude", now));
+        // A cold cache: 60 minutes of rest and 50,000 tokens.
+        changed = parked;
+        changed.contextTokens = 60000;
+        changed.lastTurnEnded = activity(61, 0).lastTurnEnded;
+        QVERIFY(!context_reset::resumable(team(), changed, "claude", now));
+        changed.contextTokens = 40000;
+        QVERIFY(context_reset::resumable(team(), changed, "claude", now));
+        (void)reviewer;
+
+        // Through the coordinator: T-1's context, 90 minutes at rest with 70,000 tokens when
+        // the reviewer left it, is parked; the return starts fresh.
+        const auto early = activity(90, 70000);
+        const auto warm = activity(1, 1000);
+        QVERIFY(!teams_->planContextReset("rev", first_, "rev-1", 1, early, "claude"));
+        const auto away = teams_->planContextReset("rev", second_, "rev-1", 2, early, "claude");
+        QVERIFY(away);
+        QCOMPARE(away->reason, QStringLiteral("task_changed"));
+        teams_->noteContextReset("rev", *away);
+        QVERIFY(!teams_->planContextReset("rev", second_, "rev-2", 3, warm, "claude"));
+        const auto back = teams_->planContextReset("rev", first_, "rev-2", 4, warm, "claude");
+        QVERIFY(back);
+        QCOMPARE(back->reason, QStringLiteral("task_changed"));
+        QVERIFY(!back->resume);
+        QVERIFY(!back->next.parked.contains(first_));
+        QVERIFY(back->next.parked.contains(second_));
+        QVERIFY(back->briefing.startsWith("[FaifoCode team briefing]"));
+    }
+
+    // Only open tasks are kept, at most four, the most recently left first.
+    void parkedContextsAreBounded() {
+        Team bounded = team();
+        QStringList ids{first_, second_};
+        for (int index = 0; index < 4; ++index) {
+            QString id;
+            (void)teams_->createTask(team_, {.title = QStringLiteral("More %1").arg(index)}, "lead",
+                                     &id);
+            ids << id;
+        }
+        bounded = team();
+        QHash<QString, ParkedContext> parked;
+        const QDateTime start = activity(0, 0).now;
+        for (int index = 0; index < ids.size(); ++index)
+            parked.insert(ids.at(index), {.adapter = "claude",
+                                          .thread = QStringLiteral("t%1").arg(index),
+                                          .turns = 1,
+                                          .lastTurnEnded = start.addSecs(index * 60),
+                                          .contextTokens = 1000});
+        parked.insert("T-404", parked.value(first_));
+        bounded.task(ids.last())->state = state::done;
+        context_reset::keepParked(bounded, parked);
+        QCOMPARE(parked.size(), 4);
+        QVERIFY(!parked.contains("T-404"));
+        QVERIFY(!parked.contains(ids.last()));
+        // Of the five open ones, the one left longest ago goes.
+        QVERIFY(!parked.contains(ids.first()));
+        for (int index = 1; index < 5; ++index)
+            QVERIFY(parked.contains(ids.at(index)));
+    }
+
+    // A team document from before ADR 0142 has no parked contexts; the new one keeps them.
+    void parkedContextsRoundTrip() {
+        Team stored = team();
+        stored.contexts.insert("rev", {.task = first_, .thread = "rev-1", .since = 3});
+        QJsonObject json = toJson(stored);
+        QVERIFY(!json.value("contexts").toObject().value("rev").toObject().contains("parked"));
+        QCOMPARE(teamFromJson(json).contexts.value("rev"), stored.contexts.value("rev"));
+        const ParkedContext parked{.adapter = "codex",
+                                   .thread = "rev-2",
+                                   .turns = 5,
+                                   .lastTurnEnded = activity(3, 0).lastTurnEnded,
+                                   .contextTokens = 42000};
+        stored.contexts["rev"].parked.insert(second_, parked);
+        json = toJson(stored);
+        QCOMPARE(teamFromJson(json).contexts.value("rev"), stored.contexts.value("rev"));
+        // An entry without its thread or provider is dropped as it is read.
+        QJsonObject contexts = json.value("contexts").toObject();
+        QJsonObject rev = contexts.value("rev").toObject();
+        QJsonObject entries = rev.value("parked").toObject();
+        entries.insert(first_, QJsonObject{{"adapter", "claude"}, {"turns", 1}});
+        rev.insert("parked", entries);
+        contexts.insert("rev", rev);
+        json.insert("contexts", contexts);
+        QCOMPARE(teamFromJson(json).contexts.value("rev").parked.size(), 1);
+    }
+
+    // ADR 0142: a fresh context of a reviewed task starts from its last review and the
+    // changes since, not from the whole branch.
+    void theBriefingStartsALaterRoundFromTheChanges() {
+        Team reviewed = team();
+        Task* task = reviewed.task(first_);
+        const QString revision(40, QLatin1Char('a'));
+        review_policy::Record record;
+        record.revision = revision;
+        record.reviewer = "rev";
+        record.round = 1;
+        for (int index = 1; index <= 8; ++index) {
+            review_policy::Finding finding;
+            finding.id = QStringLiteral("f%1").arg(index);
+            finding.severity = "p1";
+            finding.evidence = QStringLiteral("Evidence %1").arg(index);
+            record.findings.append(finding);
+        }
+        task->reviewFindings = record;
+        task->round = 2;
+        const QString brief = context_reset::briefing(reviewed, *reviewed.member("rev"), first_);
+        QVERIFY(brief.toUtf8().size() <= context_reset::maximumBriefingBytes);
+        QVERIFY2(brief.contains("Last review: round 1 by "), qPrintable(brief));
+        QVERIFY(brief.contains("- f1 p1, open: Evidence 1"));
+        QVERIFY(brief.contains("- f6 p1, open: Evidence 6"));
+        QVERIFY(!brief.contains("Evidence 7"));
+        QVERIFY(brief.contains("2 more findings"));
+        QVERIFY(brief.contains("git diff " + revision + "..HEAD"));
+        const QString note = context_reset::resumeNote(reviewed, *reviewed.member("rev"), first_);
+        QVERIFY(note.contains("git diff " + revision + "..HEAD"));
+        QVERIFY(note.contains("round 2"));
+        // Before its first review there is nothing to start from.
+        task->reviewFindings.reset();
+        QVERIFY(!context_reset::briefing(reviewed, *reviewed.member("rev"), first_)
+                     .contains("git diff"));
     }
 
     // A thread the team has not seen (a provider handoff) is the start of a new context.
@@ -799,6 +992,126 @@ class TeamContextResetTest final : public QObject {
         wake("Status?");
         wake("Status again?");
         QCOMPARE(fixture.count(developer, "session.context_reset"), 0);
+    }
+
+    // ADR 0142, through the daemon: a developer that leaves T-1 for T-2 and is then woken for
+    // T-1 again resumes T-1's thread, with a session.context_resumed event and the note.
+    void aDeveloperResumesItsThreadOnReturn() {
+        // The fake Codex logs each prompt it is given.
+        const QByteArray inputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        const auto restore = qScopeGuard([inputLog] {
+            if (inputLog.isNull())
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+            else
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", inputLog);
+        });
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto command = [&](const QString& type, const QJsonObject& payload) {
+            return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
+        };
+        const QString repository = fixture.directory.filePath("shop");
+        QVERIFY(QDir().mkpath(repository));
+        git(repository, {"init", "-q", "-b", "integration"});
+        git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
+                         "--allow-empty", "-m", "start"});
+        const QJsonObject created = command("team.create", {{"repository", repository},
+                                                            {"name", "Resume"},
+                                                            {"goal", "Ship the resume"},
+                                                            {"integration_branch", "integration"},
+                                                            {"plan", plan()}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QJsonValue teamId = created.value("team").toObject().value("id");
+        const QJsonArray members = created.value("team").toObject().value("members").toArray();
+        const QString leader = members.at(0).toObject().value("session_id").toString();
+        const QString developer = members.at(1).toObject().value("session_id").toString();
+        const auto ready = [&](const QString& id) {
+            const auto session = storedSession(*fixture.journal, id);
+            return session && session->state == QStringLiteral("ready");
+        };
+        const auto settle = [&] {
+            QTRY_VERIFY_WITH_TIMEOUT(ready(leader) && ready(developer), 8000);
+        };
+        const auto finished = [&](const int before) {
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") > before, 8000);
+        };
+        const auto assign = [&](const QString& title) {
+            const QJsonObject task =
+                fixture.agents(leader, "agents.team_task_create",
+                               {{"title", title}, {"criteria", QJsonArray{"Works"}}});
+            QVERIFY2(task.value("ok").toBool(), qPrintable(agent_test::text(task)));
+            const QString id = task.value("task").toObject().value("id").toString();
+            const QJsonObject assigned =
+                fixture.agents(leader, "agents.team_task_assign",
+                               {{"task_id", id}, {"owner", "#" + fixture.number(developer)}});
+            QVERIFY2(assigned.value("ok").toBool(), qPrintable(agent_test::text(assigned)));
+        };
+        const auto wake = [&](const QString& text) {
+            const int turns = fixture.count(developer, "turn.completed");
+            const QJsonObject sent = fixture.agents(
+                leader, "agents.send", {{"to", fixture.number(developer)}, {"text", text}});
+            QVERIFY2(sent.value("ok").toBool(), qPrintable(agent_test::text(sent)));
+            finished(turns);
+            settle();
+        };
+        const auto thread = [&] { return storedSession(*fixture.journal, developer)->threadId; };
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
+        settle();
+
+        // T-1 starts on the developer's first thread.
+        int turns = fixture.count(developer, "turn.completed");
+        assign("First");
+        QString decision;
+        for (const QJsonValue& value : command("team.get", {{"team_id", teamId}})
+                                           .value("team")
+                                           .toObject()
+                                           .value("decisions")
+                                           .toArray())
+            if (value.toObject().value("kind").toString() == QStringLiteral("first_plan"))
+                decision = value.toObject().value("id").toString();
+        QVERIFY(command("team.decision.answer",
+                        {{"team_id", teamId}, {"decision_id", decision}, {"choice", "Start"}})
+                    .value("ok")
+                    .toBool());
+        finished(turns);
+        settle();
+        const QJsonObject started = fixture.agents(developer, "agents.team_task_update",
+                                                   {{"task_id", "T-1"}, {"state", "in_progress"}});
+        QVERIFY2(started.value("ok").toBool(), qPrintable(agent_test::text(started)));
+        settle();
+        wake("Keep going");
+        const QString first = thread();
+        QVERIFY(!first.isEmpty());
+
+        // T-2's assignment starts a fresh thread and leaves T-1's.
+        turns = fixture.count(developer, "turn.completed");
+        assign("Second");
+        finished(turns);
+        settle();
+        QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
+        const QString second = thread();
+        QVERIFY(!second.isEmpty() && second != first);
+
+        // A wake about no task is about T-1, the task in progress: its thread comes back.
+        wake("Back to the first one");
+        QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);
+        QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
+        QCOMPARE(thread(), first);
+        for (const QJsonValue& value : fixture.events(developer)) {
+            const QJsonObject event = value.toObject();
+            if (event.value("event_type").toString() == QStringLiteral("session.context_resumed")) {
+                const QJsonObject payload = event.value("payload").toObject();
+                QCOMPARE(payload.value("reason").toString(), QStringLiteral("task_returned"));
+                QCOMPARE(payload.value("task_id").toString(), QStringLiteral("T-1"));
+            }
+        }
+        // The resumed turn's prompt begins with the note.
+        QVERIFY(agent_test::logText(fixture.codexLog).contains("[FaifoCode context resumed]"));
+        // It stays there for the next wake.
+        wake("And again");
+        QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);
+        QCOMPARE(thread(), first);
     }
 };
 

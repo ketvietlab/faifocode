@@ -210,6 +210,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   user's turn and never for the leader (T-9: exempt under every policy, no context mark;
   its digest is bounded to 40 update lines and 8 KiB);
   its first prompt points at the transcript and carries a team briefing of at most 4 KiB.
+  ADR 0142: the context a developer or reviewer leaves for another task is parked (four at
+  most, open tasks only), and a return to that task resumes its thread
+  (`session.context_resumed`) unless the reset rules would have ended it; a fresh context's
+  briefing names the task's last review and `git diff <reviewed commit>..HEAD`.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
   Stall watchdog (ADR 0114 §8): 3 minutes after a member's turn ends, a team with work
