@@ -29,7 +29,7 @@ class LinuxDesktopPackagesTest(unittest.TestCase):
             launcher.chmod(0o755)
             # Every launcher route spawns another real process. No mocked environment API.
             program = '#!' + sys.executable + '\nimport subprocess, sys\nsubprocess.run([sys.executable, "-c", "import json, os; print(json.dumps(dict(os.environ)))"], check=True)\n'
-            for name in ('KetPlus', 'ketplus_daemon'):
+            for name in ('faifocode-pro', 'ketplus_daemon'):
                 binary = prefix / 'bin' / name
                 binary.write_text(program)
                 binary.chmod(0o755)

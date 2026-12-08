@@ -321,14 +321,14 @@ ketplus_enable_warnings(ketplus_desktop_shell)
 
 set(ketplus_platform_sources)
 if(APPLE)
-    set(ketplus_macos_icon "${PROJECT_SOURCE_DIR}/assets/icons/KetPlus.icns")
+    set(ketplus_macos_icon "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.icns")
     set_source_files_properties(
         "${ketplus_macos_icon}"
         PROPERTIES MACOSX_PACKAGE_LOCATION "Resources"
     )
     list(APPEND ketplus_platform_sources "${ketplus_macos_icon}")
 elseif(WIN32)
-    list(APPEND ketplus_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/KetPlus.rc")
+    list(APPEND ketplus_platform_sources "${PROJECT_SOURCE_DIR}/assets/icons/FaifoCode.rc")
 endif()
 
 qt_add_executable(ketplus WIN32 MACOSX_BUNDLE
@@ -348,8 +348,17 @@ qt_add_resources(ketplus_desktop_shell "ketplus_brand"
         "${PROJECT_SOURCE_DIR}/assets/brand/ketplus-mark-256.png"
 )
 
+# Finder and Explorer show the bundle name; Linux keeps a lowercase name without spaces.
+if(APPLE)
+    set(ketplus_pro_output_name "FaifoCode Pro")
+elseif(WIN32)
+    set(ketplus_pro_output_name "FaifoCodePro")
+else()
+    set(ketplus_pro_output_name "faifocode-pro")
+endif()
+
 set_target_properties(ketplus PROPERTIES
-    OUTPUT_NAME "KetPlus"
+    OUTPUT_NAME "${ketplus_pro_output_name}"
     MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Pro"
     MACOSX_BUNDLE_GUI_IDENTIFIER "dev.ketplus.editor"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
@@ -357,7 +366,7 @@ set_target_properties(ketplus PROPERTIES
 )
 
 if(APPLE)
-    set_target_properties(ketplus PROPERTIES MACOSX_BUNDLE_ICON_FILE "KetPlus.icns")
+    set_target_properties(ketplus PROPERTIES MACOSX_BUNDLE_ICON_FILE "FaifoCode.icns")
 
     # Sparkle reads its feed and public key from Info.plist. Automatic checks start on (users
     # turn them off in Settings → Updates), so Sparkle never asks on the second launch.
@@ -421,9 +430,9 @@ if(APPLE)
     # attributes Screen Recording and Accessibility to it. TCC keys grants to the signature's
     # designated requirement: an ad-hoc identity resets them on every rebuild.
     option(KETPLUS_BUNDLE_COMPUTER_AGENT
-        "Build KetPlus Computer.app (Swift) into KetPlus.app/Contents/Helpers" ON)
+        "Build FaifoCode Computer.app (Swift) into FaifoCode Pro.app/Contents/Helpers" ON)
     set(KETPLUS_COMPUTER_SIGN_IDENTITY "-" CACHE STRING
-        "codesign identity for KetPlus Computer.app; '-' signs ad hoc")
+        "codesign identity for FaifoCode Computer.app; '-' signs ad hoc")
     if(KETPLUS_BUNDLE_COMPUTER_AGENT)
         add_custom_target(ketplus_bundle_computer_agent ALL
             COMMAND "${PROJECT_SOURCE_DIR}/apps/computer/scripts/build-app.sh"
@@ -436,13 +445,13 @@ if(APPLE)
         )
         # ditto keeps the nested app's own signature.
         install(CODE "
-            set(computer_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/KetPlus.app/Contents/Helpers/KetPlus Computer.app\")
+            set(computer_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Helpers/FaifoCode Computer.app\")
             file(REMOVE_RECURSE \"\${computer_destination}\")
             execute_process(
-                COMMAND /usr/bin/ditto \"$<TARGET_BUNDLE_DIR:ketplus>/Contents/Helpers/KetPlus Computer.app\" \"\${computer_destination}\"
+                COMMAND /usr/bin/ditto \"$<TARGET_BUNDLE_DIR:ketplus>/Contents/Helpers/FaifoCode Computer.app\" \"\${computer_destination}\"
                 RESULT_VARIABLE computer_copy_result)
             if(NOT computer_copy_result EQUAL 0)
-                message(FATAL_ERROR \"Unable to embed KetPlus Computer.app\")
+                message(FATAL_ERROR \"Unable to embed FaifoCode Computer.app\")
             endif()"
             COMPONENT Runtime
         )
@@ -460,7 +469,7 @@ if(APPLE)
         set(ketplus_bundle_browser_runtime_default OFF)
     endif()
     option(KETPLUS_BUNDLE_BROWSER_RUNTIME
-        "Bundle the browser.v0 runtime in KetPlus.app/Contents/Resources/ketplus-browser"
+        "Bundle the browser.v0 runtime in FaifoCode Pro.app/Contents/Resources/ketplus-browser"
         ${ketplus_bundle_browser_runtime_default})
     set(KETPLUS_BROWSER_RUNTIME_DIR "" CACHE PATH
         "Prebuilt staged browser runtime to bundle instead of running package-runtime.mjs")
@@ -558,7 +567,7 @@ if(APPLE)
             COMMAND /bin/cp -R "${ketplus_browser_runtime_stage}" "${ketplus_browser_runtime_bundle_dir}"
             DEPENDS ketplus ketplus_bundle_daemon ketplus_check_browser_runtime
                 "${ketplus_browser_runtime_stamp}"
-            COMMENT "Copying browser runtime into KetPlus.app"
+            COMMENT "Copying browser runtime into FaifoCode Pro.app"
             VERBATIM
         )
     endif()
@@ -583,7 +592,7 @@ if(APPLE AND KETPLUS_BUNDLE_BROWSER_RUNTIME)
     # which can predate the staged one. The staged runtime is checked, replaces the installed one
     # (no files of the older one remain), and what was installed is checked again (#94).
     set(ketplus_installed_browser_runtime
-        "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/KetPlus.app/Contents/Resources/ketplus-browser")
+        "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/ketplus-browser")
     foreach(ketplus_browser_runtime_phase IN ITEMS staged installed)
         if(ketplus_browser_runtime_phase STREQUAL "staged")
             set(ketplus_checked_runtime "${ketplus_browser_runtime_stage}")
@@ -608,7 +617,7 @@ if(APPLE AND KETPLUS_BUNDLE_BROWSER_RUNTIME)
         COMPONENT Runtime
     )
     install(DIRECTORY "${ketplus_browser_runtime_stage}/"
-        DESTINATION "KetPlus.app/Contents/Resources/ketplus-browser"
+        DESTINATION "FaifoCode Pro.app/Contents/Resources/ketplus-browser"
         USE_SOURCE_PERMISSIONS
         COMPONENT Runtime
     )
@@ -622,31 +631,31 @@ if(APPLE)
     # older one, and files the new one no longer has remained. Each now replaces the installed
     # copy (#124). Desktop and the daemon find the skills at ../Resources/agent-skills.
     install(CODE "file(REMOVE_RECURSE
-        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/KetPlus.app/Contents/Resources/claude-sidecar\"
-        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/KetPlus.app/Contents/Resources/agent-skills\")"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/claude-sidecar\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/agent-skills\")"
         COMPONENT Runtime
     )
     install(DIRECTORY "${KETPLUS_CLAUDE_SIDECAR_STAGE}/"
-        DESTINATION "KetPlus.app/Contents/Resources/claude-sidecar"
+        DESTINATION "FaifoCode Pro.app/Contents/Resources/claude-sidecar"
         USE_SOURCE_PERMISSIONS
         COMPONENT Runtime
     )
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/agent-skills"
-        DESTINATION "KetPlus.app/Contents/Resources"
+        DESTINATION "FaifoCode Pro.app/Contents/Resources"
         COMPONENT Runtime
     )
 endif()
 
 if(APPLE)
     install(TARGETS ketplus_daemon ketplus_job_executor
-        RUNTIME DESTINATION "KetPlus.app/Contents/Helpers"
+        RUNTIME DESTINATION "FaifoCode Pro.app/Contents/Helpers"
         COMPONENT Runtime
     )
     if(KETPLUS_UPDATES_ENABLED)
         # ditto keeps the framework's symlinks and the signatures of its nested Autoupdate and
         # Updater.app. It must be in place before the Qt deploy script below runs.
         install(CODE "
-            set(sparkle_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/KetPlus.app/Contents/Frameworks/Sparkle.framework\")
+            set(sparkle_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Frameworks/Sparkle.framework\")
             file(REMOVE_RECURSE \"\${sparkle_destination}\")
             execute_process(
                 COMMAND /usr/bin/ditto \"${KETPLUS_SPARKLE_FRAMEWORK}\" \"\${sparkle_destination}\"
@@ -658,11 +667,11 @@ if(APPLE)
         )
     endif()
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
-        DESTINATION "KetPlus.app/Contents/Resources/licenses"
+        DESTINATION "FaifoCode Pro.app/Contents/Resources/licenses"
         COMPONENT Runtime
     )
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/third_party/licenses/"
-        DESTINATION "KetPlus.app/Contents/Resources/licenses"
+        DESTINATION "FaifoCode Pro.app/Contents/Resources/licenses"
         COMPONENT Runtime
     )
 
@@ -685,12 +694,12 @@ if(APPLE)
         file(REAL_PATH "${plugin_source}" plugin_real_path)
         get_filename_component(plugin_name "${plugin_real_path}" NAME)
         install(PROGRAMS "${plugin_real_path}"
-            DESTINATION "KetPlus.app/Contents/PlugIns/${plugin_type}"
+            DESTINATION "FaifoCode Pro.app/Contents/PlugIns/${plugin_type}"
             COMPONENT Runtime
         )
         set(ketplus_installed_qt_plugins
             ${ketplus_installed_qt_plugins}
-            "KetPlus.app/Contents/PlugIns/${plugin_type}/${plugin_name}"
+            "FaifoCode Pro.app/Contents/PlugIns/${plugin_type}/${plugin_name}"
             PARENT_SCOPE
         )
     endfunction()
@@ -723,18 +732,18 @@ qt6_deploy_qml_imports(TARGET ketplus PLUGINS_FOUND plugins_found)
 set(KETPLUS_QML_IMPORTS_FILE
     \"${CMAKE_CURRENT_BINARY_DIR}/.qt/qml_imports/ketplus_build.cmake\")
 set(KETPLUS_BUNDLE_PLUGIN_DIR
-    \"\${QT_DEPLOY_PREFIX}/KetPlus.app/Contents/PlugIns\")
+    \"\${QT_DEPLOY_PREFIX}/FaifoCode Pro.app/Contents/PlugIns\")
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/MaterializeQmlPlugins.cmake\")
 qt6_deploy_runtime_dependencies(
-    EXECUTABLE \"KetPlus.app\"
+    EXECUTABLE \"FaifoCode Pro.app\"
     ADDITIONAL_MODULES \${plugins_found} ${ketplus_installed_qt_plugin_arguments}
     NO_PLUGINS
     NO_TRANSLATIONS
     DEPLOY_TOOL_OPTIONS
-        \"-executable=KetPlus.app/Contents/Helpers/ketplus_daemon\"
-        \"-executable=KetPlus.app/Contents/Helpers/ketplus_job_executor\"
+        \"-executable=FaifoCode Pro.app/Contents/Helpers/ketplus_daemon\"
+        \"-executable=FaifoCode Pro.app/Contents/Helpers/ketplus_job_executor\"
 )
-set(KETPLUS_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/KetPlus.app\")
+set(KETPLUS_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode Pro.app\")
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/SignDeployedFrameworks.cmake\")"
     )
     install(SCRIPT "${ketplus_qt_deploy_script}" COMPONENT Runtime)

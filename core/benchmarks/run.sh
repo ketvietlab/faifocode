@@ -39,9 +39,9 @@ cmake --build "$build_dir" --parallel
 
 benchmark_binary="$build_dir/ketplus_editor_benchmark"
 if [[ "$(uname -s)" == "Darwin" ]]; then
-    app_binary="$build_dir/KetPlusCM.app/Contents/MacOS/KetPlusCM"
+    app_binary="$build_dir/FaifoCode.app/Contents/MacOS/FaifoCode"
 else
-    app_binary="$build_dir/KetPlusCM"
+    app_binary="$build_dir/faifocode"
 fi
 
 "$benchmark_binary" --write-fixture "$temporary_dir/fixture-1mib.txt" 1048576

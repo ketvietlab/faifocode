@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// End-to-end check of KetPlus Computer on a real Mac (ADR 0030, 0031, 0032). Needs a test build
+// End-to-end check of FaifoCode Computer on a real Mac (ADR 0030, 0031, 0032). Needs a test build
 // (build-app.sh --testing) that already holds Screen Recording and Accessibility, and the
 // fixture and fixture-cover from build-fixture.sh. Uses no provider quota. The background
 // part must not move the pointer; the foreground part moves and clicks the real pointer.
-// Usage: node e2e.mjs "<KetPlus Computer.app>" "<KetPlus Computer Fixture.app>" [--manual-esc]
+// Usage: node e2e.mjs "<FaifoCode Computer.app>" "<FaifoCode Computer Fixture.app>" [--manual-esc]
 // --manual-esc asks you to press Esc and then click Stop: synthetic events from an untrusted
 // shell never reach the kill switch, so only real input verifies them.
 import { execFileSync, spawn } from "node:child_process";
@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 const manualEsc = process.argv.includes("--manual-esc");
 const [app, fixtureApp] = process.argv.slice(2).filter((arg) => !arg.startsWith("--")).map((path) => resolve(path));
 if (!app || !fixtureApp) {
-  console.error('usage: e2e.mjs "<KetPlus Computer.app>" "<KetPlus Computer Fixture.app>"');
+  console.error('usage: e2e.mjs "<FaifoCode Computer.app>" "<FaifoCode Computer Fixture.app>"');
   process.exit(2);
 }
 const dir = "/tmp/kpc-e2e"; // short: Unix socket paths are limited to 104 bytes

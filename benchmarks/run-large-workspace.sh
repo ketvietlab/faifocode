@@ -17,7 +17,7 @@ repositories=${3:-150}
 seconds=${4:-20}
 sample_file=${5:-}
 
-app="$build/KetPlus.app/Contents/MacOS/KetPlus"
+app="$build/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro"
 daemon="$build/ketplus_fixture_daemon"
 generator="$build/ketplus_large_workspace_journal"
 for tool in "$app" "$daemon" "$generator"; do

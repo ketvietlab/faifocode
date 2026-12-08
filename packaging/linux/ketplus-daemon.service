@@ -1,5 +1,5 @@
 [Unit]
-Description=KetPlus headless agent daemon
+Description=FaifoCode headless agent daemon
 After=network-online.target
 
 [Service]

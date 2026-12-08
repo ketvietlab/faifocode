@@ -12,7 +12,7 @@ def reconcile_recipe_sources(payload, evidence, kind, source_commit, version, pi
     review = json.loads(path.read_text())
     prefix = "opt/ketplus-pro" if kind == "deb" else "rootfs/usr"
     license_path = prefix + "/share/licenses/ketplus/LICENSE"
-    wrappers = ({"usr/bin/KetPlus", "usr/lib/systemd/user/ketplus-pro-daemon.service", "DEBIAN/control"}
+    wrappers = ({"usr/bin/faifocode-pro", "usr/lib/systemd/user/ketplus-pro-daemon.service", "DEBIAN/control"}
                 if kind == "deb" else {"rootfs/AppRun", "rootfs/ketplus-pro.desktop"})
     source = "https://github.com/ketvietlab/ketplus/blob/" + source_commit + "/packaging/linux/build-packages.py"
     for component in review["components"]:

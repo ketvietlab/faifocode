@@ -7,9 +7,9 @@
     <key>CFBundleDisplayName</key>
     <string>FaifoTerm</string>
     <key>CFBundleExecutable</key>
-    <string>KetPlus Terminal</string>
+    <string>FaifoTerm</string>
     <key>CFBundleIconFile</key>
-    <string>KetPlusTerminal.icns</string>
+    <string>FaifoTerm.icns</string>
     <key>CFBundleIdentifier</key>
     <string>com.ketsuite.ketplus.terminal</string>
     <key>CFBundleInfoDictionaryVersion</key>

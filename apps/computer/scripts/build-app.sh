@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and signs "KetPlus Computer.app" (ADR 0030).
+# Builds and signs "FaifoCode Computer.app" (ADR 0030).
 #
 # TCC keys its grants to the code signature's designated requirement. Sign with
 # a real identity (pass its SHA-1 hash with --identity) so grants survive
@@ -31,7 +31,7 @@ done
 swift build --package-path "$here" --scratch-path "$scratch" -c release ${flags[@]+"${flags[@]}"}
 bin="$(swift build --package-path "$here" --scratch-path "$scratch" -c release ${flags[@]+"${flags[@]}"} --show-bin-path)"
 
-app="$out/KetPlus Computer.app"
+app="$out/FaifoCode Computer.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$here/packaging/Info.plist" "$app/Contents/Info.plist"

@@ -30,7 +30,7 @@ endforeach()
 # The Pro desktop carries the browser runtime (lib\ketplus\ketplus-browser) unless the package was
 # configured without it. Its Node.js and npm licenses must be named in share\licenses.
 set(browser_runtime "${STAGE}/lib/ketplus/ketplus-browser")
-if(EXISTS "${STAGE}/bin/KetPlus.exe" AND NOT EXISTS "${browser_runtime}")
+if(EXISTS "${STAGE}/bin/FaifoCodePro.exe" AND NOT EXISTS "${browser_runtime}")
     # A desktop package without the runtime lacks the agent browser tools: only a deliberate
     # -DALLOW_NO_BROWSER_RUNTIME=ON (a package configured with KETPLUS_BUNDLE_BROWSER_RUNTIME=OFF)
     # accepts that.
@@ -82,7 +82,7 @@ if(NOT result EQUAL 0)
     message(FATAL_ERROR "ketplusctl --help failed (${result})")
 endif()
 if(EXISTS "${browser_runtime}/runtime.json")
-    # The bundled node.exe must start the entry KetPlus launches (src/mcp.mjs) and answer an MCP
+    # The bundled node.exe must start the entry FaifoCode launches (src/mcp.mjs) and answer an MCP
     # initialize request; stdin ending then stops the server.
     set(initialize_request "$ENV{TEMP}/ketplus-verify-initialize.json")
     file(WRITE "${initialize_request}"
@@ -98,16 +98,16 @@ if(EXISTS "${browser_runtime}/runtime.json")
     endif()
     message(STATUS "Browser runtime answered initialize")
 endif()
-if(EXISTS "${STAGE}/bin/KetPlus.exe")
+if(EXISTS "${STAGE}/bin/FaifoCodePro.exe")
     # A GUI program has no console output to read: started without a display (offscreen) it must
     # still be running after a few seconds, so a missing DLL or plugin shows as an early exit.
     set(ENV{QT_QPA_PLATFORM} offscreen)
     set(ENV{KETPLUS_DISABLE_DAEMON_AUTOSTART} 1)
-    execute_process(COMMAND "${STAGE}/bin/KetPlus.exe" RESULT_VARIABLE result
+    execute_process(COMMAND "${STAGE}/bin/FaifoCodePro.exe" RESULT_VARIABLE result
         OUTPUT_QUIET ERROR_VARIABLE gui_error TIMEOUT 8)
     if(NOT result MATCHES "timeout")
-        message(FATAL_ERROR "KetPlus.exe did not stay up offscreen (${result}): ${gui_error}")
+        message(FATAL_ERROR "FaifoCodePro.exe did not stay up offscreen (${result}): ${gui_error}")
     endif()
-    message(STATUS "KetPlus.exe stayed up offscreen")
+    message(STATUS "FaifoCodePro.exe stayed up offscreen")
 endif()
 message(STATUS "Staged tree OK: daemon ${product_version}")

@@ -40,7 +40,7 @@ cmake --build "$build_dir" --parallel
 benchmark_binary="$build_dir/ketplus_editor_benchmark"
 agent_benchmark_binary="$build_dir/ketplus_agent_benchmark"
 if [[ "$(uname -s)" == "Darwin" ]]; then
-    app_binary="$build_dir/KetPlus.app/Contents/MacOS/KetPlus"
+    app_binary="$build_dir/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro"
 else
     app_binary="$build_dir/KetPlus"
 fi

@@ -1,6 +1,6 @@
 set(daemon "${KETPLUS_APP_BUNDLE}/Contents/Helpers/ketplus_daemon")
 if(NOT EXISTS "${daemon}")
-    message(FATAL_ERROR "KetPlus.app does not contain Contents/Helpers/ketplus_daemon")
+    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/ketplus_daemon")
 endif()
 
 execute_process(
@@ -39,7 +39,7 @@ endif()
 # with QSQLITE before it writes a receipt, so a missing driver fails every background job.
 set(job_executor "${KETPLUS_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor")
 if(NOT EXISTS "${job_executor}")
-    message(FATAL_ERROR "KetPlus.app does not contain Contents/Helpers/ketplus_job_executor")
+    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/ketplus_job_executor")
 endif()
 execute_process(
     COMMAND "${job_executor}" --check-runtime
@@ -110,7 +110,7 @@ foreach(sidecar_required IN ITEMS
         node_modules/@anthropic-ai/claude-agent-sdk/package.json)
     if(NOT EXISTS "${KETPLUS_APP_BUNDLE}/Contents/Resources/claude-sidecar/${sidecar_required}")
         message(FATAL_ERROR
-            "KetPlus.app is missing Contents/Resources/claude-sidecar/${sidecar_required}; "
+            "FaifoCode Pro.app is missing Contents/Resources/claude-sidecar/${sidecar_required}; "
             "stage it with apps/daemon/providers/claude-sidecar/package-sidecar.mjs")
     endif()
 endforeach()
@@ -119,7 +119,7 @@ endforeach()
 foreach(agent_skill IN ITEMS ket-atlas enterprise-grade ket-design-system)
     if(NOT EXISTS "${KETPLUS_APP_BUNDLE}/Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
         message(FATAL_ERROR
-            "KetPlus.app is missing Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
+            "FaifoCode Pro.app is missing Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
     endif()
 endforeach()
 
@@ -145,17 +145,17 @@ if(KETPLUS_REQUIRE_DEPLOYED_RUNTIME)
     )
     foreach(relative_path IN LISTS required_runtime_paths)
         if(NOT EXISTS "${KETPLUS_APP_BUNDLE}/${relative_path}")
-            message(FATAL_ERROR "KetPlus.app is missing deployed runtime: ${relative_path}")
+            message(FATAL_ERROR "FaifoCode Pro.app is missing deployed runtime: ${relative_path}")
         endif()
     endforeach()
 
     if(IS_SYMLINK "${KETPLUS_APP_BUNDLE}/Contents/PlugIns/libqtquickcontrols2plugin.dylib")
-        message(FATAL_ERROR "Deployed QML plugin must not point outside KetPlus.app")
+        message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode Pro.app")
     endif()
 
     execute_process(
         COMMAND /usr/bin/otool -L
-            "${KETPLUS_APP_BUNDLE}/Contents/MacOS/KetPlus"
+            "${KETPLUS_APP_BUNDLE}/Contents/MacOS/FaifoCode Pro"
             "${daemon}"
             "${KETPLUS_APP_BUNDLE}/Contents/Helpers/ketplus_job_executor"
             "${KETPLUS_APP_BUNDLE}/Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib"
@@ -167,7 +167,7 @@ if(KETPLUS_REQUIRE_DEPLOYED_RUNTIME)
         message(FATAL_ERROR "Unable to inspect packaged dependencies: ${otool_error}")
     endif()
     if(dependency_output MATCHES "/(opt/homebrew|usr/local)/")
-        message(FATAL_ERROR "KetPlus.app contains build-machine dependencies: ${dependency_output}")
+        message(FATAL_ERROR "FaifoCode Pro.app contains build-machine dependencies: ${dependency_output}")
     endif()
 
     execute_process(
@@ -176,7 +176,7 @@ if(KETPLUS_REQUIRE_DEPLOYED_RUNTIME)
         ERROR_VARIABLE codesign_error
     )
     if(NOT codesign_result EQUAL 0)
-        message(FATAL_ERROR "KetPlus.app has an invalid code signature: ${codesign_error}")
+        message(FATAL_ERROR "FaifoCode Pro.app has an invalid code signature: ${codesign_error}")
     endif()
     # --deep does not reach Mach-O files under Contents/Resources, and the Claude
     # sidecar ships the native claude CLI and addons there.

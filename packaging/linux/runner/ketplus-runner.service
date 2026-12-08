@@ -4,7 +4,7 @@
 # account's runtime directory and session bus. The service starts once the runner is
 # registered.
 [Unit]
-Description=KetPlus runner
+Description=FaifoCode runner
 Wants=network-online.target
 After=network-online.target
 ConditionPathExists=/var/lib/ketplus-runner/state/credential.json

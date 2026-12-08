@@ -45,8 +45,8 @@ class FinalPayloadTest(unittest.TestCase):
             root = Path(temporary)
             artifact = root / "fixture.deb"
             self.fixture_archive(artifact, {
-                "opt/ketplus-pro/bin/KetPlus": b"\x7fELFproduct",
-                "usr/bin/KetPlus": b"#!/bin/sh\nexec /opt/ketplus-pro/bin/KetPlus\n",
+                "opt/ketplus-pro/bin/faifocode-pro": b"\x7fELFproduct",
+                "usr/bin/faifocode-pro": b"#!/bin/sh\nexec /opt/ketplus-pro/bin/faifocode-pro\n",
                 "usr/lib/systemd/user/ketplus.service": b"[Service]\n",
                 "opt/ketplus-pro/share/licenses/ketplus/LICENSE": b"Synthetic product license",
                 "DEBIAN/control": b"Package: fixture\n", "DEBIAN/postinst": b"#!/bin/sh\nexit 0\n",
@@ -64,7 +64,7 @@ class FinalPayloadTest(unittest.TestCase):
             payload.reconcile_recipe_sources(stage, evidence, "deb", "a" * 40, "1.0.0", {})
             import json
             review = json.loads((evidence / "COMPONENT-REVIEW.template.json").read_text())
-            wrapper = next(c for c in review["components"] if c["id"] == "file:usr/bin/KetPlus")
+            wrapper = next(c for c in review["components"] if c["id"] == "file:usr/bin/faifocode-pro")
             self.assertEqual(wrapper["license"], "MPL-2.0")
             self.assertIn("a" * 40, wrapper["source"])
             self.assertTrue(wrapper["notices"])
@@ -77,7 +77,7 @@ class FinalPayloadTest(unittest.TestCase):
             artifact = root / "fixture.AppImage"
             notice = b"Synthetic runtime and static dependency notice"
             self.fixture_archive(artifact, {"AppRun": b"#!/bin/sh\nexit 0\n",
-                "fixture.desktop": b"[Desktop Entry]\n", "usr/bin/KetPlus": b"\x7fELFproduct",
+                "fixture.desktop": b"[Desktop Entry]\n", "usr/bin/faifocode-pro": b"\x7fELFproduct",
                 "usr/share/licenses/ketplus/LICENSE": b"Synthetic product license",
                 "usr/share/licenses/ketplus/AppImage-runtime.txt": notice},
                 runtime.read_bytes())

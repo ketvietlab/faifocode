@@ -145,11 +145,11 @@ def check(stage, inv, review, evidence, artifacts_dir):
         if role == "artifact" and name.lower().endswith((".deb", ".appimage")):
             layout = evidence.get("payloadLayout", {})
             if name.lower().endswith(".deb"):
-                expected = {"DEBIAN/control", "usr/bin/KetPlus", "opt/ketplus-pro/bin/KetPlus"}
+                expected = {"DEBIAN/control", "usr/bin/faifocode-pro", "opt/ketplus-pro/bin/faifocode-pro"}
                 if layout.get("format") != "deb-raw-extract" or not expected.issubset(files):
                     errors.add("final-deb-payload-incomplete")
             else:
-                expected = {"runtime-prefix", "rootfs/AppRun", "rootfs/usr/bin/KetPlus"}
+                expected = {"runtime-prefix", "rootfs/AppRun", "rootfs/usr/bin/faifocode-pro"}
                 prefix = files.get("runtime-prefix", {})
                 if (layout.get("format") != "appimage-prefix-and-squashfs" or not expected.issubset(files)
                         or layout.get("runtimePrefixBytes") != prefix.get("size")):

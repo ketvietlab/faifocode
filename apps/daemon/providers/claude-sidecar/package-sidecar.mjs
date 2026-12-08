@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stages the Claude Agent SDK sidecar for KetPlus.app:
+// Stages the Claude Agent SDK sidecar for FaifoCode Pro.app:
 //
 //   <out>/
 //     index.mjs, package.json, package-lock.json

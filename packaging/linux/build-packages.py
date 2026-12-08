@@ -62,7 +62,7 @@ def verified_runtime(cache, arch, pin):
         raise ValueError("The runtime cache entry must not be a symlink")
     if not path.exists():
         request = urllib.request.Request(spec["url"], headers={
-            "Accept": "application/octet-stream", "User-Agent": "KetPlus-Linux-packaging"})
+            "Accept": "application/octet-stream", "User-Agent": "FaifoCode-Linux-packaging"})
         with urllib.request.urlopen(request, timeout=120) as response:
             data = response.read(8 * 1024 * 1024 + 1)
         if len(data) > 8 * 1024 * 1024 or not data.startswith(b"\x7fELF"):
@@ -76,7 +76,7 @@ def verified_runtime(cache, arch, pin):
 
 
 def validate_prefix(prefix):
-    required = ["bin/KetPlus", "bin/ketplus_daemon", "bin/ketplusctl", "ketplus-pro",
+    required = ["bin/faifocode-pro", "bin/ketplus_daemon", "bin/ketplusctl", "ketplus-pro",
                 "bin/qt.conf", "libexec/qt.conf", "lib/libQt6Core.so.6", "lib/libQt6Widgets.so.6",
                 "lib/libQt6PrintSupport.so.6", "lib/libQt6SvgWidgets.so.6",
                 "lib/libQt6Core5Compat.so.6", "libexec/QtWebEngineProcess",
@@ -90,7 +90,7 @@ def validate_prefix(prefix):
     missing = [name for name in required if not (prefix / name).is_file()]
     if missing:
         raise ValueError("Incomplete installed runtime: " + ", ".join(missing))
-    for name in ["bin/KetPlus", "bin/ketplus_daemon", "bin/ketplusctl", "ketplus-pro",
+    for name in ["bin/faifocode-pro", "bin/ketplus_daemon", "bin/ketplusctl", "ketplus-pro",
                  "libexec/QtWebEngineProcess", "lib/ketplus/ketplus-browser/bin/node"]:
         if not os.access(prefix / name, os.X_OK):
             raise ValueError(f"Installed runtime is not executable: {name}")
@@ -125,11 +125,11 @@ def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
     identity = json.dumps([info, version, qt_version, arch, pin], sort_keys=True)
     sbom = {
         "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
-        "name": f"KetPlus-Pro-{version}-{arch}",
+        "name": f"FaifoCode-Pro-{version}-{arch}",
         "documentNamespace": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, identity)),
-        "creationInfo": {"created": created, "creators": ["Tool: KetPlus Linux packaging"]},
+        "creationInfo": {"created": created, "creators": ["Tool: FaifoCode Linux packaging"]},
         "packages": [
-            {"SPDXID": "SPDXRef-KetPlus", "name": "KetPlus Pro", "versionInfo": version,
+            {"SPDXID": "SPDXRef-FaifoCode", "name": "FaifoCode Pro", "versionInfo": version,
              "downloadLocation": "https://github.com/ketvietlab/ketplus", "filesAnalyzed": False,
              "licenseConcluded": "MPL-2.0", "licenseDeclared": "MPL-2.0", "copyrightText": "NOASSERTION"},
             {"SPDXID": "SPDXRef-Qt", "name": "Qt", "versionInfo": qt_version,
@@ -144,7 +144,7 @@ def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
              "checksums": [{"algorithm": "SHA256", "checksumValue": pin["assets"][arch]["sha256"]}],
              "comment": "MIT runtime with statically linked third-party components listed in its license; source/relink obligations must be satisfied before publication."}],
         "relationships": [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
-                           "relatedSpdxElement": "SPDXRef-KetPlus"}]}
+                           "relatedSpdxElement": "SPDXRef-FaifoCode"}]}
     data = json.dumps(sbom, indent=2, sort_keys=True) + "\n"
     licenses = prefix / "share/licenses/ketplus"
     licenses.mkdir(parents=True, exist_ok=True)
@@ -160,11 +160,11 @@ def make_deb(prefix, work, out, version, deb_arch, epoch):
     for directory in ["applications", "icons"]:
         shutil.copytree(prefix / "share" / directory, root / "usr/share" / directory, symlinks=True)
     (root / "usr/bin").mkdir(parents=True)
-    (root / "usr/bin/KetPlus").write_text("#!/bin/sh\nexec /opt/ketplus-pro/ketplus-pro \"$@\"\n")
-    (root / "usr/bin/KetPlus").chmod(0o755)
+    (root / "usr/bin/faifocode-pro").write_text("#!/bin/sh\nexec /opt/ketplus-pro/ketplus-pro \"$@\"\n")
+    (root / "usr/bin/faifocode-pro").chmod(0o755)
     unit = root / "usr/lib/systemd/user/ketplus-pro-daemon.service"
     unit.parent.mkdir(parents=True)
-    unit.write_text("[Unit]\nDescription=KetPlus Pro user daemon\n\n[Service]\n"
+    unit.write_text("[Unit]\nDescription=FaifoCode Pro user daemon\n\n[Service]\n"
                     "ExecStart=/opt/ketplus-pro/ketplus-pro --daemon\nRestart=on-failure\n"
                     "RestartSec=5\nNoNewPrivileges=true\n\n[Install]\nWantedBy=default.target\n")
     packages = [line.strip() for line in (HERE / "runtime-packages.txt").read_text().splitlines()
@@ -174,9 +174,9 @@ def make_deb(prefix, work, out, version, deb_arch, epoch):
     control.mkdir()
     (control / "control").write_text(
         f"Package: ketplus-pro\nVersion: {version}\nArchitecture: {deb_arch}\n"
-        "Maintainer: KetPlus maintainers\nSection: devel\nPriority: optional\n"
+        "Maintainer: FaifoCode maintainers\nSection: devel\nPriority: optional\n"
         f"Depends: {', '.join(packages)}\n"
-        "Description: KetPlus Pro desktop engineering build\n"
+        "Description: FaifoCode Pro desktop engineering build\n"
         " Agent Workspace, editor, Git and the optional user daemon.\n")
     artifact = out / f"ketplus-pro_{version}_{deb_arch}.deb"
     run("dpkg-deb", "--root-owner-group", "--build", root, artifact,
@@ -195,7 +195,7 @@ def make_appimage(prefix, appdir, work, out, version, arch, runtime, epoch):
     run("mksquashfs", appdir, squashfs, "-noappend", "-comp", "zstd", "-all-root",
         "-no-xattrs", "-processors", "3", "-mkfs-time", str(epoch), "-all-time", str(epoch),
         env={key: value for key, value in os.environ.items() if key != "SOURCE_DATE_EPOCH"})
-    artifact = out / f"KetPlus-Pro-{version}-{arch}.AppImage"
+    artifact = out / f"FaifoCode-Pro-{version}-{arch}.AppImage"
     with artifact.open("wb") as output:
         for source in [runtime, squashfs]:
             with source.open("rb") as stream:

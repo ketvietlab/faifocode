@@ -181,14 +181,14 @@ def make_deb(prefix, work, out, version, arch, packages, test_only):
     for script in ["postinst", "prerm", "postrm"]:
         copy_file(HERE / script, control / script, 0o755)
     (control / "conffiles").write_text("/etc/apparmor.d/ketplus-job-executor\n")
-    summary = "KetPlus runner (TEST ONLY: loopback Relay, never publish)" if test_only \
-        else "KetPlus runner"
+    summary = "FaifoCode runner (TEST ONLY: loopback Relay, never publish)" if test_only \
+        else "FaifoCode runner"
     (control / "control").write_text(
         f"Package: ketplus-runner\nVersion: {version}\nArchitecture: {arch}\n"
-        "Maintainer: KetPlus maintainers\nSection: devel\nPriority: optional\n"
+        "Maintainer: FaifoCode maintainers\nSection: devel\nPriority: optional\n"
         f"Depends: {', '.join(packages)}\nRecommends: apparmor\n"
         f"Description: {summary}\n"
-        " Runs the build and test steps a KetPlus desktop sends it, each job in its own\n"
+        " Runs the build and test steps a FaifoCode desktop sends it, each job in its own\n"
         " sandbox, as a system service under the ketplus-runner account.\n")
     root.chmod(0o755)
     for path in root.rglob("*"):

@@ -16,7 +16,7 @@ class UpdateArchiveCliTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="ketplus-update-test-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.app = self.root / "staged app/KetPlus.app"
+        self.app = self.root / "staged app/FaifoCode Pro.app"
         (self.app / "Contents/Frameworks/Sparkle.framework").mkdir(parents=True)
         self.updates = self.root / "updates/production/arm64"
         self.updates.parent.mkdir(parents=True)
@@ -70,7 +70,7 @@ else:
 channel = root.find("channel")
 ET.SubElement(channel, "description").text = "synthetic item"
 prefix = sys.argv[sys.argv.index("--download-url-prefix") + 1]
-url = os.environ.get("UPDATE_GENERATED_URL", prefix + "KetPlus-" + os.environ["UPDATE_VERSION"] + ".zip")
+url = os.environ.get("UPDATE_GENERATED_URL", prefix + "FaifoCode-" + os.environ["UPDATE_VERSION"] + ".zip")
 item = ET.SubElement(channel,"item")
 ET.SubElement(item,"enclosure",url=url)
 item_channel = os.environ.get("UPDATE_GENERATED_CHANNEL", sys.argv[sys.argv.index("--channel") + 1])
@@ -101,7 +101,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
     def assert_rejected_before_archive(self, result):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertFalse(self.calls.exists(), result.stderr)
-        self.assertFalse((self.updates / "KetPlus-0.1.50.zip").exists())
+        self.assertFalse((self.updates / "FaifoCode-0.1.50.zip").exists())
 
     def test_release_requires_developer_id(self):
         self.env["UPDATE_DEVELOPER_ID"] = "0"
@@ -139,7 +139,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("item architecture is missing or mismatched", result.stderr)
                 self.assertFalse((self.updates / "appcast.xml").exists())
-                self.assertFalse((self.updates / "KetPlus-0.1.50.zip").exists())
+                self.assertFalse((self.updates / "FaifoCode-0.1.50.zip").exists())
 
     def test_local_qa_still_requires_valid_signature(self):
         self.env["UPDATE_INVALID_SIGNATURE"] = "1"
@@ -190,7 +190,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
                     '<ketplus:releaseMode>release</ketplus:releaseMode><!-- preserve this -->'
                     '<item><sparkle:version>1</sparkle:version><sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>'
                     '<sparkle:channel>ketplus-arm64</sparkle:channel>'
-                    '<enclosure url="https://updates.example.invalid/production/arm64/KetPlus-0.1.1.zip" '
+                    '<enclosure url="https://updates.example.invalid/production/arm64/FaifoCode-0.1.1.zip" '
                     'sparkle:edSignature="synthetic-signature" /></item></channel></rss>').encode()
         feed.write_bytes(original)
         for operation in ("seed-feed", "seed-feed", "check-feed"):
@@ -275,7 +275,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         result = self.run_update()
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(feed.read_bytes(), original)
-        self.assertFalse((self.updates / "KetPlus-0.1.50.zip").exists())
+        self.assertFalse((self.updates / "FaifoCode-0.1.50.zip").exists())
 
     def test_appcast_records_release_identity(self):
         result = self.run_update()
@@ -288,7 +288,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
     def test_prepares_valid_archive_without_notes(self):
         result = self.run_update()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.updates / "KetPlus-0.1.50.zip").read_bytes(), b"synthetic archive")
+        self.assertEqual((self.updates / "FaifoCode-0.1.50.zip").read_bytes(), b"synthetic archive")
         self.assertIn("<title>ketPlus Pro</title>", (self.updates / "appcast.xml").read_text())
         self.assertEqual(len(self.calls.read_text().splitlines()), 2)
 
@@ -300,14 +300,14 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         self.env["UPDATE_APPCAST_FAIL"] = "1"
         result = self.run_update(("--release-notes", str(notes)))
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertFalse((self.updates / "KetPlus-0.1.50.zip").exists())
-        self.assertFalse((self.updates / "KetPlus-0.1.50.md").exists())
+        self.assertFalse((self.updates / "FaifoCode-0.1.50.zip").exists())
+        self.assertFalse((self.updates / "FaifoCode-0.1.50.md").exists())
         self.assertEqual((self.updates / "appcast.xml").read_text(), self.feed())
         # The same version can be prepared once signing works.
         del self.env["UPDATE_APPCAST_FAIL"]
         result = self.run_update(("--release-notes", str(notes)))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.updates / "KetPlus-0.1.50.zip").is_file())
+        self.assertTrue((self.updates / "FaifoCode-0.1.50.zip").is_file())
         self.assertIn("<description>synthetic item</description>", (self.updates / "appcast.xml").read_text())
         self.assertEqual(sorted(path.name for path in self.root.iterdir()
                                 if path.name.startswith(".ketplus-appcast")), [])
@@ -332,13 +332,13 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
             env=self.env, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assertIn("<title>ketPlus Pro</title>", (self.updates / "appcast.xml").read_text())
-        self.assertTrue((self.updates / "KetPlus-0.1.50.zip").is_file())
+        self.assertTrue((self.updates / "FaifoCode-0.1.50.zip").is_file())
 
     def test_accepts_filename_safe_prerelease_version(self):
         self.env["UPDATE_VERSION"] = "1.2.3-beta.1+build_2"
         result = self.run_update()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.updates / "KetPlus-1.2.3-beta.1+build_2.zip").is_file())
+        self.assertTrue((self.updates / "FaifoCode-1.2.3-beta.1+build_2.zip").is_file())
 
     def test_rejects_unsafe_or_empty_versions_before_writing(self):
         for version in ("", "../outside", "1/../../outside", "1.2\n3", "1.2 3"):
@@ -355,7 +355,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
                 notes.write_text("Notes content")
                 result = self.run_update(("--release-notes", str(notes)))
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual((self.updates / ("KetPlus-0.1.50." + suffix)).read_text(),
+                self.assertEqual((self.updates / ("FaifoCode-0.1.50." + suffix)).read_text(),
                                  "Notes content")
 
     def test_invalid_note_extension_does_not_leave_archive(self):
@@ -376,7 +376,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
 
     def test_existing_archive_is_preserved(self):
         self.updates.mkdir()
-        archive = self.updates / "KetPlus-0.1.50.zip"
+        archive = self.updates / "FaifoCode-0.1.50.zip"
         archive.write_bytes(b"existing release")
         result = self.run_update()
         self.assertNotEqual(result.returncode, 0)
@@ -386,7 +386,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
     def test_dangling_archive_symlink_does_not_write_outside_directory(self):
         self.updates.mkdir()
         outside = self.root / "outside.zip"
-        archive = self.updates / "KetPlus-0.1.50.zip"
+        archive = self.updates / "FaifoCode-0.1.50.zip"
         archive.symlink_to(outside)
         self.assert_rejected_before_archive(self.run_update())
         self.assertTrue(archive.is_symlink())
@@ -394,7 +394,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
 
     def test_existing_notes_are_preserved_before_archiving(self):
         self.updates.mkdir()
-        destination = self.updates / "KetPlus-0.1.50.md"
+        destination = self.updates / "FaifoCode-0.1.50.md"
         destination.write_text("existing notes")
         source = self.root / "new.md"
         source.write_text("new notes")
@@ -404,7 +404,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
     def test_dangling_note_symlink_does_not_write_outside_directory(self):
         self.updates.mkdir()
         outside = self.root / "outside.md"
-        destination = self.updates / "KetPlus-0.1.50.md"
+        destination = self.updates / "FaifoCode-0.1.50.md"
         destination.symlink_to(outside)
         source = self.root / "new.md"
         source.write_text("new notes")
