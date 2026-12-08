@@ -112,7 +112,10 @@ clients can set neither:
   Claude runs in `permissionMode: default` and decides every tool call without a
   prompt. It may read and search, run commands, use `faifocode_agents` and
   `faifocode_browser`, and edit files only inside its scratch directory
-  (`review-scratch/<session id>` next to the journal, removed with the session). It
+  (`review-scratch/<session id>` next to the journal). The directory belongs to the
+  review round: the daemon removes it once the team has no review in flight for the
+  reviewer and no turn of it runs, when the reviewer leaves its team or the conversation
+  is deleted, and sweeps the ones nothing uses at startup. It
   is refused, with a message that a review cannot do it, edits outside the scratch
   directory; git commands that commit, push, merge, rebase, reset, switch or check
   out, stash, clean, tag, or remove or move a worktree or branch; `gh` pull-request

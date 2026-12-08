@@ -218,6 +218,8 @@ void SessionHost::startTeams() {
         teamWakeTasks_.removeIf([this](const auto& entry) {
             return teams_->teamOf(entry.value().sessionId) == nullptr;
         });
+        // ADR 0114 §2: a review round that ended, or a reviewer that left, frees its scratch.
+        scheduleReviewScratchSweep();
         emit teamEvent(QStringLiteral("team.changed"),
                        {{QStringLiteral("team"), team},
                         {QStringLiteral("revision"), team.value(QStringLiteral("revision"))}});
@@ -229,6 +231,11 @@ void SessionHost::startTeams() {
         if (type != QStringLiteral("turn.started") && type != QStringLiteral("turn.completed") &&
             type != QStringLiteral("runtime.stopped"))
             return;
+        // A reviewer's turn that ends may have been the last user of its scratch.
+        if (type != QStringLiteral("turn.started") &&
+            QFileInfo::exists(
+                reviewScratchDirectory(event.value(QStringLiteral("session_id")).toString())))
+            scheduleReviewScratchSweep();
         if (const teams::Team* team =
                 teams_ ? teams_->teamOf(event.value(QStringLiteral("session_id")).toString())
                        : nullptr)
@@ -245,6 +252,7 @@ void SessionHost::startTeams() {
                 teamWakeTasks_.removeIf([this](const auto& entry) {
                     return teams_->teamOf(entry.value().sessionId) == nullptr;
                 });
+                scheduleReviewScratchSweep();
                 emit teamEvent(QStringLiteral("team.removed"),
                                {{QStringLiteral("team_id"), teamId},
                                 {QStringLiteral("repository"), repository}});

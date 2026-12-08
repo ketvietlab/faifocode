@@ -598,10 +598,4 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
     return completed;
 }
 
-QString SessionHost::reviewScratchDirectory(const QString& sessionId) const {
-    return QFileInfo(journal_->databasePath())
-        .dir()
-        .filePath(QStringLiteral("review-scratch/%1").arg(sessionId));
-}
-
 } // namespace faifocode::daemon
