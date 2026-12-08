@@ -141,7 +141,6 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
         "Contents/PlugIns/sqldrivers/libqsqlite.dylib"
         "Contents/PlugIns/libqtquickcontrols2plugin.dylib"
         "Contents/Resources/qml/QtQuick/Controls/qmldir"
-        "Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib"
     )
     foreach(relative_path IN LISTS required_runtime_paths)
         if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/${relative_path}")
@@ -153,12 +152,24 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
         message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode Pro.app")
     endif()
 
+    # Qt 6.11 leaves a link to the plugin next to its qmldir; Qt 6.12 removes it
+    # and the QML engine finds the plugin under PlugIns. Accept both, but a
+    # link that is left must stay inside the bundle.
+    set(qml_side_plugin
+        "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib")
+    if(IS_SYMLINK "${qml_side_plugin}")
+        file(READ_SYMLINK "${qml_side_plugin}" qml_side_link)
+        if(IS_ABSOLUTE "${qml_side_link}" OR NOT EXISTS "${qml_side_plugin}")
+            message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode Pro.app")
+        endif()
+    endif()
+
     execute_process(
         COMMAND /usr/bin/otool -L
             "${FAIFOCODE_APP_BUNDLE}/Contents/MacOS/FaifoCode Pro"
             "${daemon}"
             "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/faifocode_job_executor"
-            "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/qml/QtQuick/Controls/libqtquickcontrols2plugin.dylib"
+            "${FAIFOCODE_APP_BUNDLE}/Contents/PlugIns/libqtquickcontrols2plugin.dylib"
         RESULT_VARIABLE otool_result
         OUTPUT_VARIABLE dependency_output
         ERROR_VARIABLE otool_error
