@@ -199,6 +199,21 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
             } else {
                 wakeStalledLeader = true;
             }
+        } else if (kind == decision_kind::mergedUnverified) {
+            // The user takes the merged pull request as the task's completion.
+            if (Task* merged = team->task(taskId);
+                merged && merged->state != state::done && chose(0))
+                finishTask(*team, *merged, QStringLiteral("user"),
+                           say(language, QT_TRANSLATE_NOOP("Team", "The user closed it after its "
+                                                                   "pull request was merged (%1)."))
+                               .arg(decisionId),
+                           QStringLiteral("user_completion_override"),
+                           {{QStringLiteral("authority"), QStringLiteral("authenticated_user")},
+                            {QStringLiteral("verified_merge"), false},
+                            {QStringLiteral("reviewer_verdict"), false},
+                            {QStringLiteral("decision_id"), decisionId},
+                            {QStringLiteral("pull_request"), merged->pullRequest}},
+                           updates);
         } else if (kind == QStringLiteral("merge")) {
             // ADR 0114 §5: the user allows exactly this merge.
             if (Task* ready = team->task(taskId); ready && chose(1))

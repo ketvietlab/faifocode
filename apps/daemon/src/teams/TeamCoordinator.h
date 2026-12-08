@@ -869,6 +869,10 @@ class TeamCoordinator : public QObject {
     void invalidateAcceptance(Team& team, Task& task, const QString& reason,
                               QList<Update>& updates);
     void refreshAcceptances(Team& team, QList<Update>& updates);
+    // A merged pull request the daemon cannot take as the task's completion: the user is asked
+    // once whether to close the task, so the team does not wait for a close no one can make.
+    void askToCloseMerged(Team& team, const Task& task, const PullRequestFact& fact,
+                          QList<Update>& updates);
     void finishTask(Team& team, Task& task, const QString& actor, const QString& reason,
                     const QString& kind, const QJsonObject& data, QList<Update>& updates);
     // The goal_reached update, when every task is done.
