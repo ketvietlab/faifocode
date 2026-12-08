@@ -223,7 +223,7 @@ class BundledBrowserRuntimeTest final : public QObject {
         QCOMPARE(launch->command, root + QLatin1Char('/') + QLatin1String(nodeRelativePath));
         QCOMPARE(launch->args, QStringList{root + QStringLiteral("/src/mcp.mjs")});
         QCOMPARE(launch->workingDirectory, root);
-        QCOMPARE(launch->env.value(QStringLiteral("KETPLUS_BROWSER_CACHE")), cacheDir);
+        QCOMPARE(launch->env.value(QStringLiteral("FAIFOCODE_BROWSER_CACHE")), cacheDir);
         QVERIFY(QFileInfo(cacheDir).isDir());
 #ifndef Q_OS_WIN // Windows has no group/other permission bits to report.
         QCOMPARE(QFile::permissions(cacheDir) &
@@ -241,7 +241,7 @@ class BundledBrowserRuntimeTest final : public QObject {
         QCOMPARE(launch->source, QStringLiteral("bundled"));
 
         const QStringList config = mcpServerConfigArguments(*launch);
-        QVERIFY(config.join(QLatin1Char(' ')).contains(QStringLiteral("KETPLUS_BROWSER_CACHE")));
+        QVERIFY(config.join(QLatin1Char(' ')).contains(QStringLiteral("FAIFOCODE_BROWSER_CACHE")));
         QVERIFY(config.join(QLatin1Char(' ')).contains(QStringLiteral("NODE_OPTIONS=\"\"")));
 
         const BundledRuntimeProvider missing(bundle.root.path());

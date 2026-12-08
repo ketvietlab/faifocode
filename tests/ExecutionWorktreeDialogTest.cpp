@@ -155,7 +155,8 @@ class ExecutionWorktreeDialogTest final : public QObject {
             const QColor backdrop = at(QPoint(20, 20));
             QVERIFY2(backdrop.red() > backdrop.green() + 40, qPrintable(backdrop.name()));
             QVERIFY2(backdrop.red() < 240, qPrintable(backdrop.name()));
-            if (const auto dir = qEnvironmentVariable("KETPLUS_PICKER_CAPTURE_DIR"); !dir.isEmpty())
+            if (const auto dir = qEnvironmentVariable("FAIFOCODE_PICKER_CAPTURE_DIR");
+                !dir.isEmpty())
                 shot.save(dir + "/picker-over-quick.png");
         }
         dialog->reject();
@@ -336,7 +337,8 @@ class ExecutionWorktreeDialogTest final : public QObject {
             const int treeRow = list->visualItemRect(list->item(0)).height();
             QVERIFY2(repoRow >= 32 && repoRow <= 40, qPrintable(QString::number(repoRow)));
             QVERIFY2(treeRow > repoRow + 10, qPrintable(QString::number(treeRow)));
-            if (const auto dir = qEnvironmentVariable("KETPLUS_PICKER_CAPTURE_DIR"); !dir.isEmpty())
+            if (const auto dir = qEnvironmentVariable("FAIFOCODE_PICKER_CAPTURE_DIR");
+                !dir.isEmpty())
                 dialog->grab().save(dir + (mode == faifocode::ThemeManager::Mode::Light
                                                ? "/picker-light.png"
                                                : "/picker-dark.png"));

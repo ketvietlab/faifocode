@@ -18,7 +18,7 @@ FaifoCodeMock --screen=teams --open=turn-budget [--dark] --screenshot=mock-team-
 ```
 
 App, from the widget tests with `QT_QPA_PLATFORM=offscreen` and
-`KETPLUS_TEAM_BUDGET_CAPTURE=<folder>`: `faifocode_settings_teams_page_tests`
+`FAIFOCODE_TEAM_BUDGET_CAPTURE=<folder>`: `faifocode_settings_teams_page_tests`
 (Settings at 1200 × 760), `faifocode_team_dialogs_tests` (New team) and
 `faifocode_team_page_tests` (the team page with its dialog), both at 1440 × 900. Each test
 also checks that the field, and the refusal, end inside the window.

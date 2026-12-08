@@ -15,7 +15,7 @@ cannot count it, filter it or show it anywhere else.
 
 ## Decision
 
-- **Tool.** The ketplus_agents MCP server gains `work_report`. Its call carries an
+- **Tool.** The faifocode_agents MCP server gains `work_report`. Its call carries an
   optional `title` and up to 50 `items`. Each item has:
   - a stable `key`;
   - `group`, `title` and `status` (`done`, `active`, `waiting`, `blocked` or
@@ -92,7 +92,7 @@ cannot count it, filter it or show it anywhere else.
   - Failure to persist returns an error. Success acknowledges persistence, not
     that a card is already visible or the turn finished.
 - **Guidance.**
-  - When a session has the ketplus_agents server (Claude, Codex and Cursor), the
+  - When a session has the faifocode_agents server (Claude, Codex and Cursor), the
     response guidance replaces the matrix: the agent records the turn's work with
     `work_report` and ends with a short summary, without repeating the report as a
     table. The audit rules are unchanged: carry unfinished work, reflect scope changes,

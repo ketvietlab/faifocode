@@ -37,7 +37,7 @@ class SchemeConsumerTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
     }
     void nativeBuiltinComparisonOnDell() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_NATIVE_SCHEME_CAPTURE_DIR"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR"))
             QSKIP("Explicit native DELL capture only");
         QScreen* dell = nullptr;
         for (auto* screen : qApp->screens())
@@ -77,7 +77,7 @@ class SchemeConsumerTest final : public QObject {
                          "\x1b[34mblue\x1b[0m\r\nterminal buffer retained");
         second.feedOutput("\x1b[31mred\x1b[0m  \x1b[32mgreen\x1b[0m  "
                           "\x1b[34mblue\x1b[0m\r\nterminal buffer retained");
-        const auto output = qEnvironmentVariable("KETPLUS_NATIVE_SCHEME_CAPTURE_DIR");
+        const auto output = qEnvironmentVariable("FAIFOCODE_NATIVE_SCHEME_CAPTURE_DIR");
         QVERIFY(QDir().mkpath(output));
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));

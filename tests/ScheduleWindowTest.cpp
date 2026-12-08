@@ -357,7 +357,7 @@ void ScheduleWindowTest::deleteWaitsForConfirmation() {
 
 // Offscreen grabs of the production window. Absent directory: the slot does nothing.
 void ScheduleWindowTest::captureLightAndDark() {
-    const QString folder = qEnvironmentVariable("KETPLUS_SCHEDULE_CAPTURE");
+    const QString folder = qEnvironmentVariable("FAIFOCODE_SCHEDULE_CAPTURE");
     if (folder.isEmpty())
         return;
     QDir().mkpath(folder);

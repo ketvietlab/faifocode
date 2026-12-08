@@ -29,7 +29,7 @@ class ConversationMenuTest final : public QObject {
         QVERIFY(actions.copyReference->isVisible());
         QVERIFY(actions.remove->property(faifo::Style::kDangerProperty).toBool());
         QVERIFY(actions.remove->isEnabled());
-        if (const auto capture = qEnvironmentVariable("KETPLUS_CONVERSATION_MENU_CAPTURE");
+        if (const auto capture = qEnvironmentVariable("FAIFOCODE_CONVERSATION_MENU_CAPTURE");
             !capture.isEmpty()) {
             menu.popup({40, 40});
             QVERIFY(QTest::qWaitForWindowExposed(&menu));

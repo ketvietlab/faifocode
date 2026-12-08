@@ -9,5 +9,5 @@ fi
 printf 'commit=%s\n' "$(git -C "$repository_dir" rev-parse HEAD)"
 printf 'os=%s\n' "$(uname -srvmp)"
 export QT_QPA_PLATFORM=offscreen
-export KETPLUS_JOURNAL_SCALE_9GIB=1
+export FAIFOCODE_JOURNAL_SCALE_9GIB=1
 "$build_dir/faifocode_daemon_journal_space_tests" migratesNineGiBAndChecksRetainedBytes

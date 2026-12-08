@@ -8,5 +8,5 @@ add_executable(faifocode_fixture_daemon
 add_dependencies(faifocode_fixture_daemon faifocode_build_identity)
 target_include_directories(faifocode_fixture_daemon PRIVATE
     "${PROJECT_BINARY_DIR}/apps/daemon/generated")
-target_link_libraries(faifocode_fixture_daemon PRIVATE faifocode_daemon_core)
+target_link_libraries(faifocode_fixture_daemon PRIVATE faifocode_daemon_core FaifoCodeCM::core)
 faifocode_enable_warnings(faifocode_fixture_daemon)

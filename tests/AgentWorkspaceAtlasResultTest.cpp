@@ -111,7 +111,7 @@ void AgentWorkspaceViewTest::atlasResultCardFencesChangedWorktrees() {
     QVERIFY(browser && QMetaObject::invokeMethod(browser, "clicked"));
     QCOMPARE(opened.size(), 2);
     QCOMPARE(opened.last().at(2).toBool(), true);
-    if (const auto capture = qEnvironmentVariable("KETPLUS_ATLAS_RESULT_CAPTURE");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_ATLAS_RESULT_CAPTURE");
         !capture.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture));

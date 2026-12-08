@@ -30,8 +30,8 @@ class PtyBackendTest final : public QObject {
 
   private slots:
     void initTestCase() {
-        // KETPLUS_TEST_SHELL runs the same checks against another shell, e.g. PowerShell.
-        if (const QByteArray shell = qgetenv("KETPLUS_TEST_SHELL"); !shell.isEmpty()) {
+        // FAIFOCODE_TEST_SHELL runs the same checks against another shell, e.g. PowerShell.
+        if (const QByteArray shell = qgetenv("FAIFOCODE_TEST_SHELL"); !shell.isEmpty()) {
             qputenv("SHELL", shell);
             return;
         }

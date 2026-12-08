@@ -28,9 +28,9 @@ enum ApprovalPanel {
     /// Blocks until the user answers or the timeout passes. Only a press of the
     /// Allow button itself grants access.
     static func ask(_ request: Request) -> Decision {
-        #if KETPLUS_COMPUTER_TESTING
+        #if FAIFOCODE_COMPUTER_TESTING
         // Test builds only (build-app.sh --testing): release builds never compile this.
-        if let answer = ProcessInfo.processInfo.environment["KETPLUS_COMPUTER_TEST_APPROVAL"] {
+        if let answer = ProcessInfo.processInfo.environment["FAIFOCODE_COMPUTER_TEST_APPROVAL"] {
             return answer == "allow" ? .allow : .deny
         }
         #endif

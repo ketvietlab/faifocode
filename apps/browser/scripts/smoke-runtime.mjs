@@ -25,8 +25,8 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), "ketplus-runtime-smoke-"));
 
 const client = new Client({ name: "ketplus-runtime-smoke", version: "0.1.0" });
-const env = { PATH: "/usr/bin:/bin", HOME: os.homedir(), KETPLUS_BROWSER_ARTIFACTS: artifacts, KETPLUS_BROWSER_ALLOWED_ORIGINS: "loopback" };
-for (const name of ["KETPLUS_BROWSER_ENGINE", "KETPLUS_BROWSER_CACHE", "KETPLUS_BROWSER_DOWNLOAD"]) if (process.env[name]) env[name] = process.env[name];
+const env = { PATH: "/usr/bin:/bin", HOME: os.homedir(), FAIFOCODE_BROWSER_ARTIFACTS: artifacts, FAIFOCODE_BROWSER_ALLOWED_ORIGINS: "loopback" };
+for (const name of ["FAIFOCODE_BROWSER_ENGINE", "FAIFOCODE_BROWSER_CACHE", "FAIFOCODE_BROWSER_DOWNLOAD"]) if (process.env[name]) env[name] = process.env[name];
 await client.connect(new StdioClientTransport({
   command: path.join(runtimeDir, manifest.node),
   args: [path.join(runtimeDir, manifest.entrypoints.mcp)],
@@ -44,7 +44,7 @@ try {
   console.log(`tools (${tools.length}): ${tools.map((tool) => tool.name).join(", ")}`);
   const session = (await call("browser_create_session", { viewport: { width: 800, height: 600 } })).structuredContent;
   const page = (await call("browser_open", { sessionId: session.sessionId, url: `${origin}/` })).structuredContent;
-  // The host's KETPLUS_BROWSER_ALLOWED_ORIGINS reached the bundled server: a public
+  // The host's FAIFOCODE_BROWSER_ALLOWED_ORIGINS reached the bundled server: a public
   // origin is refused before any page loads.
   const denied = await client.callTool({ name: "browser_open", arguments: { sessionId: session.sessionId, url: "https://example.com/" } });
   assert.ok(denied.isError, "a non-loopback origin is refused under the loopback policy");

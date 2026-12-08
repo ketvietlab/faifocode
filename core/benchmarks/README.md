@@ -22,7 +22,7 @@ generic-highlighted, and language-highlighted files. Raw output is stored under
   highlighted document.
 - `find_at_end`: scans a 10 MiB document for a match at its end.
 - `replace_all`: replaces 145,636 whole-word matches in a 10 MiB document.
-- `KETPLUS_STARTUP_MS`: time from the first statement in `main` to the first
+- `FAIFOCODE_STARTUP_MS`: time from the first statement in `main` to the first
   event-loop turn after the window is shown. It includes synchronous file load
   and lexing, but is not a first-painted-frame metric.
 - `maximum resident set size`: process RSS reported by macOS `time`.

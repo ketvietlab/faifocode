@@ -133,6 +133,8 @@ add_library(FaifoCodeCM::jetbrains_import ALIAS faifocode_jetbrains_import)
 add_library(faifocode_core STATIC
     src/core/Document.cpp
     src/core/Document.h
+    src/core/LegacyEnvironment.cpp
+    src/core/LegacyEnvironment.h
 )
 target_link_libraries(faifocode_core PUBLIC Qt6::Core)
 target_include_directories(faifocode_core PUBLIC
@@ -440,7 +442,7 @@ if(FAIFOCODE_CM_BUILD_APP)
         src/main.cpp
         ${faifocode_platform_sources}
     )
-    target_link_libraries(faifocode_cm PRIVATE ${faifocode_lite_window_libraries})
+    target_link_libraries(faifocode_cm PRIVATE ${faifocode_lite_window_libraries} faifocode_core)
     target_compile_definitions(faifocode_cm PRIVATE
         FAIFOCODE_CM_VERSION="${PROJECT_VERSION}"
     )
@@ -527,6 +529,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         PRIVATE
             Qt6::Widgets
             faifocode_terminal_app_ui
+            faifocode_core
     )
     target_compile_definitions(faifocode_terminal_app PRIVATE
         FAIFOCODE_CM_VERSION="${PROJECT_VERSION}"
@@ -703,6 +706,11 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_tests)
 
     faifocode_cm_add_test(faifocode_tests faifocode_tests)
+
+    add_executable(faifocode_legacy_environment_tests tests/LegacyEnvironmentTest.cpp)
+    target_link_libraries(faifocode_legacy_environment_tests PRIVATE Qt6::Test faifocode_core)
+    faifocode_enable_warnings(faifocode_legacy_environment_tests)
+    faifocode_cm_add_test(faifocode_legacy_environment_tests faifocode_legacy_environment_tests)
 
     add_executable(faifocode_editor_file_refresh_tests tests/EditorFileRefreshTest.cpp)
     target_link_libraries(faifocode_editor_file_refresh_tests PRIVATE Qt6::Test FaifoCodeCM::editor)

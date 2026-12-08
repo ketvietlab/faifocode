@@ -79,7 +79,7 @@ class CursorAdapterTest final : public QObject {
         QVERIFY(directory.isValid());
         const QByteArray oldPath = qgetenv("PATH");
         const QByteArray oldHome = qgetenv("HOME");
-        const QByteArray oldOverride = qgetenv("KETPLUS_CURSOR_AGENT");
+        const QByteArray oldOverride = qgetenv("FAIFOCODE_CURSOR_AGENT");
         const QByteArray oldLocalAppData = qgetenv("LOCALAPPDATA");
         const auto restore = qScopeGuard([&] {
             qputenv("PATH", oldPath);
@@ -89,9 +89,9 @@ class CursorAdapterTest final : public QObject {
             else
                 qputenv("LOCALAPPDATA", oldLocalAppData);
             if (oldOverride.isNull())
-                qunsetenv("KETPLUS_CURSOR_AGENT");
+                qunsetenv("FAIFOCODE_CURSOR_AGENT");
             else
-                qputenv("KETPLUS_CURSOR_AGENT", oldOverride);
+                qputenv("FAIFOCODE_CURSOR_AGENT", oldOverride);
         });
         const QString bin = directory.filePath(QStringLiteral("bin"));
         QVERIFY(QDir().mkpath(bin));
@@ -99,7 +99,7 @@ class CursorAdapterTest final : public QObject {
         qputenv("HOME", QFile::encodeName(directory.path()));
         // On Windows the installer's well-known place is under %LOCALAPPDATA%, not ~/.local/bin.
         qputenv("LOCALAPPDATA", QFile::encodeName(directory.path()));
-        qunsetenv("KETPLUS_CURSOR_AGENT");
+        qunsetenv("FAIFOCODE_CURSOR_AGENT");
 
         CursorAdapter cursor;
         QVERIFY(!cursor.isAvailable());
@@ -218,8 +218,8 @@ class CursorAdapterTest final : public QObject {
     void skipsSessionLoadWhenTheAgentCannotLoad() {
         QFETCH(bool, loadSession);
         QFETCH(QByteArray, capabilityMode);
-        qputenv("KETPLUS_FAKE_CURSOR_LOAD_SESSION", capabilityMode);
-        const auto restore = qScopeGuard([] { qunsetenv("KETPLUS_FAKE_CURSOR_LOAD_SESSION"); });
+        qputenv("FAIFOCODE_FAKE_CURSOR_LOAD_SESSION", capabilityMode);
+        const auto restore = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CURSOR_LOAD_SESSION"); });
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));

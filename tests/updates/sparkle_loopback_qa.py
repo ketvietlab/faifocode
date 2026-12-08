@@ -114,7 +114,7 @@ def active_turn_probe(args, bundle, root, env):
                                   env=daemon_env, stdout=log, stderr=log)
         try:
             deadline = time.monotonic() + 10
-            while not Path(env["KETPLUS_DAEMON_SOCKET"]).exists() and daemon.poll() is None:
+            while not Path(env["FAIFOCODE_DAEMON_SOCKET"]).exists() and daemon.poll() is None:
                 if time.monotonic() >= deadline:
                     break
                 time.sleep(0.10)
@@ -336,14 +336,14 @@ def run_case(args, socket_directory):
     (qa_home / "settings").mkdir()
     env = dict(os.environ,
                HOME=str(qa_home), CFFIXED_USER_HOME=str(qa_home),
-               KETPLUS_SPARKLE_QA_ROOT=str(root),
-               KETPLUS_SPARKLE_QA_RETRY="1" if args.retry else "0",
-               KETPLUS_QA_SETTINGS_DIR=str(qa_home / "settings"),
-               KETPLUS_DISABLE_DAEMON_AUTOSTART="1",
-               KETPLUS_DAEMON_SOCKET=str(Path(socket_directory) / "s"),
-               KETPLUS_DAEMON_TOKEN_FILE=str(qa_home / "daemon.token"),
-               KETPLUS_DAEMON_STATE=str(qa_home / "state"),
-               KETPLUS_CONTROL_URL="http://127.0.0.1:9",
+               FAIFOCODE_SPARKLE_QA_ROOT=str(root),
+               FAIFOCODE_SPARKLE_QA_RETRY="1" if args.retry else "0",
+               FAIFOCODE_QA_SETTINGS_DIR=str(qa_home / "settings"),
+               FAIFOCODE_DISABLE_DAEMON_AUTOSTART="1",
+               FAIFOCODE_DAEMON_SOCKET=str(Path(socket_directory) / "s"),
+               FAIFOCODE_DAEMON_TOKEN_FILE=str(qa_home / "daemon.token"),
+               FAIFOCODE_DAEMON_STATE=str(qa_home / "state"),
+               FAIFOCODE_CONTROL_URL="http://127.0.0.1:9",
                QT_QPA_PLATFORM=args.platform,
                DYLD_INSERT_LIBRARIES=str(trigger))
     volume = bundle.parent

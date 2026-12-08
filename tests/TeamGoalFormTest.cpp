@@ -222,7 +222,7 @@ class TeamGoalFormTest final : public QObject {
 
     // The goal with a drawn mention and the picker open on the next one, as the mock's
     // `--open=new-team-goal`, in both themes and in a small window: the field, the picker and
-    // Create stay inside the window. KETPLUS_TEAM_GOAL_CAPTURE (a folder) saves them beside the
+    // Create stay inside the window. FAIFOCODE_TEAM_GOAL_CAPTURE (a folder) saves them beside the
     // mock's.
     void theGoalFitsInBothThemesAndASmallWindow_data() {
         QTest::addColumn<bool>("dark");
@@ -272,7 +272,7 @@ class TeamGoalFormTest final : public QObject {
                 create = button;
         QVERIFY(create);
         QVERIFY(inside(create));
-        if (const QString capture = qEnvironmentVariable("KETPLUS_TEAM_GOAL_CAPTURE");
+        if (const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_GOAL_CAPTURE");
             !capture.isEmpty())
             QVERIFY(window.grab().save(capture +
                                        QStringLiteral("/app-new-team-%1.png")

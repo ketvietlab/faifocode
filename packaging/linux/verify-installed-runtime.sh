@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deterministic package acceptance in Dockerfile.runtime-test, with no provider account/Qt SDK.
 set -euo pipefail
-test "${KETPLUS_RUNTIME_FIXTURE:-}" = 1
+test "${FAIFOCODE_RUNTIME_FIXTURE:-}" = 1
 test ! -d /opt/qt
 test -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}"
 runtime_prefix=${1:?Pass the installed runtime prefix}
@@ -24,8 +24,8 @@ if grep -q 'not found' "$smoke_root/ldd.log"; then
     exit 1
 fi
 readelf -d "$runtime_prefix/bin/ketplus_daemon" | grep -E 'RPATH|RUNPATH'
-export KETPLUS_DAEMON_DATA_DIR="$smoke_root/data"
-export KETPLUS_DAEMON_SOCKET="$smoke_root/daemon.sock"
+export FAIFOCODE_DAEMON_DATA_DIR="$smoke_root/data"
+export FAIFOCODE_DAEMON_SOCKET="$smoke_root/daemon.sock"
 export XDG_RUNTIME_DIR="$smoke_root/runtime"
 mkdir -m 0700 "$XDG_RUNTIME_DIR"
 mkdir "$smoke_root/repository"
@@ -36,7 +36,7 @@ start_daemon() {
         > "$smoke_root/daemon.log" 2>&1 &
     daemon_pid=$!
     for attempt in $(seq 1 50); do
-        if [ -S "$KETPLUS_DAEMON_SOCKET" ]; then return; fi
+        if [ -S "$FAIFOCODE_DAEMON_SOCKET" ]; then return; fi
         sleep .1
     done
     cat "$smoke_root/daemon.log"

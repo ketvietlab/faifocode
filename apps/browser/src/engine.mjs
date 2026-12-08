@@ -14,7 +14,7 @@ export const ENGINE_PREFERENCES = ["auto", "chrome", "msedge", "bundled", "playw
 const INSTALLER = path.join(path.dirname(fileURLToPath(import.meta.url)), "engine-installer.mjs");
 
 // Mirrors QStandardPaths::GenericDataLocation + Ketsuite/KetPlus/browser-runtime/chrome,
-// which the desktop and daemon pass as KETPLUS_BROWSER_CACHE.
+// which the desktop and daemon pass as FAIFOCODE_BROWSER_CACHE.
 export function defaultBrowserCacheDir({ platform = process.platform, env = process.env, homedir = os.homedir() } = {}) {
   let base;
   if (platform === "darwin") base = path.join(homedir, "Library", "Application Support");
@@ -87,11 +87,11 @@ export function systemProbes() {
 }
 
 export function enginePreference(env = process.env) {
-  const value = String(env.KETPLUS_BROWSER_ENGINE || "auto").trim().toLowerCase();
+  const value = String(env.FAIFOCODE_BROWSER_ENGINE || "auto").trim().toLowerCase();
   if (!ENGINE_PREFERENCES.includes(value)) {
     throw new BrowserApiError(
       "BROWSER_UNAVAILABLE",
-      `KETPLUS_BROWSER_ENGINE must be one of ${ENGINE_PREFERENCES.join(", ")}; got "${value.slice(0, 40)}"`,
+      `FAIFOCODE_BROWSER_ENGINE must be one of ${ENGINE_PREFERENCES.join(", ")}; got "${value.slice(0, 40)}"`,
     );
   }
   return value;
@@ -108,11 +108,11 @@ export async function probeEngine({ env = process.env, probes = systemProbes(), 
     }
     const engine = await selectEngine({
       preference,
-      cacheDir: env.KETPLUS_BROWSER_CACHE || defaultBrowserCacheDir({ env }),
+      cacheDir: env.FAIFOCODE_BROWSER_CACHE || defaultBrowserCacheDir({ env }),
       allowDownload: false,
       probes,
     }).catch((error) => {
-      if (error.code === "BROWSER_UNAVAILABLE" && env.KETPLUS_BROWSER_DOWNLOAD !== "0" &&
+      if (error.code === "BROWSER_UNAVAILABLE" && env.FAIFOCODE_BROWSER_DOWNLOAD !== "0" &&
           (preference === "auto" || preference === "bundled")) return null;
       throw error;
     });
@@ -139,7 +139,7 @@ export async function selectEngine({
     const found = system(preference);
     if (found) return found;
     throw unavailable(
-      `${preference === "chrome" ? "Google Chrome" : "Microsoft Edge"} is not installed (KETPLUS_BROWSER_ENGINE=${preference})`,
+      `${preference === "chrome" ? "Google Chrome" : "Microsoft Edge"} is not installed (FAIFOCODE_BROWSER_ENGINE=${preference})`,
       { engine: preference },
     );
   }
@@ -151,7 +151,7 @@ export async function selectEngine({
   if (existing) return { name: "bundled", source: "ketplus-cache", executablePath: existing };
   const prefix = preference === "auto" ? "Neither Google Chrome nor Microsoft Edge is installed, and " : "";
   if (!allowDownload) {
-    throw unavailable(`${prefix}Chrome for Testing is not in ${cacheDir} and downloads are disabled (KETPLUS_BROWSER_DOWNLOAD=0)`, {
+    throw unavailable(`${prefix}Chrome for Testing is not in ${cacheDir} and downloads are disabled (FAIFOCODE_BROWSER_DOWNLOAD=0)`, {
       engine: "bundled",
     });
   }

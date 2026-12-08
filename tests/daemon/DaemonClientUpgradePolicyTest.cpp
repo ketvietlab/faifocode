@@ -109,8 +109,8 @@ class DaemonClientUpgradePolicyTest final : public QObject {
         QTemporaryDir directory(QDir::tempPath() + "/kp-client-rx-XXXXXX");
         QVERIFY(directory.isValid());
         QMap<QByteArray, QByteArray> saved;
-        for (const auto& key : {"KETPLUS_DAEMON_TOKEN_FILE", "KETPLUS_DAEMON_SOCKET",
-                                "KETPLUS_DISABLE_DAEMON_AUTOSTART"})
+        for (const auto& key : {"FAIFOCODE_DAEMON_TOKEN_FILE", "FAIFOCODE_DAEMON_SOCKET",
+                                "FAIFOCODE_DISABLE_DAEMON_AUTOSTART"})
             saved.insert(key, qgetenv(key));
         const auto restore = qScopeGuard([&] {
             for (auto it = saved.cbegin(); it != saved.cend(); ++it)
@@ -124,9 +124,9 @@ class DaemonClientUpgradePolicyTest final : public QObject {
         QVERIFY(token.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
         QCOMPARE(token.write(QByteArray(43, 'k')), 43);
         token.close();
-        qputenv("KETPLUS_DAEMON_SOCKET", endpoint.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", endpoint.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
 
         QByteArray requests;
         QJsonObject hello;
@@ -214,13 +214,13 @@ class DaemonClientUpgradePolicyTest final : public QObject {
     void run(const QString& version, bool compatible, bool expectUpgrade) {
         QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/kp-client-policy-XXXXXX"));
         QVERIFY(directory.isValid());
-        const QByteArray previousSocket = qgetenv("KETPLUS_DAEMON_SOCKET");
-        const QByteArray previousToken = qgetenv("KETPLUS_DAEMON_TOKEN_FILE");
-        const QByteArray previousAutostart = qgetenv("KETPLUS_DISABLE_DAEMON_AUTOSTART");
+        const QByteArray previousSocket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
+        const QByteArray previousToken = qgetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+        const QByteArray previousAutostart = qgetenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART");
         const auto restore = qScopeGuard([&] {
-            qputenv("KETPLUS_DAEMON_SOCKET", previousSocket);
-            qputenv("KETPLUS_DAEMON_TOKEN_FILE", previousToken);
-            qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", previousAutostart);
+            qputenv("FAIFOCODE_DAEMON_SOCKET", previousSocket);
+            qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", previousToken);
+            qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", previousAutostart);
         });
         const QString tokenPath = directory.filePath(QStringLiteral("token"));
         QFile token(tokenPath);
@@ -229,9 +229,9 @@ class DaemonClientUpgradePolicyTest final : public QObject {
         QCOMPARE(token.write(QByteArray(40, 'k')), 40);
         token.close();
         const QString socketPath = directory.filePath(QStringLiteral("daemon.sock"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socketPath.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socketPath.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenPath.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         ExistingDaemon daemon(socketPath);
         QVERIFY(daemon.listening);
         daemon.version = version;

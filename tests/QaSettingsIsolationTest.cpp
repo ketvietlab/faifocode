@@ -15,7 +15,7 @@ void observeQaNativeSettingsReads(int* count);
 
 namespace {
 
-constexpr auto kDirectoryVariable = "KETPLUS_QA_SETTINGS_DIR";
+constexpr auto kDirectoryVariable = "FAIFOCODE_QA_SETTINGS_DIR";
 
 void useDirectory(const QString& path) { qputenv(kDirectoryVariable, QFile::encodeName(path)); }
 
@@ -46,7 +46,7 @@ void QaSettingsIsolationTest::rejectsUnusablePaths() {
     const auto application = QStringLiteral("desktop");
     const auto expectError = [&] {
         const auto error = faifocode::configureQaSettingsIsolation(organization, application);
-        QVERIFY2(error.startsWith(QStringLiteral("KETPLUS_QA_SETTINGS_DIR")), qPrintable(error));
+        QVERIFY2(error.startsWith(QStringLiteral("FAIFOCODE_QA_SETTINGS_DIR")), qPrintable(error));
         QCOMPARE(QSettings::defaultFormat(), QSettings::NativeFormat);
     };
 

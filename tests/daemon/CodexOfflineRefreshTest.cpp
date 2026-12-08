@@ -115,7 +115,7 @@ QJsonObject inventory(CodexAdapter& adapter, const QString& thread) {
     const auto result =
         control(adapter, "mcpServerStatus/list", {{"threadId", thread}, {"limit", 100}});
     for (const auto& value : result.value("data").toArray())
-        if (value.toObject().value("name") == "ketplus_agents")
+        if (value.toObject().value("name") == "faifocode_agents")
             return value.toObject().value("tools").toObject();
     return {};
 }
@@ -125,14 +125,14 @@ class CodexOfflineRefreshTest final : public QObject {
     Q_OBJECT
   private slots:
     void injectedContextSurvivesProductionAdapterRefreshWithoutInference() {
-        if (qEnvironmentVariable("KETPLUS_CODEX_OFFLINE_REFRESH") != "1")
+        if (qEnvironmentVariable("FAIFOCODE_CODEX_OFFLINE_REFRESH") != "1")
             QSKIP("Opt-in installed CLI control test; no model turns are sent.");
 #ifndef Q_OS_UNIX
         QSKIP("This offline process-identity fixture requires Unix.");
 #endif
-        const auto executable = qEnvironmentVariable("KETPLUS_CODEX_TEST_BINARY");
+        const auto executable = qEnvironmentVariable("FAIFOCODE_CODEX_TEST_BINARY");
         QVERIFY2(!executable.isEmpty() && QFileInfo(executable).isExecutable(),
-                 "Set KETPLUS_CODEX_TEST_BINARY to the already installed CLI.");
+                 "Set FAIFOCODE_CODEX_TEST_BINARY to the already installed CLI.");
         const auto python = QStandardPaths::findExecutable("python3");
         QVERIFY(!python.isEmpty());
         QTemporaryDir directory;
@@ -195,7 +195,7 @@ class CodexOfflineRefreshTest final : public QObject {
             const agent_tools::Launch launch{python, "unused-fixture-socket", "synthetic-read",
                                              "synthetic-mutation-" + epoch, epoch};
             auto config = agent_tools::codexConfig(launch);
-            config.insert("mcp_servers.ketplus_agents.args",
+            config.insert("mcp_servers.faifocode_agents.args",
                           QJsonArray{fixture, "--worker-log", log});
             return QJsonObject{{"managedSessionId", "synthetic-owner"},
                                {"managedTransportEpoch", epoch},

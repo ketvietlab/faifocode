@@ -48,25 +48,25 @@ trap cleanup EXIT
 mkdir -p "$run/data/daemon" "$run/profile"
 # The daemon migrates and appends to its journal; the cached fixture stays pristine.
 cp "$cache/journal.sqlite3" "$run/data/daemon/journal.sqlite3"
-export KETPLUS_DAEMON_DATA_DIR="$run/data"
-export KETPLUS_DAEMON_SOCKET="$run/daemon.sock"
-export KETPLUS_DAEMON_STATE="$run/data/daemon/journal.sqlite3"
-export KETPLUS_DAEMON_TOKEN_FILE="$run/data/daemon/local.token"
-export KETPLUS_DISABLE_DAEMON_AUTOSTART=1
-export KETPLUS_PROFILE_DIR="$run/profile"
-export KETPLUS_SIDEBAR_TRACE=1
-export KETPLUS_BENCHMARK_AGENT_WORKSPACE=1
+export FAIFOCODE_DAEMON_DATA_DIR="$run/data"
+export FAIFOCODE_DAEMON_SOCKET="$run/daemon.sock"
+export FAIFOCODE_DAEMON_STATE="$run/data/daemon/journal.sqlite3"
+export FAIFOCODE_DAEMON_TOKEN_FILE="$run/data/daemon/local.token"
+export FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1
+export FAIFOCODE_PROFILE_DIR="$run/profile"
+export FAIFOCODE_SIDEBAR_TRACE=1
+export FAIFOCODE_BENCHMARK_AGENT_WORKSPACE=1
 
 missing="$run/no-provider"
-"$daemon" --socket "$KETPLUS_DAEMON_SOCKET" --state "$KETPLUS_DAEMON_STATE" \
-    --token-file "$KETPLUS_DAEMON_TOKEN_FILE" --codex "$missing" --claude "$missing" \
+"$daemon" --socket "$FAIFOCODE_DAEMON_SOCKET" --state "$FAIFOCODE_DAEMON_STATE" \
+    --token-file "$FAIFOCODE_DAEMON_TOKEN_FILE" --codex "$missing" --claude "$missing" \
     --cursor "$missing" --copilot "$missing" >"$run/daemon.log" 2>&1 &
 daemon_pid=$!
 for _ in $(seq 1 100); do
-    [[ -S "$KETPLUS_DAEMON_SOCKET" ]] && break
+    [[ -S "$FAIFOCODE_DAEMON_SOCKET" ]] && break
     sleep 0.1
 done
-[[ -S "$KETPLUS_DAEMON_SOCKET" ]] || { cat "$run/daemon.log" >&2; exit 3; }
+[[ -S "$FAIFOCODE_DAEMON_SOCKET" ]] || { cat "$run/daemon.log" >&2; exit 3; }
 
 start=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
 # Open the busiest repository, as a user returning to their work does.
@@ -100,8 +100,8 @@ echo "LARGE_APP_CPU=$app_cpu"
 echo "LARGE_APP_RSS_MB=$((app_rss / 1024))"
 echo "LARGE_DAEMON_CPU=$daemon_cpu"
 echo "LARGE_DAEMON_RSS_MB=$((daemon_rss / 1024))"
-refreshes=$(grep -c KETPLUS_SIDEBAR_REFRESH "$run/app.log" || true)
+refreshes=$(grep -c FAIFOCODE_SIDEBAR_REFRESH "$run/app.log" || true)
 echo "LARGE_SIDEBAR_REFRESHES=$refreshes"
-grep KETPLUS_SIDEBAR_REFRESH "$run/app.log" | awk '{split($2,a,"="); t+=a[2]; if (a[2]>m) m=a[2]} END {printf "LARGE_SIDEBAR_REFRESH_TOTAL_MS=%.1f\nLARGE_SIDEBAR_REFRESH_MAX_MS=%.1f\n", t, m}'
-tail -1 "$run/app.log" | grep KETPLUS_SIDEBAR_REFRESH | sed 's/^/LARGE_SIDEBAR_LAST: /' || true
+grep FAIFOCODE_SIDEBAR_REFRESH "$run/app.log" | awk '{split($2,a,"="); t+=a[2]; if (a[2]>m) m=a[2]} END {printf "LARGE_SIDEBAR_REFRESH_TOTAL_MS=%.1f\nLARGE_SIDEBAR_REFRESH_MAX_MS=%.1f\n", t, m}'
+tail -1 "$run/app.log" | grep FAIFOCODE_SIDEBAR_REFRESH | sed 's/^/LARGE_SIDEBAR_LAST: /' || true
 echo "LARGE_APP_IDLE_CPU_PERCENT=$(echo "scale=1; ($after - $before) / 5" | bc)"

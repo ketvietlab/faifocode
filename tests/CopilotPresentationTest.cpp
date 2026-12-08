@@ -207,7 +207,7 @@ class CopilotPresentationTest final : public QObject {
         QTRY_VERIFY(select->mapToItem(content, QPointF{}).x() + select->width() <=
                     content->width() + 1);
         if (width == 1200) {
-            const auto capture = qEnvironmentVariable("KETPLUS_COPILOT_CAPTURE");
+            const auto capture = qEnvironmentVariable("FAIFOCODE_COPILOT_CAPTURE");
             if (!capture.isEmpty()) {
                 QTest::qWait(100);
                 QVERIFY(view.quickView()->grabWindow().save(capture));

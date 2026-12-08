@@ -450,7 +450,7 @@ void SchemeLibraryTest::keyboardPickerPreviewsCommitsAndRestores() {
     QVERIFY(!theme.hasSchemePreview());
 }
 void SchemeLibraryTest::appearanceLayoutAndReviewCaptures() {
-    const bool native = qEnvironmentVariableIsSet("KETPLUS_SCHEME_CAPTURE_NATIVE");
+    const bool native = qEnvironmentVariableIsSet("FAIFOCODE_SCHEME_CAPTURE_NATIVE");
     QScreen* captureScreen = nullptr;
     if (native) {
         for (auto* screen : qApp->screens())
@@ -464,7 +464,7 @@ void SchemeLibraryTest::appearanceLayoutAndReviewCaptures() {
         qInfo() << "Native scheme review screen:" << captureScreen->name()
                 << captureScreen->geometry();
     }
-    const auto output = qEnvironmentVariable("KETPLUS_SCHEME_CAPTURE_DIR");
+    const auto output = qEnvironmentVariable("FAIFOCODE_SCHEME_CAPTURE_DIR");
     if (!output.isEmpty())
         QVERIFY(QDir().mkpath(output));
     const auto previousName = qApp->applicationName();

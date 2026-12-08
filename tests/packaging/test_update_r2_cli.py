@@ -85,7 +85,7 @@ class UpdateR2Test(unittest.TestCase):
         fake.chmod(0o755)
         self.env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ["PATH"],
                         AWS_ENDPOINT_URL_S3="https://fixture.r2.cloudflarestorage.com",
-                        KETPLUS_R2_BUCKET="fixture-bucket", AWS_SECRET_ACCESS_KEY="fixture-secret",
+                        FAIFOCODE_R2_BUCKET="fixture-bucket", AWS_SECRET_ACCESS_KEY="fixture-secret",
                         AWS_CONFIG_FILE=str(self.root / "config"),
                         AWS_SHARED_CREDENTIALS_FILE=str(self.root / "credentials"),
                         FAKE_R2_ROOT=str(self.root))

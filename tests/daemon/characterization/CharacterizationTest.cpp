@@ -81,7 +81,7 @@ class CharacterizationTest final : public QObject {
             QVERIFY(journal.appendEvent("commands", 1, e.type, e.payload) > 0);
             const auto projected = projectEventPayloadForCloud(e.type, e.payload);
             const auto bytes = QJsonDocument(projected).toJson(QJsonDocument::Compact);
-            QVERIFY(!bytes.contains("KETPLUS_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD"));
+            QVERIFY(!bytes.contains("FAIFOCODE_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD"));
             if (e.type != "command.output_delta") {
                 QCOMPARE(projected.value("command"), e.payload.value("command"));
                 QCOMPARE(projected.value("item").toObject().value("status"),
@@ -90,7 +90,7 @@ class CharacterizationTest final : public QObject {
         }
         const auto raw =
             QJsonDocument(journal.eventsAfter("commands", 1, 0)).toJson(QJsonDocument::Compact);
-        QVERIFY(raw.contains("KETPLUS_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD_AGGREGATED"));
+        QVERIFY(raw.contains("FAIFOCODE_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD_AGGREGATED"));
         QVERIFY(raw.contains("line 1"));
     }
 

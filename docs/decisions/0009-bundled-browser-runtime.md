@@ -55,11 +55,11 @@ runtime.json                     {name, version, nodeVersion, node, protocols:["
   every bundle (`faifocode_check_browser_runtime`) and install. Install places the
   runtime after the app bundle, whose copy embeds the runtime of its last build:
   it replaces that copy entirely and checks the installed runtime as well.
-  `FAIFOCODE_BROWSER_RUNTIME_ALLOW_STALE=ON` overrides it for local experiments (#94); `KETPLUS_NODE_CACHE` supplies the Node archive. Staging needs a
+  `FAIFOCODE_BROWSER_RUNTIME_ALLOW_STALE=ON` overrides it for local experiments (#94); `FAIFOCODE_NODE_CACHE` supplies the Node archive. Staging needs a
   build-host node >= 22 only to run the script.
 - **Browser selection, no Chromium in the bundle.** At the first session the
   server picks, in order: installed Google Chrome, installed Microsoft Edge, a
-  FaifoCode-managed Chrome for Testing in `KETPLUS_BROWSER_CACHE` (default
+  FaifoCode-managed Chrome for Testing in `FAIFOCODE_BROWSER_CACHE` (default
   `$GenericDataLocation/Ketsuite/KetPlus/browser-runtime/chrome`). Chrome for
   Testing is downloaded only when neither system browser exists, through
   Playwright's registry (its pinned revision, retries and install lock) in a
@@ -72,9 +72,9 @@ runtime.json                     {name, version, nodeVersion, node, protocols:["
   proxy variables are kept (the proxy must still present the CDN certificate).
   An install is used only when Playwright's `INSTALLATION_COMPLETE` marker is
   present; a directory without it (interrupted download or extraction) is
-  deleted and downloaded again. The cache directory is created `0700`. `KETPLUS_BROWSER_ENGINE=auto|chrome|msedge|bundled`
+  deleted and downloaded again. The cache directory is created `0700`. `FAIFOCODE_BROWSER_ENGINE=auto|chrome|msedge|bundled`
   forces a choice (`playwright` selects the Playwright cache for development);
-  `KETPLUS_BROWSER_DOWNLOAD=0` forbids the download. Failure is
+  `FAIFOCODE_BROWSER_DOWNLOAD=0` forbids the download. Failure is
   `BROWSER_UNAVAILABLE` with a message naming the missing browser or the failed
   download.
 - **Isolation.** Every engine is launched by Playwright with a fresh temporary
@@ -90,7 +90,7 @@ runtime.json                     {name, version, nodeVersion, node, protocols:["
   then a sibling `ketplus-browser`, from Desktop (`Contents/MacOS`) or the daemon
   (`Contents/Helpers`), and
   `BundledRuntimeProvider` resolves `ketplus.browser` + `mcp-stdio` to
-  `node src/mcp.mjs` with `KETPLUS_BROWSER_CACHE`. `resolveBrowserLaunch`
+  `node src/mcp.mjs` with `FAIFOCODE_BROWSER_CACHE`. `resolveBrowserLaunch`
   registers it before the source checkout provider; settings are owned by the
   default-on browser tools work (ADR 0008).
 - **Updates.** The runtime is versioned and updated with the app; there is no
@@ -151,7 +151,7 @@ Chrome for Testing are not redistributed. See `docs/licensing.md`.
 - Packaged builds can offer browser tools without Node, npm, a checkout or a
   browser download when Chrome or Edge is installed.
 - Rendering depends on the user's browser build; comparisons record and match
-  it, and a pinned engine (`KETPLUS_BROWSER_ENGINE=bundled`) gives repeatable
+  it, and a pinned engine (`FAIFOCODE_BROWSER_ENGINE=bundled`) gives repeatable
   evidence across machines.
 - Node and Playwright security updates require an app release; the pin file,
   lockfile and notices must be updated together.

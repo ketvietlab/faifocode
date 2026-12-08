@@ -660,17 +660,17 @@ async function startRun(messageId, params, prompt, images) {
 
   // Only the daemon supplies this map, rebuilt from local settings for every turn.
   const mcpServers = params.mcpServers || {};
-  const browserInjected = Object.hasOwn(mcpServers, "ketplus_browser");
+  const browserInjected = Object.hasOwn(mcpServers, "faifocode_browser");
   // ADR 0027: the daemon injects this conversation's agent messaging server.
-  const agentsInjected = Object.hasOwn(mcpServers, "ketplus_agents");
+  const agentsInjected = Object.hasOwn(mcpServers, "faifocode_agents");
   // FaifoComputer enforces per-app grants itself, so its tools need no prompt.
-  const computerInjected = Object.hasOwn(mcpServers, "ketplus_computer");
+  const computerInjected = Object.hasOwn(mcpServers, "faifocode_computer");
   const reviewContext = { scratch: params.scratchDirectory || "", cwd: run.cwd, agentsInjected, browserInjected };
   const review = profile ? reviewOptions(profile, reviewContext) : null;
   const hostTools = review ? review.allowedTools : [
-    ...(browserInjected ? ["mcp__ketplus_browser__*"] : []),
-    ...(agentsInjected ? ["mcp__ketplus_agents__*"] : []),
-    ...(computerInjected ? ["mcp__ketplus_computer__*"] : []),
+    ...(browserInjected ? ["mcp__faifocode_browser__*"] : []),
+    ...(agentsInjected ? ["mcp__faifocode_agents__*"] : []),
+    ...(computerInjected ? ["mcp__faifocode_computer__*"] : []),
   ];
   const readable = [...(Array.isArray(params.readableDirectories) ? params.readableDirectories : []),
     ...(review?.additionalDirectories || [])];
@@ -728,10 +728,10 @@ async function startRun(messageId, params, prompt, images) {
           const input = toolInput && typeof toolInput === "object" ? toolInput : {};
           // Decided without a prompt, so nobody can grant a reviewer more than its profile.
           if (profile) return reviewDecision(profile, tool, input, reviewContext);
-          if ((browserInjected && tool.startsWith("mcp__ketplus_browser__")) ||
-              (computerInjected && tool.startsWith("mcp__ketplus_computer__")))
+          if ((browserInjected && tool.startsWith("mcp__faifocode_browser__")) ||
+              (computerInjected && tool.startsWith("mcp__faifocode_computer__")))
             return { behavior: "allow", updatedInput: input };
-          if (agentsInjected && tool.startsWith("mcp__ketplus_agents__"))
+          if (agentsInjected && tool.startsWith("mcp__faifocode_agents__"))
             return { behavior: "allow", updatedInput: input };
           // Claude Code still routes some commands here in bypassPermissions (its
           // safety checks). Full access means no prompts; questions still need the user.
@@ -766,7 +766,7 @@ async function startRun(messageId, params, prompt, images) {
       if (!barrier.spawned || !refreshed || Object.keys(refreshed.errors || {}).length)
         throw new Error("mutation_refresh_unavailable: Claude MCP setup was not confirmed.");
       const statuses = await refreshWithin(q.mcpServerStatus());
-      if (!statuses.some(server => server.name === "ketplus_agents" && server.status === "connected"))
+      if (!statuses.some(server => server.name === "faifocode_agents" && server.status === "connected"))
         throw new Error("mutation_refresh_unavailable: Claude agent MCP is not connected.");
       run.booting = false;
       current = beginTurn(run, messageId, epoch, params.compact === true);

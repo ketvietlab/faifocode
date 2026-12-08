@@ -41,13 +41,13 @@ QString frontIn(const QString& appBundle) {
 } // namespace
 
 QString settingsFilePath() {
-    const QString overridePath = qEnvironmentVariable("KETPLUS_COMPUTER_TOOLS_CONFIG");
+    const QString overridePath = qEnvironmentVariable("FAIFOCODE_COMPUTER_TOOLS_CONFIG");
     return overridePath.isEmpty() ? QDir(dataRoot()).filePath(QStringLiteral("computer-tools.json"))
                                   : overridePath;
 }
 
 QString agentDirectory() {
-    const QString overridePath = qEnvironmentVariable("KETPLUS_COMPUTER_DIR");
+    const QString overridePath = qEnvironmentVariable("FAIFOCODE_COMPUTER_DIR");
     return overridePath.isEmpty() ? QDir(dataRoot()).filePath(QStringLiteral("computer"))
                                   : overridePath;
 }
@@ -83,7 +83,7 @@ bool saveSettings(const Settings& settings, const QString& path) {
 }
 
 QString findFrontExecutable(const QString& applicationDir) {
-    const QString overrideApp = qEnvironmentVariable("KETPLUS_COMPUTER_APP");
+    const QString overrideApp = qEnvironmentVariable("FAIFOCODE_COMPUTER_APP");
     if (!overrideApp.isEmpty())
         return frontIn(overrideApp);
     const QDir dir(applicationDir);
@@ -145,10 +145,10 @@ std::optional<Launch> launchForConversation(const Settings& settings, const QStr
         return std::nullopt;
     Launch launch;
     launch.command = front;
-    launch.env.insert(QStringLiteral("KETPLUS_COMPUTER_CONVERSATION"), conversationId);
-    launch.env.insert(QStringLiteral("KETPLUS_COMPUTER_TOKEN"), mintToken(key, conversationId));
-    if (qEnvironmentVariableIsSet("KETPLUS_COMPUTER_DIR"))
-        launch.env.insert(QStringLiteral("KETPLUS_COMPUTER_DIR"), directory);
+    launch.env.insert(QStringLiteral("FAIFOCODE_COMPUTER_CONVERSATION"), conversationId);
+    launch.env.insert(QStringLiteral("FAIFOCODE_COMPUTER_TOKEN"), mintToken(key, conversationId));
+    if (qEnvironmentVariableIsSet("FAIFOCODE_COMPUTER_DIR"))
+        launch.env.insert(QStringLiteral("FAIFOCODE_COMPUTER_DIR"), directory);
     return launch;
 }
 

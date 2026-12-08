@@ -21,10 +21,10 @@ public struct AgentPaths: Sendable {
     public static func standard(environment: [String: String] = ProcessInfo.processInfo.environment) -> AgentPaths {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dataRoot = support.appendingPathComponent("Ketsuite/KetPlus", isDirectory: true)
-        let directory = environment["KETPLUS_COMPUTER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        let directory = environment["FAIFOCODE_COMPUTER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? dataRoot.appendingPathComponent("computer", isDirectory: true)
-        let settings = environment["KETPLUS_COMPUTER_TOOLS_CONFIG"].flatMap { $0.isEmpty ? nil : $0 }
+        let settings = environment["FAIFOCODE_COMPUTER_TOOLS_CONFIG"].flatMap { $0.isEmpty ? nil : $0 }
             .map { URL(fileURLWithPath: $0) }
             ?? dataRoot.appendingPathComponent("computer-tools.json")
         return AgentPaths(directory: directory, settingsFile: settings)

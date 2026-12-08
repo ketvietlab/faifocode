@@ -65,7 +65,7 @@ void place(NSWindow* window, CGFloat bandHeight) {
     }
 }
 
-// The button frames, for KETPLUS_MOCK_TITLEBAR_DEBUG.
+// The button frames, for FAIFOCODE_MOCK_TITLEBAR_DEBUG.
 void report(NSWindow* window, const char* when) {
     NSButton* close = [window standardWindowButton:NSWindowCloseButton];
     std::fprintf(stderr, "titlebar %s: window=%s fullscreen=%d zoomed=%d container=%s\n", when,
@@ -127,9 +127,9 @@ void placeMacWindowButtons(QWindow* qwindow, double bandHeight) {
                                                       }];
     }
 
-    // KETPLUS_MOCK_TITLEBAR_DEBUG=zoom or =fullscreen goes there and back, and reports the
+    // FAIFOCODE_MOCK_TITLEBAR_DEBUG=zoom or =fullscreen goes there and back, and reports the
     // buttons at each step.
-    const char* debug = std::getenv("KETPLUS_MOCK_TITLEBAR_DEBUG");
+    const char* debug = std::getenv("FAIFOCODE_MOCK_TITLEBAR_DEBUG");
     if (!debug)
         return;
     const bool fullScreen = std::strcmp(debug, "fullscreen") == 0;

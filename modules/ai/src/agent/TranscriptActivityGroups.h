@@ -46,7 +46,7 @@ struct ActivityTally final {
     void add(const QString& id, int amount);
     void addServer(const QString& server, int steps);
 };
-// "Ran 3 commands, used ketplus_browser 4 times, edited a file +1 -1 (1 failed)". Thoughts
+// "Ran 3 commands, used faifocode_browser 4 times, edited a file +1 -1 (1 failed)". Thoughts
 // are not counted unless the group has nothing else.
 [[nodiscard]] QString activityTallySummary(const ActivityTally& tally);
 [[nodiscard]] QString activityGroupSummary(const QList<QVariantMap>& rows, qsizetype first,

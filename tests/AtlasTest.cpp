@@ -124,12 +124,12 @@ class AtlasTest final : public QObject {
         QVERIFY(write(cli, script));
         QVERIFY(QFile::setPermissions(cli, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                                QFileDevice::ExeOwner));
-        const auto previous = qgetenv("KETPLUS_KETATLAS_CLI");
+        const auto previous = qgetenv("FAIFOCODE_KETATLAS_CLI");
         const auto restore = qScopeGuard([&] {
-            previous.isNull() ? qunsetenv("KETPLUS_KETATLAS_CLI")
-                              : qputenv("KETPLUS_KETATLAS_CLI", previous);
+            previous.isNull() ? qunsetenv("FAIFOCODE_KETATLAS_CLI")
+                              : qputenv("FAIFOCODE_KETATLAS_CLI", previous);
         });
-        qputenv("KETPLUS_KETATLAS_CLI", cli.toUtf8());
+        qputenv("FAIFOCODE_KETATLAS_CLI", cli.toUtf8());
         faifocode::AtlasProcess process;
         QSignalSpy ready(&process, &faifocode::AtlasProcess::ready);
         QSignalSpy failed(&process, &faifocode::AtlasProcess::failed);
@@ -187,16 +187,16 @@ class AtlasTest final : public QObject {
         }
         const auto previousHome = qgetenv("HOME");
         const auto previousPath = qgetenv("PATH");
-        const auto previousCli = qgetenv("KETPLUS_KETATLAS_CLI");
+        const auto previousCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
         const auto restore = qScopeGuard([&] {
             qputenv("HOME", previousHome);
             qputenv("PATH", previousPath);
-            previousCli.isNull() ? qunsetenv("KETPLUS_KETATLAS_CLI")
-                                 : qputenv("KETPLUS_KETATLAS_CLI", previousCli);
+            previousCli.isNull() ? qunsetenv("FAIFOCODE_KETATLAS_CLI")
+                                 : qputenv("FAIFOCODE_KETATLAS_CLI", previousCli);
         });
         qputenv("HOME", home.path().toUtf8());
         qputenv("PATH", home.filePath("empty").toUtf8());
-        qunsetenv("KETPLUS_KETATLAS_CLI");
+        qunsetenv("FAIFOCODE_KETATLAS_CLI");
         QSettings().remove("atlas/cliPath");
         QCOMPARE(QFileInfo(faifocode::AtlasProcess::cliPath()).canonicalFilePath(),
                  QFileInfo(home.filePath(".nvm/versions/node/v26.12.1/bin/ketatlas"))
@@ -398,14 +398,14 @@ class AtlasTest final : public QObject {
         QSignalSpy selected(&tab, &faifocode::AtlasTab::atlasRequested);
         grid->setCurrentRow(0);
         QTest::qWait(100);
-        const auto gridCapture = qEnvironmentVariable("KETPLUS_ATLAS_GRID_CAPTURE");
+        const auto gridCapture = qEnvironmentVariable("FAIFOCODE_ATLAS_GRID_CAPTURE");
         if (!gridCapture.isEmpty())
             QVERIFY(tab.grab().save(gridCapture));
         QTest::mouseClick(grid->viewport(), Qt::LeftButton, Qt::NoModifier,
                           grid->visualItemRect(grid->item(0)).center());
         QVERIFY(selected.count() >= 1);
-        const auto old = qgetenv("KETPLUS_KETATLAS_CLI");
-        qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
+        const auto old = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", "/missing/ketatlas");
         tab.openAtlas(atlas);
         tab.setDeferInterval(30);
         tab.setActive(false);
@@ -415,9 +415,9 @@ class AtlasTest final : public QObject {
         QVERIFY(!tab.isDeferred());
         QCOMPARE(tab.atlasPath(), atlas.path);
         if (old.isNull())
-            qunsetenv("KETPLUS_KETATLAS_CLI");
+            qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
-            qputenv("KETPLUS_KETATLAS_CLI", old);
+            qputenv("FAIFOCODE_KETATLAS_CLI", old);
     }
     void thumbnailWorkIsBounded() {
         faifocode::AtlasThumbnailCache cache;
@@ -435,8 +435,8 @@ class AtlasTest final : public QObject {
     void missingBundleKeepsInvalidThenOffersRecovery() {
         QTemporaryDir root;
         const auto atlas = fixture(root.path());
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", "/missing/ketatlas");
         faifocode::AtlasIndex index;
         index.setRoot(root.path());
         QTRY_COMPARE(index.atlases().size(), 1);
@@ -462,9 +462,9 @@ class AtlasTest final : public QObject {
         QVERIFY(choose->isHidden());
         QCOMPARE(tab.atlasPath(), QString{});
         if (oldCli.isNull())
-            qunsetenv("KETPLUS_KETATLAS_CLI");
+            qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
-            qputenv("KETPLUS_KETATLAS_CLI", oldCli);
+            qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
     }
     void missingCliOffersExplicitInstall() {
 #ifdef Q_OS_WIN
@@ -473,9 +473,9 @@ class AtlasTest final : public QObject {
         QTemporaryDir root;
         QTemporaryDir tools;
         const auto atlas = fixture(root.path());
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
         const auto oldPath = qgetenv("PATH");
-        qputenv("KETPLUS_KETATLAS_CLI", tools.filePath("missing-ketatlas").toUtf8());
+        qputenv("FAIFOCODE_KETATLAS_CLI", tools.filePath("missing-ketatlas").toUtf8());
 
         QFile npm(tools.filePath("npm"));
         QVERIFY(npm.open(QIODevice::WriteOnly));
@@ -511,17 +511,17 @@ class AtlasTest final : public QObject {
 
         qputenv("PATH", oldPath);
         if (oldCli.isNull())
-            qunsetenv("KETPLUS_KETATLAS_CLI");
+            qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
-            qputenv("KETPLUS_KETATLAS_CLI", oldCli);
+            qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
 #endif
     }
     void serverLifecycle() {
         const auto cli = QStandardPaths::findExecutable(QStringLiteral("ketatlas"));
         if (cli.isEmpty())
             QSKIP("KetAtlas CLI is not installed");
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        qputenv("KETPLUS_KETATLAS_CLI", cli.toUtf8());
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", cli.toUtf8());
         QTemporaryDir root;
         const auto atlas = fixture(root.path());
         faifocode::AtlasProcess process;
@@ -541,12 +541,12 @@ class AtlasTest final : public QObject {
         QVERIFY(!process.running());
         QCOMPARE(failed.count(), 0);
         if (oldCli.isNull())
-            qunsetenv("KETPLUS_KETATLAS_CLI");
+            qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
-            qputenv("KETPLUS_KETATLAS_CLI", oldCli);
+            qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
     }
     void nativeAtlasSmoke() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_NATIVE_ATLAS_TEST"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_NATIVE_ATLAS_TEST"))
             QSKIP("Enable native WebView test explicitly");
         QTemporaryDir root;
         const auto atlas = fixture(root.path());
@@ -572,7 +572,7 @@ class AtlasTest final : public QObject {
                      .toInt(),
                  1);
         QTest::qWait(500);
-        const auto capture = qEnvironmentVariable("KETPLUS_ATLAS_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_ATLAS_CAPTURE");
         if (!capture.isEmpty())
             QVERIFY(tab.screen()->grabWindow(tab.winId()).save(capture));
         tab.setDeferInterval(50);
@@ -582,9 +582,9 @@ class AtlasTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(loaded.count(), 2, 30000);
     }
     void indexConfiguredWorkspace() {
-        const auto root = qEnvironmentVariable("KETPLUS_INDEX_ROOT");
+        const auto root = qEnvironmentVariable("FAIFOCODE_INDEX_ROOT");
         if (root.isEmpty())
-            QSKIP("Set KETPLUS_INDEX_ROOT for a real-workspace scan");
+            QSKIP("Set FAIFOCODE_INDEX_ROOT for a real-workspace scan");
         QElapsedTimer timer;
         timer.start();
         const auto atlases = faifocode::AtlasIndex::scan(root);

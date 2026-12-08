@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reduce a KETPLUS_CHAT_LAYOUT_TRACE file to the transcript scroll metrics.
+"""Reduce a FAIFOCODE_CHAT_LAYOUT_TRACE file to the transcript scroll metrics.
 
 M3 -- path-to-net ratio.  THE SUCCESS CRITERION.  Per continuous gesture run,
 the total distance the content travelled divided by the distance it actually

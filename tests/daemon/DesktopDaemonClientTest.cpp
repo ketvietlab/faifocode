@@ -58,7 +58,7 @@ QByteArray firstProviderThread(const QByteArray& log) {
     return {};
 }
 
-// One request on an agent connection, as the ketplus_agents MCP server makes it.
+// One request on an agent connection, as the faifocode_agents MCP server makes it.
 QJsonObject agentRoundTrip(QLocalSocket& socket, const QString& type, const QJsonObject& payload) {
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     socket.write(protocol::encodeFrame({{"protocol_version", protocol::currentVersion},
@@ -193,16 +193,16 @@ QString useFakeDaemon(const QTemporaryDir& directory) {
         QTest::qFail("Unable to prepare the owner-only fixture credential.", __FILE__, __LINE__);
         return {};
     }
-    qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-    qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
-    qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+    qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+    qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+    qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     return socket;
 }
 
 void stopUsingFakeDaemon() {
-    qunsetenv("KETPLUS_DAEMON_SOCKET");
-    qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-    qunsetenv("KETPLUS_DISABLE_DAEMON_AUTOSTART");
+    qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+    qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+    qunsetenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART");
 }
 
 } // namespace
@@ -213,7 +213,7 @@ class DesktopDaemonClientTest final : public QObject {
   private slots:
     // DaemonService reads the machine's cloud credentials from the user's data directory, not
     // from the temporary state it is given. Without test paths, a run from a shell that set
-    // KETPLUS_CONTROL_URL published these fixtures as live conversations of the real machine.
+    // FAIFOCODE_CONTROL_URL published these fixtures as live conversations of the real machine.
     void initTestCase() {
         isolateTestSettings(QStringLiteral("DesktopDaemonClientTest"));
         QStandardPaths::setTestModeEnabled(true);
@@ -230,9 +230,9 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
 
         DaemonService service({state, token, socket, executable});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
@@ -361,9 +361,9 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY2(errors.isEmpty(),
                  errors.isEmpty() ? "" : qPrintable(errors.last().first().toString()));
 
-        qunsetenv("KETPLUS_DAEMON_SOCKET");
-        qunsetenv("KETPLUS_DAEMON_STATE");
-        qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+        qunsetenv("FAIFOCODE_DAEMON_STATE");
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
@@ -373,9 +373,9 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
 
         constexpr int sessionCount = 14;
         {
@@ -435,9 +435,9 @@ class DesktopDaemonClientTest final : public QObject {
         QTest::qWait(250);
         QCOMPARE(restoreState.size(), 2);
 
-        qunsetenv("KETPLUS_DAEMON_SOCKET");
-        qunsetenv("KETPLUS_DAEMON_STATE");
-        qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+        qunsetenv("FAIFOCODE_DAEMON_STATE");
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         QSettings().remove(faifocode::agent_message::persistedKey(firstWorktree));
     }
 
@@ -452,9 +452,9 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
 
         // This fixture owns only fake Codex. Avoid discovering the host's Claude/Cursor
         // runtimes: provider.models would wait for their cold starts before replay checks.
@@ -531,9 +531,9 @@ class DesktopDaemonClientTest final : public QObject {
                  1);
         QCOMPARE(reopened.title(worktree), QStringLiteral("Renamed across daemon"));
 
-        qunsetenv("KETPLUS_DAEMON_SOCKET");
-        qunsetenv("KETPLUS_DAEMON_STATE");
-        qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+        qunsetenv("FAIFOCODE_DAEMON_STATE");
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
@@ -550,13 +550,13 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         const auto cleanup = qScopeGuard([&worktree] {
-            qunsetenv("KETPLUS_DAEMON_SOCKET");
-            qunsetenv("KETPLUS_DAEMON_STATE");
-            qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+            qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+            qunsetenv("FAIFOCODE_DAEMON_STATE");
+            qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
             QSettings().remove(faifocode::agent_message::persistedKey(worktree));
             QSettings().remove(
                 faifocode::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
@@ -624,9 +624,9 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         DaemonService service({state, token, socket, executable});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
 
@@ -1564,13 +1564,13 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         const auto cleanup = qScopeGuard([&worktree] {
-            qunsetenv("KETPLUS_DAEMON_SOCKET");
-            qunsetenv("KETPLUS_DAEMON_STATE");
-            qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+            qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+            qunsetenv("FAIFOCODE_DAEMON_STATE");
+            qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
             QSettings().remove(faifocode::agent_message::persistedKey(worktree));
             QSettings().remove(
                 faifocode::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
@@ -1592,9 +1592,9 @@ class DesktopDaemonClientTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(findQuestion(), 5000);
 
         QByteArray log;
-        QTRY_VERIFY_WITH_TIMEOUT((log = readFile(providerLog)).contains("KETPLUS_AGENT_TOKEN"),
+        QTRY_VERIFY_WITH_TIMEOUT((log = readFile(providerLog)).contains("FAIFOCODE_AGENT_TOKEN"),
                                  5000);
-        const QRegularExpression tokenPattern("\"KETPLUS_AGENT_TOKEN\": \"([0-9a-f]{64})\"");
+        const QRegularExpression tokenPattern("\"FAIFOCODE_AGENT_TOKEN\": \"([0-9a-f]{64})\"");
         const QString agentToken = tokenPattern.match(QString::fromUtf8(log)).captured(1);
         QVERIFY(!agentToken.isEmpty());
         QLocalSocket agent;
@@ -1695,13 +1695,13 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         const auto cleanup = qScopeGuard([&worktree] {
-            qunsetenv("KETPLUS_DAEMON_SOCKET");
-            qunsetenv("KETPLUS_DAEMON_STATE");
-            qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+            qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+            qunsetenv("FAIFOCODE_DAEMON_STATE");
+            qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
             QSettings().remove(faifocode::agent_message::persistedKey(worktree));
             QSettings().remove(
                 faifocode::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
@@ -1788,9 +1788,9 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
 
         DaemonService service({state, token, socket, codex, {}, cursor});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
@@ -1827,9 +1827,9 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(log.open(QIODevice::ReadOnly));
         QVERIFY(log.readAll().contains("prompt:"));
 
-        qunsetenv("KETPLUS_DAEMON_SOCKET");
-        qunsetenv("KETPLUS_DAEMON_STATE");
-        qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+        qunsetenv("FAIFOCODE_DAEMON_STATE");
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
@@ -1856,7 +1856,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(QFile::setPermissions(node, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                                 QFileDevice::ExeOwner));
         const QString config = directory.filePath(QStringLiteral("browser-tools.json"));
-        qputenv("KETPLUS_BROWSER_TOOLS_CONFIG", config.toUtf8());
+        qputenv("FAIFOCODE_BROWSER_TOOLS_CONFIG", config.toUtf8());
         browser_tools::Settings settings;
         settings.browserAppPath = app;
         settings.nodePath = node;
@@ -1865,14 +1865,14 @@ class DesktopDaemonClientTest final : public QObject {
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         const auto cleanup = qScopeGuard([] {
-            qunsetenv("KETPLUS_BROWSER_TOOLS_CONFIG");
-            qunsetenv("KETPLUS_DAEMON_SOCKET");
-            qunsetenv("KETPLUS_DAEMON_STATE");
-            qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+            qunsetenv("FAIFOCODE_BROWSER_TOOLS_CONFIG");
+            qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+            qunsetenv("FAIFOCODE_DAEMON_STATE");
+            qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         });
         DaemonService service({state, token, socket, executable});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
@@ -1900,7 +1900,7 @@ class DesktopDaemonClientTest final : public QObject {
             QCOMPARE(initialLaunches, worktrees.size() + 1);
             const auto initialSetups = logText().count("setup:");
             QCOMPARE(initialSetups, worktrees.size());
-            QVERIFY(logText().contains("ketplus_browser"));
+            QVERIFY(logText().contains("faifocode_browser"));
 
             settings.enabled = false;
             QVERIFY(browser_tools::saveSettings(settings, config));
@@ -1925,7 +1925,7 @@ class DesktopDaemonClientTest final : public QObject {
             QVERIFY(refreshedLaunches <= initialLaunches + 2);
             QCOMPARE(logText().count("setup:"), initialSetups + 1);
             const QByteArray lastArgs = logText().mid(logText().lastIndexOf("args:"));
-            QVERIFY(!lastArgs.left(lastArgs.indexOf('\n')).contains("ketplus_browser"));
+            QVERIFY(!lastArgs.left(lastArgs.indexOf('\n')).contains("faifocode_browser"));
             QCOMPARE(errorRows(desktop.messages(worktrees.first())), 0);
             QVERIFY(errors.isEmpty());
         }
@@ -1965,9 +1965,9 @@ class DesktopDaemonClientTest final : public QObject {
         const auto socket = directory.filePath("daemon.sock");
         const auto state = directory.filePath("journal.sqlite");
         const auto token = directory.filePath("token");
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
         DaemonService service({state, token, socket, executable});
         QVERIFY(service.start());
         QString id;
@@ -2008,9 +2008,9 @@ class DesktopDaemonClientTest final : public QObject {
     }
 
     void directModeReloadWaitsForTurnsAndIsSilent() {
-        qunsetenv("KETPLUS_DAEMON_SOCKET");
-        qunsetenv("KETPLUS_DAEMON_STATE");
-        qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+        qunsetenv("FAIFOCODE_DAEMON_STATE");
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
@@ -2082,17 +2082,17 @@ class DesktopDaemonClientTest final : public QObject {
     }
 
     void liveDesktopDaemonSmoke() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_RUN_LIVE_DESKTOP_DAEMON_TEST")) {
-            QSKIP("Set KETPLUS_RUN_LIVE_DESKTOP_DAEMON_TEST=1 to call Luna through Desktop IPC.");
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_RUN_LIVE_DESKTOP_DAEMON_TEST")) {
+            QSKIP("Set FAIFOCODE_RUN_LIVE_DESKTOP_DAEMON_TEST=1 to call Luna through Desktop IPC.");
         }
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString socket = directory.filePath(QStringLiteral("daemon.sock"));
         const QString state = directory.filePath(QStringLiteral("journal.sqlite3"));
         const QString token = directory.filePath(QStringLiteral("local.token"));
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", state.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", state.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
 
         DaemonService service({state, token, socket, {}});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
@@ -2100,7 +2100,7 @@ class DesktopDaemonClientTest final : public QObject {
         desktop.activate(directory.path());
         desktop.submitPrompt(
             directory.path(),
-            QStringLiteral("Reply with exactly KETPLUS_DESKTOP_DAEMON_OK. Do not use tools or "
+            QStringLiteral("Reply with exactly FAIFOCODE_DESKTOP_DAEMON_OK. Do not use tools or "
                            "modify files."),
             {{QStringLiteral("provider"), QStringLiteral("codex")},
              {QStringLiteral("model"), QStringLiteral("gpt-5.6-luna")},
@@ -2112,7 +2112,7 @@ class DesktopDaemonClientTest final : public QObject {
                 if (message.value(QStringLiteral("kind")) == QStringLiteral("assistant") &&
                     message.value(QStringLiteral("body"))
                         .toString()
-                        .contains(QStringLiteral("KETPLUS_DESKTOP_DAEMON_OK"))) {
+                        .contains(QStringLiteral("FAIFOCODE_DESKTOP_DAEMON_OK"))) {
                     return true;
                 }
             }
@@ -2121,9 +2121,9 @@ class DesktopDaemonClientTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(receivedExpectedReply(), 180'000);
         QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(directory.path()), 10'000);
 
-        qunsetenv("KETPLUS_DAEMON_SOCKET");
-        qunsetenv("KETPLUS_DAEMON_STATE");
-        qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+        qunsetenv("FAIFOCODE_DAEMON_STATE");
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         QSettings().remove(faifocode::agent_message::persistedKey(directory.path()));
     }
 };

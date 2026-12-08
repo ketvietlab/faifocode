@@ -398,8 +398,8 @@ class ProviderCompatibilityTest final : public QObject {
     }
 
     void methodNotFoundNarrowsCodexSteering() {
-        qputenv("KETPLUS_FAKE_CODEX_UNSUPPORTED", "turn/steer");
-        const auto restore = qScopeGuard([] { qunsetenv("KETPLUS_FAKE_CODEX_UNSUPPORTED"); });
+        qputenv("FAIFOCODE_FAKE_CODEX_UNSUPPORTED", "turn/steer");
+        const auto restore = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_UNSUPPORTED"); });
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
@@ -539,8 +539,8 @@ class ProviderCompatibilityTest final : public QObject {
     }
 
     void outdatedCodexFailsTheTurnWithoutStarting() {
-        qputenv("KETPLUS_FAKE_CODEX_VERSION", "0.100.0");
-        const auto restore = qScopeGuard([] { qunsetenv("KETPLUS_FAKE_CODEX_VERSION"); });
+        qputenv("FAIFOCODE_FAKE_CODEX_VERSION", "0.100.0");
+        const auto restore = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_VERSION"); });
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
@@ -576,8 +576,8 @@ class ProviderCompatibilityTest final : public QObject {
     }
 
     void untestedCodexRunsAndIsJournaledOnce() {
-        qputenv("KETPLUS_FAKE_CODEX_VERSION", "9.0.0");
-        const auto restore = qScopeGuard([] { qunsetenv("KETPLUS_FAKE_CODEX_VERSION"); });
+        qputenv("FAIFOCODE_FAKE_CODEX_VERSION", "9.0.0");
+        const auto restore = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_VERSION"); });
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
@@ -849,8 +849,8 @@ class ProviderCompatibilityTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString executable = directory.filePath(fixtureName(QStringLiteral("fake-codex")));
         QVERIFY(writeFakeCodex(executable, directory.filePath(QStringLiteral("provider.log"))));
-        qputenv("KETPLUS_FAKE_CODEX_SIGNED_OUT", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("KETPLUS_FAKE_CODEX_SIGNED_OUT"); });
+        qputenv("FAIFOCODE_FAKE_CODEX_SIGNED_OUT", "1");
+        const auto restore = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_SIGNED_OUT"); });
         LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
         QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
         CodexAdapter adapter(executable);

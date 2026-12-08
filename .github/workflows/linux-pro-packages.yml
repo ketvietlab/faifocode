@@ -20,7 +20,7 @@ jobs:
       - name: Build native SDK image (no emulation or host changes)
         run: >-
           docker build --platform linux/${{ inputs.architecture }}
-          --build-arg KETPLUS_DESKTOP=1
+          --build-arg FAIFOCODE_DESKTOP=1
           --build-arg 'QT_MODULES=qt5compat qtwebengine qtwebview qtwebsockets qtwebchannel qtpositioning qtshadertools'
           -f packaging/linux/Dockerfile.build -t ketplus-pro-builder .
       # The statically linked sccache of the host, inside the build container, on the

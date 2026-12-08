@@ -886,7 +886,7 @@ class AgentWorkspaceView final : public QWidget {
     bool restoring_{false};
     // Keep status indicators static to avoid a continuous Qt Quick render loop.
     bool motionEnabled_{false};
-    bool workingMotionEnabled_{!qEnvironmentVariableIsSet("KETPLUS_REDUCED_MOTION")};
+    bool workingMotionEnabled_{!qEnvironmentVariableIsSet("FAIFOCODE_REDUCED_MOTION")};
     bool compactMode_{false};
     QString composerHint_;
     bool productSidebarVisible_{true};

@@ -15,7 +15,7 @@ inline void productionProjectionChecks() {
     QVERIFY(directory.isValid());
     LocalJournal journal(directory.filePath("synthetic.sqlite"));
     QVERIFY(journal.upsertSession({"commands", directory.path(), "synthetic", {}, {}, "ready"}));
-    const QString marker = "KETPLUS_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD";
+    const QString marker = "FAIFOCODE_COMMAND_OUTPUT_SHOULD_NOT_REACH_CLOUD";
     const QString command = QString(180, QLatin1Char('x')) +
                             QString::fromUtf8(" \xE2\x9C\x93 \xE6\x97\xA5\xE6\x9C\xAC");
     for (const QString& status : {QString("inProgress"), QString("completed"), QString("failed")}) {

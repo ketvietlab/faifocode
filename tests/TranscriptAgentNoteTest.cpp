@@ -217,7 +217,7 @@ void AgentWorkspaceViewTest::incomingAgentCardsClampAndExpand() {
 
 // Optional deterministic captures; no daemon, provider, account or saved user preferences.
 void AgentWorkspaceViewTest::agentCardEvidence() {
-    const auto directory = qEnvironmentVariable("KETPLUS_AGENT_CARD_CAPTURE_DIR");
+    const auto directory = qEnvironmentVariable("FAIFOCODE_AGENT_CARD_CAPTURE_DIR");
     if (directory.isEmpty())
         return;
     QVERIFY(QDir().mkpath(directory));

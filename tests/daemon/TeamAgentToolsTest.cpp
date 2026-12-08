@@ -426,13 +426,13 @@ class TeamAgentToolsTest final : public QObject {
 
     void memberIdentityDoesNotChangeHostPrefix() {
         QFETCH(QString, provider);
-        const auto oldInputLog = qgetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
-        qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", "1");
+        const auto oldInputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
         const auto restoreInputLog = qScopeGuard([oldInputLog] {
             if (oldInputLog.isNull())
-                qunsetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
             else
-                qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", oldInputLog);
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", oldInputLog);
         });
         Fixture fixture;
         QVERIFY(fixture.open(true));
@@ -496,7 +496,7 @@ class TeamAgentToolsTest final : public QObject {
             return QJsonDocument(declarations).toJson(QJsonDocument::Compact);
         };
         const QByteArray serverBytes = servers(setups.first());
-        QVERIFY(serverBytes.contains("ketplus_agents"));
+        QVERIFY(serverBytes.contains("faifocode_agents"));
         QCOMPARE(serverBytes, servers(setups.last()));
 
         const auto listedTools = [&](const QString& session) {
@@ -647,12 +647,12 @@ class TeamAgentToolsTest final : public QObject {
             const auto setup = setups.value(session);
             QCOMPARE(setup.value("teamRole").toString(), role);
             const auto server =
-                setup.value("mcpServers").toObject().value("ketplus_agents").toObject();
+                setup.value("mcpServers").toObject().value("faifocode_agents").toObject();
             QVERIFY(!server.isEmpty());
             const bool developer = role == QStringLiteral("developer");
             QCOMPARE(server.value("alwaysLoad").toBool(), developer);
             QCOMPARE(
-                server.value("env").toObject().contains("KETPLUS_AGENT_PRELOAD_DEVELOPER_TOOLS"),
+                server.value("env").toObject().contains("FAIFOCODE_AGENT_PRELOAD_DEVELOPER_TOOLS"),
                 developer);
         }
     }

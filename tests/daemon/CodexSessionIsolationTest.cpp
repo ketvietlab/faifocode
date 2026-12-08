@@ -36,7 +36,7 @@ for line in sys.stdin:
     msg=json.loads(line);method=msg.get('method');p=msg.get('params',{});id=msg.get('id')
     if method=='initialize':reply(id,{})
     elif method in ('thread/start','thread/resume'):
-        epoch=p.get('config',{}).get('mcp_servers.ketplus_agents.env',{}).get('FIXTURE_EPOCH','')
+        epoch=p.get('config',{}).get('mcp_servers.faifocode_agents.env',{}).get('FIXTURE_EPOCH','')
         settings=dict(cwd=p.get('cwd'),model=p.get('model'),sandbox=p.get('sandbox'),approval=p.get('approvalPolicy'))
         if method=='thread/resume':
             thread=p['threadId'];note('resume',**settings)
@@ -53,7 +53,7 @@ for line in sys.stdin:
         tools={name:dict(name=name) for name in ('agents_whoami','background_task_list','background_task_get','background_task_output','background_task_start','background_task_stop')}
         if epoch in ('read-only','no-mutation'):
             tools.pop('background_task_start');tools.pop('background_task_stop')
-        reply(id,dict(data=[] if epoch=='no-mcp' else [dict(name='ketplus_agents',tools=tools)],nextCursor=None))
+        reply(id,dict(data=[] if epoch=='no-mcp' else [dict(name='faifocode_agents',tools=tools)],nextCursor=None))
     elif method=='turn/start':
         text=p['input'][0]['text'];history.append(text)
         with open(state(),'w') as f:json.dump(history,f)
@@ -94,10 +94,10 @@ QJsonObject setup(const QString& folder, const QString& session, const QString& 
             {"approvalPolicy", "never"},
             {"sandbox", "read-only"},
             {"model", "fixture-model"},
-            {"config", QJsonObject{{"mcp_servers.ketplus_agents.command", "fixture-only"},
-                                   {"mcp_servers.ketplus_agents.env",
+            {"config", QJsonObject{{"mcp_servers.faifocode_agents.command", "fixture-only"},
+                                   {"mcp_servers.faifocode_agents.env",
                                     QJsonObject{{"FIXTURE_EPOCH", epoch},
-                                                {"KETPLUS_AGENT_MUTATION_TOKEN",
+                                                {"FAIFOCODE_AGENT_MUTATION_TOKEN",
                                                  epoch == "read-only" ? "" : "fixture-secret"}}}}}};
 }
 void start(CodexAdapter& adapter, const QString& thread, const QString& text) {

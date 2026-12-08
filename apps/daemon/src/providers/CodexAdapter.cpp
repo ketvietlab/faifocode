@@ -439,7 +439,7 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
     QJsonObject providerParams = browser_tools::withCodexBrowserInstructions(
         method, params, !launchedBrowserArguments_.isEmpty());
     if (method == QStringLiteral("thread/start") || method == QStringLiteral("thread/resume")) {
-        // ADR 0106: the work report needs the thread's ketplus_agents server.
+        // ADR 0106: the work report needs the thread's faifocode_agents server.
         const bool workReport = providerParams.value(QStringLiteral("config"))
                                     .toObject()
                                     .contains(QStringLiteral("mcp_servers.%1.command")

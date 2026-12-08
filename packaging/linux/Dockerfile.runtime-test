@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 COPY verify-installed-runtime.sh /usr/local/bin/verify-ketplus-runtime
 RUN chmod 0755 /usr/local/bin/verify-ketplus-runtime
-ENV KETPLUS_RUNTIME_FIXTURE=1
+ENV FAIFOCODE_RUNTIME_FIXTURE=1
 ENV LANG=C.UTF-8
 ENTRYPOINT ["/usr/local/bin/verify-ketplus-runtime"]
 CMD ["/runtime"]

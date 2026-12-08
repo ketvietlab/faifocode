@@ -29,7 +29,7 @@ endif()
 target_link_libraries(faifocode_acp_session_isolation_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 add_test(NAME faifocode_acp_session_isolation_tests COMMAND faifocode_acp_session_isolation_tests)
 set_tests_properties(faifocode_acp_session_isolation_tests PROPERTIES ENVIRONMENT
-    "QT_QPA_PLATFORM=offscreen;KETPLUS_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/disabled-browser.json;KETPLUS_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/disabled-computer.json;KETPLUS_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/computer")
+    "QT_QPA_PLATFORM=offscreen;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/disabled-browser.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/disabled-computer.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/computer")
 # Its fixture provider is a Python script; on Windows the script launcher turns it into an
 # executable (see tests/daemon/ScriptFixture.h), which the parent directory defines.
 if(WIN32)

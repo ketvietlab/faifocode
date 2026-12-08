@@ -79,20 +79,20 @@ class SessionPreparationHostTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         QVERIFY(QSettings().fileName().startsWith(settings_.path()));
         QVERIFY(!QSettings().contains("workspace/lastRoot"));
-        oldData_ = qgetenv("KETPLUS_DAEMON_DATA_DIR");
-        oldLogInput_ = qgetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
-        qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", "1");
-        qputenv("KETPLUS_DAEMON_DATA_DIR", settings_.filePath("data").toUtf8());
+        oldData_ = qgetenv("FAIFOCODE_DAEMON_DATA_DIR");
+        oldLogInput_ = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", settings_.filePath("data").toUtf8());
     }
     void cleanupTestCase() {
         if (oldLogInput_.isNull())
-            qunsetenv("KETPLUS_FAKE_CODEX_LOG_INPUT");
+            qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
         else
-            qputenv("KETPLUS_FAKE_CODEX_LOG_INPUT", oldLogInput_);
+            qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", oldLogInput_);
         if (oldData_.isNull())
-            qunsetenv("KETPLUS_DAEMON_DATA_DIR");
+            qunsetenv("FAIFOCODE_DAEMON_DATA_DIR");
         else
-            qputenv("KETPLUS_DAEMON_DATA_DIR", oldData_);
+            qputenv("FAIFOCODE_DAEMON_DATA_DIR", oldData_);
     }
     void prepareStageAndFirstTurn() {
         Fixture f;

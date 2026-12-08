@@ -42,7 +42,7 @@ inline constexpr auto browserV0Protocol = "browser.v0";
 [[nodiscard]] QString defaultBrowserCacheDir();
 
 // Resolves ketplus.browser + mcp-stdio to the bundled node + src/mcp.mjs with
-// KETPLUS_BROWSER_CACHE set (directory created 0700) and NODE_OPTIONS plus Playwright download
+// FAIFOCODE_BROWSER_CACHE set (directory created 0700) and NODE_OPTIONS plus Playwright download
 // host variables set to empty. Not registered anywhere by default; the registry owner decides
 // the order relative to SourceCheckoutProvider.
 class BundledRuntimeProvider final : public ToolPackageProvider {

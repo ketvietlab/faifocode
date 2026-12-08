@@ -213,11 +213,11 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
             "question.answered",
             {{"approval_id", "spinner-question"},
              {"answers", QJsonObject{{"spinner", "Step on a shared clock (Recommended)"}}}});
-        // The mock's browser group: six ketplus_browser steps, one failed, one with captures.
+        // The mock's browser group: six faifocode_browser steps, one failed, one with captures.
         const auto browser = [&](const QString& tool, const QJsonObject& arguments,
                                  QJsonObject extra = {}) {
             extra.insert("type", "mcpToolCall");
-            extra.insert("server", "ketplus_browser");
+            extra.insert("server", "faifocode_browser");
             extra.insert("tool", tool);
             extra.insert("arguments", arguments);
             journal.tool(extra);
@@ -333,7 +333,7 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
                       {"arguments", QJsonObject{{"description", "Trace the staging tenant flow"},
                                                 {"prompt", "Trace the staging tenant flow"}}}});
         journal.tool({{"type", "mcpToolCall"},
-                      {"server", "ketplus_browser"},
+                      {"server", "faifocode_browser"},
                       {"tool", "browser_observe"},
                       {"arguments", QJsonObject{{"url", "https://staging-admin.example"}}}});
         // The mock's approved Cursor tool, settled before the answer.
@@ -401,7 +401,7 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
                       {{"approval_id", "codex-approval"},
                        {"kind", "approval"},
                        {"request_type", "mcp_tool_call"},
-                       {"server_name", "ketplus_browser"},
+                       {"server_name", "faifocode_browser"},
                        {"tool_title", "browser_open"},
                        {"reason", "Codex wants to open a page."},
                        {"command", "http://localhost:5173/settings/storage"}});
@@ -437,12 +437,12 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
         // The mock's browser and MCP steps.
         journal.tool(
             {{"type", "mcpToolCall"},
-             {"server", "ketplus_browser"},
+             {"server", "faifocode_browser"},
              {"tool", "browser_open"},
              {"arguments", QJsonObject{{"url", "http://localhost:5173/settings/storage"}}}});
         journal.tool(
             {{"type", "mcpToolCall"},
-             {"server", "ketplus_browser"},
+             {"server", "faifocode_browser"},
              {"tool", "browser_observe"},
              {"arguments", QJsonObject{{"detail", "summary"}}},
              {"result", QJsonObject{{"structuredContent",
@@ -454,7 +454,7 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
                       {"arguments", QJsonObject{{"code", "format the size table"}}},
                       {"durationMs", 400}});
         journal.tool({{"type", "mcpToolCall"},
-                      {"server", "ketplus_agents"},
+                      {"server", "faifocode_agents"},
                       {"tool", "agents_list"},
                       {"status", "failed"},
                       {"error", QJsonObject{{"message", "the daemon closed the connection"}}}});

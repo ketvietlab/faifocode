@@ -71,7 +71,7 @@ class MachineWindowTest final : public QObject {
         QStandardPaths::setTestModeEnabled(true); // Connections' SSH store stays out of the user's
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES",
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
                 QDir(settings_.path()).filePath("conversation-worktrees.sqlite").toUtf8());
     }
 

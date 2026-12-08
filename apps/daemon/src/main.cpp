@@ -1,5 +1,6 @@
 #include "agents/AgentMcpServer.h"
 #include "cloud/CloudControlClient.h"
+#include "core/LegacyEnvironment.h"
 #include "platform/ProcessTree.h"
 #include "service/DaemonApplication.h"
 #include "service/DaemonService.h"
@@ -27,6 +28,7 @@
 using namespace faifocode::daemon;
 
 int main(int argc, char* argv[]) {
+    faifocode::importLegacyEnvironment();
 #if defined(Q_OS_UNIX)
     // Everything the daemon creates (journal, SQLite WAL/SHM, token, credentials, attachment
     // staging) holds transcripts or secrets. Owner-only from creation, not chmod afterwards.
@@ -66,7 +68,7 @@ int main(int argc, char* argv[]) {
          {QStringLiteral("build-info"),
           QStringLiteral("Print the version, source revision and relay this build uses.")},
          {QStringLiteral("mcp-agents"),
-          QStringLiteral("Serve one conversation's ketplus_agents MCP tools on stdio.")}});
+          QStringLiteral("Serve one conversation's faifocode_agents MCP tools on stdio.")}});
     parser.process(application);
 
     // ADR 0027: a provider launches this mode as the conversation's agent messaging server.

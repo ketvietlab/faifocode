@@ -102,7 +102,7 @@ class CodexAppServer final : public QObject {
         return reloader_;
     }
     // Direct mode: browser tool arguments the current Codex process was launched with. Only an
-    // injected `ketplus_browser` server is auto-approved.
+    // injected `faifocode_browser` server is auto-approved.
     [[nodiscard]] const QStringList& launchedBrowserArguments() const noexcept {
         return launchedBrowserArguments_;
     }

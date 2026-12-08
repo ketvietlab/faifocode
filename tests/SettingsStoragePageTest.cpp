@@ -564,7 +564,7 @@ class SettingsStoragePageTest final : public QObject {
         limit->setFocus();
         QTest::keyClick(limit, Qt::Key_Tab);
         QVERIFY(images->hasFocus());
-        const auto capture = qEnvironmentVariable("KETPLUS_SIZE_UI_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_SIZE_UI_CAPTURE");
         if (!capture.isEmpty())
             QVERIFY(scroll.grab().save(capture + (dark ? "dark" : "light") + ".png"));
     }
@@ -605,7 +605,7 @@ class SettingsStoragePageTest final : public QObject {
         QVERIFY(shell.findChild<QWidget*>("settingsWorkspaceFooter")->isHidden());
         auto* scroll = qobject_cast<QScrollArea*>(page->parentWidget()->parentWidget());
         QVERIFY(scroll);
-        const QString capture = qEnvironmentVariable("KETPLUS_STORAGE_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_STORAGE_CAPTURE");
         const QString name = QString(modern ? "size-" : "") + (dark ? "dark" : "light");
         if (!capture.isEmpty())
             QVERIFY(shell.grab().save(capture + name + "-top.png"));

@@ -38,17 +38,17 @@ class TaskPeer final : public QObject {
         file.close();
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-        qputenv("KETPLUS_DAEMON_SOCKET", path.toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", path.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         connect(&server, &QLocalServer::newConnection, this, [this] {
             client = server.nextPendingConnection();
             connect(client, &QLocalSocket::readyRead, this, [this] { read(); });
         });
     }
     ~TaskPeer() override {
-        qunsetenv("KETPLUS_DAEMON_SOCKET");
-        qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
     }
     void answer(const QJsonObject& request, const QJsonObject& payload) {
         const auto bytes =

@@ -10,7 +10,7 @@
 namespace faifocode {
 namespace {
 
-constexpr auto kDirectoryVariable = "KETPLUS_QA_SETTINGS_DIR";
+constexpr auto kDirectoryVariable = "FAIFOCODE_QA_SETTINGS_DIR";
 
 bool prepareDirectory(const QString& path) {
     if (QFileInfo(path).isSymLink() || !QDir().mkpath(path))
@@ -53,15 +53,15 @@ QString configureQaSettingsIsolation(const QString& organization, const QString&
 
     const QString requestedPath = qEnvironmentVariable(kDirectoryVariable);
     if (requestedPath.isEmpty() || !QDir::isAbsolutePath(requestedPath)) {
-        return QStringLiteral("KETPLUS_QA_SETTINGS_DIR must be an absolute directory path.");
+        return QStringLiteral("FAIFOCODE_QA_SETTINGS_DIR must be an absolute directory path.");
     }
     if (!QDir().mkpath(requestedPath)) {
-        return QStringLiteral("KETPLUS_QA_SETTINGS_DIR: cannot create directory '%1'.")
+        return QStringLiteral("FAIFOCODE_QA_SETTINGS_DIR: cannot create directory '%1'.")
             .arg(requestedPath);
     }
     const QString canonicalPath = QFileInfo(requestedPath).canonicalFilePath();
     if (canonicalPath.isEmpty()) {
-        return QStringLiteral("KETPLUS_QA_SETTINGS_DIR: cannot resolve directory '%1'.")
+        return QStringLiteral("FAIFOCODE_QA_SETTINGS_DIR: cannot resolve directory '%1'.")
             .arg(requestedPath);
     }
     const QDir root(canonicalPath);
@@ -70,7 +70,7 @@ QString configureQaSettingsIsolation(const QString& organization, const QString&
     for (const auto& path : {userPath, systemPath}) {
         const auto unusablePath = prepareScope(path, organization, application);
         if (!unusablePath.isEmpty()) {
-            return QStringLiteral("KETPLUS_QA_SETTINGS_DIR: cannot use settings path '%1'.")
+            return QStringLiteral("FAIFOCODE_QA_SETTINGS_DIR: cannot use settings path '%1'.")
                 .arg(unusablePath);
         }
     }

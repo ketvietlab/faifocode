@@ -20,13 +20,13 @@ class RelayAttachmentHostTest final : public QObject {
         r03::resetCredentials();
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const auto oldData = qgetenv("KETPLUS_DAEMON_DATA_DIR");
-        qputenv("KETPLUS_DAEMON_DATA_DIR", dir.filePath("data").toUtf8());
+        const auto oldData = qgetenv("FAIFOCODE_DAEMON_DATA_DIR");
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", dir.filePath("data").toUtf8());
         const auto restoreData = qScopeGuard([&] {
             if (oldData.isNull())
-                qunsetenv("KETPLUS_DAEMON_DATA_DIR");
+                qunsetenv("FAIFOCODE_DAEMON_DATA_DIR");
             else
-                qputenv("KETPLUS_DAEMON_DATA_DIR", oldData);
+                qputenv("FAIFOCODE_DAEMON_DATA_DIR", oldData);
         });
         const QString worktree = dir.filePath("worktree");
         QVERIFY(QDir().mkpath(worktree));

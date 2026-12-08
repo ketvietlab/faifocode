@@ -21,9 +21,10 @@ class DesktopDocumentModesTest final : public QObject {
         QTemporaryDir directory;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-        qputenv("KETPLUS_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", directory.filePath("isolated-token").toUtf8());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", directory.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", directory.filePath("isolated-token").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                directory.filePath("worktrees.sqlite").toUtf8());
         const auto path = directory.filePath("notes.md");
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -61,7 +62,7 @@ class DesktopDocumentModesTest final : public QObject {
         QVERIFY(!preview->isChecked());
         preview->trigger();
         QVERIFY(editor->isMarkdownPreviewVisible());
-        const auto capture = qEnvironmentVariable("KETPLUS_DOCUMENT_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_DOCUMENT_CAPTURE");
         if (!capture.isEmpty())
             QVERIFY(editor->grab().save(capture));
     }
@@ -69,9 +70,10 @@ class DesktopDocumentModesTest final : public QObject {
         QTemporaryDir directory;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-        qputenv("KETPLUS_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", directory.filePath("isolated-token").toUtf8());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", directory.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("isolated.sock").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", directory.filePath("isolated-token").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                directory.filePath("worktrees.sqlite").toUtf8());
         const auto path = directory.filePath("notes.txt");
         const QByteArray original("keep these bytes\n");
         const auto write = [&path](const QByteArray& bytes) {

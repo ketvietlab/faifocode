@@ -82,7 +82,7 @@ struct ReleaseServer : QTcpServer {
     }
     ~ReleaseServer() override { EVP_PKEY_free(key); }
     bool start() {
-        const auto keyFile = qEnvironmentVariable("KETPLUS_T51_QA_KEY");
+        const auto keyFile = qEnvironmentVariable("FAIFOCODE_T51_QA_KEY");
         QFile input(keyFile);
         if (!input.open(QIODevice::ReadOnly))
             return false;
@@ -100,9 +100,9 @@ struct ReleaseServer : QTcpServer {
         const auto origin = "http://127.0.0.1:" + QString::number(serverPort());
         channel = {QUrl(origin + "/manifest.json"), publicKey, FAIFOCODE_PRODUCT_VERSION,
                    "http://127.0.0.1:9", true};
-        archive = qEnvironmentVariable("KETPLUS_T51_QA_ARCHIVE");
+        archive = qEnvironmentVariable("FAIFOCODE_T51_QA_ARCHIVE");
         QFile file(archive);
-        QFile infoFile(qEnvironmentVariable("KETPLUS_T51_QA_INFO"));
+        QFile infoFile(qEnvironmentVariable("FAIFOCODE_T51_QA_INFO"));
         if (!file.open(QIODevice::ReadOnly) || !infoFile.open(QIODevice::ReadOnly))
             return false;
         QCryptographicHash hash(QCryptographicHash::Sha256);
@@ -149,8 +149,8 @@ void isolate(SshFixture& fixture) {
     fixture.extraServerEnvironment =
         QStringLiteral(" HOME=%1 XDG_CONFIG_HOME=%1/config XDG_DATA_HOME=%1/data "
                        "XDG_RUNTIME_DIR=%1/runtime "
-                       "KETPLUS_DAEMON_DATA_DIR=%1/data/Ketsuite/KetPlus "
-                       "KETPLUS_CONTROL_URL=http://127.0.0.1:9")
+                       "FAIFOCODE_DAEMON_DATA_DIR=%1/data/Ketsuite/KetPlus "
+                       "FAIFOCODE_CONTROL_URL=http://127.0.0.1:9")
             .arg(fixture.dir.path());
 }
 } // namespace
@@ -158,7 +158,7 @@ void isolate(SshFixture& fixture) {
 class SshInstallUiTest final : public QObject {
     Q_OBJECT
     void rejectedRelease(bool missingKey) {
-        if (qEnvironmentVariableIsEmpty("KETPLUS_T51_QA_KEY"))
+        if (qEnvironmentVariableIsEmpty("FAIFOCODE_T51_QA_KEY"))
             QSKIP("Set task-local QA inputs for the Linux-host proof.");
         ReleaseServer server;
         QVERIFY(server.start());
@@ -242,7 +242,7 @@ class SshInstallUiTest final : public QObject {
     void tamperedManifestNeverInstalls() { rejectedRelease(false); }
 
     void cancelAtReadyRollsBackWithoutRequestingAConnection() {
-        if (qEnvironmentVariableIsEmpty("KETPLUS_T51_QA_KEY"))
+        if (qEnvironmentVariableIsEmpty("FAIFOCODE_T51_QA_KEY"))
             QSKIP("Set task-local QA inputs for the Linux-host proof.");
         ReleaseServer server;
         QVERIFY(server.start());
@@ -277,7 +277,7 @@ class SshInstallUiTest final : public QObject {
         QTest::qWait(100);
     }
     void signedInstallDeclineConnectAndUninstallOnIsolatedProfile() {
-        if (qEnvironmentVariableIsEmpty("KETPLUS_T51_QA_KEY"))
+        if (qEnvironmentVariableIsEmpty("FAIFOCODE_T51_QA_KEY"))
             QSKIP("Set the documented task-local QA key/archive/info to run the Linux-host proof.");
         ReleaseServer server;
         QVERIFY2(server.start(),
@@ -300,7 +300,7 @@ class SshInstallUiTest final : public QObject {
             auto env = QProcessEnvironment::systemEnvironment();
             env.insert("HOME", fixture.dir.path());
             env.insert("XDG_DATA_HOME", fixture.path("data"));
-            env.insert("KETPLUS_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
+            env.insert("FAIFOCODE_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
             stop.setProcessEnvironment(env);
             stop.start(FAIFOCODE_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
                                             fixture.path("local.token"), "--timeout", "5", "call",
@@ -358,7 +358,7 @@ class SshInstallUiTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(offered.size(), 2, patience);
         button(install, "linuxDaemonReviewInstall")->click();
         QTRY_COMPARE_WITH_TIMEOUT(consent.size(), 2, patience);
-        const auto evidence = qEnvironmentVariable("KETPLUS_T51_QA_EVIDENCE");
+        const auto evidence = qEnvironmentVariable("FAIFOCODE_T51_QA_EVIDENCE");
         if (!evidence.isEmpty()) {
             QDir().mkpath(evidence);
             for (const auto mode :
@@ -409,7 +409,7 @@ class SshInstallUiTest final : public QObject {
         const auto requestsBeforeStart = server.requests;
         QProcess stop;
         auto stopEnvironment = QProcessEnvironment::systemEnvironment();
-        stopEnvironment.insert("KETPLUS_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
+        stopEnvironment.insert("FAIFOCODE_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
         stop.setProcessEnvironment(stopEnvironment);
         stop.start(FAIFOCODE_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
                                         fixture.path("local.token"), "--timeout", "5", "call",

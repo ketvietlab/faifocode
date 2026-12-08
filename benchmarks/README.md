@@ -48,10 +48,10 @@ bash benchmarks/run-large-workspace.sh build/release 3000 150 25 /tmp/large.samp
 ```
 
 It reports launch-to-idle app and daemon CPU and memory, every sidebar refresh
-(`KETPLUS_SIDEBAR_TRACE`), and idle CPU. An optional `sample` profile goes to the
-fifth argument. The app gets a temporary profile (`KETPLUS_PROFILE_DIR`: INI
+(`FAIFOCODE_SIDEBAR_TRACE`), and idle CPU. An optional `sample` profile goes to the
+fifth argument. The app gets a temporary profile (`FAIFOCODE_PROFILE_DIR`: INI
 settings under that directory, never the installed app's preferences) and opens
-Agent Workspace (`KETPLUS_BENCHMARK_AGENT_WORKSPACE`). INI settings write the whole
+Agent Workspace (`FAIFOCODE_BENCHMARK_AGENT_WORKSPACE`). INI settings write the whole
 store on every sync, which makes repeated settings writes stand out more than the
 native store does. `WINDOW_GEOMETRY=WxH+X+Y` places the window, for example on a
 second display. `CAPTURE_DISPLAY=n CAPTURE_FILE=path` captures that one display
@@ -105,11 +105,11 @@ round trips at idle and during the transfer:
 ```sh
 cmake -S benchmarks/webrtc-datachannel -B build/webrtc-spike -DCMAKE_BUILD_TYPE=Release
 cmake --build build/webrtc-spike
-KETPLUS_SPIKE_TURN_URL=turn:user:password@127.0.0.1:3478 cmake build/webrtc-spike
+FAIFOCODE_SPIKE_TURN_URL=turn:user:password@127.0.0.1:3478 cmake build/webrtc-spike
 ctest --test-dir build/webrtc-spike --output-on-failure
 ```
 
-Without `KETPLUS_SPIKE_TURN_URL` only the direct path runs. `serve` with
+Without `FAIFOCODE_SPIKE_TURN_URL` only the direct path runs. `serve` with
 `interop.html` repeats the exchange against Chromium's libwebrtc, and the iOS
 spike in the private mobile app (a private mobile interoperability client) against Google's
 WebRTC for iOS; `--bind <address>` serves a physical phone on the LAN. Findings
@@ -138,7 +138,7 @@ end-to-end Spotlight rendering; no provider is invoked.
   highlighted document.
 - `find_at_end`: scans a 10 MiB document for a match at its end.
 - `replace_all`: replaces 145,636 whole-word matches in a 10 MiB document.
-- `KETPLUS_STARTUP_MS`: time from the first statement in `main` to the first
+- `FAIFOCODE_STARTUP_MS`: time from the first statement in `main` to the first
   event-loop turn after the window is shown. It includes synchronous file load
   and lexing, but is not a first-painted-frame metric.
 - `maximum resident set size`: process RSS reported by macOS `time`.
@@ -219,7 +219,7 @@ useful, but neither moved when the reader's experience did — that is the reaso
 these exist.
 
 Per-frame records fill the default 8 MB trace budget in seconds. Raise it with
-`KETPLUS_CHAT_LAYOUT_TRACE_MAX_MB` for a capture session; the app warns once when
+`FAIFOCODE_CHAT_LAYOUT_TRACE_MAX_MB` for a capture session; the app warns once when
 a trace stops at the cap, since a truncated trace otherwise reads as a scroll
 that settled.
 

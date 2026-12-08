@@ -8,7 +8,7 @@
 // so its journal reads are not charged to the GUI thread.
 //
 // Usage: faifocode_conversation_return_benchmark [clean|dirty] [rounds] [answer_kib]
-// KETPLUS_BENCHMARK_SCREEN=<name substring> places the window on that display.
+// FAIFOCODE_BENCHMARK_SCREEN=<name substring> places the window on that display.
 //   clean: nothing happens to A while B is shown.
 //   dirty: A's window is invalidated while B is shown, as a live event would.
 #include "agent/AgentMessageFormatter.h"
@@ -168,11 +168,11 @@ int main(int argc, char** argv) {
                      QVariantList{QVariantMap{
                          {"id", ids.first()}, {"threadId", ids.first()}, {"title", "Return A"}}}}});
     const QString socket = QString("kpcr-%1").arg(QCoreApplication::applicationPid());
-    qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-    qputenv("KETPLUS_DAEMON_STATE", tmp.filePath("journal.sqlite3").toUtf8());
-    qputenv("KETPLUS_DAEMON_TOKEN_FILE", tmp.filePath("local.token").toUtf8());
-    qputenv("KETPLUS_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
-    qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+    qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+    qputenv("FAIFOCODE_DAEMON_STATE", tmp.filePath("journal.sqlite3").toUtf8());
+    qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tmp.filePath("local.token").toUtf8());
+    qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+    qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
 
     QThread daemonThread;
     daemonThread.start();
@@ -209,9 +209,9 @@ int main(int argc, char** argv) {
     ThemeManager theme(app);
     view.applyTheme(theme.palette());
     view.resize(1100, 900);
-    // KETPLUS_BENCHMARK_SCREEN picks a display by name, so the window that has to
+    // FAIFOCODE_BENCHMARK_SCREEN picks a display by name, so the window that has to
     // stay on top can run on a secondary screen.
-    const QString screenName = qEnvironmentVariable("KETPLUS_BENCHMARK_SCREEN");
+    const QString screenName = qEnvironmentVariable("FAIFOCODE_BENCHMARK_SCREEN");
     for (QScreen* screen : QGuiApplication::screens()) {
         if (!screenName.isEmpty() && screen->name().contains(screenName, Qt::CaseInsensitive)) {
             const QRect area = screen->availableGeometry();

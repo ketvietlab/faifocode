@@ -218,7 +218,7 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(older.budgetField()->text(), QStringLiteral("40"));
     }
 
-    // The field in both themes, inside the dialog. KETPLUS_TEAM_BUDGET_CAPTURE (a folder)
+    // The field in both themes, inside the dialog. FAIFOCODE_TEAM_BUDGET_CAPTURE (a folder)
     // saves the form beside the mock's.
     void theBudgetFieldFitsInBothThemes_data() {
         QTest::addColumn<bool>("dark");
@@ -242,7 +242,7 @@ class TeamDialogsTest final : public QObject {
         QVERIFY(dialog->card()->geometry().contains(
             QRect(form->budgetField()->mapTo(dialog->card(), QPoint()), form->budgetField()->size())
                 .translated(dialog->card()->pos())));
-        const QString capture = qEnvironmentVariable("KETPLUS_TEAM_BUDGET_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_TEAM_BUDGET_CAPTURE");
         if (!capture.isEmpty())
             QVERIFY(window.grab().save(capture + "/app-new-team-" +
                                        (dark ? QStringLiteral("dark") : QStringLiteral("light")) +
@@ -419,8 +419,8 @@ class TeamDialogsTest final : public QObject {
         QVERIFY(count->geometry().bottom() < agent->geometry().top());
         QVERIFY(count->mapTo(form, count->rect().bottomRight()).x() < form->width());
         QVERIFY(agent->mapTo(form, agent->rect().bottomRight()).x() < form->width());
-        if (qEnvironmentVariableIsSet("KETPLUS_TEST_GRAB"))
-            window.grab().save(qEnvironmentVariable("KETPLUS_TEST_GRAB"));
+        if (qEnvironmentVariableIsSet("FAIFOCODE_TEST_GRAB"))
+            window.grab().save(qEnvironmentVariable("FAIFOCODE_TEST_GRAB"));
         dialog->reject();
 
         // A window with room keeps them side by side.
@@ -621,7 +621,7 @@ class TeamDialogsTest final : public QObject {
         QTRY_VERIFY(scroll->viewport()->rect().contains(
             QRect(permissions->mapTo(scroll->viewport(), QPoint{}), permissions->size())));
         QVERIFY(insideWindow(create));
-        if (const QString path = qEnvironmentVariable("KETPLUS_T15_CAPTURE"); !path.isEmpty()) {
+        if (const QString path = qEnvironmentVariable("FAIFOCODE_T15_CAPTURE"); !path.isEmpty()) {
             QDir().mkpath(path);
             scroll->verticalScrollBar()->setValue(0);
             QApplication::processEvents();

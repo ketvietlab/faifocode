@@ -23,7 +23,7 @@ test("a review turn stays in plan mode and refuses every write without a prompt"
           await input[Symbol.asyncIterator]().next();
           const decisions = {};
           for (const tool of ["ExitPlanMode", "Edit", "Write", "Bash", "mcp__github__merge_pull_request",
-                              "mcp__ketplus_browser__browser_act", "mcp__ketplus_agents__agents_send"])
+                              "mcp__faifocode_browser__browser_act", "mcp__faifocode_agents__agents_send"])
             decisions[tool] = (await options.canUseTool(tool, {})).behavior;
           yield { type: "result", session_id: "thread-1", result: JSON.stringify({
             permissionMode: options.permissionMode,
@@ -45,7 +45,7 @@ test("a review turn stays in plan mode and refuses every write without a prompt"
   // Even a conversation in full access reviews another's turn read-only.
   send({ id: 1, method: "turn/start", params: {
     sessionId: "reviewer", prompt: "Review", permission: "danger-full-access", reviewGuard: true,
-    mcpServers: { ketplus_agents: { command: "agents" }, ketplus_browser: { command: "browser" } } } });
+    mcpServers: { faifocode_agents: { command: "agents" }, faifocode_browser: { command: "browser" } } } });
   const prompts = [];
   let answer;
   for (;;) {
@@ -60,11 +60,11 @@ test("a review turn stays in plan mode and refuses every write without a prompt"
   assert.deepEqual(prompts, []);
   assert.equal(answer.permissionMode, "plan");
   assert.equal(answer.skip, false);
-  assert.deepEqual(answer.allowedTools, ["mcp__ketplus_agents__*"]);
+  assert.deepEqual(answer.allowedTools, ["mcp__faifocode_agents__*"]);
   assert.deepEqual(answer.decisions, {
     ExitPlanMode: "deny", Edit: "deny", Write: "deny", Bash: "deny",
-    mcp__github__merge_pull_request: "deny", mcp__ketplus_browser__browser_act: "deny",
-    mcp__ketplus_agents__agents_send: "allow",
+    mcp__github__merge_pull_request: "deny", mcp__faifocode_browser__browser_act: "deny",
+    mcp__faifocode_agents__agents_send: "allow",
   });
   assert.equal(stderr, "");
 });

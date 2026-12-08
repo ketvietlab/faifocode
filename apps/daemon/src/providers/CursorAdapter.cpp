@@ -417,7 +417,7 @@ bool CursorAdapter::looksLikeAuthError(const QString& message) {
 }
 
 QString CursorAdapter::findExecutable() {
-    const QString fromEnv = qEnvironmentVariable("KETPLUS_CURSOR_AGENT");
+    const QString fromEnv = qEnvironmentVariable("FAIFOCODE_CURSOR_AGENT");
     if (!fromEnv.isEmpty()) {
         const QFileInfo info(fromEnv);
         if (looksRunnable(info))

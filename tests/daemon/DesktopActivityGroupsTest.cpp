@@ -76,7 +76,7 @@ class DesktopActivityGroupsTest : public QObject {
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
     void largeTeamFirstTranscriptAndActivity() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_RUN_LARGE_ACTIVITY_TEST"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_RUN_LARGE_ACTIVITY_TEST"))
             QSKIP("Opt-in synthetic team and local IPC timing fixture");
 
         constexpr qint64 firstContentBudgetNs = 500'000'000;
@@ -252,7 +252,7 @@ class DesktopActivityGroupsTest : public QObject {
         const auto tool = [](const QString& id) {
             return QJsonObject{{"item", QJsonObject{{"id", id},
                                                     {"type", "mcpToolCall"},
-                                                    {"server", "ketplus_browser"},
+                                                    {"server", "faifocode_browser"},
                                                     {"tool", "browser_observe"},
                                                     {"status", "completed"}}}};
         };
@@ -340,7 +340,7 @@ class DesktopActivityGroupsTest : public QObject {
         QTRY_COMPARE(desktop.messages(canonical).at(1).toMap().value("groupSize").toInt(), 3);
         QTRY_COMPARE(details().size(), 3);
         QVERIFY(view.messageModel()->groupExpanded(key));
-        const auto capture = qEnvironmentVariable("KETPLUS_GROUP_CAPTURE_PREFIX");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_GROUP_CAPTURE_PREFIX");
         if (!capture.isEmpty()) {
             QVERIFY(view.quickView()->grabWindow().save(capture + "-wide.png"));
             view.resize(520, 900);

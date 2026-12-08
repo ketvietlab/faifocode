@@ -1124,7 +1124,7 @@ last request is answered, fails or expires. It is distinct from `awaitingReply`
 (user input) and never appears in plaintext snapshots.
 
 The work report (ADR 0106) travels the same authenticated path:
-- the ketplus_agents server's `work_report` tool calls `agents.work_report`;
+- the faifocode_agents server's `work_report` tool calls `agents.work_report`;
 - `WorkReport.cpp` validates, redacts and caps the items and merges them by key into
   the conversation's ledger;
 - `SessionHostWorkReports.cpp` stores the ledger in `work_reports` (one row per
@@ -1134,7 +1134,7 @@ The work report (ADR 0106) travels the same authenticated path:
   turn changed it, so a history page that splits the two still shows the report;
 - the cloud projection redacts that text again on both events.
 
-With the ketplus_agents server, `responseGuidance(true)` asks for the report in place
+With the faifocode_agents server, `responseGuidance(true)` asks for the report in place
 of the markdown matrix.
 
 `AgentBrokerReviews.cpp` adds automatic turn review (ADR 0067). A conversation's
@@ -1157,7 +1157,7 @@ and the token. `daemon.hello` with `agent_token` authenticates an agents-only
 connection that never receives session events; the MCP server opens one per
 tool call so idle servers do not hold connection slots. Codex receives the
 server as dotted per-thread `config` keys on start, resume and fork; Claude and
-Cursor receive it beside `ketplus_browser`.
+Cursor receive it beside `faifocode_browser`.
 
 ## Returning to a previous provider
 
@@ -1232,7 +1232,7 @@ through its narrow `TeamHostPort` (conversation lookup, member scaffold, worktre
 switch, git queries, message posting through `AgentBroker`). `SessionHostTeams.cpp`
 dispatches the `team.*` requests of the `teams/1` and `teams.tasks/1` features and
 implements the port. Member agents reach the same coordinator through the `team_*`
-tools of the ketplus_agents server, with the caller's role checked by the daemon.
+tools of the faifocode_agents server, with the caller's role checked by the daemon.
 What clients read is bounded by the size of the team, never by its age (ADR 0115):
 - `team.list` and `team.changed` carry the directory form (members only).
 - `team.get` carries a summary without history, with the newest page of Updates.

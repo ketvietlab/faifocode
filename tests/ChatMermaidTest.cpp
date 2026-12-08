@@ -25,14 +25,14 @@
 class ChatMermaidTest final : public QObject {
     Q_OBJECT
     struct Environment {
-        bool set = qEnvironmentVariableIsSet("KETPLUS_MMDC");
-        QByteArray value = qgetenv("KETPLUS_MMDC");
+        bool set = qEnvironmentVariableIsSet("FAIFOCODE_MMDC");
+        QByteArray value = qgetenv("FAIFOCODE_MMDC");
         QByteArray path = qgetenv("PATH");
         ~Environment() {
             if (set)
-                qputenv("KETPLUS_MMDC", value);
+                qputenv("FAIFOCODE_MMDC", value);
             else
-                qunsetenv("KETPLUS_MMDC");
+                qunsetenv("FAIFOCODE_MMDC");
             qputenv("PATH", path);
         }
     };
@@ -47,7 +47,7 @@ class ChatMermaidTest final : public QObject {
   private slots:
     void preservesIncompleteAndNestedFences() {
         Environment environment;
-        qputenv("KETPLUS_MMDC", "/missing/mmdc");
+        qputenv("FAIFOCODE_MMDC", "/missing/mmdc");
         faifocode::AgentWorkspaceView view;
         const QString incomplete = "Before\n\n```mermaid\nflowchart LR\nA --> B";
         // Mermaid is source until the reader asks for the diagram: nothing is rendered, framed or
@@ -113,7 +113,7 @@ class ChatMermaidTest final : public QObject {
         cli.write(fixture);
         cli.close();
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
+        qputenv("FAIFOCODE_MMDC", cli.fileName().toUtf8());
         faifocode::AgentWorkspaceView view;
         view.resize(1100, 800);
         faifocode::ThemeManager theme(*qApp);
@@ -201,7 +201,7 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(longest <= 8192);
         QVERIFY(qAbs(qreal(large.width()) / large.height() - qreal(diagramWidth) / diagramHeight) <
                 0.01 * diagramWidth / diagramHeight);
-        const auto viewerCapture = qEnvironmentVariable("KETPLUS_MERMAID_VIEWER_CAPTURE");
+        const auto viewerCapture = qEnvironmentVariable("FAIFOCODE_MERMAID_VIEWER_CAPTURE");
         if (!viewerCapture.isEmpty() && diagramWidth == 320) {
             QTest::qWait(300);
             QVERIFY(view.quickView()->grabWindow().save(viewerCapture));
@@ -209,7 +209,7 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(QMetaObject::invokeMethod(lightbox, "close"));
         QTRY_VERIFY(!lightbox->property("opened").toBool());
         QVERIFY(view.mermaidViewerImage(QUrl::fromLocalFile("/tmp/unregistered.svg")).isEmpty());
-        const auto capture = qEnvironmentVariable("KETPLUS_CHAT_MERMAID_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_CHAT_MERMAID_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(150);
             QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -252,7 +252,7 @@ class ChatMermaidTest final : public QObject {
                    "> \"$output\"\n"));
         cli.close();
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
+        qputenv("FAIFOCODE_MMDC", cli.fileName().toUtf8());
 
         faifocode::AgentWorkspaceView view;
         view.resize(1100, 1400);
@@ -283,7 +283,7 @@ class ChatMermaidTest final : public QObject {
         const qreal sourceHeight = body->height();
         QQuickItem* toDiagram = nullptr;
         QTRY_VERIFY((toDiagram = switchButton(body, "mermaidSwitchDiagram")) != nullptr);
-        const auto capture = qEnvironmentVariable("KETPLUS_CHAT_MERMAID_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_CHAT_MERMAID_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(150);
             QVERIFY(view.quickView()->grabWindow().save(capture + "-source.png"));
@@ -336,7 +336,7 @@ class ChatMermaidTest final : public QObject {
                   "> \"$output\"\n");
         cli.close();
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
+        qputenv("FAIFOCODE_MMDC", cli.fileName().toUtf8());
 
         faifocode::AgentWorkspaceView view;
         view.resize(1100, 800);
@@ -382,7 +382,7 @@ class ChatMermaidTest final : public QObject {
             QTRY_VERIFY_WITH_TIMEOUT(
                 body->property("text").toString().contains("![Mermaid diagram]"), 10000);
             QVERIFY(body->property("text").toString().contains("Done."));
-            const auto capture = qEnvironmentVariable("KETPLUS_CHAT_MERMAID_CAPTURE");
+            const auto capture = qEnvironmentVariable("FAIFOCODE_CHAT_MERMAID_CAPTURE");
             if (!capture.isEmpty()) {
                 QTest::qWait(300);
                 QVERIFY(view.quickView()->grabWindow().save(capture + "-final.png"));
@@ -418,7 +418,7 @@ class ChatMermaidTest final : public QObject {
                   "> \"$output\"\n");
         cli.close();
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-        qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
+        qputenv("FAIFOCODE_MMDC", cli.fileName().toUtf8());
 
         faifocode::AgentWorkspaceView view;
         view.resize(1000, 700);
@@ -585,7 +585,7 @@ class ChatMermaidTest final : public QObject {
         QSKIP("Test uses /usr/bin/false");
 #else
         Environment environment;
-        qputenv("KETPLUS_MMDC", "/usr/bin/false");
+        qputenv("FAIFOCODE_MMDC", "/usr/bin/false");
         faifocode::AgentWorkspaceView view;
         const auto source =
             QString("```mermaid\ninvalid %1\n```").arg(QUuid::createUuid().toString());
@@ -609,7 +609,7 @@ class ChatMermaidTest final : public QObject {
     void immediateFailureDoesNotLeaveRecreatedRowLoading() {
         Environment environment;
         // Discovery succeeds on every platform; the blocked cache prevents process launch.
-        qputenv("KETPLUS_MMDC", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("FAIFOCODE_MMDC", QCoreApplication::applicationFilePath().toUtf8());
         const auto previousName = QCoreApplication::applicationName();
         QCoreApplication::setApplicationName("mermaid-cache-failure-" +
                                              QUuid::createUuid().toString(QUuid::WithoutBraces));
@@ -655,7 +655,7 @@ class ChatMermaidTest final : public QObject {
         QVERIFY2(plainText.contains("flowchart LR\nA --> B"), qPrintable(plainText));
         QVERIFY(view.transcriptCopyText().contains(source));
         QVERIFY(!body->property("text").toString().contains("mermaid-pending.svg"));
-        const auto capture = qEnvironmentVariable("KETPLUS_CHAT_MERMAID_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_CHAT_MERMAID_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(150);
             QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -681,7 +681,7 @@ class ChatMermaidTest final : public QObject {
         const auto mmdc = temp.filePath("mmdc");
         QVERIFY(executable(npm, "#!/bin/sh\necho Permission denied\nexit 7\n"));
         qputenv("PATH", temp.path().toUtf8() + ":" + environment.path);
-        qputenv("KETPLUS_MMDC", mmdc.toUtf8());
+        qputenv("FAIFOCODE_MMDC", mmdc.toUtf8());
         faifocode::AgentWorkspaceView view;
         faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
@@ -712,7 +712,7 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(command);
         QCOMPARE(command->property("text").toString(), "npm install -g @mermaid-js/mermaid-cli");
         QVERIFY(!view.findChild<QProcess*>("mermaidInstaller"));
-        const auto capture = qEnvironmentVariable("KETPLUS_CHAT_INSTALL_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_CHAT_INSTALL_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(200);
             QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -727,8 +727,9 @@ class ChatMermaidTest final : public QObject {
                        "xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\"><rect "
                        "width=\"200\" height=\"100\" fill=\"green\"/></svg>' > \"$output\"\n"));
         QVERIFY(executable(
-            npm, "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$KETPLUS_MMDC.args\"\nsleep 0.2\ncp "
-                 "\"$KETPLUS_MMDC.template\" \"$KETPLUS_MMDC\"\nchmod +x \"$KETPLUS_MMDC\"\n"));
+            npm,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$FAIFOCODE_MMDC.args\"\nsleep 0.2\ncp "
+            "\"$FAIFOCODE_MMDC.template\" \"$FAIFOCODE_MMDC\"\nchmod +x \"$FAIFOCODE_MMDC\"\n"));
         view.installMermaid();
         view.installMermaid();
         QVERIFY(view.mermaidInstalling());
@@ -761,7 +762,7 @@ class ChatMermaidTest final : public QObject {
     }
 
     void realMmdcSmoke() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_REAL_CHAT_MERMAID"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_REAL_CHAT_MERMAID"))
             QSKIP("Enable real mmdc smoke test explicitly");
         QFETCH(QString, graph);
         QFETCH(QString, label);
@@ -808,7 +809,7 @@ class ChatMermaidTest final : public QObject {
         QQuickItem* body = nullptr;
         QTRY_VERIFY((body = findItem(view.quickView()->rootObject(), "messageBody")) != nullptr);
         QTRY_VERIFY(body->property("text").toString().contains("![Mermaid diagram]"));
-        const auto capture = qEnvironmentVariable("KETPLUS_CHAT_MERMAID_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_CHAT_MERMAID_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(300);
             QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -817,7 +818,7 @@ class ChatMermaidTest final : public QObject {
 
     // A tall, wide diagram: the frame must grow to the natural height and keep it centred.
     void realLargeMmdcSmoke() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_REAL_CHAT_MERMAID"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_REAL_CHAT_MERMAID"))
             QSKIP("Enable real mmdc smoke test explicitly");
         faifocode::AgentWorkspaceView view;
         faifocode::ThemeManager theme(*qApp);
@@ -856,7 +857,7 @@ class ChatMermaidTest final : public QObject {
         QTRY_VERIFY(!body->property("mermaidBlocks").toList().isEmpty());
         qInfo() << "large diagram: body height" << body->height() << "source height" << sourceHeight
                 << "frame" << body->property("mermaidBlocks");
-        const auto capture = qEnvironmentVariable("KETPLUS_CHAT_MERMAID_CAPTURE");
+        const auto capture = qEnvironmentVariable("FAIFOCODE_CHAT_MERMAID_CAPTURE");
         if (!capture.isEmpty()) {
             QTest::qWait(300);
             QVERIFY(view.quickView()->grabWindow().save(capture));

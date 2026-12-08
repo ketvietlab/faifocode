@@ -37,7 +37,7 @@ void AtlasLiveRuntime::start(const AtlasDescriptor& atlas, QUrl relay, const QSt
     callback_ = std::move(callback);
     key_ = AtlasTunnelCodec::randomKey();
     channel_ = QUuid::createUuid().toString(QUuid::Id128);
-    cli_ = qEnvironmentVariable("KETPLUS_KETATLAS_CLI");
+    cli_ = qEnvironmentVariable("FAIFOCODE_KETATLAS_CLI");
     if (cli_.isEmpty())
         cli_ = QStandardPaths::findExecutable("ketatlas");
     if (cli_.isEmpty() || key_.size() != 32) {

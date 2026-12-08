@@ -70,7 +70,7 @@ class TeamTitleTest final : public QObject {
     // which is the envelope.
     void init() {
         if (QByteArray(QTest::currentTestFunction()) != "aNewMemberThreadIsNamedAndKeepsItsName")
-            qputenv("KETPLUS_FAKE_CODEX_UNSUPPORTED", "thread/name/set");
+            qputenv("FAIFOCODE_FAKE_CODEX_UNSUPPORTED", "thread/name/set");
         fixture_ = std::make_unique<agent_test::Fixture>();
         QVERIFY(fixture_->open(true));
         const QString repository = fixture_->directory.filePath("shop");
@@ -105,7 +105,7 @@ class TeamTitleTest final : public QObject {
 
     void cleanup() {
         fixture_.reset();
-        qunsetenv("KETPLUS_FAKE_CODEX_UNSUPPORTED");
+        qunsetenv("FAIFOCODE_FAKE_CODEX_UNSUPPORTED");
     }
 
     // A new member's Codex thread is told the member name, so the provider reads it as it.

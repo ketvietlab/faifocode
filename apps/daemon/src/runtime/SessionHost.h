@@ -129,7 +129,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] ProviderAdapter* provider(const QString& adapter) const;
     [[nodiscard]] ProviderAdapter* availableProvider(const QString& adapter) const;
     [[nodiscard]] QString missingProviderMessage(const QString& adapter) const;
-    // ADR 0027: the local socket and executable the injected ketplus_agents server uses. Until
+    // ADR 0027: the local socket and executable the injected faifocode_agents server uses. Until
     // set (tests that drive SessionHost directly), turns get no agent tools.
     void setAgentEndpoint(const QString& socketName, const QString& executable);
     [[nodiscard]] bool isAgentToken(const QString& token) const;
@@ -745,7 +745,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void disableAgentSchedules(const QString& sessionId);
     [[nodiscard]] QJsonObject readWorkReport(const QJsonObject& request);
     [[nodiscard]] AgentConversation agentConversationOf(const Session& session) const;
-    // The ketplus_agents launch for a conversation generation, when an endpoint is set.
+    // The faifocode_agents launch for a conversation generation, when an endpoint is set.
     [[nodiscard]] std::optional<agent_tools::Launch> agentLaunch(const QString& sessionId,
                                                                  qint64 generation);
     // Provider instructions naming the conversation's number; empty without an endpoint.

@@ -86,7 +86,7 @@ for line in sys.stdin:
         update('tool_call_update', toolCallId='tool', status='completed', content=[{'type':'content','content':{'type':'text','text':'hi'}}])
         update('usage_update', used=12, size=100)
         emit({'jsonrpc':'2.0', 'id':'permission', 'method':'session/request_permission',
-              'params':{'sessionId':'acp-session','toolCall':{'title':'Run','rawInput':{'command':'echo hi','providerIdentifier':'ketplus_agents','toolName':'agents_send'}},
+              'params':{'sessionId':'acp-session','toolCall':{'title':'Run','rawInput':{'command':'echo hi','providerIdentifier':'faifocode_agents','toolName':'agents_send'}},
                         'options':[{'optionId':'yes-custom','kind':'allow_once'},{'optionId':'no-custom','kind':'reject_once'}]}})
     elif method == 'session/cancel':
         reply(pending, {'stopReason':'cancelled'})
@@ -106,7 +106,7 @@ QJsonObject turnParams(const QString& prompt = "run") {
             {"cwd", QDir::tempPath()},
             {"prompt", prompt},
             {"permission", "workspace-write"},
-            {"agentMcpServer", QJsonObject{{"name", "ketplus_agents"},
+            {"agentMcpServer", QJsonObject{{"name", "faifocode_agents"},
                                            {"command", "/fixture/mcp"},
                                            {"args", QJsonArray{}},
                                            {"env", QJsonArray{}}}}};
@@ -190,7 +190,7 @@ class AcpAdapterTest final : public QObject {
             QVERIFY(value.toObject()["method"] != "session/set_mode");
         const auto session = calls[1].toObject()["params"].toObject();
         QCOMPARE(session["mcpServers"].toArray().last().toObject()["name"].toString(),
-                 "ketplus_agents");
+                 "faifocode_agents");
         QVERIFY(!session["cwd"].toString().isEmpty());
     }
     void loadsOrFallsBackAndCancels_data() {

@@ -10,7 +10,7 @@ Input became background-first in
 
 ADR 0014 lets agents use computer use for Safari and native desktop
 applications, but FaifoCode supplies no such tool. The Claude sidecar injects only
-`ketplus_browser` and loads no user MCP configuration. Claude Code's built-in
+`faifocode_browser` and loads no user MCP configuration. Claude Code's built-in
 `computer-use` server requires an interactive CLI session and a claude.ai login,
 so the Agent SDK cannot reach it. The Claude API `computer_toolset_20260801`
 requires an API key and a client-side driver. Cursor and Codex have no
@@ -55,7 +55,7 @@ reset the grant.
     screenshot.
   - Tiers: Safari can be fully controlled for the Safari cases in ADR 0014.
     Other browsers are view-only, and Chromium work routes to
-    `ketplus_browser`. Terminals and IDEs accept clicks only.
+    `faifocode_browser`. Terminals and IDEs accept clicks only.
     Finder and System Settings show an elevated warning. Keychain Access,
     password managers and a user deny list are refused.
   - Capture is filtered to the windows of granted applications. FaifoCode
@@ -71,7 +71,7 @@ reset the grant.
   the token for turns started from FaifoCode App or another remote client,
   because no local user can press Esc.
 - **Provider permission integration.** The agent app is the enforcement point.
-  The Claude sidecar may therefore allow `mcp__ketplus_computer__*` only when
+  The Claude sidecar may therefore allow `mcp__faifocode_computer__*` only when
   the daemon injected the server, and Cursor checks the structured provider
   identifier, mirroring ADR 0011. Other tools keep their permission handling.
 - **macOS first.** Windows (UI Automation, SendInput, Windows.Graphics.Capture)
@@ -84,7 +84,7 @@ signing covers the nested app. Developers grant the two TCC permissions once to
 `FaifoComputer`, independently of provider CLIs and daemon restarts. The
 agent app and the MCP front share a versioned local protocol, `computer.v0`,
 which must be specified and tested before the tools are injected. ADR 0014's
-routing text changes from "provider computer use" to `ketplus_computer`.
+routing text changes from "provider computer use" to `faifocode_computer`.
 
 Deterministic tests use a fake capture/input backend and a Qt fixture
 application. Real TCC grants cannot run in CI and stay a manual check. No test
@@ -112,7 +112,7 @@ was accepted. The results follow.
   takes about 180–200 ms with the agent running and about 450–530 ms when the
   call also launches it.
 - Claude Code 2.1.278 ran `claude -p` with `--mcp-config` and
-  `--allowedTools mcp__ketplus_computer__screenshot`, received the 1372x887
+  `--allowedTools mcp__faifocode_computer__screenshot`, received the 1372x887
   image and described the visible windows. It reported that no FaifoCode
   transcript was visible, and the run cost US$0.06. When Claude's process tree
   started the stopped agent, the agent still ran under launchd and kept its
@@ -130,8 +130,8 @@ was accepted. The results follow.
 The first implementation refines the decision as follows.
 
 - **Tokens.** The daemon creates `<FaifoCode data>/computer/host.key` (0600). It
-  passes `KETPLUS_COMPUTER_CONVERSATION` and
-  `KETPLUS_COMPUTER_TOKEN = hex(HMAC-SHA256(key, "computer.v0:" + id))` to the
+  passes `FAIFOCODE_COMPUTER_CONVERSATION` and
+  `FAIFOCODE_COMPUTER_TOKEN = hex(HMAC-SHA256(key, "computer.v0:" + id))` to the
   front. The agent recomputes the token on every request. It needs no session
   table, and conversations cannot forge each other's tokens.
 - **Remote turns.** The token cannot be withheld from a Cursor ACP session
@@ -169,7 +169,7 @@ The first implementation refines the decision as follows.
 - **Codex** is not given the server yet. Its app-server binds MCP servers per
   process, not per conversation, so it cannot carry a conversation token.
 - **Test builds.** `build-app.sh --testing` compiles a
-  `KETPLUS_COMPUTER_TEST_APPROVAL` override into the approval panel for
+  `FAIFOCODE_COMPUTER_TEST_APPROVAL` override into the approval panel for
   `scripts/e2e.mjs`. Release builds never contain it.
 
 ## Verification (2026-10-19, macOS 26.2)

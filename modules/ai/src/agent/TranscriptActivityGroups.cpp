@@ -185,7 +185,7 @@ QString activityGroupSummary(const QList<QVariantMap>& rows, const qsizetype fir
             QString server = facts.value(QStringLiteral("server")).toString();
             // FaifoCode's own browser always goes by its server's name, as in the mock.
             if (subtype == QStringLiteral("ketplusBrowser"))
-                server = QStringLiteral("ketplus_browser");
+                server = QStringLiteral("faifocode_browser");
             else if (server.isEmpty() && subtype != QStringLiteral("integration"))
                 server = QStringLiteral("the browser");
             tally.addServer(server, 1);
@@ -276,7 +276,7 @@ QString activityTallySummary(const ActivityTally& tally) {
                          ? QStringLiteral("searched files")
                          : QStringLiteral("searched files %1 times").arg(family.count);
         } else if (family.id == QStringLiteral("server")) {
-            // Each server by name with its own count: "used ketplus_browser 4 times".
+            // Each server by name with its own count: "used faifocode_browser 4 times".
             QStringList named;
             int namedSteps = 0;
             for (const ActivityTally::Family& server : tally.servers) {

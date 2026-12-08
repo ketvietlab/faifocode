@@ -10,7 +10,7 @@ import { ProcessBarrier } from '../../../apps/daemon/providers/claude-sidecar/pr
 
 // Explicit opt-in to a locally installed pinned SDK. No prompt is ever yielded,
 // no inference is requested, and no SDK download/provider account is required.
-const directory = process.env.KETPLUS_CLAUDE_SDK_DIRECTORY;
+const directory = process.env.FAIFOCODE_CLAUDE_SDK_DIRECTORY;
 test('pinned SDK rejects background control even when project settings request native background',
   { skip: !directory, timeout: 20000 }, async () => {
     const metadata = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
@@ -81,8 +81,8 @@ test('pinned SDK acknowledges removing and replacing a host-owned MCP transport 
     await writeFile(fixture, `
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-const epoch = process.env.KETPLUS_FIXTURE_EPOCH;
-const note = event => appendFileSync(process.env.KETPLUS_FIXTURE_EVENTS,
+const epoch = process.env.FAIFOCODE_FIXTURE_EPOCH;
+const note = event => appendFileSync(process.env.FAIFOCODE_FIXTURE_EVENTS,
   JSON.stringify({event, epoch, pid: process.pid}) + '\\n');
 note('started');
 process.once('exit', () => note('exited'));
@@ -103,7 +103,7 @@ input.on('line', line => {
 `);
     // These are synthetic public fixture labels, never production credentials.
     const server = epoch => ({ type: 'stdio', command: process.execPath, args: [fixture],
-      env: { KETPLUS_FIXTURE_EPOCH: epoch, KETPLUS_FIXTURE_EVENTS: events } });
+      env: { FAIFOCODE_FIXTURE_EPOCH: epoch, FAIFOCODE_FIXTURE_EVENTS: events } });
     let release;
     const closed = new Promise(resolve => { release = resolve; });
     const controller = new AbortController();

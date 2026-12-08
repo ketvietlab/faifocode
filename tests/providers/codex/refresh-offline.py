@@ -74,7 +74,7 @@ def report(step, result, redactions=()):
 def status(peer, thread):
     reply = peer.call("mcpServerStatus/list", dict(threadId=thread, limit=100))
     servers = reply.get("result", {}).get("data", [])
-    ready = any(server.get("name") == "ketplus_agents" and
+    ready = any(server.get("name") == "faifocode_agents" and
                 "background_task_start" in server.get("tools", {}) for server in servers)
     return reply, ready
 
@@ -92,9 +92,9 @@ def main():
             root = pathlib.Path(folder).resolve()
             worker = root / "mcp.py"
             worker.write_text(MCP_WORKER)
-            config = {"mcp_servers.ketplus_agents.command": sys.executable,
-                      "mcp_servers.ketplus_agents.args": [str(worker)],
-                      "mcp_servers.ketplus_agents.env": {"FIXTURE_EPOCH": "first",
+            config = {"mcp_servers.faifocode_agents.command": sys.executable,
+                      "mcp_servers.faifocode_agents.args": [str(worker)],
+                      "mcp_servers.faifocode_agents.env": {"FIXTURE_EPOCH": "first",
                           "FIXTURE_PIDS": str(root / "worker-pids")}}
             params = dict(cwd=str(root), approvalPolicy="never", sandbox="read-only",
                           config=config)
@@ -119,7 +119,7 @@ def main():
                 time.sleep(0.05)
             print(json.dumps(dict(step="old_process_exit", confirmed=first.process.poll() is not None,
                                   mcp_workers_exited=not any(alive(pid) for pid in pids))), flush=True)
-            config["mcp_servers.ketplus_agents.env"] = {"FIXTURE_EPOCH": "second", "FIXTURE_PIDS": str(root / "worker-pids")}
+            config["mcp_servers.faifocode_agents.env"] = {"FIXTURE_EPOCH": "second", "FIXTURE_PIDS": str(root / "worker-pids")}
             second = Peer(args.executable)
             peers.append(second)
             report("replacement_initialize", second.initialize())

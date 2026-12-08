@@ -21,7 +21,7 @@ every session uses an isolated temporary profile.
   well, but not to the local network: since #92, `*` excludes private,
   link-local and reserved addresses ([ADR 0011](0011-browser-tools-for-all-providers.md)).
 - **All origins.** `allowedOrigins` defaults to `*`, passed as
-  `KETPLUS_BROWSER_ALLOWED_ORIGINS="*"`. `normalizeAllowedOrigins` accepts `*`
+  `FAIFOCODE_BROWSER_ALLOWED_ORIGINS="*"`. `normalizeAllowedOrigins` accepts `*`
   (any `*` entry wins; other entries are still validated), and still normalizes
   explicit lists with IPv6 brackets. The browser proxy checks every hop's
   resolved address under `*` too (#92), and also blocks origins outside a
@@ -29,7 +29,7 @@ every session uses an isolated temporary profile.
   ephemeral Playwright context; the user's browser profile is never used.
 - **Runtimes.** `resolveBrowserLaunch` registers `BundledRuntimeProvider` first
   when `modules/browser/src/BundledBrowserRuntime.cpp` exists (CMake sets
-  `KETPLUS_HAS_BUNDLED_BROWSER_RUNTIME`), then `SourceCheckoutProvider`. The
+  `FAIFOCODE_HAS_BUNDLED_BROWSER_RUNTIME`), then `SourceCheckoutProvider`. The
   source-checkout launch uses the saved Node path or, when none is saved, the
   Node recorded by the last prerequisite check. When nothing resolves Codex
   starts without the server (fail closed).
@@ -91,9 +91,9 @@ experimental, default-off setting, from a source checkout only.
 - **Launch.** `faifocode_browser_tools` (`modules/browser`, Qt Core only) builds
   the extra `codex app-server` arguments used by both the daemon `CodexAdapter`
   and the desktop `CodexAppServer`:
-  `-c mcp_servers.ketplus_browser.command="<node>"`,
-  `-c mcp_servers.ketplus_browser.args=["<apps/browser/src/mcp.mjs>"]`,
-  `-c mcp_servers.ketplus_browser.env={KETPLUS_BROWSER_ALLOWED_ORIGINS="…",KETPLUS_BROWSER_ARTIFACTS="…"}`
+  `-c mcp_servers.faifocode_browser.command="<node>"`,
+  `-c mcp_servers.faifocode_browser.args=["<apps/browser/src/mcp.mjs>"]`,
+  `-c mcp_servers.faifocode_browser.env={FAIFOCODE_BROWSER_ALLOWED_ORIGINS="…",FAIFOCODE_BROWSER_ARTIFACTS="…"}`
   with TOML-escaped strings. The command, arguments and package environment come
   from `ToolPackageRegistry::resolve("ketplus.browser", "mcp-stdio")`, which
   returns a `ToolLaunch` (command, args, env, working directory, package version,
@@ -107,7 +107,7 @@ experimental, default-off setting, from a source checkout only.
   at each Codex process start; a running provider keeps its configuration until
   it restarts (restart FaifoCode and the daemon to apply immediately). Any invalid
   origin list or missing runtime file launches Codex without the server.
-- **Transcript.** `mcpToolCall` items from `ketplus_browser` render as activity
+- **Transcript.** `mcpToolCall` items from `faifocode_browser` render as activity
   rows (`browser.<operation>`, tool name, status, sanitized argument summary).
   In direct (non-daemon) mode, inline PNG/JPEG image blocks are written once by
   content hash to the owner-only `transcript-media` cache (at most 4 images,
@@ -118,7 +118,7 @@ experimental, default-off setting, from a source checkout only.
   `data` and embedded resource `blob`s) never enters model rows or sanitized
   payloads; artifact paths are not exposed by the facade.
 - **Launch environment.** The MCP entry also gets
-  `mcp_servers.ketplus_browser.cwd` (the package working directory; accepted by
+  `mcp_servers.faifocode_browser.cwd` (the package working directory; accepted by
   codex-cli 0.154.0) and forwards `PLAYWRIGHT_BROWSERS_PATH` when set. Env names
   outside `[A-Z0-9_]` are never written as TOML keys. Origins keep IPv6 brackets
   (`http://[::1]:3000`).
@@ -200,10 +200,10 @@ every request other than command/file-change approvals with
 `{"decision":"decline"}`, which Codex reported as "user rejected MCP tool call".
 
 - Browser tools do not prompt. The launch config sets
-  `mcp_servers.ketplus_browser.default_tools_approval_mode = "approve"` (valid
+  `mcp_servers.faifocode_browser.default_tools_approval_mode = "approve"` (valid
   values in 0.154.0: `auto`, `prompt`, `writes`, `approve`; an unknown value
   stops Codex from starting). As defence in depth, the daemon and desktop direct
-  mode also accept a tool-call elicitation from `ketplus_browser`.
+  mode also accept a tool-call elicitation from `faifocode_browser`.
 - Tool-call elicitations from other MCP servers become a normal approval card
   (`approval.requested`, `request_type = "mcp_tool_call"`) for desktop and remote
   clients, answered `{"action":"accept","content":{}}` or

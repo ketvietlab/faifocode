@@ -51,7 +51,7 @@ QUrl compiledRelayUrl() {
     const QUrl compiled(QStringLiteral(FAIFOCODE_DEFAULT_CONTROL_URL));
     QUrl relay = acceptableRelay(compiled) ? compiled : QUrl();
 #if defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
-    const QUrl configured(qEnvironmentVariable("KETPLUS_CONTROL_URL"));
+    const QUrl configured(qEnvironmentVariable("FAIFOCODE_CONTROL_URL"));
     if (acceptableRelay(configured))
         relay = configured;
 #endif

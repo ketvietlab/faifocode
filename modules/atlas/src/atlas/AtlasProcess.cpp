@@ -89,8 +89,8 @@ AtlasProcess::AtlasProcess(QObject* parent) : QObject(parent) {
 AtlasProcess::~AtlasProcess() { stop(); }
 
 QString AtlasProcess::cliPath() {
-    const auto override =
-        qEnvironmentVariable("KETPLUS_KETATLAS_CLI", QSettings().value("atlas/cliPath").toString());
+    const auto override = qEnvironmentVariable("FAIFOCODE_KETATLAS_CLI",
+                                               QSettings().value("atlas/cliPath").toString());
     if (!override.isEmpty())
         return override;
     return QStandardPaths::findExecutable("ketatlas", toolSearchPaths());

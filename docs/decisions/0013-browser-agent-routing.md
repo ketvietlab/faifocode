@@ -13,7 +13,7 @@ for the agent's initial tool selection.
 ## Decision
 
 `modules/browser/BrowserAgentInstructions` supplies compact routing policy from
-host-owned provider state. Real-browser work uses `ketplus_browser`; missing or
+host-owned provider state. Real-browser work uses `faifocode_browser`; missing or
 failed tools, unsupported operations and origin denials are reported without an
 automatic switch to another browser or ad-hoc automation. Unrelated coding and
 native desktop UI tasks remain unaffected.
@@ -47,11 +47,11 @@ The host backs this with cleanup when a turn ends, since a model can forget:
 - Claude: the sidecar closes each query, which ends its MCP workers and every
   session they opened.
 - Codex keeps a thread's MCP servers across turns. When a turn that called a
-  `ketplus_browser` tool completes, the daemon calls `browser_close_all_sessions`
+  `faifocode_browser` tool completes, the daemon calls `browser_close_all_sessions`
   on that thread through `mcpServer/tool/call`. Turns that never used the browser
   do not start the server just to close nothing.
 - Cursor ACP gives clients no tool call. Each conversation's server receives
-  `KETPLUS_BROWSER_TURN_END_FILE`, a file under the artifacts directory. When a turn
+  `FAIFOCODE_BROWSER_TURN_END_FILE`, a file under the artifacts directory. When a turn
   ends, the daemon writes the end time to that file, and the server closes the
   sessions created before that time. A session a following turn already opened
   is kept.
@@ -82,7 +82,7 @@ receives the turn's end time).
 A project's own end-to-end or browser tests are code the user owns, run by the
 project's runner, and the routing above made agents refuse to write or run them.
 When a repository already has such a setup (Playwright, Cypress, Puppeteer or
-similar), agents check its behaviour with those tests first. `ketplus_browser`
+similar), agents check its behaviour with those tests first. `faifocode_browser`
 remains the tool for projects without one and for what tests do not cover:
 looking at a page while working, one-off or special interaction, screenshots and
 visual comparison. Raw browser automation outside the project's tests, other

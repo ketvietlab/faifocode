@@ -70,7 +70,7 @@ def main():
         command += ["--capture", str(args.output.resolve() / "workspace.png")]
     environment = os.environ | {
         "QT_QPA_PLATFORM": "cocoa", "QSG_RHI_BACKEND": "metal",
-        "KETPLUS_DISABLE_DAEMON_AUTOSTART": "1",
+        "FAIFOCODE_DISABLE_DAEMON_AUTOSTART": "1",
     }
     metadata = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -78,7 +78,7 @@ def main():
         "architecture": platform.machine(),
         "chip": subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
         "work": args.work, "visibility": args.visibility,
-        "reducedMotion": "KETPLUS_REDUCED_MOTION" in environment,
+        "reducedMotion": "FAIFOCODE_REDUCED_MOTION" in environment,
         "topCommand": "top -l 5 -s 2 -pid <fixture-pid> -stats pid,cpu,threads,state",
     }
     (args.output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")

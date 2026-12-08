@@ -474,7 +474,8 @@ int run() {
     const QString socket = qEnvironmentVariable(agent_tools::socketVariable);
     const QString token = qEnvironmentVariable(agent_tools::tokenVariable);
     if (socket.isEmpty() || token.isEmpty()) {
-        std::cerr << "ketplus_agents: KETPLUS_AGENT_SOCKET and KETPLUS_AGENT_TOKEN are required.\n";
+        std::cerr
+            << "faifocode_agents: FAIFOCODE_AGENT_SOCKET and FAIFOCODE_AGENT_TOKEN are required.\n";
         return 2;
     }
     DaemonConnection daemon(socket, token);

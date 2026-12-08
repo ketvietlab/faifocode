@@ -40,7 +40,7 @@ Desktop turns run with `approvalPolicy: never`, and with the default `*` there i
 no origin guard for browser actions either. Workspace conversations
 (`execution_policy = ask`) run with `on-request`, but browser tools are launched
 with `default_tools_approval_mode = "approve"` and the daemon auto-accepts
-`ketplus_browser` tool-call elicitations, so they still never prompt (ADR 0008,
+`faifocode_browser` tool-call elicitations, so they still never prompt (ADR 0008,
 "MCP tool approvals"). Behaviour is intentionally kept for wave 1.
 
 ## Settings reload restarts
@@ -92,7 +92,7 @@ of text. Remaining:
 
 `ToolPackageRegistry` tries `BundledRuntimeProvider` first when
 `modules/browser/src/BundledBrowserRuntime.cpp` exists (CMake defines
-`KETPLUS_HAS_BUNDLED_BROWSER_RUNTIME`; it is constructed with no arguments), then
+`FAIFOCODE_HAS_BUNDLED_BROWSER_RUNTIME`; it is constructed with no arguments), then
 the source-checkout provider. `ToolLaunch`
 `workingDirectory` is passed as `mcp_servers.<name>.cwd`; `packageVersion` is not
 shown in Settings. The QAPack provider (manifest, signature verification, bundled Node,

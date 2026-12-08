@@ -3,7 +3,7 @@
 // FaifoCode Pro.app/Contents/Helpers/FaifoComputer.app from the desktop build. Uses no
 // provider quota and posts no input. You answer the panel three times: Deny, Esc, Allow.
 // Allow is disabled for the first second after the panel appears.
-// The agent is started with KETPLUS_COMPUTER_TEST_APPROVAL=allow on purpose: a release
+// The agent is started with FAIFOCODE_COMPUTER_TEST_APPROVAL=allow on purpose: a release
 // build must ignore it and still show the panel.
 // Usage: node approval-check.mjs "<FaifoComputer.app>" "<FaifoComputer Fixture.app>"
 import { execFileSync, spawn } from "node:child_process";
@@ -31,8 +31,8 @@ const key = randomBytes(32);
 writeFileSync(join(dir, "host.key"), key, { mode: 0o600 });
 try { execFileSync("pkill", ["-f", "Contents/MacOS/KetPlusComputer$"], { stdio: "ignore" }); } catch {}
 await new Promise((done) => setTimeout(done, 500));
-execFileSync("/usr/bin/open", ["-g", "--env", `KETPLUS_COMPUTER_DIR=${dir}`,
-  "--env", "KETPLUS_COMPUTER_TEST_APPROVAL=allow", "-a", app]);
+execFileSync("/usr/bin/open", ["-g", "--env", `FAIFOCODE_COMPUTER_DIR=${dir}`,
+  "--env", "FAIFOCODE_COMPUTER_TEST_APPROVAL=allow", "-a", app]);
 const fixture = spawn(join(fixtureApp, "Contents/MacOS/KetPlusComputerFixture"), ["/tmp/kpc-approval-fixture.txt"],
   { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((done) => createInterface({ input: fixture.stdout }).once("line", done));
@@ -40,8 +40,8 @@ await new Promise((done) => createInterface({ input: fixture.stdout }).once("lin
 const conversation = "approval-check";
 const server = spawn(join(app, "Contents/MacOS/ketplus-computer-mcp"), [], {
   stdio: ["pipe", "pipe", "inherit"],
-  env: { ...process.env, KETPLUS_COMPUTER_DIR: dir, KETPLUS_COMPUTER_CONVERSATION: conversation,
-         KETPLUS_COMPUTER_TOKEN: createHmac("sha256", key).update(`computer.v0:${conversation}`).digest("hex") },
+  env: { ...process.env, FAIFOCODE_COMPUTER_DIR: dir, FAIFOCODE_COMPUTER_CONVERSATION: conversation,
+         FAIFOCODE_COMPUTER_TOKEN: createHmac("sha256", key).update(`computer.v0:${conversation}`).digest("hex") },
 });
 const pending = new Map();
 createInterface({ input: server.stdout }).on("line", (line) => {

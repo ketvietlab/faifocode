@@ -663,7 +663,7 @@ class SettingsRunnersPageTest final : public QObject {
         QVERIFY(page);
         QTRY_VERIFY(page->isVisible());
         QTRY_COMPARE(page->rows().size(), 3);
-        const QString capture = qEnvironmentVariable("KETPLUS_RUNNERS_CAPTURE");
+        const QString capture = qEnvironmentVariable("FAIFOCODE_RUNNERS_CAPTURE");
         const QString name = dark ? QStringLiteral("dark") : QStringLiteral("light");
         const auto save = [&](const QString& state) {
             if (capture.isEmpty())

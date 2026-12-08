@@ -1,5 +1,6 @@
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
+#include "core/LegacyEnvironment.h"
 #include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include <QSettings>
@@ -20,6 +21,7 @@
 #endif
 
 int main(int argc, char* argv[]) {
+    faifocode::importLegacyEnvironment();
     QElapsedTimer startupTimer;
     startupTimer.start();
 
@@ -36,8 +38,8 @@ int main(int argc, char* argv[]) {
     // Capture/benchmark runs use a clean temporary preference store and cannot
     // overwrite the installed application's session, theme or window state.
     std::unique_ptr<QTemporaryDir> captureSettings;
-    if (qEnvironmentVariableIsSet("KETPLUS_CAPTURE") ||
-        qEnvironmentVariableIsSet("KETPLUS_BENCHMARK_STARTUP")) {
+    if (qEnvironmentVariableIsSet("FAIFOCODE_CAPTURE") ||
+        qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_STARTUP")) {
         captureSettings = std::make_unique<QTemporaryDir>();
         if (!captureSettings->isValid())
             return 1;
@@ -69,16 +71,16 @@ int main(int argc, char* argv[]) {
     if (!captureSettings)
         window.restoreSession(opened);
 
-    // Review evidence without a screen: with QT_QPA_PLATFORM=offscreen, KETPLUS_CAPTURE=<file>
+    // Review evidence without a screen: with QT_QPA_PLATFORM=offscreen, FAIFOCODE_CAPTURE=<file>
     // saves the window once it has laid out, then quits (docs/design-system.md).
-    if (const QString capture = qEnvironmentVariable("KETPLUS_CAPTURE"); !capture.isEmpty())
+    if (const QString capture = qEnvironmentVariable("FAIFOCODE_CAPTURE"); !capture.isEmpty())
         faifocode::runReviewCapture(theme, window, capture);
 
-    if (qEnvironmentVariableIsSet("KETPLUS_BENCHMARK_STARTUP")) {
+    if (qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_STARTUP")) {
         QTimer::singleShot(0, &app, [&app, &startupTimer] {
             const double elapsedMilliseconds =
                 static_cast<double>(startupTimer.nsecsElapsed()) / 1'000'000.0;
-            std::fprintf(stderr, "KETPLUS_STARTUP_MS=%.3f\n", elapsedMilliseconds);
+            std::fprintf(stderr, "FAIFOCODE_STARTUP_MS=%.3f\n", elapsedMilliseconds);
             app.quit();
         });
     }

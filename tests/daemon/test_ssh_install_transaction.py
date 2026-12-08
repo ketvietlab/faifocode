@@ -33,10 +33,10 @@ class InstallerTransactionTests(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / 'data'),
                         XDG_CONFIG_HOME=str(self.home / 'config'),
                         XDG_RUNTIME_DIR=str(self.home / 'runtime'),
-                        KETPLUS_DAEMON_DATA_DIR=str(self.home / 'data/Ketsuite/KetPlus'),
-                        KETPLUS_DAEMON_STATE=str(self.home / 'data/Ketsuite/KetPlus/daemon/journal.sqlite3'),
-                        KETPLUS_DAEMON_SOCKET=str(self.home / 'daemon.sock'),
-                        KETPLUS_DAEMON_TOKEN_FILE=str(self.home / 'data/Ketsuite/KetPlus/daemon/local.token'))
+                        FAIFOCODE_DAEMON_DATA_DIR=str(self.home / 'data/Ketsuite/KetPlus'),
+                        FAIFOCODE_DAEMON_STATE=str(self.home / 'data/Ketsuite/KetPlus/daemon/journal.sqlite3'),
+                        FAIFOCODE_DAEMON_SOCKET=str(self.home / 'daemon.sock'),
+                        FAIFOCODE_DAEMON_TOKEN_FILE=str(self.home / 'data/Ketsuite/KetPlus/daemon/local.token'))
         self.root = self.home / '.local/opt/ketplus'
 
     def tearDown(self):
@@ -80,7 +80,7 @@ class InstallerTransactionTests(unittest.TestCase):
                   "if (Path(os.environ['HOME'])/'require-clean-stage-on-restart').exists() and "
                   + repr(version) + "=='1.2.3' and list((Path(os.environ['HOME'])/'.local/opt/ketplus').glob('.ssh-stage-*')): sys.exit(3)\n"
                   "p=Path(os.environ['HOME'])/'qa-child.pid'\n"
-                  "s=socket.socket(socket.AF_UNIX);path=os.environ['KETPLUS_DAEMON_SOCKET']\n"
+                  "s=socket.socket(socket.AF_UNIX);path=os.environ['FAIFOCODE_DAEMON_SOCKET']\n"
                   "def stop(*args): raise SystemExit()\n"
                   "signal.signal(signal.SIGTERM,stop)\n"
                   "try:\n p.write_text(str(os.getpid()));s.bind(path);s.listen(1);s.settimeout(.1)\n"
@@ -92,7 +92,7 @@ class InstallerTransactionTests(unittest.TestCase):
                   "finally:\n s.close();Path(path).unlink(missing_ok=True);p.unlink(missing_ok=True)\n").encode()
         cli = ("#!/usr/bin/env python3\nimport os,sys,socket,json\nfrom pathlib import Path\n"
                "if (Path(os.environ['HOME'])/'busy').exists(): sys.exit(1)\n"
-               "s=socket.socket(socket.AF_UNIX);s.connect(os.environ['KETPLUS_DAEMON_SOCKET']);s.sendall(b'stop');s.close()\n"
+               "s=socket.socket(socket.AF_UNIX);s.connect(os.environ['FAIFOCODE_DAEMON_SOCKET']);s.sendall(b'stop');s.close()\n"
                "print(json.dumps({'ok':True}))\n").encode()
         output = io.BytesIO()
         with tarfile.open(fileobj=output, mode='w:gz') as archive:
@@ -124,7 +124,7 @@ class InstallerTransactionTests(unittest.TestCase):
 
     def test_committed_install_and_idle_uninstall_retain_data(self):
         self.installed()
-        marker = Path(self.env['KETPLUS_DAEMON_DATA_DIR']) / 'keep'
+        marker = Path(self.env['FAIFOCODE_DAEMON_DATA_DIR']) / 'keep'
         marker.write_text('conversation data')
         request = self.request(b'', action='uninstall')
         result, rows = self.call(request, b'commit\n')
@@ -156,11 +156,11 @@ class InstallerTransactionTests(unittest.TestCase):
         with patch.dict(os.environ, self.env), \
                 patch.object(transaction, 'filesystem_device', side_effect=[1, 2]):
             with self.assertRaisesRegex(transaction.Refused, 'same filesystem'):
-                transaction.Transaction({'action': 'preflight', 'socket': self.env['KETPLUS_DAEMON_SOCKET']}).preflight()
+                transaction.Transaction({'action': 'preflight', 'socket': self.env['FAIFOCODE_DAEMON_SOCKET']}).preflight()
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_parent_traversal_in_state_path_is_refused(self):
-        self.env['KETPLUS_DAEMON_STATE'] = str(self.home / 'data/Ketsuite/KetPlus/../outside.sqlite')
+        self.env['FAIFOCODE_DAEMON_STATE'] = str(self.home / 'data/Ketsuite/KetPlus/../outside.sqlite')
         result, rows = self.call({'action': 'preflight', 'socket': str(self.home / 'daemon.sock')})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('parent traversal', rows[0]['error'])
@@ -179,7 +179,7 @@ class InstallerTransactionTests(unittest.TestCase):
         self.installed()
         (self.home / 'require-clean-stage-on-restart').write_text('release staging before restart')
         before = (self.root / 'ssh-install.json').read_bytes()
-        data = Path(self.env['KETPLUS_DAEMON_DATA_DIR'])
+        data = Path(self.env['FAIFOCODE_DAEMON_DATA_DIR'])
         (data / 'keep').write_text('original')
         archive = self.archive(version='1.2.4')
         result, rows = self.call(self.request(archive, action='upgrade', version='1.2.4'), archive)
@@ -203,7 +203,7 @@ class InstallerTransactionTests(unittest.TestCase):
 
     def test_committed_upgrade_keeps_previous_runtime_and_user_data(self):
         self.installed()
-        data = Path(self.env['KETPLUS_DAEMON_DATA_DIR'])
+        data = Path(self.env['FAIFOCODE_DAEMON_DATA_DIR'])
         (data / 'keep').write_text('original')
         archive = self.archive(version='1.2.4')
         result, rows = self.call(self.request(archive, action='upgrade', version='1.2.4'),
@@ -273,7 +273,7 @@ class InstallerTransactionTests(unittest.TestCase):
         self.assertFalse(self.root.exists())
 
     def test_rollback_removes_only_the_external_token_it_created(self):
-        self.env['KETPLUS_DAEMON_TOKEN_FILE'] = str(self.home / 'external.token')
+        self.env['FAIFOCODE_DAEMON_TOKEN_FILE'] = str(self.home / 'external.token')
         archive = self.archive()
         result, rows = self.call(self.request(archive), archive)
         self.assertNotEqual(result.returncode, 0, rows)
@@ -284,7 +284,7 @@ class InstallerTransactionTests(unittest.TestCase):
     def test_rollback_preserves_existing_external_token(self):
         token = self.home / 'external.token'
         token.write_bytes(b'original-private-local-token-value')
-        self.env['KETPLUS_DAEMON_TOKEN_FILE'] = str(token)
+        self.env['FAIFOCODE_DAEMON_TOKEN_FILE'] = str(token)
         archive = self.archive()
         result, rows = self.call(self.request(archive), archive)
         self.assertNotEqual(result.returncode, 0, rows)

@@ -366,7 +366,7 @@ for line in sys.stdin:
                          icons.at(index)->property("conversationId") == "Working");
                 QVERIFY(icons.at(index)->isVisible());
             }
-            const auto capture = qEnvironmentVariable("KETPLUS_ATTENTION_CAPTURE");
+            const auto capture = qEnvironmentVariable("FAIFOCODE_ATTENTION_CAPTURE");
             if (!capture.isEmpty())
                 QVERIFY(bar.grab().save(capture + (dark ? "-dark.png" : "-light.png")));
         }

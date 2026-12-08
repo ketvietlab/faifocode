@@ -37,20 +37,20 @@ QJsonObject toolCall(const QString& id, const QString& tool, const QString& serv
 } // namespace
 
 // T-78: a transcript of team plumbing around real work draws only the work: no "Tasks Changed"
-// row, no raw mcp__ketplus_agents__* step, no blank activity group, and the browser step, the
+// row, no raw mcp__faifocode_agents__* step, no blank activity group, and the browser step, the
 // incoming agent card and the agent's words as before.
 void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
     const QJsonArray events{
         journaled(1, 1, "user.message", {{"text", "Ask the reviewer to look at T-78"}}),
         journaled(2, 1, "tasks.changed", {{"tasks", QJsonArray{}}}),
-        journaled(3, 1, "item.completed", toolCall("send", "mcp__ketplus_agents__agents_send")),
+        journaled(3, 1, "item.completed", toolCall("send", "mcp__faifocode_agents__agents_send")),
         journaled(4, 1, "tasks.changed", {{"tasks", QJsonArray{}}}),
-        journaled(5, 1, "item.completed", toolCall("board", "team_tasks", "ketplus_agents")),
+        journaled(5, 1, "item.completed", toolCall("board", "team_tasks", "faifocode_agents")),
         journaled(
             6, 1, "item.completed",
             {{"item", QJsonObject{{"id", "open"},
                                   {"type", "dynamicToolCall"},
-                                  {"tool", "mcp__ketplus_browser__browser_open"},
+                                  {"tool", "mcp__faifocode_browser__browser_open"},
                                   {"status", "completed"},
                                   {"arguments", QJsonObject{{"url", "https://example.test/"}}}}}}),
         journaled(7, 1, "item.completed",
@@ -67,7 +67,8 @@ void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
                                                              {"from_number", "8941"},
                                                              {"from_title", "Reviewer"},
                                                              {"from_provider", "claude"}}}}}),
-        // A turn of only internal calls: nothing, not an empty group.
+        // A turn of only internal calls: nothing, not an empty group. Journaled before the
+        // FaifoCode rename, under the server's old name (ADR 0141).
         journaled(10, 2, "item.completed", toolCall("report", "mcp__ketplus_agents__work_report")),
         journaled(11, 2, "item.completed", toolCall("inbox", "agents_inbox", "ketplus_agents")),
         journaled(12, 2, "item.completed",
@@ -87,14 +88,14 @@ void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
     QStringList texts;
     QTRY_VERIFY((texts.clear(), visibleTexts(root, texts),
                  texts.join('\n').contains("The reviewer agreed.")));
-    // Before and after captures of the same transcript (KETPLUS_T78_CAPTURE=<file>.png).
-    if (const QString capture = qEnvironmentVariable("KETPLUS_T78_CAPTURE"); !capture.isEmpty()) {
+    // Before and after captures of the same transcript (FAIFOCODE_T78_CAPTURE=<file>.png).
+    if (const QString capture = qEnvironmentVariable("FAIFOCODE_T78_CAPTURE"); !capture.isEmpty()) {
         QTest::qWait(400);
         QVERIFY(view.quickView()->grabWindow().save(capture));
     }
     const QString shown = texts.join('\n');
-    for (const auto* internal : {"ketplus_agents", "agents_send", "team_tasks", "work_report",
-                                 "agents_inbox", "Tasks Changed", "tasks changed"})
+    for (const auto* internal : {"faifocode_agents", "ketplus_agents", "agents_send", "team_tasks",
+                                 "work_report", "agents_inbox", "Tasks Changed", "tasks changed"})
         QVERIFY2(!shown.contains(QLatin1String(internal), Qt::CaseInsensitive),
                  qPrintable(QStringLiteral("drawn: ") + QLatin1String(internal)));
     QVERIFY(shown.contains("Ask the reviewer to look at T-78"));

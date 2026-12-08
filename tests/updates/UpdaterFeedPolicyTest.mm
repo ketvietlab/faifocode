@@ -23,7 +23,7 @@ int probeArchitecture(NSBundle* bundle, bool expectOffer) {
     NSURL* feed = [NSURL URLWithString:[bundle objectForInfoDictionaryKey:@"SUFeedURL"] ?: @""];
     if (![domain hasPrefix:@"dev.ketplus.tests.updater-architecture."] ||
         ![feed.scheme isEqualToString:@"http"] || ![feed.host isEqualToString:@"127.0.0.1"] ||
-        feed.port == nil || std::getenv("KETPLUS_QA_SETTINGS_DIR") == nullptr)
+        feed.port == nil || std::getenv("FAIFOCODE_QA_SETTINGS_DIR") == nullptr)
         return 3;
 
     NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;

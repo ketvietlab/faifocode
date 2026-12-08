@@ -54,13 +54,13 @@ class SshDaemonIntegrationTest : public QObject {
         QVERIFY(QDir().mkpath(worktree));
         const QString codex = fixture.path("fake-codex");
         QVERIFY(writeFakeCodex(codex, fixture.path("provider.log")));
-        // sshd names this file in KETPLUS_DAEMON_TOKEN_FILE; the real daemon creates it.
+        // sshd names this file in FAIFOCODE_DAEMON_TOKEN_FILE; the real daemon creates it.
         const QString tokenFile = fixture.path("local.token");
         QVERIFY(QFile::remove(tokenFile));
 
         QProcess daemon;
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("KETPLUS_DAEMON_DATA_DIR", data);
+        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", data);
         daemon.setProcessEnvironment(environment);
         daemon.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         daemon.start(FAIFOCODE_TEST_DAEMON, {"--socket", fixture.path("daemon.sock"), "--state",

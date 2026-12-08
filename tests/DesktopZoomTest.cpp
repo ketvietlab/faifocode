@@ -63,7 +63,8 @@ class DesktopZoomTest final : public QObject {
         QCoreApplication::setApplicationName(QStringLiteral("KetPlus"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", settings_.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                settings_.filePath("worktrees.sqlite").toUtf8());
     }
     void init() { QSettings().clear(); }
 
@@ -155,7 +156,7 @@ class DesktopZoomTest final : public QObject {
             for (auto* newRow : bar->findChildren<QAbstractButton*>("productConversationButton"))
                 QCOMPARE(newRow->height(), newRow->sizeHint().height());
             QTest::qWait(80); // settle rows created above before native captures
-            const auto captureRoot = qEnvironmentVariable("KETPLUS_ZOOM_CAPTURE");
+            const auto captureRoot = qEnvironmentVariable("FAIFOCODE_ZOOM_CAPTURE");
             const auto capture =
                 captureRoot.isEmpty() ? QString{} : captureRoot + (dark ? "/dark" : "/light");
             if (!capture.isEmpty()) {

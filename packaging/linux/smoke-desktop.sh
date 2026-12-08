@@ -50,16 +50,16 @@ while IFS= read -r library; do
 done < <(find "$prefix/lib" "$prefix/plugins" "$prefix/qml" -type f \( -name '*.so' -o -name '*.so.[0-9]*' \))
 test "$linkage_ok" = 1
 "$prefix/lib/ketplus/ketplus-browser/bin/node" --version
-export KETPLUS_DAEMON_DATA_DIR="$work/daemon-data" KETPLUS_DAEMON_SOCKET="$work/daemon.sock"
+export FAIFOCODE_DAEMON_DATA_DIR="$work/daemon-data" FAIFOCODE_DAEMON_SOCKET="$work/daemon.sock"
 daemon_pid=
 trap 'if [ -n "$daemon_pid" ]; then kill -TERM "$daemon_pid"; wait "$daemon_pid"; fi' EXIT
 "$launcher" --daemon --codex /missing-fixture --claude /missing-fixture --cursor /missing-fixture > "$work/daemon.log" 2>&1 &
 daemon_pid=$!
 for attempt in $(seq 1 100); do
-  if [ -S "$KETPLUS_DAEMON_SOCKET" ]; then break; fi
+  if [ -S "$FAIFOCODE_DAEMON_SOCKET" ]; then break; fi
   sleep .1
 done
-test -S "$KETPLUS_DAEMON_SOCKET" || { cat "$work/daemon.log"; exit 1; }
+test -S "$FAIFOCODE_DAEMON_SOCKET" || { cat "$work/daemon.log"; exit 1; }
 mkdir "$work/repository"
 git -C "$work/repository" init -q
 "$prefix/bin/ketplusctl" workspace add "$work/repository" > "$work/workspace.json"
@@ -70,7 +70,7 @@ wait "$daemon_pid"
 daemon_pid=
 # Root is used only by this disposable test image. Product launcher never disables sandboxing.
 export QTWEBENGINE_DISABLE_SANDBOX=1 QTWEBENGINE_CHROMIUM_FLAGS='--disable-gpu'
-export LIBGL_ALWAYS_SOFTWARE=1 KETPLUS_BENCHMARK_STARTUP=1 QT_QPA_PLATFORM=xcb
+export LIBGL_ALWAYS_SOFTWARE=1 FAIFOCODE_BENCHMARK_STARTUP=1 QT_QPA_PLATFORM=xcb
 check_child_environment() {
   timeout 60 xvfb-run -a "$launcher" --check-child-environment > "$work/child-environment.json"
   python3 - "$work/child-environment.json" <<'PY'
@@ -88,6 +88,6 @@ export QTWEBENGINE_TEST_ORIGINAL='synthetic original value'
 check_child_environment
 unset LD_LIBRARY_PATH QT_PLUGIN_PATH QML2_IMPORT_PATH QTWEBENGINE_TEST_ORIGINAL
 timeout 60 xvfb-run -a "$launcher" > "$work/gui.log" 2>&1 || { cat "$work/gui.log"; exit 1; }
-grep '^KETPLUS_STARTUP_MS=' "$work/gui.log"
+grep '^FAIFOCODE_STARTUP_MS=' "$work/gui.log"
 if grep -E 'module .* is not installed|Cannot load library|Could not load the Qt platform plugin' "$work/gui.log"; then exit 1; fi
 echo 'Clean SDK-free smoke passed: installed GUI, daemon/CLI, token permissions and runtime linkage; network disabled.'

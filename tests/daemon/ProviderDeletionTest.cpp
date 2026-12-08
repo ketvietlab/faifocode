@@ -47,7 +47,7 @@ class ProviderDeletionTest final : public QObject {
     }
     void deletionBacklogCharacterization() {
         QFETCH(int, rows);
-        if (rows > 1000 && !qEnvironmentVariableIsSet("KETPLUS_RUN_DELETE_BACKLOG_TESTS"))
+        if (rows > 1000 && !qEnvironmentVariableIsSet("FAIFOCODE_RUN_DELETE_BACKLOG_TESTS"))
             QSKIP("Opt-in synthetic backlog characterization");
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -163,7 +163,7 @@ class ProviderDeletionTest final : public QObject {
     }
     void tombstoneBacklogCharacterization() {
         QFETCH(int, rows);
-        if (rows > 1000 && !qEnvironmentVariableIsSet("KETPLUS_RUN_DELETE_BACKLOG_TESTS"))
+        if (rows > 1000 && !qEnvironmentVariableIsSet("FAIFOCODE_RUN_DELETE_BACKLOG_TESTS"))
             QSKIP("Opt-in synthetic backlog characterization");
         QTemporaryDir dir;
         LocalJournal journal(dir.filePath("journal.sqlite"));

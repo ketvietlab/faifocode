@@ -52,7 +52,7 @@ class EditorHoverTest final : public QObject {
   private slots:
     void initTestCase() {
         // Declarations of other files go to a store of this test, not the user's.
-        qputenv("KETPLUS_DECLARATION_STORE",
+        qputenv("FAIFOCODE_DECLARATION_STORE",
                 QDir(directory_.path()).filePath(QStringLiteral("declarations.sqlite")).toUtf8());
     }
 

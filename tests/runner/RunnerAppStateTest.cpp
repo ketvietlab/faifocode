@@ -182,7 +182,7 @@ void RunnerAppStateTest::resolvesTheDirectory() {
     QCOMPARE(StateDirectory::resolve({}, environment), "/home/u/.local/state/ketplus-runner");
     variables.insert("XDG_STATE_HOME", "/xdg");
     QCOMPARE(StateDirectory::resolve({}, environment), "/xdg/ketplus-runner");
-    variables.insert("KETPLUS_RUNNER_STATE_DIR", "/env/state");
+    variables.insert("FAIFOCODE_RUNNER_STATE_DIR", "/env/state");
     QCOMPARE(StateDirectory::resolve({}, environment), "/env/state");
     QCOMPARE(StateDirectory::resolve("/option/state", environment), "/option/state");
 }

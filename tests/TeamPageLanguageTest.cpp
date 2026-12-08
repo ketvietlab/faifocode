@@ -1,5 +1,5 @@
 // T30: English chrome coexists with multilingual stored content under a Vietnamese OS locale.
-// Run offscreen; KETPLUS_T56_CAPTURE saves real Qt page/dialog captures for inspection.
+// Run offscreen; FAIFOCODE_T56_CAPTURE saves real Qt page/dialog captures for inspection.
 #include "FaifoDialog.h"
 #include "FaifoExpandableText.h"
 #include "FaifoSelect.h"
@@ -197,7 +197,7 @@ QStringList translatedChrome(const QStringList& texts) {
 }
 
 void capture(QWidget* widget, const QString& name) {
-    const QString folder = qEnvironmentVariable("KETPLUS_T56_CAPTURE");
+    const QString folder = qEnvironmentVariable("FAIFOCODE_T56_CAPTURE");
     if (folder.isEmpty())
         return;
     QTest::qWait(200);

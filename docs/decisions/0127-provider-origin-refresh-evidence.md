@@ -67,7 +67,7 @@ arrived within five seconds. Its ACK cannot be a credential barrier.
 The leader therefore selected an app-server per conversation. The router stops
 and confirms exit of only that owned process before initializing a replacement.
 It resumes the exact prior thread ID, preserves supplied model/effort/cwd/sandbox/
-approval configuration, and checks the thread's `ketplus_agents` tools inventory
+approval configuration, and checks the thread's `faifocode_agents` tools inventory
 before acknowledging the new epoch. It does not fall back to `thread/start`.
 Setup, history-load and MCP-discovery timeouts return
 `mutation_refresh_unavailable`; late callbacks and uniquely routed approvals
@@ -465,7 +465,7 @@ API. The fixed fixture source checksum is recorded, and serving refuses a source
 change after review. Its unique server identity starts with
 `ketplus_t3_cursor_discovery_`; the prepared manifest supplies the complete name,
 canonical cwd, executable, args and empty environment. Do not approve the real
-`ketplus_agents` server, a wildcard or another server in its place.
+`faifocode_agents` server, a wildcard or another server in its place.
 
 The sole exposed tool is **t3_probe_status**. It returns the constant
 `synthetic-ready`, accepts no input, and declares read-only/non-destructive/

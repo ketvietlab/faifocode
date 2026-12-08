@@ -37,8 +37,8 @@ inline bool isMcpToolApproval(const QJsonObject& params) {
                .toString() == QStringLiteral("mcp_tool_call");
 }
 
-// True when the Codex process was launched with FaifoCode' own `mcp_servers.ketplus_browser.*`
-// arguments. Without them a `ketplus_browser` server comes from the user's Codex config.
+// True when the Codex process was launched with FaifoCode' own `mcp_servers.faifocode_browser.*`
+// arguments. Without them a `faifocode_browser` server comes from the user's Codex config.
 inline bool launchedWithBrowserTools(const QStringList& launchArguments) {
     const QString prefix =
         QStringLiteral("mcp_servers.%1.").arg(QLatin1String(browser_tools::serverName));

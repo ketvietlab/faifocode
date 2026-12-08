@@ -2,7 +2,7 @@
 
 #include <QStandardPaths>
 
-// T-78: FaifoCode's own agents tools (mcp__ketplus_agents__*) and the background task snapshot
+// T-78: FaifoCode's own agents tools (mcp__faifocode_agents__*) and the background task snapshot
 // (tasks.changed) never show as transcript rows, from a history window or live. Another
 // server's tool, an incoming agent message card and the agent's words still do.
 class DesktopTranscriptInternalStepsTest final : public QObject {
@@ -48,18 +48,18 @@ class DesktopTranscriptInternalStepsTest final : public QObject {
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         const QString id = "internal-steps";
         rememberConversation(path, id);
         const QJsonObject send =
-            tool("send", "dynamicToolCall", "mcp__ketplus_agents__agents_send");
+            tool("send", "dynamicToolCall", "mcp__faifocode_agents__agents_send");
         auto sendStarted = send;
         sendStarted.insert("status", "inProgress");
         sendStarted.remove("result");
         const QJsonObject browser{{"id", "browser"},
                                   {"type", "dynamicToolCall"},
-                                  {"tool", "mcp__ketplus_browser__browser_open"},
+                                  {"tool", "mcp__faifocode_browser__browser_open"},
                                   {"status", "completed"},
                                   {"arguments", QJsonObject{{"url", "https://example.test/"}}}};
         const QJsonObject report{
@@ -77,8 +77,8 @@ class DesktopTranscriptInternalStepsTest final : public QObject {
             windowEvent(id, "item.started", {{"item", sendStarted}}, 3, 1),
             windowEvent(id, "item.completed", {{"item", send}}, 4, 1),
             windowEvent(id, "item.completed",
-                        {{"item", tool("tasks", "mcpToolCall", "team_tasks", "ketplus_agents")}}, 5,
-                        1),
+                        {{"item", tool("tasks", "mcpToolCall", "team_tasks", "faifocode_agents")}},
+                        5, 1),
             windowEvent(id, "item.completed", {{"item", browser}}, 6, 1),
             windowEvent(id, "tasks.changed", {{"tasks", QJsonArray{}}}, 7, 1),
             windowEvent(id, "user.message",
@@ -151,7 +151,7 @@ class DesktopTranscriptInternalStepsTest final : public QObject {
             bool reportCard = false;
             for (const auto& row : desktop.messages(path)) {
                 const QString text = rowText(row);
-                if (text.contains("ketplus_agents") || text.contains("agents_send") ||
+                if (text.contains("faifocode_agents") || text.contains("agents_send") ||
                     text.contains("team_tasks") ||
                     text.contains("tasks changed", Qt::CaseInsensitive))
                     return QStringLiteral("internal step shown: ") + text.simplified();
@@ -189,7 +189,7 @@ class DesktopTranscriptInternalStepsTest final : public QObject {
         daemon.push(liveEvent(id, "item.completed", {{"item", send}}, 17, 3));
         daemon.push(liveEvent(
             id, "item.completed",
-            {{"item", tool("report", "dynamicToolCall", "mcp__ketplus_agents__work_report")}}, 18,
+            {{"item", tool("report", "dynamicToolCall", "mcp__faifocode_agents__work_report")}}, 18,
             3));
         daemon.push(liveEvent(id, "item.completed",
                               {{"item", QJsonObject{{"id", "live-answer"},

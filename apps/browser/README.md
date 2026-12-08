@@ -48,15 +48,15 @@ No browser is bundled. At the first session the server picks, in order:
 
 1. installed Google Chrome,
 2. installed Microsoft Edge,
-3. Chrome for Testing in `KETPLUS_BROWSER_CACHE` (default
+3. Chrome for Testing in `FAIFOCODE_BROWSER_CACHE` (default
    `~/Library/Application Support/Ketsuite/KetPlus/browser-runtime/chrome` on macOS,
    `$XDG_DATA_HOME/Ketsuite/KetPlus/browser-runtime/chrome` on Linux), downloaded on
    first need through Playwright’s registry (pinned revision; HTTPS from Playwright’s CDN, no archive checksum, used only once `INSTALLATION_COMPLETE` exists).
 
-`KETPLUS_BROWSER_ENGINE` overrides the order: `auto` (default), `chrome`,
+`FAIFOCODE_BROWSER_ENGINE` overrides the order: `auto` (default), `chrome`,
 `msedge`, `bundled` (Chrome for Testing only), or `playwright` (Playwright’s own
 Chromium from `npm run install:browser`, for development). An explicit engine never
-falls back. `KETPLUS_BROWSER_DOWNLOAD=0` forbids the download. When no engine is
+falls back. `FAIFOCODE_BROWSER_DOWNLOAD=0` forbids the download. When no engine is
 usable, `browser.session.create` fails with `BROWSER_UNAVAILABLE` and a message
 naming what is missing. The user’s personal browser profile is never used.
 
@@ -65,7 +65,7 @@ naming what is missing. The user’s personal browser profile is never used.
 `browserEngine` and `browserVersion`; comparisons require both to match.
 
 Tests use the same selection; run them against Playwright’s Chromium with
-`npm run install:browser` and `KETPLUS_BROWSER_ENGINE=playwright npm test`.
+`npm run install:browser` and `FAIFOCODE_BROWSER_ENGINE=playwright npm test`.
 
 ## Bundled runtime
 
@@ -123,7 +123,7 @@ It exposes the same operations as `browser_capabilities`,
 `browser_open`, `browser_close_page`, `browser_observe`, `browser_act`,
 `browser_wait`, `browser_logs`, `browser_network`, `browser_inspect`,
 `browser_capture`, `visual_compare`, and `browser_close_session`. Screenshot-producing calls include a native MCP image
-content block, up to `KETPLUS_BROWSER_MAX_IMAGE_PIXELS` (default 4,000,000).
+content block, up to `FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS` (default 4,000,000).
 The MCP facade returns the original local PNG as `browser_capture.path` or
 `browser_observe.capturePath` when `includeScreenshot` is true; visual comparison
 returns `raster.diffPath` for a diff PNG. Copy these files to an authorized project
@@ -147,7 +147,7 @@ with `downloadRequired: true` means first use still needs a successful download.
 
 ## Origin policy
 
-The host sets the origin ceiling with `KETPLUS_BROWSER_ALLOWED_ORIGINS`
+The host sets the origin ceiling with `FAIFOCODE_BROWSER_ALLOWED_ORIGINS`
 (comma-separated origins, `loopback`, or `*`; default `loopback`). A session's
 `allowedOrigins` may only narrow that ceiling, so a model cannot grant itself
 new origins.
@@ -242,7 +242,7 @@ without an output limit.
 ## Artifacts
 
 Captures and diffs are written with owner-only permissions to a per-session
-directory under `KETPLUS_BROWSER_ARTIFACTS` (default: a process-specific
+directory under `FAIFOCODE_BROWSER_ARTIFACTS` (default: a process-specific
 directory in the system temp folder). Closing a session deletes its snapshots,
 captures, and any diff that used them. `npm run compare` is the exception: it
 keeps its files under `apps/browser/artifacts/`, which Git ignores. Captures can

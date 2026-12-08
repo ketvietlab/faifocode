@@ -150,9 +150,9 @@ multiple windows, inherited fonts and shown tooltips. Verify native light/dark
 captures in addition to model assertions. The standalone mock has its own build
 and smoke suite in `mockups/qt/README.md`; passing it does not test the product.
 
-For an offscreen Lite review capture, set `KETPLUS_CAPTURE=<file>` and optionally
-`KETPLUS_CAPTURE_THEME=light|dark`, `KETPLUS_CAPTURE_ZOOM=90|100|110|125` and
-`KETPLUS_CAPTURE_STEPS`. The steps, separated by `;`, run 300 ms apart: a menu path
+For an offscreen Lite review capture, set `FAIFOCODE_CAPTURE=<file>` and optionally
+`FAIFOCODE_CAPTURE_THEME=light|dark`, `FAIFOCODE_CAPTURE_ZOOM=90|100|110|125` and
+`FAIFOCODE_CAPTURE_STEPS`. The steps, separated by `;`, run 300 ms apart: a menu path
 such as `View/Terminal` or `Edit/Settings…` triggers that action, `click:<label>`
 presses the button with that text or accessible name in the top-most window, and
 `type:<text>` enters text in the focused field and presses Return. The capture saves
@@ -160,8 +160,8 @@ the top-most window, so an open dialog is captured instead of the main window, a
 fails when a step finds nothing. For example, Typography at 125%:
 
 ```sh
-QT_QPA_PLATFORM=offscreen KETPLUS_CAPTURE=typography.png KETPLUS_CAPTURE_ZOOM=125 \
-  KETPLUS_CAPTURE_STEPS='Edit/Settings…;click:Typography' "FaifoCode.app/Contents/MacOS/FaifoCode" <folder>
+QT_QPA_PLATFORM=offscreen FAIFOCODE_CAPTURE=typography.png FAIFOCODE_CAPTURE_ZOOM=125 \
+  FAIFOCODE_CAPTURE_STEPS='Edit/Settings…;click:Typography' "FaifoCode.app/Contents/MacOS/FaifoCode" <folder>
 ```
 
 Such captures verify rendering, not installed bundle signing, deployment or device

@@ -100,7 +100,7 @@ void CodexBrowserToolsTest::disabledProducesNoArguments() {
     QVERIFY(settings.enabled);
     const QStringList defaults = codexArguments(settings, checkout.root.path(), "/tmp/a");
     QVERIFY(!defaults.isEmpty());
-    QVERIFY2(defaults.last().contains(QStringLiteral("KETPLUS_BROWSER_ALLOWED_ORIGINS=\"*\"")),
+    QVERIFY2(defaults.last().contains(QStringLiteral("FAIFOCODE_BROWSER_ALLOWED_ORIGINS=\"*\"")),
              qPrintable(defaults.last()));
 }
 
@@ -119,22 +119,24 @@ void CodexBrowserToolsTest::enabledProducesEscapedMcpServerConfig() {
     QCOMPARE(arguments.size(), 10);
     for (int index = 0; index < arguments.size(); index += 2)
         QCOMPARE(arguments.at(index), QStringLiteral("-c"));
-    QCOMPARE(arguments.at(1),
-             QStringLiteral("mcp_servers.ketplus_browser.command=") + tomlString(checkout.node()));
+    QCOMPARE(arguments.at(1), QStringLiteral("mcp_servers.faifocode_browser.command=") +
+                                  tomlString(checkout.node()));
     const QString app = QDir(checkout.app()).canonicalPath();
     const QString script = QDir(app).filePath("src/mcp.mjs");
     QCOMPARE(arguments.at(3),
-             QStringLiteral("mcp_servers.ketplus_browser.args=[") + tomlString(script) + "]");
+             QStringLiteral("mcp_servers.faifocode_browser.args=[") + tomlString(script) + "]");
 #if !defined(Q_OS_WIN) // a double quote cannot be part of a Windows file name
     QVERIFY(arguments.at(3).contains(QStringLiteral("\\\"quoted\\\"")));
 #endif
-    QCOMPARE(arguments.at(5), QStringLiteral("mcp_servers.ketplus_browser.cwd=") + tomlString(app));
-    QCOMPARE(arguments.at(7),
-             QStringLiteral("mcp_servers.ketplus_browser.default_tools_approval_mode=\"approve\""));
+    QCOMPARE(arguments.at(5),
+             QStringLiteral("mcp_servers.faifocode_browser.cwd=") + tomlString(app));
+    QCOMPARE(
+        arguments.at(7),
+        QStringLiteral("mcp_servers.faifocode_browser.default_tools_approval_mode=\"approve\""));
     QCOMPARE(arguments.at(9),
-             QStringLiteral("mcp_servers.ketplus_browser.env={KETPLUS_BROWSER_ALLOWED_ORIGINS="
+             QStringLiteral("mcp_servers.faifocode_browser.env={FAIFOCODE_BROWSER_ALLOWED_ORIGINS="
                             "\"loopback,https://staging.example.com:8443\","
-                            "KETPLUS_BROWSER_ARTIFACTS=\"/data/Ket Plus/\\\"art\\\"\\\\dir\"}"));
+                            "FAIFOCODE_BROWSER_ARTIFACTS=\"/data/Ket Plus/\\\"art\\\"\\\\dir\"}"));
 
     // A Playwright cache found through PLAYWRIGHT_BROWSERS_PATH is forwarded to the server.
     qputenv("PLAYWRIGHT_BROWSERS_PATH", "/opt/pw browsers");
@@ -156,13 +158,14 @@ void CodexBrowserToolsTest::enabledProducesEscapedMcpServerConfig() {
                   {QStringLiteral("lower"), QStringLiteral("z")}};
     const QStringList filtered = mcpServerConfigArguments(launch);
     QCOMPARE(filtered.size(), 8);
-    QCOMPARE(filtered.at(5),
-             QStringLiteral("mcp_servers.ketplus_browser.default_tools_approval_mode=\"approve\""));
+    QCOMPARE(
+        filtered.at(5),
+        QStringLiteral("mcp_servers.faifocode_browser.default_tools_approval_mode=\"approve\""));
     QCOMPARE(filtered.last(),
-             QStringLiteral("mcp_servers.ketplus_browser.env={GOOD_NAME_1=\"v\"}"));
+             QStringLiteral("mcp_servers.faifocode_browser.env={GOOD_NAME_1=\"v\"}"));
     launch.workingDirectory = QStringLiteral("/w d");
     QCOMPARE(mcpServerConfigArguments(launch).at(5),
-             QStringLiteral("mcp_servers.ketplus_browser.cwd=\"/w d\""));
+             QStringLiteral("mcp_servers.faifocode_browser.cwd=\"/w d\""));
 }
 
 void CodexBrowserToolsTest::failsClosedOnInvalidOriginsOrMissingRuntime() {
@@ -236,9 +239,9 @@ void CodexBrowserToolsTest::settingsRoundTripWithOwnerOnlyFile() {
     QCOMPARE(QFile::permissions(path) & (QFileDevice::ReadGroup | QFileDevice::ReadOther),
              QFileDevice::Permissions{});
 #endif
-    qputenv("KETPLUS_BROWSER_TOOLS_CONFIG", path.toUtf8());
+    qputenv("FAIFOCODE_BROWSER_TOOLS_CONFIG", path.toUtf8());
     QCOMPARE(settingsFilePath(), path);
-    qunsetenv("KETPLUS_BROWSER_TOOLS_CONFIG");
+    qunsetenv("FAIFOCODE_BROWSER_TOOLS_CONFIG");
 }
 
 void CodexBrowserToolsTest::detectsPrerequisitesInOrder() {
@@ -612,7 +615,7 @@ void CodexBrowserToolsTest::reloaderFollowsFileAndInProcessNotifications() {
 
 void CodexBrowserToolsTest::autoApprovesOnlyInjectedBrowserToolApprovals() {
     using namespace faifocode::codex_requests;
-    QJsonObject tagged{{"serverName", "ketplus_browser"},
+    QJsonObject tagged{{"serverName", "faifocode_browser"},
                        {"mode", "form"},
                        {"_meta", QJsonObject{{"codex_approval_kind", "mcp_tool_call"}}},
                        {"requestedSchema", QJsonObject{{"properties", QJsonObject{}}}}};
@@ -625,7 +628,7 @@ void CodexBrowserToolsTest::autoApprovesOnlyInjectedBrowserToolApprovals() {
     QVERIFY(!isMcpToolApproval(url));
 
     // Browser tools disabled: codexArguments() injects nothing, so a user-configured
-    // `ketplus_browser` server from ~/.codex/config.toml must not be auto-approved.
+    // `faifocode_browser` server from ~/.codex/config.toml must not be auto-approved.
     Settings disabled;
     disabled.enabled = false;
     const QStringList none = codexArguments(disabled, QDir::tempPath(), QDir::tempPath());
@@ -634,7 +637,7 @@ void CodexBrowserToolsTest::autoApprovesOnlyInjectedBrowserToolApprovals() {
     QVERIFY(!isInjectedBrowserToolApproval(tagged, none));
 
     const QStringList injected{QStringLiteral("-c"),
-                               QStringLiteral("mcp_servers.ketplus_browser.command=\"node\"")};
+                               QStringLiteral("mcp_servers.faifocode_browser.command=\"node\"")};
     QVERIFY(launchedWithBrowserTools(injected));
     QVERIFY(isInjectedBrowserToolApproval(tagged, injected));
     QVERIFY(!isInjectedBrowserToolApproval(untagged, injected));
@@ -643,7 +646,7 @@ void CodexBrowserToolsTest::autoApprovesOnlyInjectedBrowserToolApprovals() {
     QVERIFY(!isInjectedBrowserToolApproval(other, injected));
     // Another server whose name merely starts with ours is not ours.
     QVERIFY(!launchedWithBrowserTools(
-        {QStringLiteral("-c"), QStringLiteral("mcp_servers.ketplus_browser_x.command=\"x\"")}));
+        {QStringLiteral("-c"), QStringLiteral("mcp_servers.faifocode_browser_x.command=\"x\"")}));
 
     QCOMPARE(declinedResult(mcpElicitationMethod), (QJsonObject{{"action", "decline"}}));
     QCOMPARE(declinedResult("item/permissions/requestApproval"),

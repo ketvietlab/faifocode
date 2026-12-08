@@ -75,7 +75,7 @@ QString remoteSpecProblem(const QJsonObject& execution, const qint64 timeoutMs) 
         const QString field = encoded.error->field;
         if (field == QStringLiteral("env"))
             return QStringLiteral("A remote job's env_delta takes at most 64 names and 32 KiB, "
-                                  "and no name starting with KETPLUS_.");
+                                  "and no name starting with FAIFOCODE_.");
         if (field.startsWith(QStringLiteral("invocation")))
             return QStringLiteral("A remote job's command must be at most 256 arguments or a "
                                   "32 KiB shell command, with a nonempty program.");

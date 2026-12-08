@@ -33,10 +33,12 @@ class MachineBackendTest final : public QObject {
         // The local adapter test builds a real DaemonClient; point it at a socket nobody serves
         // so it never reaches the daemon of the Mac running the tests.
         QVERIFY(directory_.isValid());
-        qputenv("KETPLUS_DAEMON_SOCKET", directory_.filePath(QStringLiteral("none.sock")).toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", directory_.filePath(QStringLiteral("token")).toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", directory_.filePath(QStringLiteral("state")).toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET",
+                directory_.filePath(QStringLiteral("none.sock")).toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE",
+                directory_.filePath(QStringLiteral("token")).toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", directory_.filePath(QStringLiteral("state")).toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     }
 
     void relayUploadWaitsForEachCompletedCommand() {

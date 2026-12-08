@@ -59,10 +59,10 @@ struct UsagePopover {
     }
     QQuickItem* shown(const QString& name) const { return findVisibleItem(content, name); }
     qreal height() const { return popup->property("height").toDouble(); }
-    // With KETPLUS_USAGE_CAPTURE set to a folder, saves the window in dark and light as
+    // With FAIFOCODE_USAGE_CAPTURE set to a folder, saves the window in dark and light as
     // review evidence beside the mock.
     void capture(const QString& name) {
-        const auto folder = qEnvironmentVariable("KETPLUS_USAGE_CAPTURE");
+        const auto folder = qEnvironmentVariable("FAIFOCODE_USAGE_CAPTURE");
         if (folder.isEmpty())
             return;
         QTest::qWait(150);

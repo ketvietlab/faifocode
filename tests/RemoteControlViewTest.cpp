@@ -88,8 +88,8 @@ ThemeManager* appTheme = nullptr;
 void RemoteControlViewTest::initTestCase() {
     static QTemporaryDir data;
     QVERIFY(data.isValid());
-    qputenv("KETPLUS_DAEMON_DATA_DIR", data.path().toUtf8());
-    qputenv("KETPLUS_DAEMON_SOCKET", data.filePath(QStringLiteral("no-daemon")).toUtf8());
+    qputenv("FAIFOCODE_DAEMON_DATA_DIR", data.path().toUtf8());
+    qputenv("FAIFOCODE_DAEMON_SOCKET", data.filePath(QStringLiteral("no-daemon")).toUtf8());
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, data.path());
     // Before any widget: a view built first keeps the palette it was polished with.
@@ -97,10 +97,10 @@ void RemoteControlViewTest::initTestCase() {
 }
 
 namespace {
-// KETPLUS_CONNECTIONS_CAPTURE=<dir> also saves each dialog over the window in both themes,
+// FAIFOCODE_CONNECTIONS_CAPTURE=<dir> also saves each dialog over the window in both themes,
 // for the side by side with `FaifoCodeMock --screen=connections --open=pair|linux|signin`.
 void captureWindow(QWidget& view, const QString& name) {
-    const auto dir = qEnvironmentVariable("KETPLUS_CONNECTIONS_CAPTURE");
+    const auto dir = qEnvironmentVariable("FAIFOCODE_CONNECTIONS_CAPTURE");
     if (dir.isEmpty() || appTheme == nullptr)
         return;
     for (const auto mode : {ThemeManager::Mode::Light, ThemeManager::Mode::Dark}) {
@@ -715,7 +715,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
 #if !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
     QSKIP("Synthetic remote data is compiled only into opted-in Debug builds.");
 #else
-    qputenv("KETPLUS_REMOTE_DEMO", "1");
+    qputenv("FAIFOCODE_REMOTE_DEMO", "1");
     RemoteControlView view;
     view.resize(840, 720);
     view.show();
@@ -778,9 +778,9 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     QVERIFY(devices);
     QVERIFY(devices->width() >= 650);
     QVERIFY(devices->width() < view.width());
-    // KETPLUS_CONNECTIONS_CAPTURE=<dir> saves the signed-in page in both themes, at the mock's
+    // FAIFOCODE_CONNECTIONS_CAPTURE=<dir> saves the signed-in page in both themes, at the mock's
     // 1280 × 820, for the side by side with `FaifoCodeMock --screen=connections`.
-    if (const auto dir = qEnvironmentVariable("KETPLUS_CONNECTIONS_CAPTURE"); !dir.isEmpty()) {
+    if (const auto dir = qEnvironmentVariable("FAIFOCODE_CONNECTIONS_CAPTURE"); !dir.isEmpty()) {
         const QSize size = view.size();
         view.resize(1280 - 240, 820);
         // The mock's page: one paired phone, its activity and one trusted Linux machine.
@@ -978,7 +978,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     QCOMPARE(pairAction->text(), QStringLiteral("Generate new code"));
     QTest::keyClick(dialog, Qt::Key_Escape);
     QVERIFY(!dialog->isVisible());
-    qunsetenv("KETPLUS_REMOTE_DEMO");
+    qunsetenv("FAIFOCODE_REMOTE_DEMO");
 #endif
 }
 
@@ -986,7 +986,7 @@ void RemoteControlViewTest::demoSignOutReturnsToSingleAction() {
 #if !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
     QSKIP("Synthetic remote data is compiled only into opted-in Debug builds.");
 #else
-    qputenv("KETPLUS_REMOTE_DEMO", "1");
+    qputenv("FAIFOCODE_REMOTE_DEMO", "1");
     RemoteControlView view;
     view.resize(840, 720);
     view.show();
@@ -1004,7 +1004,7 @@ void RemoteControlViewTest::demoSignOutReturnsToSingleAction() {
     QTest::mouseClick(signOut, Qt::LeftButton);
     QVERIFY(prompt->isVisible());
     QVERIFY(!signOut->isVisible());
-    qunsetenv("KETPLUS_REMOTE_DEMO");
+    qunsetenv("FAIFOCODE_REMOTE_DEMO");
 #endif
 }
 

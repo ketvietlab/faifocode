@@ -11,7 +11,7 @@ namespace faifocode::daemon::agent_messaging {
 
 // "4821" from "4821", "#4821" or "@agent/4821", trimmed; other text unchanged.
 [[nodiscard]] QString bareNumber(const QString& reference);
-// Host policy for the injected ketplus_agents tools, followed by commandInstructions().
+// Host policy for the injected faifocode_agents tools, followed by commandInstructions().
 [[nodiscard]] QString toolInstructions();
 // How every conversation writes the shell commands it runs: the user reads them in the
 // transcript, so each step goes on its own line under a comment that says what it does.

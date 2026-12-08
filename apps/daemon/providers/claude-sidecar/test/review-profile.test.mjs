@@ -11,7 +11,7 @@ import test from "node:test";
 const sidecarFiles = ["authentication.mjs", "index.mjs", "transcript.mjs", "input.mjs", "tasks.mjs",
   "resume.mjs", "session-delete.mjs", "session-usage.mjs", "review-guard.mjs", "background-policy.mjs", "process-barrier.mjs", "compaction.mjs"];
 
-// Asks the hook and canUseTool about every attempt in KETPLUS_FAKE_ATTEMPTS and, like Claude
+// Asks the hook and canUseTool about every attempt in FAIFOCODE_FAKE_ATTEMPTS and, like Claude
 // Code, runs what both allow, so a wrong "allow" really changes the files under test. A
 // background task keeps the query open after its result, as a live session would be.
 const fakeSdk = `
@@ -27,7 +27,7 @@ const fakeSdk = `
     const input = prompt[Symbol.asyncIterator]();
     let serial = 0;
     async function attempt() {
-      const attempts = JSON.parse(fs.readFileSync(process.env.KETPLUS_FAKE_ATTEMPTS, "utf8"));
+      const attempts = JSON.parse(fs.readFileSync(process.env.FAIFOCODE_FAKE_ATTEMPTS, "utf8"));
       const decisions = [];
       for (const { tool, input: toolInput } of attempts) {
         let hooked = null;
@@ -84,7 +84,7 @@ async function fixture(t, attempts = []) {
   const setAttempts = (list) => fs.writeFile(attemptsFile, JSON.stringify(list));
   await setAttempts(attempts);
   const child = spawn(process.execPath, [path.join(sidecar, "index.mjs")],
-    { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, KETPLUS_FAKE_ATTEMPTS: attemptsFile } });
+    { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, FAIFOCODE_FAKE_ATTEMPTS: attemptsFile } });
   const exited = new Promise((resolve) => child.once("exit", resolve));
   t.after(async () => { child.kill(); await exited; });
   const events = [];
@@ -117,7 +117,7 @@ async function fixture(t, attempts = []) {
   return { root, turn, setAttempts, stderr: () => stderr };
 }
 
-const servers = { ketplus_agents: { command: "agents" }, ketplus_browser: { command: "browser" } };
+const servers = { faifocode_agents: { command: "agents" }, faifocode_browser: { command: "browser" } };
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
 
 // A checkout with a tracked file, a second branch and a linked worktree, like a task's.
@@ -154,15 +154,15 @@ test("a team's review round verifies without a prompt: reads, runs commands, wri
     { tool: "Bash", input: { command: `printf built > ${path.join(scratch, "build.log")}` } },
     { tool: "Write", input: { file_path: path.join(scratch, "notes.md"), content: "notes" } },
     { tool: "Edit", input: { file_path: path.join(scratch, "notes.md"), old_string: "notes", new_string: "more" } },
-    { tool: "mcp__ketplus_agents__agents_send", input: { to: "1234", message: "Verdict: no findings" } },
-    { tool: "mcp__ketplus_browser__browser_capture", input: {} },
+    { tool: "mcp__faifocode_agents__agents_send", input: { to: "1234", message: "Verdict: no findings" } },
+    { tool: "mcp__faifocode_browser__browser_capture", input: {} },
   ]);
   const result = await f.turn({ cwd: repo, permission: "danger-full-access", reviewGuard: true,
     reviewProfile: "verify", scratchDirectory: scratch, mcpServers: servers });
   assert.deepEqual(result.prompts, []);
   assert.equal(result.query.permissionMode, "default");
   assert.equal(result.query.skip, false);
-  assert.deepEqual(result.query.allowedTools, ["mcp__ketplus_browser__*", "mcp__ketplus_agents__*"]);
+  assert.deepEqual(result.query.allowedTools, ["mcp__faifocode_browser__*", "mcp__faifocode_agents__*"]);
   assert.deepEqual(result.query.hooks, ["PreToolUse"]);
   assert.ok(result.query.additionalDirectories.includes(scratch));
   // Caches and build outputs are pointed into the scratch directory, where they can be written.
@@ -244,8 +244,8 @@ test("a turn review outside a team keeps the read profile, also against settings
     { tool: "Read", input: { file_path: "/nonexistent/x" } },
     { tool: "Bash", input: { command: "echo hi" } },
     { tool: "Write", input: { file_path: "/nonexistent/x", content: "x" } },
-    { tool: "mcp__ketplus_browser__browser_capture", input: {} },
-    { tool: "mcp__ketplus_agents__agents_send", input: {} },
+    { tool: "mcp__faifocode_browser__browser_capture", input: {} },
+    { tool: "mcp__faifocode_agents__agents_send", input: {} },
     { tool: "WebFetch", input: { url: "https://example.invalid/" } },
     { tool: "WebSearch", input: { query: "x" } },
     { tool: "KillShell", input: { shell_id: "1" } },
@@ -260,7 +260,7 @@ test("a turn review outside a team keeps the read profile, also against settings
     // cannot let a read review run a command.
     assert.deepEqual(result.query.hooks, ["PreToolUse"]);
     assert.equal(result.query.instructions, "");
-    assert.deepEqual(result.query.allowedTools, ["mcp__ketplus_agents__*"]);
+    assert.deepEqual(result.query.allowedTools, ["mcp__faifocode_agents__*"]);
     assert.deepEqual(result.decisions.map((decision) => [decision.hook, decision.behavior]),
       [["allow", "allow"], ["deny", "deny"], ["deny", "deny"], ["deny", "deny"], ["allow", "allow"],
         ["deny", "deny"], ["deny", "deny"], ["deny", "deny"]]);

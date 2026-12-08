@@ -1,12 +1,12 @@
 #!/bin/sh
 # A local CLI fixture: record opt-in, never open a browser or start a real renderer.
-printf '%s\n' "$@" > "$KETPLUS_ATLAS_FIXTURE_RECORD/argv"
-pwd > "$KETPLUS_ATLAS_FIXTURE_RECORD/cwd"
+printf '%s\n' "$@" > "$FAIFOCODE_ATLAS_FIXTURE_RECORD/argv"
+pwd > "$FAIFOCODE_ATLAS_FIXTURE_RECORD/cwd"
 port=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --port) shift; port="$1";;
-        --renderer) printf 'renderer\n' > "$KETPLUS_ATLAS_FIXTURE_RECORD/renderer";;
+        --renderer) printf 'renderer\n' > "$FAIFOCODE_ATLAS_FIXTURE_RECORD/renderer";;
     esac
     shift
 done

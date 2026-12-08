@@ -159,7 +159,7 @@ class AgentHostPort {
 };
 
 // Brokers messages between conversations on this host: capability tokens for the injected
-// ketplus_agents MCP server, the agents.* operations it calls, delivery and the loop guard.
+// faifocode_agents MCP server, the agents.* operations it calls, delivery and the loop guard.
 class AgentBroker final : public QObject {
     Q_OBJECT
 

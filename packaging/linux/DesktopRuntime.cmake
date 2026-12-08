@@ -80,7 +80,7 @@ add_custom_target(faifocode_linux_packages
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/packaging/linux/build-packages.py"
         --build-dir "${CMAKE_BINARY_DIR}" --out "${FAIFOCODE_LINUX_PACKAGE_OUTPUT_DIR}"
         --version "${PROJECT_VERSION}" --architecture "${CMAKE_SYSTEM_PROCESSOR}"
-        --expected-control-url "${KETPLUS_CONTROL_URL}" --qt-version "${Qt6_VERSION}"
+        --expected-control-url "${FAIFOCODE_CONTROL_URL}" --qt-version "${Qt6_VERSION}"
     # Every target the Runtime component installs, or `cmake --install` finds it missing.
     DEPENDS faifocode_pro ketplus_daemon ketplusctl ketplus-runner faifocode_bundle_browser_runtime
     USES_TERMINAL VERBATIM)

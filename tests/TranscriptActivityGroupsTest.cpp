@@ -138,7 +138,7 @@ class TranscriptActivityGroupsTest final : public QObject {
                           QJsonObject{{"path", "b"}, {"added", 1}, {"known", true}}}}}),
             QStringLiteral("Ran 2 commands, edited 2 files +5 -1"));
         QCOMPARE(summary({family("browser", 3), family("tool:node_repl", 2)}),
-                 QStringLiteral("Used ketplus_browser 3 times, used node_repl 2 times"));
+                 QStringLiteral("Used faifocode_browser 3 times, used node_repl 2 times"));
         QCOMPARE(
             summary({family("command", 1), family("tool:node_repl", 1), family("subagent", 1),
                      family("subagent.step", 2), family("wait", 1)},
@@ -516,20 +516,20 @@ class TranscriptActivityGroupsTest final : public QObject {
         QCOMPARE(rows.at(0).value("groupRole").toString(), QStringLiteral("leader"));
         QCOMPARE(rows.at(0).value("groupSize").toInt(), 6);
         QCOMPARE(rows.at(0).value("groupSummary").toString(),
-                 QStringLiteral("Ran 2 commands, used ketplus_browser, searched the web, read a "
+                 QStringLiteral("Ran 2 commands, used faifocode_browser, searched the web, read a "
                                 "file, used a tool"));
     }
 
     // As in the mock, MCP tool calls, image steps, waits and subagents stay in the group, and
-    // its line names each server with its count (T-91): "Used ketplus_browser 2 times, …".
+    // its line names each server with its count (T-91): "Used faifocode_browser 2 times, …".
     void toolServersImagesAndWaitsCollapseIntoTheGroup() {
         const auto served = [](const QString& key, const QString& subtype, const QString& server) {
             auto row = activity(key, subtype);
             row.insert("activityFacts", QVariantMap{{"server", server}});
             return row;
         };
-        QList<QVariantMap> rows{served("b1", "ketplusBrowser", "ketplus_browser"),
-                                served("b2", "ketplusBrowser", "ketplus_browser"),
+        QList<QVariantMap> rows{served("b1", "ketplusBrowser", "faifocode_browser"),
+                                served("b2", "ketplusBrowser", "faifocode_browser"),
                                 served("m1", "integration", "node_repl"),
                                 served("m2", "integration", "node_repl"),
                                 activity("w1", "webSearch"),
@@ -542,7 +542,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         QCOMPARE(rows.at(0).value("groupSize").toInt(), 9);
         QCOMPARE(rows.at(0).value("groupSummary").toString(),
                  QStringLiteral(
-                     "Used ketplus_browser 2 times, used node_repl 2 times, searched the web, "
+                     "Used faifocode_browser 2 times, used node_repl 2 times, searched the web, "
                      "viewed an image, generated an image, waited, used a subagent"));
     }
 
@@ -685,15 +685,17 @@ class TranscriptActivityGroupsTest final : public QObject {
 
     void browserStepsWithoutImagesCollapse() {
         QFETCH(QString, tool);
-        const QJsonObject item{
-            {"id", "step"}, {"type", "mcpToolCall"}, {"server", "ketplus_browser"}, {"tool", tool}};
+        const QJsonObject item{{"id", "step"},
+                               {"type", "mcpToolCall"},
+                               {"server", "faifocode_browser"},
+                               {"tool", tool}};
         for (const bool completed : {false, true}) {
             auto step = activityMessage(item, completed);
             step.insert("turnId", "turn-1");
             QList<QVariantMap> rows{activity("before", "ketplusBrowser"), step,
                                     activity("after", "ketplusBrowser")};
             assignActivityGroups(rows);
-            QCOMPARE(rows.at(0).value("groupSummary").toString(), "Used ketplus_browser 3 times");
+            QCOMPARE(rows.at(0).value("groupSummary").toString(), "Used faifocode_browser 3 times");
             QCOMPARE(rows.at(0).value("groupSize").toInt(), 3);
             QCOMPARE(rows.at(1).value("groupRole").toString(), "member");
             QCOMPARE(rows.at(0).value("groupRunning").toBool(), !completed);
@@ -712,7 +714,7 @@ class TranscriptActivityGroupsTest final : public QObject {
         QFETCH(QString, tool);
         auto capture = activityMessage({{"id", "capture"},
                                         {"type", "mcpToolCall"},
-                                        {"server", "ketplus_browser"},
+                                        {"server", "faifocode_browser"},
                                         {"tool", tool}},
                                        false);
         capture.insert("turnId", "turn-1");

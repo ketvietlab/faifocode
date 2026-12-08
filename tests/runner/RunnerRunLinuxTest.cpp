@@ -13,7 +13,7 @@
 // Jobs through the run loop with the production command runner on Linux: the real job executor,
 // the Linux policy and the job's mounts, over the fake Relay and desktop. It needs a user session
 // with delegated cgroup v2 and unprivileged user namespaces, so it runs only with
-// KETPLUS_RUN_LINUX_JOB_TESTS=1.
+// FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
 namespace runner_run_test {
 namespace {
 
@@ -47,8 +47,8 @@ class RunnerRunLinuxTest : public QObject {
 };
 
 void RunnerRunLinuxTest::initTestCase() {
-    if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
-        QSKIP("set KETPLUS_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
+    if (qEnvironmentVariable("FAIFOCODE_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
+        QSKIP("set FAIFOCODE_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
     QVERIFY(QFileInfo(program).isExecutable());
 }
 

@@ -67,9 +67,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   namespace, `faifocode_*` targets, `FaifoCodeCM::*` and `FAIFOCODE_*` CMake options
   carry the new name; a configure still reads an old `KETPLUS_*` cache option once,
   with a deprecation warning (`core/cmake/LegacyCacheNames.cmake`). Environment
-  variables, executables such as `ketplus_daemon`/`ketplusctl`, MCP server names,
-  bundle identifiers, settings, data paths, Linux package and unit names, keychain
-  items and `X-KetPlus-*` headers still use the old name until their migration lands. The relay and session-key protocol constants
+  variables are `FAIFOCODE_*`; each entry point moves an old `KETPLUS_*` variable to
+  its new name at start (`core/src/core/LegacyEnvironment.h`). The MCP servers are
+  `faifocode_agents`, `faifocode_browser` and `faifocode_computer`; journal readers
+  still recognise the old `ketplus_*` names. Executables such as
+  `ketplus_daemon`/`ketplusctl`, bundle identifiers, settings, data paths, Linux
+  package and unit names, keychain items and `X-KetPlus-*` headers still use the old
+  name until their migration lands. The relay and session-key protocol constants
   (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
   Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays
   under that name until it is reinstalled from a DMG.
@@ -178,7 +182,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Tasks (`teams.tasks/1`, #457): `T-n` ids, one owner, the state table of ADR 0114 §6,
   criteria only the leader or the user writes, an append-only history, dependencies,
   and a handover that moves the task's own worktree and branch to the new owner.
-  Agent tools (#458): members get the `team_*` tools of the ketplus_agents server, the
+  Agent tools (#458): members get the `team_*` tools of the faifocode_agents server, the
   daemon checks the caller's role on every call (`role_forbidden` names the role that
   may), `leader` and `reviewer` are addresses for `agents_send`, `agents_list` shows
   role and lane, and each member's instructions explain its role. The leader's first
@@ -445,7 +449,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Search, Source Control and Settings. First use opens a folder welcome surface;
   file tabs show a kit breadcrumb outside the Scintilla document viewport. The
   Explorer, activity bar, tab strip, breadcrumb View diff, terminal placement and
-  the single status bar follow the Lite mock (#149); `KETPLUS_CAPTURE_STEPS` drives
+  the single status bar follow the Lite mock (#149); `FAIFOCODE_CAPTURE_STEPS` drives
   offscreen review captures (`docs/design-system.md`). Settings opens as a page of
   the window, shared with Pro through `core/src/app/SettingsWorkspace` (#155).
 
@@ -721,7 +725,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Conversation numbers and agent-to-agent messaging (0.1.49, ADR 0027): every
   daemon conversation has a host-unique `#4821` number, backfilled for existing
   journals and shown at the start of sidebar rows and the conversation header.
-  Claude, Codex and Cursor turns receive their own `ketplus_agents` MCP server
+  Claude, Codex and Cursor turns receive their own `faifocode_agents` MCP server
   (the daemon executable's `--mcp-agents` mode, a per-conversation token and an
   agents-only IPC scope). Messages to idle conversations start a turn; busy ones
   receive them, together and in order, when the turn ends (`urgent` puts a message first; on a team only the leader may send it, and it steers the member's running turn, `steering` or `urgent_waiting`; `team_member_interrupt` is the leader's last resort, ADR 2026-11-26); a final answer
@@ -859,7 +863,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   ACP has no system prompt, so it still arrives with each turn in the host block.
   The guidance asks for Vietnamese self-address "tui", light playful
   tone, accurate 🟢/🟡/🔴 progress and concrete next actions. The longer flirt-comedy
-  prompt is removed. With the ketplus_agents tools (ADR 0106), each user-started
+  prompt is removed. With the faifocode_agents tools (ADR 0106), each user-started
   turn records its work with the `work_report` tool instead of a markdown matrix:
   - the daemon merges items by key into the conversation's ledger, so unfinished work
     carries forward and implementation, verification and delivery stay separate checks;
@@ -946,7 +950,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   parity remains separate from MCP tool availability.
 - macOS computer use (ADR 0030): `apps/computer` builds the separately signed
   `FaifoComputer.app`, nested in `Contents/Helpers`. It owns the TCC grants
-  and serves the `ketplus_computer` MCP front. It enforces per-conversation app
+  and serves the `faifocode_computer` MCP front. It enforces per-conversation app
   approval, tiers, capture of granted apps only, a single control lease, the
   Stop button and Esc kill switch, and an audit log. Input is background-first
   (ADR 0031): accessibility `observe`/`act`, coordinate clicks mapped to

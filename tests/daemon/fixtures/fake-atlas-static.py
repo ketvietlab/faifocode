@@ -8,9 +8,9 @@ import signal
 import sys
 import time
 
-record = Path(os.environ["KETPLUS_ATLAS_FIXTURE_RECORD"])
+record = Path(os.environ["FAIFOCODE_ATLAS_FIXTURE_RECORD"])
 if sys.argv[1:] == ["--version"]:
-    if os.environ.get("KETPLUS_ATLAS_FIXTURE_HOLD_VERSION") == "1":
+    if os.environ.get("FAIFOCODE_ATLAS_FIXTURE_HOLD_VERSION") == "1":
         (record / "version-started").touch()
         while not (record / "version-continue").exists():
             time.sleep(0.01)

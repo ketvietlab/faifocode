@@ -11,13 +11,13 @@ import { parseOriginList } from "./origin-policy.mjs";
 import { PARAMS } from "./protocol.mjs";
 import * as z from "zod/v4";
 
-const maxImagePixels = Number(process.env.KETPLUS_BROWSER_MAX_IMAGE_PIXELS) || 4_000_000;
+const maxImagePixels = Number(process.env.FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS) || 4_000_000;
 
 // The origin ceiling comes from the host environment, never from tool input.
 const service = new BrowserService({
   artifactsDir:
-    process.env.KETPLUS_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `ketplus-browser-mcp-${process.pid}`),
-  allowedOrigins: parseOriginList(process.env.KETPLUS_BROWSER_ALLOWED_ORIGINS),
+    process.env.FAIFOCODE_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `ketplus-browser-mcp-${process.pid}`),
+  allowedOrigins: parseOriginList(process.env.FAIFOCODE_BROWSER_ALLOWED_ORIGINS),
   exposeArtifactPaths: true,
 });
 
@@ -108,7 +108,7 @@ function createServer() {
 // Hosts that cannot call a tool themselves (ACP) write the turn's end time, in epoch
 // milliseconds, to this per-conversation file. Sessions created before it are closed; one a
 // following turn already opened is kept.
-const turnEndFile = process.env.KETPLUS_BROWSER_TURN_END_FILE;
+const turnEndFile = process.env.FAIFOCODE_BROWSER_TURN_END_FILE;
 if (turnEndFile) {
   let lastTurnEnd = 0;
   fs.watchFile(turnEndFile, { interval: 250, persistent: false }, (current) => {

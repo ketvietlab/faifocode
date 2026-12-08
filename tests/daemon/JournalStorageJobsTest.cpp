@@ -339,12 +339,12 @@ class JournalStorageJobsTest final : public QObject {
         QVERIFY(!events.toArray().isEmpty());
     }
 
-    // The journal size check in docs/testing.md. It runs only when KETPLUS_JOURNAL_SIZE_CHECK
+    // The journal size check in docs/testing.md. It runs only when FAIFOCODE_JOURNAL_SIZE_CHECK
     // names a copy of a real journal, and it compacts that copy: never point it at a live one.
     void journalCopyShrinksOnFirstCompaction() {
-        const auto path = qEnvironmentVariable("KETPLUS_JOURNAL_SIZE_CHECK");
+        const auto path = qEnvironmentVariable("FAIFOCODE_JOURNAL_SIZE_CHECK");
         if (path.isEmpty())
-            QSKIP("Set KETPLUS_JOURNAL_SIZE_CHECK to a copy of a journal to run the size check.");
+            QSKIP("Set FAIFOCODE_JOURNAL_SIZE_CHECK to a copy of a journal to run the size check.");
         const auto gb = [](qint64 bytes) { return double(bytes) / 1e9; };
         const auto fileBefore = QFileInfo(path).size();
         QElapsedTimer timer;

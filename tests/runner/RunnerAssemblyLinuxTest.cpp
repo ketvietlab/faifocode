@@ -16,7 +16,7 @@
 // Real jobs through `run` as the runner's main wires it (RunnerAssembly::create), with the job
 // executor next to this binary, over the fake Relay on loopback and a paired desktop the test
 // plays. It needs a user session with delegated cgroup v2 and unprivileged user namespaces, so
-// it runs only with KETPLUS_RUN_LINUX_JOB_TESTS=1.
+// it runs only with FAIFOCODE_RUN_LINUX_JOB_TESTS=1.
 namespace runner_assembly_test {
 namespace {
 
@@ -79,8 +79,8 @@ class RunnerAssemblyLinuxTest : public QObject {
 };
 
 void RunnerAssemblyLinuxTest::initTestCase() {
-    if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
-        QSKIP("set KETPLUS_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
+    if (qEnvironmentVariable("FAIFOCODE_RUN_LINUX_JOB_TESTS") != QStringLiteral("1"))
+        QSKIP("set FAIFOCODE_RUN_LINUX_JOB_TESTS=1 in a prepared Linux user session");
     QVERIFY(
         QFileInfo(QCoreApplication::applicationDirPath() + "/ketplus_job_executor").isExecutable());
 }

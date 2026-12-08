@@ -163,7 +163,7 @@ void AgentWorkspaceViewTest::selectsModelsInUnifiedPicker() {
     view.setSessionState(QStringLiteral("Conversation"), QStringLiteral("Ready"), false);
     QTRY_VERIFY(model_provider_select::enabled(providers, "claude"));
     const auto capture = [&](const QString& suffix) {
-        const QString prefix = qEnvironmentVariable("KETPLUS_MODEL_PICKER_CAPTURE");
+        const QString prefix = qEnvironmentVariable("FAIFOCODE_MODEL_PICKER_CAPTURE");
         if (prefix.isEmpty())
             return true;
         const auto shot = view.quickView()->grabWindow();
@@ -431,7 +431,7 @@ void AgentWorkspaceViewTest::worktreeHeaderKeepsLabelVisible() {
     view.resize(1200, 700);
     QTRY_VERIFY(label->isVisible());
     QTRY_COMPARE(chip->width(), fullChip);
-    const auto capture = qEnvironmentVariable("KETPLUS_HEADER_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_HEADER_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -807,13 +807,14 @@ void AgentWorkspaceViewTest::composerPreview() {
     QCOMPARE(imagePreview->property("imageSource").toUrl().toLocalFile(), previewPath);
     QVERIFY(QMetaObject::invokeMethod(imagePreview, "close"));
     QTRY_VERIFY(!imagePreview->property("visible").toBool());
-    const QString capture = qEnvironmentVariable("KETPLUS_COMPOSER_CAPTURE");
+    const QString capture = qEnvironmentVariable("FAIFOCODE_COMPOSER_CAPTURE");
     if (!capture.isEmpty()) {
         const auto shot = view.quickView()->grabWindow();
         QVERIFY(!shot.isNull());
         QVERIFY(shot.save(capture));
         // Opt-in time for native computer-use inspection of this synthetic fixture.
-        QTest::qWait(qBound(0, qEnvironmentVariableIntValue("KETPLUS_COMPOSER_INSPECT_MS"), 60000));
+        QTest::qWait(
+            qBound(0, qEnvironmentVariableIntValue("FAIFOCODE_COMPOSER_INSPECT_MS"), 60000));
     }
     auto* permissionButton = root->findChild<QQuickItem*>("permissionButton");
     QVERIFY(permissionButton);
@@ -958,7 +959,7 @@ void AgentWorkspaceViewTest::tooltipsFollowDesignSystem() {
 
     tooltip->setProperty("visible", true);
     QTRY_VERIFY(tooltip->property("visible").toBool());
-    const QString capture = qEnvironmentVariable("KETPLUS_TOOLTIP_CAPTURE");
+    const QString capture = qEnvironmentVariable("FAIFOCODE_TOOLTIP_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(100);
         const auto shot = view.quickView()->grabWindow();
@@ -1015,7 +1016,7 @@ void AgentWorkspaceViewTest::contextMenuFollowsDesignSystem() {
     QVERIFY(QMetaObject::invokeMethod(worktree, "triggered"));
     QTRY_COMPARE(requested.count(), 1);
     QCOMPARE(requested.first().first().toString(), QStringLiteral("conversation"));
-    const QString capture = qEnvironmentVariable("KETPLUS_CONTEXT_MENU_CAPTURE");
+    const QString capture = qEnvironmentVariable("FAIFOCODE_CONTEXT_MENU_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(100);
         const auto shot = view.quickView()->grabWindow();
@@ -1360,7 +1361,7 @@ void AgentWorkspaceViewTest::composerPlaceholderTracksCaret() {
     QTRY_VERIFY(!placeholder->isVisible());
     input->setProperty("text", "");
     QTRY_VERIFY(placeholder->isVisible());
-    const auto capture = qEnvironmentVariable("KETPLUS_COMPOSER_CORE_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_COMPOSER_CORE_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(30);
         QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -1891,7 +1892,7 @@ void AgentWorkspaceViewTest::markdownHeadingsAndInlineCodeStayNearBodySize() {
         QCOMPARE(cursor.charFormat().fontLetterSpacing(), 0.0);
     }
     QVERIFY(findVisualItem(body, "messageInlineCodeChip") == nullptr);
-    if (const auto capturePath = qEnvironmentVariable("KETPLUS_INLINE_CODE_CAPTURE");
+    if (const auto capturePath = qEnvironmentVariable("FAIFOCODE_INLINE_CODE_CAPTURE");
         !capturePath.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QTest::qWait(100);
@@ -2023,7 +2024,7 @@ void AgentWorkspaceViewTest::compactCodeBlocks() {
     QVERIFY(QMetaObject::invokeMethod(body, "copy"));
     QCOMPARE(QGuiApplication::clipboard()->text(), plain);
     QVERIFY(QMetaObject::invokeMethod(body, "deselect"));
-    const auto capturePath = qEnvironmentVariable("KETPLUS_SNIPPET_CAPTURE");
+    const auto capturePath = qEnvironmentVariable("FAIFOCODE_SNIPPET_CAPTURE");
     if (!capturePath.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QTest::qWait(100);
@@ -2262,8 +2263,8 @@ void AgentWorkspaceViewTest::pastesImagesAndOpensIndividualFiles() {
 }
 
 void AgentWorkspaceViewTest::liveCodexSmoke() {
-    if (!qEnvironmentVariableIsSet("KETPLUS_RUN_LIVE_AGENT_TEST")) {
-        QSKIP("Set KETPLUS_RUN_LIVE_AGENT_TEST=1 to make an authenticated model call.");
+    if (!qEnvironmentVariableIsSet("FAIFOCODE_RUN_LIVE_AGENT_TEST")) {
+        QSKIP("Set FAIFOCODE_RUN_LIVE_AGENT_TEST=1 to make an authenticated model call.");
     }
 
     QTemporaryDir worktree;
@@ -2276,7 +2277,7 @@ void AgentWorkspaceViewTest::liveCodexSmoke() {
     QVERIFY(!models.first().first().toList().isEmpty());
     manager.submitPrompt(
         worktree.path(),
-        QStringLiteral("Reply with exactly KETPLUS_LIVE_OK. Do not use tools or modify files."),
+        QStringLiteral("Reply with exactly FAIFOCODE_LIVE_OK. Do not use tools or modify files."),
         {{"provider", "codex"},
          {"model", "gpt-5.6-luna"},
          {"effort", "medium"},
@@ -2290,7 +2291,7 @@ void AgentWorkspaceViewTest::liveCodexSmoke() {
         if (entry.value(QStringLiteral("kind")).toString() == QStringLiteral("assistant") &&
             entry.value(QStringLiteral("body"))
                 .toString()
-                .contains(QStringLiteral("KETPLUS_LIVE_OK"))) {
+                .contains(QStringLiteral("FAIFOCODE_LIVE_OK"))) {
             foundExpectedReply = true;
             break;
         }
@@ -2322,7 +2323,7 @@ void AgentWorkspaceViewTest::userBubbleFitsShortTextAndWrapsLongText() {
              faifo::userMessageRecipe(faifo::Theme::Dark).text);
     QCOMPARE(surface->property("color").value<QColor>(),
              faifo::userMessageRecipe(faifo::Theme::Dark).background);
-    const auto capture = qEnvironmentVariable("KETPLUS_USER_BUBBLE_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_USER_BUBBLE_CAPTURE");
     if (!capture.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QTest::qWait(100);
@@ -2757,7 +2758,7 @@ void AgentWorkspaceViewTest::transcriptNoticesUseRuntimeState() {
     QVERIFY(turnNotice);
     QCOMPARE(failure->mapToScene(QPointF()).x(), turnNotice->mapToScene(QPointF()).x());
     QCOMPARE(failure->width(), turnNotice->width());
-    const auto capture = qEnvironmentVariable("KETPLUS_NOTICE_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_NOTICE_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(80);
         QVERIFY(view.quickView()->grabWindow().save(capture));

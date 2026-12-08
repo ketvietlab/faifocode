@@ -14,7 +14,7 @@ namespace faifocode::computer_tools {
 
 // ADR 0030. The FaifoComputer agent app enforces access; this module decides whether a
 // conversation gets the stdio front at all and mints the token the agent checks.
-inline constexpr auto serverName = "ketplus_computer";
+inline constexpr auto serverName = "faifocode_computer";
 inline constexpr auto agentAppName = "FaifoComputer.app";
 inline constexpr auto frontExecutable = "Contents/MacOS/ketplus-computer-mcp";
 
@@ -43,16 +43,16 @@ struct Launch final {
     QHash<QString, QString> env;
 };
 
-// <FaifoCode data>/computer-tools.json, or KETPLUS_COMPUTER_TOOLS_CONFIG.
+// <FaifoCode data>/computer-tools.json, or FAIFOCODE_COMPUTER_TOOLS_CONFIG.
 [[nodiscard]] QString settingsFilePath();
-// <FaifoCode data>/computer (0700), or KETPLUS_COMPUTER_DIR. Shared with the agent app.
+// <FaifoCode data>/computer (0700), or FAIFOCODE_COMPUTER_DIR. Shared with the agent app.
 [[nodiscard]] QString agentDirectory();
 // Missing or unreadable files yield the defaults (disabled).
 [[nodiscard]] Settings loadSettings(const QString& path = settingsFilePath());
 // Keeps unknown keys; writes atomically with owner-only permissions.
 bool saveSettings(const Settings& settings, const QString& path = settingsFilePath());
 
-// KETPLUS_COMPUTER_APP (an app bundle) first, then the app nested beside the
+// FAIFOCODE_COMPUTER_APP (an app bundle) first, then the app nested beside the
 // executable: Contents/Helpers for the daemon, ../Helpers for the desktop app.
 [[nodiscard]] QString findFrontExecutable(const QString& applicationDir);
 

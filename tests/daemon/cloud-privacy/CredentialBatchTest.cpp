@@ -75,7 +75,7 @@ struct Fixture {
     QList<QJsonArray> batches;
     QHash<QString, QJsonObject> metadata;
     Fixture(int accounts, int sessions) {
-        qputenv("KETPLUS_DAEMON_DATA_DIR", directory.path().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_DATA_DIR", directory.path().toUtf8());
         backend = std::make_shared<CountingBackend>();
         client = std::make_unique<CloudControlClient>(&journal, &host);
         Access::configure(*client, transport);
@@ -130,7 +130,7 @@ struct Fixture {
         backend->reads = 0;
         backend->writes = 0;
     }
-    ~Fixture() { qunsetenv("KETPLUS_DAEMON_DATA_DIR"); }
+    ~Fixture() { qunsetenv("FAIFOCODE_DAEMON_DATA_DIR"); }
     void reply(const QString& path, const QJsonValue& body, int status = 200) {
         transport.statusForPath[path] = status;
         transport.responseForPath[path] = body.isArray() ? QJsonDocument(body.toArray()).toJson()
@@ -350,10 +350,10 @@ class CredentialBatchTest final : public QObject {
         QTest::addColumn<int>("accounts");
         QTest::addColumn<int>("sessions");
         QTest::addColumn<QString>("operation");
-        const auto sizes = qEnvironmentVariableIsSet("KETPLUS_CREDENTIAL_MEASURE")
+        const auto sizes = qEnvironmentVariableIsSet("FAIFOCODE_CREDENTIAL_MEASURE")
                                ? QList<int>{2000, 8000, 20000}
                                : QList<int>{200};
-        const auto live = qEnvironmentVariableIsSet("KETPLUS_CREDENTIAL_MEASURE")
+        const auto live = qEnvironmentVariableIsSet("FAIFOCODE_CREDENTIAL_MEASURE")
                               ? QList<int>{100}
                               : QList<int>{2, 20};
         for (const auto accounts : sizes)

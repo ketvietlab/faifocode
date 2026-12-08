@@ -47,7 +47,7 @@ DeclarationIndex::DeclarationIndex(QString storePath, Limits limits)
     : limits_(limits), store_(std::move(storePath)) {}
 
 QString DeclarationIndex::defaultStorePath() {
-    const QString overridden = qEnvironmentVariable("KETPLUS_DECLARATION_STORE");
+    const QString overridden = qEnvironmentVariable("FAIFOCODE_DECLARATION_STORE");
     if (!overridden.isEmpty())
         return overridden;
     return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) +

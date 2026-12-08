@@ -13,7 +13,12 @@
 // the desktop (faifocode_ai) share one argument builder.
 namespace faifocode::browser_tools {
 
-inline constexpr auto serverName = "ketplus_browser";
+inline constexpr auto serverName = "faifocode_browser";
+// The server's name before the FaifoCode rename (ADR 0141), still found in older journals.
+inline constexpr auto legacyServerName = "ketplus_browser";
+inline bool isServerName(const QString& name) {
+    return name == QLatin1String(serverName) || name == QLatin1String(legacyServerName);
+}
 inline constexpr auto defaultToolsApprovalMode = "approve";
 inline constexpr int minimumNodeMajor = 22;
 // browser-tools.json schema. Files without `schemaVersion` were written by the stage-0
@@ -56,7 +61,7 @@ struct Probes final {
 // A missing file loads the defaults; a corrupt or oversized one loads disabled (fail closed).
 // JSON settings file shared by desktop and daemon (both run as the same user):
 // $GenericDataLocation/Ketsuite/KetPlus/browser-tools.json, overridable with
-// KETPLUS_BROWSER_TOOLS_CONFIG for tests.
+// FAIFOCODE_BROWSER_TOOLS_CONFIG for tests.
 [[nodiscard]] QString settingsFilePath();
 [[nodiscard]] QString defaultArtifactsDirectory();
 [[nodiscard]] Settings loadSettings(const QString& path = settingsFilePath());

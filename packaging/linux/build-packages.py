@@ -218,7 +218,7 @@ def main():
     arch, deb_arch = architecture(args.architecture)
     build = args.build_dir.resolve(strict=True)
     cache = read_cache(build)
-    if cache.get("KETPLUS_CONTROL_URL") != args.expected_control_url:
+    if cache.get("FAIFOCODE_CONTROL_URL") != args.expected_control_url:
         raise ValueError("The requested control URL does not match the configured build")
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "0"))
     if epoch <= 0:

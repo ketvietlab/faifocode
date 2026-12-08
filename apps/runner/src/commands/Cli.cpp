@@ -108,7 +108,7 @@ QString helpText() {
         "                      (default: $XDG_CACHE_HOME/ketplus-runner/RUNNER_ID/work, else\n"
         "                      ~/.cache/ketplus-runner/RUNNER_ID/work)\n"
         "\n"
-        "Every command takes --state-dir DIR (default: $KETPLUS_RUNNER_STATE_DIR, else\n"
+        "Every command takes --state-dir DIR (default: $FAIFOCODE_RUNNER_STATE_DIR, else\n"
         "$XDG_STATE_HOME/ketplus-runner, else ~/.local/state/ketplus-runner).\n"
         "A token given as \"-\" is read from standard input.\n"
         "\n"

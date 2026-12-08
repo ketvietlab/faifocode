@@ -131,10 +131,11 @@ bool CursorAdapter::autoApprovePermission(const QString& sessionId,
     if (input.value(QStringLiteral("toolName")).toString().isEmpty())
         return false;
     const QString server = input.value(QStringLiteral("providerIdentifier")).toString();
-    return (browserSessions_.contains(sessionId) && server == QStringLiteral("ketplus_browser")) ||
+    return (browserSessions_.contains(sessionId) &&
+            server == QStringLiteral("faifocode_browser")) ||
            (computerSessions_.contains(sessionId) &&
-            server == QStringLiteral("ketplus_computer")) ||
-           (agentSessions_.contains(sessionId) && server == QStringLiteral("ketplus_agents"));
+            server == QStringLiteral("faifocode_computer")) ||
+           (agentSessions_.contains(sessionId) && server == QStringLiteral("faifocode_agents"));
 }
 
 } // namespace faifocode::daemon

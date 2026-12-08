@@ -19,7 +19,7 @@ if(APPLE)
     add_test(NAME faifocode_macos_update_build_policy_tests
         COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/packaging/test_macos_update_build_policy.py")
     set_tests_properties(faifocode_macos_update_build_policy_tests PROPERTIES
-        ENVIRONMENT "KETPLUS_TEST_CMAKE=${CMAKE_COMMAND}"
+        ENVIRONMENT "FAIFOCODE_TEST_CMAKE=${CMAKE_COMMAND}"
         LABELS packaging)
 endif()
 
@@ -32,7 +32,7 @@ function(faifocode_add_gui_test target)
     faifocode_enable_warnings(${target})
     add_test(NAME ${target} COMMAND ${target})
     set_tests_properties(${target} PROPERTIES ENVIRONMENT
-        "QT_QPA_PLATFORM=offscreen;KETPLUS_DISABLE_DAEMON_AUTOSTART=1;KETPLUS_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;KETPLUS_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;KETPLUS_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
+        "QT_QPA_PLATFORM=offscreen;FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1;FAIFOCODE_BROWSER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-browser-tools.json;FAIFOCODE_COMPUTER_TOOLS_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer-tools.json;FAIFOCODE_COMPUTER_DIR=${CMAKE_CURRENT_BINARY_DIR}/${target}-computer")
 endfunction()
 
 faifocode_add_gui_test(faifocode_qa_settings_isolation_tests
@@ -408,7 +408,7 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}"
             "-DFAIFOCODE_APP_BUNDLE=$<TARGET_BUNDLE_DIR:faifocode_pro>"
             "-DFAIFOCODE_PRODUCT_VERSION=${PROJECT_VERSION}"
-            "-DKETPLUS_CONTROL_URL=${KETPLUS_CONTROL_URL}"
+            "-DFAIFOCODE_CONTROL_URL=${FAIFOCODE_CONTROL_URL}"
             "-DFAIFOCODE_PRODUCTION_RELEASE=${FAIFOCODE_PRODUCTION_RELEASE}"
             -P "${PROJECT_SOURCE_DIR}/packaging/macos/VerifyBundle.cmake"
     )

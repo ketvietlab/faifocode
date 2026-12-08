@@ -24,7 +24,7 @@ void finish(id delegate, SEL selector, SPUUpdater* updater, SPUUpdateCheck check
         std::fprintf(stderr, "sparkle-qa underlying=%s:%ld\n", inner.domain.UTF8String,
                      static_cast<long>(inner.code));
     }
-    const char* retry = std::getenv("KETPLUS_SPARKLE_QA_RETRY");
+    const char* retry = std::getenv("FAIFOCODE_SPARKLE_QA_RETRY");
     if (!retryIssued && retry != nullptr && *retry == '1' && error.code == SUDownloadError) {
         retryIssued = true;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -69,8 +69,8 @@ bool isChildOf(NSString* path, NSString* root) {
 __attribute__((constructor)) static void installSparkleQaTrigger() {
     @autoreleasepool {
         NSBundle* bundle = NSBundle.mainBundle;
-        const char* rawRoot = std::getenv("KETPLUS_SPARKLE_QA_ROOT");
-        const char* rawSettings = std::getenv("KETPLUS_QA_SETTINGS_DIR");
+        const char* rawRoot = std::getenv("FAIFOCODE_SPARKLE_QA_ROOT");
+        const char* rawSettings = std::getenv("FAIFOCODE_QA_SETTINGS_DIR");
         NSString* root =
             rawRoot == nullptr ? nil : canonicalPath([NSString stringWithUTF8String:rawRoot]);
         NSString* settings =

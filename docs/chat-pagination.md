@@ -255,11 +255,11 @@ presentation remain separate validated layers.
   following. Continuous mouse and synthesized touchpad events run while new
   messages and deltas arrive. Touchpad fixtures include a scroll-begin phase
   and event timestamps so Qt exercises its pixel-scrolling path.
-- Optional pixel comparisons: `KETPLUS_PAGINATION_CAPTURE=/tmp/pages` captures
+- Optional pixel comparisons: `FAIFOCODE_PAGINATION_CAPTURE=/tmp/pages` captures
   20 frames per width while growing a cached message above the reader after a
-  prepend; `KETPLUS_CHAT_CAPTURE=/tmp/stream` checks 36 frames in each of four
+  prepend; `FAIFOCODE_CHAT_CAPTURE=/tmp/stream` checks 36 frames in each of four
   long-message streaming cases. RGB differences up to 2 allow glyph rounding.
-  `KETPLUS_REFLOW_CAPTURE=/tmp/reflow` saves before/after images for the table
+  `FAIFOCODE_REFLOW_CAPTURE=/tmp/reflow` saves before/after images for the table
   cases in `streamingTableKeepsReadingParagraph`.
 
 ## Original investigation

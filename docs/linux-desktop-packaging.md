@@ -22,7 +22,7 @@ the committed source before the final build. Never run from a dirty source tree
 when recording release provenance.
 
 ```sh
-docker build --build-arg KETPLUS_DESKTOP=1 \
+docker build --build-arg FAIFOCODE_DESKTOP=1 \
   --build-arg 'QT_MODULES=qt5compat qtwebengine qtwebview qtwebsockets qtwebchannel qtpositioning qtshadertools' \
   -f packaging/linux/Dockerfile.build -t ketplus-pro-builder .
 mkdir -p "$BUILD_ROOT/home"

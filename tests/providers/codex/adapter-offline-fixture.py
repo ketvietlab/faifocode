@@ -40,7 +40,7 @@ def launch(config_file, arguments):
 
 
 def worker(log):
-    epoch = os.environ["KETPLUS_AGENT_TRANSPORT_EPOCH"]
+    epoch = os.environ["FAIFOCODE_AGENT_TRANSPORT_EPOCH"]
     append(log, "mcp", epoch=epoch)
     timer = threading.Timer(45, lambda: os._exit(0))
     timer.daemon = True

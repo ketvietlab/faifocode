@@ -57,7 +57,7 @@ class LocalIpcServer final : public QObject {
         QString clientId;
         bool authenticated{false};
         bool activityGroups{false};
-        // ADR 0027: a ketplus_agents MCP server, authenticated by a conversation token. It may
+        // ADR 0027: a faifocode_agents MCP server, authenticated by a conversation token. It may
         // only call agents.* operations and never receives session events.
         QString agentToken;
     };

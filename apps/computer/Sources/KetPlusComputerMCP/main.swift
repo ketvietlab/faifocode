@@ -7,7 +7,7 @@ import Foundation
 let serverVersion = "0.1.0"
 let instructions = """
     FaifoComputer controls native macOS apps. Use it only when no MCP server, shell command \
-    or ketplus_browser tool can do the task. Call list_apps, then request_access for the apps \
+    or faifocode_browser tool can do the task. Call list_apps, then request_access for the apps \
     you need; the user approves them. Screenshots show only granted apps, and every coordinate \
     is a pixel of the most recent screenshot. Terminals and IDEs accept clicks only; browsers \
     other than Safari are view-only. If a tool reports CANCELLED, REMOTE_TURN or SECURE_INPUT, \
@@ -95,7 +95,7 @@ func handle(_ message: [String: Any]) {
         emit(["jsonrpc": "2.0", "id": id, "result": [
             "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
             "capabilities": ["tools": [String: Any]()],
-            "serverInfo": ["name": "ketplus_computer", "version": serverVersion],
+            "serverInfo": ["name": "faifocode_computer", "version": serverVersion],
             "instructions": instructions,
         ]])
     case "ping":

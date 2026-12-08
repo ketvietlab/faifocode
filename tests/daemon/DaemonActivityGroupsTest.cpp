@@ -17,7 +17,7 @@ QJsonObject command(const QString& id, const QString& status = "inProgress") {
 QJsonObject browser(const QString& id, const QString& tool) {
     return {{"item", QJsonObject{{"id", id},
                                  {"type", "mcpToolCall"},
-                                 {"server", "ketplus_browser"},
+                                 {"server", "faifocode_browser"},
                                  {"tool", tool}}}};
 }
 QJsonObject fileChange(const QString& id, const QJsonArray& changes,
@@ -264,9 +264,9 @@ class DaemonActivityGroupsTest : public QObject {
         };
         const QList<QJsonObject> steps{
             command("build", "completed"),
-            item("agents-1", "mcpToolCall", "agents_list", "ketplus_agents"),
+            item("agents-1", "mcpToolCall", "agents_list", "faifocode_agents"),
             browser("observe", "browser_observe"),
-            item("agents-2", "mcpToolCall", "agents_send", "ketplus_agents"),
+            item("agents-2", "mcpToolCall", "agents_send", "faifocode_agents"),
             item("spawn", "collabAgentToolCall", "spawnAgent"),
             item("wait-agent", "collabAgentToolCall", "wait"),
             item("sleep", "dynamicToolCall", "wait"),
@@ -360,8 +360,8 @@ class DaemonActivityGroupsTest : public QObject {
             return QJsonObject{{"item", body}};
         };
         for (const auto& hidden :
-             {item("send", "dynamicToolCall", "mcp__ketplus_agents__agents_send"),
-              item("tasks", "mcpToolCall", "team_tasks", "ketplus_agents")}) {
+             {item("send", "dynamicToolCall", "mcp__faifocode_agents__agents_send"),
+              item("tasks", "mcpToolCall", "team_tasks", "faifocode_agents")}) {
             const auto cursor = journal.appendEvent("session", 1, "item.completed", hidden);
             QVERIFY(cursor > 0);
             QCOMPARE(
@@ -373,7 +373,7 @@ class DaemonActivityGroupsTest : public QObject {
         QVERIFY(read > 0);
         QVERIFY(journal.appendEvent(
                     "session", 1, "item.completed",
-                    item("report", "dynamicToolCall", "mcp__ketplus_agents__work_report")) > 0);
+                    item("report", "dynamicToolCall", "mcp__faifocode_agents__work_report")) > 0);
         const auto second =
             journal.appendEvent("session", 1, "item.completed", command("build", "completed"));
         const auto first =
@@ -778,7 +778,7 @@ class DaemonActivityGroupsTest : public QObject {
                         "session", 1, "item.completed",
                         {{"item", QJsonObject{{"id", "send"},
                                               {"type", "dynamicToolCall"},
-                                              {"tool", "mcp__ketplus_agents__agents_send"},
+                                              {"tool", "mcp__faifocode_agents__agents_send"},
                                               {"status", "completed"}}}}) > 0);
             QCOMPARE(journal.activitySummaryEvent(last(journal, read))
                          .value("payload")

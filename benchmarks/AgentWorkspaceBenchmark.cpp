@@ -283,7 +283,7 @@ int main(int argc, char* argv[]) {
     } else {
         view.setActivePath(QDir::currentPath());
     }
-    if (qEnvironmentVariableIsSet("KETPLUS_BENCHMARK_ALWAYS_ON_TOP"))
+    if (qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_ALWAYS_ON_TOP"))
         view.setWindowFlag(Qt::WindowStaysOnTopHint);
     view.show();
     // macOS throttles or suppresses scene-graph frames for fully occluded windows.

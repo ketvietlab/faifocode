@@ -80,7 +80,7 @@ QUrl compiledControlUrl() {
 QUrl controlBaseUrl() {
     const QUrl defaultRelay = compiledControlUrl();
 #if defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
-    const QUrl configured(qEnvironmentVariable("KETPLUS_CONTROL_URL", defaultRelay.toString()));
+    const QUrl configured(qEnvironmentVariable("FAIFOCODE_CONTROL_URL", defaultRelay.toString()));
     const bool loopback = configured.host() == QStringLiteral("localhost") ||
                           configured.host() == QStringLiteral("127.0.0.1") ||
                           configured.host() == QStringLiteral("::1");

@@ -102,7 +102,7 @@ if(EXISTS "${STAGE}/bin/FaifoCodePro.exe")
     # A GUI program has no console output to read: started without a display (offscreen) it must
     # still be running after a few seconds, so a missing DLL or plugin shows as an early exit.
     set(ENV{QT_QPA_PLATFORM} offscreen)
-    set(ENV{KETPLUS_DISABLE_DAEMON_AUTOSTART} 1)
+    set(ENV{FAIFOCODE_DISABLE_DAEMON_AUTOSTART} 1)
     execute_process(COMMAND "${STAGE}/bin/FaifoCodePro.exe" RESULT_VARIABLE result
         OUTPUT_QUIET ERROR_VARIABLE gui_error TIMEOUT 8)
     if(NOT result MATCHES "timeout")

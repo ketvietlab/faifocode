@@ -221,7 +221,10 @@ void checkEnv(Checker& c, const QMap<QString, std::optional<QString>>& env) {
     bool valid = env.size() <= limits::maxEnvNames;
     qsizetype bytes = 0;
     for (auto it = env.cbegin(); it != env.cend(); ++it) {
-        valid = valid && isEnvName(it.key()) && !it.key().startsWith(QStringLiteral("KETPLUS_"));
+        // Both prefixes stay reserved: entry points still read the pre-rename names (ADR 0141).
+        valid = valid && isEnvName(it.key()) &&
+                !it.key().startsWith(QStringLiteral("FAIFOCODE_")) &&
+                !it.key().startsWith(QStringLiteral("KETPLUS_"));
         bytes += utf8Bytes(it.key());
         if (it.value()) {
             valid = valid && isExactText(*it.value());

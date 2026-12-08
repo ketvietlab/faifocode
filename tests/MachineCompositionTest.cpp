@@ -141,7 +141,7 @@ class MachineCompositionTest final : public QObject {
         sidebar.setFilterText({});
         QCOMPARE(sidebar.findChildren<QAbstractButton*>("productConversationButton").size(), 1);
         QVERIFY(sidebar.layoutProblems().isEmpty());
-        const auto captures = qEnvironmentVariable("KETPLUS_ORIGIN_CAPTURE_DIR");
+        const auto captures = qEnvironmentVariable("FAIFOCODE_ORIGIN_CAPTURE_DIR");
         if (!captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
             const auto name =

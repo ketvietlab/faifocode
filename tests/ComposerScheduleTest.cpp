@@ -243,7 +243,7 @@ void ComposerScheduleTest::markerNamesTheScheduleAndToastReportsAFailure() {
 
 // Offscreen grabs of the production composer. Absent directory: the slot does nothing.
 void ComposerScheduleTest::captureLightAndDark() {
-    const QString folder = qEnvironmentVariable("KETPLUS_COMPOSER_SCHEDULE_CAPTURE");
+    const QString folder = qEnvironmentVariable("FAIFOCODE_COMPOSER_SCHEDULE_CAPTURE");
     if (folder.isEmpty())
         return;
     QDir().mkpath(folder);

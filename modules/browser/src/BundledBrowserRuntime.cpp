@@ -130,7 +130,7 @@ std::optional<ToolLaunch> BundledRuntimeProvider::resolve(const QString& toolId,
             QFile::setPermissions(browserCacheDir_, QFileDevice::ReadOwner |
                                                         QFileDevice::WriteOwner |
                                                         QFileDevice::ExeOwner);
-        launch.env.insert(QStringLiteral("KETPLUS_BROWSER_CACHE"), browserCacheDir_);
+        launch.env.insert(QStringLiteral("FAIFOCODE_BROWSER_CACHE"), browserCacheDir_);
     }
     launch.packageVersion = runtime->version;
     launch.source = QLatin1String(sourceName);

@@ -33,7 +33,7 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
     command: process.execPath,
     args: [path.join(appRoot, "src/mcp.mjs")],
     cwd: appRoot,
-    env: { ...process.env, KETPLUS_BROWSER_ARTIFACTS: artifactsDir },
+    env: { ...process.env, FAIFOCODE_BROWSER_ARTIFACTS: artifactsDir },
     stderr: "pipe",
   });
   t.after(async () => {
@@ -140,7 +140,7 @@ async function connect(t, env = {}) {
     command: process.execPath,
     args: [path.join(appRoot, "src/mcp.mjs")],
     cwd: appRoot,
-    env: { ...process.env, KETPLUS_BROWSER_ARTIFACTS: artifactsDir, ...env },
+    env: { ...process.env, FAIFOCODE_BROWSER_ARTIFACTS: artifactsDir, ...env },
     stderr: "pipe",
   });
   t.after(async () => {
@@ -181,7 +181,7 @@ test("a turn-end signal closes the sessions opened before it and keeps later one
   const signalDir = await fs.mkdtemp(path.join(os.tmpdir(), "ketplus-browser-turn-"));
   t.after(() => fs.rm(signalDir, { recursive: true, force: true }));
   const signal = path.join(signalDir, "turn-end");
-  const client = await connect(t, { KETPLUS_BROWSER_TURN_END_FILE: signal });
+  const client = await connect(t, { FAIFOCODE_BROWSER_TURN_END_FILE: signal });
   const finished = await createSession(client);
   await fs.writeFile(signal, `${Date.now()}\n`);
   const next = await createSession(client);

@@ -7,7 +7,7 @@ namespace faifocode::remote {
 
 // What the conversation's transcript never shows, decided once for the daemon, Desktop and
 // the phone (through the cloud projection's `transcript` marker):
-// - FaifoCode's own agents server (`ketplus_agents`, `mcp__ketplus_agents__*` in Claude's
+// - FaifoCode's own agents server (`faifocode_agents`, `mcp__faifocode_agents__*` in Claude's
 //   naming): team plumbing such as agents_send, team_* and work_report. What it delivers shows
 //   through its own events: agent message cards, decision cards and the work report.
 // - `tasks.changed`, the provider's background task snapshot, which the task bar shows.

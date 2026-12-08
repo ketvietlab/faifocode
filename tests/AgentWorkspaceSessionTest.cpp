@@ -519,7 +519,7 @@ void AgentWorkspaceViewTest::workingIndicatorClockLifecycle() {
     QCOMPARE(icon->scale(), 1.0);
     QCOMPARE(label->opacity(), 1.0);
     QCOMPARE(label->mapToScene(QPointF{}), labelPosition);
-    const auto capture = qEnvironmentVariable("KETPLUS_WORKING_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_WORKING_CAPTURE");
     if (!capture.isEmpty()) {
         const auto first = view.quickView()->grabWindow();
         QVERIFY(!first.isNull());
@@ -543,9 +543,9 @@ void AgentWorkspaceViewTest::workingIndicatorClockLifecycle() {
     QTRY_VERIFY(icon->property("holdsClock").toBool());
     view.hide();
     QTRY_VERIFY(!icon->property("holdsClock").toBool());
-    qputenv("KETPLUS_REDUCED_MOTION", "1");
+    qputenv("FAIFOCODE_REDUCED_MOTION", "1");
     faifocode::AgentWorkspaceView reduced;
-    qunsetenv("KETPLUS_REDUCED_MOTION");
+    qunsetenv("FAIFOCODE_REDUCED_MOTION");
     QVERIFY(!reduced.workingMotionEnabled());
 }
 
@@ -584,9 +584,9 @@ void AgentWorkspaceViewTest::animatesRunningConversationStatus() {
     QTRY_VERIFY(row() && !row()->property("holdsClock").toBool());
 
     // Reduced motion keeps the icon still.
-    qputenv("KETPLUS_REDUCED_MOTION", "1");
+    qputenv("FAIFOCODE_REDUCED_MOTION", "1");
     faifocode::AgentWorkspaceView reduced;
-    qunsetenv("KETPLUS_REDUCED_MOTION");
+    qunsetenv("FAIFOCODE_REDUCED_MOTION");
     reduced.applyTheme(testPalette());
     reduced.resize(1000, 700);
     conversation["running"] = true;
@@ -787,7 +787,7 @@ void AgentWorkspaceViewTest::streamingPreservesReadingPosition() {
     // Streaming must preserve the current kit typography, including custom zoom.
     const qreal lineHeight = quickDocument->textDocument()->firstBlock().blockFormat().lineHeight();
     QVERIFY(lineHeight > 0);
-    auto capturePath = qEnvironmentVariable("KETPLUS_CHAT_CAPTURE");
+    auto capturePath = qEnvironmentVariable("FAIFOCODE_CHAT_CAPTURE");
     if (!capturePath.isEmpty())
         capturePath += QStringLiteral(".") + QTest::currentDataTag();
     QImage reference;

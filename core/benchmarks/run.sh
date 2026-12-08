@@ -78,9 +78,9 @@ cp "$temporary_dir/fixture-10mib.txt" "$temporary_dir/fixture-10mib.unknown"
             for run in 1 2 3 4 5 6 7; do
                 echo "CASE=$label RUN=$run"
                 if [[ -n "$fixture" ]]; then
-                    /usr/bin/time -l env KETPLUS_BENCHMARK_STARTUP=1 "$app_binary" "$fixture"
+                    /usr/bin/time -l env FAIFOCODE_BENCHMARK_STARTUP=1 "$app_binary" "$fixture"
                 else
-                    /usr/bin/time -l env KETPLUS_BENCHMARK_STARTUP=1 "$app_binary"
+                    /usr/bin/time -l env FAIFOCODE_BENCHMARK_STARTUP=1 "$app_binary"
                 fi
             done
         done

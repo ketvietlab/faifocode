@@ -19,7 +19,7 @@ conversation's current working directory.
 ## Decision
 
 `conversation-worktrees.sqlite` lives in `QStandardPaths::AppLocalDataLocation`,
-or `KETPLUS_CONVERSATION_WORKTREES` when tests override the path. The
+or `FAIFOCODE_CONVERSATION_WORKTREES` when tests override the path. The
 `conversation_worktrees` table maps conversation id to canonical worktree path,
 role (`primary` or `agent`), a hidden flag, and a created timestamp. The schema
 contains no credentials or transcript content.

@@ -71,12 +71,12 @@ class AtlasWorkspaceTest final : public QObject {
         cli.close();
         QVERIFY(cli.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                    QFileDevice::ExeOwner));
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
         const auto restore = qScopeGuard([&] {
-            oldCli.isNull() ? qunsetenv("KETPLUS_KETATLAS_CLI")
-                            : qputenv("KETPLUS_KETATLAS_CLI", oldCli);
+            oldCli.isNull() ? qunsetenv("FAIFOCODE_KETATLAS_CLI")
+                            : qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
         });
-        qputenv("KETPLUS_KETATLAS_CLI", cli.fileName().toUtf8());
+        qputenv("FAIFOCODE_KETATLAS_CLI", cli.fileName().toUtf8());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
         faifocode::ThemeManager theme(*qApp);
@@ -110,7 +110,7 @@ class AtlasWorkspaceTest final : public QObject {
         auto* dialog = window.findChild<faifo::Dialog*>("atlasRendererPermission");
         QVERIFY(dialog && dialog->isOpen());
         const auto capture = [&](const QString& entry) {
-            const auto dir = qEnvironmentVariable("KETPLUS_ATLAS_PERMISSION_ENTRY_CAPTURE_DIR");
+            const auto dir = qEnvironmentVariable("FAIFOCODE_ATLAS_PERMISSION_ENTRY_CAPTURE_DIR");
             if (dir.isEmpty())
                 return true;
             QCoreApplication::processEvents();
@@ -149,14 +149,14 @@ class AtlasWorkspaceTest final : public QObject {
         QCOMPARE(receipt.value("title").toString(), QString("Sample Atlas"));
         QCOMPARE(receipt.value("screens").toInt(), 0);
         QCOMPARE(receipt.value("flows").toInt(), 1);
-        const auto previousCli = qgetenv("KETPLUS_KETATLAS_CLI");
+        const auto previousCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
         const auto restoreCli = qScopeGuard([previousCli] {
             if (previousCli.isNull())
-                qunsetenv("KETPLUS_KETATLAS_CLI");
+                qunsetenv("FAIFOCODE_KETATLAS_CLI");
             else
-                qputenv("KETPLUS_KETATLAS_CLI", previousCli);
+                qputenv("FAIFOCODE_KETATLAS_CLI", previousCli);
         });
-        qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
+        qputenv("FAIFOCODE_KETATLAS_CLI", "/missing/ketatlas");
         QSignalSpy viewerChanges(chat, &faifocode::AgentWorkspaceView::atlasResultsChanged);
         chat->openAtlasResult("sample.ketatlas/atlas.json", true);
         QVERIFY(!viewerChanges.isEmpty());
@@ -216,22 +216,22 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(panelTitle && panelSearch);
         qInfo() << "Atlas panel title Qt position" << panelTitle->mapTo(&window, QPoint())
                 << "search" << panelSearch->mapTo(&window, QPoint());
-        if (const auto capture = qEnvironmentVariable("KETPLUS_UI_PARITY_CAPTURE");
+        if (const auto capture = qEnvironmentVariable("FAIFOCODE_UI_PARITY_CAPTURE");
             !capture.isEmpty())
             QVERIFY(window.grab().save(capture));
         QTRY_COMPARE(panel->findChildren<QWidget*>(QStringLiteral("conversationAtlasRow")).size(),
                      1);
-        const auto priorCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
+        const auto priorCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", "/missing/ketatlas");
         auto* open = panel->findChild<QAbstractButton*>(QStringLiteral("conversationAtlasOpen"));
         QVERIFY(open);
         open->click();
         QTRY_VERIFY(
             panel->findChild<QAbstractButton*>(QStringLiteral("conversationAtlasInstallCli")));
         if (priorCli.isNull())
-            qunsetenv("KETPLUS_KETATLAS_CLI");
+            qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
-            qputenv("KETPLUS_KETATLAS_CLI", priorCli);
+            qputenv("FAIFOCODE_KETATLAS_CLI", priorCli);
         QList<QWidget*> nativeBefore;
         for (QWidget* page = workspaceView; page != nullptr && page != &window;
              page = page->parentWidget())
@@ -320,8 +320,8 @@ class AtlasWorkspaceTest final : public QObject {
             writeAtlas(workspace.filePath("second.ketatlas/atlas.json"), QStringLiteral("Second")));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", "/missing/ketatlas");
         faifocode::ThemeManager theme(*qApp);
         faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
@@ -382,7 +382,7 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(samplePrompt->text().contains(QStringLiteral("Design onboarding for FaifoCode")));
         QVERIFY(samplePrompt->textInteractionFlags().testFlag(Qt::TextSelectableByMouse));
         QCoreApplication::processEvents();
-        if (const auto screenshot = qEnvironmentVariable("KETPLUS_ATLAS_BUILDER_SCREENSHOT");
+        if (const auto screenshot = qEnvironmentVariable("FAIFOCODE_ATLAS_BUILDER_SCREENSHOT");
             !screenshot.isEmpty()) {
             QVERIFY(window.grab().save(screenshot));
         }
@@ -463,15 +463,15 @@ class AtlasWorkspaceTest final : public QObject {
             for (int i = 0; i < host->count(); ++i)
                 QVERIFY(!qobject_cast<faifocode::AtlasTab*>(host->widget(i)));
         }
-        if (const auto screenshot = qEnvironmentVariable("KETPLUS_ATLAS_WORKSPACE_SCREENSHOT");
+        if (const auto screenshot = qEnvironmentVariable("FAIFOCODE_ATLAS_WORKSPACE_SCREENSHOT");
             !screenshot.isEmpty()) {
             QTest::qWait(200);
             QVERIFY(window.grab().save(screenshot));
         }
         if (oldCli.isNull())
-            qunsetenv("KETPLUS_KETATLAS_CLI");
+            qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
-            qputenv("KETPLUS_KETATLAS_CLI", oldCli);
+            qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
     }
 
     void builderOpensFirstNewAtlas() {
@@ -479,8 +479,8 @@ class AtlasWorkspaceTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
-        qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
+        const auto oldCli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", "/missing/ketatlas");
 
         faifocode::ThemeManager theme(*qApp);
         faifocode::MainWindow window(theme);
@@ -539,7 +539,7 @@ class AtlasWorkspaceTest final : public QObject {
         QCOMPARE(chat->composerHint(), QStringLiteral("Ask for a change to Primary flow…"));
         auto* validated = builder->findChild<QWidget*>("atlasBuilderValidated");
         QVERIFY(validated && validated->isVisible());
-        if (const auto capture = qEnvironmentVariable("KETPLUS_ATLAS_BUILDER_CAPTURE");
+        if (const auto capture = qEnvironmentVariable("FAIFOCODE_ATLAS_BUILDER_CAPTURE");
             !capture.isEmpty())
             QVERIFY(window.grab().save(capture));
         QCOMPARE(builder->promptContext().value("atlasFlowId").toString(),
@@ -586,9 +586,9 @@ class AtlasWorkspaceTest final : public QObject {
         QCOMPARE(builder->conversationId(), conversation);
 
         if (oldCli.isNull())
-            qunsetenv("KETPLUS_KETATLAS_CLI");
+            qunsetenv("FAIFOCODE_KETATLAS_CLI");
         else
-            qputenv("KETPLUS_KETATLAS_CLI", oldCli);
+            qputenv("FAIFOCODE_KETATLAS_CLI", oldCli);
     }
 
     void aiPanelTogglePreservesConversation() {
@@ -644,7 +644,7 @@ class AtlasWorkspaceTest final : public QObject {
     // The conversation must still draw after the Atlas builder was shown. Offscreen has no
     // native stacking, so this runs only on a real display.
     void nativeConversationDrawsAfterAtlas() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_NATIVE_ATLAS_TEST"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_NATIVE_ATLAS_TEST"))
             QSKIP("Enable native WebView test explicitly");
         QTemporaryDir settings;
         QTemporaryDir workspace;
@@ -697,7 +697,7 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY2(after > before / 4, "the conversation draws blank after the Atlas builder");
     }
     void nativeBuilderRetainsChatDuringLiveReload() {
-        if (!qEnvironmentVariableIsSet("KETPLUS_NATIVE_ATLAS_TEST"))
+        if (!qEnvironmentVariableIsSet("FAIFOCODE_NATIVE_ATLAS_TEST"))
             QSKIP("Enable native WebView test explicitly");
         QTemporaryDir workspace;
         faifocode::AtlasIndex index;
@@ -740,7 +740,7 @@ class AtlasWorkspaceTest final : public QObject {
         auto* frame = builder.findChild<QWidget*>("atlasBuilderChatFrame");
         QVERIFY(frame && !preview->geometry().intersects(frame->geometry()));
         QVERIFY(frame->width() <= 410);
-        if (const auto path = qEnvironmentVariable("KETPLUS_ATLAS_BUILDER_SCREENSHOT");
+        if (const auto path = qEnvironmentVariable("FAIFOCODE_ATLAS_BUILDER_SCREENSHOT");
             !path.isEmpty())
             QVERIFY(builder.screen()->grabWindow(builder.winId()).save(path));
     }

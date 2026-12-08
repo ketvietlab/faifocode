@@ -34,7 +34,7 @@ public enum AppPolicy {
         "com.lastpass.LastPass", "com.dashlane.dashlanephonefinal", "in.sinew.Enpass-Desktop",
     ]
 
-    /// Browsers other than Safari: Chromium work belongs to ketplus_browser (ADR 0014).
+    /// Browsers other than Safari: Chromium work belongs to faifocode_browser (ADR 0014).
     static let viewOnly: Set<String> = [
         "com.google.Chrome", "com.google.Chrome.canary", "com.microsoft.edgemac", "org.mozilla.firefox",
         "company.thebrowser.Browser", "com.brave.Browser", "com.operasoftware.Opera",

@@ -72,7 +72,7 @@ read the same. Families are:
   its steps once and its folders in full);
 - `webFetch`, `toolsLoaded`, `skill` and `taskStopped` for those text-only tool steps;
 - `browser` for FaifoCode browser steps;
-- `tool:<server>` for any other MCP server's step (`ketplus_agents`, `node_repl`), with
+- `tool:<server>` for any other MCP server's step (`faifocode_agents`, `node_repl`), with
   Claude's `mcp__server__tool` names read as that server;
 - `subagent` for a spawned subagent and `subagent.step` for later messages and
   waits on one;

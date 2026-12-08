@@ -1,5 +1,6 @@
 #include "DaemonClient.h"
 #include "SessionCatalogReader.h"
+#include "core/LegacyEnvironment.h"
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QFile>
@@ -10,6 +11,7 @@
 #include <functional>
 
 int main(int argc, char** argv) {
+    faifocode::importLegacyEnvironment();
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("ketplusctl");
     QCommandLineParser parser;
@@ -35,10 +37,10 @@ int main(int argc, char** argv) {
     if (args.isEmpty())
         parser.showHelp(2);
     if (parser.isSet("socket"))
-        qputenv("KETPLUS_DAEMON_SOCKET", parser.value("socket").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_SOCKET", parser.value("socket").toUtf8());
     if (parser.isSet("token-file"))
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", parser.value("token-file").toUtf8());
-    qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", parser.value("token-file").toUtf8());
+    qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     const QString command = args.takeFirst();
     QString operation;
     QJsonObject payload;

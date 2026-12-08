@@ -10,7 +10,7 @@ class QLineEdit;
 
 namespace faifocode {
 
-// Settings → Computer use (ADR 0030, 0032): the opt-in for ketplus_computer, the work display and
+// Settings → Computer use (ADR 0030, 0032): the opt-in for faifocode_computer, the work display and
 // the user's deny list.
 // FaifoComputer itself asks for per-app approval in every conversation; this page decides
 // whether agents receive the tool and where they work. The opt-in applies to the next turn; the

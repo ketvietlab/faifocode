@@ -57,7 +57,7 @@ QProcessEnvironment nodeEnvironment() {
 } // namespace
 
 QString settingsFilePath() {
-    const QString overridePath = qEnvironmentVariable("KETPLUS_BROWSER_TOOLS_CONFIG");
+    const QString overridePath = qEnvironmentVariable("FAIFOCODE_BROWSER_TOOLS_CONFIG");
     return overridePath.isEmpty() ? QDir(dataRoot()).filePath(QStringLiteral("browser-tools.json"))
                                   : overridePath;
 }
@@ -165,9 +165,9 @@ QString prerequisiteCacheKey(const Settings& settings, const QString& searchStar
     const QFileInfo playwrightInfo(playwright);
     const QStringList parts{
         QStringLiteral("engine-probe-v2"),
-        qEnvironmentVariable("KETPLUS_BROWSER_ENGINE"),
-        qEnvironmentVariable("KETPLUS_BROWSER_DOWNLOAD"),
-        qEnvironmentVariable("KETPLUS_BROWSER_CACHE"),
+        qEnvironmentVariable("FAIFOCODE_BROWSER_ENGINE"),
+        qEnvironmentVariable("FAIFOCODE_BROWSER_DOWNLOAD"),
+        qEnvironmentVariable("FAIFOCODE_BROWSER_CACHE"),
         appPath,
         settings.nodePath,
         node.exists() ? QString::number(node.lastModified().toMSecsSinceEpoch()) : QString(),
@@ -447,7 +447,7 @@ Prerequisites detectPrerequisites(const Settings& settings, const QString& searc
     if (!result.chromiumOk)
         result.reason = QStringLiteral(
             "No usable browser engine. Install Chrome or Edge, enable first-use downloads, "
-            "or check KETPLUS_BROWSER_ENGINE. For the playwright engine, run `npm run "
+            "or check FAIFOCODE_BROWSER_ENGINE. For the playwright engine, run `npm run "
             "install:browser`.");
     return result;
 }

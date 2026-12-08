@@ -278,7 +278,7 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     QCOMPARE(claudeSetup->findChild<QLabel*>(QStringLiteral("providerSetupError"))->textFormat(),
              Qt::PlainText);
 
-    if (const auto directory = qEnvironmentVariable("KETPLUS_SETTINGS_CAPTURE_DIR");
+    if (const auto directory = qEnvironmentVariable("FAIFOCODE_SETTINGS_CAPTURE_DIR");
         !directory.isEmpty()) {
         page.resize(760, 2400);
         page.show();
@@ -542,7 +542,7 @@ void MainWindowSettingsTest::archivedPageStopsRunningTurnAndRestoresInPlace() {
     QVERIFY(cards().last()->findChild<QAbstractButton*>(QStringLiteral("stopArchivedTurnButton")) ==
             nullptr);
 
-    if (const auto capture = qEnvironmentVariable("KETPLUS_ARCHIVED_CAPTURE"); !capture.isEmpty())
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_ARCHIVED_CAPTURE"); !capture.isEmpty())
         QVERIFY(page.grab().save(capture));
     stop->click();
     QCOMPARE(stopped, QStringLiteral("conversation-1"));
@@ -883,7 +883,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QCoreApplication::processEvents();
     QCOMPARE(settingsNavigation->currentItem()->data(Qt::UserRole).toString(),
              QStringLiteral("typography"));
-    if (const auto capture = qEnvironmentVariable("KETPLUS_SETTINGS_REVIEW_CAPTURE");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETTINGS_REVIEW_CAPTURE");
         !capture.isEmpty()) {
         window.resize(1440, 900);
         // A change's toast would cover the page.
@@ -1074,9 +1074,9 @@ void MainWindowSettingsTest::hiddenStatusMessagesShowAsToasts() {
     window.statusBar()->showMessage(QStringLiteral("Saved the plan"), 2000);
     QVERIFY(toasts().contains(QStringLiteral("Saved the plan")));
     QVERIFY(!toasts().contains(QStringLiteral("not neutral")));
-    // KETPLUS_OVERLAYS_CAPTURE=<dir> saves the toast for the side by side with
+    // FAIFOCODE_OVERLAYS_CAPTURE=<dir> saves the toast for the side by side with
     // `FaifoCodeMock --open=toast`.
-    if (const auto dir = qEnvironmentVariable("KETPLUS_OVERLAYS_CAPTURE"); !dir.isEmpty()) {
+    if (const auto dir = qEnvironmentVariable("FAIFOCODE_OVERLAYS_CAPTURE"); !dir.isEmpty()) {
         QTest::qWait(400); // the toast has faded in
         QVERIFY(window.grab().save(QDir(dir).filePath(QStringLiteral("toast.png"))));
     }
@@ -1135,7 +1135,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     updater.remind(QStringLiteral("0.1.18"), true);
     QVERIFY(reminder->accessibleDescription().contains(QStringLiteral("Restart to install")));
     // And the reminder, with `FaifoCodeMock --screen=workspace`.
-    if (const auto dir = qEnvironmentVariable("KETPLUS_OVERLAYS_CAPTURE"); !dir.isEmpty()) {
+    if (const auto dir = qEnvironmentVariable("FAIFOCODE_OVERLAYS_CAPTURE"); !dir.isEmpty()) {
         updater.remind(QStringLiteral("1.8.0"), true);
         QTest::qWait(100);
         QVERIFY(window.grab().save(QDir(dir).filePath(QStringLiteral("update-pill.png"))));
@@ -1232,7 +1232,7 @@ void MainWindowSettingsTest::updatesPageAndReminderDriveTheUpdater() {
     updater.setCanCheck(true);
     QCOMPARE(badge(), QStringLiteral("Up to date"));
     QVERIFY(cardText().contains(QStringLiteral("Checked ")));
-    const QString capture = qEnvironmentVariable("KETPLUS_UPDATES_CAPTURE");
+    const QString capture = qEnvironmentVariable("FAIFOCODE_UPDATES_CAPTURE");
     if (!capture.isEmpty()) {
         updater.remind(QStringLiteral("0.1.19"), true); // a newer download shows its actions
         QVERIFY(restart->isVisible());

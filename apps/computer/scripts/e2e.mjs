@@ -41,8 +41,8 @@ for (let attempt = 0; attempt < 30 && agentRunning(); attempt++) {
   try { execFileSync("pkill", [attempt < 20 ? "-TERM" : "-KILL", "-f", agentPattern], { stdio: "ignore" }); } catch {}
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
-execFileSync("/usr/bin/open", ["-g", "--env", `KETPLUS_COMPUTER_DIR=${dir}`,
-  "--env", "KETPLUS_COMPUTER_TEST_APPROVAL=allow", "-a", app]);
+execFileSync("/usr/bin/open", ["-g", "--env", `FAIFOCODE_COMPUTER_DIR=${dir}`,
+  "--env", "FAIFOCODE_COMPUTER_TEST_APPROVAL=allow", "-a", app]);
 // Otherwise the MCP server opens the agent again, without the test environment.
 for (let attempt = 0; attempt < 50 && !existsSync(join(dir, "agent.sock")); attempt++) {
   await new Promise((resolve) => setTimeout(resolve, 100));
@@ -51,8 +51,8 @@ for (let attempt = 0; attempt < 50 && !existsSync(join(dir, "agent.sock")); atte
 function front(conversation, presentedToken = token(conversation)) {
   const server = spawn(join(app, "Contents/MacOS/ketplus-computer-mcp"), [], {
     stdio: ["pipe", "pipe", "inherit"],
-    env: { ...process.env, KETPLUS_COMPUTER_DIR: dir, KETPLUS_COMPUTER_CONVERSATION: conversation,
-           KETPLUS_COMPUTER_TOKEN: presentedToken },
+    env: { ...process.env, FAIFOCODE_COMPUTER_DIR: dir, FAIFOCODE_COMPUTER_CONVERSATION: conversation,
+           FAIFOCODE_COMPUTER_TOKEN: presentedToken },
   });
   const pending = new Map();
   createInterface({ input: server.stdout }).on("line", (line) => {
@@ -261,7 +261,7 @@ if (manualEsc) {
   fixture = await launchFixture();
   await a.call("list_apps");
   check("lease is active before Esc", JSON.parse(execFileSync(join(app, "Contents/MacOS/ketplus-computer-mcp"),
-    ["--status"], { env: { ...process.env, KETPLUS_COMPUTER_DIR: dir } })).controlling === true);
+    ["--status"], { env: { ...process.env, FAIFOCODE_COMPUTER_DIR: dir } })).controlling === true);
   const waitFor = async (prompt) => {
     console.log(`\n>>> ${prompt} (within 20 s)…`);
     let stopped = "";

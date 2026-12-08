@@ -371,7 +371,7 @@ RemoteControlView::RemoteControlView(QWidget* parent)
     : QWidget(parent), daemon_(new remote::DaemonClient(this)), refreshTimer_(new QTimer(this)),
       pages_(new QStackedWidget(this)) {
 #if defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
-    demoMode_ = qEnvironmentVariableIntValue("KETPLUS_REMOTE_DEMO") == 1;
+    demoMode_ = qEnvironmentVariableIntValue("FAIFOCODE_REMOTE_DEMO") == 1;
 #endif
     setObjectName(QStringLiteral("remoteControlWorkspace"));
     setAttribute(Qt::WA_StyledBackground, true);

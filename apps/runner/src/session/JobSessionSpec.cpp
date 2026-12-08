@@ -137,8 +137,8 @@ LaunchRequest JobSession::launchRequest(const QString& workspace) const {
         else
             request.environment.remove(it.key());
     }
-    request.environment.insert(QStringLiteral("KETPLUS_SNAPSHOT_ID"), spec.snapshotId);
-    request.environment.insert(QStringLiteral("KETPLUS_SOURCE_HEAD"), spec.sourceHead);
+    request.environment.insert(QStringLiteral("FAIFOCODE_SNAPSHOT_ID"), spec.snapshotId);
+    request.environment.insert(QStringLiteral("FAIFOCODE_SOURCE_HEAD"), spec.sourceHead);
     return request;
 }
 

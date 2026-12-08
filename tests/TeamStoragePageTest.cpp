@@ -599,12 +599,12 @@ class TeamStoragePageTest final : public QObject {
                      QStringLiteral("Removing…"));
     }
 
-    // With KETPLUS_TEAM_STORAGE_CAPTURE set to a folder, saves the page at both levels and the
+    // With FAIFOCODE_TEAM_STORAGE_CAPTURE set to a folder, saves the page at both levels and the
     // dialog, plain and refused, in light and dark, as review evidence beside the mock.
     void captureForReview() {
-        const QString folder = qEnvironmentVariable("KETPLUS_TEAM_STORAGE_CAPTURE");
+        const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_STORAGE_CAPTURE");
         if (folder.isEmpty())
-            QSKIP("KETPLUS_TEAM_STORAGE_CAPTURE is not set.");
+            QSKIP("FAIFOCODE_TEAM_STORAGE_CAPTURE is not set.");
         auto& appearance = faifo::Appearance::instance();
         const auto save = [&](QWidget& page, const QString& name) {
             for (const auto& [mode, suffix] : {std::pair(faifo::Appearance::Mode::Light, "light"),

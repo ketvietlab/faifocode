@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-// ADR 0027: the daemon's ketplus_agents server runs without a per-call prompt, only when injected.
+// ADR 0027: the daemon's faifocode_agents server runs without a per-call prompt, only when injected.
 async function fixture(t) {
   const dir = await mkdtemp(path.join(tmpdir(), 'kp-agent-tools-'));
   for (const name of ['session-usage.mjs', 'authentication.mjs', 'index.mjs', 'transcript.mjs', 'input.mjs', 'tasks.mjs', 'resume.mjs', 'session-delete.mjs', 'review-guard.mjs', 'background-policy.mjs', 'process-barrier.mjs', 'compaction.mjs'])
@@ -23,7 +23,7 @@ async function fixture(t) {
       return (async function* () {
         await prompt[Symbol.asyncIterator]().next();
         yield {type:'system', subtype:'init', session_id:'sdk-session'};
-        const answer = await options.canUseTool('mcp__ketplus_agents__agents_send', {to:'4821', text:'hi'});
+        const answer = await options.canUseTool('mcp__faifocode_agents__agents_send', {to:'4821', text:'hi'});
         yield {type:'result', result:JSON.stringify(answer), is_error:false};
       })();
     }
@@ -45,15 +45,15 @@ async function fixture(t) {
   return { send, wait, events, dir };
 }
 
-test('an injected ketplus_agents server is allowed without a permission prompt', async t => {
+test('an injected faifocode_agents server is allowed without a permission prompt', async t => {
   const f = await fixture(t);
   f.send({ id: 1, method: 'turn/start', params: {
     sessionId: 's', cwd: f.dir, prompt: 'hello', permission: 'workspace-write',
-    mcpServers: { ketplus_agents: { type: 'stdio', command: '/bin/true', args: ['--mcp-agents'], env: {} } },
+    mcpServers: { faifocode_agents: { type: 'stdio', command: '/bin/true', args: ['--mcp-agents'], env: {} } },
   }});
   const options = (await f.wait(e => e.method === 'test.options')).params;
-  assert.deepEqual(options.servers, ['ketplus_agents']);
-  assert.ok(options.allowedTools.includes('mcp__ketplus_agents__*'));
+  assert.deepEqual(options.servers, ['faifocode_agents']);
+  assert.ok(options.allowedTools.includes('mcp__faifocode_agents__*'));
   await f.wait(e => e.params?.type === 'turn.completed');
   assert.equal(f.events.filter(e => e.method === 'permission.request').length, 0);
 });
@@ -64,6 +64,6 @@ test('without the injected server the same tool name still asks', async t => {
     sessionId: 's', cwd: f.dir, prompt: 'hello', permission: 'workspace-write', mcpServers: {},
   }});
   const options = (await f.wait(e => e.method === 'test.options')).params;
-  assert.ok(!options.allowedTools.includes('mcp__ketplus_agents__*'));
+  assert.ok(!options.allowedTools.includes('mcp__faifocode_agents__*'));
   await f.wait(e => e.method === 'permission.request');
 });

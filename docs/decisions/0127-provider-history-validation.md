@@ -103,7 +103,7 @@ absolute paths, the local sentinel port, and the Python executable:
       }
     },
     "mcp_servers": {
-      "ketplus_agents": {
+      "faifocode_agents": {
         "command": "<python-executable>",
         "args": ["<temporary-worker.py>"],
         "env": {"T8_EPOCH": "one", "T8_PIDS": "<temporary-pid-log>"}

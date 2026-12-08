@@ -20,7 +20,7 @@ browser tests. When the repository already has such a setup (Playwright,
 Cypress, Puppeteer or similar, with its configuration or scripts), write and run
 tests with the project's own runner and scripts.
 
-Use the host-supplied `ketplus_browser` MCP tools, without waiting for an
+Use the host-supplied `faifocode_browser` MCP tools, without waiting for an
 explicit skill mention, when the project has no such setup or for what its tests
 do not cover: looking at a page while you work, a one-off or special
 interaction, screenshots or visual comparison as evidence. Apart from the
@@ -32,13 +32,13 @@ another browser.
 
 Computer use (desktop screen and input control) is allowed in two cases:
 
-1. **Safari.** `ketplus_browser` drives Chromium only. When a task specifically
+1. **Safari.** `faifocode_browser` drives Chromium only. When a task specifically
    needs Safari or WebKit (Safari-only behaviour, rendering or bugs, or the user
    asks for Safari), drive Safari with computer use and say why.
 2. **Native desktop applications** that are not web browsers.
 
 Never use computer use to drive Chrome, Edge, Firefox or another browser in
-place of `ketplus_browser`.
+place of `faifocode_browser`.
 
 The standalone interfaces below are for explicit browser-protocol development or
 CI outside a FaifoCode agent session; they are not fallbacks for unavailable tools.
@@ -73,9 +73,9 @@ npm ci
 The server uses the installed Google Chrome, else Microsoft Edge, else downloads
 Chrome for Testing once into the FaifoCode data directory. `BROWSER_UNAVAILABLE`
 means none of these worked (offline with no Chrome/Edge, or
-`KETPLUS_BROWSER_ENGINE` names a browser that is not installed): tell the user to
+`FAIFOCODE_BROWSER_ENGINE` names a browser that is not installed): tell the user to
 install Chrome or retry online; do not try to install browsers yourself.
-`KETPLUS_BROWSER_ENGINE=playwright` (after `npm run install:browser`) uses
+`FAIFOCODE_BROWSER_ENGINE=playwright` (after `npm run install:browser`) uses
 Playwright’s Chromium instead.
 
 If `npm` is broken in the shell, run the same through
@@ -86,12 +86,12 @@ To register the MCP server for an agent host (absolute path; the origin list is
 the host ceiling, see below):
 
 ```sh
-claude mcp add ketplus-browser -e KETPLUS_BROWSER_ALLOWED_ORIGINS=http://127.0.0.1:3000 -- node /abs/path/apps/browser/src/mcp.mjs
+claude mcp add ketplus-browser -e FAIFOCODE_BROWSER_ALLOWED_ORIGINS=http://127.0.0.1:3000 -- node /abs/path/apps/browser/src/mcp.mjs
 ```
 
 ## Origin policy comes from the host
 
-`KETPLUS_BROWSER_ALLOWED_ORIGINS` (comma-separated origins, `loopback`, or `*`;
+`FAIFOCODE_BROWSER_ALLOWED_ORIGINS` (comma-separated origins, `loopback`, or `*`;
 default `loopback`) is the ceiling for the whole server process. A session's
 `allowedOrigins` can only narrow it. Every network hop — redirects, images,
 frames, fetch, WebSockets, popups — goes through a per-session proxy that

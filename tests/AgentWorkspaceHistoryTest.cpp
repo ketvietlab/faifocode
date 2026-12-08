@@ -108,7 +108,7 @@ for line in sys.stdin:
     QVERIFY(copyDetails);
     QVERIFY(QMetaObject::invokeMethod(copyDetails, "clicked"));
     QCOMPARE(QGuiApplication::clipboard()->text(), query);
-    const auto capturePath = qEnvironmentVariable("KETPLUS_WEB_CAPTURE");
+    const auto capturePath = qEnvironmentVariable("FAIFOCODE_WEB_CAPTURE");
     if (!capturePath.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QVERIFY(view.quickView()->grabWindow().save(capturePath + ".running.png"));
@@ -838,14 +838,14 @@ void AgentWorkspaceViewTest::userMessageShowsTheImagesItWasSentWith() {
 void AgentWorkspaceViewTest::localImageActivityRendersRetainedMediaAfterSourceCleanup() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const QByteArray previousState = qgetenv("KETPLUS_DAEMON_STATE");
+    const QByteArray previousState = qgetenv("FAIFOCODE_DAEMON_STATE");
     const auto restore = qScopeGuard([previousState] {
         if (previousState.isNull())
-            qunsetenv("KETPLUS_DAEMON_STATE");
+            qunsetenv("FAIFOCODE_DAEMON_STATE");
         else
-            qputenv("KETPLUS_DAEMON_STATE", previousState);
+            qputenv("FAIFOCODE_DAEMON_STATE", previousState);
     });
-    qputenv("KETPLUS_DAEMON_STATE", directory.filePath("journal.sqlite3").toUtf8());
+    qputenv("FAIFOCODE_DAEMON_STATE", directory.filePath("journal.sqlite3").toUtf8());
     QVERIFY(QDir().mkpath(directory.filePath("media")));
     QImage image(6, 4, QImage::Format_RGB32);
     image.fill(Qt::blue);
@@ -1488,10 +1488,10 @@ void AgentWorkspaceViewTest::prependingAndStreamingKeepMessageAnchor() {
     const auto anchor = capture();
     QVERIFY(!anchor.value("key").toString().isEmpty());
     const auto capturePath =
-        qEnvironmentVariable("KETPLUS_PAGINATION_CAPTURE") + "." + QTest::currentDataTag();
+        qEnvironmentVariable("FAIFOCODE_PAGINATION_CAPTURE") + "." + QTest::currentDataTag();
     QImage reference;
     QRect readingRegion;
-    if (qEnvironmentVariableIsSet("KETPLUS_PAGINATION_CAPTURE")) {
+    if (qEnvironmentVariableIsSet("FAIFOCODE_PAGINATION_CAPTURE")) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         const auto frame = view.quickView()->grabWindow();
         QVERIFY(!frame.isNull());
@@ -1842,7 +1842,7 @@ void AgentWorkspaceViewTest::keepsSteeringDrafts() {
     QVERIFY(view.attachments().isEmpty());
     QCOMPARE(prompt->property("text").toString(), QString());
     prompt->setProperty("text", "Focus on the failing tests first.");
-    const QString capture = qEnvironmentVariable("KETPLUS_AGENT_CAPTURE_PATH");
+    const QString capture = qEnvironmentVariable("FAIFOCODE_AGENT_CAPTURE_PATH");
     if (!capture.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture + ".steering.png"));

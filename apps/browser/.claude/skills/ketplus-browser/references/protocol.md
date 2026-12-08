@@ -207,7 +207,7 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 | Findings | 200 default, 1000 max |
 | Allowed origins per session | 32 |
 | Evidence context | 4096 bytes |
-| MCP inline image | 4,000,000 pixels (`KETPLUS_BROWSER_MAX_IMAGE_PIXELS`) |
+| MCP inline image | 4,000,000 pixels (`FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS`) |
 
 ## Error codes
 
@@ -217,7 +217,7 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 | `INVALID_ARGUMENT` | semantic argument checks (selector syntax, headers, url condition) |
 | `METHOD_NOT_FOUND` | unknown method |
 | `SESSION_NOT_FOUND`, `PAGE_NOT_FOUND` | unknown or closed ids |
-| `BROWSER_UNAVAILABLE` | no installed Chrome/Edge and Chrome for Testing is missing and cannot be downloaded, or `KETPLUS_BROWSER_ENGINE` names a missing or invalid engine |
+| `BROWSER_UNAVAILABLE` | no installed Chrome/Edge and Chrome for Testing is missing and cannot be downloaded, or `FAIFOCODE_BROWSER_ENGINE` names a missing or invalid engine |
 | `BROWSER_DISCONNECTED`, `BROWSER_LAUNCH_FAILED`, `SESSION_CREATE_FAILED`, `PAGE_CREATE_FAILED` | engine lifecycle |
 | `ORIGIN_NOT_PERMITTED` | session origins exceed the host ceiling |
 | `NAVIGATION_DENIED`, `REQUEST_DENIED` | URL or final page outside the session policy |
@@ -234,7 +234,7 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 
 JSON-RPC (`node src/cli.mjs`): one JSON-RPC 2.0 message per line. Notifications get no response. Integer codes: `-32700` parse, `-32600` invalid request, `-32601` method not found, `-32602` invalid params/argument, `-32603` internal, `-32000` other browser errors; the string code is in `error.data.code`. `server.shutdown` drains in-flight requests, closes the browser and exits.
 
-Engine environment: `KETPLUS_BROWSER_ENGINE` (`auto` default: Chrome, then Edge, then Chrome for Testing), `KETPLUS_BROWSER_CACHE` (Chrome for Testing directory), `KETPLUS_BROWSER_DOWNLOAD=0` (never download).
+Engine environment: `FAIFOCODE_BROWSER_ENGINE` (`auto` default: Chrome, then Edge, then Chrome for Testing), `FAIFOCODE_BROWSER_CACHE` (Chrome for Testing directory), `FAIFOCODE_BROWSER_DOWNLOAD=0` (never download).
 
 MCP (`node src/mcp.mjs`): tools listed in SKILL.md. Results carry the JSON as text and as `structuredContent`; observe-with-screenshot, capture and compare add a PNG image block. Errors are `isError: true` with `{code, message, data?}`.
 
@@ -242,6 +242,6 @@ Environment variables (read by both transports):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `KETPLUS_BROWSER_ALLOWED_ORIGINS` | `loopback` | host origin ceiling |
-| `KETPLUS_BROWSER_ARTIFACTS` | per-process temp directory | captures and diffs |
-| `KETPLUS_BROWSER_MAX_IMAGE_PIXELS` | 4,000,000 | MCP inline image cap |
+| `FAIFOCODE_BROWSER_ALLOWED_ORIGINS` | `loopback` | host origin ceiling |
+| `FAIFOCODE_BROWSER_ARTIFACTS` | per-process temp directory | captures and diffs |
+| `FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS` | 4,000,000 | MCP inline image cap |

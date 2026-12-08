@@ -9,7 +9,7 @@ Granted apps move to a work display, a secondary display by default (ADR 0032).
 providers launch. It never captures or clicks itself.
 
 ```text
-provider ── stdio ──> ketplus-computer-mcp   (env: KETPLUS_COMPUTER_CONVERSATION / _TOKEN from the daemon)
+provider ── stdio ──> ketplus-computer-mcp   (env: FAIFOCODE_COMPUTER_CONVERSATION / _TOKEN from the daemon)
                         │ computer.v0: newline JSON, conversation + HMAC token
                         ▼ <FaifoCode data>/computer/agent.sock   (0700 directory, peer UID checked)
                       FaifoComputer.app   (opened with `open -g -a`, parent launchd)
@@ -55,7 +55,7 @@ with `UNAUTHORIZED`. For example:
 claude mcp add ketplus-computer -- "<FaifoCode Pro.app>/Contents/Helpers/FaifoComputer.app/Contents/MacOS/ketplus-computer-mcp" --local-client claude-code
 ```
 
-Files in `<FaifoCode data>/computer` (`KETPLUS_COMPUTER_DIR`):
+Files in `<FaifoCode data>/computer` (`FAIFOCODE_COMPUTER_DIR`):
 
 - `host.key`: 0600, created by the daemon.
 - `agent.sock`: the agent's socket.
@@ -73,7 +73,7 @@ scripts/build-app.sh --identity <codesigning SHA-1>   # → dist/FaifoComputer.a
 ```
 
 The desktop CMake build runs the same script into `FaifoCode Pro.app/Contents/Helpers`
-(`KETPLUS_COMPUTER_SIGN_IDENTITY`). TCC keys grants to the designated
+(`FAIFOCODE_COMPUTER_SIGN_IDENTITY`). TCC keys grants to the designated
 requirement (bundle ID and team), so a real identity keeps them across rebuilds.
 An ad-hoc signature resets them.
 
@@ -88,7 +88,7 @@ This check uses no provider quota. Its background part covers the fixture with
 clicks the real pointer. Do not type or use the mouse while it runs.
 
 ```sh
-scripts/build-app.sh --testing --identity <sha1>   # adds KETPLUS_COMPUTER_TEST_APPROVAL (test builds only)
+scripts/build-app.sh --testing --identity <sha1>   # adds FAIFOCODE_COMPUTER_TEST_APPROVAL (test builds only)
 scripts/build-fixture.sh
 node scripts/e2e.mjs "dist/FaifoComputer.app" "dist/FaifoComputer Fixture.app" [--manual-esc]
 ```

@@ -174,7 +174,7 @@ class ProviderTranscriptTest : public QObject {
             tool("Monitor", {{"command", "sleep 1"}}),
             tool("ScheduleWakeup", {{"delaySeconds", 60}}),
             tool("Task", {{"description", "Audit icons"}, {"prompt", "p"}}),
-            tool("mcp__ketplus_agents__agents_send", {{"to", "1"}}),
+            tool("mcp__faifocode_agents__agents_send", {{"to", "1"}}),
             QJsonObject{{"type", "mcpToolCall"},
                         {"server", "node_repl"},
                         {"tool", "js"},
@@ -420,7 +420,7 @@ class ProviderTranscriptTest : public QObject {
         add("approval.requested", {{"approval_id", "a2"},
                                    {"kind", "approval"},
                                    {"request_type", "mcp_tool_call"},
-                                   {"server_name", "ketplus_browser"},
+                                   {"server_name", "faifocode_browser"},
                                    {"tool_title", "browser_open"}});
         add("approval.expired", {{"approval_id", "a2"}});
         add("approval.requested", {{"approval_id", "a3"},
@@ -458,7 +458,7 @@ class ProviderTranscriptTest : public QObject {
                  "curl https://example.test");
         QCOMPARE(approvals.value("approval:a1").value("body").toString(),
                  "Codex wants network access.");
-        check("a2", "ketplus_browser.browser_open", "expired");
+        check("a2", "faifocode_browser.browser_open", "expired");
         check("a3", "Cursor tool", "denied");
         check("a4", "Claude tool", "resolved");
         // A request and its receipt read in different pages are still one note.

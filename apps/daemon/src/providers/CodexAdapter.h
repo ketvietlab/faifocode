@@ -79,7 +79,7 @@ class CodexAdapter final : public ProviderAdapter {
         return reloader_;
     }
     // Browser tool arguments the current Codex process was launched with (empty when browser
-    // tools did not resolve). Only an injected `ketplus_browser` server is auto-approved.
+    // tools did not resolve). Only an injected `faifocode_browser` server is auto-approved.
     [[nodiscard]] const QStringList&
     launchedBrowserArguments(const QString& thread = {}) const noexcept {
         const auto worker = sessionWorkers_.constFind(sessionByThread_.value(thread));

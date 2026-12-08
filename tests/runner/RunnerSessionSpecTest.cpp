@@ -147,8 +147,8 @@ void RunnerSessionSpecTest::environmentOfTheCommand() {
     const QMap<QString, QString> expected{{"PATH", "/usr/bin"},
                                           {"HOME", "/home/runner"}, // LANG is unset by the spec
                                           {"CC", "clang"},
-                                          {"KETPLUS_SNAPSHOT_ID", QString(40, QLatin1Char('a'))},
-                                          {"KETPLUS_SOURCE_HEAD", QString(40, QLatin1Char('b'))}};
+                                          {"FAIFOCODE_SNAPSHOT_ID", QString(40, QLatin1Char('a'))},
+                                          {"FAIFOCODE_SOURCE_HEAD", QString(40, QLatin1Char('b'))}};
     QCOMPARE(request.environment, expected);
 }
 

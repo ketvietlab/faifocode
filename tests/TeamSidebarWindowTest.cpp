@@ -155,9 +155,9 @@ class TeamSidebarWindowTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
         const QStringList names{
-            "KETPLUS_DAEMON_SOCKET",          "KETPLUS_DAEMON_STATE",
-            "KETPLUS_DAEMON_TOKEN_FILE",      "KETPLUS_DISABLE_DAEMON_AUTOSTART",
-            "KETPLUS_CONVERSATION_WORKTREES", "KETPLUS_DAEMON_EXECUTABLE"};
+            "FAIFOCODE_DAEMON_SOCKET",          "FAIFOCODE_DAEMON_STATE",
+            "FAIFOCODE_DAEMON_TOKEN_FILE",      "FAIFOCODE_DISABLE_DAEMON_AUTOSTART",
+            "FAIFOCODE_CONVERSATION_WORKTREES", "FAIFOCODE_DAEMON_EXECUTABLE"};
         QHash<QString, QByteArray> saved;
         for (const QString& name : names)
             saved.insert(name, qgetenv(name.toUtf8()));
@@ -169,13 +169,14 @@ class TeamSidebarWindowTest final : public QObject {
         });
         const QString socket = directory.filePath("d.sock");
         const QString token = directory.filePath("local.token");
-        qputenv("KETPLUS_DAEMON_SOCKET", socket.toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", directory.filePath("journal.sqlite3").toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", token.toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", directory.filePath("journal.sqlite3").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         // Nothing is launched (autostart is off); a named executable makes the client connect.
-        qputenv("KETPLUS_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
-        qputenv("KETPLUS_CONVERSATION_WORKTREES", directory.filePath("worktrees.sqlite").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES",
+                directory.filePath("worktrees.sqlite").toUtf8());
         QFile tokenFile(token);
         QVERIFY(tokenFile.open(QIODevice::WriteOnly));
         tokenFile.write(QByteArray(32, 't'));

@@ -3,10 +3,10 @@
 function(faifocode_configure_production_control)
     option(FAIFOCODE_PRODUCTION_RELEASE "Build packages for the production control service" OFF)
     if(FAIFOCODE_PRODUCTION_RELEASE)
-        if(DEFINED KETPLUS_CONTROL_URL AND NOT KETPLUS_CONTROL_URL STREQUAL "https://api.ketplus.app")
-            message(FATAL_ERROR "Production releases require KETPLUS_CONTROL_URL=https://api.ketplus.app")
+        if(DEFINED FAIFOCODE_CONTROL_URL AND NOT FAIFOCODE_CONTROL_URL STREQUAL "https://api.ketplus.app")
+            message(FATAL_ERROR "Production releases require FAIFOCODE_CONTROL_URL=https://api.ketplus.app")
         endif()
-        set(KETPLUS_CONTROL_URL "https://api.ketplus.app" CACHE STRING
+        set(FAIFOCODE_CONTROL_URL "https://api.ketplus.app" CACHE STRING
             "Relay (Control API) base URL compiled into the daemon" FORCE)
     endif()
 endfunction()

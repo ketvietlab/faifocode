@@ -122,7 +122,7 @@ for line in sys.stdin:
     QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
     QTRY_COMPARE(manager.status(path), QStringLiteral("Compacting context…"));
     QCOMPARE(view.sessionStatus(), QStringLiteral("Compacting context…"));
-    const auto capture = qEnvironmentVariable("KETPLUS_COMPACTION_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_COMPACTION_CAPTURE");
     if (!capture.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QTest::qWait(150);
@@ -214,7 +214,7 @@ import json, sys
 LOG = @LOG@
 def send(value):
     print(json.dumps(value), flush=True)
-tagged = {"threadId": "t", "serverName": "ketplus_browser", "mode": "form",
+tagged = {"threadId": "t", "serverName": "faifocode_browser", "mode": "form",
           "_meta": {"codex_approval_kind": "mcp_tool_call"},
           "requestedSchema": {"type": "object", "properties": {}}}
 untagged = dict(tagged)
@@ -251,10 +251,10 @@ for line in sys.stdin:
         QFile::remove(logPath);
         faifocode::CodexAppServer codex(serverPath);
         codex.setBrowserArgumentsProvider([injected] {
-            return injected
-                       ? QStringList{QStringLiteral("-c"),
-                                     QStringLiteral("mcp_servers.ketplus_browser.command=\"node\"")}
-                       : QStringList{};
+            return injected ? QStringList{QStringLiteral("-c"),
+                                          QStringLiteral(
+                                              "mcp_servers.faifocode_browser.command=\"node\"")}
+                            : QStringList{};
         });
         codex.call(QStringLiteral("thread/list"), {}, [](const QJsonObject&, const QString&) {});
         QTRY_VERIFY_WITH_TIMEOUT(logText().count('\n') == 3, 5000);
@@ -357,7 +357,7 @@ for line in sys.stdin:
     QTRY_VERIFY((card = findVisualItem(root, QStringLiteral("messageQuestionCard"))));
     QTRY_COMPARE(card->property("currentIndex").toInt(), 0);
     QCOMPARE(manager.status(path), QStringLiteral("Waiting for your answer…"));
-    const QString capturePath = qEnvironmentVariable("KETPLUS_QUESTION_CAPTURE");
+    const QString capturePath = qEnvironmentVariable("FAIFOCODE_QUESTION_CAPTURE");
     if (!capturePath.isEmpty()) {
         QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
         QTest::qWait(100);
@@ -787,12 +787,12 @@ void AgentWorkspaceViewTest::presentsStateAxesIndependently() {
                  QStringLiteral("available"));
     }
 
-    qputenv("KETPLUS_REDUCED_MOTION", "1");
+    qputenv("FAIFOCODE_REDUCED_MOTION", "1");
     {
         faifocode::AgentWorkspaceView reducedMotionView;
         QVERIFY(!reducedMotionView.motionEnabled());
     }
-    qunsetenv("KETPLUS_REDUCED_MOTION");
+    qunsetenv("FAIFOCODE_REDUCED_MOTION");
 }
 
 void AgentWorkspaceViewTest::compactFollowsProviderCapabilities() {
@@ -849,7 +849,7 @@ void AgentWorkspaceViewTest::weeklyLimitFooter() {
     QVERIFY(QMetaObject::invokeMethod(refresh, "clicked"));
     QCOMPARE(requested.count(), 1);
     QTest::qWait(100);
-    const auto screenshot = qEnvironmentVariable("KETPLUS_WEEKLY_SCREENSHOT");
+    const auto screenshot = qEnvironmentVariable("FAIFOCODE_WEEKLY_SCREENSHOT");
     if (!screenshot.isEmpty())
         QVERIFY(view.quickView()->grabWindow().save(screenshot));
     view.resize(480, 600);
@@ -1002,7 +1002,7 @@ void AgentWorkspaceViewTest::heldMessageRequiresExplicitClickAndFencesDuplicates
     QVERIFY(button);
     QTRY_VERIFY(button->isVisible() && button->isEnabled());
     QVERIFY(button->width() <= card->width());
-    if (const auto capture = qEnvironmentVariable("KETPLUS_HELD_NOTICE_CAPTURE");
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_HELD_NOTICE_CAPTURE");
         !capture.isEmpty()) {
         for (auto* child : view.quickView()->rootObject()->childItems())
             if (child != card.data())
@@ -1325,7 +1325,7 @@ void AgentWorkspaceViewTest::sidebarGroupsConversationsWithoutWorktreeRail() {
     QSignalSpy create(&view, &faifocode::AgentWorkspaceView::newSessionRequested);
     QVERIFY(QMetaObject::invokeMethod(group, "actionTriggered"));
     QCOMPARE(create.count(), 1);
-    const auto capture = qEnvironmentVariable("KETPLUS_SIDEBAR_CAPTURE");
+    const auto capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_CAPTURE");
     if (!capture.isEmpty()) {
         QTest::qWait(40);
         QVERIFY(view.quickView()->grabWindow().save(capture));
@@ -1570,7 +1570,7 @@ Check tests before changing code.
 }
 
 void AgentWorkspaceViewTest::builtInBrowserSkillFollowsBrowserTools() {
-    const QString configPath = QString::fromLocal8Bit(qgetenv("KETPLUS_BROWSER_TOOLS_CONFIG"));
+    const QString configPath = QString::fromLocal8Bit(qgetenv("FAIFOCODE_BROWSER_TOOLS_CONFIG"));
     QVERIFY2(!configPath.isEmpty(), "tests run with an isolated browser tools config");
     QTemporaryDir browserApp;
     QVERIFY(browserApp.isValid());
@@ -1777,7 +1777,8 @@ void AgentWorkspaceViewTest::mentionsOnlyFilesInConversationWorktree() {
     const auto* pathLabel = findItem(findItem, fileRow, QStringLiteral("fileMentionPath"));
     QVERIFY(pathLabel);
     QCOMPARE(pathLabel->property("text").toString(), QStringLiteral("src/app/main.cpp"));
-    if (const auto capture = qEnvironmentVariable("KETPLUS_MENTION_CAPTURE"); !capture.isEmpty()) {
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_MENTION_CAPTURE");
+        !capture.isEmpty()) {
         QTest::qWait(300);
         QVERIFY(view.quickView()->grabWindow().save(capture));
     }

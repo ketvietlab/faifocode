@@ -12,7 +12,7 @@ K.agentBubble = (label, text) =>
 K.agentNote = (text, held = false) =>
     `<div class="agent-note${held ? " held" : ""}" role="status">${K.icon(held ? "pause-circle" : "send")}<span><b>Agent message</b>${K.escape(text)}</span></div>`;
 K.agentToolRow = number =>
-    `<div class="activity-row agent-tool-row"><span class="activity-prefix">Called</span><code>ketplus_agents · agents_send</code><span class="agent-tool-target">@agent/${K.escape(number)}</span></div>`;
+    `<div class="activity-row agent-tool-row"><span class="activity-prefix">Called</span><code>faifocode_agents · agents_send</code><span class="agent-tool-target">@agent/${K.escape(number)}</span></div>`;
 
 {
     const transcript = K.transcript;

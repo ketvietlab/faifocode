@@ -47,7 +47,7 @@ distributing daemon changes; never interrupt active turns to install.
 When a task needs a real browser (opening a local page, checking rendered UI,
 screenshots, visual comparison), read
 `apps/browser/.claude/skills/ketplus-browser/SKILL.md` first and use the
-`ketplus_browser` MCP tools when they are available instead of ad-hoc Playwright.
+`faifocode_browser` MCP tools when they are available instead of ad-hoc Playwright.
 
 You MUST close every browser session you create with `browser_close_session` as
 soon as browser work ends and before your final response, including failed or

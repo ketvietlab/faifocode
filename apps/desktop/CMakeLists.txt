@@ -336,7 +336,8 @@ qt_add_executable(faifocode_pro WIN32 MACOSX_BUNDLE
     src/app/QaSettingsIsolation.cpp
     ${faifocode_platform_sources}
 )
-target_link_libraries(faifocode_pro PRIVATE faifocode_desktop_shell faifocode_product_version)
+target_link_libraries(faifocode_pro PRIVATE faifocode_desktop_shell faifocode_product_version
+    FaifoCodeCM::core)
 faifocode_enable_warnings(faifocode_pro)
 
 # On the shell library, so its tests draw the same lockup mark as the app.
@@ -462,7 +463,7 @@ if(APPLE)
     # code and refuses the JavaScript tree. Staging
     # needs a build-host node (>= 22) and network for the pinned, sha256-checked
     # Node archive and npm packages, unless FAIFOCODE_BROWSER_RUNTIME_DIR points at
-    # an already staged runtime (CI) or KETPLUS_NODE_CACHE holds the archive.
+    # an already staged runtime (CI) or FAIFOCODE_NODE_CACHE holds the archive.
     if(CMAKE_BUILD_TYPE STREQUAL "Release")
         set(faifocode_bundle_browser_runtime_default ON)
     else()
@@ -473,7 +474,7 @@ if(APPLE)
         ${faifocode_bundle_browser_runtime_default})
     set(FAIFOCODE_BROWSER_RUNTIME_DIR "" CACHE PATH
         "Prebuilt staged browser runtime to bundle instead of running package-runtime.mjs")
-    set(KETPLUS_NODE_CACHE "" CACHE PATH
+    set(FAIFOCODE_NODE_CACHE "" CACHE PATH
         "Directory holding the pinned Node.js archive for package-runtime.mjs")
 
     if(FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
@@ -481,7 +482,7 @@ if(APPLE)
         message(STATUS
             "FAIFOCODE_BUNDLE_BROWSER_RUNTIME=ON: staging the browser runtime needs a build-host "
             "node >= 22 and network (nodejs.org, npm registry), unless FAIFOCODE_BROWSER_RUNTIME_DIR "
-            "points at a staged runtime or KETPLUS_NODE_CACHE holds the pinned Node archive "
+            "points at a staged runtime or FAIFOCODE_NODE_CACHE holds the pinned Node archive "
             "(npm packages still need network). Pass -DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF to skip.")
         if(CMAKE_OSX_ARCHITECTURES)
             set(faifocode_browser_runtime_arch "${CMAKE_OSX_ARCHITECTURES}")
@@ -523,8 +524,8 @@ if(APPLE)
                 "${faifocode_browser_app_dir}/.claude/skills/ketplus-browser/*"
             )
             set(faifocode_node_cache_argument)
-            if(KETPLUS_NODE_CACHE)
-                set(faifocode_node_cache_argument --node-cache "${KETPLUS_NODE_CACHE}")
+            if(FAIFOCODE_NODE_CACHE)
+                set(faifocode_node_cache_argument --node-cache "${FAIFOCODE_NODE_CACHE}")
             endif()
             add_custom_command(
                 # runtime.json is an output too, so a deleted or partial stage dir is

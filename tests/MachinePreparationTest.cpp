@@ -114,8 +114,8 @@ class MachinePreparationTest final : public QObject {
         QVERIFY(view.openSessionId().isEmpty());
         QCOMPARE(input->toPlainText(), "Read this file");
         QVERIFY(panel->hasAttachments());
-        if (relay && !qEnvironmentVariable("KETPLUS_TEST_CAPTURE_DIR").isEmpty()) {
-            QDir captures(qEnvironmentVariable("KETPLUS_TEST_CAPTURE_DIR"));
+        if (relay && !qEnvironmentVariable("FAIFOCODE_TEST_CAPTURE_DIR").isEmpty()) {
+            QDir captures(qEnvironmentVariable("FAIFOCODE_TEST_CAPTURE_DIR"));
             QVERIFY(captures.mkpath("."));
             QVERIFY(view.grab().save(captures.filePath("first-turn-failure.png")));
         }
@@ -172,8 +172,8 @@ class MachinePreparationTest final : public QObject {
         QVERIFY(remove && remove->isEnabled());
         if (!pending)
             QVERIFY(view.findChild<QPushButton*>("machineRetryAttachments")->isVisible());
-        if (!qEnvironmentVariable("KETPLUS_TEST_CAPTURE_DIR").isEmpty()) {
-            QDir captures(qEnvironmentVariable("KETPLUS_TEST_CAPTURE_DIR"));
+        if (!qEnvironmentVariable("FAIFOCODE_TEST_CAPTURE_DIR").isEmpty()) {
+            QDir captures(qEnvironmentVariable("FAIFOCODE_TEST_CAPTURE_DIR"));
             QVERIFY(captures.mkpath("."));
             QVERIFY(view.grab().save(
                 captures.filePath(pending ? "pending-files.png" : "preparation-refused.png")));

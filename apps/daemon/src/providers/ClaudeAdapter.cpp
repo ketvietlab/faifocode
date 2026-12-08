@@ -401,13 +401,13 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         QString instructions = browser_tools::hostAgentInstructions(launch.has_value(), teamRole) +
                                QStringLiteral("\n\n") +
                                computer_tools::agentInstructions(computer.has_value());
-        // ADR 0027: the conversation's ketplus_agents server, supplied by SessionHost.
+        // ADR 0027: the conversation's faifocode_agents server, supplied by SessionHost.
         const QJsonObject agentServer =
             providerParams.take(QStringLiteral("agentMcpServer")).toObject();
         const QString agentInstructions =
             providerParams.take(QStringLiteral("agentInstructions")).toString();
         if (!agentServer.isEmpty()) {
-            servers.insert(QStringLiteral("ketplus_agents"), agentServer);
+            servers.insert(QStringLiteral("faifocode_agents"), agentServer);
             if (!agentInstructions.isEmpty())
                 instructions += QStringLiteral("\n\n") + agentInstructions;
         }
@@ -572,7 +572,7 @@ bool ClaudeAdapter::sidecarLooksRunnable(const QString& indexPath) {
 }
 
 QString ClaudeAdapter::findNode() {
-    const QString fromEnv = qEnvironmentVariable("KETPLUS_CLAUDE_NODE");
+    const QString fromEnv = qEnvironmentVariable("FAIFOCODE_CLAUDE_NODE");
     if (!fromEnv.isEmpty()) {
         const QFileInfo info(fromEnv);
         if (info.isFile() && info.isExecutable()) {
@@ -591,7 +591,7 @@ QString ClaudeAdapter::findNode() {
 }
 
 QString ClaudeAdapter::findExecutable() {
-    const QString fromEnv = qEnvironmentVariable("KETPLUS_CLAUDE_SIDECAR");
+    const QString fromEnv = qEnvironmentVariable("FAIFOCODE_CLAUDE_SIDECAR");
     if (!fromEnv.isEmpty() && QFileInfo::exists(fromEnv)) {
         return QFileInfo(fromEnv).absoluteFilePath();
     }

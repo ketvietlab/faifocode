@@ -73,7 +73,7 @@ bool waitUntilPaintsSettle(const PaintCounter& paints) {
 }
 
 // Commands typed into the platform's test shell: POSIX sh/bash/zsh, or cmd.exe / PowerShell on
-// Windows (SHELL selects one; main() defaults it to COMSPEC, KETPLUS_TEST_SHELL overrides).
+// Windows (SHELL selects one; main() defaults it to COMSPEC, FAIFOCODE_TEST_SHELL overrides).
 // How long a freshly started shell may take to show typed text: PowerShell loads slowly.
 constexpr int shellStartMs =
 #if defined(Q_OS_WIN)
@@ -171,10 +171,10 @@ void PtyProcessTest::runsInteractiveShellInRequestedDirectory() {
         output.toLower().contains(QDir::toNativeSeparators(QDir::tempPath()).toLower().toUtf8()),
         output.constData());
 #else
-    process.send(QByteArray("printf '__KETPLUS_PTY__%s\\n' \"$PWD\"; exit\n"));
+    process.send(QByteArray("printf '__FAIFOCODE_PTY__%s\\n' \"$PWD\"; exit\n"));
 
     QTRY_VERIFY_WITH_TIMEOUT(!exitSpy.isEmpty(), 10000);
-    QVERIFY2(output.contains("__KETPLUS_PTY__"), output.constData());
+    QVERIFY2(output.contains("__FAIFOCODE_PTY__"), output.constData());
     QVERIFY2(output.contains(QDir::tempPath().toUtf8()), output.constData());
 #endif
 }
@@ -193,8 +193,8 @@ void PtyProcessTest::stoppedShellIsReaped() {
     connect(&process, &PtyProcess::outputReceived, this,
             [&output](const QByteArray& bytes) { output.append(bytes); });
     QVERIFY(process.start(QDir::tempPath(), 24, 80));
-    process.send(setup + "printf '__KETPLUS_PID_%s__\\n' \"$$\"\n");
-    static const QRegularExpression pidLine(QStringLiteral("__KETPLUS_PID_([0-9]+)__"));
+    process.send(setup + "printf '__FAIFOCODE_PID_%s__\\n' \"$$\"\n");
+    static const QRegularExpression pidLine(QStringLiteral("__FAIFOCODE_PID_([0-9]+)__"));
     QTRY_VERIFY_WITH_TIMEOUT(pidLine.match(QString::fromUtf8(output)).hasMatch(), 10000);
     const auto child =
         static_cast<pid_t>(pidLine.match(QString::fromUtf8(output)).captured(1).toLongLong());
@@ -214,7 +214,7 @@ void PtyProcessTest::exitingRightAfterStopLeavesNoShell() {
     // and returns from main at once; the shell must be gone by the time the probe has exited.
     QProcess probe;
     auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("KETPLUS_PTY_EXIT_PROBE"), QStringLiteral("1"));
+    environment.insert(QStringLiteral("FAIFOCODE_PTY_EXIT_PROBE"), QStringLiteral("1"));
     probe.setProcessEnvironment(environment);
     probe.start(QCoreApplication::applicationFilePath(), {});
     QVERIFY(probe.waitForFinished(15000));
@@ -271,18 +271,18 @@ void PtyProcessTest::typedTextWaitsForTheShellAndIsNotRun() {
     panel.show();
     panel.start(QDir::tempPath());
     // A line break would run it, so it is dropped (#449 review).
-    panel.typeText(QStringLiteral("echo __KETPLUS_TYPED__\r\n"));
+    panel.typeText(QStringLiteral("echo __FAIFOCODE_TYPED__\r\n"));
     auto* view = panel.findChild<TerminalView*>();
     QVERIFY(view != nullptr);
     // On failure, show what the terminal held, so a runner's shell can be told apart.
-    QTRY_VERIFY2_WITH_TIMEOUT(unwrapped(view->visibleText()).contains("echo __KETPLUS_TYPED__"),
+    QTRY_VERIFY2_WITH_TIMEOUT(unwrapped(view->visibleText()).contains("echo __FAIFOCODE_TYPED__"),
                               qPrintable(view->visibleText()), shellStartMs);
     QTest::qWait(500);
-    QCOMPARE(unwrapped(view->visibleText()).count(QStringLiteral("__KETPLUS_TYPED__")), 1);
+    QCOMPARE(unwrapped(view->visibleText()).count(QStringLiteral("__FAIFOCODE_TYPED__")), 1);
     // Another command goes to a new tab, never into the program running in the open one.
-    panel.typeTextInNewTab(QStringLiteral("echo __KETPLUS_SECOND__"));
+    panel.typeTextInNewTab(QStringLiteral("echo __FAIFOCODE_SECOND__"));
     QCOMPARE(panel.findChildren<TerminalView*>().size(), 2);
-    QVERIFY(!view->visibleText().contains(QStringLiteral("__KETPLUS_SECOND__")));
+    QVERIFY(!view->visibleText().contains(QStringLiteral("__FAIFOCODE_SECOND__")));
 }
 
 void PtyProcessTest::rendersAnsiOutputThroughVterm() {
@@ -297,16 +297,16 @@ void PtyProcessTest::rendersAnsiOutputThroughVterm() {
     // The shell, not the typed text, produces the escape sequences (typed ESC would be input).
     session.sendBytes(
         (usesPowerShell()
-             ? QByteArray("Write-Host \"$([char]27)[31m__KETPLUS_VTERM__$([char]27)[0m\"; exit")
-             : QByteArray("prompt $E[31m__KETPLUS_VTERM__$E[0m$G")) +
+             ? QByteArray("Write-Host \"$([char]27)[31m__FAIFOCODE_VTERM__$([char]27)[0m\"; exit")
+             : QByteArray("prompt $E[31m__FAIFOCODE_VTERM__$E[0m$G")) +
         enter());
     if (!usesPowerShell())
         session.sendBytes(QByteArray("exit") + enter());
 #else
-    session.sendBytes(QByteArray("printf '\\033[31m__KETPLUS_VTERM__\\033[0m\\n'; exit\n"));
+    session.sendBytes(QByteArray("printf '\\033[31m__FAIFOCODE_VTERM__\\033[0m\\n'; exit\n"));
 #endif
 
-    QTRY_VERIFY_WITH_TIMEOUT(terminal.visibleText().contains("__KETPLUS_VTERM__"), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(terminal.visibleText().contains("__FAIFOCODE_VTERM__"), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(!exitSpy.isEmpty(), 10000);
 }
 
@@ -587,8 +587,8 @@ void PtyProcessTest::controlCInterruptsForegroundCommand() {
     QTRY_VERIFY_WITH_TIMEOUT(output.contains("__KP_SLEEP_STARTED__"), 10000);
     output.clear();
 #else
-    session.sendBytes(QByteArray("stty -echo; printf '__KETPLUS_READY__\\n'\n"));
-    QTRY_VERIFY_WITH_TIMEOUT(output.count("__KETPLUS_READY__") >= 2, 5000);
+    session.sendBytes(QByteArray("stty -echo; printf '__FAIFOCODE_READY__\\n'\n"));
+    QTRY_VERIFY_WITH_TIMEOUT(output.count("__FAIFOCODE_READY__") >= 2, 5000);
     output.clear();
     session.sendBytes(
         QByteArray("printf '__SLEEP_STARTED__\\n'; sleep 30 && printf '__SLEEP_COMPLETED__\\n'\n"));
@@ -810,8 +810,8 @@ int runExitProbe(int argc, char** argv) {
                      [&output](const QByteArray& bytes) { output.append(bytes); });
     if (!process.start(QDir::tempPath(), 24, 80))
         return 1;
-    process.send("trap '' HUP; printf '__KETPLUS_PID_%s__\\n' \"$$\"\n");
-    static const QRegularExpression pidLine(QStringLiteral("__KETPLUS_PID_([0-9]+)__"));
+    process.send("trap '' HUP; printf '__FAIFOCODE_PID_%s__\\n' \"$$\"\n");
+    static const QRegularExpression pidLine(QStringLiteral("__FAIFOCODE_PID_([0-9]+)__"));
     QDeadlineTimer deadline(10000);
     while (!pidLine.match(QString::fromUtf8(output)).hasMatch() && !deadline.hasExpired())
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
@@ -829,7 +829,7 @@ int runExitProbe(int argc, char** argv) {
 
 int main(int argc, char** argv) {
 #if defined(Q_OS_UNIX)
-    if (qEnvironmentVariableIsSet("KETPLUS_PTY_EXIT_PROBE"))
+    if (qEnvironmentVariableIsSet("FAIFOCODE_PTY_EXIT_PROBE"))
         return runExitProbe(argc, argv);
 #endif
 #if defined(Q_OS_UNIX)
@@ -861,9 +861,10 @@ int main(int argc, char** argv) {
         qunsetenv(variable);
 #endif
 #if defined(Q_OS_WIN)
-    // cmd.exe unless KETPLUS_TEST_SHELL names another shell, e.g. powershell.exe.
-    qputenv("SHELL", qEnvironmentVariableIsSet("KETPLUS_TEST_SHELL") ? qgetenv("KETPLUS_TEST_SHELL")
-                                                                     : qgetenv("COMSPEC"));
+    // cmd.exe unless FAIFOCODE_TEST_SHELL names another shell, e.g. powershell.exe.
+    qputenv("SHELL", qEnvironmentVariableIsSet("FAIFOCODE_TEST_SHELL")
+                         ? qgetenv("FAIFOCODE_TEST_SHELL")
+                         : qgetenv("COMSPEC"));
 #endif
     QApplication application(argc, argv);
     // As QTEST_MAIN sets it, so font metrics match the other GUI tests.

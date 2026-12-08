@@ -24,7 +24,7 @@ def safe_setup(params):
     value=json.loads(json.dumps(params))
     value.pop('managedTransportEpoch',None)
     for server in value.get('mcpServers',{}).values():
-        for key in ('KETPLUS_AGENT_MUTATION_TOKEN','KETPLUS_AGENT_TRANSPORT_EPOCH'):
+        for key in ('FAIFOCODE_AGENT_MUTATION_TOKEN','FAIFOCODE_AGENT_TRANSPORT_EPOCH'):
             if key in server.get('env',{}): server['env'][key]='[redacted]'
     return value
 

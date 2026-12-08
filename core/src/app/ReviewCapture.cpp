@@ -82,30 +82,30 @@ bool runStep(QMainWindow& window, const QString& step) {
 } // namespace
 
 void prepareReviewCapture() {
-    // KETPLUS_CAPTURE_ZOOM=90|100|110|125 (ADR 0104).
-    if (const auto zoom = qEnvironmentVariable("KETPLUS_CAPTURE_ZOOM"); !zoom.isEmpty())
+    // FAIFOCODE_CAPTURE_ZOOM=90|100|110|125 (ADR 0104).
+    if (const auto zoom = qEnvironmentVariable("FAIFOCODE_CAPTURE_ZOOM"); !zoom.isEmpty())
         QSettings().setValue(QStringLiteral("appearance/interfaceZoomPercent"), zoom.toInt());
 }
 
 void runReviewCapture(ThemeManager& theme, QMainWindow& window, const QString& file) {
     // The mock's window size (mockups/qt), so captures compare one to one.
     window.resize(1280, 820);
-    const QString captureTheme = qEnvironmentVariable("KETPLUS_CAPTURE_THEME");
+    const QString captureTheme = qEnvironmentVariable("FAIFOCODE_CAPTURE_THEME");
     if (captureTheme == QLatin1String("light")) {
         theme.previewMode(ThemeManager::Mode::Light);
     } else if (captureTheme == QLatin1String("dark")) {
         theme.previewMode(ThemeManager::Mode::Dark);
     }
 
-    // KETPLUS_CAPTURE_STEPS: steps separated by ';', run 300 ms apart after the window lays out.
+    // FAIFOCODE_CAPTURE_STEPS: steps separated by ';', run 300 ms apart after the window lays out.
     const auto steps =
-        qEnvironmentVariable("KETPLUS_CAPTURE_STEPS").split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        qEnvironmentVariable("FAIFOCODE_CAPTURE_STEPS").split(QLatin1Char(';'), Qt::SkipEmptyParts);
     const auto failed = std::make_shared<bool>(false);
     int delay = 400;
     for (const auto& step : steps) {
         QTimer::singleShot(delay, &window, [&window, step, failed] {
             if (!runStep(window, step.trimmed())) {
-                std::fprintf(stderr, "KETPLUS_CAPTURE step not found: %s\n", qPrintable(step));
+                std::fprintf(stderr, "FAIFOCODE_CAPTURE step not found: %s\n", qPrintable(step));
                 *failed = true;
             }
         });
@@ -113,7 +113,7 @@ void runReviewCapture(ThemeManager& theme, QMainWindow& window, const QString& f
     }
     QTimer::singleShot(delay + 700, &window, [&window, file, failed] {
         const bool saved = !*failed && topWindow(window)->grab().save(file);
-        std::fprintf(stderr, "KETPLUS_CAPTURE %s: %s\n", saved ? "saved" : "failed",
+        std::fprintf(stderr, "FAIFOCODE_CAPTURE %s: %s\n", saved ? "saved" : "failed",
                      qPrintable(file));
         QApplication::exit(saved ? 0 : 1);
     });

@@ -1,8 +1,8 @@
 #pragma once
 
 #define FAIFOCODE_PRODUCT_VERSION "@PROJECT_VERSION@"
-// Empty when a build configures this header without the KETPLUS_CONTROL_URL cache entry.
-#define FAIFOCODE_DEFAULT_CONTROL_URL "@KETPLUS_CONTROL_URL@"
+// Empty when a build configures this header without the FAIFOCODE_CONTROL_URL cache entry.
+#define FAIFOCODE_DEFAULT_CONTROL_URL "@FAIFOCODE_CONTROL_URL@"
 
 // Unset until the release owner supplies the dedicated Linux release public key.
 #define FAIFOCODE_DAEMON_RELEASE_PUBLIC_KEY "@FAIFOCODE_DAEMON_RELEASE_PUBLIC_KEY@"

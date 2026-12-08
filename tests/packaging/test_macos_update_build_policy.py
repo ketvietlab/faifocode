@@ -15,7 +15,7 @@ ORIGIN = "https://updates.example.invalid/nested"
 
 
 class MacOSUpdateBuildPolicyTest(unittest.TestCase):
-    cmake = os.environ.get("KETPLUS_TEST_CMAKE", "cmake")
+    cmake = os.environ.get("FAIFOCODE_TEST_CMAKE", "cmake")
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="ketplus-update-build-")

@@ -12,7 +12,7 @@ namespace faifocode::agent_message {
 // What a step acted on, shown beside its title: the skill, the tools loaded, the subagent's
 // task, the page or the query. Empty when the item names nothing.
 [[nodiscard]] QString stepSubject(const QString& subtype, const QJsonObject& item);
-// An MCP tool's server and operation, "ketplus_agents: agents_send", whether the provider
+// An MCP tool's server and operation, "faifocode_agents: agents_send", whether the provider
 // names it `mcp__server__tool` or as separate fields.
 [[nodiscard]] QString mcpToolSubject(const QJsonObject& item);
 // Codex's own reading of a command: "Read: path", "Searched code: “query” in path" or

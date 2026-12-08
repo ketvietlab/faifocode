@@ -100,7 +100,7 @@ official Mermaid CLI and restart FaifoCode (or edit the document again):
 npm install -g @mermaid-js/mermaid-cli
 ```
 
-FaifoCode also checks `KETPLUS_MMDC` when a custom `mmdc` executable path is needed.
+FaifoCode also checks `FAIFOCODE_MMDC` when a custom `mmdc` executable path is needed.
 Chat renders completed Mermaid fences asynchronously using the same cached
 renderer, retaining SVG output so large diagrams stay sharp while zooming.
 Click a diagram to open the zoom/pan viewer. Incomplete fences and
@@ -156,7 +156,7 @@ activity bar; and status bar controls for encoding, line endings and language.
 An atlas tab inactive for five minutes releases its WebView and local server,
 but keeps its tab, atlas path, flow, selection and zoom for reopening. An open
 progress editor delays suspension to avoid losing an unsaved draft. Closing a
-tab stops its owned process. `KETPLUS_KETATLAS_CLI` overrides CLI discovery; the
+tab stops its owned process. `FAIFOCODE_KETATLAS_CLI` overrides CLI discovery; the
 missing-CLI view shows the pinned npm command, offers an explicit **Install
 KetAtlas** action, and provides an executable picker. Installation runs only
 after the user clicks the action, never automatically when opening a tab. A
@@ -166,7 +166,7 @@ visible on failure and a successful install retries the preview.
 On macOS, Atlas uses the system WebKit through Qt WebView. The Qt 6.11 C++ API
 is a Technology Preview. Windows uses an available WebView backend; Linux needs
 Qt WebEngine as the Qt WebView backend. Native macOS rendering and suspension
-can be checked with `KETPLUS_NATIVE_ATLAS_TEST=1 build/dev/faifocode_atlas_tests nativeAtlasSmoke`.
+can be checked with `FAIFOCODE_NATIVE_ATLAS_TEST=1 build/dev/faifocode_atlas_tests nativeAtlasSmoke`.
 
 ## Current capabilities
 

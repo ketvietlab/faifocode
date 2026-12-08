@@ -150,11 +150,11 @@ int main(int argc, char** argv) {
                     {"events", directPage.events.size()},
                     {"messages", projected.size()}});
         }
-        qputenv("KETPLUS_DAEMON_SOCKET", tmp.filePath("daemon.sock").toUtf8());
-        qputenv("KETPLUS_DAEMON_STATE", tmp.filePath("journal.sqlite3").toUtf8());
-        qputenv("KETPLUS_DAEMON_TOKEN_FILE", tmp.filePath("local.token").toUtf8());
-        qputenv("KETPLUS_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
-        qputenv("KETPLUS_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", tmp.filePath("daemon.sock").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", tmp.filePath("journal.sqlite3").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tmp.filePath("local.token").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
         QSettings().setValue(
             agent_message::persistedKey(path),
             QVariantMap{{"path", path},

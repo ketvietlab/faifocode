@@ -25,9 +25,9 @@ bool RunnerProcess::start(const QStringList& arguments) {
     m_process = std::make_unique<QProcess>();
     // The session's runtime directory and bus stay: the executor runs jobs as user units.
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("KETPLUS_CONTROL_URL"), m_relay.toString());
-    environment.insert(QStringLiteral("KETPLUS_RUNNER_STATE_DIR"), m_state);
-    environment.remove(QStringLiteral("KETPLUS_RUN_RUNNER_DESKTOP_E2E"));
+    environment.insert(QStringLiteral("FAIFOCODE_CONTROL_URL"), m_relay.toString());
+    environment.insert(QStringLiteral("FAIFOCODE_RUNNER_STATE_DIR"), m_state);
+    environment.remove(QStringLiteral("FAIFOCODE_RUN_RUNNER_DESKTOP_E2E"));
     m_process->setProcessEnvironment(environment);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     QObject::connect(m_process.get(), &QProcess::readyRead, m_process.get(), [this] { read(); });
