@@ -63,11 +63,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   computer-use helper as FaifoComputer. The bundles are `FaifoCode Pro.app`,
   `FaifoCode.app`, `FaifoTerm.app` and `FaifoComputer.app`; packages, DMG volumes and
   update archives are named FaifoCode, and agent message markers read `[FaifoCode …]`
-  (journals with the old `[KetPlus …]` markers still replay). Code identifiers
-  (`ketplus_*` targets, `FaifoCodeCM::*`, `KETPLUS_*`), executables such as
-  `ketplus_daemon`/`ketplusctl`, bundle identifiers, settings, data paths, Linux
-  package and unit names, keychain items and `X-KetPlus-*` headers still use the old
-  name until their migration lands. The relay and session-key protocol constants
+  (journals with the old `[KetPlus …]` markers still replay). The `faifocode`
+  namespace, `faifocode_*` targets, `FaifoCodeCM::*` and `FAIFOCODE_*` CMake options
+  carry the new name; a configure still reads an old `KETPLUS_*` cache option once,
+  with a deprecation warning (`core/cmake/LegacyCacheNames.cmake`). Environment
+  variables, executables such as `ketplus_daemon`/`ketplusctl`, MCP server names,
+  bundle identifiers, settings, data paths, Linux package and unit names, keychain
+  items and `X-KetPlus-*` headers still use the old name until their migration lands. The relay and session-key protocol constants
   (`ketplus.control.v2`, `ketplus.atlas.v1`, `ketplus-session-key-v1`) never change.
   Sparkle updates keep the installed folder name, so an existing `KetPlus.app` stays
   under that name until it is reinstalled from a DMG.
