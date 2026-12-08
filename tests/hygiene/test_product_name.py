@@ -24,6 +24,7 @@ KEPT = re.compile(
     r"|ketplus-staging\.ketviet\.vn"
     # The external KetPlus Syntax library and the FaifoQt profile named after it.
     r"|ketplus::syntax"
+    r"|ketplus/syntax/"
     r"|KETPLUS_SYNTAX_\w*"
     r"|ketplus[-_]syntax"
     r"|KetPlus[- ]Syntax"

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <faifocode/syntax/SyntaxTree.h>
+#include <ketplus/syntax/SyntaxTree.h>
 
 #include <QByteArray>
 #include <QSqlDatabase>

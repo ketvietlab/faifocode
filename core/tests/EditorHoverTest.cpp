@@ -4,7 +4,7 @@
 #include "FaifoHoverCard.h"
 
 #include <ScintillaMessages.h>
-#include <faifocode/syntax/Lexers.h>
+#include <ketplus/syntax/Lexers.h>
 
 #include <QDir>
 #include <QElapsedTimer>

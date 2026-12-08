@@ -1,6 +1,6 @@
 #pragma once
 
-#include <faifocode/syntax/SyntaxDefinition.h>
+#include <ketplus/syntax/SyntaxDefinition.h>
 
 #include <cstddef>
 #include <vector>

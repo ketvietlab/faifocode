@@ -17,7 +17,7 @@
 #include <SciLexer.h>
 #include <Scintilla.h>
 #include <ScintillaMessages.h>
-#include <faifocode/syntax/Lexers.h>
+#include <ketplus/syntax/Lexers.h>
 using namespace faifocode;
 namespace {
 constexpr unsigned int message(Scintilla::Message value) {
