@@ -434,7 +434,7 @@ void ExplorerPanelTest::loadsOnlyAfterReceivingARoot() {
     QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("nested")));
     QFile file(directory.filePath(QStringLiteral("readme.txt")));
     QVERIFY(file.open(QIODevice::WriteOnly));
-    QCOMPARE(file.write("FaifoCode"), 7);
+    QCOMPARE(file.write("FaifoCode"), 9);
     file.close();
 
     explorer.setRootPath(directory.path());
