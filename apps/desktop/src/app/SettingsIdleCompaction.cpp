@@ -31,8 +31,9 @@ SettingsIdleCompaction::SettingsIdleCompaction(Requester requester, QWidget* par
     column->addWidget(label(
         tr("A Claude or Codex conversation, or a team's leader, that has rested for most of its "
            "prompt cache lifetime with more than 200,000 tokens of context is compacted, so the "
-           "next message does not resend the whole history at full price. Developers and "
-           "reviewers start each task with a fresh context and are never compacted."),
+           "next message does not resend the whole history at full price. Developers start each "
+           "task with a fresh context and reviewers keep one context per pull request; neither "
+           "is compacted."),
         "settingsWorkspaceHelp"));
     status_ = label({}, "idleCompactionStatus");
     column->addWidget(status_);

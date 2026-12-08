@@ -714,8 +714,10 @@ class TeamCoordinator : public QObject {
     // How many times a reply without a verdict is answered by asking the reviewer again.
     static constexpr int verdictRetries = 1;
 
-    // The quiet period after which an idle leader receives the digest (ADR 0114 §7).
-    static constexpr int defaultQuietPeriodMs = 20000;
+    // The quiet period after which an idle leader receives the digest (ADR 0114 §7), and an
+    // idle member a burst of messages. Zero since ADR 2026-12-09: the leader is woken as soon
+    // as an update needs it, after the change that wrote it; tests set a longer one.
+    static constexpr int defaultQuietPeriodMs = 0;
     void setQuietPeriod(int milliseconds) { quietPeriod_ = milliseconds; }
 
     // ADR 0114 §10 (TeamCoordinatorStorage.cpp), the user's only, from the desktop: the disk

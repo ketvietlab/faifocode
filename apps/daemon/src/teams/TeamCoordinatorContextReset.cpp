@@ -1,7 +1,8 @@
 // T-1: a member woken by its team starts a fresh native context at a task boundary or past
 // the team's turn threshold, or when the provider's cache has gone cold, so its context does
 // not grow with every wake. ADR 0142: the context it leaves for another task is kept, and a
-// return to that task resumes it while the same rules would not have ended it.
+// return to that task resumes it while the same rules would not have ended it. A reviewer
+// keeps one context per task it reviews, which only a change of provider ends.
 #include "teams/TeamContextReset.h"
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
@@ -41,10 +42,10 @@ TeamCoordinator::planContextReset(const QString& sessionId, const QString& taskH
                                        .turns = turnSequence - mark->since,
                                        .lastTurnEnded = activity.lastTurnEnded,
                                        .contextTokens = activity.contextTokens});
-        context_reset::keepParked(*team, parked);
+        context_reset::keepParked(*team, *member, parked);
         if (const auto kept = parked.constFind(task); kept != parked.cend()) {
             if (reason == context_reset::taskChanged &&
-                context_reset::resumable(*team, *kept, adapter, activity.now)) {
+                context_reset::resumable(*team, *member, *kept, adapter, activity.now)) {
                 plan.reason = context_reset::taskReturned;
                 plan.briefing = context_reset::resumeNote(*team, *member, task);
                 plan.resume = *kept;

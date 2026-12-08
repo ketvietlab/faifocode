@@ -13,8 +13,16 @@ inline const QString cacheCold = QStringLiteral("cache_cold");
 // ADR 0142: not a reset. The member returns to a task it left for another, and the turn
 // resumes the context it had for that task (session.context_resumed).
 inline const QString taskReturned = QStringLiteral("task_returned");
-// The most contexts a member keeps for tasks it left; the oldest is let go past it.
+// The most contexts a developer keeps for tasks it left; the oldest is let go past it.
 inline constexpr qsizetype maximumParkedContexts = 4;
+// ADR 2026-12-09 (reviewer contexts): a reviewer keeps one context per open task, its pull
+// request's, bounded only so the team document stays small.
+inline constexpr qsizetype maximumReviewerContexts = 32;
+
+// A reviewer's context belongs to the task it reviews: it ends only when the reviewer turns to
+// another task (and is parked), never at the turn, size or cold-cache thresholds; the
+// provider's own compaction bounds it, as for the leader.
+[[nodiscard]] bool contextPerTask(const Member& member);
 // A context this large (input, cache read and cache write of the last request) is dearer to
 // write back into a cold cache than the briefing that replaces it. Measured over three days of
 // local transcripts: after an idle of more than 60 minutes, 184 of 243 Claude requests rewrote
@@ -47,11 +55,13 @@ inline constexpr qsizetype briefingHistory = 5;
 // ADR 0142: whether the context a member left for its task can be resumed by `adapter` at
 // `now`: the same provider, and none of the reset rules would end it (the turn threshold
 // counted in its own turns, the size threshold, a cold cache).
-[[nodiscard]] bool resumable(const Team& team, const ParkedContext& parked, const QString& adapter,
-                             const QDateTime& now);
+// A reviewer's context needs only the same provider (contextPerTask).
+[[nodiscard]] bool resumable(const Team& team, const Member& member, const ParkedContext& parked,
+                             const QString& adapter, const QDateTime& now);
 // The parked contexts a member may still return to: those of the team's tasks that are not
-// done, at most maximumParkedContexts, the most recently left kept.
-void keepParked(const Team& team, QHash<QString, ParkedContext>& parked);
+// done, at most maximumParkedContexts (maximumReviewerContexts for a reviewer), the most
+// recently left kept.
+void keepParked(const Team& team, const Member& member, QHash<QString, ParkedContext>& parked);
 // The note a resumed context begins with, at most maximumBriefingBytes of UTF-8: the task it
 // returns to as it is now, its last review and the changes since, and the last history
 // entries.

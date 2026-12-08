@@ -8,6 +8,7 @@
 #include "teams/TeamVerdictLine.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -510,7 +511,8 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(team().decisions.first().state, QStringLiteral("withdrawn"));
         QVERIFY(!team().paused);
     }
-    void aLeaderTurnAboutToStartReadsTheWaitingDigestEndToEnd() {
+    // ADR 2026-12-09: no quiet period; the idle leader is woken by the update that needs it.
+    void aBlockedQuestionWakesTheLeaderAtOnceEndToEnd() {
         agent_test::Fixture fixture;
         QVERIFY(fixture.open(true));
         const QString repository = fixture.directory.filePath("shop");
@@ -553,18 +555,6 @@ class TeamFlowTest final : public QObject {
                             {{"task_id", "T-1"}, {"state", "in_progress"}})
                     .value("ok")
                     .toBool());
-        // An actionable question waits; the quiet period (20 s) has not passed.
-        QVERIFY(fixture
-                    .agents(developer, "agents.team_task_update",
-                            {{"task_id", "T-1"}, {"state", "blocked"}, {"question", "EUR?"}})
-                    .value("ok")
-                    .toBool());
-        // The turn the developer's message starts reads the digest that is due as well: one
-        // turn of the leader, not a second one when the first ends.
-        const int before = fixture.count(leader, "turn.completed");
-        QVERIFY(fixture.agents(developer, "agents.send", {{"to", "leader"}, {"text", "Hello"}})
-                    .value("ok")
-                    .toBool());
         const auto delivered = [&](const bool digest) {
             QList<qint64> turns;
             for (const auto& message : fixture.journal->agentMessagesOf(leader, 1, 20))
@@ -573,13 +563,26 @@ class TeamFlowTest final : public QObject {
                     turns.append(message.deliveredTurn);
             return turns;
         };
-        QTRY_COMPARE_WITH_TIMEOUT(delivered(true).size(), 1, 10000);
+        const int before = fixture.count(leader, "turn.completed");
+        const qsizetype digests = delivered(true).size();
+        // An actionable question reaches the idle leader at once, in a digest of its own turn.
+        QElapsedTimer clock;
+        clock.start();
+        QVERIFY(fixture
+                    .agents(developer, "agents.team_task_update",
+                            {{"task_id", "T-1"}, {"state", "blocked"}, {"question", "EUR?"}})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(delivered(true).size(), digests + 1, 10000);
+        QVERIFY2(clock.elapsed() < 5000, qPrintable(QString::number(clock.elapsed())));
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") > before, 10000);
-        QVERIFY(delivered(false).contains(delivered(true).first()));
-        // Nothing is left for the turn's end or the quiet period to send.
+        // A later message is delivered by itself; the question is not sent again.
+        QVERIFY(fixture.agents(developer, "agents.send", {{"to", "leader"}, {"text", "Hello"}})
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!delivered(false).isEmpty(), 10000);
         QTest::qWait(500);
-        QCOMPARE(delivered(true).size(), 1);
-        QCOMPARE(fixture.count(leader, "turn.completed"), before + 1);
+        QCOMPARE(delivered(true).size(), digests + 1);
     }
 };
 

@@ -163,12 +163,12 @@ class TeamContextResetTest final : public QObject {
         std::optional<ContextMark> none;
         QCOMPARE(context_reset::decide(team(), lead, none, second_, "new", 900, cold), QString{});
         QVERIFY(!none);
-        // The other roles are unchanged.
+        // The developer is unchanged; the reviewer keeps its task's context (ADR 2026-12-09).
         QVERIFY(teams_->update(team_, {{"context_reset", "task_and_threshold"}}, "user").ok());
         QCOMPARE(coldReason("dev1", first_, "d", 1, cold), QString{});
         QVERIFY(!coldReason("dev1", first_, "d", 2, cold).isEmpty());
         QCOMPARE(coldReason("rev", first_, "r", 1, cold), QString{});
-        QVERIFY(!coldReason("rev", first_, "r", 2, cold).isEmpty());
+        QCOMPARE(coldReason("rev", first_, "r", 2, cold), QString{});
     }
 
     // A team document saved before the amendment holds a mark of the leader: it reads, and is
@@ -230,13 +230,54 @@ class TeamContextResetTest final : public QObject {
                  QStringLiteral("rev-2"));
         QCOMPARE(team().contexts.value("rev").parked.value(second_).lastTurnEnded,
                  warm.lastTurnEnded);
-        // Past the threshold counted in its own turns, the resumed context starts fresh.
-        QCOMPARE(reason("rev", first_, "rev-1", 16), QStringLiteral("threshold"));
+        // ADR 2026-12-09: the reviewer's context of a task has no turn threshold.
+        QCOMPARE(reason("rev", first_, "rev-1", 16), QString{});
+        QCOMPARE(reason("rev", first_, "rev-1", 400), QString{});
+    }
+
+    // ADR 2026-12-09: one context per pull request. The reviewer keeps it through any number of
+    // turns, any size and any rest, under every policy but "never", and returns to it from
+    // another review whatever its age; only another provider or the task's end lets it go.
+    void aReviewerKeepsOneContextPerPullRequest() {
+        const auto cold = activity(5000, 900000);
+        for (const QString& policy : QStringList{"task_and_threshold", "threshold"}) {
+            QVERIFY(teams_->update(team_, {{"context_reset", policy}}, "user").ok());
+            QVERIFY(teams_->update(team_, {{"context_reset_tokens", 1000}}, "user").ok());
+            const QString thread = "pr-" + policy;
+            for (const qint64 turn : {1, 2, 40, 900})
+                QCOMPARE(coldReason("rev", first_, thread, turn, cold), QString{});
+        }
+        // Under "threshold" too, another task is another context.
+        const auto away =
+            teams_->planContextReset("rev", second_, "pr-threshold", 901, cold, "claude");
+        QVERIFY(away);
+        QCOMPARE(away->reason, QStringLiteral("task_changed"));
+        QCOMPARE(away->next.parked.value(first_).thread, QStringLiteral("pr-threshold"));
+        teams_->noteContextReset("rev", *away);
+        QVERIFY(!teams_->planContextReset("rev", second_, "pr-2", 902, cold, "claude"));
+        // Back days later with a huge context: resumed, not briefed afresh.
+        const auto back = teams_->planContextReset("rev", first_, "pr-2", 903, cold, "claude");
+        QVERIFY(back);
+        QCOMPARE(back->reason, QStringLiteral("task_returned"));
+        QCOMPARE(back->resume->thread, QStringLiteral("pr-threshold"));
+        teams_->noteContextReset("rev", *back);
+        // A context of another provider is not resumed: T-2's was Claude's.
+        const auto codex =
+            teams_->planContextReset("rev", second_, "pr-threshold", 904, cold, "codex");
+        QVERIFY(codex);
+        QCOMPARE(codex->reason, QStringLiteral("task_changed"));
+        QVERIFY(!codex->resume);
+        teams_->noteContextReset("rev", *codex);
+        // "never" keeps one context for everything, as before.
+        QVERIFY(teams_->update(team_, {{"context_reset", "never"}}, "user").ok());
+        QCOMPARE(coldReason("rev", second_, "pr-y", 1, cold), QString{});
+        QCOMPARE(coldReason("rev", first_, "pr-y", 2, cold), QString{});
     }
 
     // A context the reset rules would end is not resumed: the return starts fresh, and the
     // left context goes.
     void aContextPastTheRulesIsNotResumed() {
+        const Member& developer = *team().member("dev1");
         const Member& reviewer = *team().member("rev");
         const ParkedContext parked{.adapter = "claude",
                                    .thread = "old",
@@ -244,38 +285,43 @@ class TeamContextResetTest final : public QObject {
                                    .lastTurnEnded = activity(5, 0).lastTurnEnded,
                                    .contextTokens = 20000};
         const QDateTime now = activity(0, 0).now;
-        QVERIFY(context_reset::resumable(team(), parked, "claude", now));
+        QVERIFY(context_reset::resumable(team(), developer, parked, "claude", now));
         // Another provider's thread.
-        QVERIFY(!context_reset::resumable(team(), parked, "codex", now));
-        QVERIFY(!context_reset::resumable(team(), parked, {}, now));
+        QVERIFY(!context_reset::resumable(team(), developer, parked, "codex", now));
+        QVERIFY(!context_reset::resumable(team(), developer, parked, {}, now));
         // Its own turns at the threshold.
         ParkedContext changed = parked;
         changed.turns = 12;
-        QVERIFY(!context_reset::resumable(team(), changed, "claude", now));
+        QVERIFY(!context_reset::resumable(team(), developer, changed, "claude", now));
         // Its context at the size threshold.
         changed = parked;
         changed.contextTokens = team().contextResetTokens;
-        QVERIFY(!context_reset::resumable(team(), changed, "claude", now));
+        QVERIFY(!context_reset::resumable(team(), developer, changed, "claude", now));
         // A cold cache: 60 minutes of rest and 50,000 tokens.
         changed = parked;
         changed.contextTokens = 60000;
         changed.lastTurnEnded = activity(61, 0).lastTurnEnded;
-        QVERIFY(!context_reset::resumable(team(), changed, "claude", now));
+        QVERIFY(!context_reset::resumable(team(), developer, changed, "claude", now));
         changed.contextTokens = 40000;
-        QVERIFY(context_reset::resumable(team(), changed, "claude", now));
-        (void)reviewer;
+        QVERIFY(context_reset::resumable(team(), developer, changed, "claude", now));
+        // A reviewer's context is resumed past every rule, only not for another provider.
+        changed.turns = 900;
+        changed.contextTokens = 900000;
+        changed.lastTurnEnded = activity(5000, 0).lastTurnEnded;
+        QVERIFY(context_reset::resumable(team(), reviewer, changed, "claude", now));
+        QVERIFY(!context_reset::resumable(team(), reviewer, changed, "codex", now));
 
         // Through the coordinator: T-1's context, 90 minutes at rest with 70,000 tokens when
-        // the reviewer left it, is parked; the return starts fresh.
+        // the developer left it, is parked; the return starts fresh.
         const auto early = activity(90, 70000);
         const auto warm = activity(1, 1000);
-        QVERIFY(!teams_->planContextReset("rev", first_, "rev-1", 1, early, "claude"));
-        const auto away = teams_->planContextReset("rev", second_, "rev-1", 2, early, "claude");
+        QVERIFY(!teams_->planContextReset("dev1", first_, "dev-1", 1, early, "claude"));
+        const auto away = teams_->planContextReset("dev1", second_, "dev-1", 2, early, "claude");
         QVERIFY(away);
         QCOMPARE(away->reason, QStringLiteral("task_changed"));
-        teams_->noteContextReset("rev", *away);
-        QVERIFY(!teams_->planContextReset("rev", second_, "rev-2", 3, warm, "claude"));
-        const auto back = teams_->planContextReset("rev", first_, "rev-2", 4, warm, "claude");
+        teams_->noteContextReset("dev1", *away);
+        QVERIFY(!teams_->planContextReset("dev1", second_, "dev-2", 3, warm, "claude"));
+        const auto back = teams_->planContextReset("dev1", first_, "dev-2", 4, warm, "claude");
         QVERIFY(back);
         QCOMPARE(back->reason, QStringLiteral("task_changed"));
         QVERIFY(!back->resume);
@@ -305,7 +351,8 @@ class TeamContextResetTest final : public QObject {
                                           .contextTokens = 1000});
         parked.insert("T-404", parked.value(first_));
         bounded.task(ids.last())->state = state::done;
-        context_reset::keepParked(bounded, parked);
+        QHash<QString, ParkedContext> reviewed = parked;
+        context_reset::keepParked(bounded, *bounded.member("dev1"), parked);
         QCOMPARE(parked.size(), 4);
         QVERIFY(!parked.contains("T-404"));
         QVERIFY(!parked.contains(ids.last()));
@@ -313,6 +360,11 @@ class TeamContextResetTest final : public QObject {
         QVERIFY(!parked.contains(ids.first()));
         for (int index = 1; index < 5; ++index)
             QVERIFY(parked.contains(ids.at(index)));
+        // A reviewer keeps the context of every open task (ADR 2026-12-09).
+        context_reset::keepParked(bounded, *bounded.member("rev"), reviewed);
+        QCOMPARE(reviewed.size(), 5);
+        QVERIFY(!reviewed.contains("T-404"));
+        QVERIFY(!reviewed.contains(ids.last()));
     }
 
     // A team document from before ADR 0142 has no parked contexts; the new one keeps them.
@@ -456,7 +508,10 @@ class TeamContextResetTest final : public QObject {
     // for any role. The first sight of a thread only records it.
     void aColdCacheStartsEveryRoleFresh() {
         const auto cold = activity(61, 60000);
-        for (const QString& session : QStringList{"dev1", "rev"}) {
+        // The reviewer keeps its task's context (ADR 2026-12-09).
+        QCOMPARE(coldReason("rev", first_, "rev-thread", 1, cold), QString{});
+        QCOMPARE(coldReason("rev", first_, "rev-thread", 2, cold), QString{});
+        for (const QString& session : QStringList{"dev1"}) {
             const QString thread = session + "-thread";
             QCOMPARE(coldReason(session, first_, thread, 1, cold), QString{});
             const auto planned = teams_->planContextReset(session, first_, thread, 2, cold);
