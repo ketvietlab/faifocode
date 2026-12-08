@@ -1406,7 +1406,7 @@ one **reviewer** (a Claude conversation). A conversation is on at most one team.
   no one. `team_wait` with minutes is for what FaifoCode does not track, such as a
   deployment or another conversation's answer; a job's wake leaves such a wait in place.
 - **Decisions.** Only the leader raises one; the user answers on the team page. The
-  folder in the sidebar shows the count.
+  team's row in the sidebar shows a needs-input mark while one waits.
 - **Commands from the page.** Every control that sends a team command (a decision's
   choices, Pause and Resume, the menu's merge policy and Delete, Remove…, and the Save,
   Create, Add and Hand over of the team dialogs) goes through `TeamCommands`. In the same
