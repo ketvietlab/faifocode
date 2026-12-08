@@ -8,7 +8,7 @@
 
 #include <memory>
 
-namespace ketplus::control_crypto {
+namespace faifocode::control_crypto {
 namespace {
 using PKey = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
 using PKeyContext = std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)>;
@@ -146,4 +146,4 @@ bool verifyEd25519(const QByteArray& publicKey, const QByteArray& message,
                             static_cast<size_t>(message.size())) == 1;
 }
 
-} // namespace ketplus::control_crypto
+} // namespace faifocode::control_crypto

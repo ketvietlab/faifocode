@@ -11,7 +11,7 @@
 using namespace agent_workspace_test;
 
 void AgentWorkspaceViewTest::measurementTimerStopsAndRestartsForNewRows() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -51,7 +51,7 @@ void AgentWorkspaceViewTest::measurementTimerStopsAndRestartsForNewRows() {
 
 // #126 sites 5 and 6: both frame animations end on their own while the window stays visible.
 void AgentWorkspaceViewTest::transcriptFrameAnimationsStopOnTheirOwn() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -92,7 +92,7 @@ void AgentWorkspaceViewTest::transcriptFrameAnimationsStopOnTheirOwn() {
 
 // #126: a minimized window holds no clock, like a hidden one, alone or inside a main window.
 void AgentWorkspaceViewTest::minimizedWindowReleasesTheWorkingClock() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.setSessionState("Minimize trial", "Working…", true);
@@ -111,7 +111,7 @@ void AgentWorkspaceViewTest::minimizedWindowReleasesTheWorkingClock() {
     // Embedded in another top-level window, as in the app's main window.
     QWidget main;
     main.resize(900, 640);
-    ketplus::AgentWorkspaceView embedded(&main);
+    faifocode::AgentWorkspaceView embedded(&main);
     embedded.applyTheme(testPalette());
     embedded.resize(900, 640);
     embedded.setSessionState("Embedded trial", "Working…", true);

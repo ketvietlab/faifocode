@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject ok(QJsonObject values = {}) {
@@ -100,4 +100,4 @@ bool SessionHost::expireArchivedSessions(const QDateTime& now) {
     return false;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

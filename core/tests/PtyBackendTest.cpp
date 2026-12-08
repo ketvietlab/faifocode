@@ -16,7 +16,7 @@
 #include <windows.h>
 #endif
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 #if defined(Q_OS_WIN)
@@ -194,7 +194,7 @@ class PtyBackendTest final : public QObject {
 };
 
 } // namespace
-} // namespace ketplus
+} // namespace faifocode
 
-QTEST_MAIN(ketplus::PtyBackendTest)
+QTEST_MAIN(faifocode::PtyBackendTest)
 #include "PtyBackendTest.moc"

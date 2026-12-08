@@ -7,7 +7,7 @@
 #include "app/SettingsWorkspace.h"
 #include "runners/SettingsRunnersPage.h"
 
-namespace ketplus {
+namespace faifocode {
 
 class SettingsDialog;
 
@@ -46,4 +46,4 @@ class SettingsWorkspacePage final : public SettingsWorkspace {
     SettingsRunnersPage* runners_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

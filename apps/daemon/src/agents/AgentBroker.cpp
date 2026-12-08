@@ -13,7 +13,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString nowIso() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }
@@ -1051,4 +1051,4 @@ void AgentBroker::resume() {
         scheduleDelivery(sessionId);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

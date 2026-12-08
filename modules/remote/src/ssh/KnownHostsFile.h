@@ -7,7 +7,7 @@
 // Edits of the KetPlus-owned known_hosts file (SshTunnel::defaultKnownHostsFile()), where
 // SshTunnel records the host keys a user accepted. The user's own known_hosts files are never
 // edited: a stale key there is theirs to remove with `ssh-keygen -R`.
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 // True when the file holds a host key line for `knownHostsName` ("host", "[host]:port" or a
 // HostKeyAlias), plain or hashed (|1|salt|hash). @revoked and @cert-authority lines do not count.
@@ -27,4 +27,4 @@ int removeKnownHost(const QString& file, const QString& knownHostsName, QString*
 int removeKnownHost(const QString& file, const QString& knownHostsName, QString* error,
                     const std::function<void()>& beforeCommit);
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

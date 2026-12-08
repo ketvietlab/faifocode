@@ -2,7 +2,7 @@
 
 #include "state/RunnerState.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 bool PinTrust::trusted(const QString& machineId) const {
     QString error;
@@ -15,4 +15,4 @@ bool PinTrust::trusted(const QString& machineId) const {
     return false;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

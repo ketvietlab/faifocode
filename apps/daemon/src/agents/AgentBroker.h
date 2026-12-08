@@ -14,7 +14,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class LocalJournal;
 
@@ -348,4 +348,4 @@ class AgentBroker final : public QObject {
     QTimer expiryTimer_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

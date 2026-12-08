@@ -8,7 +8,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QAbstractButton;
 
-namespace ketplus {
+namespace faifocode {
 class SettingsClaudeCredentials final : public QWidget {
     Q_OBJECT
   public:
@@ -37,4 +37,4 @@ class SettingsClaudeCredentials final : public QWidget {
     bool supported_{false};
     bool configured_{false};
 };
-} // namespace ketplus
+} // namespace faifocode

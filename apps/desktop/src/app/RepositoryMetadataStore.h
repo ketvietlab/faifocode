@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 
 struct RepositoryMetadata {
     QString path;
@@ -31,4 +31,4 @@ class RepositoryMetadataStore final {
     QString databasePath_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

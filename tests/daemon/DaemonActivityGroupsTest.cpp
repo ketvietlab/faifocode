@@ -6,7 +6,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QJsonObject command(const QString& id, const QString& status = "inProgress") {
     return {{"item", QJsonObject{{"id", id},

@@ -8,7 +8,7 @@
 #include <QJsonArray>
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject failure(const QString& code, const QString& message, const QString& role = {}) {
@@ -174,4 +174,4 @@ QJsonObject SessionHost::addTeamMembers(const qint64 teamId, const QJsonObject& 
             {QStringLiteral("team"), changed ? teams_->teamJson(*changed) : QJsonObject{}}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

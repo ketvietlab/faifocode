@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 ColumnLayout {
     id: view

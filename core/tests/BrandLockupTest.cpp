@@ -16,7 +16,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-using ketplus::BrandLockup;
+using faifocode::BrandLockup;
 
 // The approved geometry from mockups/qt/qml/parts/BrandLockup.qml.
 class BrandLockupTest : public QObject {
@@ -28,10 +28,10 @@ class BrandLockupTest : public QObject {
 
   private slots:
     void initTestCase() {
-        Q_INIT_RESOURCE(ketplus_brand_lockup_fonts);
-        Q_INIT_RESOURCE(ketplus_brand_lockup_fonts_mono);
-        Q_INIT_RESOURCE(ketplus_brand_lockup_mark);
-        QVERIFY(ketplus::registerBundledFonts().contains(QStringLiteral("Porto Faifo Sans")));
+        Q_INIT_RESOURCE(faifocode_brand_lockup_fonts);
+        Q_INIT_RESOURCE(faifocode_brand_lockup_fonts_mono);
+        Q_INIT_RESOURCE(faifocode_brand_lockup_mark);
+        QVERIFY(faifocode::registerBundledFonts().contains(QStringLiteral("Porto Faifo Sans")));
     }
 
     void geometryFollowsTheApprovedRatios_data() {
@@ -99,7 +99,7 @@ class BrandLockupTest : public QObject {
         QWidget window;
         window.resize(600, 400);
         window.show();
-        ketplus::showAboutDialog(&window, BrandLockup::Edition::Pro);
+        faifocode::showAboutDialog(&window, BrandLockup::Edition::Pro);
         auto* dialog = window.findChild<QWidget*>(QStringLiteral("aboutDialog"));
         QVERIFY(dialog);
         auto* lockup = dialog->findChild<BrandLockup*>();
@@ -108,7 +108,7 @@ class BrandLockupTest : public QObject {
         QCOMPARE(dialog->findChild<QLabel*>(QStringLiteral("aboutVersion"))->text(),
                  QStringLiteral("Version 9.8.7"));
         // Reopening raises the same dialog instead of stacking another.
-        ketplus::showAboutDialog(&window, BrandLockup::Edition::Pro);
+        faifocode::showAboutDialog(&window, BrandLockup::Edition::Pro);
         QCOMPARE(window.findChildren<QWidget*>(QStringLiteral("aboutDialog")).size(), 1);
     }
 
@@ -138,7 +138,7 @@ class BrandLockupTest : public QObject {
                 file.write("Synthetic license fixture\n");
             }
             const QString revision(40, QLatin1Char('a'));
-            const auto information = ketplus::aboutInformation(
+            const auto information = faifocode::aboutInformation(
                 layout.edition, root.filePath(layout.application), revision);
             QCOMPARE(information.revision, revision);
             QCOMPARE(information.source.toString(),
@@ -154,14 +154,14 @@ class BrandLockupTest : public QObject {
         window.resize(700, 640);
         window.show();
         const QString revision(40, QLatin1Char('a'));
-        ketplus::AboutInformation information{
+        faifocode::AboutInformation information{
             revision, QUrl("https://github.com/ketvietlab/faifocode/tree/" + revision),
             QUrl::fromLocalFile("/synthetic/licenses/THIRD_PARTY_NOTICES.md"),
             QUrl::fromLocalFile("/synthetic/licenses")};
         QDesktopServices::setUrlHandler("https", this, "recordUrl");
         QDesktopServices::setUrlHandler("file", this, "recordUrl");
         openedUrls_.clear();
-        ketplus::showAboutDialog(&window, BrandLockup::Edition::Pro, information);
+        faifocode::showAboutDialog(&window, BrandLockup::Edition::Pro, information);
         auto* dialog = window.findChild<QWidget*>("aboutDialog");
         QVERIFY(dialog);
         for (const auto& name : {"aboutSource", "aboutNotices", "aboutLicenses"}) {
@@ -177,18 +177,18 @@ class BrandLockupTest : public QObject {
         delete dialog;
         QTemporaryDir empty;
         information =
-            ketplus::aboutInformation(BrandLockup::Edition::Lite, empty.path(), "unknown");
-        ketplus::showAboutDialog(&window, BrandLockup::Edition::Lite, information);
+            faifocode::aboutInformation(BrandLockup::Edition::Lite, empty.path(), "unknown");
+        faifocode::showAboutDialog(&window, BrandLockup::Edition::Lite, information);
         dialog = window.findChild<QWidget*>("aboutDialog");
         QVERIFY(dialog);
         for (const auto& name : {"aboutSource", "aboutNotices", "aboutLicenses"})
             QVERIFY(!dialog->findChild<faifo::Button*>(name)->isEnabled());
         QVERIFY(!dialog->findChild<QLabel*>("aboutAccessStatus")->text().isEmpty());
-        information = ketplus::aboutInformation(BrandLockup::Edition::Lite, empty.path(),
-                                                revision + "-dirty");
+        information = faifocode::aboutInformation(BrandLockup::Edition::Lite, empty.path(),
+                                                  revision + "-dirty");
         QVERIFY(!information.source.isEmpty());
         delete dialog;
-        ketplus::showAboutDialog(&window, BrandLockup::Edition::Lite, information);
+        faifocode::showAboutDialog(&window, BrandLockup::Edition::Lite, information);
         QVERIFY(window.findChild<QLabel*>("aboutAccessStatus")->text().contains("Uncommitted"));
     }
 
@@ -199,12 +199,12 @@ class BrandLockupTest : public QObject {
         window.resize(680, 420);
         window.show();
         const QString revision(40, QLatin1Char('a'));
-        const ketplus::AboutInformation information{
+        const faifocode::AboutInformation information{
             revision, QUrl("https://github.com/ketvietlab/faifocode/tree/" + revision), {}, {}};
-        ketplus::showAboutDialog(&window, BrandLockup::Edition::Pro, information);
+        faifocode::showAboutDialog(&window, BrandLockup::Edition::Pro, information);
         for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
             appearance.setMode(mode);
-            for (const auto percent : ketplus::InterfaceZoomMetrics::steps()) {
+            for (const auto percent : faifocode::InterfaceZoomMetrics::steps()) {
                 const auto zoom = percent / 100.0;
                 appearance.setZoom(zoom);
                 QCoreApplication::processEvents();

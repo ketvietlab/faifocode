@@ -10,7 +10,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString canonicalRepositoryDirectory(const QString& path) {
@@ -94,4 +94,4 @@ QString sidebarRepositoryKey(const QString& path) {
     return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
 }
 
-} // namespace ketplus
+} // namespace faifocode

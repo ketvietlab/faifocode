@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 using namespace protocol;
 
@@ -86,4 +86,4 @@ void JobSession::onResume(const JobResume& resume) {
     resumeOutput(resume.outputOffset);
 }
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

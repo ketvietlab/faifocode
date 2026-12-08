@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 namespace {
 
@@ -320,4 +320,4 @@ void DaemonMachineBackend::setConversationArchived(const QString& sessionId,
             sessionId, generation, std::move(callback));
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

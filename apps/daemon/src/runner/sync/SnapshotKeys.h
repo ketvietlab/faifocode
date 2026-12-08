@@ -5,13 +5,13 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CredentialStore;
 }
 
 // The desktop runner secret and the opaque keys derived from it that name a repository and a
 // worktree to a runner. No path reaches the runner: only the keys do.
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 inline constexpr auto runnerSecretAccount = "runner-snapshot-secret";
 inline constexpr int runnerSecretBytes = 32;
@@ -37,4 +37,4 @@ class RunnerSecret final {
 [[nodiscard]] QString workspaceKey(const QByteArray& secret, const QString& runnerId,
                                    const QString& repositoryId, const QString& worktreeId);
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

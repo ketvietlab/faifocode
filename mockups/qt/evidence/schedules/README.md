@@ -37,7 +37,7 @@ Smoke also checks that reopening restores the applied choice and Cancel preserve
 
 ## Reproduction and checks
 
-Run `python3 mockups/qt/tools/capture_schedules.py <KetPlusMock executable>`. It renders
+Run `python3 mockups/qt/tools/capture_schedules.py <FaifoCodeMock executable>`. It renders
 offscreen in both themes, rejects QML errors and invalid startup states, removes obsolete
 scheduling captures, and records exact arguments, dimensions and SHA-256 in `manifest.json`.
 It rejects identical empty/list and policies/editor evidence. Add `--light` or `--dark` and

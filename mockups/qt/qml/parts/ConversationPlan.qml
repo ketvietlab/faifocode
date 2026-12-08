@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // Proposed plan-following harness, rendered with the native kit. All evidence is simulated.
 Item {

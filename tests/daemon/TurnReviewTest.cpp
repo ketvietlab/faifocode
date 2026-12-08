@@ -10,7 +10,7 @@
 #include <QStandardPaths>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace agent_test;
 
 namespace {
@@ -301,7 +301,7 @@ class TurnReviewTest final : public QObject {
         QFETCH(QString, action);
         QFETCH(QString, field);
         if (action.startsWith("mv "))
-            KETPLUS_SKIP_ON_WINDOWS("Windows cannot rename the directory the reviewer runs in");
+            FAIFOCODE_SKIP_ON_WINDOWS("Windows cannot rename the directory the reviewer runs in");
         Fixture fixture;
         QVERIFY(fixture.open());
         const QString worktree = repository(fixture);

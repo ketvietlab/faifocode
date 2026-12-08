@@ -2,7 +2,7 @@
 
 #include "agents/WorkReport.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject failure(const QString& code, const QString& message) {
@@ -71,4 +71,4 @@ QJsonObject SessionHost::readWorkReport(const QJsonObject& request) {
              publishedReport(*journal_, session->stored.id, session->stored.generation)}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

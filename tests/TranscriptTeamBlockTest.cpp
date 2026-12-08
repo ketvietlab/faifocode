@@ -51,7 +51,7 @@ QJsonObject digestMessage() {
 }
 
 QVariantList transcriptOf(const QJsonObject& message, const QString& text = "Delivered") {
-    return ketplus::agent_message::daemonWindowMessages(
+    return faifocode::agent_message::daemonWindowMessages(
         {{"events", QJsonArray{QJsonObject{
                         {"cursor", 1},
                         {"turn_sequence", 1},
@@ -73,7 +73,7 @@ int countVisible(QQuickItem* item, const QString& name) {
 } // namespace
 
 void AgentWorkspaceViewTest::teamMessagesReadAsTheirBlocks() {
-    using namespace ketplus::team_blocks;
+    using namespace faifocode::team_blocks;
     const QVariantMap assigned = fromMessage(assignmentMessage());
     QCOMPARE(assigned.value("kind").toString(), QStringLiteral("assignment"));
     QCOMPARE(assigned.value("team").toString(), QStringLiteral("Shop"));
@@ -151,7 +151,7 @@ void AgentWorkspaceViewTest::teamBlockOpensItsTask() {
     const QVariantList rows = transcriptOf(digestMessage());
     QCOMPARE(rows.size(), 1);
     QCOMPARE(rows.first().toMap().value("subtype").toString(), QStringLiteral("teamMessage"));
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -181,7 +181,7 @@ void AgentWorkspaceViewTest::teamBlockOpensItsTask() {
     // Task actions stay one click away even while the message body is collapsed.
     QQuickItem* open = nullptr;
     QTRY_VERIFY((open = findVisibleItem(root, "transcriptTeamBlockOpenTask")) != nullptr);
-    QSignalSpy requested(&view, &ketplus::AgentWorkspaceView::teamTaskRequested);
+    QSignalSpy requested(&view, &faifocode::AgentWorkspaceView::teamTaskRequested);
     QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
     QCOMPARE(requested.size(), 1);
     QCOMPARE(requested.first().at(0).toString(), QStringLiteral("7"));
@@ -194,7 +194,7 @@ void AgentWorkspaceViewTest::unknownTeamMessageStaysText() {
         transcriptOf(teamMessage("team", {"Team Shop: you joined as a developer."}),
                      "Team Shop: you joined as a developer.");
     QCOMPARE(rows.first().toMap().value("subtype").toString(), QStringLiteral("agentMessage"));
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();

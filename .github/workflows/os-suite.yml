@@ -136,7 +136,7 @@ jobs:
         shell: bash
         run: |
           node_path="$(command -v node)"
-          echo "args=-DKETPLUS_NODE_EXECUTABLE=$node_path -DKETPLUS_SIDECAR_TEST_NODE=$node_path" >> "$GITHUB_OUTPUT"
+          echo "args=-DFAIFOCODE_NODE_EXECUTABLE=$node_path -DFAIFOCODE_SIDECAR_TEST_NODE=$node_path" >> "$GITHUB_OUTPUT"
 
       # CTest serializes Python3_EXECUTABLE, including imported interpreter targets.
       # A toolcache path from the build image need not exist on either test image.
@@ -282,7 +282,7 @@ jobs:
         if: failure() && runner.os == 'Windows'
         shell: pwsh
         run: |
-          Get-ChildItem build/ketplus_*_tests.txt -ErrorAction SilentlyContinue | ForEach-Object {
+          Get-ChildItem build/faifocode_*_tests.txt -ErrorAction SilentlyContinue | ForEach-Object {
             Write-Host "== $($_.Name) =="
             Get-Content $_
           }

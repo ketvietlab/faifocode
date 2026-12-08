@@ -102,6 +102,6 @@ Desktop shows the choice under Settings → Providers ("Context while away") and
   compaction until each conversation's next turn ends.
 - Mobile clients show the compaction's `user.message` text like a user message until they
   recognise `compaction`; Desktop shows it as an "Idle compaction" notice.
-- Tests: `ketplus_idle_compaction_tests` (policy and the scripted fake providers on a fake
+- Tests: `faifocode_idle_compaction_tests` (policy and the scripted fake providers on a fake
   clock), `tests/daemon/claude-sidecar/idle-compaction.test.mjs`, and the push-signal and
   Settings widget tests. None uses a provider account.

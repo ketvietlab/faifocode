@@ -1,7 +1,7 @@
 #pragma once
 
 // Semantic glyph names resolved by the kit (Porto Faifo Symbols).
-namespace ketplus::symbols {
+namespace faifocode::symbols {
 
 inline constexpr auto messagesSquare = "messages-square";
 inline constexpr auto folder = "folder";
@@ -21,4 +21,4 @@ inline constexpr auto triangleAlert = "triangle-alert";
 inline constexpr auto square = "square";
 inline constexpr auto refreshCw = "refresh-cw";
 
-} // namespace ketplus::symbols
+} // namespace faifocode::symbols

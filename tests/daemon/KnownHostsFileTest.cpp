@@ -5,7 +5,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::remote::ssh;
+using namespace faifocode::remote::ssh;
 
 namespace {
 

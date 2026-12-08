@@ -7,7 +7,7 @@
 #include <QVariant>
 #include <mutex>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace detail {
 QString acknowledgedEventFenceQuery() {
@@ -226,4 +226,4 @@ bool LocalJournal::pruneAcknowledgedEvents() {
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -64,7 +64,7 @@
 #include <algorithm>
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::createActions() {
     auto* fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
 
@@ -717,4 +717,4 @@ void MainWindow::checkForUpdates() {
         showUpdateSettings();
 }
 
-} // namespace ketplus
+} // namespace faifocode

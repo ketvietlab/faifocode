@@ -40,7 +40,7 @@
 #include <cmath>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 enum class DiffLineKind {
@@ -860,4 +860,4 @@ void GitDiffView::updateSpans() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

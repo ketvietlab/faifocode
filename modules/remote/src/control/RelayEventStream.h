@@ -7,7 +7,7 @@
 #include <QObject>
 #include <QTimer>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // The events of one machine's conversations, read from the frames its host sends instead of
 // from stored events. It subscribes after each conversation's cursor whenever the link opens,
@@ -69,4 +69,4 @@ class RelayEventStream final : public QObject {
     bool reachable_{true};
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

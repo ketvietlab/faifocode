@@ -9,7 +9,7 @@
 #include <QUuid>
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonObject& execution) {
     const auto id = task.value("task_id").toString();
     const BackgroundTaskOwner owner{
@@ -188,4 +188,4 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
                         {"revision", page.value("revision")},
                         {"active_count", page.value("active_count")}});
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

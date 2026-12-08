@@ -14,15 +14,15 @@
 #include <cerrno>
 #include <csignal>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct ManagedTaskRuntimeTestAccess {
     static void observe(ManagedTaskRuntime& runtime, const QString& id, const QJsonObject& event) {
         runtime.observeProcess(id, event);
     }
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
 namespace {
 class Fixture final {
@@ -42,7 +42,7 @@ class Fixture final {
     }
     QString path() const { return QFileInfo(directory.path()).canonicalFilePath(); }
     bool initialize(QString* error,
-                    const QString& executor = QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH)) {
+                    const QString& executor = QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)) {
         return openJournal(error) && startRuntime(error, executor);
     }
     bool openJournal(QString* error) {
@@ -54,7 +54,7 @@ class Fixture final {
                query.exec("INSERT INTO sessions VALUES('owner',1),('other',1)");
     }
     bool startRuntime(QString* error,
-                      const QString& executor = QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH)) {
+                      const QString& executor = QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)) {
         runtime = std::make_unique<ManagedTaskRuntime>(ledger, path() + "/jobs", executor);
         runtime->setCallbacks(
             [this](const QJsonObject&) { ++updates; },
@@ -270,7 +270,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             QTRY_COMPARE(fixture.permissionRequests, 1);
             fixture.runtime->permissionResolved(id, true);
             QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "failed",
-                                      ketplus::daemon::executor::NativeJobLeaseMs + 5000);
+                                      faifocode::daemon::executor::NativeJobLeaseMs + 5000);
             const auto task = fixture.get(id);
             QCOMPARE(task.value("reason"), "handshake_failed");
             QCOMPARE(task.value("error"), "executor_never_started");
@@ -301,7 +301,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             QVERIFY(stopped.value("ok").toBool());
             QCOMPARE(fixture.get(id).value("state"), "stopping");
             QTRY_COMPARE_WITH_TIMEOUT(fixture.get(id).value("state"), "cancelled",
-                                      ketplus::daemon::executor::NativeJobLeaseMs + 5000);
+                                      faifocode::daemon::executor::NativeJobLeaseMs + 5000);
             const auto task = fixture.get(id);
             QCOMPARE(task.value("error"), "executor_never_started");
             QCOMPARE(task.value("cleanup_status"), "not_required");
@@ -369,7 +369,7 @@ class ManagedTaskRuntimeTest final : public QObject {
             fixture.runtime.reset();
             fixture.runtime =
                 std::make_unique<ManagedTaskRuntime>(fixture.ledger, fixture.path() + "/jobs",
-                                                     QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH));
+                                                     QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH));
             fixture.runtime->setCallbacks(
                 {}, [&](const QJsonObject&, const QJsonObject&) { ++fixture.permissionRequests; },
                 {}, {});

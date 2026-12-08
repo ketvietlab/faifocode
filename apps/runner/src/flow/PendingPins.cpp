@@ -4,7 +4,7 @@
 #include "pairing/PairingIdentity.h"
 #include "run/Backoff.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 constexpr qint64 pollIntervalMs = 2'000;
@@ -146,4 +146,4 @@ ExitCode reportTokenFailure(const AccessTokens::Result& result, const Environmen
     return ExitCode::Failure;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -23,7 +23,7 @@
 
 #include "BundledBrowserRuntime.h"
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 namespace {
 
 QString dataRoot() {
@@ -327,7 +327,7 @@ Probes systemProbes() {
 #if defined(Q_OS_WIN)
         QStringList candidates;
         // PATH, then the usual tool directories a GUI app started from the Start menu lacks.
-        const QString found = ketplus::tool_locations::findTool(QStringLiteral("node"));
+        const QString found = faifocode::tool_locations::findTool(QStringLiteral("node"));
         // PATHEXT can resolve "node" to node.cmd or node.bat, which would start the MCP server
         // through cmd.exe; only a real node.exe is a runtime.
         if (found.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive))
@@ -512,4 +512,4 @@ QStringList codexArgumentsFromUserSettings(const QString& searchStart) {
     return launch ? mcpServerConfigArguments(*launch) : QStringList{};
 }
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

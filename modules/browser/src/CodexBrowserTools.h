@@ -9,9 +9,9 @@
 
 // FaifoCode browser tools for Codex (docs/decisions/0008): launches the apps/browser MCP facade
 // (bundled runtime or source checkout) as a Codex MCP server. On by default, all origins allowed,
-// always an isolated temporary browser profile. Core-only so the daemon (ketplus_daemon_core) and
-// the desktop (ketplus_ai) share one argument builder.
-namespace ketplus::browser_tools {
+// always an isolated temporary browser profile. Core-only so the daemon (faifocode_daemon_core) and
+// the desktop (faifocode_ai) share one argument builder.
+namespace faifocode::browser_tools {
 
 inline constexpr auto serverName = "ketplus_browser";
 inline constexpr auto defaultToolsApprovalMode = "approve";
@@ -115,4 +115,4 @@ struct ToolLaunch;
 // write). CodexLaunchReloader instances listen to it in addition to watching the file.
 void notifySettingsChanged();
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

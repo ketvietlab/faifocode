@@ -11,7 +11,7 @@
 
 #include <algorithm>
 
-namespace ketplus::tool_locations {
+namespace faifocode::tool_locations {
 
 QStringList commonToolDirectories() {
 #if defined(Q_OS_WIN)
@@ -279,4 +279,4 @@ std::optional<Command> npmCliCommand(const QString& executable, const QString& p
     return Command{node, {QDir::toNativeSeparators(script)}};
 }
 
-} // namespace ketplus::tool_locations
+} // namespace faifocode::tool_locations

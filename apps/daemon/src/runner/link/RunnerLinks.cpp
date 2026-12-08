@@ -3,7 +3,7 @@
 #include "runner/link/LinkLog.h"
 #include "runner/link/RunnerLinkState.h"
 
-namespace ketplus::daemon::runner::link {
+namespace faifocode::daemon::runner::link {
 
 RunnerLinks::RunnerLinks(SignalOut& out, LinkClock& clock, LinkTransportFactory& transports,
                          const MachineIdentity& identity, const RunnerPins& pins,
@@ -264,4 +264,4 @@ void RunnerLinks::close(const QString& connectionId, const QString& reason) {
         sendEnd(connectionId, QStringLiteral("closed"));
 }
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

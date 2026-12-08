@@ -9,7 +9,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
 // A failure as a caller sees it: a stable snake_case code and a fixed message. Neither ever
 // holds a token, a ticket secret, a credential or text the Relay sent.
@@ -56,4 +56,4 @@ class RunnerRelayClient final {
     RunnerRelayPort& port_;
 };
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

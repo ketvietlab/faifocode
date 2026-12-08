@@ -27,7 +27,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class RemoteControlTestAccess {
   public:
     static void signIn(ControlV2Client& client) {
@@ -37,10 +37,10 @@ class RemoteControlTestAccess {
         client.credential_.insert(QStringLiteral("entitlements"), entitlements);
     }
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-using namespace ketplus;
-using namespace ketplus::test;
+using namespace faifocode;
+using namespace faifocode::test;
 
 namespace {
 

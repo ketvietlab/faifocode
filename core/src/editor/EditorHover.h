@@ -12,7 +12,7 @@ namespace faifo {
 class HoverCard;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 
@@ -48,4 +48,4 @@ class EditorHover final : public QObject {
     QPointer<faifo::HoverCard> card_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

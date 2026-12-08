@@ -29,7 +29,7 @@ namespace faifo {
 class Breadcrumb;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class MarkdownModeController;
 struct ColorScheme;
@@ -312,4 +312,4 @@ class EditorWidget final : public ScintillaEditBase {
     std::array<int, 11> embeddedStyleColors_{};
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -8,7 +8,7 @@
 
 // The Relay's view of a remote job (RunnerJob), checked against the contract's schema. Fields
 // the schema does not name are ignored; a value that breaks the schema fails the answer.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 struct RelayJob {
     QString jobId;
@@ -31,4 +31,4 @@ struct RelayJob {
 [[nodiscard]] bool isReasonCode(const QString& value);
 [[nodiscard]] std::optional<RelayJob> parseRelayJob(const QJsonValue& value);
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

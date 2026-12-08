@@ -99,7 +99,7 @@ class AtlasTabWidget final : public QTabWidget {
 };
 } // namespace
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::showSpotlight() {
     if (auto* existing = findChild<SpotlightDialog*>("spotlightDialog")) {
         existing->close();
@@ -613,4 +613,4 @@ void MainWindow::updateAtlasActivity() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

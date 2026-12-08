@@ -8,7 +8,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 // Lets the callbacks an owner hands to a longer-lived server go quiet once the owner is going
 // away. A call keeps its place in the server (the server still counts it and its reply is still
@@ -46,4 +46,4 @@ class CallbackGuard final {
     inline static std::atomic<int> dropped_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

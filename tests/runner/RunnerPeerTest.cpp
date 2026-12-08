@@ -9,7 +9,7 @@
 
 namespace runner_peer_test {
 
-namespace cc = ketplus::control_crypto;
+namespace cc = faifocode::control_crypto;
 
 QDateTime vectorTime() {
     return QDateTime::fromString(QString::fromLatin1(vectors::issuedAt), Qt::ISODateWithMs);

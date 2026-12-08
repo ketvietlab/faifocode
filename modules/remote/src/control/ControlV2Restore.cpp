@@ -7,7 +7,7 @@
 // One transcript.restore_window request over Control v2: the sealed command, its receipt, and
 // the host-signed response fragments polled until the terminal digest
 // (CloudControlClient::executeRestoreWindow is the host side).
-namespace ketplus::remote {
+namespace faifocode::remote {
 using control_v2::segment;
 using control_v2::sha256;
 using control_v2::validContent;
@@ -267,4 +267,4 @@ void ControlV2Client::pollRestore(const std::shared_ptr<RestoreState>& state) {
                                [this, state] { pollRestore(state); });
         });
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

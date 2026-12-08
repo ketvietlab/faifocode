@@ -16,7 +16,7 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CloudControlClient;
 class CodexAdapter;
 class LocalJournal;
@@ -46,11 +46,11 @@ namespace remote {
 class SnapshotStores;
 }
 } // namespace runner
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
 namespace runner_desktop_test {
 
-namespace link = ketplus::daemon::runner::link;
+namespace link = faifocode::daemon::runner::link;
 
 // The real WebRTC answering transports, which the test can lose as a failing ICE or DTLS path
 // would: the transport closes without signal.end and the links hear closed().
@@ -119,7 +119,7 @@ class DesktopEnd {
                    qint64 timeoutMs, const QMap<QString, QString>& env, QString* code);
     // session.task.stop of the local user: the error code, or empty when the host took it.
     QString stop(const QString& taskId);
-    [[nodiscard]] std::optional<ketplus::daemon::runner::jobs::RemoteJobRecord>
+    [[nodiscard]] std::optional<faifocode::daemon::runner::jobs::RemoteJobRecord>
     record(const QString& taskId) const;
     [[nodiscard]] QByteArray output(const QString& taskId) const;
     [[nodiscard]] QString taskState(const QString& taskId) const;
@@ -144,20 +144,20 @@ class DesktopEnd {
     QJsonObject command(const QString& type, const QJsonObject& payload);
 
     QString m_root;
-    std::unique_ptr<ketplus::daemon::LocalJournal> m_journal;
-    std::optional<ketplus::daemon::BackgroundTaskLedger> m_registry;
+    std::unique_ptr<faifocode::daemon::LocalJournal> m_journal;
+    std::optional<faifocode::daemon::BackgroundTaskLedger> m_registry;
     int m_requests = 0;
-    std::unique_ptr<ketplus::daemon::CodexAdapter> m_provider;
-    std::unique_ptr<ketplus::daemon::SessionHost> m_host;
+    std::unique_ptr<faifocode::daemon::CodexAdapter> m_provider;
+    std::unique_ptr<faifocode::daemon::SessionHost> m_host;
     std::unique_ptr<LoopbackOnly> m_network;
-    std::unique_ptr<ketplus::daemon::CloudControlClient> m_client;
-    std::unique_ptr<ketplus::daemon::runner::RunnerPinStore> m_pins;
-    std::unique_ptr<ketplus::daemon::runner::jobs::RemoteJobRelay> m_relay;
+    std::unique_ptr<faifocode::daemon::CloudControlClient> m_client;
+    std::unique_ptr<faifocode::daemon::runner::RunnerPinStore> m_pins;
+    std::unique_ptr<faifocode::daemon::runner::jobs::RemoteJobRelay> m_relay;
     std::unique_ptr<SkippableJobClock> m_jobClock;
-    std::unique_ptr<ketplus::daemon::runner::jobs::PinRunnerTrust> m_trust;
-    std::unique_ptr<ketplus::daemon::runner::peer::QtJobPeerClock> m_peerClock;
-    std::unique_ptr<ketplus::daemon::runner::remote::SnapshotStores> m_stores;
-    std::unique_ptr<ketplus::daemon::runner::sync::RunnerSecret> m_secret;
+    std::unique_ptr<faifocode::daemon::runner::jobs::PinRunnerTrust> m_trust;
+    std::unique_ptr<faifocode::daemon::runner::peer::QtJobPeerClock> m_peerClock;
+    std::unique_ptr<faifocode::daemon::runner::remote::SnapshotStores> m_stores;
+    std::unique_ptr<faifocode::daemon::runner::sync::RunnerSecret> m_secret;
     std::unique_ptr<link::QtLinkClock> m_linkClock;
     LosableTransports m_transports;
     std::unique_ptr<link::FunctionRunnerPins> m_linkPins;
@@ -167,8 +167,8 @@ class DesktopEnd {
     QTimer m_packWatch;
     QMap<QString, QJsonObject> m_packs;
     // Last, so they go first: the entry before the remote jobs it holds.
-    std::unique_ptr<ketplus::daemon::runner::remote::RemoteJobs> m_jobs;
-    std::unique_ptr<ketplus::daemon::runner::entry::RemoteJobEntry> m_entry;
+    std::unique_ptr<faifocode::daemon::runner::remote::RemoteJobs> m_jobs;
+    std::unique_ptr<faifocode::daemon::runner::entry::RemoteJobEntry> m_entry;
 };
 
 } // namespace runner_desktop_test

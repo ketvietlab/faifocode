@@ -16,7 +16,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using runners::RowAction;
@@ -431,4 +431,4 @@ void SettingsRunnersPage::pairingChanged(const QJsonObject& payload) {
         refresh();
 }
 
-} // namespace ketplus
+} // namespace faifocode

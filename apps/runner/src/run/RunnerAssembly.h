@@ -14,7 +14,7 @@
 // The production wiring of `run`: the runner's state, work directory, Relay, executor and job
 // pieces around one RunnerLoop. Only time, the Relay socket, the peer transport and the stop
 // signals come from outside, so tests drive this same wiring without real time or network.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class RunnerLoop;
 
@@ -49,4 +49,4 @@ class RunnerAssembly {
 // when set. The spec's variables override them.
 [[nodiscard]] QMap<QString, QString> baseEnvironment(const Environment& environment);
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

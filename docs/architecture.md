@@ -5,7 +5,7 @@
 Linux remote-host topology is specified in
 [`linux-headless-daemon.md`](linux-headless-daemon.md) and ADR 0022. The server
 runs the daemon independently; remote clients use the encrypted Control
-hosted service. `ketplus_remote_control` prepares a Qt client backend without changing
+hosted service. `faifocode_remote_control` prepares a Qt client backend without changing
 Desktop UI or its current local-daemon composition.
 
 ```text
@@ -253,7 +253,7 @@ Qt application shell
   "Validated preview", or "Checking changes" while a manifest is mid-write. The composer
   asks "Ask for a change to <flow>…".
 - The root CMake build selects the edition (ADR 0029). Pro composes its targets
-  with the `KetPlusCM::*` targets of `core/`. Product code must not include files by reaching through
+  with the `FaifoCodeCM::*` targets of `core/`. Product code must not include files by reaching through
   `core/`; exported include paths and targets form the boundary.
 
 ## Agent runtime
@@ -282,7 +282,7 @@ not ship a second Node: the daemon launches `index.mjs` with the bundled
 `ketplus-browser` Node at `Contents/Resources/ketplus-browser/bin/node`.
 Every build stages that tree with
 `apps/daemon/providers/claude-sidecar/package-sidecar.mjs` (a build-host Node and
-network access for `npm ci`, or `KETPLUS_CLAUDE_SIDECAR_DIR` pointing at a staged
+network access for `npm ci`, or `FAIFOCODE_CLAUDE_SIDECAR_DIR` pointing at a staged
 tree); there is no option to leave it out, and the bundle check fails without it.
 `cmake --install` copies the staged sidecar and `assets/agent-skills` after the
 bundle and replaces the installed copies, so neither keeps files from the tree

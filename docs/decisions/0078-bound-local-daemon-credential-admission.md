@@ -8,7 +8,7 @@ its minimum length. The client also accepted symlinks and group-readable files.
 An oversized file could allocate unbounded input or be trimmed into an apparently
 valid token. The two readers disagreed about which existing credentials to trust.
 
-Use one Qt Core helper in `ketplus_remote` for daemon startup and client hello.
+Use one Qt Core helper in `faifocode_remote` for daemon startup and client hello.
 Limit raw input to 4096 bytes before whitespace trimming; require at least 32
 trimmed bytes. Generated 43-byte base64url tokens and existing 32-byte or longer
 credentials remain compatible within the bound. This is a file-size admission

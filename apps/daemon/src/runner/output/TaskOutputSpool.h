@@ -10,7 +10,7 @@
 
 // The output spool of one remote job, kept in the task output store so it reads like the output
 // of a local job.
-namespace ketplus::daemon::runner::output {
+namespace faifocode::daemon::runner::output {
 
 class TaskOutputSpool final : public peer::OutputSpool {
   public:
@@ -32,4 +32,4 @@ class TaskOutputSpool final : public peer::OutputSpool {
     qint64 size_ = 0;
 };
 
-} // namespace ketplus::daemon::runner::output
+} // namespace faifocode::daemon::runner::output

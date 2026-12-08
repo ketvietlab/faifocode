@@ -2,7 +2,7 @@
 
 #include <QProcess>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Provider CLIs start helpers of their own (shell wrappers, MCP servers, node workers).
 // On Windows QProcess::kill() ends only the root process, so every provider process is
 // placed in a Job Object: killing the tree ends the helpers too, and closing the job (the
@@ -21,4 +21,4 @@ void killProcessTree(QProcess* process);
 // Makes the daemon itself a member of a kill-on-close job, so every child it ever started is
 // ended when the daemon dies, including when it is killed. No-op off Windows.
 bool confineDaemonProcessTree(QString* error = nullptr);
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

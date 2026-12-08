@@ -14,7 +14,7 @@ class QDebug;
 // {"t": ticketId, "s": ticketSecret, "w": workspaceId, "m": machineId,
 //  "kv": machineKeyVersion, "fp": desktopFingerprint, "r": runnerId or null}.
 // The token is a secret: it never appears in QDebug output or in an error.
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 
 // Longest token text accepted, after surrounding whitespace is removed.
 inline constexpr qsizetype maxPairingTokenBytes = 2048;
@@ -56,4 +56,4 @@ class PairingToken {
 // Prints the kind only, never a field.
 QDebug operator<<(QDebug debug, const PairingToken& token);
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

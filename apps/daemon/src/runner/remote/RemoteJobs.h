@@ -20,7 +20,7 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class BackgroundTaskLedger;
 }
 
@@ -28,7 +28,7 @@ class BackgroundTaskLedger;
 // the specs held in memory, the coordinator, one peer session per job with its output spool and
 // snapshot sender, and the runner links on the Relay socket. Every input runs on the event loop;
 // Git and file work run where the parts already put them.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 // A request of the layer above for a task created with runs_on and approved.
 struct SubmitRequest {
@@ -169,4 +169,4 @@ class RemoteJobs final : public link::LinkEvents {
     std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

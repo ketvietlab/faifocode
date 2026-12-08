@@ -39,7 +39,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 class PreviewBrowser final : public QTextBrowser {
   public:
@@ -826,4 +826,4 @@ void MarkdownPreviewPane::setNotice(const QString& message, const bool error) {
     lastStatusMessage_ = message;
 }
 
-} // namespace ketplus
+} // namespace faifocode

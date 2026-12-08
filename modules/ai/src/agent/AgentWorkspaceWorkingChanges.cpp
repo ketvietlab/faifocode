@@ -3,7 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString checkoutPath(const QString& path) {
     if (path.isEmpty())
@@ -45,4 +45,4 @@ bool AgentWorkspaceView::hasUncommittedChange(const QStringList& paths) const {
     return false;
 }
 
-} // namespace ketplus
+} // namespace faifocode

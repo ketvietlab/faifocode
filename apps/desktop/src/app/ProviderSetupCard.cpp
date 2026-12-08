@@ -17,7 +17,7 @@
 #include <QPainter>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QLabel* label(const QString& text, const char* name, QWidget* parent) {
@@ -218,4 +218,4 @@ void ProviderSetupCard::paintEvent(QPaintEvent* event) {
     painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 }
 
-} // namespace ketplus
+} // namespace faifocode

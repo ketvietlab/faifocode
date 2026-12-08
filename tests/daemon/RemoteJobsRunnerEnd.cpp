@@ -18,7 +18,7 @@ namespace remote_jobs_test {
 
 namespace {
 
-namespace pairing = ketplus::runner::pairing;
+namespace pairing = faifocode::runner::pairing;
 
 // The fixed test keys of the pairing tests.
 constexpr const char* runnerSeed =
@@ -111,7 +111,7 @@ QJsonObject signedOffer(const QString& connectionId, const QString& jobId, const
             {QStringLiteral("runnerKeyVersion"), 1},
             {QStringLiteral("issuedAt"), issued},
             {QStringLiteral("signature"),
-             QString::fromLatin1(ketplus::control_crypto::base64Url(signature))},
+             QString::fromLatin1(faifocode::control_crypto::base64Url(signature))},
             {QStringLiteral("runnerId"), linkedRunner},
             {QStringLiteral("iceServers"), QJsonArray{}}};
 }
@@ -168,10 +168,10 @@ void LinkedParts::attach(RemoteHarness& h) {
                                                        events);
         };
         ports.openSpool = [this, &h](const QString& taskId)
-            -> std::unique_ptr<ketplus::daemon::runner::peer::OutputSpool> {
+            -> std::unique_ptr<faifocode::daemon::runner::peer::OutputSpool> {
             if (failSpool)
                 return nullptr;
-            return ketplus::daemon::runner::output::TaskOutputSpool::open(h.database(), taskId);
+            return faifocode::daemon::runner::output::TaskOutputSpool::open(h.database(), taskId);
         };
     };
     h.trust.pins.insert(linkedRunner, QStringLiteral("builder"));
@@ -241,7 +241,7 @@ EndToEnd::EndToEnd(const std::function<void(RemoteHarness&)>& before) {
     if (!made)
         qWarning() << "end to end: the repository could not be made";
     h.prepare = [this](sync::PrepareRequest request) {
-        request.userGitSources = ketplus::runner::snapshot::UserGitSources{
+        request.userGitSources = faifocode::runner::snapshot::UserGitSources{
             home, QDir(home).filePath(QStringLiteral(".config")), {}};
         return sync::prepareSnapshot(request);
     };

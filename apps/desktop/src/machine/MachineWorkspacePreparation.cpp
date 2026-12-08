@@ -21,7 +21,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 void MachineWorkspaceView::renderActions(const bool newConversation) {
     more_->setVisible(!newConversation);
@@ -250,4 +250,4 @@ void MachineWorkspaceView::sendPreparedAttachments(const QString& prompt) {
     pending->send(prompt, attachments);
 }
 
-} // namespace ketplus
+} // namespace faifocode

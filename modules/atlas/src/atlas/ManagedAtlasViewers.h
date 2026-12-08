@@ -15,7 +15,7 @@ namespace faifo {
 class Dialog;
 }
 
-namespace ketplus {
+namespace faifocode {
 struct AtlasRendererPermission;
 
 // Owns browser viewers independently of the active conversation or worktree.
@@ -61,4 +61,4 @@ class ManagedAtlasViewers final : public QObject {
     QHash<QString, QPointer<faifo::Dialog>> permissions_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

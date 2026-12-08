@@ -25,7 +25,7 @@ class TextArea;
 class TextField;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDeveloperRows;
 class TeamDirectory;
@@ -187,4 +187,4 @@ class AddMemberForm final : public QWidget {
     QLabel* error_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

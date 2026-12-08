@@ -2,7 +2,7 @@
 
 // Where the events of the pieces go. Each one that may change what the runner holds or
 // reports ends in update().
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 using session::SessionTimer;
 
@@ -150,4 +150,4 @@ void RunnerLoop::leaseLost(const QString& code, const QString& reason) {
 
 QString RunnerLoop::phase() const { return m_sessionLink.phase(); }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -3,7 +3,7 @@
 
 #include <QSet>
 
-namespace ketplus {
+namespace faifocode {
 QVariantMap CodexAppServer::backgroundTaskAccess() const {
     return {{"connected", daemon_ && daemon_->isReady()},
             {"canRead", daemon_ && daemon_->hasCapability("session.read")},
@@ -49,4 +49,4 @@ void CodexAppServer::callDaemonBackgroundTask(const QString& method, const QJson
             callback(result, error);
         });
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -2,7 +2,7 @@
 # (ketvietlab/faifo-qt). It replaces ketplus.ketatlas (ADR 0033). It is a standalone project and
 # is not part of the Lite or Pro build.
 cmake_minimum_required(VERSION 3.24)
-project(ketplus_qt_mock VERSION 0.1.0 LANGUAGES CXX)
+project(faifocode_qt_mock VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,16 +27,16 @@ FetchContent_MakeAvailable(faifoqt)
 
 # Porto Faifo Sans and Mono 1.1.1 (SIL OFL 1.1), the official release archives, pinned by the
 # same SHA-256 as core/cmake/BundledFonts.cmake.
-set(KETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH "Local copy of PFSans-1.1.1.zip")
-set(KETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH "Local copy of PFMono-1.1.1.zip")
+set(FAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH "Local copy of PFSans-1.1.1.zip")
+set(FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH "Local copy of PFMono-1.1.1.zip")
 set(porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.1")
 set(porto_faifo_sans_url "${porto_faifo_release}/PFSans-1.1.1.zip")
 set(porto_faifo_mono_url "${porto_faifo_release}/PFMono-1.1.1.zip")
-if(KETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE)
-    set(porto_faifo_sans_url "${KETPLUS_MOCK_PORTO_FAIFO_SANS_ARCHIVE}")
+if(FAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE)
+    set(porto_faifo_sans_url "${FAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE}")
 endif()
-if(KETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE)
-    set(porto_faifo_mono_url "${KETPLUS_MOCK_PORTO_FAIFO_MONO_ARCHIVE}")
+if(FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE)
+    set(porto_faifo_mono_url "${FAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE}")
 endif()
 FetchContent_Declare(ketplus_mock_porto_faifo_sans
     URL "${porto_faifo_sans_url}"
@@ -52,30 +52,30 @@ FetchContent_Declare(ketplus_mock_porto_faifo_mono
 )
 FetchContent_MakeAvailable(ketplus_mock_porto_faifo_sans ketplus_mock_porto_faifo_mono)
 
-qt_add_executable(ketplus_qt_mock MACOSX_BUNDLE src/main.cpp src/MockController.h
+qt_add_executable(faifocode_qt_mock MACOSX_BUNDLE src/main.cpp src/MockController.h
                   src/MockController.cpp src/MacTitleBar.h)
 # The window buttons in the sidebar's top band (MacTitleBar.h); a no-op elsewhere.
 if(APPLE)
     enable_language(OBJCXX)
-    target_sources(ketplus_qt_mock PRIVATE src/MacTitleBar.mm)
-    target_link_libraries(ketplus_qt_mock PRIVATE "-framework AppKit")
+    target_sources(faifocode_qt_mock PRIVATE src/MacTitleBar.mm)
+    target_link_libraries(faifocode_qt_mock PRIVATE "-framework AppKit")
 else()
-    target_sources(ketplus_qt_mock PRIVATE src/MacTitleBarStub.cpp)
+    target_sources(faifocode_qt_mock PRIVATE src/MacTitleBarStub.cpp)
 endif()
-set_target_properties(ketplus_qt_mock PROPERTIES OUTPUT_NAME "KetPlusMock")
+set_target_properties(faifocode_qt_mock PROPERTIES OUTPUT_NAME "FaifoCodeMock")
 
 # Share T-56's product wording; keep only additional mock copy in the local catalog.
 qt_add_lrelease(TS_FILES ../../modules/remote/translations/ketplus_teams_vi.ts
                         translations/mock_teams_vi.ts
                 QM_FILES_OUTPUT_VARIABLE mock_team_qm_files)
-qt_add_resources(ketplus_qt_mock mock_team_translations
+qt_add_resources(faifocode_qt_mock mock_team_translations
     PREFIX "/mock/i18n" BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${mock_team_qm_files})
 
 file(GLOB_RECURSE mock_qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS qml/*.qml qml/*.js)
 set_source_files_properties(qml/Fixtures.qml qml/TranscriptFixtures.qml PROPERTIES
                             QT_QML_SINGLETON_TYPE TRUE)
-qt_add_qml_module(ketplus_qt_mock
-    URI KetPlusMock
+qt_add_qml_module(faifocode_qt_mock
+    URI FaifoCodeMock
     VERSION 1.0
     QML_FILES ${mock_qml}
     RESOURCES assets/ketplus-mark-v2.png assets/ketplus-mark-v2-64.png assets/ketplus-mark-v2-128.png
@@ -89,7 +89,7 @@ qt_add_qml_module(ketplus_qt_mock
 
 set(porto_faifo_sans_ttf "${ketplus_mock_porto_faifo_sans_SOURCE_DIR}/TTF")
 set(porto_faifo_mono_ttf "${ketplus_mock_porto_faifo_mono_SOURCE_DIR}/TTF")
-qt_add_resources(ketplus_qt_mock mock_fonts
+qt_add_resources(faifocode_qt_mock mock_fonts
     PREFIX "/fonts"
     BASE "${porto_faifo_sans_ttf}"
     FILES
@@ -99,7 +99,7 @@ qt_add_resources(ketplus_qt_mock mock_fonts
         "${porto_faifo_sans_ttf}/PortoFaifoSans-SemiBold.ttf"
         "${porto_faifo_sans_ttf}/PortoFaifoSans-Bold.ttf"
 )
-qt_add_resources(ketplus_qt_mock mock_mono
+qt_add_resources(faifocode_qt_mock mock_mono
     PREFIX "/fonts"
     BASE "${porto_faifo_mono_ttf}"
     FILES
@@ -108,20 +108,20 @@ qt_add_resources(ketplus_qt_mock mock_mono
 )
 
 # The Mermaid samples' sources, shown by the fixtures and rendered by tools/render_mermaid.py.
-qt_add_resources(ketplus_qt_mock mock_mermaid
+qt_add_resources(faifocode_qt_mock mock_mermaid
     PREFIX "/mermaid"
     BASE mermaid
     FILES mermaid/shared-clock.mmd mermaid/agent-turn.mmd
 )
 
 # The repository's licensing document, the long Markdown sample the editor previews.
-qt_add_resources(ketplus_qt_mock mock_docs
+qt_add_resources(faifocode_qt_mock mock_docs
     PREFIX "/docs"
     BASE ../../docs
     FILES ../../docs/licensing.md
 )
 
-target_link_libraries(ketplus_qt_mock PRIVATE FaifoQt::Quick FaifoQt::QuickPlugin FaifoQt::Widgets Qt6::Gui
+target_link_libraries(faifocode_qt_mock PRIVATE FaifoQt::Quick FaifoQt::QuickPlugin FaifoQt::Widgets Qt6::Gui
                                               Qt6::Qml Qt6::Test Qt6::Widgets
                                               Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 
@@ -132,35 +132,35 @@ if(BUILD_TESTING)
     add_test(NAME mock_team_copy_catalog
              COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_team_copy.py")
     add_test(NAME mock_team_language
-             COMMAND $<TARGET_FILE:ketplus_qt_mock> --screen=teams --state=vi --check-state)
+             COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=teams --state=vi --check-state)
     set_tests_properties(mock_team_copy_catalog mock_team_language PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    find_program(KETPLUS_MOCK_QMLTESTRUNNER qmltestrunner
+    find_program(FAIFOCODE_MOCK_QMLTESTRUNNER qmltestrunner
                  HINTS "${Qt6_DIR}/../../../bin" REQUIRED)
     add_test(NAME mock_atlas_offline_flow
-             COMMAND $<TARGET_FILE:ketplus_qt_mock> --screen=atlas --size=1440x900 --check-state)
+             COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=atlas --size=1440x900 --check-state)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     foreach(suite ContentTabsModel PlanRunModel ScheduleRules)
         add_test(NAME mock_${suite}
-                 COMMAND "${KETPLUS_MOCK_QMLTESTRUNNER}" -input
+                 COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
                          "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
         set_tests_properties(mock_${suite} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     endforeach()
     foreach(state empty policies)
-        add_test(NAME mock_schedule_${state}_startup COMMAND $<TARGET_FILE:ketplus_qt_mock> --screen=schedules --state=${state} --check-state)
+        add_test(NAME mock_schedule_${state}_startup COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=schedules --state=${state} --check-state)
         set_tests_properties(mock_schedule_${state}_startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     endforeach()
     foreach(state schedule-new schedule-repeat schedule-ready schedule-existing schedule-more schedule-at schedule-weekly)
-        add_test(NAME mock_${state}_startup COMMAND $<TARGET_FILE:ketplus_qt_mock> --screen=workspace --state=${state} --size=1024x640 --check-state)
+        add_test(NAME mock_${state}_startup COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=workspace --state=${state} --size=1024x640 --check-state)
         set_tests_properties(mock_${state}_startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     endforeach()
-    add_test(NAME mock_scheduled_team_startup COMMAND $<TARGET_FILE:ketplus_qt_mock> --screen=teams --state=scheduled --check-state)
+    add_test(NAME mock_scheduled_team_startup COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=teams --state=scheduled --check-state)
     set_tests_properties(mock_scheduled_team_startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     foreach(panel new-team-repeat new-team-members)
-        add_test(NAME mock_${panel}_startup COMMAND $<TARGET_FILE:ketplus_qt_mock> --screen=teams --open=${panel} --check-state)
+        add_test(NAME mock_${panel}_startup COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=teams --open=${panel} --check-state)
         set_tests_properties(mock_${panel}_startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     endforeach()
-    add_test(NAME mock_smoke COMMAND $<TARGET_FILE:ketplus_qt_mock> --smoke)
+    add_test(NAME mock_smoke COMMAND $<TARGET_FILE:faifocode_qt_mock> --smoke)
     set_tests_properties(mock_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 endif()

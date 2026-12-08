@@ -16,7 +16,7 @@ class ThemeCard;
 } // namespace faifo
 class QStackedWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class ThemeManager;
 class PixelSelect;
@@ -91,8 +91,8 @@ class SettingsDialog final : public QDialog, public SettingsHost {
     [[nodiscard]] QString selectedPageId() const override;
 
   signals:
-    void appearanceSettingsSaved(const ketplus::AppearanceSettings& settings);
-    void settingsSaved(const ketplus::EditorSettings& settings);
+    void appearanceSettingsSaved(const faifocode::AppearanceSettings& settings);
+    void settingsSaved(const faifocode::EditorSettings& settings);
 
   protected:
     void reject() override;
@@ -144,4 +144,4 @@ class SettingsDialog final : public QDialog, public SettingsHost {
     qsizetype nextRegistrationSequence_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

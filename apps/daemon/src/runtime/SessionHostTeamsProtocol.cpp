@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject failure(const QString& code, const QString& message, const QString& role = {}) {
@@ -448,4 +448,4 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     return {{QStringLiteral("ok"), true}, {QStringLiteral("team"), teams_->teamJson(*team)}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

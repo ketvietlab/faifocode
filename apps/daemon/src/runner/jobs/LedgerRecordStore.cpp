@@ -9,7 +9,7 @@
 #include <QLoggingCategory>
 #include <QSqlQuery>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace {
 
@@ -224,4 +224,4 @@ std::optional<QString> LedgerRecordStore::abandonUnreadable(const QString& taskI
     return record.jobId;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

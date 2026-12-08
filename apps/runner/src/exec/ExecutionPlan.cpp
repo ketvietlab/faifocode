@@ -8,7 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 const QString cwdMissing = QStringLiteral("cwd_missing");
@@ -182,4 +182,4 @@ session::CommandExit commandExit(const QJsonObject& result) {
     return exit;
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

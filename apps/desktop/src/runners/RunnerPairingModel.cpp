@@ -2,7 +2,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 namespace {
 
 QString text(const QJsonObject& object, const QString& key) {
@@ -77,4 +77,4 @@ QString nodeCommand(const bool newRunner) {
                      : QStringLiteral("ketplus-runner pair -");
 }
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

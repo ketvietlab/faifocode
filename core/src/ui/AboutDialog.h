@@ -6,7 +6,7 @@
 
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 struct AboutInformation {
     QString revision;
@@ -25,4 +25,4 @@ void showAboutDialog(QWidget* parent, BrandLockup::Edition edition);
 void showAboutDialog(QWidget* parent, BrandLockup::Edition edition,
                      const AboutInformation& information);
 
-} // namespace ketplus
+} // namespace faifocode

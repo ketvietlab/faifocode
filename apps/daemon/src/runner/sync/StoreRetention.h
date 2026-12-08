@@ -14,14 +14,14 @@
 // releaseRunner() run short Git ref commands on the store synchronously, each limited to
 // refCommandTimeoutMs; one that fails or runs out of time counts as failed. prune() runs Git
 // for longer: call it off the event loop.
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 inline constexpr int refCommandTimeoutMs = 5'000;
 
 class StoreRetention final : public SyncRetention {
   public:
     StoreRetention(QString storePath, PackCache& packs,
-                   ketplus::runner::snapshot::GitTool tool = {});
+                   faifocode::runner::snapshot::GitTool tool = {});
 
     // Reads the confirmed refs of the store; false when Git could not list them.
     bool load();
@@ -52,15 +52,15 @@ class StoreRetention final : public SyncRetention {
 
     QString storePath_;
     PackCache& packs_;
-    ketplus::runner::snapshot::GitTool tool_;
-    ketplus::runner::snapshot::GitTool refTool_; // tool_ limited to refCommandTimeoutMs
-    QMap<QString, QString> confirmed_;           // ref name -> snapshot id
+    faifocode::runner::snapshot::GitTool tool_;
+    faifocode::runner::snapshot::GitTool refTool_; // tool_ limited to refCommandTimeoutMs
+    QMap<QString, QString> confirmed_;             // ref name -> snapshot id
 };
 
 // Ends a job that never reached a sender (cancelled in the queue, expired, rejected): drops its
 // in-flight ref and its pack. True when the ref is gone. The ref command is limited to
 // refCommandTimeoutMs.
 bool dropJobSnapshot(const QString& storePath, PackCache& packs, const QString& jobId,
-                     const ketplus::runner::snapshot::GitTool& tool = {});
+                     const faifocode::runner::snapshot::GitTool& tool = {});
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

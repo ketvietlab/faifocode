@@ -4,7 +4,7 @@
 #include "agent/TranscriptSanitizer.h"
 #include <cmath>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 namespace {
 // A provider's name as the mock writes it: Claude, Codex, Cursor.
 QString providerName(const QString& provider) {
@@ -201,4 +201,4 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
         entry.insert("trimmedDetail", trimmed);
     return entry;
 }
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

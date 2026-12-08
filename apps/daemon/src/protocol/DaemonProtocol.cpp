@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::protocol {
+namespace faifocode::daemon::protocol {
 
 ValidationResult validateEnvelope(const QJsonObject& envelope) {
     const QJsonValue version = envelope.value(QStringLiteral("protocol_version"));
@@ -120,4 +120,4 @@ QJsonArray features(const int minor) {
 
 QString timestamp() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }
 
-} // namespace ketplus::daemon::protocol
+} // namespace faifocode::daemon::protocol

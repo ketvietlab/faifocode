@@ -4,7 +4,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::setConversationReviewer(const ConversationReviewer& reviewer, QString* error) {
     QSqlQuery query(database_);
@@ -72,4 +72,4 @@ int LocalJournal::reviewRequestsInChain(const QString& chainId, const QString& s
     return query.exec() && query.next() ? query.value(0).toInt() : 0;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

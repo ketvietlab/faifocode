@@ -5,7 +5,7 @@
 #include <QCryptographicHash>
 #include <QStandardPaths>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -188,4 +188,4 @@ void LinuxRelayMachines::publish(const QString& relayId) {
         failed ? backend->connectionReason() : QString(), link->pendingCommands(), true);
 }
 
-} // namespace ketplus
+} // namespace faifocode

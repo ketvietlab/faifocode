@@ -13,11 +13,11 @@ class QPlainTextEdit;
 class QPushButton;
 class QToolButton;
 class QVBoxLayout;
-namespace ketplus::remote {
+namespace faifocode::remote {
 class MachineBackend;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class MachineApprovalCards;
 class MachineAttachmentPanel;
@@ -131,4 +131,4 @@ class MachineWorkspaceView final : public QWidget {
     QPushButton* stop_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

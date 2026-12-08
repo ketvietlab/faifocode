@@ -1,7 +1,7 @@
 #include "cloud/CredentialBackend.h"
 #include <QStandardPaths>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 std::shared_ptr<CredentialBackend> platformCredentialBackend();
 namespace {
 class Unavailable final : public CredentialBackend {
@@ -30,4 +30,4 @@ std::shared_ptr<CredentialBackend> nativeCredentialBackend() {
     return std::make_shared<Unavailable>();
 #endif
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

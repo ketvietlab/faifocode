@@ -16,7 +16,7 @@
 #include <limits>
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 QJsonValue alteredId(const QJsonValue& id, QString mode) {

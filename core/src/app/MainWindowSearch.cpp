@@ -21,7 +21,7 @@
 #include <QTabWidget>
 #include <QThread>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString comparablePath(const QString& path) {
@@ -394,4 +394,4 @@ void MainWindow::openSearchMatch(const QString& path, const int line, const int 
     lastLocation_ = locationOf(editor);
 }
 
-} // namespace ketplus
+} // namespace faifocode

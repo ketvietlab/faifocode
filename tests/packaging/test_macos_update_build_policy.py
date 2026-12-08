@@ -30,7 +30,7 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
             'cmake_minimum_required(VERSION 3.24)\n'
             'project(UpdateFixture NONE)\n'
             f'include("{ROOT}/cmake/Sparkle.cmake")\n'
-            'file(WRITE "${CMAKE_BINARY_DIR}/updates-enabled" "${KETPLUS_UPDATES_ENABLED}")\n')
+            'file(WRITE "${CMAKE_BINARY_DIR}/updates-enabled" "${FAIFOCODE_UPDATES_ENABLED}")\n')
         self.bundle = self.root / "FaifoCode Pro.app"
         self.contents = self.bundle / "Contents"
         (self.contents / "MacOS").mkdir(parents=True)
@@ -52,8 +52,8 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
                   feed=None, key=PUBLIC_KEY):
         if feed is None:
             feed = self.feed(channel, arch)
-        env = dict(os.environ, KETPLUS_UPDATE_CHANNEL=channel, KETPLUS_UPDATE_ARCH=arch,
-                   KETPLUS_UPDATE_FEED_URL=feed, KETPLUS_UPDATE_PUBLIC_ED_KEY=key)
+        env = dict(os.environ, FAIFOCODE_UPDATE_CHANNEL=channel, FAIFOCODE_UPDATE_ARCH=arch,
+                   FAIFOCODE_UPDATE_FEED_URL=feed, FAIFOCODE_UPDATE_PUBLIC_ED_KEY=key)
         self.call([self.cmake, "--preset", preset, "--fresh",
                    f"-DFETCHCONTENT_SOURCE_DIR_KETPLUS_SPARKLE={self.sdk}"],
                   expected=expected, env=env)
@@ -76,11 +76,11 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
                    "-o", str(self.contents / "MacOS/ketplus-fixture")])
 
     def verify(self, feed, arch, channel="production", enabled=True, expected=None):
-        self.call([self.cmake, f"-DKETPLUS_APP_BUNDLE={self.bundle}",
-                   f"-DKETPLUS_UPDATES_ENABLED={'ON' if enabled else 'OFF'}",
-                   f"-DKETPLUS_UPDATE_FEED_URL={feed}",
-                   f"-DKETPLUS_UPDATE_PUBLIC_ED_KEY={PUBLIC_KEY}",
-                   f"-DKETPLUS_UPDATE_CHANNEL={channel}", f"-DKETPLUS_UPDATE_ARCH={arch}",
+        self.call([self.cmake, f"-DFAIFOCODE_APP_BUNDLE={self.bundle}",
+                   f"-DFAIFOCODE_UPDATES_ENABLED={'ON' if enabled else 'OFF'}",
+                   f"-DFAIFOCODE_UPDATE_FEED_URL={feed}",
+                   f"-DFAIFOCODE_UPDATE_PUBLIC_ED_KEY={PUBLIC_KEY}",
+                   f"-DFAIFOCODE_UPDATE_CHANNEL={channel}", f"-DFAIFOCODE_UPDATE_ARCH={arch}",
                    "-P", str(VERIFY)], expected=expected)
 
     def test_dev_and_generic_release_ignore_release_environment(self):
@@ -112,7 +112,7 @@ class MacOSUpdateBuildPolicyTest(unittest.TestCase):
         self.configure(feed=self.feed() + "?branch=staging", expected="without a query")
         self.configure(arch="arm64;x86_64", feed=self.feed(), expected="exactly one explicit")
         self.configure(arch="", feed=self.feed(), expected="exactly one explicit")
-        self.configure(channel="", feed=self.feed(), expected="KETPLUS_UPDATE_CHANNEL must be")
+        self.configure(channel="", feed=self.feed(), expected="FAIFOCODE_UPDATE_CHANNEL must be")
 
     def test_bundle_accepts_each_architecture_with_its_feed(self):
         for arch in ("arm64", "x86_64"):

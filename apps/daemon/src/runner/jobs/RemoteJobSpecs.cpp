@@ -1,6 +1,6 @@
 #include "runner/jobs/RemoteJobSpecs.h"
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace {
 peer::protocol::JobSpec unbound(peer::protocol::JobSpec spec) {
@@ -48,4 +48,4 @@ std::optional<peer::protocol::JobSpec> RemoteJobSpecs::spec(const QString& jobId
     return bound;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

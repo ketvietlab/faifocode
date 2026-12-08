@@ -11,7 +11,7 @@
 #include <QStatusBar>
 #include <QTabWidget>
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::applyAppearanceSettings(const AppearanceSettings& settings) {
     const auto normalized = settings.normalized();
     normalized.save();
@@ -82,4 +82,4 @@ void MainWindow::applyAppearanceToSurfaces() {
     // Font-family-only saves do not emit ThemeManager::themeChanged.
     applyThemeToEditors();
 }
-} // namespace ketplus
+} // namespace faifocode

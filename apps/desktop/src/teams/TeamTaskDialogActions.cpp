@@ -17,7 +17,7 @@
 
 // The task dialog's actions: presenting it, reading its history and handing the task over.
 
-namespace ketplus {
+namespace faifocode {
 
 QWidget* TeamTaskDialog::pullRequestLink(const QString& value, QWidget* parent) {
     const QUrl url(value, QUrl::StrictMode);
@@ -223,4 +223,4 @@ faifo::Dialog* TeamTaskDialog::present(QWidget* anchor, TeamDirectory* teams, co
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

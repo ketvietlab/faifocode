@@ -1,6 +1,6 @@
 #include "providers/CursorAdapter.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void CursorAdapter::respond(const QJsonValue& requestId, const QJsonObject& result) {
     if (planRequests_.remove(requestKey(requestId))) {
         const bool allow = result.value("allow").toBool() || result.value("decision") == "accept";
@@ -137,4 +137,4 @@ bool CursorAdapter::autoApprovePermission(const QString& sessionId,
            (agentSessions_.contains(sessionId) && server == QStringLiteral("ketplus_agents"));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

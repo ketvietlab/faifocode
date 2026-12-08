@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // The same picker on iPhone (FaifoCode App), shown in a 390 × 844 device frame for
 // cross-platform review. The desktop sidebar is hidden on this screen.

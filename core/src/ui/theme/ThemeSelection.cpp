@@ -12,7 +12,7 @@
 #include <QStandardPaths>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 struct ReadSelection {
     ThemeSelection selection;
@@ -232,4 +232,4 @@ void ThemeSelectionStore::refresh() {
     lastError_.clear();
     emit changed();
 }
-} // namespace ketplus
+} // namespace faifocode

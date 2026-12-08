@@ -14,7 +14,7 @@
 #include <csignal>
 #include <unistd.h>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 namespace {
 [[maybe_unused]] NativeProcessIdentity fromJson(const QJsonObject& value) {
     return {value.value("pid").toInteger(), value.value("parent_pid").toInteger(),
@@ -218,5 +218,5 @@ void NativeJobClient::reportLost(bool stopped, const QString& issue) {
     if (changed && event_)
         event_(lastReceipt_);
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor
 #endif // !Q_OS_WIN

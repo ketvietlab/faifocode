@@ -6,7 +6,7 @@
 #include <QSet>
 #include <QString>
 
-namespace ketplus::daemon::compat {
+namespace faifocode::daemon::compat {
 
 // Capability names (ADR 0015 §3). Adapter and Desktop code ask for these, never for versions.
 namespace capability {
@@ -44,4 +44,4 @@ class CapabilityNarrowing final {
     QSet<QString> removed_;
 };
 
-} // namespace ketplus::daemon::compat
+} // namespace faifocode::daemon::compat

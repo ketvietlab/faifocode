@@ -4,9 +4,9 @@
 
 #include <QJsonArray>
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
-namespace pairing = ketplus::runner::pairing;
+namespace pairing = faifocode::runner::pairing;
 
 RunnerPairing::RunnerPairing(QString ticketId, std::optional<QString> runnerId,
                              MachineIdentity desktop, QString accountScope,
@@ -178,4 +178,4 @@ QJsonObject RunnerPairing::toJson() const {
     return result;
 }
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

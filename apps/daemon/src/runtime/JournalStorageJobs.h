@@ -10,7 +10,7 @@
 
 class QThread;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class LocalJournal;
 
 // Settings → Storage work that takes longer than one request (ADR 0108):
@@ -75,4 +75,4 @@ class JournalStorageJobs final : public QObject {
     QThread* exportThread_{nullptr};
     QJsonObject exportResult_;
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

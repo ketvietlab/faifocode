@@ -19,7 +19,7 @@ namespace {
 constexpr qint64 startSpacingMs = 2'000;
 constexpr int connectionsPerRunner = 4;
 
-QString issued(const QDateTime& time) { return ketplus::runner::pairing::issuedAtString(time); }
+QString issued(const QDateTime& time) { return faifocode::runner::pairing::issuedAtString(time); }
 
 QByteArray json(const QJsonObject& message) {
     return QJsonDocument(message).toJson(QJsonDocument::Compact);

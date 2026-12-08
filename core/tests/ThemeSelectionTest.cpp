@@ -10,7 +10,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
-using namespace ketplus;
+using namespace faifocode;
 
 class ThemeSelectionTest : public QObject {
     Q_OBJECT

@@ -8,7 +8,7 @@
 
 // `journal.json`: the current job's JournalRecord, replaced atomically before each step and
 // removed when the lease is closed.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class StateDirectory;
 
@@ -33,4 +33,4 @@ class JobJournalFile final : public delivery::DeliveryJournal {
     QString m_error;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

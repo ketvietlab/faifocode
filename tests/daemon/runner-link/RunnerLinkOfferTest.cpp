@@ -9,7 +9,7 @@
 namespace runner_link_test {
 namespace {
 
-namespace cc = ketplus::control_crypto;
+namespace cc = faifocode::control_crypto;
 const QString kId = QString::fromLatin1(vectors::connectionId);
 const QString kRunner = QString::fromLatin1(vectors::runnerId);
 

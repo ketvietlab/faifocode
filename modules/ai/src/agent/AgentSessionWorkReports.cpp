@@ -2,7 +2,7 @@
 #include "agent/AgentSessionState.h"
 #include "agent/CodexAppServer.h"
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0106: the Report tab shows the daemon's ledger for the active conversation.
 void AgentSessionManager::readWorkReport(const QString& worktreePath) {
@@ -35,4 +35,4 @@ void AgentSessionManager::readWorkReport(const QString& worktreePath) {
                });
 }
 
-} // namespace ketplus
+} // namespace faifocode

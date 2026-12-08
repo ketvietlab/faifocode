@@ -2,7 +2,7 @@
 
 #include <QTest>
 
-using namespace ketplus::daemon::runner::peer;
+using namespace faifocode::daemon::runner::peer;
 
 namespace {
 

@@ -5,10 +5,10 @@
 
 #include <optional>
 
-namespace ketplus::schedule {
+namespace faifocode::schedule {
 
 // ADR 0126. The daemon owns schedules. Desktop and the daemon share these types;
-// both already link ketplus_remote, whose public include path is this directory.
+// both already link faifocode_remote, whose public include path is this directory.
 // Wire names are snake_case, matching the rest of the daemon protocol. The journal
 // and SessionHost handlers are a separate change and use this header unchanged.
 
@@ -132,4 +132,4 @@ struct Run final {
 // The exact string "user", or a conversation id.
 [[nodiscard]] Failure validateCreatedBy(const QString& createdBy);
 
-} // namespace ketplus::schedule
+} // namespace faifocode::schedule

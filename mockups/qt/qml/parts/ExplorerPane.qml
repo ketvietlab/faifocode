@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // The explorer: the worktree's folders and files (Fixtures.explorer). Folders open and close
 // here; a file reports fileActivated for its editor to open. Used by the editor (Files &

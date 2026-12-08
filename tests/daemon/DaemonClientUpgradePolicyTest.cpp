@@ -1,5 +1,5 @@
 #include "DaemonClient.h"
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 
 #include <QDir>
 #include <QFile>
@@ -15,12 +15,12 @@
 
 #include <memory>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class DaemonClientTestAccess {
   public:
     static QLocalSocket& socket(DaemonClient& client) { return *client.socket_; }
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
 namespace {
 
@@ -144,8 +144,8 @@ class DaemonClientUpgradePolicyTest final : public QObject {
                     hello = QJsonDocument::fromJson(requests.mid(4, size)).object();
             });
         });
-        ketplus::remote::DaemonClient client;
-        QSignalSpy events(&client, &ketplus::remote::DaemonClient::eventReceived);
+        faifocode::remote::DaemonClient client;
+        QSignalSpy events(&client, &faifocode::remote::DaemonClient::eventReceived);
         client.call("session.list", {}, {}, -1, [](const QJsonObject&, const QString&) {});
         QTRY_VERIFY_WITH_TIMEOUT(!hello.isEmpty(), 3000);
         QCOMPARE(hello.value("message_type").toString(), QString("daemon.hello"));
@@ -161,7 +161,7 @@ class DaemonClientUpgradePolicyTest final : public QObject {
             peer->write(encode(helloReply));
             QTRY_VERIFY(client.isReady());
         }
-        auto& incoming = ketplus::remote::DaemonClientTestAccess::socket(client);
+        auto& incoming = faifocode::remote::DaemonClientTestAccess::socket(client);
         QSignalBlocker held(&incoming);
         constexpr qsizetype frameLimit = 1024 * 1024;
         for (int index = 0; index < 3; ++index) {
@@ -195,7 +195,7 @@ class DaemonClientUpgradePolicyTest final : public QObject {
         QTest::addColumn<QString>("version");
         QTest::addColumn<bool>("older");
         QTest::newRow("older") << QStringLiteral("0.0.1") << true;
-        QTest::newRow("matching") << QStringLiteral(KETPLUS_PRODUCT_VERSION) << false;
+        QTest::newRow("matching") << QStringLiteral(FAIFOCODE_PRODUCT_VERSION) << false;
         QTest::newRow("newer") << QStringLiteral("999.0.0") << false;
         QTest::newRow("legacy-no-version") << QString{} << false;
     }
@@ -203,7 +203,7 @@ class DaemonClientUpgradePolicyTest final : public QObject {
     void compatibleDaemon() {
         QFETCH(QString, version);
         QFETCH(bool, older);
-        run(version, true, older && KETPLUS_EXPECT_AUTO_UPGRADE);
+        run(version, true, older && FAIFOCODE_EXPECT_AUTO_UPGRADE);
     }
 
     void incompatibleDaemonCannotReceiveQueuedCalls() {
@@ -236,7 +236,7 @@ class DaemonClientUpgradePolicyTest final : public QObject {
         QVERIFY(daemon.listening);
         daemon.version = version;
         daemon.protocolCompatible = compatible;
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         bool answered = false;
         client.call(QStringLiteral("session.list"), {}, {}, -1,
                     [&](const QJsonObject&, const QString& error) {

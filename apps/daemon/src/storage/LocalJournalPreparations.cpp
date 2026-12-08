@@ -5,7 +5,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 const QString columns =
     QStringLiteral("session_id,owner,request_id,worktree_path,options,expires_at,state");
@@ -221,4 +221,4 @@ bool LocalJournal::discardPreparedSession(const QString& sessionId, const QStrin
     transaction = false;
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

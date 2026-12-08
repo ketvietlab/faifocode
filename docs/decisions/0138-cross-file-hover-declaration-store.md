@@ -55,7 +55,7 @@ card's footer. Inferred types stay out of scope.
 ## Measurement
 
 Release build on the macOS build machine (Apple silicon), with
-`ketplus_declaration_index_bench` on two worktrees of a private TypeScript monorepo
+`faifocode_declaration_index_bench` on two worktrees of a private TypeScript monorepo
 on two commits a week apart: 7,605 and 7,728 TypeScript/JavaScript files (82.6 and
 80.2 MiB) that Git lists, without `node_modules`, `dist` and minified files.
 

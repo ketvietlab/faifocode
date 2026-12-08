@@ -8,7 +8,7 @@
 
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject failure(const QString& code, const QString& message) {
@@ -262,4 +262,4 @@ void SessionHost::finishTeamProviderSwitch(Session& session, const TeamProviderS
     teams_->finishProviderSwitch(session.stored.id, change.dropped);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

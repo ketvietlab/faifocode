@@ -3,7 +3,7 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 
 constexpr qint64 maximumLargeEventBytes = 32 * 1024 * 1024;
@@ -122,4 +122,4 @@ QJsonObject LargeEventReassembler::payload(QString* error) const {
     return document.object();
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

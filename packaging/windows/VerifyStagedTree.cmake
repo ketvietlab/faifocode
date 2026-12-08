@@ -1,5 +1,5 @@
 # Checks a Windows install tree the way a user's machine would meet it:
-#   cmake -DSTAGE=<install prefix> [-DKETPLUS_VERSION=x.y.z] -P packaging/windows/VerifyStagedTree.cmake
+#   cmake -DSTAGE=<install prefix> [-DFAIFOCODE_VERSION=x.y.z] -P packaging/windows/VerifyStagedTree.cmake
 # Every program starts with PATH reduced to the Windows directories, so a Qt, OpenSSL or Visual
 # Studio folder that happens to be on this machine's PATH cannot hide a missing DLL.
 if(NOT STAGE OR NOT IS_DIRECTORY "${STAGE}")
@@ -32,7 +32,7 @@ endforeach()
 set(browser_runtime "${STAGE}/lib/ketplus/ketplus-browser")
 if(EXISTS "${STAGE}/bin/FaifoCodePro.exe" AND NOT EXISTS "${browser_runtime}")
     # A desktop package without the runtime lacks the agent browser tools: only a deliberate
-    # -DALLOW_NO_BROWSER_RUNTIME=ON (a package configured with KETPLUS_BUNDLE_BROWSER_RUNTIME=OFF)
+    # -DALLOW_NO_BROWSER_RUNTIME=ON (a package configured with FAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF)
     # accepts that.
     if(NOT ALLOW_NO_BROWSER_RUNTIME)
         message(FATAL_ERROR
@@ -69,8 +69,8 @@ if(NOT result EQUAL 0)
     message(FATAL_ERROR "ketplus_daemon --build-info failed (${result}); a DLL is probably missing")
 endif()
 string(JSON product_version GET "${build_info}" product_version)
-if(KETPLUS_VERSION AND NOT product_version STREQUAL KETPLUS_VERSION)
-    message(FATAL_ERROR "Daemon reports ${product_version}, expected ${KETPLUS_VERSION}")
+if(FAIFOCODE_VERSION AND NOT product_version STREQUAL FAIFOCODE_VERSION)
+    message(FATAL_ERROR "Daemon reports ${product_version}, expected ${FAIFOCODE_VERSION}")
 endif()
 execute_process(COMMAND "${STAGE}/bin/ketplus_daemon.exe" --check-runtime RESULT_VARIABLE result
     OUTPUT_QUIET)

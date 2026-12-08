@@ -11,7 +11,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::codex_requests {
+namespace faifocode::codex_requests {
 
 inline const QString mcpElicitationMethod = QStringLiteral("mcpServer/elicitation/request");
 
@@ -86,4 +86,4 @@ inline QJsonObject declinedResult(const QString& method) {
     return {{QStringLiteral("decision"), QStringLiteral("decline")}};
 }
 
-} // namespace ketplus::codex_requests
+} // namespace faifocode::codex_requests

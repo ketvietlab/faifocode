@@ -6,7 +6,7 @@
 
 class QProcess;
 class QTimer;
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace copilot_catalog {
 inline constexpr int maximumModels = 256;
 inline constexpr int maximumIdLength = 256;
@@ -61,4 +61,4 @@ class CopilotCatalog final : public QObject {
     bool successful_{false};
     bool drainingFinished_{false};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

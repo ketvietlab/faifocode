@@ -5,7 +5,7 @@
 #include <QStandardItemModel>
 #include <QtTest>
 
-using ketplus::TranscriptWindowModel;
+using faifocode::TranscriptWindowModel;
 
 namespace {
 

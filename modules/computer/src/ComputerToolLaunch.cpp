@@ -10,7 +10,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
-namespace ketplus::computer_tools {
+namespace faifocode::computer_tools {
 namespace {
 
 constexpr QFileDevice::Permissions ownerOnlyFile = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
@@ -198,4 +198,4 @@ bool setRemoteTurn(const QString& conversationId, const bool remote, const QStri
     return file.open(QIODevice::WriteOnly) && file.setPermissions(ownerOnlyFile);
 }
 
-} // namespace ketplus::computer_tools
+} // namespace faifocode::computer_tools

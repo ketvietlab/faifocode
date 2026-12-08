@@ -8,7 +8,7 @@
 #include <QStandardPaths>
 #include <QUuid>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 bool validUserId(const QString& id) {
     static const QRegularExpression pattern(QStringLiteral("^[a-z0-9][a-z0-9._-]{0,127}\\z"));
@@ -153,4 +153,4 @@ bool ColorSchemeCatalog::remove(const QString& id, QList<SchemeDiagnostic>* diag
         return fail(QStringLiteral("Cannot remove scheme"));
     return true;
 }
-} // namespace ketplus
+} // namespace faifocode

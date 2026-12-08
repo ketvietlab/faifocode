@@ -410,7 +410,7 @@ current-window value.
   conversations remain sendable while the newest page refreshes. Live rows and
   assistant deltas newer than that page's snapshot survive its asynchronous
   installation.
-- `ketplus_conversation_return_benchmark` (`KETPLUS_BUILD_BENCHMARKS=ON`, Release)
+- `faifocode_conversation_return_benchmark` (`FAIFOCODE_BUILD_BENCHMARKS=ON`, Release)
   measures A -> B -> A through the real manager, view and an in-process daemon on
   its own thread: transcript replacements, daemon reads, GUI busy/CPU time, the
   longest GUI stall and frame gaps. Run `clean` (nothing changed) and `dirty` (the
@@ -502,7 +502,7 @@ current-window value.
   card instead: kind and team, the task and its title, the facts, criteria, changed files,
   findings, digest groups with what needs the leader marked, or the question and answer.
   `agent/TeamTranscriptBlocks` reads the card from the message's text, so
-  `ketplus_team_transcript_contract_tests` runs the daemon's real texts through it; a message
+  `faifocode_team_transcript_contract_tests` runs the daemon's real texts through it; a message
   it cannot read, or a kind it does not know, stays the bubble with its text. Open T-n opens
   the task on the team page. A prompt's images lead its bubble and a steer adds "Sent
   while <provider> was working" below it, naming the provider its `turn.steered`
@@ -622,7 +622,7 @@ current-window value.
   query survives local and selected-machine updates without being saved to preferences.
   Cmd+Option+K (Ctrl+Alt+K elsewhere) focuses the field; Escape clears it and Enter stays in place.
   Cmd+P remains global Spotlight; Cmd+K remains available as the editor's chord prefix.
-  `ketplus_sidebar_filter_tests` exercises this with synthetic models and isolated settings,
+  `faifocode_sidebar_filter_tests` exercises this with synthetic models and isolated settings,
   including local/selected-machine refresh, keyboard routing and live theme/zoom. Run it
   with `QT_QPA_PLATFORM=cocoa` for native macOS verification; setting
   `KETPLUS_SIDEBAR_FILTER_CAPTURE` to a private output directory saves synthetic sidebar captures.
@@ -927,7 +927,7 @@ Authenticated model calls are opt-in. The regular test suite uses a deterministi
 fake app-server and never consumes quota. To run the live Codex transport test:
 
 ```sh
-KETPLUS_RUN_LIVE_AGENT_TEST=1 build/dev/ketplus_agent_tests liveCodexSmoke
+KETPLUS_RUN_LIVE_AGENT_TEST=1 build/dev/faifocode_agent_tests liveCodexSmoke
 ```
 
 The live test explicitly selects `gpt-5.6-luna` with medium reasoning effort.
@@ -1096,7 +1096,7 @@ The native pixel comparison can be run separately from the offscreen test suite:
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
 KETPLUS_CHAT_CAPTURE=/tmp/ketplus-chat \
 KETPLUS_CHAT_LAYOUT_TRACE=/tmp/ketplus-chat-test.jsonl \
-  build/dev/ketplus_agent_tests streamingPreservesReadingPosition
+  build/dev/faifocode_agent_tests streamingPreservesReadingPosition
 ```
 
 It samples an unchanged visible reading region while streaming text and a Mermaid
@@ -1233,7 +1233,7 @@ For a synthetic native browser-transcript capture (no browser or provider calls)
 QT_QPA_PLATFORM=cocoa QSG_RHI_BACKEND=metal \
 KETPLUS_DISABLE_DAEMON_AUTOSTART=1 \
 KETPLUS_BROWSER_TRANSCRIPT_CAPTURE=/tmp/ketplus-browser-transcript \
-  build/dev/ketplus_agent_tests browserEvidenceStaysVisible
+  build/dev/faifocode_agent_tests browserEvidenceStaysVisible
 ```
 
 Verify that capture and visual-compare evidence is visible below its label

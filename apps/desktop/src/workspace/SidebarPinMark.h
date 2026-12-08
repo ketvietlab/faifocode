@@ -6,7 +6,7 @@ namespace faifo {
 class SidebarRepositoryHeader;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // T-92: the small pin a pinned repository shows at the end of its name row. Porto Faifo Symbols has
 // no pin glyph yet, so it is drawn here, in the muted text colour of the theme; it follows the
@@ -39,4 +39,4 @@ class SidebarPinMark final : public QWidget {
     bool placing_ = false;
 };
 
-} // namespace ketplus
+} // namespace faifocode

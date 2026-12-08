@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 namespace {
 
 bool validConnectionId(const QString& id) {
@@ -394,4 +394,4 @@ void PeerConnector::closed() {
         endAttempt(QStringLiteral("peer_closed"), true);
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

@@ -14,8 +14,8 @@
 // after a daemon restart.
 namespace remote_job_ledger_test {
 
-using namespace ketplus::daemon;
-using namespace ketplus::daemon::runner::jobs;
+using namespace faifocode::daemon;
+using namespace faifocode::daemon::runner::jobs;
 
 inline const QStringList linuxLabels = {QStringLiteral("os:linux")};
 inline const BackgroundTaskOwner owner{QStringLiteral("owner"), 1, QStringLiteral("turn")};

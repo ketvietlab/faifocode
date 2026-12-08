@@ -32,7 +32,7 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class ApprovalBroker;
 class ClaudeAdapter;
@@ -877,4 +877,4 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         std::make_shared<std::atomic_bool>(false)};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -20,7 +20,7 @@
 #include <QVBoxLayout>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 QJsonObject decision(const QString& route = "developer_reviewer") {
     return {{"version", 1},

@@ -3,7 +3,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 bool LocalJournal::containsMediaReference(const QString& sessionId, qint64 generation,
                                           const QString& reference) const {
     if (reference.size() != 71 || !reference.startsWith("sha256:"))
@@ -107,4 +107,4 @@ QJsonObject LocalJournal::commandOutput(const QString& sessionId, qint64 generat
             {"maximum_bytes", 64 * 1024},
             {"maximum_lines", 40}};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -10,9 +10,9 @@
 
 #include <memory>
 
-using ketplus::remote::DaemonClient;
-using ketplus::remote::DaemonMachineBackend;
-using ketplus::remote::MachineBackend;
+using faifocode::remote::DaemonClient;
+using faifocode::remote::DaemonMachineBackend;
+using faifocode::remote::MachineBackend;
 using State = MachineBackend::ConnectionState;
 
 namespace {
@@ -48,8 +48,8 @@ class MachineBackendTest final : public QObject {
                 calls.append({type, payload, session, generation});
                 callback({{"status", "queued"}, {"command_id", QString::number(calls.size())}}, {});
             });
-        ketplus::remote::MachineAttachmentUpload upload(&backend, "s1", 7);
-        QSignalSpy finished(&upload, &ketplus::remote::MachineAttachmentUpload::finished);
+        faifocode::remote::MachineAttachmentUpload upload(&backend, "s1", 7);
+        QSignalSpy finished(&upload, &faifocode::remote::MachineAttachmentUpload::finished);
         const QByteArray bytes(40 * 1024, 'a');
         upload.start("note.txt", "text/plain", bytes);
         QCOMPARE(calls.size(), 1);
@@ -89,8 +89,8 @@ class MachineBackendTest final : public QObject {
                 calls.append({type, payload, session, generation});
                 callback({{"status", "queued"}, {"command_id", QString::number(calls.size())}}, {});
             });
-        ketplus::remote::MachineAttachmentUpload upload(&backend, "s1", 7);
-        QSignalSpy finished(&upload, &ketplus::remote::MachineAttachmentUpload::finished);
+        faifocode::remote::MachineAttachmentUpload upload(&backend, "s1", 7);
+        QSignalSpy finished(&upload, &faifocode::remote::MachineAttachmentUpload::finished);
         upload.start("note.txt", "text/plain", "hello");
         upload.cancel();
         QCOMPARE(calls.size(), 1);

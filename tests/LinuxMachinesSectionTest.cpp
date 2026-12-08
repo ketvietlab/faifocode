@@ -22,7 +22,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class RemoteControlTestAccess {
   public:
     static void signIn(ControlV2Client& client) {
@@ -34,9 +34,9 @@ class RemoteControlTestAccess {
         client.credential_.insert(QStringLiteral("entitlements"), entitlements);
     }
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-namespace ketplus {
+namespace faifocode {
 
 using Error = LinuxMachine::Error;
 using Route = LinuxMachine::Route;
@@ -895,7 +895,7 @@ void LinuxMachinesSectionTest::aRelayFallbackRowSaysWhySshFailedAndOffersSsh() {
     QVERIFY(!button(fallbackRow, QStringLiteral("linuxMachineUseSsh")));
 }
 
-} // namespace ketplus
+} // namespace faifocode
 
-QTEST_MAIN(ketplus::LinuxMachinesSectionTest)
+QTEST_MAIN(faifocode::LinuxMachinesSectionTest)
 #include "LinuxMachinesSectionTest.moc"

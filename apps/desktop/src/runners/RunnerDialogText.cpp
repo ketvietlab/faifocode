@@ -6,7 +6,7 @@
 #include <QLabel>
 #include <QWidget>
 
-namespace ketplus::runners::dialog_text {
+namespace faifocode::runners::dialog_text {
 namespace {
 
 const char* const roleProperty = "runnerTextRole";
@@ -56,4 +56,4 @@ void follow(QWidget* root) {
     QObject::connect(&appearance, &faifo::Appearance::zoomChanged, root, [root] { paint(root); });
 }
 
-} // namespace ketplus::runners::dialog_text
+} // namespace faifocode::runners::dialog_text

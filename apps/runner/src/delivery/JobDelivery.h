@@ -15,7 +15,7 @@
 // The runner's side of job delivery: acquires a job from the Relay, checks who sent it, holds
 // and renews the lease, starts and closes it for the session, and journals each step first so
 // a restarted runner never runs a command twice. One lease at a time.
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 inline constexpr qint64 renewIntervalMs = 60'000;
 
@@ -123,4 +123,4 @@ class JobDelivery {
 // Every label of this runner: its user labels, os:linux and arch:<arch>.
 [[nodiscard]] QStringList effectiveLabels(const QStringList& userLabels, const QString& arch);
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

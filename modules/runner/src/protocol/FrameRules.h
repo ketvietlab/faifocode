@@ -3,7 +3,7 @@
 #include <QString>
 
 // Field rules shared by validation and decode, and by code that stores what frames name.
-namespace ketplus::runner::protocol::rules {
+namespace faifocode::runner::protocol::rules {
 
 // 1..maxChars printable ASCII characters without space (0x21-0x7E).
 [[nodiscard]] bool isToken(const QString& text, qsizetype maxChars);
@@ -18,4 +18,4 @@ namespace ketplus::runner::protocol::rules {
 // Exactly `length` lowercase hex characters, such as a SHA-256 or a transferId.
 [[nodiscard]] bool isLowerHex(const QString& text, qsizetype length);
 
-} // namespace ketplus::runner::protocol::rules
+} // namespace faifocode::runner::protocol::rules

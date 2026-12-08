@@ -3,7 +3,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 namespace {
 
@@ -203,4 +203,4 @@ MachineConversation createdSession(const QJsonObject& result) {
     return conversation;
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

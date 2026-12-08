@@ -5,7 +5,7 @@
 #include <QObject>
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 // Owns selection policy and prepared snapshots; consumers remain owned by their
 // views. Worker jobs capture values only and cannot touch QApplication or QML.
 class ThemeSchemeController final : public QObject {
@@ -48,4 +48,4 @@ class ThemeSchemeController final : public QObject {
     std::optional<ThemeSelection> previewSelection_;
     std::optional<ColorScheme> previewScheme_;
 };
-} // namespace ketplus
+} // namespace faifocode

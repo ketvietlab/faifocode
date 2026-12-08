@@ -11,7 +11,7 @@
 
 #include <utility>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 namespace {
 
@@ -300,4 +300,4 @@ QString SshMachineStore::conversationMachine(const QString& conversationId) cons
     return bindings_.value(conversationId);
 }
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

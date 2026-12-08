@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon::protocol {
+namespace faifocode::daemon::protocol {
 namespace {
 
 using schedule::Failure;
@@ -718,4 +718,4 @@ MessageValidation validateScheduleResult(const QString& type, const QJsonObject&
     return rejected(failure);
 }
 
-} // namespace ketplus::daemon::protocol
+} // namespace faifocode::daemon::protocol

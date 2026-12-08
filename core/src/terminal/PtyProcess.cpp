@@ -2,7 +2,7 @@
 
 #include "terminal/PtyBackend.h"
 
-namespace ketplus {
+namespace faifocode {
 
 PtyProcess::PtyProcess(QObject* parent) : QObject(parent), backend_(PtyBackend::create()) {
     connect(backend_.get(), &PtyBackend::outputReceived, this, &PtyProcess::outputReceived);
@@ -41,4 +41,4 @@ void PtyProcess::resizeTerminal(const int rows, const int columns) {
 
 void PtyProcess::stop() { backend_->stop(); }
 
-} // namespace ketplus
+} // namespace faifocode

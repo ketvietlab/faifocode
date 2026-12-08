@@ -39,7 +39,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString normalizedPath(const QString& path) {
     if (path.isEmpty()) {
@@ -271,4 +271,4 @@ QString MainWindow::currentWorkspaceRelativeFile() const {
     }
     return relativePathWithin(editor->document().filePath(), workspaceRoot_);
 }
-} // namespace ketplus
+} // namespace faifocode

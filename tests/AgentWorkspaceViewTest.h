@@ -254,7 +254,7 @@ class AgentWorkspaceViewTest final : public QObject {
 
 namespace agent_workspace_test {
 
-inline ketplus::ThemePalette testPalette() { return ketplus::currentThemePalette(); }
+inline faifocode::ThemePalette testPalette() { return faifocode::currentThemePalette(); }
 
 // The image viewer's own window, over the desktop's window (it is not the Quick window).
 inline QWindow* imageWindow(QObject* root) {

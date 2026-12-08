@@ -3,7 +3,7 @@
 #include <QObject>
 #include <QPointer>
 class QProcess;
-namespace ketplus {
+namespace faifocode {
 // Read the right-hand snapshot represented by a diff, never stage or modify it.
 class GitRevisionContent final : public QObject {
     Q_OBJECT
@@ -17,4 +17,4 @@ class GitRevisionContent final : public QObject {
     QPointer<QProcess> process_;
     quint64 generation_{0};
 };
-} // namespace ketplus
+} // namespace faifocode

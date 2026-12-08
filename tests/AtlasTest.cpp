@@ -36,7 +36,7 @@ class AtlasTest final : public QObject {
     static QByteArray config() {
         return R"({"version":1,"title":"Checkout","screens":[{"id":"home","title":"Home","url":"./screen.html"}],"flows":[{"id":"checkout","title":"Checkout","nodes":[{"id":"entry","screen":"home"}],"edges":[]}]})";
     }
-    static ketplus::AtlasDescriptor
+    static faifocode::AtlasDescriptor
     fixture(const QString& workspace, const QString& name = QStringLiteral("checkout.ketatlas")) {
         const QString directory = QDir(workspace).filePath(name);
         write(directory + "/atlas.json", config());
@@ -68,7 +68,7 @@ class AtlasTest final : public QObject {
              {"id":"b","screen":"ready"},{"id":"c","screen":"open"}]},
             {"id":"empty","title":"Empty"}]})");
         file.close();
-        const auto atlas = ketplus::AtlasIndex::readManifest(file.fileName(), workspace.path());
+        const auto atlas = faifocode::AtlasIndex::readManifest(file.fileName(), workspace.path());
         QCOMPARE(atlas.flows.size(), 2);
         QCOMPARE(atlas.flows.at(0).screenCount, 2);
         QCOMPARE(atlas.flows.at(1).screenCount, 0);
@@ -77,25 +77,26 @@ class AtlasTest final : public QObject {
         QTemporaryDir workspace;
         QTemporaryDir outside;
         const auto atlas = fixture(workspace.path());
-        const auto actual = ketplus::AtlasIndex::readManifest(atlas.path, workspace.path());
+        const auto actual = faifocode::AtlasIndex::readManifest(atlas.path, workspace.path());
         QCOMPARE(actual.title, QString("Checkout"));
         QCOMPARE(actual.screens.size(), 1);
         QCOMPARE(actual.flowCount, 1);
-        QVERIFY(ketplus::AtlasIndex::readManifest(atlas.path, outside.path()).path.isEmpty());
+        QVERIFY(faifocode::AtlasIndex::readManifest(atlas.path, outside.path()).path.isEmpty());
         const auto foreign = fixture(outside.path());
 #if !defined(Q_OS_WIN) // QFile::link makes a .lnk shortcut on Windows, not a symbolic link
         QVERIFY(QFile::link(QFileInfo(foreign.path).absolutePath(),
                             workspace.filePath("link.ketatlas")));
-        QVERIFY(ketplus::AtlasIndex::readManifest(workspace.filePath("link.ketatlas/atlas.json"),
-                                                  workspace.path())
+        QVERIFY(faifocode::AtlasIndex::readManifest(workspace.filePath("link.ketatlas/atlas.json"),
+                                                    workspace.path())
                     .path.isEmpty());
 #endif
         QVERIFY(write(atlas.path, "{invalid"));
-        QVERIFY(ketplus::AtlasIndex::readManifest(atlas.path, workspace.path()).path.isEmpty());
-        QVERIFY(write(atlas.path, QByteArray(ketplus::AtlasIndex::maximumManifestBytes + 1, ' ')));
-        QVERIFY(ketplus::AtlasIndex::readManifest(atlas.path, workspace.path()).path.isEmpty());
+        QVERIFY(faifocode::AtlasIndex::readManifest(atlas.path, workspace.path()).path.isEmpty());
+        QVERIFY(
+            write(atlas.path, QByteArray(faifocode::AtlasIndex::maximumManifestBytes + 1, ' ')));
+        QVERIFY(faifocode::AtlasIndex::readManifest(atlas.path, workspace.path()).path.isEmpty());
         QVERIFY(QFile::remove(atlas.path));
-        QVERIFY(ketplus::AtlasIndex::readManifest(atlas.path, workspace.path()).path.isEmpty());
+        QVERIFY(faifocode::AtlasIndex::readManifest(atlas.path, workspace.path()).path.isEmpty());
     }
     void processReadinessMatchesAttempt_data() {
         QTest::addColumn<QString>("kind");
@@ -129,9 +130,9 @@ class AtlasTest final : public QObject {
                               : qputenv("KETPLUS_KETATLAS_CLI", previous);
         });
         qputenv("KETPLUS_KETATLAS_CLI", cli.toUtf8());
-        ketplus::AtlasProcess process;
-        QSignalSpy ready(&process, &ketplus::AtlasProcess::ready);
-        QSignalSpy failed(&process, &ketplus::AtlasProcess::failed);
+        faifocode::AtlasProcess process;
+        QSignalSpy ready(&process, &faifocode::AtlasProcess::ready);
+        QSignalSpy failed(&process, &faifocode::AtlasProcess::failed);
         process.start(atlas);
         if (kind == "stop-banner") {
             QTRY_VERIFY_WITH_TIMEOUT(
@@ -197,7 +198,7 @@ class AtlasTest final : public QObject {
         qputenv("PATH", home.filePath("empty").toUtf8());
         qunsetenv("KETPLUS_KETATLAS_CLI");
         QSettings().remove("atlas/cliPath");
-        QCOMPARE(QFileInfo(ketplus::AtlasProcess::cliPath()).canonicalFilePath(),
+        QCOMPARE(QFileInfo(faifocode::AtlasProcess::cliPath()).canonicalFilePath(),
                  QFileInfo(home.filePath(".nvm/versions/node/v26.12.1/bin/ketatlas"))
                      .canonicalFilePath());
     }
@@ -206,17 +207,17 @@ class AtlasTest final : public QObject {
         write(root.filePath(".hidden/secret.ketatlas/atlas.json"), config());
         fixture(root.path());
         bool truncated = true;
-        QCOMPARE(ketplus::AtlasIndex::scan(root.path(), {}, &truncated).size(), 1);
+        QCOMPARE(faifocode::AtlasIndex::scan(root.path(), {}, &truncated).size(), 1);
         QVERIFY(!truncated);
 
         // More folders than the walk visits, sorted after the bundle so the walk reaches them.
-        for (int index = 0; index < ketplus::AtlasIndex::maximumScannedDirectories; ++index)
+        for (int index = 0; index < faifocode::AtlasIndex::maximumScannedDirectories; ++index)
             QVERIFY(QDir(root.path()).mkpath(QStringLiteral("zz/d%1").arg(index)));
         QElapsedTimer elapsed;
         elapsed.start();
-        (void)ketplus::AtlasIndex::scan(root.path(), {}, &truncated);
+        (void)faifocode::AtlasIndex::scan(root.path(), {}, &truncated);
         QVERIFY(truncated);
-        QVERIFY(elapsed.elapsed() < ketplus::AtlasIndex::maximumScanMilliseconds + 1'000);
+        QVERIFY(elapsed.elapsed() < faifocode::AtlasIndex::maximumScanMilliseconds + 1'000);
     }
     void indexesOnlyAtlasManifests() {
         QTemporaryDir root;
@@ -229,10 +230,10 @@ class AtlasTest final : public QObject {
         write(root.filePath("other.json"), "{\"version\":1}");
         write(root.filePath("legacy/atlas.json"), config());
         write(root.filePath("tests/baseline.ketatlas/atlas.json"), config());
-        const auto manifests = ketplus::AtlasIndex::scan(root.path());
+        const auto manifests = faifocode::AtlasIndex::scan(root.path());
         QCOMPARE(manifests.size(), 2);
-        QCOMPARE(ketplus::AtlasIndex::visibleAtlases(manifests).size(), 1);
-        const auto atlas = ketplus::AtlasIndex::visibleAtlases(manifests).first();
+        QCOMPARE(faifocode::AtlasIndex::visibleAtlases(manifests).size(), 1);
+        const auto atlas = faifocode::AtlasIndex::visibleAtlases(manifests).first();
         QCOMPARE(atlas.title, QStringLiteral("Checkout"));
         QCOMPARE(atlas.screens.size(), 1);
         QCOMPARE(atlas.screens.first().id, QStringLiteral("home"));
@@ -242,8 +243,8 @@ class AtlasTest final : public QObject {
         QCOMPARE(atlas.flows.size(), 1);
         QCOMPARE(atlas.flows.first().id, QStringLiteral("checkout"));
         write(root.filePath("checkout.ketatlas/atlas.json"), "{\"invalid\":true}");
-        const auto changed = ketplus::AtlasIndex::scan(root.path());
-        QCOMPARE(ketplus::AtlasIndex::visibleAtlases(changed).size(), 0);
+        const auto changed = faifocode::AtlasIndex::scan(root.path());
+        QCOMPARE(faifocode::AtlasIndex::visibleAtlases(changed).size(), 0);
     }
     void scansOnlySelectedWorktree() {
         QTemporaryDir root;
@@ -263,19 +264,19 @@ class AtlasTest final : public QObject {
         write(linked + "/checkout.ketatlas/atlas.json",
               QByteArray(config()).replace("Checkout", "Changed"));
 
-        const auto mainAtlases = ketplus::AtlasIndex::scan(main);
-        QCOMPARE(ketplus::AtlasIndex::visibleAtlases(mainAtlases).size(), 1);
-        QCOMPARE(ketplus::AtlasIndex::visibleAtlases(mainAtlases).first().workspaceRoot,
+        const auto mainAtlases = faifocode::AtlasIndex::scan(main);
+        QCOMPARE(faifocode::AtlasIndex::visibleAtlases(mainAtlases).size(), 1);
+        QCOMPARE(faifocode::AtlasIndex::visibleAtlases(mainAtlases).first().workspaceRoot,
                  QFileInfo(main).canonicalFilePath());
         QVERIFY(
             std::none_of(mainAtlases.cbegin(), mainAtlases.cend(),
                          [&linked](const auto& atlas) { return atlas.path.startsWith(linked); }));
 
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(main);
         QTRY_COMPARE(index.workspaceRoot(), QFileInfo(main).canonicalFilePath());
         QTRY_COMPARE(index.atlases().size(), 1);
-        ketplus::AtlasTab tab(&index);
+        faifocode::AtlasTab tab(&index);
         auto* grid = tab.findChild<QListWidget*>("atlasGrid");
         QCOMPARE(grid->count(), 1);
         QCOMPARE(grid->item(0)->data(Qt::UserRole).toString(),
@@ -296,7 +297,7 @@ class AtlasTest final : public QObject {
     void discoversManifestCreatedBeforeScanCompletionIsDelivered() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(root.path());
         index.refresh();
         // Let the empty scan finish without dispatching its queued completion.
@@ -312,11 +313,11 @@ class AtlasTest final : public QObject {
 
     void refreshesManifestChanges() {
         QTemporaryDir root;
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(root.path());
         QTRY_VERIFY(!index.isIndexing());
         QCOMPARE(index.atlases().size(), 0);
-        ketplus::AtlasTab tab(&index);
+        faifocode::AtlasTab tab(&index);
         tab.resize(800, 600);
         tab.show();
         auto* search = tab.findChild<QLineEdit*>("atlasSearch");
@@ -329,7 +330,7 @@ class AtlasTest final : public QObject {
         QVERIFY(count->isHidden());
         QVERIFY(empty->isVisible());
 
-        QSignalSpy unchanged(&index, &ketplus::AtlasIndex::changed);
+        QSignalSpy unchanged(&index, &faifocode::AtlasIndex::changed);
         index.refresh();
         QTRY_VERIFY(!index.isIndexing());
         QCOMPARE(unchanged.count(), 0);
@@ -348,7 +349,7 @@ class AtlasTest final : public QObject {
     }
     void preservesCreationEventAcrossScanCompletion() {
         QTemporaryDir root;
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(root.path());
         index.refresh();
         // Finish the empty scan without delivering its queued completion slot.
@@ -363,14 +364,14 @@ class AtlasTest final : public QObject {
     }
 
     void gridSearchAndDeferKeepsTab() {
-        ketplus::ThemeManager theme(*qApp);
-        theme.setMode(ketplus::ThemeManager::Mode::Light);
+        faifocode::ThemeManager theme(*qApp);
+        theme.setMode(faifocode::ThemeManager::Mode::Light);
         QTemporaryDir root;
         const auto atlas = fixture(root.path());
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(root.path());
         QTRY_VERIFY(!index.manifests().isEmpty());
-        ketplus::AtlasTab tab(&index);
+        faifocode::AtlasTab tab(&index);
         tab.resize(800, 600);
         tab.show();
         auto* grid = tab.findChild<QListWidget*>("atlasGrid");
@@ -394,7 +395,7 @@ class AtlasTest final : public QObject {
         QVERIFY(grid->gridSize().width() >= grid->viewport()->width() - 12);
         gridMode->click();
         QVERIFY(gridMode->isChecked());
-        QSignalSpy selected(&tab, &ketplus::AtlasTab::atlasRequested);
+        QSignalSpy selected(&tab, &faifocode::AtlasTab::atlasRequested);
         grid->setCurrentRow(0);
         QTest::qWait(100);
         const auto gridCapture = qEnvironmentVariable("KETPLUS_ATLAS_GRID_CAPTURE");
@@ -419,9 +420,9 @@ class AtlasTest final : public QObject {
             qputenv("KETPLUS_KETATLAS_CLI", old);
     }
     void thumbnailWorkIsBounded() {
-        ketplus::AtlasThumbnailCache cache;
+        faifocode::AtlasThumbnailCache cache;
         for (int i = 0; i < 80; ++i) {
-            ketplus::AtlasDescriptor descriptor;
+            faifocode::AtlasDescriptor descriptor;
             descriptor.path = QStringLiteral("/synthetic/%1/atlas.json").arg(i);
             descriptor.title = QStringLiteral("Atlas %1").arg(i);
             cache.request(descriptor);
@@ -436,10 +437,10 @@ class AtlasTest final : public QObject {
         const auto atlas = fixture(root.path());
         const auto oldCli = qgetenv("KETPLUS_KETATLAS_CLI");
         qputenv("KETPLUS_KETATLAS_CLI", "/missing/ketatlas");
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(root.path());
         QTRY_COMPARE(index.atlases().size(), 1);
-        ketplus::AtlasTab tab(&index);
+        faifocode::AtlasTab tab(&index);
         tab.resize(800, 600);
         tab.show();
         tab.openAtlas(atlas);
@@ -483,10 +484,10 @@ class AtlasTest final : public QObject {
         QVERIFY(npm.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("PATH", tools.path().toUtf8() + ':' + oldPath);
 
-        ketplus::AtlasIndex index;
+        faifocode::AtlasIndex index;
         index.setRoot(root.path());
         QTRY_VERIFY(!index.manifests().isEmpty());
-        ketplus::AtlasTab tab(&index);
+        faifocode::AtlasTab tab(&index);
         tab.resize(800, 600);
         tab.show();
         tab.openAtlas(atlas);
@@ -523,9 +524,9 @@ class AtlasTest final : public QObject {
         qputenv("KETPLUS_KETATLAS_CLI", cli.toUtf8());
         QTemporaryDir root;
         const auto atlas = fixture(root.path());
-        ketplus::AtlasProcess process;
-        QSignalSpy ready(&process, &ketplus::AtlasProcess::ready);
-        QSignalSpy failed(&process, &ketplus::AtlasProcess::failed);
+        faifocode::AtlasProcess process;
+        QSignalSpy ready(&process, &faifocode::AtlasProcess::ready);
+        QSignalSpy failed(&process, &faifocode::AtlasProcess::failed);
         process.start(atlas);
         QTRY_VERIFY_WITH_TIMEOUT(!ready.isEmpty() || !failed.isEmpty(), 25000);
         QVERIFY2(!ready.isEmpty(),
@@ -549,11 +550,11 @@ class AtlasTest final : public QObject {
             QSKIP("Enable native WebView test explicitly");
         QTemporaryDir root;
         const auto atlas = fixture(root.path());
-        ketplus::AtlasIndex index;
-        ketplus::AtlasTab tab(&index);
+        faifocode::AtlasIndex index;
+        faifocode::AtlasTab tab(&index);
         tab.resize(1000, 750);
         tab.show();
-        QSignalSpy loaded(&tab, &ketplus::AtlasTab::loaded);
+        QSignalSpy loaded(&tab, &faifocode::AtlasTab::loaded);
         tab.openAtlas(atlas);
         QTRY_VERIFY_WITH_TIMEOUT(!loaded.isEmpty(), 30000);
         QWebView* browser = nullptr;
@@ -586,7 +587,7 @@ class AtlasTest final : public QObject {
             QSKIP("Set KETPLUS_INDEX_ROOT for a real-workspace scan");
         QElapsedTimer timer;
         timer.start();
-        const auto atlases = ketplus::AtlasIndex::scan(root);
+        const auto atlases = faifocode::AtlasIndex::scan(root);
         qInfo() << atlases.size() << "atlas manifests," << timer.elapsed() << "ms";
     }
 };

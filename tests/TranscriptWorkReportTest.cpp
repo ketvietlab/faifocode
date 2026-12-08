@@ -105,7 +105,7 @@ void AgentWorkspaceViewTest::turnEndShowsTheTurnsWorkReport() {
                     reportItem("c", "Decisions", "waiting", 1, 2,
                                {{"next", QJsonObject{{"action", "Choose"}, {"owner", "user"}}}}),
                     reportItem("d", "Dropped", "cancelled", 1, 1)}}};
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events",
           QJsonArray{
               journalEvent(1, 2, "user.message", {{"text", "Finish it"}}),
@@ -132,12 +132,12 @@ void AgentWorkspaceViewTest::turnEndShowsTheTurnsWorkReport() {
     }
     QCOMPARE(ends, 2);
     // Copy conversation carries the report as the matrix it replaced, counted the same way.
-    const QString copied = ketplus::agent_message::transcriptText(rows);
+    const QString copied = faifocode::agent_message::transcriptText(rows);
     QVERIFY2(copied.contains("Picker · 2/3 done"), qPrintable(copied));
     QVERIFY2(copied.contains("| Item a | Done | Merged |  |"), qPrintable(copied));
     QVERIFY2(copied.contains("| Item c | Waiting |  | Choose · You |"), qPrintable(copied));
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 900);
     view.show();
@@ -181,7 +181,7 @@ void AgentWorkspaceViewTest::turnEndShowsTheTurnsWorkReport() {
     countCards(countCards, root);
     QCOMPARE(cards, 1);
     // The card's footer and the header's Work report button open the Report tab.
-    QSignalSpy opened(&view, &ketplus::AgentWorkspaceView::workReportRequested);
+    QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::workReportRequested);
     const auto click = [&](QQuickItem* item) {
         QVERIFY(item != nullptr && item->isVisible());
         const QPointF center = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
@@ -203,7 +203,7 @@ void AgentWorkspaceViewTest::turnEndShowsTheTurnsWorkReport() {
     for (const auto& status : {QStringLiteral("failed"), QStringLiteral("interrupted"),
                                QStringLiteral("stopped"), QStringLiteral("completed")}) {
         view.resetMessages(
-            ketplus::agent_message::daemonWindowMessages(
+            faifocode::agent_message::daemonWindowMessages(
                 {{"events",
                   QJsonArray{journalEvent(1, 2, "turn.completed",
                                           {{"status", status}, {"work_report", doneReport}})}}}),
@@ -232,11 +232,11 @@ void AgentWorkspaceViewTest::forgottenItemsReadStaleAndDoNotNeedYou() {
                                         {{"next", QJsonObject{{"action", "Press Start"},
                                                               {"owner", "user"}}}}),
                              reportItem("t-16", "Tasks", "active", 30, 39)}}};
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events", QJsonArray{journalEvent(1, 40, "user.message", {{"text", "Go on"}}),
                                journalEvent(2, 40, "work_report.updated", report),
                                journalEvent(3, 40, "turn.completed", {{"status", "completed"}})}}});
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 900);
     view.show();
@@ -289,11 +289,11 @@ void AgentWorkspaceViewTest::duplicatesHideAndOldFinishedItemsFold() {
                              reportItem("t-20", "Tasks", "active", 30, 38),
                              reportItem("t20-runbooks", "Tasks", "done", 4, 39, replaced),
                              reportItem("history", "History", "done", 1, 2, oldDone)}}};
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events", QJsonArray{journalEvent(1, 40, "user.message", {{"text", "Go on"}}),
                                journalEvent(2, 40, "work_report.updated", report),
                                journalEvent(3, 40, "turn.completed", {{"status", "completed"}})}}});
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 1200);
     view.show();
@@ -347,7 +347,7 @@ void AgentWorkspaceViewTest::turnEndReportSurvivesAHistoryPageSplit() {
         {"turn", 4},
         {"version", 3},
         {"items", QJsonArray{reportItem("a", "PRs", "done", 4, 4, {{"evidence", "Merged"}})}}};
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events", QJsonArray{journalEvent(40, 4, "agent.message", {{"text", "Done"}}),
                                journalEvent(41, 4, "turn.completed",
                                             {{"status", "completed"}, {"work_report", report}})}}});
@@ -356,7 +356,7 @@ void AgentWorkspaceViewTest::turnEndReportSurvivesAHistoryPageSplit() {
         if (value.toMap().value("subtype") == QStringLiteral("turnEnd"))
             end = value.toMap();
     QCOMPARE(end.value("workReport").toMap().value("version").toInt(), 3);
-    const QString copied = ketplus::agent_message::transcriptText(rows);
+    const QString copied = faifocode::agent_message::transcriptText(rows);
     QVERIFY2(copied.contains("| Item a | Done | Merged |  |"), qPrintable(copied));
 }
 
@@ -368,11 +368,11 @@ void AgentWorkspaceViewTest::workReportGroupsAcceptAnyName() {
         items.append(reportItem(name.toLower(), name, "active", 1, 1));
     items.append(reportItem("again", "constructor", "done", 1, 1, {{"evidence", "ok"}}));
     const QJsonObject report{{"title", "Odd"}, {"turn", 1}, {"version", 1}, {"items", items}};
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events", QJsonArray{journalEvent(1, 1, "user.message", {{"text", "Go"}}),
                                journalEvent(2, 1, "turn.completed",
                                             {{"status", "completed"}, {"work_report", report}})}}});
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 900);
     view.show();
@@ -412,7 +412,7 @@ void AgentWorkspaceViewTest::workReportShowsCurrentRequestAndOutstandingItems() 
                     reportItem("current-done", "Work", "done", 1, 11, {{"closed_request", 100}}),
                     reportItem("outstanding", "Work", "waiting", 1, 1),
                     reportItem("legacy-done", "Work", "done", 1, 1)}}};
-    ketplus::WorkReportPane pane;
+    faifocode::WorkReportPane pane;
     pane.resize(600, 700);
     pane.show();
     pane.showConversation("scope");
@@ -423,7 +423,7 @@ void AgentWorkspaceViewTest::workReportShowsCurrentRequestAndOutstandingItems() 
     QCOMPARE(card->property("total").toInt(), 2);
     QCOMPARE(card->property("finished").toInt(), 1);
     QCOMPARE(card->property("items").toList().size(), 2);
-    const auto copied = ketplus::agent_message::workReportText(report.toVariantMap());
+    const auto copied = faifocode::agent_message::workReportText(report.toVariantMap());
     QVERIFY(copied.contains("1/2 done"));
     QVERIFY(copied.contains("current-done"));
     QVERIFY(copied.contains("outstanding"));
@@ -440,7 +440,7 @@ void AgentWorkspaceViewTest::workReportPaneFollowsItsConversation() {
             {"items", QJsonArray{reportItem("a", "PRs", status, 1, 3, {{"evidence", "Merged"}})}}}
             .toVariantMap();
     };
-    ketplus::WorkReportPane pane;
+    faifocode::WorkReportPane pane;
     pane.resize(600, 700);
     pane.show();
     auto* root = pane.quickView()->rootObject();
@@ -509,14 +509,14 @@ void AgentWorkspaceViewTest::workReportPaneFollowsItsConversation() {
 // The header's Changes opens this tab: the worktree's uncommitted files as the kit card, each
 // opening its diff, and Open Source Control, as the mock's DetailsPane changes tab.
 void AgentWorkspaceViewTest::changesPaneListsTheWorktreeChanges() {
-    ketplus::ConversationChangesPane pane;
+    faifocode::ConversationChangesPane pane;
     pane.resize(600, 500);
     pane.show();
     auto* root = pane.quickView()->rootObject();
     QVERIFY(root != nullptr);
     QTRY_VERIFY(findVisibleItem(root, "conversationChangesEmpty") != nullptr);
 
-    QSignalSpy changed(&pane, &ketplus::ConversationChangesPane::changesChanged);
+    QSignalSpy changed(&pane, &faifocode::ConversationChangesPane::changesChanged);
     pane.setChanges("/repo", "develop", {"src/app/Main.cpp", "README.md"});
     QCOMPARE(changed.count(), 1);
     pane.setChanges("/repo", "develop", {"src/app/Main.cpp", "README.md"});
@@ -530,11 +530,11 @@ void AgentWorkspaceViewTest::changesPaneListsTheWorktreeChanges() {
     QCOMPARE(files.at(0).toMap().value("path").toString(), QStringLiteral("src/app"));
     QCOMPARE(files.at(1).toMap().value("path").toString(), QString());
 
-    QSignalSpy diff(&pane, &ketplus::ConversationChangesPane::fileDiffRequested);
+    QSignalSpy diff(&pane, &faifocode::ConversationChangesPane::fileDiffRequested);
     QVERIFY(QMetaObject::invokeMethod(card, "fileActivated", Q_ARG(int, 1)));
     QCOMPARE(diff.count(), 1);
     QCOMPARE(diff.first().first().toString(), QStringLiteral("/repo/README.md"));
-    QSignalSpy sourceControl(&pane, &ketplus::ConversationChangesPane::sourceControlRequested);
+    QSignalSpy sourceControl(&pane, &faifocode::ConversationChangesPane::sourceControlRequested);
     auto* open = findVisibleItem(root, "changesOpenSourceControl");
     QVERIFY(open != nullptr);
     QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
@@ -552,7 +552,7 @@ void AgentWorkspaceViewTest::changesPaneListsTheWorktreeChanges() {
 // A report tool call is not a terminal event, even from an older daemon. More
 // work keeps the ordinary run line; the final card belongs only to the end row.
 void AgentWorkspaceViewTest::runningTurnKeepsWorkReportPending() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 900);
     view.show();
@@ -571,7 +571,7 @@ void AgentWorkspaceViewTest::runningTurnKeepsWorkReportPending() {
     view.setTurnWorkReport(finalReport.toVariantMap());
     QTest::qWait(30);
     QVERIFY(findVisibleItem(root, "runningWorkReport") == nullptr);
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events",
           QJsonArray{journalEvent(1, 4, "turn.completed",
                                   {{"status", "completed"}, {"work_report", finalReport}})}}});
@@ -593,7 +593,7 @@ void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
     const QString directory = qEnvironmentVariable("KETPLUS_WORK_REPORT_PARITY_DIR");
     auto& appearance = faifo::Appearance::instance();
     const QJsonObject report = mockReport();
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events",
           QJsonArray{journalEvent(1, 4, "user.message",
                                   {{"text", "Carry on with the picker and the follow-ups."}}),
@@ -614,8 +614,8 @@ void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
                     QDir(directory).filePath(QStringLiteral("%1-%2.png").arg(state, cell))));
             };
             {
-                ketplus::AgentWorkspaceView view;
-                view.applyTheme(ketplus::currentThemePalette());
+                faifocode::AgentWorkspaceView view;
+                view.applyTheme(faifocode::currentThemePalette());
                 view.resize(1440, 900);
                 view.show();
                 view.resetMessages(rows, "parity-" + cell);
@@ -628,8 +628,8 @@ void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
                 save(view.quickView(), "report");
             }
             {
-                ketplus::AgentWorkspaceView view;
-                view.applyTheme(ketplus::currentThemePalette());
+                faifocode::AgentWorkspaceView view;
+                view.applyTheme(faifocode::currentThemePalette());
                 view.resize(1440, 900);
                 view.show();
                 view.resetMessages(
@@ -645,7 +645,7 @@ void AgentWorkspaceViewTest::workReportCapturesMatchTheMock() {
                 save(view.quickView(), "report-running");
             }
             {
-                ketplus::WorkReportPane pane;
+                faifocode::WorkReportPane pane;
                 pane.resize(520, 900);
                 pane.show();
                 pane.showConversation("parity");

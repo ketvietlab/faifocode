@@ -57,7 +57,7 @@ permission had been denied in the preceding session.
 
 ## Correctness and build verification
 
-- Full Release build and `ketplus_bundle_daemon` succeeded. The embedded helper
+- Full Release build and `faifocode_bundle_daemon` succeeded. The embedded helper
   is byte-identical to the newly built daemon. Build type and `-DNDEBUG` were
   checked in the CMake cache. The public CM gitlink remains at `cm-v0.2.3`.
 - Conversation navigation, desktop transcript history, row measurement,
@@ -72,10 +72,10 @@ permission had been denied in the preceding session.
 - Final full CTest run: 32 of 35 targets passed. The Atlas workspace target
   failed its first-created-file ordering assertion in the parallel run and
   passed on a standalone rerun (it also passed in the preceding full run).
-- Two targets still have baseline failures: `ketplus_agent_tests` has 14
+- Two targets still have baseline failures: `faifocode_agent_tests` has 14
   failing data cases across usage popovers, activity output, compaction,
   semantic command subtype and typography expectations;
-  `ketplus_desktop_daemon_client_tests` has one failing question-status wait.
+  `faifocode_desktop_daemon_client_tests` has one failing question-status wait.
   The same cases fail at the same assertions with the affected AI code restored
   to `073cbc2`. They were not changed to make this suite appear green.
 - Existing stale assertions in the directly affected history/shell tests were
@@ -132,7 +132,7 @@ above are not claimed as fixed. The measurements above were not repeated for the
 provider changes and remain evidence for the original switching optimization only.
 
 The final full Release suite passed 36/37 targets, with the same 14 baseline UI
-assertions in `ketplus_agent_tests`. The desktop-daemon question-status assertion
+assertions in `faifocode_agent_tests`. The desktop-daemon question-status assertion
 was corrected to reflect the explicitly nonblocking request. After the final
 permission lifecycle edits, all ten directly affected targets passed. A packaging
 regression caught broken npm bin links; preserving relative links made the bundle

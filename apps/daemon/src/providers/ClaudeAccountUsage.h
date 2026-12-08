@@ -3,7 +3,7 @@
 #include <QDateTime>
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Separate Keychain entry; never reachable from launchConfiguration or the SDK.
 class ClaudeAccountUsage final : public QObject {
     Q_OBJECT
@@ -25,4 +25,4 @@ class ClaudeAccountUsage final : public QObject {
     quint64 revision_{0};
     bool busy_{false};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

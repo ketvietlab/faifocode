@@ -11,7 +11,7 @@
 #include <QStandardPaths>
 #include <QTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace team_test;
 
 class TeamLanguageTest final : public QObject {
@@ -81,7 +81,7 @@ class TeamLanguageTest final : public QObject {
     }
 
     void theLanguageNamesAreTheSupportedOnes() {
-        namespace language = ketplus::remote::team_language;
+        namespace language = faifocode::remote::team_language;
         QCOMPARE(language::supported(), (QStringList{"auto", "en", "vi"}));
         QCOMPARE(language::fromLocale("vi-VN"), QStringLiteral("vi"));
         QCOMPARE(language::fromLocale("vi_VN"), QStringLiteral("vi"));
@@ -98,7 +98,7 @@ class TeamLanguageTest final : public QObject {
     }
 
     void fixedFormattingIgnoresAllContentAndAmbientPreferences() {
-        namespace language = ketplus::remote::team_language;
+        namespace language = faifocode::remote::team_language;
         QObject owner;
         for (const QString& preference : language::supported()) {
             language::setAmbient(preference, &owner);

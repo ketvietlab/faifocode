@@ -8,7 +8,7 @@
 // Commands of the Relay backend: every command that changes host state goes through the durable
 // outbox, and its result is applied once, after the host signature is verified. Reads sent as
 // commands (pendingApprovals) are not stored (RelayMachineBackend.cpp holds the other reads).
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 // A decrypted Relay event in the local daemon's session.event shape (LocalIpcServer::
 // broadcastEvent), so every MachineBackend consumer reads one shape whatever the route. The
@@ -462,4 +462,4 @@ void RelayMachineBackend::setConversationArchived(const QString&, qint64, bool, 
     callback({}, unsupportedReason(Feature::Archive));
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

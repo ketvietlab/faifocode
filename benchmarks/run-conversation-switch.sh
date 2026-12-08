@@ -4,10 +4,10 @@ build_dir="${1:-build/release}"
 result_file="${2:-/tmp/ketplus-conversation-switch.txt}"
 baseline="${3:-}"
 if ! grep -q '^CMAKE_BUILD_TYPE:STRING=Release$' "$build_dir/CMakeCache.txt"; then
-    echo 'Configure a Release tree with KETPLUS_BUILD_BENCHMARKS=ON first.' >&2
+    echo 'Configure a Release tree with FAIFOCODE_BUILD_BENCHMARKS=ON first.' >&2
     exit 2
 fi
-cmake --build "$build_dir" --target ketplus_conversation_switch_benchmark --parallel 6
+cmake --build "$build_dir" --target faifocode_conversation_switch_benchmark --parallel 6
 {
     echo "revision=$(git rev-parse HEAD)"
     echo "tracked_diff_sha256=$(git diff HEAD | shasum -a 256 | cut -d ' ' -f 1)"
@@ -25,7 +25,7 @@ cmake --build "$build_dir" --target ketplus_conversation_switch_benchmark --para
             QT_QPA_PLATFORM=offscreen "$baseline" measure 8
         fi
         echo 'arm=candidate'
-        QT_QPA_PLATFORM=offscreen "$build_dir/ketplus_conversation_switch_benchmark" history 8
-        QT_QPA_PLATFORM=offscreen "$build_dir/ketplus_conversation_switch_benchmark" measure 8
+        QT_QPA_PLATFORM=offscreen "$build_dir/faifocode_conversation_switch_benchmark" history 8
+        QT_QPA_PLATFORM=offscreen "$build_dir/faifocode_conversation_switch_benchmark" measure 8
     done
 } 2>&1 | tee "$result_file"

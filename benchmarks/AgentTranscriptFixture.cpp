@@ -7,7 +7,7 @@
 #include <QStringList>
 #include <QUrl>
 
-namespace ketplus::benchmark {
+namespace faifocode::benchmark {
 namespace {
 
 // The mock's Claude answer (TranscriptFixtures.qml) with its shared-clock diagram.
@@ -523,4 +523,4 @@ QVariantList transcriptFixture(const QString& provider, const QString& assets) {
     return rows;
 }
 
-} // namespace ketplus::benchmark
+} // namespace faifocode::benchmark

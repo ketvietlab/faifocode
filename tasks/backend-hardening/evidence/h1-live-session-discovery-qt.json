@@ -114,7 +114,7 @@
   },
   "commands": [
     "cmake --preset dev -DCMAKE_BUILD_TYPE=Release",
-    "cmake --build --preset dev -j4 --target ketplus_provider_deletion_tests ketplus_desktop_daemon_client_tests ketplus_desktop_session_discovery_tests ketplus_daemon_lifecycle_tests ketplus_headless_daemon_tests",
+    "cmake --build --preset dev -j4 --target faifocode_provider_deletion_tests faifocode_desktop_daemon_client_tests faifocode_desktop_session_discovery_tests faifocode_daemon_lifecycle_tests faifocode_headless_daemon_tests",
     "ctest --preset dev --output-on-failure -j2 -R ^ketplus_(provider_deletion|desktop_daemon_client|desktop_session_discovery|daemon_lifecycle|headless_daemon)_tests$"
   ],
   "limits": [

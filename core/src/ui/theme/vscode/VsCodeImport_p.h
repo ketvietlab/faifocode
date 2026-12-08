@@ -5,7 +5,7 @@
 #include <QJsonArray>
 #include <QSet>
 
-namespace ketplus::vscode_detail {
+namespace faifocode::vscode_detail {
 void report(ImportReport& out, ImportDisposition kind, const QString& source, const QString& target,
             const QString& reason);
 void failure(ImportReport& out, const QString& source, const QString& message);
@@ -33,4 +33,4 @@ struct Session {
     bool convert(const QString& path, const QString& label, const QString& hint,
                  VsCodeImportedScheme& variant);
 };
-} // namespace ketplus::vscode_detail
+} // namespace faifocode::vscode_detail

@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 TranscriptWindowModel::TranscriptWindowModel(QAbstractItemModel* source, QObject* parent)
     : QAbstractListModel(parent), source_(source) {
@@ -211,4 +211,4 @@ void TranscriptWindowModel::forwardDataChanged(const QModelIndex& topLeft,
     emit dataChanged(index(windowRow(first)), index(windowRow(last)), roles);
 }
 
-} // namespace ketplus
+} // namespace faifocode

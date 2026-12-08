@@ -6,7 +6,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 TerminalApplication::TerminalApplication(int& argc, char** argv) : QApplication(argc, argv) {}
 
@@ -40,4 +40,4 @@ bool TerminalApplication::event(QEvent* event) {
     return QApplication::event(event);
 }
 
-} // namespace ketplus
+} // namespace faifocode

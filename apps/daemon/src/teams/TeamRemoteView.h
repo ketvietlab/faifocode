@@ -9,7 +9,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon::teams::remote {
+namespace faifocode::daemon::teams::remote {
 
 // ADR 0116 §6: what a paired phone reads of a team. Built from the documents the local
 // protocol returns (TeamCoordinator::teamJson, updatesJson, taskPageJson), without side
@@ -58,4 +58,4 @@ struct Ids final {
 // are shed, each flagged "<part>_truncated". Nothing when even that does not fit.
 [[nodiscard]] std::optional<QJsonObject> bounded(QJsonObject result);
 
-} // namespace ketplus::daemon::teams::remote
+} // namespace faifocode::daemon::teams::remote

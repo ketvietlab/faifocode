@@ -7,7 +7,7 @@ class QLabel;
 class QLineEdit;
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class FindReplaceBar final : public QWidget {
     Q_OBJECT
@@ -51,4 +51,4 @@ class FindReplaceBar final : public QWidget {
     QWidget* replaceRow_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

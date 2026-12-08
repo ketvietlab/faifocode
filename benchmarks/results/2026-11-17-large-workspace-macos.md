@@ -2,11 +2,11 @@
 
 Date: 2026-11-17. Release build, Apple Silicon laptop, macOS 26.2, Qt 6.11.2.
 
-Fixture: `ketplus_large_workspace_journal` with 3,000 conversations over 150 Git
+Fixture: `faifocode_large_workspace_journal` with 3,000 conversations over 150 Git
 repositories, skewed so a few hold most conversations. Each conversation has 3
 turns, and 10% are archived, which leaves 2,695 listed. The journal is 103 MB.
 
-## Sidebar, offscreen (`ketplus_sidebar_scale_benchmark`, median ms of 5 rounds)
+## Sidebar, offscreen (`faifocode_sidebar_scale_benchmark`, median ms of 5 rounds)
 
 Before, every update rebuilt every row:
 
@@ -27,7 +27,7 @@ group is rebuilt:
 
 ## Real Pro app (`benchmarks/run-large-workspace.sh build/perf 3000 150 25`)
 
-The app runs against `ketplus_fixture_daemon` and opens Agent Workspace. Each
+The app runs against `faifocode_fixture_daemon` and opens Agent Workspace. Each
 change below builds on the ones above it.
 
 | Change | Conversations listed | App CPU in 25 s | Idle CPU | Sidebar refresh |

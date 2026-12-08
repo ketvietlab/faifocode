@@ -5,7 +5,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ketplus::daemon::teams::risk {
+namespace faifocode::daemon::teams::risk {
 
 QString routeName(const Route route) {
     switch (route) {
@@ -182,4 +182,4 @@ std::optional<Decision> fromJson(const QJsonValue& value) {
     return d;
 }
 
-} // namespace ketplus::daemon::teams::risk
+} // namespace faifocode::daemon::teams::risk

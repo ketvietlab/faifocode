@@ -6,8 +6,8 @@
 
 #include <memory>
 
-using ketplus::daemon::runner::peer::PeerTimer;
-using ketplus::daemon::runner::peer::QtJobPeerClock;
+using faifocode::daemon::runner::peer::PeerTimer;
+using faifocode::daemon::runner::peer::QtJobPeerClock;
 
 namespace {
 

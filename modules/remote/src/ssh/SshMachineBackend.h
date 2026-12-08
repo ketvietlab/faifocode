@@ -14,7 +14,7 @@
 // user's own daemon socket; a DaemonClient in its remote mode speaks the daemon's local protocol
 // over that connection; DaemonMachineBackend maps the operations. The machine id is the daemon's
 // host key fingerprint from daemon.hello, and SshMachineStore keeps it across restarts.
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 class SshMachineStore;
 
@@ -44,7 +44,7 @@ class SshLink : public QObject {
     [[nodiscard]] virtual SshTunnel* installationTunnel() const { return nullptr; }
 
   signals:
-    void stateChanged(ketplus::remote::ssh::SshTunnel::State state);
+    void stateChanged(faifocode::remote::ssh::SshTunnel::State state);
 };
 
 class SshTunnelLink final : public SshLink {
@@ -204,4 +204,4 @@ class SshMachineBackend final : public MachineBackend {
     QString storeError_;
 };
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

@@ -5,7 +5,7 @@
 #include <QSet>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class CredentialStore;
 
@@ -42,4 +42,4 @@ class SessionCredentials final {
     CredentialStore* store_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

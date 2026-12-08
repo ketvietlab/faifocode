@@ -34,7 +34,7 @@ The kit requires Qt 6.8. Core required 6.5; the Pro build already requires 6.11.
 
 - **Core builds the kit from source.** `core/cmake/Dependencies.cmake` fetches
   `ket-qt` pinned to a commit and links `FaifoQt::Tokens`, `FaifoQt::Icons` and
-  `FaifoQt::Widgets` into `ketplus_ui`, so every app that uses core's UI sees
+  `FaifoQt::Widgets` into `faifocode_ui`, so every app that uses core's UI sees
   them. They are linked statically. The kit's tests, examples and install rules
   are off, so `cmake --install` of an app ships no FaifoQt headers, archives or
   CMake package. Its build directory lives in each build tree, not in the shared
@@ -55,7 +55,7 @@ The kit requires Qt 6.8. Core required 6.5; the Pro build already requires 6.11.
 
 - Linking the kit changes nothing visible on its own; later changes adopt it
   screen by screen.
-- Apps that link `ketplus_ui` also load QtSvg and QtPrintSupport, which the kit's
+- Apps that link `faifocode_ui` also load QtSvg and QtPrintSupport, which the kit's
   icons and Widgets need. FaifoTerm deploys both frameworks from now on.
 - Builds need Qt 6.8 or newer and network access the first time the kit is
   fetched, like the other pinned dependencies.

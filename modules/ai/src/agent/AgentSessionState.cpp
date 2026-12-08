@@ -26,7 +26,7 @@
 #include "agent/TranscriptNormalizer.h"
 #include "agent/TranscriptTrace.h"
 
-namespace ketplus {
+namespace faifocode {
 using namespace agent_message;
 
 int AgentSessionManager::messageIndexForItem(const SessionPtr& session, const QString& itemId) {
@@ -446,4 +446,4 @@ QString AgentSessionManager::normalizedPath(const QString& path) {
     return QDir::cleanPath(canonical.isEmpty() ? info.absoluteFilePath() : canonical);
 }
 
-} // namespace ketplus
+} // namespace faifocode

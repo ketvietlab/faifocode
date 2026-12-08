@@ -4,7 +4,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 namespace {
 
 bool isRunnerId(const QString& id) {
@@ -125,4 +125,4 @@ RunnerList parseRunnerList(const QJsonObject& result, const QString& error) {
     return list;
 }
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

@@ -9,7 +9,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -448,4 +448,4 @@ void MachineConversationSession::fail(const QString& error) {
     emit changed();
 }
 
-} // namespace ketplus
+} // namespace faifocode

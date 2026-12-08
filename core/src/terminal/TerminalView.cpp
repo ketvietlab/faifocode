@@ -40,7 +40,7 @@
 #include <optional>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 TerminalView::TerminalView(TerminalSession& session, QWidget* parent)
     : QAbstractScrollArea(parent), session_(session), cursorTimer_(new QTimer(this)),
@@ -1102,4 +1102,4 @@ bool TerminalView::positionLess(const CellPosition left, const CellPosition righ
     return left.row < right.row || (left.row == right.row && left.column < right.column);
 }
 
-} // namespace ketplus
+} // namespace faifocode

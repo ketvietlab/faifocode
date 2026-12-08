@@ -38,7 +38,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 // Native macOS radio indicators can retain a near-black outline under our dark palette.
 // Keep the native label/focus treatment and draw only the indicator from semantic colours.
@@ -739,4 +739,4 @@ bool AgentConversationDeleteDialog::deleteLinkedWorktree() const {
     return deleteLinked_->isChecked();
 }
 
-} // namespace ketplus
+} // namespace faifocode

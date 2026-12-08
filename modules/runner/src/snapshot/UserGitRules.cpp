@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 #endif
 
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 namespace {
 
 bool isRegularFile(const QString& path) {
@@ -91,4 +91,4 @@ Result<UserGitRules> readUserGitRules(const SealedGit& git, const RepositoryLayo
     return rules;
 }
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

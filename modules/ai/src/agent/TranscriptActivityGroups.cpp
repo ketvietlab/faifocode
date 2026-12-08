@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 namespace {
 
 const QString kGroupKey = QStringLiteral("groupKey");
@@ -419,4 +419,4 @@ QList<int> assignActivityGroups(QList<QVariantMap>& rows, int first, int last) {
     return changed;
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

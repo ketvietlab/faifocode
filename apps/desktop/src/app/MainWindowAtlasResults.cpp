@@ -6,7 +6,7 @@
 #include <QFileInfo>
 #include <QStatusBar>
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::connectAtlasResults(AgentWorkspaceView* chat) {
     connect(ManagedAtlasViewers::instance(), &ManagedAtlasViewers::changed, chat,
             &AgentWorkspaceView::atlasResultsChanged);
@@ -41,4 +41,4 @@ void MainWindow::connectAtlasResults(AgentWorkspaceView* chat) {
                     editAtlasInKetPlus(atlas);
             });
 }
-} // namespace ketplus
+} // namespace faifocode

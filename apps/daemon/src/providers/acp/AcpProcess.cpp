@@ -22,7 +22,7 @@ void configureHiddenProcess(QProcess* process) {
 }
 } // namespace
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 AcpAdapter::AcpAdapter(QString label, QObject* parent)
     : ProviderAdapter(parent), label_(std::move(label)) {
     process_ = new QProcess(this);
@@ -261,4 +261,4 @@ QString AcpAdapter::stderrTail() const {
     return text.isEmpty() ? QString() : QStringLiteral("\n\n%1").arg(text);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

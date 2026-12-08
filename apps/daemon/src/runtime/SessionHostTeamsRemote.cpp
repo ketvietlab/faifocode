@@ -10,7 +10,7 @@
 #include <QPointer>
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject refusal(const QString& code, const QString& message) {
@@ -394,4 +394,4 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
                    QStringLiteral("The team is too large to show on this device."));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

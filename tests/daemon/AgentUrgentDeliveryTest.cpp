@@ -11,7 +11,7 @@
 #include <QJsonArray>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace agent_test;
 
 class AgentUrgentDeliveryTest final : public QObject {

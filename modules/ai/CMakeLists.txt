@@ -1,4 +1,4 @@
-add_library(ketplus_ai STATIC
+add_library(faifocode_ai STATIC
     src/agent/AgentMessageFormatter.cpp
     src/agent/AgentMessageFormatter.h
     src/agent/TranscriptStepItems.cpp
@@ -123,7 +123,7 @@ add_library(ketplus_ai STATIC
     src/agent/FileReveal.cpp
     src/agent/FileReveal.h
 )
-target_link_libraries(ketplus_ai
+target_link_libraries(faifocode_ai
     PUBLIC
         Qt6::Network
         Qt6::Qml
@@ -134,19 +134,19 @@ target_link_libraries(ketplus_ai
         FaifoQt::Widgets
         Qt6::Sql
         Qt6::Widgets
-        ketplus_browser_tools
-        ketplus_remote
-        ketplus_tool_locations
-        ketplus_typography
-        KetPlusCM::git
-        KetPlusCM::preview
-        KetPlusCM::settings_ui
-        KetPlusCM::ui
+        faifocode_browser_tools
+        faifocode_remote
+        faifocode_tool_locations
+        faifocode_typography
+        FaifoCodeCM::git
+        FaifoCodeCM::preview
+        FaifoCodeCM::settings_ui
+        FaifoCodeCM::ui
 )
-target_include_directories(ketplus_ai PUBLIC
+target_include_directories(faifocode_ai PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_ai)
+faifocode_enable_warnings(faifocode_ai)
 
 set_source_files_properties(
     src/agent/qml/AgentWorkspace.qml
@@ -285,7 +285,7 @@ set_source_files_properties(
 )
 
 
-qt_add_resources(ketplus_ai "ketplus_ai_resources"
+qt_add_resources(faifocode_ai "faifocode_ai_resources"
     PREFIX "/agent"
     FILES
         src/agent/qml/AgentWorkspace.qml

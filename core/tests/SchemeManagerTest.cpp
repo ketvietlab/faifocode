@@ -14,7 +14,7 @@
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QtTest>
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 ThemeSelection fixed(const QString& id) {
     ThemeSelection value;

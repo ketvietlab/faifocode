@@ -19,7 +19,7 @@
 
 // The receiver's disk and Git work. Everything here runs on the receiver's worker thread, one
 // job after another, and returns plain values; nothing here calls the session.
-namespace ketplus::runner::receiver {
+namespace faifocode::runner::receiver {
 
 enum class WriteStatus { Ok, Corrupt, DiskFull, Failed };
 
@@ -114,4 +114,4 @@ struct ApplyOutcome {
 // Sizes on disk, links not followed.
 [[nodiscard]] qint64 diskBytes(const QString& path);
 
-} // namespace ketplus::runner::receiver
+} // namespace faifocode::runner::receiver

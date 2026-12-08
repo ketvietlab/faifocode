@@ -27,5 +27,5 @@ the ordinary bottom position returns
 when the composer is hidden in transcript-only mode or the workspace is hidden. The before/after images use the grown composer.
 
 Reproduce with `QT_QPA_PLATFORM=offscreen KETPLUS_TOAST_CAPTURES=<scratch>` and run
-`ketplus_agent_shell_tests windowToastsStayAboveTheRealComposer` from a task build.
+`faifocode_agent_shell_tests windowToastsStayAboveTheRealComposer` from a task build.
 The mock and workspace-local QML toasts use the same reserved-region behavior.

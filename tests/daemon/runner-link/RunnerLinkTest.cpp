@@ -10,13 +10,13 @@
 #include <QtTest>
 
 namespace runner_link_test {
-namespace cc = ketplus::control_crypto;
+namespace cc = faifocode::control_crypto;
 
 // The links send through the peer sessions' port, and their job side is named and typed as the
 // sessions' entry points, so the two join without a translating layer.
 namespace sessions_match {
-using Sessions = ketplus::daemon::runner::peer::RemotePeerSessions;
-static_assert(std::is_base_of_v<ketplus::daemon::runner::peer::PeerLinks, RunnerLinks>);
+using Sessions = faifocode::daemon::runner::peer::RemotePeerSessions;
+static_assert(std::is_base_of_v<faifocode::daemon::runner::peer::PeerLinks, RunnerLinks>);
 static_assert(std::is_same_v<decltype(&Sessions::offered),
                              RecordAnswer (Sessions::*)(const QString&, const QString&,
                                                         const QString&, qint64)>);

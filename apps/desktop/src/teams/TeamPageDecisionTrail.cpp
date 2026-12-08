@@ -7,7 +7,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 
 void TeamPage::buildDecisionTrail(const QJsonObject& team) {
     const auto advisory = team.value("last_routing_decision").toObject();
@@ -95,4 +95,4 @@ void TeamPage::buildDecisionTrail(const QJsonObject& team) {
     }
     layout_->addWidget(panel);
 }
-} // namespace ketplus
+} // namespace faifocode

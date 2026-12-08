@@ -8,7 +8,7 @@
 
 class QObject;
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 // Linux implementations are fail-closed; these functions never alter host policy.
 QString linuxJobUnit(const QString& task, const QString& lease);
 QString linuxBootId();
@@ -52,4 +52,4 @@ QJsonObject linuxRecoverBoundary(const QString& task, const QString& lease,
 int linuxIsolationLaunch(const QJsonObject& execution, bool probe = false);
 int linuxContainmentProbe(const QString& task, const QString& lease);
 int linuxContainmentProbe(const QString& task, const QString& lease, bool mounts);
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

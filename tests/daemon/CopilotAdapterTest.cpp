@@ -14,7 +14,7 @@
 #include <QTimer>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QJsonObject params(const QString& text = "run") {
     return {{"sessionId", "test-session"},

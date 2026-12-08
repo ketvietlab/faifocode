@@ -4,7 +4,7 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 SessionPreparation allocation(const QString& worktree, const QString& request = "draft-1") {
     return {QUuid::createUuid().toString(QUuid::WithoutBraces),

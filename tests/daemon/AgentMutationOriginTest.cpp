@@ -1,7 +1,7 @@
 #include "agents/AgentMutationOrigin.h"
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 class AgentMutationOriginTest final : public QObject {
     Q_OBJECT
   private slots:

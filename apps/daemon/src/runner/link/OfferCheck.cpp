@@ -6,10 +6,10 @@
 
 #include <QRegularExpression>
 
-namespace ketplus::daemon::runner::link {
-namespace cc = ketplus::control_crypto;
-namespace pairing = ketplus::runner::pairing;
-namespace rules = ketplus::runner::protocol::rules;
+namespace faifocode::daemon::runner::link {
+namespace cc = faifocode::control_crypto;
+namespace pairing = faifocode::runner::pairing;
+namespace rules = faifocode::runner::protocol::rules;
 namespace {
 
 constexpr qint64 intLimit = 2147483647;
@@ -184,4 +184,4 @@ std::optional<QJsonObject> signedAnswer(const VerifiedOffer& offer, const QStrin
         {QStringLiteral("signature"), QString::fromLatin1(cc::base64Url(signature))}};
 }
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

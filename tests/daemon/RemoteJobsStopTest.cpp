@@ -296,7 +296,7 @@ class RemoteJobsStopTest final : public QObject {
         QVERIFY(r.e.play(*r.end, [&] { return r.e.resultAcked; }));
         QCOMPARE(r.e.h.jobs->record(r.id)->state, state::completed);
         QCOMPARE(r.e.h.f.state(r.id), state::completed);
-        QCOMPARE(ketplus::daemon::BackgroundTaskOutput(r.e.h.f.database).read(r.id).bytes,
+        QCOMPARE(faifocode::daemon::BackgroundTaskOutput(r.e.h.f.database).read(r.id).bytes,
                  QByteArrayLiteral("abc"));
         QCOMPARE(outboxOf(r.e.h.f, r.id), 1);
     }

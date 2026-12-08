@@ -32,8 +32,8 @@ QString token(QStringView name, faifo::Theme theme) {
 
 // The roles TerminalView reads, taken from Két Design System tokens instead of the FaifoCode
 // palette: the grid on the page background, the cursor in the accent, matches in warning.
-ketplus::ThemePalette terminalPalette(faifo::Theme theme) {
-    ketplus::ThemePalette palette;
+faifocode::ThemePalette terminalPalette(faifo::Theme theme) {
+    faifocode::ThemePalette palette;
     palette.dark = theme == faifo::Theme::Dark;
     palette.textMain = token(u"text-main", theme);
     palette.panelSubtle = token(u"page-bg", theme);
@@ -99,15 +99,15 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
     tabs_->setCornerWidget(actions, Qt::TopRightCorner);
     connect(newTab, &QAbstractButton::clicked, this, [this] { addTab(workingDirectory_); });
     connect(find, &QAbstractButton::clicked, this, [this] {
-        if (ketplus::TerminalTab* tab = currentTab())
+        if (faifocode::TerminalTab* tab = currentTab())
             tab->view()->openSearch();
     });
     connect(clear, &QAbstractButton::clicked, this, [this] {
-        if (ketplus::TerminalTab* tab = currentTab())
+        if (faifocode::TerminalTab* tab = currentTab())
             tab->view()->clearScrollback();
     });
     connect(restart, &QAbstractButton::clicked, this, [this] {
-        if (ketplus::TerminalTab* tab = currentTab(); tab && !tab->restart())
+        if (faifocode::TerminalTab* tab = currentTab(); tab && !tab->restart())
             showStatus(QStringLiteral("Unable to restart the terminal session."));
     });
 
@@ -118,7 +118,7 @@ TerminalMockWindow::TerminalMockWindow(QString workingDirectory, QWidget* parent
             qOverload<>(&QWidget::update));
     connect(tabs_, &QTabWidget::tabCloseRequested, this, &TerminalMockWindow::closeTab);
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
-        if (ketplus::TerminalTab* tab = currentTab()) {
+        if (faifocode::TerminalTab* tab = currentTab()) {
             workingDirectory_ = tab->workingDirectory();
             tab->view()->setFocus(Qt::ShortcutFocusReason);
         }
@@ -140,7 +140,7 @@ void TerminalMockWindow::createMenus() {
     };
     const auto onView = [this](auto method) {
         return [this, method] {
-            if (ketplus::TerminalTab* tab = currentTab())
+            if (faifocode::TerminalTab* tab = currentTab())
                 (tab->view()->*method)();
         };
     };
@@ -168,23 +168,23 @@ void TerminalMockWindow::createMenus() {
 
     QMenu* edit = menuBar()->addMenu(QStringLiteral("&Edit"));
     add(edit, QStringLiteral("Copy"), QKeySequence::Copy,
-        onView(&ketplus::TerminalView::copySelection));
+        onView(&faifocode::TerminalView::copySelection));
     add(edit, QStringLiteral("Paste"), QKeySequence::Paste,
-        onView(&ketplus::TerminalView::pasteClipboard));
+        onView(&faifocode::TerminalView::pasteClipboard));
     add(edit, QStringLiteral("Select All"), QKeySequence::SelectAll,
-        onView(&ketplus::TerminalView::selectAll));
+        onView(&faifocode::TerminalView::selectAll));
     edit->addSeparator();
     add(edit, QStringLiteral("Find…"), QKeySequence::Find,
-        onView(&ketplus::TerminalView::openSearch));
+        onView(&faifocode::TerminalView::openSearch));
 
     QMenu* shell = menuBar()->addMenu(QStringLiteral("&Shell"));
     add(shell, QStringLiteral("Restart Session"), QKeySequence(QStringLiteral("Ctrl+Shift+R")),
         [this] {
-            if (ketplus::TerminalTab* tab = currentTab(); tab && !tab->restart())
+            if (faifocode::TerminalTab* tab = currentTab(); tab && !tab->restart())
                 showStatus(QStringLiteral("Unable to restart the terminal session."));
         });
     add(shell, QStringLiteral("Clear Scrollback"), QKeySequence(QStringLiteral("Ctrl+K")),
-        onView(&ketplus::TerminalView::clearScrollback));
+        onView(&faifocode::TerminalView::clearScrollback));
 
     QMenu* view = menuBar()->addMenu(QStringLiteral("&View"));
     QAction* next =
@@ -237,13 +237,13 @@ void TerminalMockWindow::createMenus() {
 }
 
 void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& commandPath) {
-    auto* tab = new ketplus::TerminalTab(workingDirectory, commandPath, tabs_);
+    auto* tab = new faifocode::TerminalTab(workingDirectory, commandPath, tabs_);
     tab->applyTheme(terminalPalette(faifo::Appearance::instance().theme()));
     applyTypography(tab);
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setCurrentIndex(index);
     workingDirectory_ = tab->workingDirectory();
-    connect(tab, &ketplus::TerminalTab::titleChanged, this, [this, tab](const QString& title) {
+    connect(tab, &faifocode::TerminalTab::titleChanged, this, [this, tab](const QString& title) {
         if (const int tabIndex = tabs_->indexOf(tab); tabIndex >= 0) {
             tabs_->setTabText(tabIndex, title.left(32));
             tabs_->setTabToolTip(tabIndex, title);
@@ -251,14 +251,14 @@ void TerminalMockWindow::addTab(const QString& workingDirectory, const QString& 
         if (tab == currentTab())
             updateWindowTitle();
     });
-    connect(tab, &ketplus::TerminalTab::statusMessageRequested, this,
+    connect(tab, &faifocode::TerminalTab::statusMessageRequested, this,
             &TerminalMockWindow::showStatus);
     tab->start();
     updateWindowTitle();
 }
 
-ketplus::TerminalTab* TerminalMockWindow::currentTab() const {
-    return qobject_cast<ketplus::TerminalTab*>(tabs_->currentWidget());
+faifocode::TerminalTab* TerminalMockWindow::currentTab() const {
+    return qobject_cast<faifocode::TerminalTab*>(tabs_->currentWidget());
 }
 
 void TerminalMockWindow::closeTab(int index) {
@@ -284,9 +284,9 @@ void TerminalMockWindow::changeFontSize(int delta) {
 }
 
 void TerminalMockWindow::applyTheme() {
-    const ketplus::ThemePalette palette = terminalPalette(faifo::Appearance::instance().theme());
+    const faifocode::ThemePalette palette = terminalPalette(faifo::Appearance::instance().theme());
     for (int index = 0; index < tabs_->count(); ++index) {
-        if (auto* tab = qobject_cast<ketplus::TerminalTab*>(tabs_->widget(index))) {
+        if (auto* tab = qobject_cast<faifocode::TerminalTab*>(tabs_->widget(index))) {
             tab->applyTheme(palette);
             applyTypography(tab);
         }
@@ -294,7 +294,7 @@ void TerminalMockWindow::applyTheme() {
 }
 
 // Porto Faifo Mono from the profile; only its Regular face is bundled.
-void TerminalMockWindow::applyTypography(ketplus::TerminalTab* tab) const {
+void TerminalMockWindow::applyTypography(faifocode::TerminalTab* tab) const {
     tab->setTypography(fontSizePixels_, lineHeightPixels_, faifo::Profile::current().monoFamily());
 }
 
@@ -303,7 +303,7 @@ void TerminalMockWindow::showStatus(const QString& message) {
 }
 
 void TerminalMockWindow::updateWindowTitle() {
-    const ketplus::TerminalTab* tab = currentTab();
+    const faifocode::TerminalTab* tab = currentTab();
     setWindowTitle(tab ? QStringLiteral("%1 — FaifoTerm").arg(tab->title())
                        : QStringLiteral("FaifoTerm"));
 }

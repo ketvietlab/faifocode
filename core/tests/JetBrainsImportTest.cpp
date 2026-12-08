@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <miniz.h>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 QByteArray fixture(const QString& name) {
     QFile file(QString::fromUtf8(JETBRAINS_FIXTURE_DIR) + '/' + name);

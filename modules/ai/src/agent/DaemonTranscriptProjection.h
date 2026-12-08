@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QVariantList>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 struct DaemonDisplayState final {
     QString status;
@@ -63,4 +63,4 @@ QVariantMap daemonActivityGroupMessage(const QJsonObject& summary, qint64 turnSe
 QVariantList daemonWindowMessages(const QJsonObject& page);
 QVariantList mergeDaemonHistory(const QVariantList& older, const QVariantList& newer);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

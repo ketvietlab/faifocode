@@ -8,7 +8,7 @@
 #include <QPointer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString tr(const char* text) { return QCoreApplication::translate("LinuxDaemonInstallCard", text); }
 } // namespace
@@ -128,4 +128,4 @@ QWidget* makeLinuxDaemonInstallCard(LinuxMachineModel* model, std::shared_ptr<QS
                      });
     return card;
 }
-} // namespace ketplus
+} // namespace faifocode

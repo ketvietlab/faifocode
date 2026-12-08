@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Where each file a change touched sits in the session's worktree, as the worktree-relative
 // `worktreePath` a client opens it by. Codex names changed files by absolute path, which no
@@ -21,4 +21,4 @@ namespace ketplus::daemon {
 // the desktop's weekly ring reads), one row per window, labelled like the Claude sidecar's.
 [[nodiscard]] QJsonArray codexPlanLimits(const QJsonObject& params);
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

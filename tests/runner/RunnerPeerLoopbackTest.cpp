@@ -22,11 +22,11 @@
 namespace runner_peer_test {
 namespace {
 
-namespace cc = ketplus::control_crypto;
-using ketplus::daemon::transport::FrameCodec;
-using ketplus::daemon::transport::Packet;
-using ketplus::daemon::transport::SendQueue;
-using ketplus::daemon::transport::WebRtcPeerLink;
+namespace cc = faifocode::control_crypto;
+using faifocode::daemon::transport::FrameCodec;
+using faifocode::daemon::transport::Packet;
+using faifocode::daemon::transport::SendQueue;
+using faifocode::daemon::transport::WebRtcPeerLink;
 
 const QString kId = QString::fromLatin1(vectors::connectionId);
 

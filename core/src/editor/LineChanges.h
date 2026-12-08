@@ -4,7 +4,7 @@
 
 #include <vector>
 
-namespace ketplus {
+namespace faifocode {
 
 // A run of lines that differ from the base a file is compared with, as the gutter shows it.
 struct LineChange final {
@@ -26,4 +26,4 @@ struct LineChange final {
 [[nodiscard]] std::vector<LineChange> compareLines(const QByteArray& base,
                                                    const QByteArray& current);
 
-} // namespace ketplus
+} // namespace faifocode

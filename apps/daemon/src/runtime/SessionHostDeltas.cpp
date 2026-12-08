@@ -8,7 +8,7 @@
 #include <QScopeGuard>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr qsizetype maximumDeferredEventsPerSession = 128;
 constexpr qsizetype maximumDeferredEventsTotal = 512;
@@ -303,4 +303,4 @@ void SessionHost::flushDeltas() {
         scheduleFlush(deltaFlush_, delay);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

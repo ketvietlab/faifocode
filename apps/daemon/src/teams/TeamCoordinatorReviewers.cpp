@@ -6,7 +6,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 // What a reviewer has to do: the review in flight and the queue.
@@ -137,4 +137,4 @@ QString TeamCoordinator::reviewerFor(const Team& team, const QString& sessionId)
     return found.size() == 1 ? found.first() : QString{};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

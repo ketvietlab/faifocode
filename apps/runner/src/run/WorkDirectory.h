@@ -8,7 +8,7 @@
 
 // Where the runner keeps job workspaces: private to its user, outside the state directory, and
 // held by one run at a time through `.lock` inside it.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct Environment;
 
@@ -37,4 +37,4 @@ class WorkDirectory {
     int m_lockFd = -1;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

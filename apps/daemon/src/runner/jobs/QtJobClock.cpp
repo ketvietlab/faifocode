@@ -5,7 +5,7 @@
 #include <limits>
 #include <utility>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace {
 
@@ -62,4 +62,4 @@ bool QtJobClock::armed(const QString& taskId, const JobTimer timer) const {
     return timers_.contains({taskId, static_cast<int>(timer)});
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

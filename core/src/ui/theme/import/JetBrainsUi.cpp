@@ -4,7 +4,7 @@
 #include <QSet>
 #include <functional>
 
-namespace ketplus::jetbrains_detail {
+namespace faifocode::jetbrains_detail {
 bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
                 JetBrainsImportedScheme& output, QString* editorPath) {
     faifo::theme::io::Error ioError;
@@ -175,4 +175,4 @@ bool parseTheme(Source& source, const QByteArray& bytes, const QString& path,
                                 "are not executed or applied"));
     return !hasErrors(output.report);
 }
-} // namespace ketplus::jetbrains_detail
+} // namespace faifocode::jetbrains_detail

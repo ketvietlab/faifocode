@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QUrl>
 
-namespace ketplus::chat_markdown {
+namespace faifocode::chat_markdown {
 namespace {
 
 bool asciiLetter(const QChar character) {
@@ -342,4 +342,4 @@ QString prepareForDisplay(const QString& markdown) {
                : escaped;
 }
 
-} // namespace ketplus::chat_markdown
+} // namespace faifocode::chat_markdown

@@ -3,7 +3,7 @@
 #include <QSettings>
 #include <QtGlobal>
 
-namespace ketplus {
+namespace faifocode {
 
 EditorViewOptions EditorViewOptions::load() { return load(QSettings()); }
 
@@ -95,4 +95,4 @@ EditorViewOptions EditorViewOptions::normalized() const {
     return options;
 }
 
-} // namespace ketplus
+} // namespace faifocode

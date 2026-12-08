@@ -124,22 +124,22 @@ Check a staged or unzipped tree as a user's machine would meet it (PATH reduced 
 directories, so a local Qt or OpenSSL cannot hide a missing DLL):
 
 ```sh
-cmake -DSTAGE=<dir> -DKETPLUS_VERSION=<x.y.z> -P packaging/windows/VerifyStagedTree.cmake
+cmake -DSTAGE=<dir> -DFAIFOCODE_VERSION=<x.y.z> -P packaging/windows/VerifyStagedTree.cmake
 ```
 
 On the Pro tree it also starts `FaifoCodePro.exe` with `QT_QPA_PLATFORM=offscreen` and expects it to
 still be running after a few seconds; a missing Qt DLL or plugin shows as an early exit. That
 proves the libraries load, not that the window looks right.
 
-The Pro package (`release` preset, `KETPLUS_BUNDLE_BROWSER_RUNTIME` default ON for Release) also
+The Pro package (`release` preset, `FAIFOCODE_BUNDLE_BROWSER_RUNTIME` default ON for Release) also
 installs the browser runtime in `lib\ketplus\ketplus-browser`, where `FaifoCodePro.exe` finds it
 (ADR 0009): the pinned `node.exe` (win32-x64 zip, sha256 in `apps/browser/runtime/node-runtime.json`),
 the `apps/browser` production dependencies and the skill, staged by
 `apps/browser/scripts/package-runtime.mjs` (`packaging/windows/BrowserRuntime.cmake`). Staging needs
-a build-host `node` 22+ on `PATH` (or `-DKETPLUS_NODE_EXECUTABLE=<node.exe>`) and network for the
-Node archive and the npm packages; `-DKETPLUS_BROWSER_RUNTIME_DIR=<staged dir>` installs a runtime
+a build-host `node` 22+ on `PATH` (or `-DFAIFOCODE_NODE_EXECUTABLE=<node.exe>`) and network for the
+Node archive and the npm packages; `-DFAIFOCODE_BROWSER_RUNTIME_DIR=<staged dir>` installs a runtime
 staged earlier, `-DKETPLUS_NODE_CACHE=<dir>` supplies the Node archive, and
-`-DKETPLUS_BUNDLE_BROWSER_RUNTIME=OFF` leaves the runtime out. No browser is bundled: the runtime
+`-DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF` leaves the runtime out. No browser is bundled: the runtime
 drives the installed Google Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing
 on first need or reports `BROWSER_UNAVAILABLE` with the reason. The runtime's notices are also
 installed in `share\licenses\ketplus\browser-runtime`, and `VerifyStagedTree` checks them by name
@@ -153,7 +153,7 @@ as on macOS), and a check of the Pro window on a real Windows desktop.
 
 For the independent Linux server target, see
 [`linux-headless-daemon.md`](linux-headless-daemon.md). `daemon-dev` and
-`daemon-release` configure `KETPLUS_BUILD_DESKTOP=OFF`; their Qt dependency set
+`daemon-release` configure `FAIFOCODE_BUILD_DESKTOP=OFF`; their Qt dependency set
 excludes Widgets, QML and WebView; Linux additionally uses Qt DBus for Secret Service. Set the release Control URL explicitly before
 staging a complete install tree. The product and bundled daemon version is 0.3.0;
 replacement bundles advance it so an older installed daemon can upgrade when its turns are idle.
@@ -161,11 +161,11 @@ replacement bundles advance it so an older installed daemon can upgrade when its
 - `dev`: Debug Pro build with integration tests in `build/dev`.
 - `lite-dev`, `lite-release`: the Lite edition in `build/lite-dev` and
   `build/lite-release`; the application is under `core/`.
-- `KETPLUS_EDITION`: `lite` or `pro`; defaults to `pro` on macOS, `lite` elsewhere.
+- `FAIFOCODE_EDITION`: `lite` or `pro`; defaults to `pro` on macOS, `lite` elsewhere.
 - `release`: Release build without tests in `build/release`.
-- `KETPLUS_BUILD_TESTS`: controls Pro tests.
-- `KETPLUS_BUILD_BENCHMARKS`: controls benchmark executables.
-- `KETPLUS_USE_COMPILER_CACHE`: inherited from FaifoCode and enabled by
+- `FAIFOCODE_BUILD_TESTS`: controls Pro tests.
+- `FAIFOCODE_BUILD_BENCHMARKS`: controls benchmark executables.
+- `FAIFOCODE_USE_COMPILER_CACHE`: inherited from FaifoCode and enabled by
   default. CMake selects `sccache`, then `ccache`, if installed.
 
 ### Copilot CLI policy helpers
@@ -199,8 +199,8 @@ The guidance contains no copied provider output or credentials.
 Build only the affected target during iteration:
 
 ```sh
-cmake --build build/dev --target ketplus_agent_tests
-build/dev/ketplus_agent_tests
+cmake --build build/dev --target faifocode_agent_tests
+build/dev/faifocode_agent_tests
 ```
 
 Build or inspect the headless local daemon with:
@@ -229,7 +229,7 @@ a dedicated Debug tree and then opt in at launch:
 ```sh
 cmake -S . -B build/remote-demo -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug \
-  -DKETPLUS_ENABLE_REMOTE_DEMO=ON \
+  -DFAIFOCODE_ENABLE_REMOTE_DEMO=ON \
   -DCMAKE_PREFIX_PATH="$QT_ROOT"
 cmake --build build/remote-demo --target ketplus
 KETPLUS_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode Pro.app"
@@ -241,17 +241,17 @@ synthetic QR code. The bypass never stores credentials, enrolls a machine, or ca
 remote service. CMake does not compile it into Release builds.
 
 In that tree, `KETPLUS_CONNECTIONS_CAPTURE=<dir>` with
-`QT_QPA_PLATFORM=offscreen` makes `ketplus_remote_workspace_tests` save the signed-in
+`QT_QPA_PLATFORM=offscreen` makes `faifocode_remote_workspace_tests` save the signed-in
 Connections page (`connections-light.png`, `connections-dark.png`) for the side by
-side with `KetPlusMock --screen=connections`.
+side with `FaifoCodeMock --screen=connections`.
 
 ## Developer packages
 
 FaifoCode, FaifoTerm and FaifoCode Pro embed Porto Faifo Sans and Porto Faifo Mono
 1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
 SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
-archives once; offline builds can set `-DKETPLUS_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
-and `-DKETPLUS_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.1.1.zip` (the same hashes are
+archives once; offline builds can set `-DFAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
+and `-DFAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.1.1.zip` (the same hashes are
 required). The fonts are compiled into Qt resources and registered at startup; their licence
 ships with the application notices. Porto Faifo Sans is the interface default and Porto
 Faifo Mono the code default in every edition.
@@ -261,7 +261,7 @@ The macOS package contains one `FaifoCode Pro.app`; its per-user daemon is embed
 integrations and are deliberately not copied into the application.
 
 Build an unsigned production DMG with the `release` preset. This preset enables
-`KETPLUS_PRODUCTION_RELEASE=ON` and targets `https://api.ketplus.app`:
+`FAIFOCODE_PRODUCTION_RELEASE=ON` and targets `https://api.ketplus.app`:
 
 ```sh
 cmake --preset release
@@ -274,23 +274,23 @@ mode and select the staging URL:
 
 ```sh
 cmake --preset release -B build/staging-release \
-  -DKETPLUS_PRODUCTION_RELEASE=OFF \
+  -DFAIFOCODE_PRODUCTION_RELEASE=OFF \
   -DKETPLUS_CONTROL_URL=https://ketplus-staging.ketviet.vn
 cmake --build build/staging-release
 cmake --build build/staging-release --target package
 ```
 
 Do not reuse a production build directory for staging/QA. The control URL is
-cached: turning `KETPLUS_PRODUCTION_RELEASE` off does not reset the production URL
+cached: turning `FAIFOCODE_PRODUCTION_RELEASE` off does not reset the production URL
 already selected in that directory. Use a fresh directory and an explicit URL for
 each deployment, then verify the bundled daemon's `--build-info` before use.
 Any QA launch must also follow the native-settings isolation requirements in
 [`testing.md`](testing.md).
 
 For a macOS app-only build (no DMG), use
-`cmake --build --preset release --target ketplus_bundle_browser_runtime` so the app
+`cmake --build --preset release --target faifocode_bundle_browser_runtime` so the app
 includes its matching daemon, Claude sidecar and browser/Node runtime. With browser
-bundling explicitly disabled, use `ketplus_bundle_daemon` instead. Building only
+bundling explicitly disabled, use `faifocode_bundle_daemon` instead. Building only
 `ketplus` does not refresh those helpers. Product versions must advance when distributing changed daemon behavior;
 equal versions do not trigger the idle-daemon replacement handshake.
 
@@ -326,7 +326,7 @@ notarization and stapling as described in `release-process.md`.
 
 Every build stages the Claude sidecar (`package-sidecar.mjs`, which runs
 `npm ci`), so configuring needs a build-host `node` and the first build needs
-network access; set `KETPLUS_CLAUDE_SIDECAR_DIR` to reuse an already staged
+network access; set `FAIFOCODE_CLAUDE_SIDECAR_DIR` to reuse an already staged
 tree offline. There is no option to build without it. Claude sidecar staging
 preserves npm's relative symlinks so the bundle remains
 relocatable after the temporary install directory is removed. The macOS bundle
@@ -377,8 +377,8 @@ tree with the Runner install component on and the desktop off, build the runner
 and its job executor, and assemble the package from that component.
 
 ```sh
-cmake -S . -B build-runner -G Ninja -DKETPLUS_EDITION=pro -DCMAKE_BUILD_TYPE=Release \
-    -DKETPLUS_BUILD_DESKTOP=OFF -DKETPLUS_LINUX_RUNNER_PACKAGE=ON \
+cmake -S . -B build-runner -G Ninja -DFAIFOCODE_EDITION=pro -DCMAKE_BUILD_TYPE=Release \
+    -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_LINUX_RUNNER_PACKAGE=ON \
     -DKETPLUS_CONTROL_URL=https://<hosted service>
 cmake --build build-runner --target ketplus-runner ketplus_job_executor
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) \
@@ -394,7 +394,7 @@ resolve on the build host, and takes the package's `Depends` from the system
 libraries it loads. The version is the project version (`ketplus-runner --version`
 must report it) plus `-N`, 1 by default. It writes
 `ketplus-runner_<version>-<N>_<arch>.deb` and `SHA256SUMS`. A tree configured with
-`KETPLUS_LINUX_RUNNER_PACKAGE=ON` must not be used for the desktop package: a plain
+`FAIFOCODE_LINUX_RUNNER_PACKAGE=ON` must not be used for the desktop package: a plain
 `cmake --install` installs every component.
 
 Installed, the package holds:
@@ -436,7 +436,7 @@ service.
 
 A package built for an `http` loopback hosted service needs `--test-only`; it is named
 `..._test-only.deb`, says so in its description, and is never published.
-`ketplus_runner_fake_relay_server --port N --token-file PATH` (from `tests/runner`) serves
+`faifocode_runner_fake_relay_server --port N --token-file PATH` (from `tests/runner`) serves
 the test hosted service on that port, writes a registration token to `PATH` and prints one
 line per registration, heartbeat (with the state the runner reported) and
 deregistration.
@@ -451,13 +451,13 @@ a scoped HTTPS appcast, its EdDSA public key and a single target architecture
 
 ```sh
 cmake --preset dev -B build/dev-sparkle-arm64 \
-  -DCMAKE_OSX_ARCHITECTURES=arm64 -DKETPLUS_UPDATE_CHANNEL=staging \
-  -DKETPLUS_UPDATE_FEED_URL=https://updates.example.invalid/staging/arm64/appcast.xml \
-  -DKETPLUS_UPDATE_PUBLIC_ED_KEY="$QA_SPARKLE_PUBLIC_KEY"
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DFAIFOCODE_UPDATE_CHANNEL=staging \
+  -DFAIFOCODE_UPDATE_FEED_URL=https://updates.example.invalid/staging/arm64/appcast.xml \
+  -DFAIFOCODE_UPDATE_PUBLIC_ED_KEY="$QA_SPARKLE_PUBLIC_KEY"
 ```
 
 Configuring then downloads the pinned Sparkle release (set
-`KETPLUS_SPARKLE_ARCHIVE` to a local copy offline). `cmake --install` embeds
+`FAIFOCODE_SPARKLE_ARCHIVE` to a local copy offline). `cmake --install` embeds
 `Sparkle.framework`, and the bundle check fails if the framework or the plist
 keys do not match the configuration. Never pass the private key to CMake.
 `packaging/macos/publish-update.sh` archives an installed app and regenerates
@@ -527,10 +527,10 @@ instructions; `team.language` is only an optional fallback (`auto`, `en`, `vi`).
 OS language, infer content language from UI language, or rewrite stored content.
 
 The historical Vietnamese catalog remains in `modules/remote/translations`. New English
-UI text needs no translation. `ketplus_team_translation_catalog_tests` checks its preserved
+UI text needs no translation. `faifocode_team_translation_catalog_tests` checks its preserved
 entries with `--check-preserved`; the refresh utility remains available for explicit
 historical maintenance, not as a required UI-development step. Run
-`ketplus_team_page_language_tests`, `ketplus_team_language_tests`, protocol/paired language
+`faifocode_team_page_language_tests`, `faifocode_team_language_tests`, protocol/paired language
 fixtures and relevant dialog/sidebar tests. Shared desktop changes require the full matrix
 in `testing.md` in addition to focused checks.
 
@@ -542,10 +542,10 @@ opt-in checks are documented in `agent-workspace.md`, the root README, and
 `testing.md`.
 
 On macOS the desktop build also builds `FaifoComputer.app` from
-`apps/computer` with the Xcode Swift toolchain (`KETPLUS_BUNDLE_COMPUTER_AGENT`,
+`apps/computer` with the Xcode Swift toolchain (`FAIFOCODE_BUNDLE_COMPUTER_AGENT`,
 default ON). The default ad-hoc signature changes on every build, which resets
 its Screen Recording and Accessibility grants. To keep the grants across
-rebuilds, configure `-DKETPLUS_COMPUTER_SIGN_IDENTITY=<codesigning SHA-1>`.
+rebuilds, configure `-DFAIFOCODE_COMPUTER_SIGN_IDENTITY=<codesigning SHA-1>`.
 Release signing (`sign-notarize-dmg.sh`) re-signs the nested app with the
 release identity.
 
@@ -568,7 +568,7 @@ changes FaifoCode. The host origin ceiling is set with
 ## Keep a compatible running daemon
 
 For a Desktop-only staging replacement, configure
-`-DKETPLUS_AUTO_UPGRADE_DAEMON=OFF`. The default is `ON`; `OFF` prevents Desktop
+`-DFAIFOCODE_AUTO_UPGRADE_DAEMON=OFF`. The default is `ON`; `OFF` prevents Desktop
 and `ketplusctl` from requesting an idle daemon upgrade while preserving local
 authentication and feature negotiation. The complete bundle still includes its
 matching helper for startup when no daemon is running.
@@ -586,7 +586,7 @@ The daemon build fetches the pinned, data-only libdatachannel dependency from
 and its three pinned submodules. Dependency build trees stay local to each build.
 The daemon advertises the peer-transport capability; it admits offers only after a heartbeat
 negotiates that capability. Hosted service feature flags remain the rollout control.
-No provider account or quota is needed for `ketplus_daemon_peer_transport_tests`.
+No provider account or quota is needed for `faifocode_daemon_peer_transport_tests`.
 
 `KETPLUS_CAPTURE` and `KETPLUS_BENCHMARK_STARTUP` runs of Lite use a temporary
 INI preference store. They neither restore nor overwrite the installed app's

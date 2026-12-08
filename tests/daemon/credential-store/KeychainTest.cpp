@@ -7,7 +7,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 class KeychainTest final : public QObject {
     Q_OBJECT
     QTemporaryDir directory_;

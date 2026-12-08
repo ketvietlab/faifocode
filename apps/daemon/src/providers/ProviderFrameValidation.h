@@ -2,7 +2,7 @@
 
 #include <QByteArrayView>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Qt's JSON decoder accepts raw control bytes in strings. Protocol frames must
 // use JSON escapes there; only JSON whitespace is allowed outside strings.
@@ -23,4 +23,4 @@ namespace ketplus::daemon {
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

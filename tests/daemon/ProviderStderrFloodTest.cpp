@@ -68,7 +68,7 @@ int fixture(const QString& executable, const QStringList& args) {
 }
 } // namespace
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class ProviderStderrFloodTest final : public QObject {
     Q_OBJECT
 
@@ -172,14 +172,14 @@ class ProviderStderrFloodTest final : public QObject {
 #endif
     }
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QString executable = QString::fromLocal8Bit(argv[0]);
     if (QFileInfo(executable).fileName().startsWith("fake-"))
         return fixture(executable, app.arguments());
-    ketplus::daemon::ProviderStderrFloodTest test;
+    faifocode::daemon::ProviderStderrFloodTest test;
     return QTest::qExec(&test, argc, argv);
 }
 

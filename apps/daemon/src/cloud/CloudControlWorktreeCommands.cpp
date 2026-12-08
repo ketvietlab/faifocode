@@ -8,7 +8,7 @@
 #include "cloud/WorktreeRepositories.h"
 #include <QUrlQuery>
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -37,7 +37,7 @@
 // Commands scoped to a catalog worktree rather than a session: creating a conversation and
 // reading branches or configuration, and the page of worktrees a conversation can switch to.
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::sourceContext;
 
 namespace {
@@ -293,7 +293,7 @@ void CloudControlClient::answerWorktrees(const QJsonObject& command, QJsonObject
         {"machineId", machineId_},
         {"controlProtocolVersion", 2},
         {"localProtocolVersion", 0},
-        {"daemonVersion", QStringLiteral(KETPLUS_PRODUCT_VERSION)},
+        {"daemonVersion", QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
         {"observedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"sessions", QJsonArray{}},
         {"worktrees", worktreeSnapshots()}};
@@ -309,4 +309,4 @@ void CloudControlClient::answerWorktrees(const QJsonObject& command, QJsonObject
             });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

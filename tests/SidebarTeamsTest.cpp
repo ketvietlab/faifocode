@@ -31,7 +31,7 @@
 #include <QTimer>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 

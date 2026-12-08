@@ -18,7 +18,7 @@ namespace faifo {
 class Dialog;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0114 and #464: the sidebar's team entries. Every disabled entry says why in
 // faifo::Style::kDescriptionProperty, as the conversation menu does.
@@ -107,4 +107,4 @@ faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer);
 faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
                                      const QString& memberName);
 
-} // namespace ketplus
+} // namespace faifocode

@@ -15,7 +15,7 @@
 
 #include <tuple>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("TeamAgentDialog", text); }
@@ -269,4 +269,4 @@ faifo::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

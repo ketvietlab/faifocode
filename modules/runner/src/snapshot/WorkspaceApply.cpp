@@ -10,7 +10,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 namespace {
 
 QString oneLine(const QByteArray& output) { return QString::fromUtf8(output).trimmed(); }
@@ -242,4 +242,4 @@ Result<Applied> applyFromMirror(const MirrorApplyRequest& request, const GitTool
     return checkout(git, mirror, workspace, request.commit, request.limits, request.clean);
 }
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

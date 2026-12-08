@@ -5,7 +5,7 @@
 #include <QTimer>
 #include <QUuid>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 void RelayMachineBackend::discardRecoveredPreparation(const QString& id,
                                                       const QJsonObject& command) {
@@ -167,4 +167,4 @@ void RelayMachineBackend::cancelPreparedSession(const QString& sessionId, qint64
                    std::move(callback));
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

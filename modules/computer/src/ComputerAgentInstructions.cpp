@@ -1,6 +1,6 @@
 #include "ComputerAgentInstructions.h"
 
-namespace ketplus::computer_tools {
+namespace faifocode::computer_tools {
 
 QString agentInstructions(const bool computerAvailable) {
     const QString status =
@@ -37,4 +37,4 @@ QString agentInstructions(const bool computerAvailable) {
                "\n[/FaifoCode computer policy]");
 }
 
-} // namespace ketplus::computer_tools
+} // namespace faifocode::computer_tools

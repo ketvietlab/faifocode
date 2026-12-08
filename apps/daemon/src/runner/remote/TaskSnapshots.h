@@ -15,7 +15,7 @@
 // runner. Specs get their runner keys from here when they are sent, and snapshot senders their
 // plan. Repository and worktree ids are local paths: they only enter key digests and store names,
 // and are never logged or sent.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 struct TaskSnapshot {
     QString repositoryId; // canonical common Git directory
@@ -62,4 +62,4 @@ class TaskSnapshots final : public peer::JobSpecSource {
     QHash<QString, TaskSnapshot> snapshots_; // by task id
 };
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

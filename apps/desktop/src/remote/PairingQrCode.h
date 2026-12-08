@@ -3,8 +3,8 @@
 #include <QImage>
 #include <QString>
 
-namespace ketplus {
+namespace faifocode {
 
 [[nodiscard]] QImage makePairingQrCode(const QString& value, int pixels);
 
-} // namespace ketplus
+} // namespace faifocode

@@ -50,7 +50,7 @@ void selectProvider(QQuickItem* root, const QString& provider) {
 } // namespace
 
 void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(1200, 900);
@@ -60,7 +60,7 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     selectProvider(root, "cursor");
     QVERIFY(!shownItem(root, "composerProviderSetup"));
 
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorMissing()));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorMissing()));
     QQuickItem* card = nullptr;
     QTRY_VERIFY((card = shownItem(root, "agentProviderSetupCard")));
     QCOMPARE(shownItem(root, "agentProviderSetupTitle")->property("text").toString(),
@@ -76,7 +76,7 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
         QVERIFY(view.quickView()->grabWindow().save(capture + "/composer-cli-missing.png"));
 
     // Type in Terminal hands the command over; FaifoCode never runs it.
-    QSignalSpy typed(&view, &ketplus::AgentWorkspaceView::typeInTerminalRequested);
+    QSignalSpy typed(&view, &faifocode::AgentWorkspaceView::typeInTerminalRequested);
     QVERIFY(
         QMetaObject::invokeMethod(shownItem(root, "agentProviderSetupTypeInTerminal"), "clicked"));
     QCOMPARE(typed.count(), 1);
@@ -84,7 +84,7 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
              QStringLiteral("curl https://cursor.com/install -fsS | bash"));
 
     // A blocking guide keeps the message.
-    QSignalSpy sent(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
     prompt->setProperty("text", QStringLiteral("Fix the flaky test"));
     QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
@@ -98,13 +98,13 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     QTRY_VERIFY(shownItem(root, "agentProviderSetupCard"));
 
     // Check again asks the daemon to probe again; the same guide says what to try next.
-    QSignalSpy rechecks(&view, &ketplus::AgentWorkspaceView::providerRecheckRequested);
+    QSignalSpy rechecks(&view, &faifocode::AgentWorkspaceView::providerRecheckRequested);
     auto* primary = shownItem(root, "agentProviderSetupPrimary");
     QCOMPARE(primary->property("text").toString(), QStringLiteral("Check again"));
     QVERIFY(QMetaObject::invokeMethod(primary, "clicked"));
     QCOMPARE(rechecks.count(), 1);
     QCOMPARE(primary->property("text").toString(), QStringLiteral("Checking…"));
-    QVariantMap again = ketplus::ProviderRuntimeStatus::stateFrom(cursorMissing());
+    QVariantMap again = faifocode::ProviderRuntimeStatus::stateFrom(cursorMissing());
     again.insert("revision", 2); // a fresh answer with the same guide
     view.setProviderRuntime(again);
     QTRY_VERIFY(shownItem(root, "agentProviderSetupStill"));
@@ -116,7 +116,7 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     QCOMPARE(sent.count(), 0);
 
     // Once Cursor works, the kept message is sent.
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorReady()));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorReady()));
     QTRY_VERIFY(!shownItem(root, "agentProviderSetupCard"));
     QTRY_COMPARE(sent.count(), 1);
     QCOMPARE(sent.first().first().toString(), QStringLiteral("Fix the flaky test"));
@@ -124,7 +124,7 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
 }
 
 void AgentWorkspaceViewTest::aHeldMessageGoesWithItsDraft() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(1200, 900);
@@ -132,10 +132,10 @@ void AgentWorkspaceViewTest::aHeldMessageGoesWithItsDraft() {
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
     auto* root = view.quickView()->rootObject();
     selectProvider(root, "cursor");
-    QSignalSpy sent(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
     const auto hold = [&] {
-        view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorMissing()));
+        view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorMissing()));
         prompt->setProperty("text", QStringLiteral("Fix the flaky test"));
         QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
         QVERIFY(root->property("heldMessage").isValid() && !root->property("heldMessage").isNull());
@@ -144,7 +144,7 @@ void AgentWorkspaceViewTest::aHeldMessageGoesWithItsDraft() {
     // Editing the draft lets the held message go.
     hold();
     prompt->setProperty("text", QStringLiteral("Fix the flaky test, then"));
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorReady()));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorReady()));
     QTest::qWait(50);
     QCOMPARE(sent.count(), 0);
 
@@ -152,7 +152,7 @@ void AgentWorkspaceViewTest::aHeldMessageGoesWithItsDraft() {
     hold();
     view.setConversations({QVariantMap{{"id", "other"}, {"provider", "cursor"}, {"active", true}}});
     prompt->setProperty("text", QStringLiteral("Fix the flaky test"));
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorReady()));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorReady()));
     QTest::qWait(50);
     QCOMPARE(sent.count(), 0);
 
@@ -162,16 +162,16 @@ void AgentWorkspaceViewTest::aHeldMessageGoesWithItsDraft() {
                                      {"name", "Cursor CLI"},
                                      {"status", "supported"},
                                      {"readiness", QJsonObject{{"state", "signed_out"}}}}};
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(signedOut));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(signedOut));
     QVERIFY(!root->property("providerBlocked").toBool()); // Cursor's sign-out never blocks
     QTest::qWait(50);
     QCOMPARE(sent.count(), 0);
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorReady()));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorReady()));
     QTRY_COMPARE(sent.count(), 1);
 }
 
 void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(1200, 900);
@@ -179,7 +179,7 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
     view.setTurnGuide([](const QString& provider, const QString& code, const QString& message,
                          const QString& model) {
-        return ketplus::provider_setup::guide(
+        return faifocode::provider_setup::guide(
             QJsonObject{{"provider", provider},
                         {"readiness", QJsonObject{{"login_command", "claude"}}}},
             {{"code", code}, {"message", message}}, model);
@@ -194,7 +194,7 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
                             event(2, "runtime.error",
                                   {{"code", "auth_expired"},
                                    {"message", "Failed to authenticate: OAuth session expired"}})};
-    view.resetMessages(ketplus::agent_message::daemonWindowMessages({{"events", failed}}),
+    view.resetMessages(faifocode::agent_message::daemonWindowMessages({{"events", failed}}),
                        "expired");
     QTRY_VERIFY(shownItem(root, "transcriptProviderSetup"));
     QCOMPARE(shownItem(root, "agentProviderSetupTitle")->property("text").toString(),
@@ -205,7 +205,7 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
     QVERIFY(!shownItem(root, "transcriptNoticeTitle"));
     // Readiness reports the expired sign-in too: the model button warns, and the guide stays
     // with the turn instead of sitting above the composer.
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(QJsonArray{QJsonObject{
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(QJsonArray{QJsonObject{
         {"provider", "claude"},
         {"status", "bundled"},
         {"readiness", QJsonObject{{"state", "expired"}, {"message", "OAuth session expired"}}}}}));
@@ -221,7 +221,7 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
     // Retry sends the failed turn's message again.
     auto* retry = shownItem(root, "agentProviderSetupPrimary");
     QCOMPARE(retry->property("text").toString(), QStringLiteral("Retry"));
-    QSignalSpy sent(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     QVERIFY(QMetaObject::invokeMethod(retry, "clicked"));
     QTRY_COMPARE(sent.count(), 1);
     QCOMPARE(sent.first().first().toString(), QStringLiteral("Profile it"));
@@ -229,16 +229,16 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
     // Once the user writes again, the old failure reads as the notice it was.
     QJsonArray later = failed;
     later.append(event(3, "user.message", {{"text", "Try again"}}));
-    view.resetMessages(ketplus::agent_message::daemonWindowMessages({{"events", later}}),
+    view.resetMessages(faifocode::agent_message::daemonWindowMessages({{"events", later}}),
                        "expired");
     QTRY_VERIFY(!shownItem(root, "transcriptProviderSetup"));
     QTRY_VERIFY(shownItem(root, "transcriptNoticeTitle"));
 
     // A task wake starts a turn too and leaves the previous error as a regular notice.
-    auto rows = ketplus::agent_message::daemonWindowMessages({{"events", failed}});
+    auto rows = faifocode::agent_message::daemonWindowMessages({{"events", failed}});
     view.resetMessages(rows, "expired-before-wake");
     QTRY_VERIFY(shownItem(root, "transcriptProviderSetup"));
-    rows.append(ketplus::agent_message::backgroundTaskWakeNotice(
+    rows.append(faifocode::agent_message::backgroundTaskWakeNotice(
         {{"kind", "background_task_completion"},
          {"background_task_id", "job-1"},
          {"text", "Background task job-1: completed"}},
@@ -257,20 +257,20 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
 }
 
 void AgentWorkspaceViewTest::claudeSignOutGuidesWithoutHoldingTheMessage() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(1200, 900);
     view.show();
     auto* root = view.quickView()->rootObject();
     selectProvider(root, "claude");
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(QJsonArray{QJsonObject{
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(QJsonArray{QJsonObject{
         {"provider", "claude"},
         {"status", "bundled"},
         {"readiness", QJsonObject{{"state", "signed_out"}, {"login_command", "claude"}}}}}));
     QTRY_VERIFY(shownItem(root, "agentProviderSetupCard"));
     // Only a Claude query finds a new sign-in, so the message goes through.
-    QSignalSpy sent(&view, &ketplus::AgentWorkspaceView::configuredPromptSubmitted);
+    QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
     auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
     prompt->setProperty("text", QStringLiteral("Hello"));
     QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
@@ -280,7 +280,7 @@ void AgentWorkspaceViewTest::claudeSignOutGuidesWithoutHoldingTheMessage() {
 // Model & context names the provider's problem; Show setup steps opens its guide in a dialog,
 // which closes once the provider works.
 void AgentWorkspaceViewTest::modelPickerOpensTheProviderSetupGuide() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.setAgentAvailable(true);
     view.resize(1200, 900);
@@ -294,7 +294,7 @@ void AgentWorkspaceViewTest::modelPickerOpensTheProviderSetupGuide() {
     view.setConversationConfiguration({{"model", "astra"}, {"effort", "medium"}});
     auto* root = view.quickView()->rootObject();
     selectProvider(root, "cursor");
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorMissing()));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorMissing()));
     QVERIFY(QMetaObject::invokeMethod(root, "openModelPicker"));
     auto* picker = root->property("modelPicker").value<QObject*>();
     QTRY_VERIFY(picker->property("opened").toBool());
@@ -336,7 +336,7 @@ void AgentWorkspaceViewTest::modelPickerOpensTheProviderSetupGuide() {
         QTest::qWait(100);
         QVERIFY(view.quickView()->grabWindow().save(capture + "/setup-dialog-cli-missing.png"));
     }
-    view.setProviderRuntime(ketplus::ProviderRuntimeStatus::stateFrom(cursorReady()));
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorReady()));
     QTRY_VERIFY(!dialog->property("visible").toBool());
 }
 
@@ -424,7 +424,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
             const QString suffix =
                 QStringLiteral("-%1-%2.png").arg(dark ? "dark" : "light").arg(qRound(zoom * 100));
             for (const Composer& state : composer) {
-                ketplus::AgentWorkspaceView view;
+                faifocode::AgentWorkspaceView view;
                 view.applyTheme(testPalette());
                 view.setAgentAvailable(true);
                 view.resize(1440, 900);
@@ -435,7 +435,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                 view.setModels(models(qPrintable(provider)));
                 selectProvider(root, provider);
                 view.setProviderRuntime(
-                    ketplus::ProviderRuntimeStatus::stateFrom(QJsonArray{state.provider}));
+                    faifocode::ProviderRuntimeStatus::stateFrom(QJsonArray{state.provider}));
                 QQuickItem* title = nullptr;
                 QTRY_VERIFY((title = shownItem(root, "agentProviderSetupTitle")));
                 QCOMPARE(title->property("text").toString(), QString::fromUtf8(state.title));
@@ -446,7 +446,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                 }
             }
             for (const Turn& state : turns) {
-                ketplus::AgentWorkspaceView view;
+                faifocode::AgentWorkspaceView view;
                 view.applyTheme(testPalette());
                 view.setAgentAvailable(true);
                 view.resize(1440, 900);
@@ -454,7 +454,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                 QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
                 view.setTurnGuide([](const QString& provider, const QString& code,
                                      const QString& message, const QString& model) {
-                    return ketplus::provider_setup::guide(
+                    return faifocode::provider_setup::guide(
                         QJsonObject{{"provider", provider},
                                     {"readiness", QJsonObject{{"login_command",
                                                                provider == "cursor"  ? "agent login"
@@ -479,7 +479,7 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                                                {"provider", state.provider},
                                                {"model", model}})};
                 view.resetMessages(
-                    ketplus::agent_message::daemonWindowMessages({{"events", failed}}),
+                    faifocode::agent_message::daemonWindowMessages({{"events", failed}}),
                     state.state);
                 QQuickItem* title = nullptr;
                 QTRY_VERIFY((title = shownItem(root, "agentProviderSetupTitle")));

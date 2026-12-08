@@ -5,7 +5,7 @@
 #include <QDateTime>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 QString AgentBroker::postTeamMessage(const QString& fromSession, const QString& fromTitle,
                                      const QString& toSession, const QString& kind,
@@ -104,4 +104,4 @@ void AgentBroker::releaseTeamHeldMessages(const QStringList& sessionIds) {
     }
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

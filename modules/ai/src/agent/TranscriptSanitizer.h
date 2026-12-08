@@ -9,7 +9,7 @@
 
 // QtCore-only redaction shared by persisted retention excerpts and transcript presentation.
 #ifndef Q_MOC_RUN
-namespace ketplus {
+namespace faifocode {
 class TranscriptSanitizer final {
   public:
     [[nodiscard]] static bool isSensitiveKey(const QString& key);
@@ -155,5 +155,5 @@ inline QJsonValue TranscriptSanitizer::json(const QJsonValue& value, const QStri
     return value;
 }
 
-} // namespace ketplus
+} // namespace faifocode
 #endif

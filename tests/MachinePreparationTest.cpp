@@ -17,8 +17,8 @@
 #include <QtTest>
 #include <memory>
 
-using namespace ketplus;
-using namespace ketplus::test;
+using namespace faifocode;
+using namespace faifocode::test;
 class MachinePreparationTest final : public QObject {
     Q_OBJECT
     QTemporaryDir settings_;

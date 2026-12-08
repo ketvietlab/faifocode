@@ -15,7 +15,7 @@
 class QProcess;
 class QTimer;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class ClaudeCredentials;
 
@@ -93,4 +93,4 @@ class ClaudeAdapter final : public ProviderAdapter {
     int restartDelayMs_{0};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

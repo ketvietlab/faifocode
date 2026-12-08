@@ -20,9 +20,9 @@
 // key signs.
 namespace remote_jobs_test {
 
-namespace link = ketplus::daemon::runner::link;
-namespace protocol = ketplus::runner::protocol;
-namespace transport = ketplus::daemon::transport;
+namespace link = faifocode::daemon::runner::link;
+namespace protocol = faifocode::runner::protocol;
+namespace transport = faifocode::daemon::transport;
 
 inline const QString linkedRunner = QStringLiteral("run_aaaaaaaaaaaa");
 inline const QString linkedJob = QStringLiteral("job_42");
@@ -65,7 +65,7 @@ class TestIdentity final : public link::MachineIdentity {
 
 class TestPins final : public link::RunnerPins {
   public:
-    [[nodiscard]] std::optional<ketplus::runner::pairing::DesktopRunnerPin>
+    [[nodiscard]] std::optional<faifocode::runner::pairing::DesktopRunnerPin>
     pin(const QString& runnerId) const override;
 };
 

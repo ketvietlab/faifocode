@@ -3,7 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
-namespace ketplus::daemon::context_harness {
+namespace faifocode::daemon::context_harness {
 
 inline constexpr qint64 minimumCompactWindow = 100'000;
 inline constexpr qint64 maximumCompactWindow = 1'000'000;
@@ -17,4 +17,4 @@ inline constexpr qint64 maximumCompactWindow = 1'000'000;
 [[nodiscard]] QJsonValue compactWindowJson(qint64 tokens);
 [[nodiscard]] QJsonObject codexCompactConfig(qint64 tokens);
 
-} // namespace ketplus::daemon::context_harness
+} // namespace faifocode::daemon::context_harness

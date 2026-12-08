@@ -17,7 +17,7 @@
 #include <QTextEdit>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 // A local preview exposes the app instead of leaving a cached native-window
 // snapshot under the report. The report continues to own both acceptance and cancellation.
@@ -264,4 +264,4 @@ void SchemeLibraryPanel::reviewCandidates(const QList<SchemeImportCandidate>& ca
     connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->open();
 }
-} // namespace ketplus
+} // namespace faifocode

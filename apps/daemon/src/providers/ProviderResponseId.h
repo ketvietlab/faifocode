@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Adapters assign positive integer JSON ids to their calls. A string, boolean or
 // fractional number must not consume an entry in that numeric pending-call map.
@@ -17,4 +17,4 @@ namespace ketplus::daemon {
     return static_cast<quint64>(id);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

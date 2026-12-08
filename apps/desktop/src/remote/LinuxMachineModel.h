@@ -6,7 +6,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 
 // What Connections shows for one Linux machine (#419 scope item 4). The states are ADR 0119's;
 // the SSH and Relay backends feed them, tests feed a fake. Nothing here reaches a host.
@@ -180,7 +180,7 @@ class LinuxMachineModel : public QObject {
     void relayEntitledChanged(bool entitled);
     void backendsAttachedChanged(bool attached);
     void hostKeyPresented(const QString& host, const QString& fingerprint);
-    void sshFailed(const QString& host, ketplus::LinuxMachine::Error error, const QString& text);
+    void sshFailed(const QString& host, faifocode::LinuxMachine::Error error, const QString& text);
     void sshConnected(const QString& host);
     void daemonInstallOffered(const QString& host, bool trustedReleaseConfigured);
     void daemonConsentRequested(const QString& host, const QString& description);
@@ -215,4 +215,4 @@ class LinuxMachineModel : public QObject {
 // `host` is a ~/.ssh/config alias or [user@]host[:port]; an empty result means it is valid.
 [[nodiscard]] QString validateSshHost(const QString& host);
 
-} // namespace ketplus
+} // namespace faifocode

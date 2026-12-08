@@ -2,7 +2,7 @@
 #include <QDateTime>
 #include <QRegularExpression>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 PushSignals::PushSignals(Sender sender, Enabled enabled, QObject* parent)
     : QObject(parent), sender_(std::move(sender)), enabled_(std::move(enabled)),
       clock_([] { return QDateTime::currentMSecsSinceEpoch(); }) {
@@ -68,4 +68,4 @@ void PushSignals::flush() {
         queue_.dequeue();
     }
 }
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

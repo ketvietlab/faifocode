@@ -19,7 +19,7 @@
 #include <tlhelp32.h>
 #endif
 
-using namespace ketplus;
+using namespace faifocode;
 
 class WindowsPlatformTest final : public QObject {
     Q_OBJECT

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // Edit an Atlas in FaifoCode: flows on the left, the map of screens, and the AI Chat that
 // edits it. Back returns to the conversation that opened it.

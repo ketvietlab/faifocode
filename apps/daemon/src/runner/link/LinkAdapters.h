@@ -9,12 +9,12 @@
 
 class QTimer;
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 class WebRtcPeerLink;
 }
 
 // The real ports of the desktop's runner peer links.
-namespace ketplus::daemon::runner::link {
+namespace faifocode::daemon::runner::link {
 
 // A WebRtcPeerLink in the answering role.
 class WebRtcAnswerTransport final : public LinkTransport {
@@ -56,10 +56,10 @@ class QtLinkClock final : public LinkClock {
 // The runner pins of the daemon's credential store, through a lookup the caller provides.
 class FunctionRunnerPins final : public RunnerPins {
   public:
-    using Lookup = std::function<std::optional<ketplus::runner::pairing::DesktopRunnerPin>(
+    using Lookup = std::function<std::optional<faifocode::runner::pairing::DesktopRunnerPin>(
         const QString& runnerId)>;
     explicit FunctionRunnerPins(Lookup lookup) : m_lookup(std::move(lookup)) {}
-    [[nodiscard]] std::optional<ketplus::runner::pairing::DesktopRunnerPin>
+    [[nodiscard]] std::optional<faifocode::runner::pairing::DesktopRunnerPin>
     pin(const QString& runnerId) const override {
         return m_lookup ? m_lookup(runnerId) : std::nullopt;
     }
@@ -89,4 +89,4 @@ class FunctionMachineIdentity final : public MachineIdentity {
     Sign m_sign;
 };
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

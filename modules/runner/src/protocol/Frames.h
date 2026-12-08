@@ -15,7 +15,7 @@
 // The runner peer frames. Names of types and fields follow the protocol's frame table. Frames
 // the desktop sends carry `epoch`; frames the runner sends do not (an `epoch` from the runner is
 // ignored like any unknown field).
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 
 struct Hello {
     static constexpr QLatin1StringView type{"hello"};
@@ -302,4 +302,4 @@ struct EncodeResult {
 // Parses and validates one message received on `channel` from the sender `direction` names.
 [[nodiscard]] DecodeResult decode(const QByteArray& message, Channel channel, Direction direction);
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

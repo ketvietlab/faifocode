@@ -7,7 +7,7 @@
 #include <QVariant>
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace detail {
 QString deletionWorkQuery(bool pendingCloudOnly, bool wrap) {
@@ -205,4 +205,4 @@ bool LocalJournal::acknowledgeCloudDeletion(const QString& sessionId, const qint
     }
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -7,7 +7,7 @@
 
 #include <optional>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 
 // One pairing as the daemon reports it. The token is not part of it: the page holds the
 // token only in the widget that shows it.
@@ -56,4 +56,4 @@ struct PairingView {
 // in the shell history; the command itself holds no secret.
 [[nodiscard]] QString nodeCommand(bool newRunner);
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

@@ -8,7 +8,7 @@
 
 #include <optional>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 
 // How a listed runner relates to this machine. Jobs go only to a trusted runner: this
 // machine pinned its key and the relay pairs the two. Either flag alone is a mismatch, and so
@@ -75,4 +75,4 @@ struct RunnerList {
 // means signed out; anything else, a failed call included, keeps RelayUnavailable.
 [[nodiscard]] Unavailable unavailableAfterStatus(const QJsonObject& status, const QString& error);
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

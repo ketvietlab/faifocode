@@ -13,7 +13,7 @@
 
 #include <sys/time.h>
 
-using namespace ketplus::runner::snapshot;
+using namespace faifocode::runner::snapshot;
 
 namespace {
 

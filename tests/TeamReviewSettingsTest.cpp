@@ -26,7 +26,7 @@
 #include <QStandardPaths>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 

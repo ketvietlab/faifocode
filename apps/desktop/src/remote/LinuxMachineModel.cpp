@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("LinuxMachineModel", text); }
@@ -302,4 +302,4 @@ QString validateSshHost(const QString& host) {
     return {};
 }
 
-} // namespace ketplus
+} // namespace faifocode

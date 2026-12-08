@@ -6,7 +6,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 namespace {
 QString expandHome(QString path) {
     if (path == "~" || path.startsWith("~/"))
@@ -241,4 +241,4 @@ bool parseDaemonProbe(const QByteArray& output, DaemonProbe* probe) {
     return found;
 }
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

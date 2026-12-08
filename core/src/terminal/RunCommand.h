@@ -3,7 +3,7 @@
 #include <QProcessEnvironment>
 #include <QString>
 
-namespace ketplus {
+namespace faifocode {
 
 // The command line that runs a file in the user's terminal shell. The quoting depends on the
 // shell actually running, so it is kept apart from the terminal widgets and testable anywhere.
@@ -32,4 +32,4 @@ runCommandFor(ShellKind kind, const QString& interpreter, const QString& absolut
               bool directlyExecutable,
               const QProcessEnvironment& environment = QProcessEnvironment::systemEnvironment());
 
-} // namespace ketplus
+} // namespace faifocode

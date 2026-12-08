@@ -3,7 +3,7 @@
 #include <QProcess>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& params,
                                    Callback& callback) {
     if (isolatedWorker_)
@@ -104,4 +104,4 @@ void AcpAdapter::stopSessionWorkers() {
         if (worker)
             worker->stop();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -48,7 +48,7 @@ class ChatMermaidTest final : public QObject {
     void preservesIncompleteAndNestedFences() {
         Environment environment;
         qputenv("KETPLUS_MMDC", "/missing/mmdc");
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         const QString incomplete = "Before\n\n```mermaid\nflowchart LR\nA --> B";
         // Mermaid is source until the reader asks for the diagram: nothing is rendered, framed or
         // reserved, and a fence still streaming is only ever source.
@@ -114,9 +114,9 @@ class ChatMermaidTest final : public QObject {
         cli.close();
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.resize(1100, 800);
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         auto palette = theme.palette();
         // Light first: the viewer then waits for the dark rendering while it is open.
         palette.dark = false;
@@ -125,7 +125,7 @@ class ChatMermaidTest final : public QObject {
         const auto unique = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto markdown =
             QString("Before\n\n```mermaid\nflowchart LR\nA[%1] --> B\n```\n\nAfter").arg(unique);
-        QSignalSpy changed(&view, &ketplus::AgentWorkspaceView::mermaidChanged);
+        QSignalSpy changed(&view, &faifocode::AgentWorkspaceView::mermaidChanged);
         view.resetMessages({QVariantMap{{"kind", "assistant"},
                                         {"body", markdown},
                                         {"meta", "Assistant"},
@@ -254,9 +254,9 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
 
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.resize(1100, 1400);
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.show();
         QString source = QStringLiteral("flowchart TD\n");
@@ -338,9 +338,9 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
 
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.resize(1100, 800);
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.show();
         // Both with a paragraph before the fence and with an answer that opens with it.
@@ -420,9 +420,9 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("KETPLUS_MMDC", cli.fileName().toUtf8());
 
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.resize(1000, 700);
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.show();
         view.setSessionState("Streaming", "Working", true);
@@ -572,7 +572,7 @@ class ChatMermaidTest final : public QObject {
             "<tspan class=\"text-outer-tspan row\" x=\"0\" y=\"1em\" dy=\"1.1em\"><tspan "
             "font-style=\"normal\" class=\"text-inner-tspan\" font-weight=\"normal\">wraps</tspan>"
             "</tspan></text><text x=\"4\">plain</text></svg>";
-        const QByteArray flattened = ketplus::MermaidRenderer::flattenLabelRows(svg);
+        const QByteArray flattened = faifocode::MermaidRenderer::flattenLabelRows(svg);
         QVERIFY2(flattened.contains("<text style=\"\" y=\"13.00\">Long label</text>"),
                  flattened.constData());
         QVERIFY(flattened.contains("<text style=\"\" y=\"27.30\">wraps</text>"));
@@ -586,10 +586,10 @@ class ChatMermaidTest final : public QObject {
 #else
         Environment environment;
         qputenv("KETPLUS_MMDC", "/usr/bin/false");
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         const auto source =
             QString("```mermaid\ninvalid %1\n```").arg(QUuid::createUuid().toString());
-        QSignalSpy changed(&view, &ketplus::AgentWorkspaceView::mermaidChanged);
+        QSignalSpy changed(&view, &faifocode::AgentWorkspaceView::mermaidChanged);
         // Not asked for: the source is just source and nothing is rendered.
         QCOMPARE(view.renderChatMarkdown(source, "failing"), source);
         view.setMermaidMode("failing", 0, true);
@@ -631,10 +631,10 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(blocker.open(QIODevice::WriteOnly));
         blocker.close();
 
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.resize(1100, 800);
-        ketplus::ThemeManager theme(*qApp);
-        theme.previewMode(ketplus::ThemeManager::Mode::Dark);
+        faifocode::ThemeManager theme(*qApp);
+        theme.previewMode(faifocode::ThemeManager::Mode::Dark);
         view.applyTheme(theme.palette());
         view.show();
         const QString source = "```mermaid\nflowchart LR\nA --> B\n```";
@@ -682,8 +682,8 @@ class ChatMermaidTest final : public QObject {
         QVERIFY(executable(npm, "#!/bin/sh\necho Permission denied\nexit 7\n"));
         qputenv("PATH", temp.path().toUtf8() + ":" + environment.path);
         qputenv("KETPLUS_MMDC", mmdc.toUtf8());
-        ketplus::AgentWorkspaceView view;
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::AgentWorkspaceView view;
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.resize(1100, 800);
         view.show();
@@ -765,11 +765,11 @@ class ChatMermaidTest final : public QObject {
             QSKIP("Enable real mmdc smoke test explicitly");
         QFETCH(QString, graph);
         QFETCH(QString, label);
-        ketplus::AgentWorkspaceView view;
-        QSignalSpy failed(view.findChild<ketplus::MermaidRenderer*>(),
-                          &ketplus::MermaidRenderer::diagramFailed);
+        faifocode::AgentWorkspaceView view;
+        QSignalSpy failed(view.findChild<faifocode::MermaidRenderer*>(),
+                          &faifocode::MermaidRenderer::diagramFailed);
         QVERIFY(failed.isValid());
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.resize(1100, 800);
         view.show();
@@ -819,8 +819,8 @@ class ChatMermaidTest final : public QObject {
     void realLargeMmdcSmoke() {
         if (!qEnvironmentVariableIsSet("KETPLUS_REAL_CHAT_MERMAID"))
             QSKIP("Enable real mmdc smoke test explicitly");
-        ketplus::AgentWorkspaceView view;
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::AgentWorkspaceView view;
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.resize(1100, 1800);
         view.show();

@@ -12,7 +12,7 @@
 #include <QThread>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using Access = CloudPrivacyTestAccess;
 namespace {
 // This target links the real CredentialStore and replaces only the OS adapter.
@@ -144,9 +144,9 @@ struct Fixture {
     }
 };
 } // namespace
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 std::shared_ptr<CredentialBackend> nativeCredentialBackend() { return backend; }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
 class CredentialBatchTest final : public QObject {
     Q_OBJECT

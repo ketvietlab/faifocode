@@ -32,7 +32,7 @@
 #include <sys/stat.h>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QJsonObject command(const QString& type, const QString& path = {}) {
     return {{"protocol_version", protocol::currentVersion},
@@ -216,7 +216,7 @@ class HeadlessDaemonTest final : public QObject {
                 });
             }
         });
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         client.call("session.list", {}, {}, -1, [](const QJsonObject&, const QString&) {});
         QTRY_VERIFY_WITH_TIMEOUT(closed > 0 || !received.isEmpty(), 3000);
         if (!valid) {
@@ -573,7 +573,7 @@ class HeadlessDaemonTest final : public QObject {
     }
 
     void repositoryRemovalLeavesHostResponsiveAndReservesWorktrees() {
-        KETPLUS_SKIP_ON_WINDOWS("The temporary Git wrapper uses a POSIX shell.");
+        FAIFOCODE_SKIP_ON_WINDOWS("The temporary Git wrapper uses a POSIX shell.");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto main = directory.filePath("main");
@@ -663,7 +663,7 @@ class HeadlessDaemonTest final : public QObject {
         QTemporaryDir directory;
         qputenv("KETPLUS_DAEMON_DATA_DIR", directory.path().toUtf8());
         const auto configuration = DaemonService::defaultConfiguration();
-        QCOMPARE(configuration.socketName, ketplus::remote::DaemonPaths::socket());
+        QCOMPARE(configuration.socketName, faifocode::remote::DaemonPaths::socket());
         QCOMPARE(configuration.statePath, directory.filePath("daemon/journal.sqlite3"));
         QCOMPARE(configuration.tokenPath, directory.filePath("daemon/local.token"));
     }
@@ -693,7 +693,7 @@ class HeadlessDaemonTest final : public QObject {
         const auto fingerprintOfOneRun = [&]() -> QString {
             QProcess daemon;
             daemon.setProcessEnvironment(environment);
-            daemon.start(KETPLUS_TEST_DAEMON,
+            daemon.start(FAIFOCODE_TEST_DAEMON,
                          {"--codex", "/nonexistent/codex", "--claude", "/nonexistent/claude",
                           "--cursor", "/nonexistent/agent"});
             if (!daemon.waitForStarted())
@@ -705,7 +705,7 @@ class HeadlessDaemonTest final : public QObject {
                     daemon.waitForFinished();
                 }
             });
-            ketplus::remote::DaemonClient client;
+            faifocode::remote::DaemonClient client;
             client.call("session.list", {}, {}, 0, [](const QJsonObject&, const QString&){});
             if (!QTest::qWaitFor([&] { return client.isReady(); }, 10000))
                 return {};
@@ -735,7 +735,7 @@ class HeadlessDaemonTest final : public QObject {
         daemon.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* arguments) {
             arguments->flags |= CREATE_NEW_PROCESS_GROUP;
         });
-        daemon.start(KETPLUS_TEST_DAEMON,
+        daemon.start(FAIFOCODE_TEST_DAEMON,
                      {"--codex", "C:/nonexistent/codex", "--claude", "C:/nonexistent/claude",
                       "--cursor", "C:/nonexistent/agent"});
         QVERIFY(daemon.waitForStarted());
@@ -750,7 +750,7 @@ class HeadlessDaemonTest final : public QObject {
 
         QProcess cli;
         cli.setProcessEnvironment(environment);
-        cli.start(KETPLUS_TEST_CTL, {"--timeout", "15", "sessions"});
+        cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "15", "sessions"});
         QVERIFY(cli.waitForFinished(20000));
         QCOMPARE(cli.exitCode(), 0);
         QVERIFY(QJsonDocument::fromJson(cli.readAllStandardOutput()).object().value("ok").toBool());
@@ -760,7 +760,7 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(wrong.open(QIODevice::WriteOnly));
         wrong.write(QByteArray(64, 'x'));
         wrong.close();
-        cli.start(KETPLUS_TEST_CTL,
+        cli.start(FAIFOCODE_TEST_CTL,
                   {"--timeout", "2", "--token-file", wrong.fileName(), "workspace", "list"});
         QVERIFY(cli.waitForFinished(8000));
         QVERIFY(cli.exitCode() != 0);
@@ -799,7 +799,7 @@ class HeadlessDaemonTest final : public QObject {
         environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
         environment.insert("KETPLUS_DAEMON_SOCKET", directory.filePath("socket"));
         daemon.setProcessEnvironment(environment);
-        daemon.start(KETPLUS_TEST_DAEMON,
+        daemon.start(FAIFOCODE_TEST_DAEMON,
                      {"--codex", "/nonexistent/codex", "--claude", "/nonexistent/claude",
                       "--cursor", "/nonexistent/agent"});
         QVERIFY(daemon.waitForStarted());
@@ -812,11 +812,11 @@ class HeadlessDaemonTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(directory.filePath("daemon/local.token")), 5000);
         QProcess cli;
         cli.setProcessEnvironment(environment);
-        cli.start(KETPLUS_TEST_CTL, {"--timeout", "5", "workspace", "add", directory.path()});
+        cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "5", "workspace", "add", directory.path()});
         QVERIFY(cli.waitForFinished(8000));
         QCOMPARE(cli.exitCode(), 0);
         QVERIFY(QJsonDocument::fromJson(cli.readAllStandardOutput()).object().value("ok").toBool());
-        cli.start(KETPLUS_TEST_CTL, {"--timeout", "15", "sessions"});
+        cli.start(FAIFOCODE_TEST_CTL, {"--timeout", "15", "sessions"});
         QVERIFY(cli.waitForFinished(20000));
         QCOMPARE(cli.exitCode(), 0);
         const auto catalog = QJsonDocument::fromJson(cli.readAllStandardOutput()).object();
@@ -832,7 +832,7 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(wrong.open(QIODevice::WriteOnly));
         wrong.write(QByteArray(64, 'x'));
         wrong.close();
-        cli.start(KETPLUS_TEST_CTL,
+        cli.start(FAIFOCODE_TEST_CTL,
                   {"--timeout", "1", "--token-file", wrong.fileName(), "workspace", "list"});
         QVERIFY(cli.waitForFinished(4000));
         QVERIFY(cli.exitCode() != 0);
@@ -857,7 +857,7 @@ class HeadlessDaemonTest final : public QObject {
         environment.insert("KETPLUS_DAEMON_DATA_DIR", directory.path());
         environment.insert("KETPLUS_DAEMON_SOCKET", directory.filePath("socket"));
         daemon.setProcessEnvironment(environment);
-        daemon.start(KETPLUS_TEST_DAEMON,
+        daemon.start(FAIFOCODE_TEST_DAEMON,
                      {"--codex", "/nonexistent/codex", "--claude", "/nonexistent/claude",
                       "--cursor", "/nonexistent/agent"});
         QVERIFY(daemon.waitForStarted());
@@ -881,7 +881,7 @@ class HeadlessDaemonTest final : public QObject {
         QProcess cli;
         cli.setProcessEnvironment(environment);
         for (const QStringList& command : commands) {
-            cli.start(KETPLUS_TEST_CTL, QStringList{"--timeout", "5"} + command);
+            cli.start(FAIFOCODE_TEST_CTL, QStringList{"--timeout", "5"} + command);
             QVERIFY(cli.waitForFinished(8000));
             QCOMPARE(cli.exitCode(), 1);
             QVERIFY(cli.readAllStandardOutput().isEmpty());
@@ -894,7 +894,7 @@ class HeadlessDaemonTest final : public QObject {
                                 {"--runner", "runner-a", "runner", "list"},
                                 {"runner", "list", "extra"},
                                 {"runner", "pair", "create", "--yes"}}) {
-            cli.start(KETPLUS_TEST_CTL, QStringList{"--timeout", "5"} + command);
+            cli.start(FAIFOCODE_TEST_CTL, QStringList{"--timeout", "5"} + command);
             QVERIFY(cli.waitForFinished(8000));
             QVERIFY2(cli.exitCode() != 0, qPrintable(command.join(' ')));
             QVERIFY(!cli.readAllStandardError().startsWith("runner_unavailable"));

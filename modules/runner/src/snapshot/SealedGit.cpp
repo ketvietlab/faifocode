@@ -8,7 +8,7 @@
 #include <QSet>
 #include <QTemporaryDir>
 
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 namespace {
 
 // A path that never exists, for HOME and XDG_CONFIG_HOME: git finds no ~/.gitconfig,
@@ -263,4 +263,4 @@ Result<GitOutput> SealedGit::start(const QStringList& arguments,
     return output;
 }
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

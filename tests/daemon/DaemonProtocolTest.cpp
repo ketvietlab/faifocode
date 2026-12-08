@@ -48,7 +48,7 @@
 #include <unistd.h>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 #ifdef Q_OS_MACOS
 // True when the path carries extended entries; an unreadable ACL counts as having them.

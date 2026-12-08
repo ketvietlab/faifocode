@@ -12,7 +12,7 @@ class QTableView;
 class QScrollBar;
 class QAbstractButton;
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 class GitDiffModel;
@@ -35,7 +35,7 @@ class GitDiffView final : public QWidget {
 
   signals:
     void openFileRequested(const QString& path);
-    void refreshRequested(const QString& path, ketplus::GitDiffMode mode);
+    void refreshRequested(const QString& path, faifocode::GitDiffMode mode);
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -70,4 +70,4 @@ class GitDiffView final : public QWidget {
     bool hideUnchangedRows_{true};
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVector>
 
-namespace ketplus {
+namespace faifocode {
 
 // The readable rows of one remote conversation, built from the daemon's journal events
 // (`event_type`, `payload`, `cursor`) as a transcript window, a page or a live event delivers
@@ -46,4 +46,4 @@ class MachineTranscript final {
     qint64 lastCursor_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

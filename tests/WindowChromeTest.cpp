@@ -17,7 +17,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 // Where a widget's left edge sits in its window.

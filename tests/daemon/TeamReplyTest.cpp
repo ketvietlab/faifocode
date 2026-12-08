@@ -19,8 +19,8 @@
 #include <memory>
 #include <utility>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -277,7 +277,7 @@ class TeamReplyTest final : public QObject {
     // Criteria 2 and 3: Start is answered at once, with the decision answered in the reply;
     // the assignments follow in their order.
     void startIsAnsweredBeforeTheAssignmentsAreSent() {
-        KETPLUS_SKIP_ON_WINDOWS(
+        FAIFOCODE_SKIP_ON_WINDOWS(
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
         const QString plan = openDecision("first_plan");
         const QString gitStarted = fixture_->directory.filePath("start-git-started");
@@ -339,7 +339,7 @@ class TeamReplyTest final : public QObject {
     // Criterion 5: a pause sent while the assignments are still out is answered at once; what
     // Start released before it is still sent, and refusals are decided before the reply.
     void aSecondCommandIsAnsweredWithoutWaiting() {
-        KETPLUS_SKIP_ON_WINDOWS(
+        FAIFOCODE_SKIP_ON_WINDOWS(
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
         const QString plan = openDecision("first_plan");
         const QString gitStarted = fixture_->directory.filePath("second-command-git-started");
@@ -544,7 +544,7 @@ class TeamReplyTest final : public QObject {
 
     // A message held while the team was paused is released by resume after the reply.
     void resumeIsAnsweredBeforeTheHeldMessagesAreSent() {
-        KETPLUS_SKIP_ON_WINDOWS(
+        FAIFOCODE_SKIP_ON_WINDOWS(
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
         qint64 elapsed = -1;
         QVERIFY(timed("team.decision.answer",

@@ -3,7 +3,7 @@
 // long-lived install (the sidebar, the session list, restore) rather than one long
 // transcript, which SyntheticTranscriptJournal covers. No real data, no provider.
 //
-// Usage: ketplus_large_workspace_journal <outdir> [conversations=3000]
+// Usage: faifocode_large_workspace_journal <outdir> [conversations=3000]
 //        [repositories=150] [turns=3] [archivedPercent=10]
 // Writes <outdir>/journal.sqlite3 and initialises <outdir>/repos/repo-NNN as Git
 // repositories, so the desktop groups every conversation under its repository.
@@ -19,7 +19,7 @@
 
 #include <cstdio>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 

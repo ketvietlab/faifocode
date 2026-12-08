@@ -8,11 +8,11 @@ class QWidget;
 namespace faifo {
 class Dialog;
 }
-namespace ketplus::remote {
+namespace faifocode::remote {
 class ControlV2Client;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class LinuxMachineModel;
 
@@ -42,4 +42,4 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
                                       LinuxConnectMode mode = LinuxConnectMode::Ssh,
                                       const QString& sshHost = {}, bool manageDaemon = false);
 
-} // namespace ketplus
+} // namespace faifocode

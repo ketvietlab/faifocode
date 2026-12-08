@@ -9,7 +9,7 @@
 
 #include <openssl/evp.h>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 const QString keyFile = QStringLiteral("runner.key");
@@ -187,4 +187,4 @@ bool RunnerState::removePin(const QString& machineId, QString* error) const {
     return m_directory.remove(pinFile(machineId), error);
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

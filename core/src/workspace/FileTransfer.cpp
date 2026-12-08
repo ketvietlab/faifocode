@@ -4,7 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 
-namespace ketplus::file_transfer {
+namespace faifocode::file_transfer {
 namespace {
 
 QString cleanAbsolute(const QString& path) {
@@ -117,4 +117,4 @@ Result moveInto(const QString& source, const QString& directory) {
     return copied;
 }
 
-} // namespace ketplus::file_transfer
+} // namespace faifocode::file_transfer

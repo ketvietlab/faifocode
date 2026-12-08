@@ -3,7 +3,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // The files a turn changed, for the changed-files card above its end (mockups/qt
 // FaifoChangedFiles): its file-change rows and the `groupFiles` of its daemon activity groups,
@@ -15,4 +15,4 @@ namespace ketplus::agent_message {
 [[nodiscard]] QVariantList turnChangedFiles(const QList<QVariantMap>& rows, qsizetype end,
                                             bool* complete = nullptr);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

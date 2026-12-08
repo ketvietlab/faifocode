@@ -4,7 +4,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::authorizeAgentMessages(const QString& sessionId, qint64 generation,
                                           const QStringList& ids, const QString& authorizationId,
@@ -118,4 +118,4 @@ std::optional<bool> LocalJournal::agentReleaseJournaled(const AgentMessageRecord
     return false;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

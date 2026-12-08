@@ -11,10 +11,10 @@
 // Only the desktop's job records see the skipped time; the runner and the peer keep real time.
 namespace runner_desktop_test {
 
-class SkippableJobClock final : public ketplus::daemon::runner::jobs::JobClock {
+class SkippableJobClock final : public faifocode::daemon::runner::jobs::JobClock {
   public:
-    using Fired = ketplus::daemon::runner::jobs::QtJobClock::Fired;
-    using JobTimer = ketplus::daemon::runner::jobs::JobTimer;
+    using Fired = faifocode::daemon::runner::jobs::QtJobClock::Fired;
+    using JobTimer = faifocode::daemon::runner::jobs::JobTimer;
 
     SkippableJobClock();
 
@@ -28,7 +28,7 @@ class SkippableJobClock final : public ketplus::daemon::runner::jobs::JobClock {
   private:
     using Key = QPair<QString, int>;
 
-    ketplus::daemon::runner::jobs::QtJobClock m_timers;
+    faifocode::daemon::runner::jobs::QtJobClock m_timers;
     Fired m_fired;
     qint64 m_offsetMs = 0;
     QHash<Key, qint64> m_due; // msecs since epoch on the moved clock

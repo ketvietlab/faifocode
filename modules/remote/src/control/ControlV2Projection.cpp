@@ -5,7 +5,7 @@
 #include <QSet>
 
 // Host-verified projection of the session and worktree indexes for a paired Desktop.
-namespace ketplus::remote {
+namespace faifocode::remote {
 using control_v2::validContent;
 namespace {
 bool boundedText(const QJsonValue& value, qsizetype maximum, bool required = true) {
@@ -471,4 +471,4 @@ void ControlV2Client::assembleProjection(const std::shared_ptr<ProjectionState>&
                      {"pending", state->pending}},
          {});
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

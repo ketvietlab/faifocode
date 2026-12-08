@@ -1,7 +1,7 @@
 #pragma once
 #include <QJsonObject>
 #include <QVariantMap>
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 // UI projection only; no provider lifecycle or commands are changed here.
 // What a turn-end line reports beside its status; a negative value leaves that part out.
 struct TurnFacts {
@@ -19,4 +19,4 @@ QString turnEndText(const TurnFacts& turn, const QJsonObject& usage);
 bool daemonTurnStarts(const QString& type);
 // The context a usage.context event reports, or -1.
 qint64 daemonContextTokens(const QJsonObject& data);
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

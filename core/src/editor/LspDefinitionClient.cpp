@@ -16,7 +16,7 @@
 #include <limits>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr qsizetype maximumFrameBytes = 8 * 1024 * 1024;
@@ -393,4 +393,4 @@ void LspDefinitionClient::complete(Result result) {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

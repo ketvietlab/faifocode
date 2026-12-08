@@ -12,7 +12,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::git {
+namespace faifocode::git {
 namespace {
 
 struct GitAnswer {
@@ -249,4 +249,4 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
     return {};
 }
 
-} // namespace ketplus::git
+} // namespace faifocode::git

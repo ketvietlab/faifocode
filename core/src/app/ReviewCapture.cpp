@@ -15,7 +15,7 @@
 #include <cstdio>
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString plainText(QString text) { return text.remove(QLatin1Char('&')).trimmed(); }
@@ -119,4 +119,4 @@ void runReviewCapture(ThemeManager& theme, QMainWindow& window, const QString& f
     });
 }
 
-} // namespace ketplus
+} // namespace faifocode

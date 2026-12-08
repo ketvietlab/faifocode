@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // A conversation's transcript at the 760 px reading width. `kind` picks the fixture:
 // activity, running, question, atlas, error, setup, short, welcome, report or report-running;
@@ -14,7 +14,7 @@ Item {
     required property string kind
     required property var conversation
     readonly property real column: Math.min(width - px(48), px(760))
-    readonly property string asset: "qrc:/qt/qml/KetPlusMock/assets/"
+    readonly property string asset: "qrc:/qt/qml/FaifoCodeMock/assets/"
     property bool changesOpen: false
     property bool reportOpen: false
     property bool datasetAnswered: false

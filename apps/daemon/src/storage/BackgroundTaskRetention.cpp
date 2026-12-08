@@ -5,7 +5,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonObject BackgroundTaskLedger::prune(qint64 nowMs) {
     const auto failure = [](const QString& message) {
         return QJsonObject{
@@ -99,4 +99,4 @@ bool BackgroundTaskLedger::outputRemoved(const QString& id) {
     query.addBindValue(id);
     return query.exec();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

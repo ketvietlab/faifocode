@@ -3,7 +3,7 @@
 #include <QAbstractListModel>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 
 // The rows of a transcript that currently need a delegate: the viewport plus an
 // over-range on either side, as a contiguous span of the message model.
@@ -62,4 +62,4 @@ class TranscriptWindowModel final : public QAbstractListModel {
     bool contentReplacementPending_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

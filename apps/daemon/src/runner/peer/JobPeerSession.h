@@ -13,7 +13,7 @@
 // spec or resume, snapshot, output into the spool, result and cancel. The job record decides the
 // job's state; the session only reports frames to it and follows its answers. Driven only by the
 // calls below.
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 inline constexpr qint64 helloTimeoutMs = 10'000;
 inline constexpr qint64 firstRetryMs = 1'000;
@@ -144,4 +144,4 @@ class JobPeerSession {
     qint64 retryMs_ = firstRetryMs;
 };
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

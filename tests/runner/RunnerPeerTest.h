@@ -20,8 +20,8 @@
 // moves when a test moves it, and the signing vectors the offer is checked against.
 namespace runner_peer_test {
 
-using namespace ketplus::runner;
-using namespace ketplus::runner::peer;
+using namespace faifocode::runner;
+using namespace faifocode::runner::peer;
 
 // Vector 0 of the pairing tests: keys, ids, the offer SDP and its signature.
 namespace vectors {
@@ -142,7 +142,7 @@ struct TransportRecord {
     QStringList answers;      // SDPs given to acceptAnswer
     QStringList fingerprints; // fingerprints given to acceptAnswer
     QStringList candidates;   // "<mid>|<candidate>"
-    QList<ketplus::daemon::transport::Packet> sent;
+    QList<faifocode::daemon::transport::Packet> sent;
     quint64 bufferedEvents = 0;
     bool offerOk = true;
     bool acceptOk = true;

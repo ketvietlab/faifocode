@@ -11,7 +11,7 @@
 
 class QTimer;
 
-namespace ketplus {
+namespace faifocode {
 
 // Widgets-independent terminal state. It owns the PTY and the VT parser while
 // widgets remain responsible only for presentation and user interaction.
@@ -107,4 +107,4 @@ class TerminalSession final : public QObject {
     QByteArray synchronizedOutputScan_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

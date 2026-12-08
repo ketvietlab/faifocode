@@ -2,7 +2,7 @@
 pragma Singleton
 import QtQuick
 import Faifo
-import KetPlusMock.Native
+import FaifoCodeMock.Native
 
 // Deterministic sample data for every screen. Nothing here talks to a daemon, Git or a
 // provider; the mock only presents these values.
@@ -19,7 +19,7 @@ QtObject {
         const text = source.trim()
         for (const key in mermaid) {
             if (mermaid[key] === text)
-                return "qrc:/qt/qml/KetPlusMock/assets/mermaid/" + mermaidNames[key]
+                return "qrc:/qt/qml/FaifoCodeMock/assets/mermaid/" + mermaidNames[key]
                     + (dark ? "-dark" : "-light") + "@2x.png"
         }
         return ""
@@ -27,7 +27,7 @@ QtObject {
 
     // The browser captures an activity shows; the gallery opens them in the image viewer.
     readonly property var captures: ["sidebar", "editor", "settings"].map(name => ({
-        source: "qrc:/qt/qml/KetPlusMock/assets/screenshot-" + name + ".png",
+        source: "qrc:/qt/qml/FaifoCodeMock/assets/screenshot-" + name + ".png",
         caption: "Browser capture · " + name + ".png" }))
     // A member's role in its team (Fixtures.teams), drawn as a locked tag beside its
     // conversation. The team sets it; conversations carry no user tags (ADR 0117).
@@ -863,7 +863,7 @@ to a local queue and are sent in order when the device reconnects. See
         + "faifo::Profile profile = faifo::Profile::ketPlus();\nprofile.codePixels = 14;\n"
         + "if (profile.monoFamily().isEmpty())\n    return 1;\n```\n\n"
         + "```sh\n# Build and capture the mock.\ncmake --build build/mock --parallel 8\n"
-        + "KetPlusMock --screen=editor --state=markdown --dark --screenshot=\"$OUT/md.png\"\n```\n\n"
+        + "FaifoCodeMock --screen=editor --state=markdown --dark --screenshot=\"$OUT/md.png\"\n```\n\n"
         + "```json\n{\n  \"name\": \"ket-qt\",\n  \"version\": \"0.4.0\",\n  \"private\": false\n}\n```\n\n"
         + "## Diagrams\n\nA Mermaid fence shows its source; switch it to Mermaid for the diagram, "
         + "and click the diagram to open it in the image viewer.\n\n"

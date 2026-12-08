@@ -1,6 +1,6 @@
 #include "control/RelayEventStream.h"
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 RelayEventStream::RelayEventStream(RelayFrameLink* link, QString machineId,
                                    EventCursorStore* cursors, Options options, QObject* parent)
@@ -103,4 +103,4 @@ void RelayEventStream::setReachable(const bool reachable) {
     emit reachabilityChanged(reachable_);
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

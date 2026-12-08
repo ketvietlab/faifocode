@@ -14,7 +14,7 @@
 // concrete process launch. Stage 0 ships only SourceCheckoutProvider; a downloadable QAPack
 // provider (qapack.json manifest, signed archives, bundled Node, Chromium on first use) is
 // planned for ADR 0009 and plugs in as another provider without changing callers.
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 inline constexpr auto browserToolId = "ketplus.browser";
 inline constexpr auto mcpStdioProtocol = "mcp-stdio";
@@ -66,4 +66,4 @@ class ToolPackageRegistry final {
     std::vector<std::unique_ptr<ToolPackageProvider>> providers_;
 };
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

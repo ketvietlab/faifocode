@@ -19,7 +19,7 @@ Reply refusal(const int status, const QString& code) {
 }
 
 QJsonValue time(const QDateTime& value) {
-    return value.isValid() ? QJsonValue(ketplus::runner::pairing::issuedAtString(value))
+    return value.isValid() ? QJsonValue(faifocode::runner::pairing::issuedAtString(value))
                            : QJsonValue();
 }
 

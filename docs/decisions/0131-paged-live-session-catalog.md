@@ -76,14 +76,14 @@ Outside catalog application, every write and signal is still immediate.
 
 ## Verification and limits
 
-- `ketplus_provider_deletion_tests` covers the daemon side:
+- `faifocode_provider_deletion_tests` covers the daemon side:
   - an unpaged 1,300-session live catalog over the limit still fails closed;
   - the paged walk returns every id once, in order, in at least three pages, each
     under the frame limit;
   - malformed requests are rejected.
-- `ketplus_desktop_daemon_client_tests` covers Desktop refresh and discovery against a
+- `faifocode_desktop_daemon_client_tests` covers Desktop refresh and discovery against a
   real `SessionHost` over the socket, with the same catalog.
-- `ketplus_machine_composition_tests` covers a machine's list read in three pages.
+- `faifocode_machine_composition_tests` covers a machine's list read in three pages.
 - With the large-workspace benchmark on 3,000 conversations, Desktop lists all
   non-archived conversations. Startup CPU drops from about 18 s to about 2 s,
   against about 1 s for an empty install.

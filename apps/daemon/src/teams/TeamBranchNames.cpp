@@ -3,7 +3,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ketplus::daemon::teams::branch_names {
+namespace faifocode::daemon::teams::branch_names {
 
 namespace {
 
@@ -248,4 +248,4 @@ bool clashesWithAny(const QString& branch, const QSet<QString>& names) {
     return false;
 }
 
-} // namespace ketplus::daemon::teams::branch_names
+} // namespace faifocode::daemon::teams::branch_names

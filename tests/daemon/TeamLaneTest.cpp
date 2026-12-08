@@ -12,7 +12,7 @@
 #include <QStandardPaths>
 #include <QTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace team_test;
 
 namespace {

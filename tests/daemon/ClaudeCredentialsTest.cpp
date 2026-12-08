@@ -17,7 +17,7 @@
 #include <QTimer>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 struct MemoryStore {
     QByteArray bytes;
@@ -122,7 +122,7 @@ class ClaudeCredentialsTest : public QObject {
         LocalIpcServer server(&host, socketPath, token);
         server.setClaudeCredentials(&credentials);
         QVERIFY(server.listen());
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         const QList<QPair<QString, QJsonObject>> requests{
             {"status", {}},
             {"save", {{"enabled", true}, {"key", "sk-ant-ipc-fixture"}, {"budget_usd", 1}}},

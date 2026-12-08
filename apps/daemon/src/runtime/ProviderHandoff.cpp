@@ -9,7 +9,7 @@
 #include <QSaveFile>
 #include <QStringList>
 
-namespace ketplus::daemon::provider_handoff {
+namespace faifocode::daemon::provider_handoff {
 namespace {
 
 constexpr qsizetype maximumOutputCharacters = 400;
@@ -254,4 +254,4 @@ QString contextResetNote(const QString& transcriptPath) {
         .arg(transcriptPath);
 }
 
-} // namespace ketplus::daemon::provider_handoff
+} // namespace faifocode::daemon::provider_handoff

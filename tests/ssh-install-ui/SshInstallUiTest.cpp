@@ -1,6 +1,6 @@
 #include "FaifoAppearance.h"
+#include "FaifoCodeProductVersion.h"
 #include "FaifoDialog.h"
-#include "KetPlusProductVersion.h"
 #include "SshFixture.h"
 #include "remote/LinuxConnectDialog.h"
 #include "remote/LinuxMachineModel.h"
@@ -24,9 +24,9 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 
-using namespace ketplus;
-using namespace ketplus::remote::ssh;
-using namespace ketplus::remote::ssh::testing;
+using namespace faifocode;
+using namespace faifocode::remote::ssh;
+using namespace faifocode::remote::ssh::testing;
 namespace {
 // Tiny loopback HTTP server for the real network downloader. The artifact is streamed from
 // the task's complete cmake --install tree, not a copied executable or a fake daemon.
@@ -98,7 +98,7 @@ struct ReleaseServer : QTcpServer {
                                         &size) != 1)
             return false;
         const auto origin = "http://127.0.0.1:" + QString::number(serverPort());
-        channel = {QUrl(origin + "/manifest.json"), publicKey, KETPLUS_PRODUCT_VERSION,
+        channel = {QUrl(origin + "/manifest.json"), publicKey, FAIFOCODE_PRODUCT_VERSION,
                    "http://127.0.0.1:9", true};
         archive = qEnvironmentVariable("KETPLUS_T51_QA_ARCHIVE");
         QFile file(archive);
@@ -302,9 +302,9 @@ class SshInstallUiTest final : public QObject {
             env.insert("XDG_DATA_HOME", fixture.path("data"));
             env.insert("KETPLUS_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
             stop.setProcessEnvironment(env);
-            stop.start(KETPLUS_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
-                                          fixture.path("local.token"), "--timeout", "5", "call",
-                                          "daemon.stop_if_idle", "{}"});
+            stop.start(FAIFOCODE_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
+                                            fixture.path("local.token"), "--timeout", "5", "call",
+                                            "daemon.stop_if_idle", "{}"});
             stop.waitForFinished(10000);
         });
         const auto root = fixture.path(".local/opt/ketplus");
@@ -411,9 +411,9 @@ class SshInstallUiTest final : public QObject {
         auto stopEnvironment = QProcessEnvironment::systemEnvironment();
         stopEnvironment.insert("KETPLUS_DAEMON_DATA_DIR", fixture.path("data/Ketsuite/KetPlus"));
         stop.setProcessEnvironment(stopEnvironment);
-        stop.start(KETPLUS_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
-                                      fixture.path("local.token"), "--timeout", "5", "call",
-                                      "daemon.stop_if_idle", "{}"});
+        stop.start(FAIFOCODE_TEST_CTL, {"--socket", fixture.path("daemon.sock"), "--token-file",
+                                        fixture.path("local.token"), "--timeout", "5", "call",
+                                        "daemon.stop_if_idle", "{}"});
         QVERIFY(stop.waitForFinished(10000));
         QCOMPARE(stop.exitCode(), 0);
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(fixture.path("daemon.sock")), patience);

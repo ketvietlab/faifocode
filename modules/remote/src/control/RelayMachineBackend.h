@@ -9,7 +9,7 @@
 
 class QTimer;
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class ControlV2Client;
 class RelayEventStream;
 class RelayFrameLink;
@@ -216,4 +216,4 @@ class RelayMachineBackend final : public MachineBackend {
     quint64 eventsRound_{0};
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

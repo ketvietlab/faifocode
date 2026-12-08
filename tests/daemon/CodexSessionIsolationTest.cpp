@@ -11,7 +11,7 @@
 #include <QtTest>
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 bool fixture(const QString& path) {
     QFile file(path);
@@ -163,8 +163,8 @@ class CodexSessionIsolationTest final : public QObject {
     }
 
     void twoSessionsKeepHistoryWhileOnlyOneProcessRefreshes() {
-        KETPLUS_SKIP_ON_WINDOWS("the fixture records its exit from a SIGTERM handler, which "
-                                "Windows' forced process termination never runs");
+        FAIFOCODE_SKIP_ON_WINDOWS("the fixture records its exit from a SIGTERM handler, which "
+                                  "Windows' forced process termination never runs");
         QTemporaryDir folder;
         const auto path = folder.filePath(fixtureName("fake-codex"));
         QVERIFY(fixture(path));
@@ -397,6 +397,6 @@ class CodexSessionIsolationTest final : public QObject {
         adapter.stop();
     }
 };
-} // namespace ketplus::daemon
-QTEST_GUILESS_MAIN(ketplus::daemon::CodexSessionIsolationTest)
+} // namespace faifocode::daemon
+QTEST_GUILESS_MAIN(faifocode::daemon::CodexSessionIsolationTest)
 #include "CodexSessionIsolationTest.moc"

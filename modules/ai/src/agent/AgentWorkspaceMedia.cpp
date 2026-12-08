@@ -57,7 +57,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int codeStyledProperty = QTextFormat::UserProperty + 1;
@@ -1012,4 +1012,4 @@ void AgentWorkspaceView::submitConfiguredPrompt(const QString& prompt, const QVa
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

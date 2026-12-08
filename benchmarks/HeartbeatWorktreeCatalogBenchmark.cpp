@@ -31,7 +31,7 @@
 #include <time.h>
 #include <unistd.h>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 using Access = CloudPrivacyTestAccess;

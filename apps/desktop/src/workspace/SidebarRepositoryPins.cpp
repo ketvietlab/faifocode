@@ -4,7 +4,7 @@
 #include <QFileInfo>
 #include <QSettings>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 const auto kPinnedSetting = QStringLiteral("sidebar/pinnedRepositories");
@@ -57,4 +57,4 @@ void SidebarRepositoryPins::save() const {
         QSettings().setValue(kPinnedSetting, paths_);
 }
 
-} // namespace ketplus
+} // namespace faifocode

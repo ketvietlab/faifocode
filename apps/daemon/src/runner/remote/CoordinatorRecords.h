@@ -5,7 +5,7 @@
 
 // The peer sessions' view of the remote job records: every call goes to the coordinator, which
 // stays the only authority on a job's state.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 class CoordinatorRecords final : public peer::JobRecords {
   public:
@@ -36,4 +36,4 @@ class CoordinatorRecords final : public peer::JobRecords {
 // The view a peer session reads of a record.
 [[nodiscard]] peer::RecordView recordView(const jobs::RemoteJobRecord& record);
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

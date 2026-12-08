@@ -12,7 +12,7 @@
 class QAction;
 class QMenuBar;
 
-namespace ketplus::keymap {
+namespace faifocode::keymap {
 
 // The default shortcuts of another editor, laid over the menus' own. FaifoCode is the menus
 // as built; the others change only the commands whose keys differ.
@@ -55,4 +55,4 @@ class Keymap final {
     QHash<QString, Command> commands_;
 };
 
-} // namespace ketplus::keymap
+} // namespace faifocode::keymap

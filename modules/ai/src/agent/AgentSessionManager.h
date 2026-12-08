@@ -18,7 +18,7 @@
 
 class QSettings;
 
-namespace ketplus {
+namespace faifocode {
 
 class ActivityGroupLoader;
 class CodexAppServer;
@@ -455,4 +455,4 @@ class AgentSessionManager final : public QObject {
     quint64 historyUseCounter_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

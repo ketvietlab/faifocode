@@ -6,8 +6,8 @@
 #include <QJsonObject>
 #include <QTest>
 
-using namespace ketplus::schedule;
-namespace protocol = ketplus::daemon::protocol;
+using namespace faifocode::schedule;
+namespace protocol = faifocode::daemon::protocol;
 
 namespace {
 

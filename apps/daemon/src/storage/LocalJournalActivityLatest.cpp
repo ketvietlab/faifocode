@@ -7,7 +7,7 @@
 // T-91: a running activity group's heading names the step it is on. The summary carries that
 // step's latest item, trimmed to what a client needs to word it as its own row.
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // Output and results are what make an item large, and no row title reads them.
@@ -89,4 +89,4 @@ QJsonObject LocalJournal::activityGroupLatest(const QJsonObject& event, const qi
             {"completed", state.value(0).toString() == QStringLiteral("item.completed")}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

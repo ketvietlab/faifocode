@@ -50,12 +50,12 @@ no test is skipped in that proof:
 
 | Suite | Result |
 | --- | --- |
-| `ketplus_ssh_install_ui_tests` | 8 passed, 0 failed, 0 skipped |
-| `ketplus_remote_ssh_tunnel_tests` | 21 passed, 0 failed, 0 skipped |
-| `ketplus_remote_ssh_backend_tests` | 18 passed, 0 failed, 0 skipped |
-| `ketplus_daemon_upgrade_tests` | 6 passed, 0 failed, 0 skipped |
-| `ketplus_daemon_release_tests` | 19 passed, 0 failed, 0 skipped |
-| `ketplus_ssh_install_transaction_tests` | 22 passed |
+| `faifocode_ssh_install_ui_tests` | 8 passed, 0 failed, 0 skipped |
+| `faifocode_remote_ssh_tunnel_tests` | 21 passed, 0 failed, 0 skipped |
+| `faifocode_remote_ssh_backend_tests` | 18 passed, 0 failed, 0 skipped |
+| `faifocode_daemon_upgrade_tests` | 6 passed, 0 failed, 0 skipped |
+| `faifocode_daemon_release_tests` | 19 passed, 0 failed, 0 skipped |
+| `faifocode_ssh_install_transaction_tests` | 22 passed |
 
 The transaction suite uses disposable fixture runtimes to cover committed upgrade,
 rollback after upgrade/uninstall/startup, interrupted uploads, checksum/runtime/

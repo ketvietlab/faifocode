@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 // A measurement is only worth keeping while its row could plausibly return with
 // the window. Past that the map would grow for the life of the session.
@@ -226,4 +226,4 @@ int TranscriptRowGeometry::indexAtY(const qreal y) const {
     return std::max(0, int(above - tops_.cbegin()) - 1);
 }
 
-} // namespace ketplus
+} // namespace faifocode

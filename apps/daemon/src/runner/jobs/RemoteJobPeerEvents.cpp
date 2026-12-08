@@ -1,7 +1,7 @@
 #include "runner/jobs/RemoteJobCoordinator.h"
 
 // The inputs of a job's authenticated peer session, runner removal and the 20-minute window.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace {
 const QString jobMismatch = QStringLiteral("job_mismatch");
@@ -240,4 +240,4 @@ bool RemoteJobCoordinator::releaseRunner(const QString& taskId) {
     return true;
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

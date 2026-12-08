@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 QString taskKey(const qint64 teamId, const QString& taskId) {
@@ -139,4 +139,4 @@ HandoffFacts TeamCoordinator::handoffFor(const Team& team, const Task& task) con
             .headRead = head.has_value()};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

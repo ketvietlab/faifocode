@@ -5,7 +5,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
-namespace ketplus {
+namespace faifocode {
 void applyTranscriptSyntax(QTextDocument* document, faifo::Theme theme,
                            const ColorScheme* resolved) {
     if (resolved) {
@@ -57,4 +57,4 @@ void applyShellCommandSyntax(QTextDocument* document, const QString& command,
             highlighter->rehighlightBlock(block);
     }
 }
-} // namespace ketplus
+} // namespace faifocode

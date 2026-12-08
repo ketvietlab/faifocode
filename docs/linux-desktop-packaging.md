@@ -33,8 +33,8 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/build/home \
 
 `BUILD_ROOT` must name a new or this task's existing absolute directory. The
 output directory must be new; packaging refuses to delete existing artifacts.
-`KETPLUS_LINUX_PACKAGE_OUTPUT_DIR` can select a new output when reusing a build.
-The script builds Release Pro with `KETPLUS_PRODUCTION_RELEASE=ON`, remote demo
+`FAIFOCODE_LINUX_PACKAGE_OUTPUT_DIR` can select a new output when reusing a build.
+The script builds Release Pro with `FAIFOCODE_PRODUCTION_RELEASE=ON`, remote demo
 disabled, and the production control policy; it does not change account or
 service configuration. Qt 6.11.1, Node and browser/sidecar dependencies use their
 existing pins. The AppImage runtime is pinned by immutable asset ID and SHA-256

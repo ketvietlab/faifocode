@@ -4,7 +4,7 @@
 #include "flow/PairingFlow.h"
 #include "state/RunnerState.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 ExitCode pairDesktop(const CommandOptions& options, const Environment& environment) {
     if (!supportedPlatform(environment))
@@ -90,4 +90,4 @@ ExitCode pairDesktop(const CommandOptions& options, const Environment& environme
     return pinAndWait(*token, *desktop, identity->credential.runnerId, key, context);
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

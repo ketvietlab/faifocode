@@ -3,7 +3,7 @@
 ## Ownership decision
 
 This repository is public under MPL 2.0 and builds two editions (ADR 0029):
-FaifoCode (`KETPLUS_EDITION=lite`, the editor alone) and FaifoCode Pro (`pro`).
+FaifoCode (`FAIFOCODE_EDITION=lite`, the editor alone) and FaifoCode Pro (`pro`).
 Place code according to which edition needs it:
 
 | Capability | Location | Edition |
@@ -13,7 +13,7 @@ Place code according to which edition needs it:
 | AI provider transport and Agent Workspace | `modules/ai` | Pro |
 | Atlas process, WebView, and index | `modules/atlas` | Pro |
 | Local/remote host session control plane and Linux headless CLI | `apps/daemon` | Pro; the headless daemon also builds alone |
-| Local IPC, Qt Control v2 remote-client backend, device keys and credentials (`ketplus_control_crypto`) | `modules/remote` | Pro |
+| Local IPC, Qt Control v2 remote-client backend, device keys and credentials (`faifocode_control_crypto`) | `modules/remote` | Pro |
 | Canonical browser server (browser.v0) | `apps/browser` | Pro; bundled as a separate helper process, never linked |
 | Provider browser-tool launch settings and runtime discovery | `modules/browser` | Pro; Qt Core only |
 | FaifoComputer: macOS screen capture, accessibility and input for agents (ADR 0030) | `apps/computer` | Pro; a separately signed Swift app nested in `Contents/Helpers`, never linked |
@@ -63,13 +63,13 @@ new bundled executable or dependency needs the audit in `licensing.md`.
 
 `core/` must build and run without any Pro directory: the Lite edition adds only
 `core/`. Pro adds it with `add_subdirectory(core EXCLUDE_FROM_ALL)`, with the
-Lite executable and core tests disabled, and links exported `KetPlusCM::*`
+Lite executable and core tests disabled, and links exported `FaifoCodeCM::*`
 targets.
 
 Allowed:
 
 ```cmake
-target_link_libraries(pro_target PRIVATE KetPlusCM::editor)
+target_link_libraries(pro_target PRIVATE FaifoCodeCM::editor)
 ```
 
 Not allowed:
@@ -78,7 +78,7 @@ Not allowed:
 #include "../../../core/src/editor/InternalHeader.h"
 ```
 
-Do not add `KETPLUS_EDITION` checks inside `core/`. When Pro needs different
+Do not add `FAIFOCODE_EDITION` checks inside `core/`. When Pro needs different
 editor behavior, add a `core/` extension point and implement the Pro side in its
 own module. A change to both `core/` and a Pro module lands in one pull request.
 

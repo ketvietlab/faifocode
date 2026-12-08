@@ -43,7 +43,7 @@
 
 #include <algorithm>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 // Signs a client in for this process only; nothing reaches the keychain.
 class RemoteControlTestAccess {
   public:
@@ -54,9 +54,9 @@ class RemoteControlTestAccess {
                                   QJsonArray{QStringLiteral("ketplus.relay")});
     }
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-namespace ketplus {
+namespace faifocode {
 
 class RemoteControlViewTest final : public QObject {
     Q_OBJECT
@@ -98,7 +98,7 @@ void RemoteControlViewTest::initTestCase() {
 
 namespace {
 // KETPLUS_CONNECTIONS_CAPTURE=<dir> also saves each dialog over the window in both themes,
-// for the side by side with `KetPlusMock --screen=connections --open=pair|linux|signin`.
+// for the side by side with `FaifoCodeMock --screen=connections --open=pair|linux|signin`.
 void captureWindow(QWidget& view, const QString& name) {
     const auto dir = qEnvironmentVariable("KETPLUS_CONNECTIONS_CAPTURE");
     if (dir.isEmpty() || appTheme == nullptr)
@@ -409,7 +409,7 @@ void RemoteControlViewTest::sectionsFollowTheMock() {
     const auto text = [&view](const char* name) {
         return view.findChild<QLabel*>(QLatin1String(name))->text();
     };
-    QSignalSpy accounts(&view, &ketplus::RemoteControlView::accountChanged);
+    QSignalSpy accounts(&view, &faifocode::RemoteControlView::accountChanged);
     view.applyStatus({{QStringLiteral("configured"), true},
                       {QStringLiteral("account"),
                        QJsonObject{{QStringLiteral("display_name"), QStringLiteral("Minh Tran")},
@@ -712,7 +712,7 @@ void RemoteControlViewTest::signInFormIsAnExplicitSecondaryFlow() {
 }
 
 void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
-#if !defined(KETPLUS_REMOTE_DEMO_AVAILABLE)
+#if !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
     QSKIP("Synthetic remote data is compiled only into opted-in Debug builds.");
 #else
     qputenv("KETPLUS_REMOTE_DEMO", "1");
@@ -779,7 +779,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     QVERIFY(devices->width() >= 650);
     QVERIFY(devices->width() < view.width());
     // KETPLUS_CONNECTIONS_CAPTURE=<dir> saves the signed-in page in both themes, at the mock's
-    // 1280 × 820, for the side by side with `KetPlusMock --screen=connections`.
+    // 1280 × 820, for the side by side with `FaifoCodeMock --screen=connections`.
     if (const auto dir = qEnvironmentVariable("KETPLUS_CONNECTIONS_CAPTURE"); !dir.isEmpty()) {
         const QSize size = view.size();
         view.resize(1280 - 240, 820);
@@ -983,7 +983,7 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
 }
 
 void RemoteControlViewTest::demoSignOutReturnsToSingleAction() {
-#if !defined(KETPLUS_REMOTE_DEMO_AVAILABLE)
+#if !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
     QSKIP("Synthetic remote data is compiled only into opted-in Debug builds.");
 #else
     qputenv("KETPLUS_REMOTE_DEMO", "1");
@@ -1008,7 +1008,7 @@ void RemoteControlViewTest::demoSignOutReturnsToSingleAction() {
 #endif
 }
 
-} // namespace ketplus
+} // namespace faifocode
 
-QTEST_MAIN(ketplus::RemoteControlViewTest)
+QTEST_MAIN(faifocode::RemoteControlViewTest)
 #include "RemoteControlViewTest.moc"

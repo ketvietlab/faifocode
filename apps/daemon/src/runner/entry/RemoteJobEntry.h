@@ -9,13 +9,13 @@
 #include <memory>
 #include <optional>
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 class RemoteJobs;
 }
 
 // Where the background task runtime meets the remote jobs: the checks before a task with
 // runs_on exists, its submit once approved, and its records in replies.
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 class RemoteJobEntry final : public RemoteJobPort {
   public:
@@ -46,4 +46,4 @@ class RemoteJobEntry final : public RemoteJobPort {
     std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

@@ -22,7 +22,7 @@ void resetCredentials() {
     reads.clear();
 }
 } // namespace r03
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 CredentialStore::CredentialStore(QString service) : service_(std::move(service)) {}
 QByteArray CredentialStore::read(const QString& account, QString* error) const {
     if (account == r03::failReadsOf) {
@@ -127,4 +127,4 @@ bool CredentialStore::batch(const std::function<bool(CredentialStore&, QString*)
         *error = "Synthetic credential operation aborted";
     return accepted && committed;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // Context & limits, opened from the composer's ring: a port of FaifoCode desktop's
 // UsageLimitsPopover and ClaudeUsageSection. No title; sections split by rules: the

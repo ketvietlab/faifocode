@@ -8,7 +8,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr qsizetype maximumWindowBytes = 512 * 1024;
@@ -375,4 +375,4 @@ TranscriptWindow LocalJournal::transcriptWindowImpl(
     return page;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -7,7 +7,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 namespace {
 
@@ -94,4 +94,4 @@ void AcceptedJobsFile::dropExpired() {
     m_jobs.removeIf([&](const Record& record) { return record.acceptedAt <= oldest; });
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

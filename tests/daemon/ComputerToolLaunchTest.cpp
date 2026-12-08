@@ -8,7 +8,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-namespace computer = ketplus::computer_tools;
+namespace computer = faifocode::computer_tools;
 
 namespace {
 QString makeAgentApp(const QString& root) {

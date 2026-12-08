@@ -7,7 +7,7 @@
 #include <span>
 
 // Which channel and direction each frame type uses, and its size limit.
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 
 // The three reliable ordered data channels of the peer connection. `Bulk` carries raw snapshot
 // chunk transfers only, so no JSON frame is routed to it.
@@ -28,4 +28,4 @@ struct Route {
 [[nodiscard]] const Route* routeFor(QAnyStringView type);
 [[nodiscard]] bool allows(const Route& route, Direction direction);
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

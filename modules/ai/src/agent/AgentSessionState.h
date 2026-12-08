@@ -12,7 +12,7 @@
 #include <QStringList>
 #include <QUuid>
 
-namespace ketplus {
+namespace faifocode {
 
 struct AgentSessionManager::Session final {
     QString id{QUuid::createUuid().toString(QUuid::WithoutBraces)};
@@ -216,4 +216,4 @@ inline qint64 daemonTimestamp(const QString& value) {
     return time.isValid() ? time.toMSecsSinceEpoch() : 0;
 }
 
-} // namespace ketplus
+} // namespace faifocode

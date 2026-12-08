@@ -9,17 +9,17 @@ find_package(Qt6 6.11 REQUIRED COMPONENTS Concurrent Core Gui Network Sql Test W
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 include("${REPO}/cmake/Warnings.cmake")
-configure_file("${REPO}/cmake/KetPlusProductVersion.h.in" "${CMAKE_CURRENT_BINARY_DIR}/KetPlusProductVersion.h" @ONLY)
+configure_file("${REPO}/cmake/FaifoCodeProductVersion.h.in" "${CMAKE_CURRENT_BINARY_DIR}/FaifoCodeProductVersion.h" @ONLY)
 include("${REPO}/cmake/WebRtc.cmake")
 set(DAEMON "${REPO}/apps/daemon/src")
 # The daemon's own source lists, so this build cannot fall behind the daemon it characterizes.
 include("${REPO}/apps/daemon/sources.cmake")
 include("${REPO}/modules/browser/sources.cmake")
-list(TRANSFORM KETPLUS_DAEMON_CORE_SOURCES PREPEND "${REPO}/apps/daemon/")
-list(TRANSFORM KETPLUS_BROWSER_TOOLS_SOURCES PREPEND "${REPO}/modules/browser/")
+list(TRANSFORM FAIFOCODE_DAEMON_CORE_SOURCES PREPEND "${REPO}/apps/daemon/")
+list(TRANSFORM FAIFOCODE_BROWSER_TOOLS_SOURCES PREPEND "${REPO}/modules/browser/")
 # CredentialStore.cpp (OS key storage) is replaced by MemoryCredentials.cpp.
-add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${KETPLUS_DAEMON_CORE_SOURCES}
-  ${KETPLUS_BROWSER_TOOLS_SOURCES} "${REPO}/modules/remote/src/DaemonPaths.cpp"
+add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${FAIFOCODE_DAEMON_CORE_SOURCES}
+  ${FAIFOCODE_BROWSER_TOOLS_SOURCES} "${REPO}/modules/remote/src/DaemonPaths.cpp"
   "${REPO}/modules/remote/src/TeamLanguage.cpp"
   "${REPO}/modules/remote/src/TranscriptVisibility.cpp"
   "${REPO}/modules/remote/src/Schedule.cpp"
@@ -43,7 +43,7 @@ target_include_directories(r03_privacy_core PUBLIC "${DAEMON}" "${REPO}/modules/
   "${REPO}/modules/computer/src" "${REPO}/modules/runner/src"
   "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(r03_privacy_core PUBLIC Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql Qt6::WebSockets
-  OpenSSL::Crypto LibDataChannel::LibDataChannelStatic ketplus_peer_link)
+  OpenSSL::Crypto LibDataChannel::LibDataChannelStatic faifocode_peer_link)
 if(APPLE)
   # Linked like the daemon; the Claude login entries are not used by these tests.
   target_link_libraries(r03_privacy_core PRIVATE "-framework Security" "-framework CoreFoundation")
@@ -55,10 +55,10 @@ target_link_libraries(r03_daemon_protocol_regression PRIVATE r03_privacy_core Qt
 add_executable(r03_daemon_transcript_window_regression
   "${REPO}/tests/daemon/DaemonTranscriptWindowTest.cpp")
 target_link_libraries(r03_daemon_transcript_window_regression PRIVATE r03_privacy_core Qt6::Test)
-ketplus_enable_warnings(r03_privacy_core)
-ketplus_enable_warnings(r03_cloud_privacy_tests)
-ketplus_enable_warnings(r03_daemon_protocol_regression)
-ketplus_enable_warnings(r03_daemon_transcript_window_regression)
+faifocode_enable_warnings(r03_privacy_core)
+faifocode_enable_warnings(r03_cloud_privacy_tests)
+faifocode_enable_warnings(r03_daemon_protocol_regression)
+faifocode_enable_warnings(r03_daemon_transcript_window_regression)
 enable_testing()
 add_test(NAME r03_cloud_privacy_tests COMMAND r03_cloud_privacy_tests)
 add_test(NAME r03_daemon_protocol_regression COMMAND r03_daemon_protocol_regression)
@@ -67,11 +67,11 @@ add_test(NAME r03_daemon_transcript_window_regression
 
 add_executable(r03_cloud_trust_lifecycle_tests CloudTrustLifecycleTest.cpp)
 target_link_libraries(r03_cloud_trust_lifecycle_tests PRIVATE r03_privacy_core Qt6::Test)
-ketplus_enable_warnings(r03_cloud_trust_lifecycle_tests)
+faifocode_enable_warnings(r03_cloud_trust_lifecycle_tests)
 add_test(NAME r03_cloud_trust_lifecycle_tests COMMAND r03_cloud_trust_lifecycle_tests)
 add_executable(r03_sender_key_cache_tests SenderKeyCacheTest.cpp)
 target_link_libraries(r03_sender_key_cache_tests PRIVATE r03_privacy_core Qt6::Test)
-ketplus_enable_warnings(r03_sender_key_cache_tests)
+faifocode_enable_warnings(r03_sender_key_cache_tests)
 add_test(NAME r03_sender_key_cache_tests COMMAND r03_sender_key_cache_tests)
 
 # Match the routing sources added to the production daemon composition.
@@ -94,12 +94,12 @@ add_executable(r03_remote_control_client_tests "${REPO}/tests/daemon/RemoteContr
   "${REPO}/modules/remote/src/control/ControlV2Transcript.cpp"
   "${REPO}/modules/remote/src/control/ControlV2Worktrees.cpp")
 target_link_libraries(r03_remote_control_client_tests PRIVATE r03_privacy_core Qt6::Test)
-ketplus_enable_warnings(r03_remote_control_client_tests)
+faifocode_enable_warnings(r03_remote_control_client_tests)
 add_test(NAME r03_remote_control_client_tests COMMAND r03_remote_control_client_tests)
 
 # Use the real store/locking/codec with a counting OS adapter, never a user keychain.
 add_executable(r03_credential_batch_tests CredentialBatchTest.cpp
   "${REPO}/modules/remote/src/cloud/CredentialStore.cpp")
 target_link_libraries(r03_credential_batch_tests PRIVATE r03_privacy_core Qt6::Test)
-ketplus_enable_warnings(r03_credential_batch_tests)
+faifocode_enable_warnings(r03_credential_batch_tests)
 add_test(NAME r03_credential_batch_tests COMMAND r03_credential_batch_tests)

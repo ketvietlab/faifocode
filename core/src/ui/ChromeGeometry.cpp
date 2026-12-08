@@ -11,7 +11,7 @@
 #include <QVariantMap>
 #include <QWidget>
 
-namespace ketplus::chrome_geometry {
+namespace faifocode::chrome_geometry {
 namespace {
 constexpr auto metricsKey = "_ketChromeMetrics";
 constexpr auto zoomKey = "_ketChromeZoom";
@@ -125,4 +125,4 @@ void apply(QWidget* surface, int zoom) {
         if (child->property(metricsKey).isValid())
             applyObject(child, zoom);
 }
-} // namespace ketplus::chrome_geometry
+} // namespace faifocode::chrome_geometry

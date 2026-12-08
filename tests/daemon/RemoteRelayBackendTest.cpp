@@ -12,12 +12,12 @@
 #include <QTemporaryDir>
 
 // ADR 0119 Relay backend against the loopback relay of SyntheticRelay.h.
-namespace ketplus::remote {
+namespace faifocode::remote {
 class RelayMachineBackendTestAccess {
   public:
     static void dropSigningKeys(RelayMachineBackend& backend) { backend.signing_.clear(); }
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
 namespace {
 struct Answer {
@@ -355,8 +355,8 @@ class RemoteRelayBackendTest final : public QObject {
                 return {};
             };
             relay.hostPaused = true;
-            ketplus::remote::MachineAttachmentUpload upload(&backend, "opaque-session", 3);
-            QSignalSpy finished(&upload, &ketplus::remote::MachineAttachmentUpload::finished);
+            faifocode::remote::MachineAttachmentUpload upload(&backend, "opaque-session", 3);
+            QSignalSpy finished(&upload, &faifocode::remote::MachineAttachmentUpload::finished);
             const QByteArray bytes =
                 mediaType == "text/plain"
                     ? QByteArray(40 * 1024, 't')

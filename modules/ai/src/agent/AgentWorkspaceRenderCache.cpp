@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <chrono>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -123,4 +123,4 @@ bool AgentWorkspaceView::benchmarkUsableViewport() const {
     return false;
 }
 
-} // namespace ketplus
+} // namespace faifocode

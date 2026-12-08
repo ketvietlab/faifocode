@@ -17,7 +17,7 @@
 // logic in this directory opens no socket, starts no peer connection, reads no clock and no
 // file: every effect goes through these interfaces, and every answer comes back as a call on
 // the logic object that owns the port.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 using Channel = daemon::transport::Channel;
 
@@ -137,4 +137,4 @@ class PinLookup {
     activePin(const QString& machineId) const = 0;
 };
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

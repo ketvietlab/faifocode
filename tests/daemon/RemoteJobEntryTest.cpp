@@ -11,7 +11,7 @@
 #include <QTest>
 
 using namespace remote_jobs_test;
-using namespace ketplus::daemon::runner::entry;
+using namespace faifocode::daemon::runner::entry;
 
 namespace {
 
@@ -287,7 +287,7 @@ class RemoteJobEntryTest final : public QObject {
         Entry e;
         Worktree w;
         QStringList ids;
-        for (int i = 0; i < ketplus::daemon::runner::jobs::maximumOutstanding; ++i) {
+        for (int i = 0; i < faifocode::daemon::runner::jobs::maximumOutstanding; ++i) {
             const QString id = taskIdOf(e.h.f.ledger->create(intentFor(QString::number(i))));
             QVERIFY(!id.isEmpty());
             ids.append(id);

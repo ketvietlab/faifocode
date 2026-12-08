@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 namespace {
 
 class SettingsNotifier final : public QObject {
@@ -104,6 +104,6 @@ void CodexLaunchReloader::evaluate() {
     emit restartRequested();
 }
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools
 
 #include "CodexLaunchReloader.moc"

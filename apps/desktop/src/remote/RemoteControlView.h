@@ -17,17 +17,17 @@ class Avatar;
 class Dialog;
 class EmptyState;
 } // namespace faifo
-namespace ketplus {
+namespace faifocode {
 class LinuxMachinesSection;
 class RemoteActivitySection;
 class RemoteConnectionsIntro;
-} // namespace ketplus
+} // namespace faifocode
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class DaemonClient;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class RemoteControlView final : public QWidget {
     Q_OBJECT
@@ -139,4 +139,4 @@ class RemoteControlView final : public QWidget {
     bool applyingDesignSystemStyle_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

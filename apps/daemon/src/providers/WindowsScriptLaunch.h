@@ -3,7 +3,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Launch description for a provider CLI on any host. On Windows an npm-style `.cmd`/`.bat`
 // shim is started through `cmd.exe` with `nativeArguments`, because Qt's normal quoting does
 // not follow cmd.exe's parsing; a `.ps1` goes through PowerShell. Everything else, and every
@@ -23,4 +23,4 @@ struct ScriptLaunch final {
                                         bool windows, const QString& systemRoot);
 [[nodiscard]] ScriptLaunch scriptLaunchForHost(const QString& executable,
                                                const QStringList& arguments);
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

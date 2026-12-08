@@ -8,7 +8,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 
 enum class Channel { Control = 0, Events = 1, Bulk = 2 };
 struct Packet {
@@ -61,4 +61,4 @@ class FrameCodec final {
     QHash<quint64, Transfer> transfers_;
 };
 
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

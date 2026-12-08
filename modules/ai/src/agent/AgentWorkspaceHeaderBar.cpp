@@ -5,7 +5,7 @@
 #include <QQuickView>
 #include <QtMath>
 
-namespace ketplus {
+namespace faifocode {
 
 void AgentWorkspaceView::setConversationView(const QString& view, const bool enabled) {
     if (view == conversationView_ && enabled == conversationViewsEnabled_)
@@ -47,4 +47,4 @@ void AgentWorkspaceView::destroyHeaderBar() {
     headerBarView_ = nullptr;
 }
 
-} // namespace ketplus
+} // namespace faifocode

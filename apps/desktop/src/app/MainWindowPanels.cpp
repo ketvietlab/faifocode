@@ -50,7 +50,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString normalizedPath(const QString& path) {
     if (path.isEmpty()) {
@@ -508,4 +508,4 @@ void MainWindow::focusTerminal() {
     setTerminalVisible(true);
 }
 
-} // namespace ketplus
+} // namespace faifocode

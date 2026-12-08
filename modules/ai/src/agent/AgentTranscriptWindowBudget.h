@@ -5,7 +5,7 @@
 
 #include <limits>
 
-namespace ketplus::transcript_window {
+namespace faifocode::transcript_window {
 
 inline constexpr int maximumMessages = 300;
 // A window is sized to show about this many viewports, within these bounds.
@@ -61,4 +61,4 @@ struct ByteCut final {
 // render renderedHeight in total, clamped to [maximumMessages, largestMessageBudget].
 [[nodiscard]] int messageBudget(double renderedHeight, int loadedMessages, double viewportHeight);
 
-} // namespace ketplus::transcript_window
+} // namespace faifocode::transcript_window

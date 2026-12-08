@@ -9,7 +9,7 @@
 class QLockFile;
 class QTimer;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class ClaudeAdapter;
 class CodexAdapter;
@@ -71,4 +71,4 @@ class DaemonService final : public QObject {
     QTimer* spaceTimer_{nullptr};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

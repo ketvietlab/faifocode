@@ -4,7 +4,7 @@
 
 #include <QDateTime>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 TeamResult TeamCoordinator::noteLeaderInterrupt(const qint64 teamId, const QString& sessionId,
                                                 const QString& reason, const QString& actor) {
@@ -58,4 +58,4 @@ TeamResult TeamCoordinator::noteLeaderInterrupt(const qint64 teamId, const QStri
     return {.teamId = teamId};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

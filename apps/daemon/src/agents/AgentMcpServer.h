@@ -5,7 +5,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon::agent_mcp {
+namespace faifocode::daemon::agent_mcp {
 
 // Calls one agents.* or session.task.* operation using the bound agent token.
 using DaemonCall = std::function<QJsonObject(const QString& operation, const QJsonObject& payload)>;
@@ -21,4 +21,4 @@ using DaemonCall = std::function<QJsonObject(const QString& operation, const QJs
 // KETPLUS_AGENT_TOKEN, through the daemon socket in KETPLUS_AGENT_SOCKET. Returns the exit code.
 int run();
 
-} // namespace ketplus::daemon::agent_mcp
+} // namespace faifocode::daemon::agent_mcp

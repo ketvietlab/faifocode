@@ -8,7 +8,7 @@
 #include <utility>
 
 // The Relay socket and the runner links of RemoteJobs.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 namespace {
 Q_LOGGING_CATEGORY(lcRemoteLinks, "ketplus.runner.remote")
@@ -142,4 +142,4 @@ void RemoteJobs::CurrentLinks::close(const QString& connectionId, const QString&
         links_->close(connectionId, reason);
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

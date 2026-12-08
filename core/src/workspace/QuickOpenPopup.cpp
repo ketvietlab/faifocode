@@ -7,7 +7,7 @@
 #include <QLineEdit>
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 QuickOpenPopup::QuickOpenPopup(QWidget* parent)
     : QFrame(parent), palette_(new faifo::CommandPalette(parent)) {
     setAttribute(Qt::WA_NoSystemBackground);
@@ -118,4 +118,4 @@ void QuickOpenPopup::moveCurrentRow(int offset) {
             qBound(0, palette_->highlightedIndex() + offset, int(visibleIndexes_.size()) - 1));
 }
 void QuickOpenPopup::reposition() { setGeometry(parentWidget()->rect()); }
-} // namespace ketplus
+} // namespace faifocode

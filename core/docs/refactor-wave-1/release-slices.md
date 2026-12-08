@@ -63,7 +63,7 @@ Required tests:
 - compatibility adapter retains existing constructors/signals, apply-all Save,
   dialog-wide buffered Reset, Cancel, and ThemeManager preview rollback.
 
-Dependencies: Qt Core/Widgets/Test and existing `KetPlusCM::settings_ui` only.
+Dependencies: Qt Core/Widgets/Test and existing `FaifoCodeCM::settings_ui` only.
 No token resolver or Git operation dependency should enter this slice.
 
 ## Later independent slices
@@ -75,7 +75,7 @@ No token resolver or Git operation dependency should enter this slice.
 4. Optional installable SDK hardening if install/export support is requested.
 
 Installable SDK work is not a blocker for current build-tree consumers of
-exported `KetPlusCM::*` targets.
+exported `FaifoCodeCM::*` targets.
 
 ## Release gate
 

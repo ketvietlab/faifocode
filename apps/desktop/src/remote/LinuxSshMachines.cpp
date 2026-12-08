@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using remote::MachineBackend;
@@ -431,4 +431,4 @@ void LinuxSshMachines::trustIdentity(const QString& machineId) {
         emit notice(error, true);
 }
 
-} // namespace ketplus
+} // namespace faifocode

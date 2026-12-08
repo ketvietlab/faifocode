@@ -24,7 +24,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int pathRole = Qt::UserRole + 1;
@@ -337,4 +337,4 @@ void SearchPanel::activateItem(QTreeWidgetItem* item) {
                         item->data(0, lengthRole).toInt());
 }
 
-} // namespace ketplus
+} // namespace faifocode

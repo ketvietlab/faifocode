@@ -3,7 +3,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 
 // How to start mmdc. The rules are for Windows, where mmdc is an npm `.cmd` shim, but the
 // function is platform independent so they can be tested everywhere.
@@ -30,4 +30,4 @@ struct MermaidLaunch final {
 [[nodiscard]] QString cmdCommandLine(const QString& program, const QStringList& arguments,
                                      bool* ok);
 
-} // namespace ketplus
+} // namespace faifocode

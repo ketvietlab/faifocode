@@ -5,7 +5,7 @@
 #include <QSignalBlocker>
 #include <QStatusBar>
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::setCompactConversationWindow(const bool enabled) {
     if (enabled == compactConversationWindow_)
         return;
@@ -51,4 +51,4 @@ void MainWindow::setCompactConversationWindow(const bool enabled) {
         compactConversationAction_->setChecked(enabled);
     }
 }
-} // namespace ketplus
+} // namespace faifocode

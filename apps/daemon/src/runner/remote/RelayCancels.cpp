@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 namespace {
 Q_LOGGING_CATEGORY(lcCancels, "ketplus.runner.remote")
@@ -107,4 +107,4 @@ void RelayCancels::retry(const QString& taskId) {
     });
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

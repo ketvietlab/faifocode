@@ -10,7 +10,7 @@
 
 class QObject;
 
-namespace ketplus::daemon::review_integrity {
+namespace faifocode::daemon::review_integrity {
 
 // What one review request reviews.
 struct Scope final {
@@ -60,4 +60,4 @@ void capture(QObject* owner, const Scope& scope, std::function<void(Snapshot)> d
 // The review role for a Codex reviewer, put before the request in its prompt.
 [[nodiscard]] QString codexReviewInstructions();
 
-} // namespace ketplus::daemon::review_integrity
+} // namespace faifocode::daemon::review_integrity

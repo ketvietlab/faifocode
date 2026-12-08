@@ -13,7 +13,7 @@
 #include <QtTest>
 #include <algorithm>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 QByteArray sparse() {
     return R"({"schemaVersion":1,"id":"test-scheme","name":"Test","kind":"highContrast","extends":"builtin-dark"})";

@@ -15,7 +15,7 @@
 #include <QtTest>
 
 using namespace agent_test;
-using ketplus::daemon::team_git::output;
+using faifocode::daemon::team_git::output;
 
 namespace {
 
@@ -321,11 +321,11 @@ class TeamLeaderCheckoutTest final : public QObject {
         git(repo, {"fetch", "-q", "origin"});
         git(repo, {"branch", "feat/cart", "origin/feat/cart"});
 
-        namespace teams = ketplus::daemon::teams;
+        namespace teams = faifocode::daemon::teams;
         const teams::Team team{.repository = repo, .integrationBranch = "release/team"};
         const teams::Task task{
             .branch = "feat/cart", .baseCommit = original, .headCommit = ref(publisher, "HEAD")};
-        const auto diff = ketplus::daemon::team_git::taskDiff(team, task);
+        const auto diff = faifocode::daemon::team_git::taskDiff(team, task);
         QVERIFY(diff);
         QCOMPARE(diff->files, (QStringList{"task-change"}));
         QVERIFY(diff->diff.contains("review this"));
@@ -774,11 +774,11 @@ class TeamLeaderCheckoutTest final : public QObject {
             {"remote", "set-url", "origin", "ssh://git@example.invalid" + repository + ".git"});
         git(repository, {"config", "core.sshCommand", fakeSsh + " -o IdentitiesOnly=yes"});
 
-        ketplus::daemon::teams::Team team;
+        faifocode::daemon::teams::Team team;
         team.repository = repository;
         team.integrationBranch = "release/team";
-        QCOMPARE(ketplus::daemon::team_git::fetchIntegration(team),
-                 ketplus::daemon::team_git::IntegrationFetch::fetched);
+        QCOMPARE(faifocode::daemon::team_git::fetchIntegration(team),
+                 faifocode::daemon::team_git::IntegrationFetch::fetched);
         QCOMPARE(ref(repository, "refs/remotes/origin/release/team"), ref(repository, "HEAD"));
 
         QFile recorded(log);

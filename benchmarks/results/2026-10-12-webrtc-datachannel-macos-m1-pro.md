@@ -25,7 +25,7 @@ performance.
 
 ## In process (two peers, 64 MiB bulk)
 
-`ketplus_webrtc_spike p2p|relay <url> --bulk-mib 64 [--high-water-kib N]`
+`faifocode_webrtc_spike p2p|relay <url> --bulk-mib 64 [--high-water-kib N]`
 
 | Backend and path | Selected pair (local → remote) | Open | Idle RTT p50 / p99 | High water | Bulk | SHA-256 | RTT during bulk p50 / p99 | Max RSS |
 | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
@@ -55,7 +55,7 @@ the GLib main loop thread.
 
 ## Against Chromium (32 MiB each way, host high water 1 MiB)
 
-`ketplus_webrtc_spike serve 8765 --high-water-kib 1024`, then
+`faifocode_webrtc_spike serve 8765 --high-water-kib 1024`, then
 `interop.html?mib=32[&relay=udp|tcp]` served from `http://127.0.0.1:8766`.
 
 | Path | Chromium pair | Host pair | Open | Idle RTT p50 / p99 | Upload | Download | SHA-256 | RTT during download p50 / p95 / p99 | Host max RSS |
@@ -72,7 +72,7 @@ reach the host's LAN candidates. The run above relayed over the LAN address.
 
 ## Against iOS libwebrtc (32 MiB each way, host high water 1 MiB)
 
-`ketplus_webrtc_spike serve 8765 --high-water-kib 1024`, then the iOS spike's
+`faifocode_webrtc_spike serve 8765 --high-water-kib 1024`, then the iOS spike's
 `testAgainstSpikeHost` with `KETPLUS_SPIKE_RELAY` unset, `udp`, `tcp` or `tls`.
 TURN rows are relay only on iOS. The client offers when gathering completes or
 one second after its first candidate, whichever is sooner.

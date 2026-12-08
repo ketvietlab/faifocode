@@ -10,7 +10,7 @@
 // The registry rows of remote jobs. A task created with runs_on has a remote row from the
 // start: reserved (revision 0, runs_on and timeout only) until its record is first stored, then
 // started. A remote task never runs locally.
-namespace ketplus::daemon::remote_job_rows {
+namespace faifocode::daemon::remote_job_rows {
 
 enum class Phase { Local, Reserved, Started };
 
@@ -32,4 +32,4 @@ enum class Phase { Local, Reserved, Started };
 [[nodiscard]] QString changeRefusal(QSqlDatabase database, const QString& taskId,
                                     const QString& state);
 
-} // namespace ketplus::daemon::remote_job_rows
+} // namespace faifocode::daemon::remote_job_rows

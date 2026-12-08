@@ -8,7 +8,7 @@
 #include <optional>
 
 // The ketplus-runner commands. Each prints through the environment and returns its exit code.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct Environment;
 
@@ -36,4 +36,4 @@ struct CommandOptions {
 [[nodiscard]] int runCli(const QStringList& arguments, const Environment& environment);
 [[nodiscard]] QString helpText();
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

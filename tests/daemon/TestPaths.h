@@ -11,22 +11,22 @@ inline QString absoluteTestPath(const QString& name) { return QDir::rootPath() +
 // and in docs/testing.md. Elsewhere these expand to nothing. Setting KETPLUS_RUN_SKIPPED runs
 // them anyway, to investigate one.
 #if defined(Q_OS_WIN)
-#define KETPLUS_SKIP_ON_WINDOWS(reason)                                                            \
+#define FAIFOCODE_SKIP_ON_WINDOWS(reason)                                                          \
     do {                                                                                           \
         if (qEnvironmentVariableIsEmpty("KETPLUS_RUN_SKIPPED"))                                    \
             QSKIP(reason);                                                                         \
     } while (false)
-#define KETPLUS_SKIP_ROW_ON_WINDOWS(tag, reason)                                                   \
+#define FAIFOCODE_SKIP_ROW_ON_WINDOWS(tag, reason)                                                 \
     do {                                                                                           \
         if (QByteArray(QTest::currentDataTag()) == QByteArray(tag) &&                              \
             qEnvironmentVariableIsEmpty("KETPLUS_RUN_SKIPPED"))                                    \
             QSKIP(reason);                                                                         \
     } while (false)
 #else
-#define KETPLUS_SKIP_ON_WINDOWS(reason)                                                            \
+#define FAIFOCODE_SKIP_ON_WINDOWS(reason)                                                          \
     do {                                                                                           \
     } while (false)
-#define KETPLUS_SKIP_ROW_ON_WINDOWS(tag, reason)                                                   \
+#define FAIFOCODE_SKIP_ROW_ON_WINDOWS(tag, reason)                                                 \
     do {                                                                                           \
     } while (false)
 #endif

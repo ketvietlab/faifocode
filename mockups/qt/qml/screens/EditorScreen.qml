@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // Files & Editor: the explorer, editor tabs, breadcrumb, a read-only code view and the
 // status bars, and the terminal below the editor. Folders open and close; files open in tabs.

@@ -22,7 +22,7 @@ class QMenu;
 class QLabel;
 class QVBoxLayout;
 
-namespace ketplus {
+namespace faifocode {
 
 // A team's folder inside its repository (ADR 0114, #464). `members` are conversation maps in the
 // folder's order, leader first; each carries "teamRole" and its locked role tag in "tags", whose
@@ -192,4 +192,4 @@ class SidebarRepositoryList final : public QWidget {
     bool built_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

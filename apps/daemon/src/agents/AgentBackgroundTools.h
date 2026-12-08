@@ -6,7 +6,7 @@
 
 // The provider-neutral MCP surface of ADR 0127. The daemon authenticates the
 // caller and validates the full spec; these schemas never grant execution.
-namespace ketplus::daemon::agent_mcp::background_tools {
+namespace faifocode::daemon::agent_mcp::background_tools {
 
 inline QJsonObject object(const QJsonObject& properties, const QStringList& required = {}) {
     QJsonObject result{
@@ -146,4 +146,4 @@ inline QString instructions() {
         "[/FaifoCode background tasks]");
 }
 
-} // namespace ketplus::daemon::agent_mcp::background_tools
+} // namespace faifocode::daemon::agent_mcp::background_tools

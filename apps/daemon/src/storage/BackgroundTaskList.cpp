@@ -5,7 +5,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonObject BackgroundTaskLedger::list(const BackgroundTaskOwner& owner, const QString& cursor,
                                        int limit, bool localAdministration) {
     const auto error = [](const QString& code, const QString& message) {
@@ -111,4 +111,4 @@ bool BackgroundTaskLedger::ownsLiveJobs(const BackgroundTaskOwner& owner) const 
     query.addBindValue(owner.generation);
     return query.exec() && query.next();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

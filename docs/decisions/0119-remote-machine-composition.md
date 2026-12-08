@@ -76,7 +76,7 @@ Three implementations:
   maps operations to request types and `readyChanged` / `disconnected` to
   connection states; queueing before the hello, replay after a disconnect and
   reconnect backoff stay in `DaemonClient`. This Mac behaves exactly as before.
-- **SSH** — `SshMachineBackend` (`ketplus_remote_ssh_backend`): the same
+- **SSH** — `SshMachineBackend` (`faifocode_remote_ssh_backend`): the same
   `DaemonMachineBackend` operations with the host's machine id and
   `Route::Ssh`, over a remote-mode `DaemonClient` that adopts `SshTunnel`'s
   connection, which `ssh -W` bridges to the Linux user's own daemon socket

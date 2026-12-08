@@ -14,7 +14,7 @@
 #include <QSpinBox>
 #include <QTimer>
 #include <QtTest>
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 QJsonObject state(qint64 revision = 0, int days = 30, bool automatic = true) {
     return {{"ok", true},

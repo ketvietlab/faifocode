@@ -17,7 +17,7 @@
 namespace runner_run_test {
 namespace {
 
-const QString program = QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH);
+const QString program = QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH);
 
 // Waits for `done`, settling the loop's Relay calls on the way.
 bool settleUntil(Run& run, const std::function<bool()>& done, const int ms = 90'000) {

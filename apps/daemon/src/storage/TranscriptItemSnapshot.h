@@ -2,7 +2,7 @@
 
 #include <QJsonObject>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 inline bool hasAuthoritativeAssistantText(const QJsonObject& payload) {
     const QJsonObject item = payload.value(QStringLiteral("item")).toObject();
@@ -21,4 +21,4 @@ inline bool isAssistantItem(const QJsonObject& payload) {
                : item.value(QStringLiteral("type")) == QStringLiteral("agentMessage");
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

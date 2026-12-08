@@ -7,7 +7,7 @@
 #include <QSet>
 #include <QUrl>
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 namespace {
 
 using Codes = QSet<QString>;
@@ -252,4 +252,4 @@ void RunnerRelayClient::unpair(const QString& runnerId, Callback<bool> callback)
                         });
 }
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

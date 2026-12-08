@@ -10,7 +10,7 @@
 // What the runner asks of the executor, built without touching a process: the execution of a
 // launch request, the mounts that hide the runner from it, and the command's end from the
 // executor's result.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 // The private launch data the executor takes, at most this size together with the runner's
 // own environment.
@@ -54,4 +54,4 @@ struct MountPlan {
 // How a command ended, from the executor's final result.
 [[nodiscard]] session::CommandExit commandExit(const QJsonObject& result);
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

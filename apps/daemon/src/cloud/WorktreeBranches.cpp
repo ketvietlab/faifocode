@@ -10,7 +10,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr qsizetype maximumOutputBytes = 1024 * 1024;
@@ -112,8 +112,8 @@ RepositoryBranches readRepositoryBranches(const QString& repository) {
 }
 
 bool validNewBranchName(const QString& name) {
-    static const QRegularExpression forbidden(QStringLiteral(
-        R"([\x00-\x20\x7f~^:?*\[\\]|\.\.|@\{|//|^[-/.]|[/.]$|\.lock$|\.lock/|/\.)"));
+    static const QRegularExpression forbidden(
+        QStringLiteral(R"([\x00-\x20\x7f~^:?*\[\\]|\.\.|@\{|//|^[-/.]|[/.]$|\.lock$|\.lock/|/\.)"));
     return !name.isEmpty() && name.size() <= 200 && name != QStringLiteral("@") &&
            !forbidden.match(name).hasMatch();
 }
@@ -177,4 +177,4 @@ AddedWorktree addWorktree(const QString& repository, const QString& branch, cons
     return added;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

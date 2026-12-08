@@ -6,7 +6,7 @@
 #include <QStringList>
 #include <optional>
 
-namespace ketplus::daemon::teams::risk {
+namespace faifocode::daemon::teams::risk {
 
 enum class Route { LeaderDirect, DeveloperLeader, DeveloperReviewer };
 enum class Signal { Unknown, Clear, RequiresReview };
@@ -78,4 +78,4 @@ struct Decision final {
 // Legacy/malformed/unknown-version records never grant a route exception.
 [[nodiscard]] std::optional<Decision> fromJson(const QJsonValue& value);
 
-} // namespace ketplus::daemon::teams::risk
+} // namespace faifocode::daemon::teams::risk

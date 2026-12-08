@@ -17,7 +17,7 @@
   },
   "binaries": [
     {
-      "path": "build/release/ketplus_agent_streaming_tests",
+      "path": "build/release/faifocode_agent_streaming_tests",
       "sha256": "c7aabd776e89462e136817775f83b83d24122c53481c52e58caf5ee89fce569e"
     },
     {

@@ -52,7 +52,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString normalizedPath(const QString& path) {
@@ -704,4 +704,4 @@ void MainWindow::restoreWorkspaceState() {
         setAtlasWorkspaceVisible(true);
 }
 
-} // namespace ketplus
+} // namespace faifocode

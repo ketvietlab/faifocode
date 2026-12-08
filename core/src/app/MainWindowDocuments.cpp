@@ -45,7 +45,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 
 EditorWidget* MainWindow::documentOwner() const {
     // The split view shares its source tab's document, file and encoding.
@@ -969,4 +969,4 @@ void MainWindow::applyThemeToEditors() {
     updateMarkdownPreview();
 }
 
-} // namespace ketplus
+} // namespace faifocode

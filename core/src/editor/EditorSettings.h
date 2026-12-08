@@ -5,7 +5,7 @@
 
 class QSettings;
 
-namespace ketplus {
+namespace faifocode {
 
 struct EditorSettings final {
     static constexpr int minimumFontSizePixels = 8;
@@ -29,4 +29,4 @@ struct EditorSettings final {
     bool operator==(const EditorSettings&) const = default;
 };
 
-} // namespace ketplus
+} // namespace faifocode

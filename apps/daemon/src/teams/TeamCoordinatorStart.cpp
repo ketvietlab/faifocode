@@ -5,7 +5,7 @@
 
 #include <QUuid>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 TeamError journalError(const QString& message) {
@@ -134,4 +134,4 @@ TeamResult TeamCoordinator::cancelStartAt(const qint64 teamId, const QString& ac
     return {.teamId = teamId};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

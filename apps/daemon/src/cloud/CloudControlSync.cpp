@@ -9,7 +9,7 @@
 #include "cloud/WorktreeRepositories.h"
 #include <QUrlQuery>
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -37,7 +37,7 @@
 // Publishing to the relay: heartbeats with session snapshots, journal event uploads and
 // distributing session keys to paired devices.
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::object;
 using cloud_control::responseCode;
 
@@ -182,7 +182,7 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         // ADR 0116 §1: this daemon serves team commands and writes the `team` metadata.
         {QStringLiteral("capabilities"), cloud_control::daemonCapabilities()},
         {QStringLiteral("localProtocolVersion"), 0},
-        {QStringLiteral("daemonVersion"), QStringLiteral(KETPLUS_PRODUCT_VERSION)},
+        {QStringLiteral("daemonVersion"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
         {QStringLiteral("observedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {QStringLiteral("sessions"), batches.at(index)},
         {QStringLiteral("worktrees"), worktrees}};
@@ -195,7 +195,7 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
     if (!deletions.isEmpty())
         body.insert("deletions", deletions);
     request("POST", QStringLiteral("/v2/daemon/heartbeat"), body, daemonToken_,
-            {{QByteArray("X-KetPlus-Daemon-Version"), QByteArray(KETPLUS_PRODUCT_VERSION)}},
+            {{QByteArray("X-KetPlus-Daemon-Version"), QByteArray(FAIFOCODE_PRODUCT_VERSION)}},
             [this, batches, index, requestAccount,
              worktrees](const int status, const QJsonValue& value, const QString& transportError) {
                 if (!accountCurrent(requestAccount)) {
@@ -528,4 +528,4 @@ void CloudControlClient::distributeKeys() {
         });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

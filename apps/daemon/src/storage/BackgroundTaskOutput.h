@@ -6,7 +6,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 struct BackgroundOutputPage final {
     QByteArray bytes;
@@ -52,4 +52,4 @@ class BackgroundTaskOutput final {
     QSqlDatabase database_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

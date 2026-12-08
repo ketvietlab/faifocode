@@ -14,7 +14,7 @@
 
 // What the run loop needs besides the job pieces: the Relay's HTTP routes, the command runner's
 // readiness and clean-up, and timers. Production adapters and test fakes both implement these.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 // The Relay's HTTP routes. Each call blocks until its answer; the RelayQueue makes sure only
 // one runs at a time and that none starts from inside another.
@@ -88,4 +88,4 @@ class TimerHub {
     return {TimerDomain::Run, static_cast<int>(timer)};
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -21,7 +21,7 @@
 // `ketplus-runner run`: the job pieces wired into one event-driven loop. Everything that reaches
 // outside the process (Relay calls and socket, peer transport, command runner, disk, timers,
 // stop signals) comes in through RunnerDeps, so the same loop runs over fakes in tests.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 inline constexpr qint64 heartbeatIntervalMs = 30'000;
 inline constexpr qint64 heartbeatSpacingMs = 2'000;
@@ -183,4 +183,4 @@ class RunnerLoop final : public RelayQueueListener,
     bool m_disabled = false;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

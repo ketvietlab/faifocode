@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The host supplies this identity after authentication, never from execution payloads.
 struct BackgroundTaskOwner final {
@@ -163,4 +163,4 @@ class BackgroundTaskLedger final {
     QSqlDatabase database_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

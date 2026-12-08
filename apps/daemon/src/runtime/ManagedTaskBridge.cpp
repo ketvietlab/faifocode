@@ -12,7 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -289,4 +289,4 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                 submit(result.value("catalog").toArray());
         });
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

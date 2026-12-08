@@ -29,7 +29,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr int branchRole = Qt::UserRole + 1;
 // A repository's worktree count, once its list has been read.
@@ -491,4 +491,4 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     renderRepos();
     load();
 }
-} // namespace ketplus
+} // namespace faifocode

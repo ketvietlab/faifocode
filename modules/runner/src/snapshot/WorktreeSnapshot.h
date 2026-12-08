@@ -13,7 +13,7 @@
 // Desktop side of a runner job's source: freeze a worktree's current state, including
 // uncommitted and untracked changes, as a commit in a KetPlus-owned store, then pack what a
 // runner needs beyond the snapshot it already holds. The user's repository is only read.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 struct SnapshotRequest {
     QString worktreePath; // absolute worktree root; a linked worktree is fine
@@ -74,4 +74,4 @@ struct Pack {
 // Lowercase hex SHA-256 of a file, or empty when it cannot be read.
 [[nodiscard]] QByteArray fileSha256(const QString& path);
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

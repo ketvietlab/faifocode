@@ -6,7 +6,7 @@
 #include "machine/MachineSidebar.h"
 #include "machine/MachineWorkspaceView.h"
 
-namespace ketplus {
+namespace faifocode {
 
 MachineComposition::MachineComposition(remote::DaemonClient* localDaemon, QObject* parent)
     : QObject(parent), local_(new remote::DaemonMachineBackend(localDaemon, this)),
@@ -54,4 +54,4 @@ QVector<SidebarRepository> MachineComposition::sidebarRepositories() const {
                                       view_ != nullptr ? view_->openSessionId() : QString{});
 }
 
-} // namespace ketplus
+} // namespace faifocode

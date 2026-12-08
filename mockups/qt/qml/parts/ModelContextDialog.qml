@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // Model & context, as FaifoCode desktop's model picker: provider tabs, a model search and list,
 // the reasoning effort and the auto-compact threshold. Choices are a draft until Apply.

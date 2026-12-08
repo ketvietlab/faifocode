@@ -9,7 +9,7 @@
 class QMenu;
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class MachineCatalog;
 class MachineComposition;
@@ -81,4 +81,4 @@ void showMachineConversationMenu(MachineComposition* composition, const QString&
 void renameMachineConversation(MachineComposition* composition, const QString& sessionId,
                                QWidget* parent);
 
-} // namespace ketplus
+} // namespace faifocode

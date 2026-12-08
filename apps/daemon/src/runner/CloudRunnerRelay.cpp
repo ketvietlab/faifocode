@@ -7,7 +7,7 @@
 #include <QRegularExpression>
 #include <QUrlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 runner::RunnerService& CloudControlClient::runners() {
     if (!runners_)
@@ -65,9 +65,9 @@ std::optional<MachineIdentity> CloudRunnerRelay::machineIdentity() {
     if (client_.machineId_.isEmpty() || client_.workspaceId_.isEmpty())
         return std::nullopt;
     const QJsonObject keys = client_.crypto_.publicKeys();
-    const auto signing = ketplus::runner::pairing::decodeBase64Url(
+    const auto signing = faifocode::runner::pairing::decodeBase64Url(
         keys.value(QStringLiteral("signingPublicKey")).toString());
-    const auto agreement = ketplus::runner::pairing::decodeBase64Url(
+    const auto agreement = faifocode::runner::pairing::decodeBase64Url(
         keys.value(QStringLiteral("agreementPublicKey")).toString());
     if (!signing || signing->size() != 32 || !agreement || agreement->size() != 32)
         return std::nullopt;
@@ -122,4 +122,4 @@ void CloudRunnerRelay::runnerRequest(const QByteArray& method, const QString& pa
 }
 
 } // namespace runner
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

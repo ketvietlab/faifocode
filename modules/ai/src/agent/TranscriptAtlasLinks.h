@@ -2,7 +2,7 @@
 
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 // Explicit assistant Markdown links only; no filesystem discovery or execution.
 QStringList transcriptAtlasLinks(const QString& markdown);
-} // namespace ketplus
+} // namespace faifocode

@@ -9,7 +9,7 @@
 #include <QSet>
 #include <algorithm>
 
-namespace ketplus::daemon::teams::review_policy {
+namespace faifocode::daemon::teams::review_policy {
 namespace {
 bool oneOf(const QString& value, const QStringList& choices) { return choices.contains(value); }
 QJsonObject findingJson(const Finding& f) {
@@ -318,4 +318,4 @@ std::optional<Record> resolve(const Record& record, const Request& request,
     // Reuse the persistence validator to reject malformed audit/time fields as well.
     return fromJson(toJson(result));
 }
-} // namespace ketplus::daemon::teams::review_policy
+} // namespace faifocode::daemon::teams::review_policy

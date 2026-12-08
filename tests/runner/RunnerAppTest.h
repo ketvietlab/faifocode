@@ -16,7 +16,7 @@ class TestHost {
   public:
     TestHost();
 
-    [[nodiscard]] ketplus::runner::app::Environment environment();
+    [[nodiscard]] faifocode::runner::app::Environment environment();
     // Runs `ketplus-runner ARGS --state-dir <state>`; the output of earlier runs is kept.
     int run(QStringList arguments);
     [[nodiscard]] QString output() const { return (out + err).join(QLatin1Char('\n')); }
@@ -40,7 +40,7 @@ class TestHost {
     QStringList out;
     QStringList err;
     QByteArray stdinData;
-    ketplus::runner::app::Platform platform{QStringLiteral("linux"), QStringLiteral("x86_64")};
+    faifocode::runner::app::Platform platform{QStringLiteral("linux"), QStringLiteral("x86_64")};
     QString hostName = QStringLiteral("build-node-1");
     double randomValue = 0.0;
     bool stop = false;

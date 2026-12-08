@@ -2,18 +2,18 @@
 # pinned by SHA-256. Sans is the interface face, Mono the code and terminal face.
 include(FetchContent)
 
-set(KETPLUS_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH
+set(FAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE "" CACHE FILEPATH
     "Local copy of the pinned PFSans-1.1.1.zip for offline builds")
-set(KETPLUS_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH
+set(FAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE "" CACHE FILEPATH
     "Local copy of the pinned PFMono-1.1.1.zip for offline builds")
 set(ketplus_porto_faifo_release "https://github.com/ketvietlab/porto-faifo/releases/download/v1.1.1")
-if(KETPLUS_PORTO_FAIFO_SANS_ARCHIVE)
-    set(ketplus_porto_faifo_sans_url "${KETPLUS_PORTO_FAIFO_SANS_ARCHIVE}")
+if(FAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE)
+    set(ketplus_porto_faifo_sans_url "${FAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE}")
 else()
     set(ketplus_porto_faifo_sans_url "${ketplus_porto_faifo_release}/PFSans-1.1.1.zip")
 endif()
-if(KETPLUS_PORTO_FAIFO_MONO_ARCHIVE)
-    set(ketplus_porto_faifo_mono_url "${KETPLUS_PORTO_FAIFO_MONO_ARCHIVE}")
+if(FAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE)
+    set(ketplus_porto_faifo_mono_url "${FAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE}")
 else()
     set(ketplus_porto_faifo_mono_url "${ketplus_porto_faifo_release}/PFMono-1.1.1.zip")
 endif()
@@ -31,16 +31,16 @@ FetchContent_Declare(ketplus_porto_faifo_mono
 )
 FetchContent_MakeAvailable(ketplus_porto_faifo_sans ketplus_porto_faifo_mono)
 
-set_property(GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_SANS_DIR "${ketplus_porto_faifo_sans_SOURCE_DIR}")
-set_property(GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_MONO_DIR "${ketplus_porto_faifo_mono_SOURCE_DIR}")
+set_property(GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_SANS_DIR "${ketplus_porto_faifo_sans_SOURCE_DIR}")
+set_property(GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_MONO_DIR "${ketplus_porto_faifo_mono_SOURCE_DIR}")
 
 # Compiles five Porto Faifo Sans faces (Light to Bold) and Porto Faifo Mono Regular and Medium,
 # with the font licence, into `target` under :/ketplus/fonts (PortoFaifoSans-<Style>.ttf,
 # TTF/PortoFaifoMono-<Style>.ttf, OFL.txt). A static library must Q_INIT_RESOURCE(<resource_name>) and
 # <resource_name>_mono before reading them.
-function(ketplus_cm_add_bundled_fonts target resource_name)
-    get_property(sans GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_SANS_DIR)
-    get_property(mono GLOBAL PROPERTY KETPLUS_CM_PORTO_FAIFO_MONO_DIR)
+function(faifocode_cm_add_bundled_fonts target resource_name)
+    get_property(sans GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_SANS_DIR)
+    get_property(mono GLOBAL PROPERTY FAIFOCODE_CM_PORTO_FAIFO_MONO_DIR)
     qt_add_resources(${target} ${resource_name}
         PREFIX "/ketplus/fonts"
         BASE "${sans}/TTF"

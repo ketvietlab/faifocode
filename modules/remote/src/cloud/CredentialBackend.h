@@ -3,7 +3,7 @@
 #include <QString>
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // One service record is replaced atomically by the OS store. Missing is distinct from failure.
 class CredentialBackend {
   public:
@@ -20,4 +20,4 @@ class CredentialBackend {
     }
 };
 std::shared_ptr<CredentialBackend> nativeCredentialBackend();
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

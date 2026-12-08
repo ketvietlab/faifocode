@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
-import KetPlusMock.Native
+import FaifoCodeMock.Native
 
 // Empty space that stands in for the title bar when the window has none (Mock.titleBand):
 // dragging it moves the window, and a double-click does what a title bar's does (on macOS,

@@ -2,7 +2,7 @@
 // it when the member's next turn starts (SessionHostTeamProvider.cpp).
 #include "teams/TeamCoordinator.h"
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 QString agentText(const ProviderSwitch& target) {
@@ -133,4 +133,4 @@ void TeamCoordinator::finishProviderSwitch(const QString& sessionId, const QStri
                  qUtf8Printable(failed->message));
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

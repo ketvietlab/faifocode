@@ -1,6 +1,6 @@
 # Also read by tests/daemon/cloud-privacy, which builds these against in-memory credentials.
-# PeerLink, WebRtcPeerLink and the frame codec build as ketplus_peer_link (cmake/WebRtc.cmake).
-set(KETPLUS_DAEMON_CORE_SOURCES
+# PeerLink, WebRtcPeerLink and the frame codec build as faifocode_peer_link (cmake/WebRtc.cmake).
+set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/agents/AgentMutationOrigin.cpp
     src/cloud/CloudControlTransport.cpp
     src/transport/PushSignals.cpp

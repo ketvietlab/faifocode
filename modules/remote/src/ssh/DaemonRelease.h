@@ -6,7 +6,7 @@
 #include <QUrl>
 #include <optional>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 // ADR 0124. The release owner supplies the public key at build time. An empty key is
 // deliberately not replaced with a network-provided key or an unsigned checksum.
@@ -41,4 +41,4 @@ verifyDaemonRelease(const DaemonReleaseChannel& channel, const QByteArray& manif
 inline constexpr qint64 daemonArchiveLimit = 512 * 1024 * 1024;
 inline constexpr qint64 daemonManifestLimit = 64 * 1024;
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

@@ -9,7 +9,7 @@
 #include <cmath>
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 bool validAdminKey(const QString& key) {
     static const QRegularExpression pattern(QStringLiteral("\\Ask-ant-admin01-[A-Za-z0-9_-]+\\z"));
@@ -264,4 +264,4 @@ void ClaudeAccountUsage::refresh(const QJsonObject& config, ClaudeCredentials::R
     };
     (*next)({});
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

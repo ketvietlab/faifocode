@@ -13,7 +13,7 @@
 // timers, socket messages, peer frames and command output may ask for another meanwhile: it
 // waits in the queue and starts from the outer loop once the running one has answered. Answers
 // are handed out after the call returned, never from inside a send.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class RelayQueueListener {
   public:
@@ -72,4 +72,4 @@ class RelayQueue final : public delivery::RelayCalls, public peer::TokenSource {
     QObject m_home; // queued pumps die with the queue
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

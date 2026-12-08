@@ -32,7 +32,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // A connection of the test's own, closed before the code under test opens the file.
@@ -749,7 +749,7 @@ class JournalSpaceTest final : public QObject {
     }
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
-QTEST_GUILESS_MAIN(ketplus::daemon::JournalSpaceTest)
+QTEST_GUILESS_MAIN(faifocode::daemon::JournalSpaceTest)
 #include "JournalSpaceTest.moc"

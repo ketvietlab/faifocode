@@ -6,7 +6,7 @@
 #include <QCoreApplication>
 #include <QMetaObject>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 using delivery::CallResult;
 using delivery::LeaseCall;
@@ -67,4 +67,4 @@ CallResult RelayLeaseCalls::call(const LeaseCall& call) {
     return result;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

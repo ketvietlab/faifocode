@@ -14,8 +14,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
-using namespace ketplus::daemon;
-namespace browser = ketplus::browser_tools;
+using namespace faifocode::daemon;
+namespace browser = faifocode::browser_tools;
 namespace {
 QJsonArray records(const QString& path, const QString& method = {}) {
     QFile file(path);

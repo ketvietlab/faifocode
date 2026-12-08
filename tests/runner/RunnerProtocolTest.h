@@ -9,7 +9,7 @@
 
 namespace runner_protocol_test {
 
-using namespace ketplus::runner::protocol;
+using namespace faifocode::runner::protocol;
 
 // A valid frame of every type, and the direction it is sent in.
 struct Sample {
@@ -25,9 +25,9 @@ struct Sample {
 
 } // namespace runner_protocol_test
 
-Q_DECLARE_METATYPE(ketplus::runner::protocol::Frame)
-Q_DECLARE_METATYPE(ketplus::runner::protocol::Direction)
-Q_DECLARE_METATYPE(ketplus::runner::protocol::FrameError::Kind)
+Q_DECLARE_METATYPE(faifocode::runner::protocol::Frame)
+Q_DECLARE_METATYPE(faifocode::runner::protocol::Direction)
+Q_DECLARE_METATYPE(faifocode::runner::protocol::FrameError::Kind)
 
 class RunnerProtocolTest : public QObject {
     Q_OBJECT

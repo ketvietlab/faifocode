@@ -14,7 +14,7 @@
 #include <QHostInfo>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject object(const QJsonValue& value) {
@@ -323,4 +323,4 @@ void CloudControlClient::enrollMachine(const quint64 signInEpoch, const QString&
         });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

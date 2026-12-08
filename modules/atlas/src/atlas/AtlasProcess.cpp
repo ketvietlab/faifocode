@@ -12,7 +12,7 @@
 #include <QVersionNumber>
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 constexpr int maxStartAttempts = 3;
 QMutex claimedPortsMutex;
@@ -206,4 +206,4 @@ void AtlasProcess::stop() {
     releasePort();
     ready_ = false;
 }
-} // namespace ketplus
+} // namespace faifocode

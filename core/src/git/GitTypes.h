@@ -3,7 +3,7 @@
 #include <QString>
 #include <QVector>
 
-namespace ketplus {
+namespace faifocode {
 
 enum class GitDiffMode {
     Combined,
@@ -25,9 +25,8 @@ struct GitFileStatus final {
     }
 
     [[nodiscard]] bool hasUnstagedChange() const noexcept {
-        return !ignored &&
-               (untracked || (worktreeCode != QLatin1Char('.') &&
-                              worktreeCode != QLatin1Char(' ')));
+        return !ignored && (untracked ||
+                            (worktreeCode != QLatin1Char('.') && worktreeCode != QLatin1Char(' ')));
     }
 };
 
@@ -56,4 +55,4 @@ struct GitWorktree final {
     bool prunable{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

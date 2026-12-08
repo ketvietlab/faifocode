@@ -16,7 +16,7 @@
 #include <QTimer>
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 ManagedAtlasViewers::ManagedAtlasViewers(QObject* parent) : QObject(parent) {}
 
@@ -254,4 +254,4 @@ void ManagedAtlasViewers::finish(const QString& path, QProcess* process, const Q
     emit changed();
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 import "../schedules/ScheduleRules.js" as Rules
 
 // The composer as FaifoCode desktop lays it out: the card holds only the message and its

@@ -4,8 +4,8 @@
 #include "runner/jobs/RemoteJobRelay.h"
 
 using namespace runner_test;
-using namespace ketplus::daemon::runner::jobs;
-using ketplus::daemon::runner::runnerFailure;
+using namespace faifocode::daemon::runner::jobs;
+using faifocode::daemon::runner::runnerFailure;
 
 namespace {
 

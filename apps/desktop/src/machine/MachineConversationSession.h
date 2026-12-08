@@ -10,7 +10,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0119 "Agent Workspace": one conversation opened on one machine. It keeps the backend it
 // was opened with, so its transcript paging, turns, steer, stop and approval answers go to that
@@ -122,4 +122,4 @@ class MachineConversationSession final : public QObject {
     State lastState_{State::Connecting};
 };
 
-} // namespace ketplus
+} // namespace faifocode

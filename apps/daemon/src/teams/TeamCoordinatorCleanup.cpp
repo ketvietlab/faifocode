@@ -13,7 +13,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 constexpr qsizetype maximumWorktrees = 200;
@@ -231,4 +231,4 @@ void TeamCoordinator::removeMergedWorktrees(const qint64 teamId) {
                          [](const std::optional<TeamError>&, const QJsonObject&) {});
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

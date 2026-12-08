@@ -7,7 +7,7 @@
 #include <QTimer>
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 void MainWindow::setupSidebarStorage() {
     auto* server = agentManager_->appServer();
     struct RequestState {
@@ -64,4 +64,4 @@ void MainWindow::setupSidebarStorage() {
         refresh();
     }
 }
-} // namespace ketplus
+} // namespace faifocode

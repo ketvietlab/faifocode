@@ -6,8 +6,8 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 
-namespace ketplus::runner::pairing {
-namespace cc = ketplus::control_crypto;
+namespace faifocode::runner::pairing {
+namespace cc = faifocode::control_crypto;
 namespace {
 
 QJsonArray header(const char* purpose) {
@@ -114,4 +114,4 @@ std::optional<PairingError> verify(const AnswerPayload& payload, const QByteArra
                        now);
 }
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

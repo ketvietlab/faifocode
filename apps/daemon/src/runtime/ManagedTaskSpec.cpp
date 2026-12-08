@@ -11,7 +11,7 @@
 #include <cmath>
 #include <limits>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 bool keysAllowed(const QJsonObject& object, const QSet<QString>& keys) {
     for (auto it = object.begin(); it != object.end(); ++it)
@@ -147,4 +147,4 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
     result.execution = execution;
     return result;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

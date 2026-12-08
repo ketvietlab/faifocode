@@ -7,7 +7,7 @@
 // every few turns, because a diagram is the one row whose height used to change
 // after it was laid out.
 //
-// Usage: ketplus_synthetic_transcript_journal <outdir> [turns=120] [mermaidEvery=3]
+// Usage: faifocode_synthetic_transcript_journal <outdir> [turns=120] [mermaidEvery=3]
 // Writes <outdir>/journal.sqlite3 with one session titled "synthetic-scroll",
 // whose worktree is <outdir>/worktree.
 
@@ -20,7 +20,7 @@
 
 #include <cstdio>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 

@@ -15,7 +15,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString pinnedSpawnModel(const QString& model) {
@@ -491,4 +491,4 @@ QJsonObject CursorAdapter::clientCapabilities() const {
     return capabilities;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

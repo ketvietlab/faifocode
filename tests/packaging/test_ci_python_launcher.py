@@ -62,13 +62,13 @@ class CiPythonLauncherTest(unittest.TestCase):
             "enable_testing()\nfind_package(Python3 REQUIRED COMPONENTS Interpreter)\n"
             f"set(probe {cmake_quote(probe)})\n"
             "set(args --check \"path with spaces and Tiếng Việt\")\n"
-            "add_test(NAME ketplus_macos_signing_cli_tests COMMAND \"${Python3_EXECUTABLE}\" "
+            "add_test(NAME faifocode_macos_signing_cli_tests COMMAND \"${Python3_EXECUTABLE}\" "
             f"\"${{probe}}\" {cmake_quote(self.root / 'signing.ran')} ${{args}} {signing_exit})\n"
-            "add_test(NAME ketplus_team_translation_catalog_tests COMMAND Python3::Interpreter "
+            "add_test(NAME faifocode_team_translation_catalog_tests COMMAND Python3::Interpreter "
             f"\"${{probe}}\" {cmake_quote(self.root / 'catalog.ran')} ${{args}} 0)\n"
-            "add_test(NAME ketplus_ssh_install_transaction_tests COMMAND \"${Python3_EXECUTABLE}\" "
+            "add_test(NAME faifocode_ssh_install_transaction_tests COMMAND \"${Python3_EXECUTABLE}\" "
             f"\"${{probe}}\" {cmake_quote(self.root / 'ssh.ran')} ${{args}} 77)\n"
-            "set_tests_properties(ketplus_ssh_install_transaction_tests PROPERTIES SKIP_RETURN_CODE 77)\n",
+            "set_tests_properties(faifocode_ssh_install_transaction_tests PROPERTIES SKIP_RETURN_CODE 77)\n",
             encoding="utf-8",
         )
         configured = subprocess.run(
@@ -107,7 +107,7 @@ class CiPythonLauncherTest(unittest.TestCase):
         result = self.run_ctest(env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("1 tests failed out of 3", result.stdout)
-        self.assertIn("ketplus_ssh_install_transaction_tests (Skipped)", result.stdout)
+        self.assertIn("faifocode_ssh_install_transaction_tests (Skipped)", result.stdout)
         direct = subprocess.run([str(LAUNCHER), "-c", "raise SystemExit(7)"], env=env)
         self.assertEqual(direct.returncode, 7)
 

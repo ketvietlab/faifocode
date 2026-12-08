@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 TimerKey timerKey(const session::SessionTimer timer) {
     return {TimerDomain::Session, static_cast<int>(timer)};
@@ -56,4 +56,4 @@ void QtTimerHub::disarm(const TimerKey key) {
         found.value()->stop();
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::daemon::journal_format {
+namespace faifocode::daemon::journal_format {
 
 // The journal's PRAGMA user_version: the format this daemon writes and the newest it opens
 // (ADR 0095). Raise it whenever an older daemon would misread or damage what a newer one wrote.
@@ -20,4 +20,4 @@ inline constexpr int current = 1;
 enum class Status { Supported, Unsupported, Unreadable };
 Status check(const QString& path, QString* error);
 
-} // namespace ketplus::daemon::journal_format
+} // namespace faifocode::daemon::journal_format

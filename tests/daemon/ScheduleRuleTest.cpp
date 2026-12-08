@@ -5,7 +5,7 @@
 
 #include <QtTest>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QString iso(const QDateTime& datetime) { return datetime.toUTC().toString(Qt::ISODate); }
@@ -491,7 +491,7 @@ void ScheduleRuleTest::summariesMatchTheMock() {
              QStringLiteral("Daily 08:00 (GMT-5) · next: today 08:00"));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
-QTEST_GUILESS_MAIN(ketplus::daemon::ScheduleRuleTest)
+QTEST_GUILESS_MAIN(faifocode::daemon::ScheduleRuleTest)
 #include "ScheduleRuleTest.moc"

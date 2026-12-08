@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 namespace {
 

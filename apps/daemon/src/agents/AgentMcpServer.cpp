@@ -7,7 +7,7 @@
 #include "agents/AgentToolLaunch.h"
 #include "protocol/DaemonProtocol.h"
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -18,7 +18,7 @@
 #include <iostream>
 #include <string>
 
-namespace ketplus::daemon::agent_mcp {
+namespace faifocode::daemon::agent_mcp {
 namespace {
 
 constexpr int daemonTimeoutMs = 30'000;
@@ -207,30 +207,29 @@ QJsonArray tools() {
              QStringLiteral("Schedule one follow-up in this conversation, at least 1 minute and "
                             "at most 7 days ahead. Use this instead of polling or sleeping.")},
             {QStringLiteral("inputSchema"),
-             schema({{QStringLiteral("prompt"),
-                      property(QStringLiteral("string"), QStringLiteral("What the run should do."))},
-                     {QStringLiteral("name"),
-                      property(QStringLiteral("string"), QStringLiteral("Defaults to Follow-up."))},
-                     {QStringLiteral("at"),
-                      property(QStringLiteral("string"),
-                               QStringLiteral("ISO-8601 time with a UTC offset."))},
-                     {QStringLiteral("inMinutes"),
-                      property(QStringLiteral("integer"),
-                               QStringLiteral("Minutes from now. Send at or inMinutes."))}},
-                    {QStringLiteral("prompt")})}},
-        QJsonObject{
-            {QStringLiteral("name"), QStringLiteral("schedule_list")},
-            {QStringLiteral("description"),
-             QStringLiteral("List the schedules this conversation created.")},
-            {QStringLiteral("inputSchema"), schema({})}},
-        QJsonObject{
-            {QStringLiteral("name"), QStringLiteral("schedule_cancel")},
-            {QStringLiteral("description"),
-             QStringLiteral("Delete one schedule this conversation created.")},
-            {QStringLiteral("inputSchema"),
-             schema({{QStringLiteral("id"),
-                      property(QStringLiteral("string"), QStringLiteral("Schedule id."))}},
-                    {QStringLiteral("id")})}}};
+             schema(
+                 {{QStringLiteral("prompt"),
+                   property(QStringLiteral("string"), QStringLiteral("What the run should do."))},
+                  {QStringLiteral("name"),
+                   property(QStringLiteral("string"), QStringLiteral("Defaults to Follow-up."))},
+                  {QStringLiteral("at"),
+                   property(QStringLiteral("string"),
+                            QStringLiteral("ISO-8601 time with a UTC offset."))},
+                  {QStringLiteral("inMinutes"),
+                   property(QStringLiteral("integer"),
+                            QStringLiteral("Minutes from now. Send at or inMinutes."))}},
+                 {QStringLiteral("prompt")})}},
+        QJsonObject{{QStringLiteral("name"), QStringLiteral("schedule_list")},
+                    {QStringLiteral("description"),
+                     QStringLiteral("List the schedules this conversation created.")},
+                    {QStringLiteral("inputSchema"), schema({})}},
+        QJsonObject{{QStringLiteral("name"), QStringLiteral("schedule_cancel")},
+                    {QStringLiteral("description"),
+                     QStringLiteral("Delete one schedule this conversation created.")},
+                    {QStringLiteral("inputSchema"),
+                     schema({{QStringLiteral("id"),
+                              property(QStringLiteral("string"), QStringLiteral("Schedule id."))}},
+                            {QStringLiteral("id")})}}};
 }
 
 QString operationFor(const QString& tool) {
@@ -413,7 +412,7 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
               QJsonObject{{QStringLiteral("tools"), QJsonObject{}}}},
              {QStringLiteral("serverInfo"),
               QJsonObject{{QStringLiteral("name"), QLatin1String(agent_tools::serverName)},
-                          {QStringLiteral("version"), QStringLiteral(KETPLUS_PRODUCT_VERSION)}}},
+                          {QStringLiteral("version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}},
              {QStringLiteral("instructions"),
               QStringLiteral("Message other FaifoCode conversations on this computer by number, "
                              "and keep this conversation's work report with work_report. "
@@ -509,4 +508,4 @@ int run() {
     return 0;
 }
 
-} // namespace ketplus::daemon::agent_mcp
+} // namespace faifocode::daemon::agent_mcp

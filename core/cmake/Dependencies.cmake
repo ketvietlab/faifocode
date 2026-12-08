@@ -79,7 +79,7 @@ if(NOT libvterm_screen_written STREQUAL libvterm_screen)
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${libvterm_SOURCE_DIR}/src/screen.c")
 
-add_library(ketplus_vterm STATIC
+add_library(faifocode_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/encoding.c"
     "${libvterm_SOURCE_DIR}/src/keyboard.c"
     "${libvterm_SOURCE_DIR}/src/mouse.c"
@@ -90,13 +90,13 @@ add_library(ketplus_vterm STATIC
     "${libvterm_SOURCE_DIR}/src/unicode.c"
     "${libvterm_SOURCE_DIR}/src/vterm.c"
 )
-target_include_directories(ketplus_vterm
+target_include_directories(faifocode_vterm
     PUBLIC "${libvterm_SOURCE_DIR}/include"
     PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/libvterm_generated"
         "${libvterm_SOURCE_DIR}/src"
 )
-set_target_properties(ketplus_vterm PROPERTIES
+set_target_properties(faifocode_vterm PROPERTIES
     C_STANDARD 99
     C_STANDARD_REQUIRED ON
     POSITION_INDEPENDENT_CODE ON
@@ -179,16 +179,16 @@ set(scintilla_engine_sources
 list(TRANSFORM scintilla_engine_sources PREPEND "${scintilla_SOURCE_DIR}/src/")
 list(APPEND scintilla_sources ${scintilla_engine_sources})
 
-add_library(ketplus_scintilla STATIC ${scintilla_sources})
-target_include_directories(ketplus_scintilla
+add_library(faifocode_scintilla STATIC ${scintilla_sources})
+target_include_directories(faifocode_scintilla
     PUBLIC
         "${scintilla_qt_dir}"
         "${scintilla_SOURCE_DIR}/include"
         "${scintilla_SOURCE_DIR}/src"
 )
-target_compile_definitions(ketplus_scintilla
+target_compile_definitions(faifocode_scintilla
     PUBLIC EXPORT_IMPORT_API=
     PRIVATE SCINTILLA_QT=1
 )
-target_link_libraries(ketplus_scintilla PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Core5Compat)
-set_target_properties(ketplus_scintilla PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(faifocode_scintilla PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Core5Compat)
+set_target_properties(faifocode_scintilla PROPERTIES POSITION_INDEPENDENT_CODE ON)

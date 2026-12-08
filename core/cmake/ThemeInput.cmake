@@ -18,14 +18,14 @@ add_library(ketplus_miniz STATIC
 target_include_directories(ketplus_miniz SYSTEM PUBLIC
     "${ketplus_miniz_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/miniz-include")
 set_target_properties(ketplus_miniz PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_library(ketplus_theme_io STATIC
+add_library(faifocode_theme_io STATIC
     src/ui/theme/io/ThemeInput.h
     src/ui/theme/io/Jsonc.cpp
     src/ui/theme/io/Xml.cpp
     src/ui/theme/io/ZipArchive.cpp
     src/ui/theme/io/IncludeResolver.cpp
 )
-target_link_libraries(ketplus_theme_io PUBLIC Qt6::Core PRIVATE ketplus_miniz)
-target_include_directories(ketplus_theme_io PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
-ketplus_enable_warnings(ketplus_theme_io)
-add_library(KetPlusCM::theme_io ALIAS ketplus_theme_io)
+target_link_libraries(faifocode_theme_io PUBLIC Qt6::Core PRIVATE ketplus_miniz)
+target_include_directories(faifocode_theme_io PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+faifocode_enable_warnings(faifocode_theme_io)
+add_library(FaifoCodeCM::theme_io ALIAS faifocode_theme_io)

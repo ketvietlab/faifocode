@@ -31,7 +31,7 @@
 #include <algorithm>
 #include <optional>
 
-namespace ketplus {
+namespace faifocode {
 using namespace agent_message;
 
 namespace {
@@ -884,4 +884,4 @@ void AgentSessionManager::hydrateHistory(const SessionPtr& session, const QJsonO
     emitHistoryState(session);
 }
 
-} // namespace ketplus
+} // namespace faifocode

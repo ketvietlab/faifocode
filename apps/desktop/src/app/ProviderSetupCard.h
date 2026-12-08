@@ -9,7 +9,7 @@ namespace faifo {
 class Button;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // The provider setup guide in Settings → Providers (#170, mockups/qt ProviderSetupCard with
 // inSettings): what happened, the provider's own words, the numbered steps with their commands,
@@ -50,4 +50,4 @@ class ProviderSetupCard final : public QFrame {
     QString primaryText_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

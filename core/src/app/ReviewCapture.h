@@ -4,7 +4,7 @@
 
 class QMainWindow;
 
-namespace ketplus {
+namespace faifocode {
 
 class ThemeManager;
 
@@ -16,4 +16,4 @@ void prepareReviewCapture();
 // window to `file`, then quits the application.
 void runReviewCapture(ThemeManager& theme, QMainWindow& window, const QString& file);
 
-} // namespace ketplus
+} // namespace faifocode

@@ -13,7 +13,7 @@
 // canonical(["ketplus", 2, <purpose>, ...fields]) in the order of the runner protocol.
 // Verification checks, in order: the key, the key version, issuedAt against the caller's
 // clock, then the signature.
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 
 // issuedAt may differ from the verifier's clock by at most this much either way.
 inline constexpr qint64 issuedAtWindowMs = 5 * 60 * 1000;
@@ -100,4 +100,4 @@ struct AnswerPayload {
                                                  const QByteArray& signature,
                                                  const VerifyingKey& key, const QDateTime& now);
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 bool reviewRequest(const AgentMessageRecord& message) {
@@ -191,4 +191,4 @@ void AgentBroker::reviewTampered(const QString& sessionId, AgentMessageRecord& r
         host_->teamReviewTampered(sessionId, request, changes);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

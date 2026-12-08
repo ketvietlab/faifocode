@@ -8,7 +8,7 @@
 // The runner's calls to the Relay, one blocking request at a time. A reply is either the
 // expected success with its JSON body, a refusal with its code, or a network failure. Nothing
 // here prints or logs: request bodies hold secrets.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 struct RelayResult {
     enum class Kind {
@@ -77,4 +77,4 @@ class RelayClient {
 // build names none.
 [[nodiscard]] QUrl compiledRelayUrl();
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

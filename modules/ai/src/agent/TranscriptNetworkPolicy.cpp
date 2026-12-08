@@ -7,7 +7,7 @@
 #include <QQmlNetworkAccessManagerFactory>
 #include <QUrl>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 class LocalOnlyNetwork final : public QNetworkAccessManager {
@@ -65,4 +65,4 @@ void installLocalOnlyNetwork(QQmlEngine* engine) {
     engine->setNetworkAccessManagerFactory(&factory);
 }
 
-} // namespace ketplus
+} // namespace faifocode

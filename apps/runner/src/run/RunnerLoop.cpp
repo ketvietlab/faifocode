@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 namespace {
 
@@ -298,4 +298,4 @@ void RunnerLoop::finish(const ExitCode code) {
         m_finished(code);
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

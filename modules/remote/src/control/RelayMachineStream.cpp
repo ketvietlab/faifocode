@@ -4,7 +4,7 @@
 
 #include <QTimer>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 bool RelayMachineBackend::hostReachable() const {
     if (!stream_ || !link_)
@@ -173,4 +173,4 @@ void RelayMachineBackend::reloadConversation(const QString& sessionId) {
         });
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

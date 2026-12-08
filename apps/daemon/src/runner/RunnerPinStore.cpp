@@ -5,10 +5,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 namespace {
 
-using ketplus::runner::pairing::DesktopRunnerPin;
+using faifocode::runner::pairing::DesktopRunnerPin;
 
 constexpr int recordVersion = 1;
 
@@ -143,4 +143,4 @@ bool RunnerPinStore::remove(const QString& runnerId, QString* error) {
     return removed;
 }
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

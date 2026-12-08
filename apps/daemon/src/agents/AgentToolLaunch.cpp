@@ -4,7 +4,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::daemon::agent_tools {
+namespace faifocode::daemon::agent_tools {
 
 QJsonObject claudeServer(const Launch& launch, bool preloadDeveloperTools) {
     QJsonObject env{{QLatin1String(socketVariable), launch.socket},
@@ -51,4 +51,4 @@ QJsonObject codexConfig(const Launch& launch) {
              QLatin1String(browser_tools::defaultToolsApprovalMode)}};
 }
 
-} // namespace ketplus::daemon::agent_tools
+} // namespace faifocode::daemon::agent_tools

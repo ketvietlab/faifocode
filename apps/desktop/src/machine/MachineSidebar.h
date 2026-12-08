@@ -4,7 +4,7 @@
 
 #include <QVector>
 
-namespace ketplus {
+namespace faifocode {
 
 class MachineCatalog;
 
@@ -15,4 +15,4 @@ class MachineCatalog;
 [[nodiscard]] QVector<SidebarRepository> machineSidebarRepositories(const MachineCatalog& catalog,
                                                                     const QString& openSessionId);
 
-} // namespace ketplus
+} // namespace faifocode

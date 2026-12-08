@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 namespace {
 // Only SHA-2 digests of at least 256 bits are accepted as an expected fingerprint.
 QString fingerprintText(const rtc::CertificateFingerprint& value) {
@@ -401,4 +401,4 @@ void WebRtcPeerLink::close() {
         impl_->peer->close();
     emit closed();
 }
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

@@ -17,7 +17,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 // Opening a journal from before the format marker migrates it in place: columns, indexes,
 // backfills, activity markers and finally the format. These tests stop that migration with a

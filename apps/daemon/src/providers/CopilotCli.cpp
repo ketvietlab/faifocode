@@ -5,7 +5,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ketplus::daemon::copilot_cli {
+namespace faifocode::daemon::copilot_cli {
 namespace {
 
 QString normalizedPath(QString path, Platform platform) {
@@ -284,4 +284,4 @@ QString authenticationGuidance(const Failure& failure) {
     return isAuthenticationFailure(failure) ? notAuthenticatedMessage() : QString();
 }
 
-} // namespace ketplus::daemon::copilot_cli
+} // namespace faifocode::daemon::copilot_cli

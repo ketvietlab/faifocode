@@ -7,7 +7,7 @@
 // The daemon runs on its own thread, as it runs in its own process in the app,
 // so its journal reads are not charged to the GUI thread.
 //
-// Usage: ketplus_conversation_return_benchmark [clean|dirty] [rounds] [answer_kib]
+// Usage: faifocode_conversation_return_benchmark [clean|dirty] [rounds] [answer_kib]
 // KETPLUS_BENCHMARK_SCREEN=<name substring> places the window on that display.
 //   clean: nothing happens to A while B is shown.
 //   dirty: A's window is invalidated while B is shown, as a live event would.
@@ -42,8 +42,8 @@
 #include <ctime>
 #include <functional>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 
 namespace {
 

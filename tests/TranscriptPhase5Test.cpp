@@ -53,17 +53,19 @@ QQuickItem* delegateAt(QQuickItem* transcript, const int index) {
 // Collapsing a group removes rows, so a row number is not a stable way to name
 // the reader's row across a toggle. Follow the key instead.
 QQuickItem* delegateForKey(QQuickItem* transcript, const QString& key) {
-    auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+    auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
     if (model == nullptr)
         return nullptr;
     const int row = model->indexOfKey(key);
     return row >= 0 ? delegateAt(transcript, row) : nullptr;
 }
 
-QVariantMap roles(ketplus::AgentMessageModel* model, const int index) { return model->get(index); }
+QVariantMap roles(faifocode::AgentMessageModel* model, const int index) {
+    return model->get(index);
+}
 // Rows withheld while their group is collapsed are still rendered and still
 // grouped; they are addressed through the rendered list, not the model rows.
-QVariantMap rendered(ketplus::AgentMessageModel* model, const int row) {
+QVariantMap rendered(faifocode::AgentMessageModel* model, const int row) {
     return model->renderedRow(row);
 }
 
@@ -93,7 +95,7 @@ bool groupExpanded(QObject* transcript, const QString& key) {
 }
 
 bool hasExplicitExpansion(QObject* transcript, const QString& key) {
-    auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+    auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
     return model != nullptr && model->hasExplicitExpansion(key);
 }
 
@@ -130,7 +132,7 @@ void readFrom(QQuickItem* transcript, const int index, const double offset = 0) 
 } // namespace
 
 void AgentWorkspaceViewTest::activityGroupRolesUpdateIncrementally() {
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     model.reset({textRow("u", "user", "Run things"), readRow("c1", "ls"), readRow("c2", "pwd")});
     // Collapsed: the group is one row, so the user row and the leader are all there is.
     QCOMPARE(model.count(), 2);
@@ -178,7 +180,7 @@ void AgentWorkspaceViewTest::activityGroupRolesUpdateIncrementally() {
 }
 
 void AgentWorkspaceViewTest::activityGroupKeyStableAcrossPagingAndTrims() {
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     model.reset({readRow("c2", "b"), readRow("c3", "c"), readRow("c4", "d"),
                  textRow("a", "assistant", "Done")});
     QCOMPARE(model.get(0).value("groupKey").toString(), QStringLiteral("c2"));
@@ -221,7 +223,7 @@ void AgentWorkspaceViewTest::activityGroupKeyStableAcrossPagingAndTrims() {
 }
 
 void AgentWorkspaceViewTest::anchorKeysResolveToVisibleRows() {
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     model.reset({readRow("c2", "b"), readRow("c3", "c"), textRow("a", "assistant", "Done")});
     // A row the view lays out resolves to itself; a withheld member to its group row.
     QCOMPARE(model.visibleKeyFor("a"), QStringLiteral("a"));
@@ -250,7 +252,7 @@ void AgentWorkspaceViewTest::anchorKeysResolveToVisibleRows() {
 }
 
 void AgentWorkspaceViewTest::readerHeldWhenPrependTakesOverGroupLeader() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -267,7 +269,7 @@ void AgentWorkspaceViewTest::readerHeldWhenPrependTakesOverGroupLeader() {
                             QStringLiteral("Paragraph %1 of the answer.").arg(index)));
     view.resetMessages(rows, "workspace:leader");
     QTRY_COMPARE(transcript->opacity(), 1.0);
-    auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+    auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
     QVERIFY(model);
     QVERIFY(QMetaObject::invokeMethod(transcript, "positionViewAtBeginning"));
     transcript->setProperty("followTail", false);
@@ -301,7 +303,7 @@ void AgentWorkspaceViewTest::readerHeldWhenPrependTakesOverGroupLeader() {
 }
 
 void AgentWorkspaceViewTest::activityGroupToggleKeepsReadingAnchor() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -321,7 +323,7 @@ void AgentWorkspaceViewTest::activityGroupToggleKeepsReadingAnchor() {
 
     // Collapsed by default: the group is one row, and its members are not rows at all.
     QVERIFY(QMetaObject::invokeMethod(transcript, "positionViewAtBeginning"));
-    auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+    auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
     QVERIFY(model);
     QTRY_COMPARE(model->hiddenRowCount(), 7);
     QCOMPARE(model->renderedCount() - model->count(), 7);
@@ -351,7 +353,7 @@ void AgentWorkspaceViewTest::activityGroupToggleKeepsReadingAnchor() {
 }
 
 void AgentWorkspaceViewTest::groupExpansionSurvivesPagingAndIsPruned() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -394,7 +396,7 @@ void AgentWorkspaceViewTest::groupExpansionSurvivesPagingAndIsPruned() {
 }
 
 void AgentWorkspaceViewTest::streamedActivityJoinsGroupWithoutReset() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -446,7 +448,7 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
     appearance.setZoom(zoom);
     const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
 
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(width, 640);
     view.show();
@@ -477,7 +479,7 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
     const qreal inset = faifo::Appearance::scale(20, zoom);
     const qreal column = qMin<qreal>(
         pane,
-        faifo::Appearance::scale(ketplus::AgentWorkspaceView::defaultConversationWidth, zoom) +
+        faifo::Appearance::scale(faifocode::AgentWorkspaceView::defaultConversationWidth, zoom) +
             2 * inset);
     QCOMPARE(summaryX - transcript->mapToScene(QPointF{}).x(), (pane - column) / 2 + inset);
     // The composer's box keeps its own ring outside the column.
@@ -489,7 +491,7 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
         const auto previousMode = mode.mode();
         mode.setMode(faifo::Appearance::Mode::Dark);
         const auto restoreMode = qScopeGuard([&] { mode.setMode(previousMode); });
-        view.applyTheme(ketplus::currentThemePalette());
+        view.applyTheme(faifocode::currentThemePalette());
         QTest::qWait(200);
         QVERIFY(view.quickView()->grabWindow().save(capture));
     }
@@ -500,7 +502,7 @@ void AgentWorkspaceViewTest::runningIndicatorLinesUpWithTheRows() {
 }
 
 void AgentWorkspaceViewTest::expandedGroupHangsUnderRail() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -549,7 +551,7 @@ void AgentWorkspaceViewTest::expandedGroupHangsUnderRail() {
 // The mock's step line (TranscriptActivityItem.qml): a short title, then what the step acted
 // on; a failure under it; a quiet group summary.
 void AgentWorkspaceViewTest::activityStepsReadAsTheMock() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -605,7 +607,7 @@ void AgentWorkspaceViewTest::activityStepsReadAsTheMock() {
 }
 
 void AgentWorkspaceViewTest::activityGroupCopyIncludesMembers() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -625,7 +627,7 @@ void AgentWorkspaceViewTest::activityGroupCopyIncludesMembers() {
 // The answer being written does not scan its Markdown for fences on every chunk, also when
 // a steer has landed under it and it is no longer the last row.
 void AgentWorkspaceViewTest::streamingCodeWaitsForCopyChromeBehindASteer() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -665,7 +667,7 @@ void AgentWorkspaceViewTest::streamingCodeWaitsForCopyChromeBehindASteer() {
 }
 
 void AgentWorkspaceViewTest::backgroundTaskWakesSeparateAnswers() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -676,7 +678,7 @@ void AgentWorkspaceViewTest::backgroundTaskWakesSeparateAnswers() {
     QVERIFY(transcript);
 
     const auto wake = [](const QString& task) {
-        return ketplus::agent_message::backgroundTaskWakeNotice(
+        return faifocode::agent_message::backgroundTaskWakeNotice(
             {{"kind", "background_task_completion"},
              {"background_task_id", task},
              {"text", "Background task " + task + ": completed"}},
@@ -705,7 +707,7 @@ void AgentWorkspaceViewTest::backgroundTaskWakesSeparateAnswers() {
 // A steer joins the running turn, so the text above it is not the turn's answer; and an
 // answer whose turn was stopped says so above its Copy button.
 void AgentWorkspaceViewTest::steerDoesNotEndTheAnswerAndAStoppedAnswerSaysSo() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -763,7 +765,7 @@ void AgentWorkspaceViewTest::steerDoesNotEndTheAnswerAndAStoppedAnswerSaysSo() {
 }
 
 void AgentWorkspaceViewTest::copiesMessageSourcesAndCodeBlocks() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -856,7 +858,7 @@ void AgentWorkspaceViewTest::copiesMessageSourcesAndCodeBlocks() {
 }
 
 void AgentWorkspaceViewTest::listCodeBlocksStayInTheirItem() {
-    using ketplus::agent_message::qtMarkdownSource;
+    using faifocode::agent_message::qtMarkdownSource;
     // A reply giving a command per step, as a tight list.
     const QString steps = QStringLiteral("Run:\n\n1. Restart the daemon:\n   ```\n   pkill daemon\n"
                                          "   ```\n2. Open the app:\n   ```sh\n   open App.app\n"
@@ -885,19 +887,19 @@ void AgentWorkspaceViewTest::listCodeBlocksStayInTheirItem() {
     // Only fences inside list items change; code copied from the source is untouched.
     const QString plain = QStringLiteral("Text\n```\n1. not a list\n```\nMore");
     QCOMPARE(qtMarkdownSource(plain), plain);
-    QCOMPARE(ketplus::agent_message::fencedCodeBlocks(qtMarkdownSource(steps)),
-             ketplus::agent_message::fencedCodeBlocks(steps));
+    QCOMPARE(faifocode::agent_message::fencedCodeBlocks(qtMarkdownSource(steps)),
+             faifocode::agent_message::fencedCodeBlocks(steps));
 }
 
 void AgentWorkspaceViewTest::fencedCodeBlockSources() {
-    using ketplus::agent_message::fencedCodeBlocks;
+    using faifocode::agent_message::fencedCodeBlocks;
     QCOMPARE(fencedCodeBlocks(QStringLiteral("a\n```\none\n```\nb\n~~~~py\n```\ntwo\n~~~~\n")),
              QStringList({QStringLiteral("one"), QStringLiteral("```\ntwo")}));
     QCOMPARE(fencedCodeBlocks(QStringLiteral("```sh\nopen")),
              QStringList({QStringLiteral("open")}));
     QCOMPARE(fencedCodeBlocks(QStringLiteral("no code `inline`")), QStringList());
     // Chunked assistant messages copy the complete source, not one block.
-    ketplus::AgentMessageModel model;
+    faifocode::AgentMessageModel model;
     const QString giant = QStringLiteral("Paragraph text.\n\n").repeated(4000);
     model.reset({textRow("giant", "assistant", giant)});
     QVERIFY(model.count() > 1);
@@ -905,7 +907,7 @@ void AgentWorkspaceViewTest::fencedCodeBlockSources() {
 }
 
 void AgentWorkspaceViewTest::conversationCopyWhileRunning() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -926,7 +928,7 @@ void AgentWorkspaceViewTest::conversationCopyWhileRunning() {
 }
 
 void AgentWorkspaceViewTest::findCountsNavigatesAndExpandsGroups() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -988,7 +990,7 @@ void AgentWorkspaceViewTest::findCountsNavigatesAndExpandsGroups() {
 
 void AgentWorkspaceViewTest::findSearchesOlderHistoryWithinBound() {
     for (const int matchPage : {3, -1}) {
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.applyTheme(testPalette());
         view.resize(900, 640);
         view.show();
@@ -1010,7 +1012,7 @@ void AgentWorkspaceViewTest::findSearchesOlderHistoryWithinBound() {
         int served = 0;
         int pagesServed = 0;
         QObject::connect(
-            &view, &ketplus::AgentWorkspaceView::olderMessagesRequested, &view,
+            &view, &faifocode::AgentWorkspaceView::olderMessagesRequested, &view,
             [&](double, double, qint64 token) {
                 QTimer::singleShot(0, &view, [&, token] {
                     // Count pages loaded by the find search; once a match is
@@ -1066,7 +1068,7 @@ void AgentWorkspaceViewTest::findSearchesOlderHistoryWithinBound() {
 }
 
 void AgentWorkspaceViewTest::findIgnoresUnrelatedHistoryStateUpdates() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1084,7 +1086,7 @@ void AgentWorkspaceViewTest::findIgnoresUnrelatedHistoryStateUpdates() {
     view.setHistoryState({{"hasOlder", true}, {"loading", true}});
 
     int requests = 0;
-    QObject::connect(&view, &ketplus::AgentWorkspaceView::olderMessagesRequested, &view,
+    QObject::connect(&view, &faifocode::AgentWorkspaceView::olderMessagesRequested, &view,
                      [&](double, double, qint64 token) {
                          // Pages requested by the find (ordinary prefetch may follow the match).
                          if (transcript->property("findSearchingOlder").toBool())
@@ -1119,7 +1121,7 @@ void AgentWorkspaceViewTest::findIgnoresUnrelatedHistoryStateUpdates() {
 }
 
 void AgentWorkspaceViewTest::findGoesToLastResultWhenAnchorTrimmed() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1140,7 +1142,7 @@ void AgentWorkspaceViewTest::findGoesToLastResultWhenAnchorTrimmed() {
     int requests = 0;
     int served = 0;
     QObject::connect(
-        &view, &ketplus::AgentWorkspaceView::olderMessagesRequested, &view,
+        &view, &faifocode::AgentWorkspaceView::olderMessagesRequested, &view,
         [&](double, double, qint64 token) {
             // Pages requested by the find (ordinary prefetch may follow the match).
             if (transcript->property("findSearchingOlder").toBool())
@@ -1174,7 +1176,7 @@ void AgentWorkspaceViewTest::findGoesToLastResultWhenAnchorTrimmed() {
 }
 
 void AgentWorkspaceViewTest::findResultsRefreshOnModelChanges() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1223,7 +1225,7 @@ void AgentWorkspaceViewTest::findResultsRefreshOnModelChanges() {
 }
 
 void AgentWorkspaceViewTest::messagesExposeAccessibleSemantics() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1256,7 +1258,7 @@ void AgentWorkspaceViewTest::messagesExposeAccessibleSemantics() {
 }
 
 void AgentWorkspaceViewTest::keyboardNavigatesMessagesAndGroups() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1297,7 +1299,7 @@ void AgentWorkspaceViewTest::keyboardNavigatesMessagesAndGroups() {
 }
 
 void AgentWorkspaceViewTest::jumpToLatestCountsNewMessages() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1345,7 +1347,7 @@ void AgentWorkspaceViewTest::jumpToLatestCountsNewMessages() {
 }
 
 void AgentWorkspaceViewTest::newMessageBadgeIgnoresNewerPagesAndMergedActivity() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1363,7 +1365,7 @@ void AgentWorkspaceViewTest::newMessageBadgeIgnoresNewerPagesAndMergedActivity()
     readFrom(transcript, 5);
     QVERIFY(!transcript->property("followTail").toBool());
     // A newer-history page whose state (hasNewer false) lands before its rows.
-    QObject::connect(&view, &ketplus::AgentWorkspaceView::newerMessagesRequested, &view,
+    QObject::connect(&view, &faifocode::AgentWorkspaceView::newerMessagesRequested, &view,
                      [&](double, double, qint64 token) {
                          QTimer::singleShot(0, &view, [&, token] {
                              view.setHistoryState({{"hasNewer", false}, {"requestToken", token}});
@@ -1401,7 +1403,7 @@ void AgentWorkspaceViewTest::newMessageBadgeIgnoresNewerPagesAndMergedActivity()
 }
 
 void AgentWorkspaceViewTest::collapsedGroupDelegateCost() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1421,7 +1423,7 @@ void AgentWorkspaceViewTest::collapsedGroupDelegateCost() {
     QTRY_VERIFY(delegateAt(transcript, 0));
     auto* contentItem = transcript->property("contentItem").value<QQuickItem*>();
     QVERIFY(contentItem);
-    auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+    auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
     QVERIFY(model);
     int delegates = 0;
     int members = 0;
@@ -1465,7 +1467,7 @@ void AgentWorkspaceViewTest::longCommandTitleStaysInsideColumn() {
         QString(QStringLiteral("segment/")).repeated(40) +
         QStringLiteral(
             " && diff <(sort a.txt) <(sort b.txt) 2>/dev/null\nnode <<'JS'\nconsole.log(1)\nJS");
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(700, 480);
     view.show();
@@ -1495,7 +1497,7 @@ void AgentWorkspaceViewTest::longCommandTitleStaysInsideColumn() {
 }
 
 void AgentWorkspaceViewTest::warmSwitchLaysOutTheActiveConversation() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1513,7 +1515,7 @@ void AgentWorkspaceViewTest::warmSwitchLaysOutTheActiveConversation() {
     // own, and a stale, taller extent parks the tail far below the rows.
     const auto laidOut = [&](const char* shownKey) {
         auto* view = transcript();
-        auto* model = view->property("messageModel").value<ketplus::AgentMessageModel*>();
+        auto* model = view->property("messageModel").value<faifocode::AgentMessageModel*>();
         const double rows = model->geometry()->totalHeight();
         const double extent = view->property("contentHeight").toDouble();
         return extent >= rows && extent < rows + 400 && delegateForKey(view, shownKey);
@@ -1530,7 +1532,7 @@ void AgentWorkspaceViewTest::warmSwitchLaysOutTheActiveConversation() {
 }
 
 void AgentWorkspaceViewTest::approvalCardStaysOutsideCommandGroup() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1561,7 +1563,7 @@ void AgentWorkspaceViewTest::approvalCardStaysOutsideCommandGroup() {
                         readRow("c2", "git status"), approval, readRow("c3", "pwd")},
                        "workspace:approval");
     QTRY_COMPARE(transcript->opacity(), 1.0);
-    auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+    auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
     QVERIFY(model);
     // The request is a row of its own, never a collapsed group member.
     QVERIFY(model->indexOfKey("permission") >= 0);
@@ -1625,7 +1627,7 @@ void AgentWorkspaceViewTest::approvalCardStaysOutsideCommandGroup() {
 
 // A settled approval is one quiet line of how it ended, as the mock's.
 void AgentWorkspaceViewTest::settledApprovalsReadAsTheirOutcome() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1667,7 +1669,7 @@ void AgentWorkspaceViewTest::settledApprovalsReadAsTheirOutcome() {
 }
 
 void AgentWorkspaceViewTest::copiesMouseSelectionWithShortcut() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1766,7 +1768,7 @@ void AgentWorkspaceViewTest::copiesMouseSelectionWithShortcut() {
 // T-91: a running group's heading is its latest step, live; once the agent writes, it is the
 // whole group.
 void AgentWorkspaceViewTest::runningGroupHeadingFollowsItsLatestStep() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1794,11 +1796,11 @@ void AgentWorkspaceViewTest::runningGroupHeadingFollowsItsLatestStep() {
         auto& mode = faifo::Appearance::instance();
         const auto previous = mode.mode();
         mode.setMode(faifo::Appearance::Mode::Dark);
-        view.applyTheme(ketplus::currentThemePalette());
+        view.applyTheme(faifocode::currentThemePalette());
         QTest::qWait(200);
         QVERIFY(view.quickView()->grabWindow().save(capture + "-" + state + ".png"));
         mode.setMode(previous);
-        view.applyTheme(ketplus::currentThemePalette());
+        view.applyTheme(faifocode::currentThemePalette());
     };
     grab("running");
     QTRY_COMPARE(heading->property("text").toString(),
@@ -1830,7 +1832,7 @@ void AgentWorkspaceViewTest::runningGroupHeadingFollowsItsLatestStep() {
 // T-91 round 1, M1: a group the turn stops on ends there, local or daemon, and a daemon group
 // between two steps keeps naming its last step as a local one does.
 void AgentWorkspaceViewTest::groupHeadingEndsWithTheTurnNotBetweenSteps() {
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -1851,7 +1853,7 @@ void AgentWorkspaceViewTest::groupHeadingEndsWithTheTurnNotBetweenSteps() {
                                                     {"status", "completed"},
                                                     {"exitCode", 0}}},
                                {"completed", true}}}};
-    QVariantMap daemon = ketplus::agent_message::daemonActivityGroupMessage(between, 2);
+    QVariantMap daemon = faifocode::agent_message::daemonActivityGroupMessage(between, 2);
     daemon.insert("turnId", "t2");
     const QString latest = daemon.value("groupLatest").toString();
     QVERIFY(!latest.isEmpty());

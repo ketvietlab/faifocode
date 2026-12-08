@@ -146,7 +146,7 @@ interruption beyond fork staging, media races and steady-state bounds remain.
 There was no format marker, so an older daemon would migrate and compact a
 newer journal. The journal now records `PRAGMA user_version`; `LocalJournal`
 and startup compaction refuse a newer format before any write, verified
-byte-identical by `ketplus_daemon_journal_space_tests`, with negative controls
+byte-identical by `faifocode_daemon_journal_space_tests`, with negative controls
 for each guard. Pre-versioning journals are upgraded after their migrations
 succeed. Daemon suite 57/57. Low space and interruption beyond fork staging,
 media races and steady-state bounds remain.

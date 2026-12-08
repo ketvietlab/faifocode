@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 namespace {
 
@@ -338,4 +338,4 @@ void SnapshotSender::fail(const QString& failure) {
     events_.snapshotFailed(job_.jobId, failure);
 }
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

@@ -7,8 +7,8 @@
 #include <QRegularExpression>
 #include <QTest>
 
-using namespace ketplus::daemon::runner::sync;
-namespace protocol = ketplus::runner::protocol;
+using namespace faifocode::daemon::runner::sync;
+namespace protocol = faifocode::runner::protocol;
 
 namespace {
 
@@ -81,7 +81,7 @@ class SnapshotKeysTest final : public QObject {
     }
 
     void theSecretIsCreatedOnceAndKept() {
-        ketplus::daemon::CredentialStore store;
+        faifocode::daemon::CredentialStore store;
         const RunnerSecret secrets(store);
         QString error;
         const auto first = secrets.obtain(&error);
@@ -105,7 +105,7 @@ class SnapshotKeysTest final : public QObject {
     void aBrokenSecretIsAnErrorAndNeverReplaced() {
         QFETCH(QByteArray, record);
         r03::credentials.insert(QStringLiteral("dev.ketplus.daemon.control/") + account, record);
-        ketplus::daemon::CredentialStore store;
+        faifocode::daemon::CredentialStore store;
         QString error;
         QVERIFY(!RunnerSecret(store).obtain(&error).has_value());
         QVERIFY(!error.isEmpty());
@@ -114,7 +114,7 @@ class SnapshotKeysTest final : public QObject {
     }
 
     void anUnreadableOrUnwritableStoreIsAnError() {
-        ketplus::daemon::CredentialStore store;
+        faifocode::daemon::CredentialStore store;
         QString error;
         r03::failReadsOf = account;
         QVERIFY(!RunnerSecret(store).obtain(&error).has_value());
@@ -133,7 +133,7 @@ class SnapshotKeysTest final : public QObject {
             R"({"version":1,"secret":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"})";
         r03::credentials.insert(QStringLiteral("dev.ketplus.daemon.control/") + account,
                                 valid.left(valid.size() - 1)); // truncated record
-        ketplus::daemon::CredentialStore store;
+        faifocode::daemon::CredentialStore store;
         QString error;
         QVERIFY(!RunnerSecret(store).obtain(&error).has_value());
         QVERIFY(!error.contains(QStringLiteral("AAECAwQFBgc")));

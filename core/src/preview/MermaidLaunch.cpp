@@ -3,7 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Inside double quotes cmd takes & ^ | < > ( ) and spaces literally. It still expands %VAR%
@@ -75,4 +75,4 @@ MermaidLaunch mermaidWindowsLaunch(const QString& shellPath, const QString& shim
     return launch;
 }
 
-} // namespace ketplus
+} // namespace faifocode

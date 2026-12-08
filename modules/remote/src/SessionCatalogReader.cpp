@@ -4,7 +4,7 @@
 #include <QPointer>
 #include <QTimer>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 class Reader final : public QObject {
   public:
@@ -208,4 +208,4 @@ void readLiveSessions(DaemonClient* client, QObject* context, std::function<bool
     reader->request();
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

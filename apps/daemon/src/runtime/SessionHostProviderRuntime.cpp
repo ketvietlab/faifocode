@@ -16,7 +16,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 void SessionHost::providerRuntimeStatus(
     std::function<void(const QJsonObject&, const QString&)> callback) {
@@ -248,4 +248,4 @@ void SessionHost::noteProviderRuntime(const QString& sessionId, const qint64 gen
         target->runtimeStatus(record);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

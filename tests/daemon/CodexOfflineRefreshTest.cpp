@@ -20,7 +20,7 @@
 #include <csignal>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QString quoted(const QString& value) {
     const auto json = QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
@@ -169,7 +169,7 @@ class CodexOfflineRefreshTest final : public QObject {
                                       "wire_api = \"responses\"\n")
                                   .arg(sentinel.serverPort());
         QVERIFY(writeFile(profile + "/config.toml", settings.toUtf8()));
-        const auto fixture = QString::fromUtf8(KETPLUS_CODEX_OFFLINE_FIXTURE);
+        const auto fixture = QString::fromUtf8(FAIFOCODE_CODEX_OFFLINE_FIXTURE);
         const auto launchConfig = root + "/launch.json";
         QVERIFY(writeFile(launchConfig, QJsonDocument(QJsonObject{{"executable", executable},
                                                                   {"profile", profile},

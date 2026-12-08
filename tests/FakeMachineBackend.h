@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace ketplus::test {
+namespace faifocode::test {
 
 // A MachineBackend for Desktop composition tests: it records every request and answers it
 // through `answer` (or holds it until release() when `hold` is set), with no transport.
@@ -199,4 +199,4 @@ class FakeMachineBackend final : public remote::MachineBackend {
     QList<Call> held_;
 };
 
-} // namespace ketplus::test
+} // namespace faifocode::test

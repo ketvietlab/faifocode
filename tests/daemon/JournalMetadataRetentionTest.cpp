@@ -6,12 +6,12 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
-namespace ketplus::daemon::detail {
+using namespace faifocode::daemon;
+namespace faifocode::daemon::detail {
 QString metadataRetentionScanQuery(const QString& table);
 QString metadataRetentionCutoffQuery(const QString& table);
 QString deletionWorkQuery(bool pendingCloudOnly, bool wrap);
-} // namespace ketplus::daemon::detail
+} // namespace faifocode::daemon::detail
 namespace {
 class Fixture {
   public:

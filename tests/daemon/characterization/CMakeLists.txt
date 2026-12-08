@@ -15,7 +15,7 @@ add_custom_target(r03_provenance
 # The journal's storage sources come from the daemon's own list, so this baseline builds the
 # journal the daemon ships.
 include("${REPO}/apps/daemon/sources.cmake")
-set(R03_JOURNAL_SOURCES ${KETPLUS_DAEMON_CORE_SOURCES})
+set(R03_JOURNAL_SOURCES ${FAIFOCODE_DAEMON_CORE_SOURCES})
 list(FILTER R03_JOURNAL_SOURCES INCLUDE REGEX "^src/storage/.*\\.cpp$")
 list(TRANSFORM R03_JOURNAL_SOURCES PREPEND "${REPO}/apps/daemon/")
 add_executable(r03_characterization CharacterizationTest.cpp ${R03_JOURNAL_SOURCES}
@@ -29,8 +29,8 @@ target_link_libraries(r03_characterization PRIVATE Qt6::Core Qt6::Gui Qt6::Sql Q
 target_compile_definitions(r03_characterization PRIVATE R03_COMPILER="${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}")
 add_executable(r03_metrics_tests MetricsArtifactTest.cpp)
 target_link_libraries(r03_metrics_tests PRIVATE Qt6::Core Qt6::Test)
-ketplus_enable_warnings(r03_characterization)
-ketplus_enable_warnings(r03_metrics_tests)
+faifocode_enable_warnings(r03_characterization)
+faifocode_enable_warnings(r03_metrics_tests)
 enable_testing()
 add_test(NAME r03_characterization COMMAND r03_characterization)
 add_test(NAME r03_metrics_tests COMMAND r03_metrics_tests)

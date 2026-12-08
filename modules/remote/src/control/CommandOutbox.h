@@ -8,7 +8,7 @@
 // Desktop"). A prepared, encrypted command envelope is written here before it is sent; after a
 // restart or a reconnect only that ciphertext is submitted again, so the relay's idempotency and
 // the host's command journal see one command. Plaintext never reaches the file.
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 class CommandOutbox final {
   public:
@@ -50,4 +50,4 @@ class CommandOutbox final {
     QStringList completed_;
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

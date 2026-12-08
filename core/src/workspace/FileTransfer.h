@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::file_transfer {
+namespace faifocode::file_transfer {
 
 // A name for a copy of `name` that `directory` does not have yet: "notes copy.txt", then
 // "notes copy 2.txt", as Finder names copies.
@@ -26,4 +26,4 @@ struct Result final {
 // the original removed only after the copy completed.
 [[nodiscard]] Result moveInto(const QString& source, const QString& directory);
 
-} // namespace ketplus::file_transfer
+} // namespace faifocode::file_transfer

@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // What the conversation's transcript never shows, decided once for the daemon, Desktop and
 // the phone (through the cloud projection's `transcript` marker):
@@ -26,4 +26,4 @@ bool internalTool(const QJsonObject& item);
 bool hidden(const QString& eventType, const QJsonObject& payload);
 
 } // namespace transcript_visibility
-} // namespace ketplus::remote
+} // namespace faifocode::remote

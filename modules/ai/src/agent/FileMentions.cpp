@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace ketplus::file_mentions {
+namespace faifocode::file_mentions {
 namespace {
 
 void addWithParents(const QString& file, QSet<QString>& folders, QStringList& entries) {
@@ -278,4 +278,4 @@ QString insertionText(const QString& relativePath) {
                        : QStringLiteral("@%1").arg(relativePath);
 }
 
-} // namespace ketplus::file_mentions
+} // namespace faifocode::file_mentions

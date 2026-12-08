@@ -17,7 +17,7 @@
 // What a job session needs from the rest of the runner. The session itself opens no socket,
 // starts no process and reads no clock: every effect goes through these interfaces, and every
 // answer comes back as a call on JobSession.
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 // The peer connection of the current job. Answers: JobSession::channelOpened, channelLost,
 // frameReceived and eventsWritable.
@@ -137,4 +137,4 @@ class MemoryAcceptedJobs final : public AcceptedJobs {
     QSet<std::pair<QString, qint64>> m_jobs;
 };
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

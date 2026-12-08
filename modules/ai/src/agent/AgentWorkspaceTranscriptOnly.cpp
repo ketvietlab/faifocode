@@ -2,7 +2,7 @@
 // another machine.
 #include "agent/AgentWorkspaceView.h"
 
-namespace ketplus {
+namespace faifocode {
 
 void AgentWorkspaceView::setTranscriptOnly(const QString& localActionReason) {
     if (localActionReason_ == localActionReason)
@@ -19,4 +19,4 @@ bool AgentWorkspaceView::localActionRefused() {
     return true;
 }
 
-} // namespace ketplus
+} // namespace faifocode

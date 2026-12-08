@@ -2,7 +2,7 @@
 
 #include "Environment.h"
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 AccessTokens::Call ClientRelayPort::heartbeat(const QJsonObject& body) {
     return m_context.tokens.call(
@@ -74,4 +74,4 @@ std::optional<ExitCode> ClientRelayPort::pairings() {
     return std::nullopt;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

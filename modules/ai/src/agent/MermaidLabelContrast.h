@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // Agents colour nodes with `style` and `classDef` fills but rarely name a text colour, so a
 // pale fill kept the dark theme's pale labels. A fill without `color:` gains the dark or
@@ -11,4 +11,4 @@ namespace ketplus::agent_message {
 inline constexpr double minimumLabelContrast = 4.5;
 [[nodiscard]] QString withReadableMermaidLabels(const QString& diagram);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

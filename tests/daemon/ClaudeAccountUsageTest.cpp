@@ -5,7 +5,7 @@
 #include <QTimer>
 #include <QUrlQuery>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 class Response : public QNetworkReply {
   public:

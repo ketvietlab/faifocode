@@ -3,7 +3,7 @@
 #include <QIcon>
 #include <QString>
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 
@@ -13,4 +13,4 @@ class EditorWidget;
 [[nodiscard]] QString documentTabTitle(const EditorWidget* editor);
 [[nodiscard]] QIcon documentTabIcon(const EditorWidget* editor);
 
-} // namespace ketplus
+} // namespace faifocode

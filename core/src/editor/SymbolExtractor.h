@@ -4,7 +4,7 @@
 #include <QList>
 #include <QString>
 
-namespace ketplus {
+namespace faifocode {
 
 struct DocumentSymbol final {
     QString name;
@@ -22,4 +22,4 @@ inline constexpr int defaultSymbolLimit = 5000;
                                                            const QString& syntaxName,
                                                            int maximumSymbols = defaultSymbolLimit);
 
-} // namespace ketplus
+} // namespace faifocode

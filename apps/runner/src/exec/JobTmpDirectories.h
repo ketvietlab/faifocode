@@ -7,7 +7,7 @@
 
 // Each job's own /tmp, kept on disk inside the work directory beside the workspaces: owner-only,
 // named by the job's executor task id, removed once the job's cleanup is confirmed.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 class JobTmpDirectories {
   public:
@@ -29,4 +29,4 @@ class JobTmpDirectories {
     QString m_root;
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

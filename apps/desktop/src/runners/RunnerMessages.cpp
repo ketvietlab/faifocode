@@ -2,7 +2,7 @@
 
 #include <QCoreApplication>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("SettingsRunnersPage", text); }
@@ -258,4 +258,4 @@ QString stageText(const PairingView& view) {
     return tr("Pairing failed. Start again.");
 }
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

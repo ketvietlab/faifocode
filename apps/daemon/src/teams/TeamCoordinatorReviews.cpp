@@ -14,7 +14,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 // Below the broker's 32 KiB message limit, leaving room for the criteria and the closing line.
@@ -615,4 +615,4 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
         wake(*team, *back);
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

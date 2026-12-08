@@ -39,7 +39,7 @@ These interactions are a proposed harness. There is no production daemon schedul
 Build the standalone mock using ../../README.md, then from the repository root:
 
 ```sh
-MOCK=build/mock/KetPlusMock.app/Contents/MacOS/KetPlusMock
+MOCK=build/mock/FaifoCodeMock.app/Contents/MacOS/FaifoCodeMock
 "$MOCK" --screen=workspace --state=plan-ready --dark
 "$MOCK" --screen=workspace --state=content-tabs --dark
 "$MOCK" --screen=workspace --state=content-terminal --light

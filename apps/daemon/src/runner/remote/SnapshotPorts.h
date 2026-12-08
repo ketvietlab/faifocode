@@ -14,7 +14,7 @@
 // The peer sessions' snapshot port: one snapshot sender per job, in the store of its task. A
 // sender starts only once the record durably took job.accepted; until then the start waits and
 // the record is asked to write it again.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 // What one job's snapshot is: its task, its store and what the sender offers.
 struct SnapshotPlan {
@@ -71,4 +71,4 @@ class SnapshotPorts final : public peer::SnapshotPort {
     std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

@@ -41,8 +41,8 @@
 #include <functional>
 #include <memory>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -364,7 +364,7 @@ class DesktopDaemonClientTest final : public QObject {
         qunsetenv("KETPLUS_DAEMON_SOCKET");
         qunsetenv("KETPLUS_DAEMON_STATE");
         qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-        QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+        QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
     void restoresLargeSessionSetWithoutReconnectLoop() {
@@ -414,7 +414,7 @@ class DesktopDaemonClientTest final : public QObject {
         const QString firstWorktree = directory.filePath(QStringLiteral("worktree-0"));
         const QString focusedPath = QFileInfo(firstWorktree).canonicalFilePath();
         QSettings().setValue(
-            ketplus::agent_message::persistedKey(firstWorktree),
+            faifocode::agent_message::persistedKey(firstWorktree),
             QVariantMap{{QStringLiteral("path"), focusedPath},
                         {QStringLiteral("activeId"), QStringLiteral("large-session-0")},
                         {QStringLiteral("conversations"),
@@ -438,7 +438,7 @@ class DesktopDaemonClientTest final : public QObject {
         qunsetenv("KETPLUS_DAEMON_SOCKET");
         qunsetenv("KETPLUS_DAEMON_STATE");
         qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-        QSettings().remove(ketplus::agent_message::persistedKey(firstWorktree));
+        QSettings().remove(faifocode::agent_message::persistedKey(firstWorktree));
     }
 
     void desktopDisconnectDoesNotOwnTurnAndReplaysTranscript() {
@@ -534,7 +534,7 @@ class DesktopDaemonClientTest final : public QObject {
         qunsetenv("KETPLUS_DAEMON_SOCKET");
         qunsetenv("KETPLUS_DAEMON_STATE");
         qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-        QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+        QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
     // A provider saved from an earlier launch (or before another client moved the conversation)
@@ -557,9 +557,9 @@ class DesktopDaemonClientTest final : public QObject {
             qunsetenv("KETPLUS_DAEMON_SOCKET");
             qunsetenv("KETPLUS_DAEMON_STATE");
             qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-            QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+            QSettings().remove(faifocode::agent_message::persistedKey(worktree));
             QSettings().remove(
-                ketplus::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
+                faifocode::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
         });
         DaemonService service({state, token, socket, executable,
                                directory.filePath(QStringLiteral("missing-claude")),
@@ -582,7 +582,7 @@ class DesktopDaemonClientTest final : public QObject {
 
         // The saved conversation names Claude while the daemon runs it on Codex.
         const QString key =
-            ketplus::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath());
+            faifocode::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath());
         QVariantMap saved = QSettings().value(key).toMap();
         QVariantList conversations = saved.value(QStringLiteral("conversations")).toList();
         QVERIFY(!conversations.isEmpty());
@@ -744,9 +744,9 @@ class DesktopDaemonClientTest final : public QObject {
         daemon.onRequest = [&daemon](const QJsonObject& request) {
             daemon.answer(request, {{"ok", true}});
         };
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         client.setTrustedHostKeyFingerprint(QStringLiteral("trusted-key"));
-        QSignalSpy rejected(&client, &ketplus::remote::DaemonClient::hostIdentityRejected);
+        QSignalSpy rejected(&client, &faifocode::remote::DaemonClient::hostIdentityRejected);
         QString queuedError;
         bool queuedAnswered = false;
         client.call("session.list", {}, {}, 0, [&](const QJsonObject&, const QString& error) {
@@ -756,7 +756,7 @@ class DesktopDaemonClientTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(rejected.size(), 1, 5000);
         QCOMPARE(rejected.first().first().toString(), QStringLiteral("rotated-key"));
         QVERIFY(queuedAnswered);
-        QCOMPARE(queuedError, ketplus::remote::DaemonClient::identityRejectedReason());
+        QCOMPARE(queuedError, faifocode::remote::DaemonClient::identityRejectedReason());
         QVERIFY(daemon.requests.isEmpty());
         QVERIFY(!client.isReady());
         QVERIFY(client.identityRejected());
@@ -767,7 +767,7 @@ class DesktopDaemonClientTest final : public QObject {
         QString laterError;
         client.call("session.list", {}, {}, 0,
                     [&](const QJsonObject&, const QString& error) { laterError = error; });
-        QCOMPARE(laterError, ketplus::remote::DaemonClient::identityRejectedReason());
+        QCOMPARE(laterError, faifocode::remote::DaemonClient::identityRejectedReason());
         QVERIFY(daemon.requests.isEmpty());
 
         // An explicit re-trust of the presented key connects again and requests flow.
@@ -788,9 +788,9 @@ class DesktopDaemonClientTest final : public QObject {
         FakeDaemon daemon(useFakeDaemon(directory));
         const auto restore = qScopeGuard(stopUsingFakeDaemon);
         QVERIFY(daemon.listening);
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         client.setTrustedHostKeyFingerprint(QStringLiteral("trusted-key"));
-        QSignalSpy rejected(&client, &ketplus::remote::DaemonClient::hostIdentityRejected);
+        QSignalSpy rejected(&client, &faifocode::remote::DaemonClient::hostIdentityRejected);
         client.call("session.list", {}, {}, 0, [](const QJsonObject&, const QString&) {});
         QTRY_COMPARE_WITH_TIMEOUT(rejected.size(), 1, 5000);
         QVERIFY(rejected.first().first().toString().isEmpty());
@@ -1314,7 +1314,7 @@ class DesktopDaemonClientTest final : public QObject {
         };
         QTest::qWait(500);
         if (upgrades() == 0 && client.isReady())
-            QSKIP("Built without KETPLUS_AUTO_UPGRADE_DAEMON");
+            QSKIP("Built without FAIFOCODE_AUTO_UPGRADE_DAEMON");
         QTRY_COMPARE(upgrades(), 1);
         // Desktop waits for the old daemon's answer before it uses the connection.
         QVERIFY(!client.isReady());
@@ -1571,9 +1571,9 @@ class DesktopDaemonClientTest final : public QObject {
             qunsetenv("KETPLUS_DAEMON_SOCKET");
             qunsetenv("KETPLUS_DAEMON_STATE");
             qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-            QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+            QSettings().remove(faifocode::agent_message::persistedKey(worktree));
             QSettings().remove(
-                ketplus::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
+                faifocode::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
         });
         DaemonService service({state, token, socket, executable});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
@@ -1702,9 +1702,9 @@ class DesktopDaemonClientTest final : public QObject {
             qunsetenv("KETPLUS_DAEMON_SOCKET");
             qunsetenv("KETPLUS_DAEMON_STATE");
             qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-            QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+            QSettings().remove(faifocode::agent_message::persistedKey(worktree));
             QSettings().remove(
-                ketplus::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
+                faifocode::agent_message::persistedKey(QFileInfo(worktree).canonicalFilePath()));
         });
         DaemonService service({state, token, socket, executable});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
@@ -1830,7 +1830,7 @@ class DesktopDaemonClientTest final : public QObject {
         qunsetenv("KETPLUS_DAEMON_SOCKET");
         qunsetenv("KETPLUS_DAEMON_STATE");
         qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-        QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+        QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
     void browserSettingsReloadThroughDaemonIsSilent() {
@@ -1943,7 +1943,7 @@ class DesktopDaemonClientTest final : public QObject {
         }
         QVERIFY(reopenedErrors.isEmpty());
         for (const QString& worktree : worktrees)
-            QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+            QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
     void switchingExecutionKeepsDesktopConversationAcrossReconnect() {
@@ -2004,7 +2004,7 @@ class DesktopDaemonClientTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(reopened.activeConversationId(a), id, 3000);
         QTRY_VERIFY_WITH_TIMEOUT(!reopened.messages(a).isEmpty(), 3000);
         QCOMPARE(errorRows(reopened.messages(a)), 0);
-        QSettings().remove(ketplus::agent_message::persistedKey(a));
+        QSettings().remove(faifocode::agent_message::persistedKey(a));
     }
 
     void directModeReloadWaitsForTurnsAndIsSilent() {
@@ -2078,7 +2078,7 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY2(errors.isEmpty(),
                  errors.isEmpty() ? "" : qPrintable(errors.last().first().toString()));
         server.stop();
-        QSettings().remove(ketplus::agent_message::persistedKey(worktree));
+        QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
     void liveDesktopDaemonSmoke() {
@@ -2124,7 +2124,7 @@ class DesktopDaemonClientTest final : public QObject {
         qunsetenv("KETPLUS_DAEMON_SOCKET");
         qunsetenv("KETPLUS_DAEMON_STATE");
         qunsetenv("KETPLUS_DAEMON_TOKEN_FILE");
-        QSettings().remove(ketplus::agent_message::persistedKey(directory.path()));
+        QSettings().remove(faifocode::agent_message::persistedKey(directory.path()));
     }
 };
 

@@ -8,7 +8,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The relay's wake-up socket. The relay says only *that* commands are waiting;
 // the daemon still reads them through the command poll, which keeps running
@@ -69,4 +69,4 @@ class RelayWakeups final : public QObject {
     int pingMilliseconds_{25'000};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

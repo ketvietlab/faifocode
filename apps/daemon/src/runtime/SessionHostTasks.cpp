@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // A snapshot is display metadata. Bound it so a provider cannot grow every journal read.
@@ -180,4 +180,4 @@ void SessionHost::backgroundTaskCommand(const QJsonObject& request, CommandCallb
         });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -62,7 +62,7 @@
 
 Q_IMPORT_QML_PLUGIN(FaifoPlugin)
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString composerDraftKey(const QString& scope) {
     return QStringLiteral("agent/composerDrafts/%1")
@@ -1036,4 +1036,4 @@ QVariantList AgentWorkspaceView::permissions() const {
     return CodexAppServer::permissionProfiles();
 }
 
-} // namespace ketplus
+} // namespace faifocode

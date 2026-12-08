@@ -5,7 +5,7 @@
 #include <QMenu>
 #include <QMenuBar>
 
-namespace ketplus {
+namespace faifocode {
 
 void MainWindow::createKeymapMenu(QMenu* parent) {
     keymapMenu_ = parent->addMenu(QStringLiteral("Keymap"));
@@ -35,4 +35,4 @@ void MainWindow::loadKeymap() {
         action->setChecked(action->data().toString() == keymap::presetKey(preset));
 }
 
-} // namespace ketplus
+} // namespace faifocode

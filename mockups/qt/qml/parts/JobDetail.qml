@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // One managed job opened from the task bar or the turn's Show job (ADR 0127 §7a): what it
 // runs, where it stands, who it wakes, its latest output and what the user can do. The app

@@ -2,7 +2,7 @@
 
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 
 class HoverContentTest final : public QObject {
     Q_OBJECT

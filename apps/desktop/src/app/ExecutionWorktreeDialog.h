@@ -4,7 +4,7 @@
 #include <QWidget>
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 using ExecutionWorktreeRequest = std::function<void(
     const QString&, const QJsonObject&, std::function<void(const QJsonObject&, const QString&)>)>;
 void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest request,
@@ -15,4 +15,4 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                                  // Create worktree… for this conversation: the repository the
                                  // picker lists and the context revision it last read.
                                  std::function<void(const QString&, qint64)> createWorktree = {});
-} // namespace ketplus
+} // namespace faifocode

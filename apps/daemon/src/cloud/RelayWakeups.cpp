@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // Protocol constant: keeps the KetPlus name after the FaifoCode rename (ADR 0141).
@@ -193,4 +193,4 @@ int RelayWakeups::nextBackoff() {
     return int(base / 2 + QRandomGenerator::global()->bounded(base + 1));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -6,7 +6,7 @@
 
 #include <QSet>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 struct CommandSpec {
@@ -179,4 +179,4 @@ ExitCode runRunner(const CommandOptions& options, const Environment& environment
     return runJobs(context, *identity, *directory, options.workDir);
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

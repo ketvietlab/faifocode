@@ -35,9 +35,9 @@ in `MermaidRenderer.cpp`, so diagrams cached under the old look are rendered aga
 
 ## Verification
 
-- `ketplus_preview_tests` checks the configuration handed to `mmdc`, hex
+- `faifocode_preview_tests` checks the configuration handed to `mmdc`, hex
   conversion of `hsl()` colours with Qt SVG pixel checks, and that rectangle corners
-  are left as Mermaid wrote them. `ketplus_scheme_rendering_tests` checks that the cache
+  are left as Mermaid wrote them. `faifocode_scheme_rendering_tests` checks that the cache
   key follows the scheme's main text colour, the one colour the app still supplies.
 - A flowchart with subgraphs and edge labels, a state, a sequence and a class diagram
   were rendered with the real `mmdc` in both themes and drawn through Qt SVG after the

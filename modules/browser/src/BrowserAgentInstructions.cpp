@@ -2,7 +2,7 @@
 
 #include "BundledAgentSkills.h"
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 QString browserAgentInstructions(const bool available) {
     const QString status =
@@ -145,4 +145,4 @@ QJsonObject withCodexBrowserInstructions(const QString& method, QJsonObject para
     return params;
 }
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

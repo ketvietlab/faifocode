@@ -3,7 +3,7 @@
 #include "FaifoIcons.h"
 #include "FaifoRecipes.h"
 #include <QPainter>
-namespace ketplus::symbol_icon {
+namespace faifocode::symbol_icon {
 QPixmap pixmap(const QByteArray& name, const QColor& color, const QSize& size,
                qreal devicePixelRatio) {
     const QString key = QString::fromUtf8(name);
@@ -25,4 +25,4 @@ QColor primaryButtonInk() {
                                faifo::Appearance::instance().theme())
         .text;
 }
-} // namespace ketplus::symbol_icon
+} // namespace faifocode::symbol_icon

@@ -18,7 +18,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -186,7 +186,7 @@ class DaemonWorktreeActivityTest final : public QObject {
   private slots:
     // A tool call's worktree is matched against Git's own files: no git process runs for it.
     void recordsToolCallsWithoutRunningGit() {
-        KETPLUS_SKIP_ON_WINDOWS("the git wrapper is a POSIX shell script");
+        FAIFOCODE_SKIP_ON_WINDOWS("the git wrapper is a POSIX shell script");
         Fixture f;
         QVERIFY(f.initialize());
         QVERIFY(f.finishTurn());
@@ -315,7 +315,7 @@ class DaemonWorktreeActivityTest final : public QObject {
     // session.worktrees from a local client reads Git off the daemon thread: another command
     // is answered while that git waits, and the listing is the one answered directly.
     void localListingDoesNotHoldOtherCommands() {
-        KETPLUS_SKIP_ON_WINDOWS("the git wrapper is a POSIX shell script");
+        FAIFOCODE_SKIP_ON_WINDOWS("the git wrapper is a POSIX shell script");
         Fixture f;
         QVERIFY(f.initialize());
         const auto direct = f.call("session.worktrees");

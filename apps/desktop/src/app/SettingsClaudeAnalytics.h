@@ -1,6 +1,6 @@
 #pragma once
 #include "app/SettingsClaudeCredentials.h"
-namespace ketplus {
+namespace faifocode {
 class SettingsClaudeAnalytics final : public QWidget {
     Q_OBJECT
   public:
@@ -18,4 +18,4 @@ class SettingsClaudeAnalytics final : public QWidget {
     QAbstractButton* refresh_;
     bool busy_{false}, configured_{false}, supported_{false};
 };
-} // namespace ketplus
+} // namespace faifocode

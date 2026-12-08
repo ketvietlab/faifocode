@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
 namespace {
 
@@ -191,4 +191,4 @@ qint64 PackCache::totalBytes() const {
     return total;
 }
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

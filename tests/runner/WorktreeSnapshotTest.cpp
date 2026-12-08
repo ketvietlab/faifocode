@@ -19,7 +19,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-using namespace ketplus::runner::snapshot;
+using namespace faifocode::runner::snapshot;
 
 namespace {
 

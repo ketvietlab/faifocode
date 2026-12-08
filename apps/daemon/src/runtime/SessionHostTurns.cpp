@@ -13,7 +13,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // ADR 0067: a review of another conversation's turn is read-only whatever the reviewer's mode.
@@ -604,4 +604,4 @@ QString SessionHost::reviewScratchDirectory(const QString& sessionId) const {
         .filePath(QStringLiteral("review-scratch/%1").arg(sessionId));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

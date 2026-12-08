@@ -9,7 +9,7 @@
 #include <QFileInfo>
 #include <QSaveFile>
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 std::optional<ToolLaunch> configuredBrowserLaunch(const Settings& settings,
                                                   const QString& searchStart,
@@ -114,4 +114,4 @@ QString browserSkillFile(const Settings& settings, const QString& applicationDir
     return QFileInfo(skill).isFile() ? skill : QString();
 }
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

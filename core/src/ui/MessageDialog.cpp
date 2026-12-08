@@ -8,7 +8,7 @@
 #include <QPointer>
 #include <QShortcut>
 #include <QVBoxLayout>
-namespace ketplus::message_dialog {
+namespace faifocode::message_dialog {
 QMessageBox::StandardButton choose(QWidget* parent, const QString& title, const QString& text,
                                    const QList<Choice>& choices,
                                    QMessageBox::StandardButton defaultButton) {
@@ -130,4 +130,4 @@ KET_MESSAGE(critical)
 KET_MESSAGE(information)
 KET_MESSAGE(question)
 #undef KET_MESSAGE
-} // namespace ketplus::message_dialog
+} // namespace faifocode::message_dialog

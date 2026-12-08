@@ -22,8 +22,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
-using namespace ketplus::test;
+using namespace faifocode;
+using namespace faifocode::test;
 
 class MachineCompositionTest final : public QObject {
     Q_OBJECT

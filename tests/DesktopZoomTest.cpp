@@ -35,7 +35,7 @@
 #include <QToolTip>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 void installFontOverlay(ThemeManager& theme) {
     InterfaceUiFont::apply(*qApp, theme.interfaceTextPixels());
@@ -281,7 +281,7 @@ class DesktopZoomTest final : public QObject {
         // First window still has a form opened before the font change. Changing a
         // different field must not overwrite the newer font from the other window.
         QTest::qWait(50);
-        first.findChild<ketplus::PixelSelect*>("editorFontSize")->setValue(17);
+        first.findChild<faifocode::PixelSelect*>("editorFontSize")->setValue(17);
         expectApplied(first);
         QCOMPARE(AppearanceSettings::load().editor.fontFamily, QStringLiteral("Courier New"));
         QCOMPARE(AppearanceSettings::load().editor.fontSizePixels, 17);

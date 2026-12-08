@@ -6,7 +6,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // The box shown while a Mermaid diagram the reader asked for is being drawn, or
 // cannot be (Mermaid missing). The finished diagram does not keep it: it takes
@@ -41,4 +41,4 @@ QStringList fencedCodeBlocks(const QString& markdown);
 // loose, which Qt imports correctly. Everything else is returned unchanged.
 QString qtMarkdownSource(const QString& markdown);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

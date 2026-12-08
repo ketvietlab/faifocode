@@ -2,7 +2,7 @@
 
 class QWindow;
 
-namespace ketplus::mac_title_bar {
+namespace faifocode::mac_title_bar {
 
 // Whether this platform and Qt draw the window without a title bar (macOS, Qt 6.9 or later):
 // the window buttons then sit in the top band of the window's own content.
@@ -20,4 +20,4 @@ void placeWindowButtons(QWindow* window, double bandHeight);
 // System Settings chooses (Zoom by default, which fills the screen without full screen).
 void doubleClicked(QWindow* window);
 
-} // namespace ketplus::mac_title_bar
+} // namespace faifocode::mac_title_bar

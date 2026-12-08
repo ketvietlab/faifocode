@@ -4,7 +4,7 @@ set -euo pipefail
 repository_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_dir="${1:-$repository_dir/build/daemon-release}"
 if ! grep -q '^CMAKE_BUILD_TYPE:STRING=Release$' "$build_dir/CMakeCache.txt"; then
-    echo "Configure a Release daemon build with KETPLUS_BUILD_TESTS=ON first." >&2
+    echo "Configure a Release daemon build with FAIFOCODE_BUILD_TESTS=ON first." >&2
     exit 2
 fi
 export QT_QPA_PLATFORM=offscreen
@@ -16,7 +16,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
 fi
 for run in 1 2 3; do
     printf '\nRUN=%s\n' "$run"
-    "$build_dir/ketplus_daemon_usage_retention_tests" rawBacklogUsesTurnLookup commandBudgetResumesAndRollbackRestoresPayloads \
+    "$build_dir/faifocode_daemon_usage_retention_tests" rawBacklogUsesTurnLookup commandBudgetResumesAndRollbackRestoresPayloads \
         toolAndReasoningRetentionUsesTurnGuards:mcpToolCall-eligible \
         toolAndReasoningRetentionUsesTurnGuards:dynamicToolCall-eligible \
         toolAndReasoningRetentionUsesTurnGuards:reasoning-eligible \
@@ -25,5 +25,5 @@ for run in 1 2 3; do
         argumentRetentionUpgradesTextMarkersWithTurnGuards:eligible-fresh \
         argumentRetentionUpgradesTextMarkersWithTurnGuards:eligible-previous \
         structuredRetentionUsesTurnGuards
-    "$build_dir/ketplus_daemon_detail_compactor_tests" argumentSanitizerHeavyInput
+    "$build_dir/faifocode_daemon_detail_compactor_tests" argumentSanitizerHeavyInput
 done

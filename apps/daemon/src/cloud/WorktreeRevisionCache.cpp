@@ -9,7 +9,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace {
 
@@ -145,4 +145,4 @@ void WorktreeRevisionCache::retain(const QList<StoredSession>& stored) {
         [&](const QHash<QString, Entry>::iterator entry) { return !used.contains(entry.key()); });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -3,7 +3,7 @@
 #include <QString>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Private host authority. None of these fields are model arguments or transcript data.
 struct AgentMutationSnapshot final {
     QString sessionId;
@@ -39,4 +39,4 @@ class AgentMutationOrigin final {
     AgentMutationSnapshot snapshot_;
     bool active_{false};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

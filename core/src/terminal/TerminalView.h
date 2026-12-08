@@ -23,7 +23,7 @@ class QTimer;
 class QWheelEvent;
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class TerminalSession;
 struct ColorScheme;
@@ -146,4 +146,4 @@ class TerminalView final : public QAbstractScrollArea {
     int currentSearchMatch_{-1};
 };
 
-} // namespace ketplus
+} // namespace faifocode

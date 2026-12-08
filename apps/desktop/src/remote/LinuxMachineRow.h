@@ -5,7 +5,7 @@
 class QFrame;
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 // One Linux machine card in Connections, as the mock's DeviceCard: icon, name with its state
 // and route badges, the detail line, an actionable error, Details and Connect or Disconnect.
@@ -23,4 +23,4 @@ void showLinuxMachineDetails(const QString& id, LinuxMachineModel* model, QWidge
 [[nodiscard]] QString linuxMachineBadgeText(const LinuxMachine& machine,
                                             bool backendsAttached = true);
 
-} // namespace ketplus
+} // namespace faifocode

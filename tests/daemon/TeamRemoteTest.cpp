@@ -12,7 +12,7 @@
 #include <QTest>
 
 using namespace agent_test;
-namespace remote = ketplus::daemon::teams::remote;
+namespace remote = faifocode::daemon::teams::remote;
 
 namespace {
 
@@ -25,7 +25,7 @@ void git(const QString& directory, const QStringList& arguments) {
 }
 
 QJsonObject contract() {
-    QFile file(QStringLiteral(KETPLUS_TEST_FIXTURES "/team-remote-v1.json"));
+    QFile file(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-remote-v1.json"));
     if (!file.open(QIODevice::ReadOnly))
         return {};
     return QJsonDocument::fromJson(file.readAll()).object();
@@ -326,7 +326,7 @@ class TeamRemoteTest final : public QObject {
     }
 
     void decisionAuditProjectsOnlyValidatedReadOnlyMetadata() {
-        using namespace ketplus::daemon::teams;
+        using namespace faifocode::daemon::teams;
         QJsonObject team{
             {"id", "7"},
             {"members",
@@ -398,7 +398,7 @@ class TeamRemoteTest final : public QObject {
     }
 
     void findingsStayCompactAcrossTwoHundredSummaryTasks() {
-        using namespace ketplus::daemon::teams;
+        using namespace faifocode::daemon::teams;
         review_policy::Record record{.revision = QString(40, 'a'), .reviewer = "rev", .round = 1};
         for (int index = 0; index < 32; ++index)
             record.findings.append({.id = QStringLiteral("finding_%1").arg(index),

@@ -6,7 +6,7 @@
 #include <QJsonDocument>
 #include <QUrl>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::object;
 using cloud_control::responseCode;
 namespace {
@@ -435,4 +435,4 @@ void CloudControlClient::revokeDevice(const QJsonObject& payload, LocalCallback 
     });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -12,7 +12,7 @@ namespace faifo {
 class Avatar;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 // Settings → Account & devices as in the mock: who signed this Mac in to FaifoCode Relay
 // (ADR 0109), Manage connections and Sign out. Connections owns signing in and out; this page
@@ -46,4 +46,4 @@ class SettingsAccountPage final : public QWidget {
     QAbstractButton* signOut_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

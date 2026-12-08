@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QVariantMap>
 
-namespace ketplus {
+namespace faifocode {
 
 // The setup guide for a provider that cannot work (#170, ADR 0110), built from what the daemon
 // reports: a `provider.runtime_status` entry and its `readiness`, or a turn's coded
@@ -30,4 +30,4 @@ namespace provider_setup {
 [[nodiscard]] QString resetText(qint64 secondsSinceEpoch);
 
 } // namespace provider_setup
-} // namespace ketplus
+} // namespace faifocode

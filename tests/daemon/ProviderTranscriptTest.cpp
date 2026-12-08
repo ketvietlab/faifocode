@@ -12,8 +12,8 @@
 #include <QTemporaryDir>
 #include <QTimeZone>
 #include <QtTest>
-using namespace ketplus::daemon;
-using namespace ketplus::agent_message;
+using namespace faifocode::daemon;
+using namespace faifocode::agent_message;
 class ProviderTranscriptTest : public QObject {
     Q_OBJECT
   private slots:

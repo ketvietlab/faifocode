@@ -89,7 +89,7 @@ QQuickItem* visualItemNamed(QQuickItem* item, const QString& name) {
 
 // KETPLUS_DIALOG_CAPTURE_DIR=<dir> saves `<name>-light.png` and `<name>-dark.png` of a dialog
 // card over `target`, for the side by side with the mock (#422).
-void captureDialog(QWidget& target, const QString& name, ketplus::ThemeManager* theme = nullptr) {
+void captureDialog(QWidget& target, const QString& name, faifocode::ThemeManager* theme = nullptr) {
     const QString directory = qEnvironmentVariable("KETPLUS_DIALOG_CAPTURE_DIR");
     if (directory.isEmpty())
         return;
@@ -97,8 +97,8 @@ void captureDialog(QWidget& target, const QString& name, ketplus::ThemeManager* 
         faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
                                                    : faifo::Appearance::Mode::Light);
         if (theme != nullptr) {
-            theme->previewMode(dark ? ketplus::ThemeManager::Mode::Dark
-                                    : ketplus::ThemeManager::Mode::Light);
+            theme->previewMode(dark ? faifocode::ThemeManager::Mode::Dark
+                                    : faifocode::ThemeManager::Mode::Light);
         } else {
             // A bare host has no app palette: give it the window's colours, as MainWindow does.
             const auto tone = faifo::Appearance::instance().theme();
@@ -115,7 +115,7 @@ void captureDialog(QWidget& target, const QString& name, ketplus::ThemeManager* 
     }
     faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     if (theme != nullptr)
-        theme->previewMode(ketplus::ThemeManager::Mode::Light);
+        theme->previewMode(faifocode::ThemeManager::Mode::Light);
 }
 
 } // namespace
@@ -147,17 +147,17 @@ class AgentWorkspaceShellTest final : public QObject {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
         QVERIFY(
             QFileInfo(QSettings().fileName()).absoluteFilePath().startsWith(settings.path() + "/"));
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         const auto restoreTheme =
-            qScopeGuard([&] { theme.setMode(ketplus::ThemeManager::Mode::Light); });
-        theme.setMode(dark ? ketplus::ThemeManager::Mode::Dark
-                           : ketplus::ThemeManager::Mode::Light);
+            qScopeGuard([&] { theme.setMode(faifocode::ThemeManager::Mode::Light); });
+        theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                           : faifocode::ThemeManager::Mode::Light);
         QVERIFY(!QSettings().contains(QStringLiteral("workspace/lastRoot")));
         QWidget window;
         window.resize(1000, 760);
         auto* layout = new QVBoxLayout(&window);
         layout->setContentsMargins(0, 0, 0, 0);
-        auto* workspace = new ketplus::AgentWorkspaceView(&window);
+        auto* workspace = new faifocode::AgentWorkspaceView(&window);
         layout->addWidget(workspace);
         window.show();
         auto* composer = workspace->quickView()->rootObject()->findChild<QQuickItem*>(
@@ -252,17 +252,17 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1100, 760);
         window.show();
         for (auto* action : window.findChildren<QAction*>())
             if (action->text() == QStringLiteral("Agent Workspace"))
                 action->setChecked(true);
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
         auto* action = window.findChild<QAction*>("compactConversationWindowAction");
-        auto* sidebar = window.findChild<ketplus::ActivityBar*>();
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(view && action && sidebar);
         auto* prompt = view->quickView()->rootObject()->findChild<QQuickItem*>("agentPrompt");
         QVERIFY(prompt);
@@ -270,7 +270,7 @@ class AgentWorkspaceShellTest final : public QObject {
         const auto path = view->activePath();
         const auto normalSize = window.size();
         const auto normalMinimum = window.minimumSize();
-        QSignalSpy pathChanged(view, &ketplus::AgentWorkspaceView::activePathChanged);
+        QSignalSpy pathChanged(view, &faifocode::AgentWorkspaceView::activePathChanged);
         action->trigger();
         QTRY_VERIFY(view->compactWindow());
         QVERIFY(!view->compactMode()); // Atlas restrictions and token compaction are independent.
@@ -307,8 +307,8 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1200, 800);
         window.show();
@@ -321,13 +321,13 @@ class AgentWorkspaceShellTest final : public QObject {
             QVERIFY(file.commit());
         };
         write("VERSION 1\n");
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agent);
         const auto link = QUrl::fromLocalFile(path).toString();
         emit agent->fileOpenRequested(link);
         auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
         QVERIFY(tabs);
-        auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         QVERIFY(editor);
         QCOMPARE(editor->text(), QByteArray("VERSION 1\n"));
         const auto count = tabs->count();
@@ -353,14 +353,14 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1440, 900);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agent);
         const auto open = [&](const QString& name) {
             QFile file(workspace.filePath(name));
@@ -399,18 +399,18 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(settings.isValid() && workspace.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         const auto appearance = qScopeGuard([&] {
             theme.setInterfaceScale(14, 100);
             theme.cancelPreview();
         });
-        ketplus::MainWindow window(theme);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1200, 800);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agent);
 
         for (int i = 0; i < 20; ++i) {
@@ -443,8 +443,8 @@ class AgentWorkspaceShellTest final : public QObject {
         };
 
         for (const auto mode :
-             {ketplus::ThemeManager::Mode::Light, ketplus::ThemeManager::Mode::Dark,
-              ketplus::ThemeManager::Mode::System}) {
+             {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark,
+              faifocode::ThemeManager::Mode::System}) {
             theme.previewMode(mode);
             for (const int zoom : {90, 100, 110, 125}) {
                 theme.setInterfaceScale(14, zoom);
@@ -472,19 +472,19 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1440, 900);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(agent && manager);
         emit agent->workReportRequested();
         auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
         QVERIFY(tabs);
-        auto* pane = qobject_cast<ketplus::WorkReportPane*>(tabs->currentWidget());
+        auto* pane = qobject_cast<faifocode::WorkReportPane*>(tabs->currentWidget());
         QVERIFY(pane);
         QTRY_VERIFY(pane->isVisible());
         QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Report"));
@@ -495,7 +495,7 @@ class AgentWorkspaceShellTest final : public QObject {
         emit agent->workReportRequested();
         int panes = 0;
         for (int index = 0; index < tabs->count(); ++index)
-            panes += qobject_cast<ketplus::WorkReportPane*>(tabs->widget(index)) != nullptr;
+            panes += qobject_cast<faifocode::WorkReportPane*>(tabs->widget(index)) != nullptr;
         QCOMPARE(panes, 1);
 
         const QVariantMap report{{"version", 1}, {"turn", 1}, {"items", QVariantList{}}};
@@ -512,19 +512,19 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1440, 900);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agent);
         QVERIFY(!agent->detailsOpen());
         QVERIFY(QMetaObject::invokeMethod(agent, "requestChanges"));
         auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
         QVERIFY(tabs);
-        QVERIFY(qobject_cast<ketplus::ConversationChangesPane*>(tabs->currentWidget()));
+        QVERIFY(qobject_cast<faifocode::ConversationChangesPane*>(tabs->currentWidget()));
         QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Changes"));
         QTRY_VERIFY(tabs->isVisible());
         QVERIFY(agent->detailsOpen());
@@ -534,9 +534,9 @@ class AgentWorkspaceShellTest final : public QObject {
         int panes = 0;
         for (int index = 0; index < tabs->count(); ++index)
             panes +=
-                qobject_cast<ketplus::ConversationChangesPane*>(tabs->widget(index)) != nullptr;
+                qobject_cast<faifocode::ConversationChangesPane*>(tabs->widget(index)) != nullptr;
         QCOMPARE(panes, 1);
-        QVERIFY(qobject_cast<ketplus::ConversationChangesPane*>(tabs->currentWidget()));
+        QVERIFY(qobject_cast<faifocode::ConversationChangesPane*>(tabs->currentWidget()));
         QVERIFY(window.findChild<QAbstractButton*>(QStringLiteral("agentDetailOpenContent")));
         QVERIFY(window.findChild<QAbstractButton*>(QStringLiteral("agentDetailOpenTabs")));
         auto* hide = window.findChild<QAbstractButton*>(QStringLiteral("agentDetailHidePane"));
@@ -555,8 +555,8 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1440, 900);
         window.show();
@@ -568,9 +568,9 @@ class AgentWorkspaceShellTest final : public QObject {
         window.openFile(file.fileName());
         auto* detailTabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
         QVERIFY(detailTabs);
-        ketplus::EditorWidget* editor = nullptr;
-        QTRY_VERIFY((editor = qobject_cast<ketplus::EditorWidget*>(detailTabs->currentWidget())) !=
-                    nullptr);
+        faifocode::EditorWidget* editor = nullptr;
+        QTRY_VERIFY((editor = qobject_cast<faifocode::EditorWidget*>(
+                         detailTabs->currentWidget())) != nullptr);
         QTRY_VERIFY(editor->isVisible());
         window.activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(&window));
@@ -589,7 +589,7 @@ class AgentWorkspaceShellTest final : public QObject {
 
         // Find opens a bar beside the agent editor, not in the hidden main editor area.
         findAction->trigger();
-        auto* findBar = window.findChild<ketplus::FindReplaceBar*>();
+        auto* findBar = window.findChild<faifocode::FindReplaceBar*>();
         QVERIFY(findBar);
         QTRY_VERIFY(findBar->isVisible());
         QVERIFY(detailTabs->parentWidget()->isAncestorOf(findBar));
@@ -642,13 +642,13 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1440, 900);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agentWorkspace = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agentWorkspace = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agentWorkspace);
         const QString answer = QStringLiteral("Alpha beta gamma delta epsilon zeta eta theta");
         agentWorkspace->resetMessages(
@@ -661,9 +661,9 @@ class AgentWorkspaceShellTest final : public QObject {
         file.write("EDITOR TEXT\n");
         file.close();
         window.openFile(file.fileName());
-        ketplus::EditorWidget* editor = nullptr;
-        QTRY_VERIFY((editor = window.findChild<ketplus::EditorWidget*>()) != nullptr);
-        for (auto* candidate : window.findChildren<ketplus::EditorWidget*>())
+        faifocode::EditorWidget* editor = nullptr;
+        QTRY_VERIFY((editor = window.findChild<faifocode::EditorWidget*>()) != nullptr);
+        for (auto* candidate : window.findChildren<faifocode::EditorWidget*>())
             if (candidate->isVisible())
                 editor = candidate;
         editor->selectAllText();
@@ -763,8 +763,9 @@ class AgentWorkspaceShellTest final : public QObject {
         QWidget host;
         host.resize(900, 600);
         host.show();
-        auto* form = new ketplus::AgentConversationDeleteDialog({}, QStringLiteral("@agent/4821"));
-        QSignalSpy archived(form, &ketplus::AgentConversationDeleteDialog::archiveRequested);
+        auto* form =
+            new faifocode::AgentConversationDeleteDialog({}, QStringLiteral("@agent/4821"));
+        QSignalSpy archived(form, &faifocode::AgentConversationDeleteDialog::archiveRequested);
         QPointer<faifo::Dialog> card = form->present(&host);
         QVERIFY(card);
         QSignalSpy accepted(card.data(), &faifo::Dialog::accepted);
@@ -795,16 +796,16 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(view && manager);
         window.statusBar()->hide();
-        QSignalSpy result(manager, &ketplus::AgentSessionManager::conversationDeletionFinished);
+        QSignalSpy result(manager, &faifocode::AgentSessionManager::conversationDeletionFinished);
         view->requestDeleteConversation(QStringLiteral("missing-conversation"));
         {
             auto* card = openCard(window, QStringLiteral("conversationDeleteDialogCard"));
@@ -849,13 +850,13 @@ class AgentWorkspaceShellTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1440, 900);
         window.show();
 
-        auto* sidebar = window.findChild<ketplus::ActivityBar*>(QStringLiteral("activityBar"));
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>(QStringLiteral("activityBar"));
         auto* search = window.findChild<QLineEdit*>(QStringLiteral("sidebarRepositoryFilter"));
         auto* addRepository =
             window.findChild<QToolButton*>(QStringLiteral("productAddRepositoryButton"));
@@ -872,7 +873,7 @@ class AgentWorkspaceShellTest final : public QObject {
                  QColor(theme.palette().sidebarBackground));
         // A 1440 pt window is below the 1600 pt breakpoint: the default width less 15%.
         // Never narrower than the sidebar's own content (the FaifoCode lockup).
-        const int narrowWidth = qMax(qRound(ketplus::ActivityBar::kWidth * 0.85),
+        const int narrowWidth = qMax(qRound(faifocode::ActivityBar::kWidth * 0.85),
                                      sidebar->layout()->minimumSize().width());
         QCOMPARE(sidebar->width(), narrowWidth);
         QCOMPARE(sidebar->minimumWidth(), narrowWidth);
@@ -910,19 +911,19 @@ class AgentWorkspaceShellTest final : public QObject {
         QTest::mouseClick(search, Qt::LeftButton);
         QTest::keyClicks(search, "no matching synthetic repository");
         QTest::keyClick(search, Qt::Key_Return);
-        QVERIFY(window.findChild<ketplus::SpotlightDialog*>() == nullptr);
+        QVERIFY(window.findChild<faifocode::SpotlightDialog*>() == nullptr);
         QTest::keyClick(search, Qt::Key_Escape);
         QVERIFY(search->text().isEmpty());
         window.findChild<QAction*>(QStringLiteral("goToFileAction"))->trigger();
-        QTRY_VERIFY(window.findChild<ketplus::SpotlightDialog*>() != nullptr);
-        window.findChild<ketplus::SpotlightDialog*>()->close();
+        QTRY_VERIFY(window.findChild<faifocode::SpotlightDialog*>() != nullptr);
+        window.findChild<faifocode::SpotlightDialog*>()->close();
 
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         QTRY_VERIFY(sidebar->isVisible());
-        QCOMPARE(sidebar->mode(), ketplus::ActivityBar::Mode::AgentWorkspace);
+        QCOMPARE(sidebar->mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
         QTRY_VERIFY(!window.statusBar()->isVisible());
 
-        auto* agentWorkspace = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agentWorkspace = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agentWorkspace);
         QVERIFY(!agentWorkspace->productSidebarVisible());
         const auto capture = qEnvironmentVariable("KETPLUS_PRODUCT_CAPTURE");
@@ -948,12 +949,12 @@ class AgentWorkspaceShellTest final : public QObject {
             QVERIFY(agentWorkspace->quickView()->grabWindow().save(capture + ".transcript.png"));
         }
         agentWorkspace->requestProductNavigation(QStringLiteral("explorer"));
-        auto* explorer = window.findChild<ketplus::ExplorerPanel*>();
+        auto* explorer = window.findChild<faifocode::ExplorerPanel*>();
         QVERIFY(explorer);
         QVERIFY(explorer->testAttribute(Qt::WA_StyledBackground));
         QTRY_VERIFY(sidebar->isVisible());
-        QTRY_COMPARE(explorer->width(), ketplus::NavigationPanelWidth().shown());
-        QCOMPARE(sidebar->mode(), ketplus::ActivityBar::Mode::Explorer);
+        QTRY_COMPARE(explorer->width(), faifocode::NavigationPanelWidth().shown());
+        QCOMPARE(sidebar->mode(), faifocode::ActivityBar::Mode::Explorer);
         QTRY_VERIFY(window.statusBar()->isVisible());
         QCOMPARE(window.statusBar()->contentsMargins().left(), narrowWidth);
 
@@ -1017,8 +1018,8 @@ class AgentWorkspaceShellTest final : public QObject {
                      stale, QStringLiteral("HEAD")}));
         QVERIFY(QFile::remove(QDir(stale).filePath(QStringLiteral(".git"))));
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository);
         window.resize(1200, 800);
         window.show();
@@ -1038,7 +1039,7 @@ class AgentWorkspaceShellTest final : public QObject {
             window.findChildren<QToolButton*>(QStringLiteral("productWorktreeButton")).isEmpty());
 
         window.switchToWorktree(linked);
-        auto* agentView = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agentView = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agentView);
         QTRY_COMPARE(agentView->activePath(), QFileInfo(linked).canonicalFilePath());
         QTest::qWait(300);
@@ -1050,7 +1051,7 @@ class AgentWorkspaceShellTest final : public QObject {
 
         // There is no Worktrees screen to reach: a worktree opens from its conversation.
         QVERIFY(window.findChild<QAction*>(QStringLiteral("manageWorktreesAction")) == nullptr);
-        auto* worktreeCreator = window.findChild<ketplus::AgentWorktreeCreator*>(
+        auto* worktreeCreator = window.findChild<faifocode::AgentWorktreeCreator*>(
             QStringLiteral("agentWorktreeCreator"));
         QVERIFY(worktreeCreator);
         window.switchToWorktree(promoted);
@@ -1059,19 +1060,19 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(editorSplit);
         QVERIFY(sidebar_destinations::openExplorer(window));
         QTRY_VERIFY(editorSplit->isVisible());
-        QTRY_VERIFY(window.findChild<ketplus::ExplorerPanel*>() != nullptr &&
-                    window.findChild<ketplus::ExplorerPanel*>()->isVisible());
+        QTRY_VERIFY(window.findChild<faifocode::ExplorerPanel*>() != nullptr &&
+                    window.findChild<faifocode::ExplorerPanel*>()->isVisible());
         QTRY_VERIFY(sourceControl->isEnabled());
         sourceControl->trigger();
-        QTRY_VERIFY(window.findChild<ketplus::GitChangesPanel*>() != nullptr &&
-                    window.findChild<ketplus::GitChangesPanel*>()->isVisible());
+        QTRY_VERIFY(window.findChild<faifocode::GitChangesPanel*>() != nullptr &&
+                    window.findChild<faifocode::GitChangesPanel*>()->isVisible());
 
         const QString title = window.windowTitle();
         window.switchToWorktree(stale);
         QCOMPARE(window.windowTitle(), title);
         QCOMPARE(activeRepositoryGroup(), QStringLiteral("sample-project"));
 
-        QSignalSpy created(worktreeCreator, &ketplus::AgentWorktreeCreator::created);
+        QSignalSpy created(worktreeCreator, &faifocode::AgentWorktreeCreator::created);
         worktreeCreator->create(repository, repository, QStringLiteral("feature/created-active"),
                                 QStringLiteral("main"));
         QTRY_COMPARE_WITH_TIMEOUT(created.count(), 1, 5000);
@@ -1112,10 +1113,10 @@ class AgentWorkspaceShellTest final : public QObject {
         const QString second = repository(QStringLiteral("second"));
         QVERIFY(!first.isEmpty() && !second.isEmpty());
 
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         {
             // Leave the second repository in Explorer; closing the window saves that view.
-            ketplus::MainWindow window(theme);
+            faifocode::MainWindow window(theme);
             window.openFolder(second);
             window.resize(1200, 800);
             window.show();
@@ -1123,14 +1124,14 @@ class AgentWorkspaceShellTest final : public QObject {
             QVERIFY(window.close());
         }
 
-        ketplus::MainWindow window(theme);
+        faifocode::MainWindow window(theme);
         window.openFolder(first);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
-        auto* sidebar = window.findChild<ketplus::ActivityBar*>(QStringLiteral("activityBar"));
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>(QStringLiteral("activityBar"));
         QVERIFY(view && manager && sidebar);
         manager->activate(second);
         const QString conversationId = manager->activeConversationId(second);
@@ -1140,7 +1141,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QTRY_COMPARE(view->activePath(), second);
         QTest::qWait(200);
         QVERIFY(view->isVisible());
-        auto* explorer = window.findChild<ketplus::ExplorerPanel*>();
+        auto* explorer = window.findChild<faifocode::ExplorerPanel*>();
         QVERIFY(explorer == nullptr || !explorer->isVisible());
         QCOMPARE(manager->activeConversationId(second), conversationId);
     }
@@ -1150,20 +1151,20 @@ class AgentWorkspaceShellTest final : public QObject {
         QTemporaryDir workspace;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
-        auto* sidebar = window.findChild<ketplus::ActivityBar*>("activityBar");
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>("activityBar");
         QVERIFY(view && manager && sidebar);
         const QString path = view->activePath();
         const QString first = manager->activeConversationId(path);
         view->requestNewSession();
         QTRY_VERIFY(manager->activeConversationId(path) != first);
-        QSignalSpy resets(manager, &ketplus::AgentSessionManager::messagesReset);
+        QSignalSpy resets(manager, &faifocode::AgentSessionManager::messagesReset);
         emit sidebar->conversationRequested(path, first);
         QCOMPARE(manager->activeConversationId(path), first);
         QCOMPARE(resets.size(), 1);
@@ -1205,15 +1206,15 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(git({QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-qb"),
                      QStringLiteral("feature/single-reset"), linked, QStringLiteral("HEAD")}));
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
-        auto* sidebar = window.findChild<ketplus::ActivityBar*>(QStringLiteral("activityBar"));
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>(QStringLiteral("activityBar"));
         QVERIFY(view && manager && sidebar);
         const QString repositoryPath = QFileInfo(repository).canonicalFilePath();
         const QString linkedPath = QFileInfo(linked).canonicalFilePath();
@@ -1230,7 +1231,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QTest::qWait(200);
 
         QStringList published;
-        connect(manager, &ketplus::AgentSessionManager::messagesReset, &window,
+        connect(manager, &faifocode::AgentSessionManager::messagesReset, &window,
                 [&published, manager, linkedPath](const QString& path, const QVariantList&) {
                     if (path == linkedPath)
                         published.append(manager->activeConversationId(path));
@@ -1259,14 +1260,14 @@ class AgentWorkspaceShellTest final : public QObject {
         });
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
-        auto* sidebar = window.findChild<ketplus::ActivityBar*>(QStringLiteral("activityBar"));
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>(QStringLiteral("activityBar"));
         QVERIFY(manager && sidebar);
         const QString path = QFileInfo(workspace.path()).canonicalFilePath();
         manager->activate(path);
@@ -1353,16 +1354,16 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(git({QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-qb"),
                      QStringLiteral("feature/sidebar-switch"), linked, QStringLiteral("HEAD")}));
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository);
         window.resize(1200, 800);
         window.show();
 
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
 
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(view && manager);
         const QString repositoryPath = QFileInfo(repository).canonicalFilePath();
         const QString linkedPath = QFileInfo(linked).canonicalFilePath();
@@ -1444,13 +1445,13 @@ class AgentWorkspaceShellTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(view);
         const auto conversationButton = [&window](const QString& title) -> QAbstractButton* {
             for (auto* button : window.findChildren<QAbstractButton*>(
@@ -1498,14 +1499,14 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(git({QStringLiteral("add"), QStringLiteral("README.md")}));
         QVERIFY(git({QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("initial")}));
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(view && manager);
         QTRY_VERIFY(!manager->activeConversationId(view->activePath()).isEmpty());
         const QString agentPath = view->activePath();
@@ -1578,13 +1579,13 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(git({QStringLiteral("add"), QStringLiteral("README.md")}));
         QVERIFY(git({QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("initial")}));
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(view);
         const auto conversationButton = [&window](const QString& title) -> QAbstractButton* {
             for (auto* button : window.findChildren<QAbstractButton*>(
@@ -1633,7 +1634,7 @@ class AgentWorkspaceShellTest final : public QObject {
                      .toString(),
                  linkedPath);
         QVERIFY(conversationButton(QStringLiteral("New conversation"))->isChecked());
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(manager);
         QCOMPARE(manager->ownedWorktrees(linkedPath).size(), 1);
         const QString conversationId = manager->activeConversationId(linkedPath);
@@ -1671,9 +1672,9 @@ class AgentWorkspaceShellTest final : public QObject {
             QCOMPARE(file.write("saved\n"), 6);
         }
         window.openFile(notes);
-        ketplus::EditorWidget* notesEditor = nullptr;
+        faifocode::EditorWidget* notesEditor = nullptr;
         QTRY_VERIFY([&] {
-            for (auto* editor : window.findChildren<ketplus::EditorWidget*>()) {
+            for (auto* editor : window.findChildren<faifocode::EditorWidget*>()) {
                 if (QFileInfo(editor->document().filePath()).canonicalFilePath() ==
                     QFileInfo(notes).canonicalFilePath())
                     notesEditor = editor;
@@ -1683,7 +1684,7 @@ class AgentWorkspaceShellTest final : public QObject {
         notesEditor->replaceAllText("unsaved\n");
         QVERIFY(notesEditor->document().isModified());
         // Another conversation, born in the main checkout, now runs in the linked worktree.
-        auto* appServer = window.findChild<ketplus::CodexAppServer*>();
+        auto* appServer = window.findChild<faifocode::CodexAppServer*>();
         QVERIFY(appServer);
         emit appServer->daemonSessionDiscovered(
             QJsonObject{{QStringLiteral("session_id"), QStringLiteral("running-elsewhere")},
@@ -1692,13 +1693,13 @@ class AgentWorkspaceShellTest final : public QObject {
                         {QStringLiteral("worktree_path"), linkedPath},
                         {QStringLiteral("state"), QStringLiteral("running")}});
         QVERIFY(manager->runningCheckoutPaths().contains(linkedPath));
-        auto* gitService = window.findChild<ketplus::GitService*>();
+        auto* gitService = window.findChild<faifocode::GitService*>();
         QVERIFY(gitService);
         gitService->setWorkspacePath(linkedPath);
         QCOMPARE(gitService->worktrees().size(), 0);
         // Keep the refresh pending while testing the deletion guard.
         const QSignalBlocker holdRefresh(gitService);
-        QSignalSpy deleted(manager, &ketplus::AgentSessionManager::conversationDeletionFinished);
+        QSignalSpy deleted(manager, &faifocode::AgentSessionManager::conversationDeletionFinished);
         view->requestDeleteConversation(conversationId);
         {
             auto* card = openCard(window, QStringLiteral("conversationDeleteDialogCard"));
@@ -1733,12 +1734,12 @@ class AgentWorkspaceShellTest final : public QObject {
 
         const QString path = QFileInfo(workspace.path()).canonicalFilePath();
         {
-            ketplus::ThemeManager theme(*qApp);
-            ketplus::MainWindow window(theme);
+            faifocode::ThemeManager theme(*qApp);
+            faifocode::MainWindow window(theme);
             window.openFolder(path);
             window.show();
             QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-            auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+            auto* manager = window.findChild<faifocode::AgentSessionManager*>();
             QVERIFY(manager);
             manager->setConversationConfiguration(path, QStringLiteral("stale-model"),
                                                   QStringLiteral("low"),
@@ -1747,19 +1748,19 @@ class AgentWorkspaceShellTest final : public QObject {
         }
 
         {
-            ketplus::AgentSessionManager manager;
+            faifocode::AgentSessionManager manager;
             manager.activate(path);
             manager.setConversationConfiguration(path, QStringLiteral("persisted-model"),
                                                  QStringLiteral("high"),
                                                  QStringLiteral("danger-full-access"));
         }
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow reopened(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow reopened(theme);
         reopened.openFolder(path);
         reopened.show();
-        auto* view = reopened.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = reopened.findChild<ketplus::AgentSessionManager*>();
+        auto* view = reopened.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = reopened.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(view && manager);
         QTRY_COMPARE(view->conversationModel(), QStringLiteral("persisted-model"));
         QCOMPARE(view->conversationEffort(), QStringLiteral("high"));
@@ -1782,14 +1783,14 @@ class AgentWorkspaceShellTest final : public QObject {
         const QString missing =
             QDir(QFileInfo(directory.path()).canonicalFilePath()).filePath("removed-worktree");
         QVERIFY(QDir().mkdir(missing));
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(directory.path());
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(view);
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
         QVERIFY(manager);
         manager->activate(missing);
         const QString id = manager->activeConversationId(missing);
@@ -1817,7 +1818,7 @@ class AgentWorkspaceShellTest final : public QObject {
         manager->renameConversation(currentPath, currentId, "Current conversation");
         view->selectWorktree(missing);
         QCOMPARE(view->activePath(), missing);
-        auto* sidebar = window.findChild<ketplus::ActivityBar*>("activityBar");
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>("activityBar");
         QVERIFY(sidebar);
         emit sidebar->conversationRequested(currentPath, currentId);
         QCOMPARE(view->activePath(), currentPath);
@@ -1869,15 +1870,15 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(manifest.write(R"({"version":1,"title":"CRM","screens":[],"flows":[]})") > 0);
         manifest.close();
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(ketplus);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* view = window.findChild<ketplus::AgentWorkspaceView*>();
-        auto* manager = window.findChild<ketplus::AgentSessionManager*>();
-        auto* index = window.findChild<ketplus::AtlasIndex*>();
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* index = window.findChild<faifocode::AtlasIndex*>();
         QVERIFY(view && manager && index);
         const QString ketplusPath = QFileInfo(ketplus).canonicalFilePath();
         const QString sampleProjectPath = QFileInfo(sampleProject).canonicalFilePath();
@@ -1926,11 +1927,11 @@ class AgentWorkspaceShellTest final : public QObject {
     }
 
     void derivesWorktreeNameFromBranchName() {
-        QCOMPARE(ketplus::AgentWorktreeCreator::directoryNameForBranch(
+        QCOMPARE(faifocode::AgentWorktreeCreator::directoryNameForBranch(
                      QStringLiteral(" feature/agent-ui ")),
                  QStringLiteral("feature-agent-ui"));
-        QCOMPARE(ketplus::AgentWorktreeCreator::worktreePath(QStringLiteral("/projects/ketplus"),
-                                                             QStringLiteral("feature/agent-ui")),
+        QCOMPARE(faifocode::AgentWorktreeCreator::worktreePath(QStringLiteral("/projects/ketplus"),
+                                                               QStringLiteral("feature/agent-ui")),
                  QStringLiteral("/projects/ketplus-feature-agent-ui"));
     }
 
@@ -1969,8 +1970,8 @@ class AgentWorkspaceShellTest final : public QObject {
         QWidget host;
         host.resize(900, 720);
         host.show();
-        auto* dialogForm = new ketplus::AgentWorktreeDialog(repository);
-        ketplus::AgentWorktreeDialog& dialog = *dialogForm;
+        auto* dialogForm = new faifocode::AgentWorktreeDialog(repository);
+        faifocode::AgentWorktreeDialog& dialog = *dialogForm;
         QPointer<faifo::Dialog> dialogCard = dialog.present(&host);
         QVERIFY(dialogCard->isOpen());
         QCOMPARE(dialogCard->parentWidget(), &host);
@@ -2013,14 +2014,14 @@ class AgentWorkspaceShellTest final : public QObject {
         dialogCard->reject();
         QTRY_VERIFY(dialogCard.isNull());
 
-        ketplus::GitWorktree current;
+        faifocode::GitWorktree current;
         current.path = repository;
         current.branch = QStringLiteral("develop");
         current.current = true;
-        auto* conversationForm = new ketplus::AgentWorktreeDialog(
-            repository, nullptr, ketplus::AgentWorktreeDialog::Purpose::Conversation, repository,
+        auto* conversationForm = new faifocode::AgentWorktreeDialog(
+            repository, nullptr, faifocode::AgentWorktreeDialog::Purpose::Conversation, repository,
             {current});
-        ketplus::AgentWorktreeDialog& conversation = *conversationForm;
+        faifocode::AgentWorktreeDialog& conversation = *conversationForm;
         QPointer<faifo::Dialog> conversationCard = conversation.present(&host);
         QVERIFY(conversationCard->isOpen());
         QCOMPARE(conversationCard->title(), QStringLiteral("New conversation"));
@@ -2046,10 +2047,10 @@ class AgentWorkspaceShellTest final : public QObject {
         // The first section is the default: run where the reader already is.
         QVERIFY(conversationExisting->isChecked());
         {
-            ketplus::ThemeManager theme(*qApp);
+            faifocode::ThemeManager theme(*qApp);
             for (const bool dark : {true, false}) {
-                theme.previewMode(dark ? ketplus::ThemeManager::Mode::Dark
-                                       : ketplus::ThemeManager::Mode::Light);
+                theme.previewMode(dark ? faifocode::ThemeManager::Mode::Dark
+                                       : faifocode::ThemeManager::Mode::Light);
                 QTest::qWait(30);
                 QStyleOptionButton option;
                 option.initFrom(conversationExisting);
@@ -2079,7 +2080,7 @@ class AgentWorkspaceShellTest final : public QObject {
         // and the one the reader picked stays picked.
         const QString elsewherePath = directory.filePath(QStringLiteral("made-elsewhere"));
         QVERIFY(QDir().mkpath(elsewherePath));
-        ketplus::GitWorktree elsewhere;
+        faifocode::GitWorktree elsewhere;
         elsewhere.path = elsewherePath;
         elsewhere.branch = QStringLiteral("elsewhere");
         conversation.setWorktrees({current, elsewhere});
@@ -2122,9 +2123,9 @@ class AgentWorkspaceShellTest final : public QObject {
         conversationCard->reject();
         QTRY_VERIFY(conversationCard.isNull());
 
-        ketplus::AgentWorktreeCreator creator;
-        QSignalSpy created(&creator, &ketplus::AgentWorktreeCreator::created);
-        QSignalSpy failed(&creator, &ketplus::AgentWorktreeCreator::failed);
+        faifocode::AgentWorktreeCreator creator;
+        QSignalSpy created(&creator, &faifocode::AgentWorktreeCreator::created);
+        QSignalSpy failed(&creator, &faifocode::AgentWorktreeCreator::failed);
         creator.create(repository, repository, createdBranch, createdBase);
         QTRY_COMPARE_WITH_TIMEOUT(created.count(), 1, 5000);
         QCOMPARE(failed.count(), 0);
@@ -2145,7 +2146,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(branch.waitForFinished(5000));
         QCOMPARE(branch.readAllStandardOutput().trimmed(), QByteArray("initial"));
 
-        QSignalSpy removed(&creator, &ketplus::AgentWorktreeCreator::removed);
+        QSignalSpy removed(&creator, &faifocode::AgentWorktreeCreator::removed);
         QFile untracked(QDir(expectedPath).filePath("keep.txt"));
         QVERIFY(untracked.open(QIODevice::WriteOnly));
         untracked.write("do not delete");
@@ -2215,24 +2216,24 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(git({QStringLiteral("add"), QStringLiteral("done.cpp")}));
         QVERIFY(git({QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("initial")}));
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository);
         window.resize(1200, 800);
         window.show();
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
         QTRY_VERIFY(!window.statusBar()->isVisible());
-        auto* agentWorkspace = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agentWorkspace = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agentWorkspace);
         agentWorkspace->setActivePath(repository);
-        auto* gitService = window.findChild<ketplus::GitService*>();
+        auto* gitService = window.findChild<faifocode::GitService*>();
         QVERIFY(gitService);
         QTRY_VERIFY_WITH_TIMEOUT(gitService->snapshot().isRepository(), 5000);
         agentWorkspace->requestFileDiff(QStringLiteral("done.cpp"));
         QTRY_VERIFY_WITH_TIMEOUT(window.findChild<QTabWidget*>("agentDetailTabs") != nullptr, 5000);
         auto* detailTabs = window.findChild<QTabWidget*>("agentDetailTabs");
         QTRY_COMPARE_WITH_TIMEOUT(detailTabs->count(), 1, 5000);
-        auto* editor = qobject_cast<ketplus::EditorWidget*>(detailTabs->currentWidget());
+        auto* editor = qobject_cast<faifocode::EditorWidget*>(detailTabs->currentWidget());
         QVERIFY2(editor, "an unchanged file should open in an editor tab");
         QCOMPARE(QFileInfo(editor->document().filePath()).canonicalFilePath(),
                  QFileInfo(filePath).canonicalFilePath());
@@ -2259,14 +2260,14 @@ class AgentWorkspaceShellTest final : public QObject {
 
         const QByteArray oldPath = qgetenv("PATH");
         qputenv("PATH", QByteArrayLiteral("/usr/bin:/bin"));
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace.path());
         window.resize(1100, 700);
         window.show();
 
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
-        auto* agentWorkspace = window.findChild<ketplus::AgentWorkspaceView*>();
+        auto* agentWorkspace = window.findChild<faifocode::AgentWorkspaceView*>();
         QVERIFY(agentWorkspace);
         QTRY_VERIFY(agentWorkspace->isVisible());
         QTRY_COMPARE(agentWorkspace->repositoryName(), QFileInfo(workspace.path()).fileName());
@@ -2280,7 +2281,7 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* addRepository = window.findChild<QToolButton*>("productAddRepositoryButton");
         QVERIFY(addRepository);
         QCOMPARE(addRepository->toolTip(), QStringLiteral("Add repository"));
-        QVERIFY(!window.findChild<ketplus::SpotlightDialog*>());
+        QVERIFY(!window.findChild<faifocode::SpotlightDialog*>());
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
 
         QTemporaryDir externalWorkspace;
@@ -2290,16 +2291,17 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(externalFile.open(QIODevice::WriteOnly | QIODevice::Text));
         QVERIFY(externalFile.write("int external = 1;\n") > 0);
         externalFile.close();
-        QSignalSpy externalFileRequested(&window, &ketplus::MainWindow::repositoryFileRequested);
+        QSignalSpy externalFileRequested(&window, &faifocode::MainWindow::repositoryFileRequested);
         QSignalSpy externalDiffRequested(&window,
-                                         &ketplus::MainWindow::repositoryFileDiffRequested);
+                                         &faifocode::MainWindow::repositoryFileDiffRequested);
         agentWorkspace->setActivePath(externalWorkspace.path());
         agentWorkspace->openRelativeFile(QStringLiteral("external.cpp"));
         QCOMPARE(externalFileRequested.count(), 0);
         auto* externalTabs = window.findChild<QTabWidget*>("agentDetailTabs");
         QVERIFY(externalTabs);
         QCOMPARE(externalTabs->count(), 1);
-        auto* externalEditor = qobject_cast<ketplus::EditorWidget*>(externalTabs->currentWidget());
+        auto* externalEditor =
+            qobject_cast<faifocode::EditorWidget*>(externalTabs->currentWidget());
         QVERIFY(externalEditor);
         QCOMPARE(QFileInfo(externalEditor->document().filePath()).canonicalFilePath(),
                  QFileInfo(externalFilePath).canonicalFilePath());
@@ -2321,7 +2323,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(editorSplit);
         QTRY_VERIFY(detailTabs->isVisible());
         QCOMPARE(detailTabs->count(), 1);
-        auto* editor = qobject_cast<ketplus::EditorWidget*>(detailTabs->currentWidget());
+        auto* editor = qobject_cast<faifocode::EditorWidget*>(detailTabs->currentWidget());
         QVERIFY(editor);
         QCOMPARE(QFileInfo(editor->document().filePath()).canonicalFilePath(),
                  QFileInfo(filePath).canonicalFilePath());
@@ -2357,7 +2359,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QCOMPARE(detailTabs->count(), 2);
         QVERIFY(triggerTabAction(detailTabs->tabBar(), 0, QStringLiteral("Close Other Tabs")));
         QCOMPARE(detailTabs->count(), 1);
-        auto* retainedEditor = qobject_cast<ketplus::EditorWidget*>(detailTabs->currentWidget());
+        auto* retainedEditor = qobject_cast<faifocode::EditorWidget*>(detailTabs->currentWidget());
         QVERIFY(retainedEditor);
         QCOMPARE(QFileInfo(retainedEditor->document().filePath()).canonicalFilePath(),
                  QFileInfo(filePath).canonicalFilePath());

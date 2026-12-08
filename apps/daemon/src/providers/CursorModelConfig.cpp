@@ -3,7 +3,7 @@
 #include <QHash>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 using namespace cursor_model;
 bool isCursorAutoModel(const QString& model) {
@@ -202,4 +202,4 @@ void CursorAdapter::applySessionModel(const QString& acpSessionId, const QString
                  extras(options, chosen);
              });
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

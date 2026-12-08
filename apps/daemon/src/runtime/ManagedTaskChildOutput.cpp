@@ -2,7 +2,7 @@
 
 #include <QCryptographicHash>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void ManagedTaskBridge::recordChildEvent(const QJsonObject& event) {
     if (!runtime_)
         return;
@@ -38,4 +38,4 @@ void ManagedTaskBridge::recordChildEvent(const QJsonObject& event) {
     if (!text.isEmpty())
         childOutput(session, generation, event.value("cursor").toInteger(), text);
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

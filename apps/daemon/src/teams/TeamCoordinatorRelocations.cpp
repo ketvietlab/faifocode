@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 std::optional<QString> TeamCoordinator::relocationHome(const Team& team,
                                                        const Relocation& move) const {
@@ -154,4 +154,4 @@ void TeamCoordinator::settleStoredRelocations() {
     }
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

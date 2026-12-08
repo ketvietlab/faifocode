@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 namespace {
 
 QJsonObject toolArguments(const QJsonObject& item) {
@@ -360,4 +360,4 @@ QString browserStepTitle(const QString& operation, const QJsonObject& item, cons
     return {};
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

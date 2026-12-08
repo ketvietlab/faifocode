@@ -1,6 +1,6 @@
 #include "relay/RelayClient.h"
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 
 #include <QEventLoop>
 #include <QJsonDocument>
@@ -8,7 +8,7 @@
 #include <QNetworkRequest>
 #include <QRegularExpression>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 QString segment(const QString& id) { return QString::fromLatin1(QUrl::toPercentEncoding(id)); }
@@ -48,9 +48,9 @@ QString RelayResult::describe() const {
 }
 
 QUrl compiledRelayUrl() {
-    const QUrl compiled(QStringLiteral(KETPLUS_DEFAULT_CONTROL_URL));
+    const QUrl compiled(QStringLiteral(FAIFOCODE_DEFAULT_CONTROL_URL));
     QUrl relay = acceptableRelay(compiled) ? compiled : QUrl();
-#if defined(KETPLUS_REMOTE_DEMO_AVAILABLE)
+#if defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
     const QUrl configured(qEnvironmentVariable("KETPLUS_CONTROL_URL"));
     if (acceptableRelay(configured))
         relay = configured;
@@ -197,4 +197,4 @@ RelayResult RelayClient::send(const QByteArray& method, const QString& path,
     return result;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

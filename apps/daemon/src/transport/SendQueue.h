@@ -4,7 +4,7 @@
 #include <QQueue>
 #include <array>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 class SendQueue final {
   public:
     static constexpr qsizetype eventsLimit = 4 * 1024 * 1024;
@@ -45,4 +45,4 @@ class SendQueue final {
     std::array<QQueue<Packet>, 3> queues_;
     std::array<qsizetype, 3> sizes_{};
 };
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

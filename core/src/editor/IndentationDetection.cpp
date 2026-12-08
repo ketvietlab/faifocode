@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Enough lines to tell how a file indents without reading the whole of a large one.
@@ -64,4 +64,4 @@ std::optional<DetectedIndentation> detectIndentation(const QByteArray& text) {
     return DetectedIndentation{false, width};
 }
 
-} // namespace ketplus
+} // namespace faifocode

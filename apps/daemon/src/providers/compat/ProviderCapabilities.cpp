@@ -1,6 +1,6 @@
 #include "providers/compat/ProviderCapabilities.h"
 
-namespace ketplus::daemon::compat {
+namespace faifocode::daemon::compat {
 
 QString capabilityForMethod(const QStringView method) {
     // Codex app-server methods and their ACP counterparts.
@@ -53,4 +53,4 @@ Runtime CapabilityNarrowing::apply(Runtime runtime) const {
     return runtime;
 }
 
-} // namespace ketplus::daemon::compat
+} // namespace faifocode::daemon::compat

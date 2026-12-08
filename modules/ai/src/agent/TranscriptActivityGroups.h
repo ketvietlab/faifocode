@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QVariantMap>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // Presentation-only grouping of consecutive activity rows within one turn, summarized the way
 // agent tools do ("Ran 3 commands, read 2 files, edited a file +1 -1"). Rows are never removed:
@@ -64,4 +64,4 @@ QList<int> assignActivityGroups(QList<QVariantMap>& rows, int first, int last);
 // Role names written by assignActivityGroups().
 [[nodiscard]] const QStringList& activityGroupRoleNames();
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

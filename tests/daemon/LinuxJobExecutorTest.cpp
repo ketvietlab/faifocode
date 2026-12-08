@@ -19,7 +19,7 @@
 #include <QtTest>
 #include <csignal>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 class Fixture final {
   public:
@@ -43,7 +43,7 @@ class Fixture final {
             !query.exec("INSERT OR IGNORE INTO sessions VALUES('owner',1)"))
             return false;
         runtime = std::make_unique<ManagedTaskRuntime>(ledger, base + "/jobs",
-                                                       QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH));
+                                                       QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH));
         runtime->setCallbacks({},
                               [this](const QJsonObject& task, const QJsonObject&) {
                                   runtime->permissionResolved(task.value("task_id").toString(),
@@ -135,9 +135,9 @@ class LinuxJobExecutorTest final : public QObject {
         if (qEnvironmentVariable("KETPLUS_RUN_LINUX_JOB_TESTS") != "1")
             QSKIP("Opt-in: use an exclusively owned delegated Linux reference guest.");
         QString error;
-        QVERIFY2(
-            executor::linuxContainmentAvailable(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH), &error),
-            qPrintable(error));
+        QVERIFY2(executor::linuxContainmentAvailable(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH),
+                                                     &error),
+                 qPrintable(error));
     }
     void missingManagerRejectsBeforeAcceptance() {
         QTemporaryDir directory;
@@ -462,7 +462,7 @@ while True: time.sleep(.1)
         QCOMPARE(fixture.task(id).value("cleanup_status"), "verified");
     }
     void daemonSigkillLeaseRecoveryAndReopenDoNotReplay() {
-        static_assert(ketplus::daemon::executor::NativeJobLeaseMs == 5000);
+        static_assert(faifocode::daemon::executor::NativeJobLeaseMs == 5000);
         QTemporaryDir directory;
         QProcess daemon;
         daemon.setProgram(QCoreApplication::applicationFilePath());

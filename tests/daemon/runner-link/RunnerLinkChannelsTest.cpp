@@ -8,8 +8,8 @@
 namespace runner_link_test {
 namespace {
 
-using ketplus::daemon::transport::FrameCodec;
-using ketplus::daemon::transport::Packet;
+using faifocode::daemon::transport::FrameCodec;
+using faifocode::daemon::transport::Packet;
 const QString kId = QString::fromLatin1(vectors::connectionId);
 
 QByteArray pattern(const qsizetype size, const int seed = 0) {

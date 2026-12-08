@@ -3,7 +3,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 std::optional<JournalSizePolicy> LocalJournal::sizePolicy() const {
     setError({});
     QSqlQuery query(database_);
@@ -75,4 +75,4 @@ bool LocalJournal::setSizePolicy(const JournalSizePolicy& policy, qint64 expecte
     detailRetentionScanRow_ = 0; // new settings apply to a fresh bounded sweep
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

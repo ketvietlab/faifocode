@@ -1,6 +1,6 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonObject SessionHost::storageRetention(const QString& type, const QJsonObject& payload) {
     const auto fail = [](const QString& code, const QString& text) {
         return QJsonObject{{"ok", false}, {"error_code", code}, {"error_message", text}};
@@ -160,4 +160,4 @@ QJsonObject SessionHost::storageOptions(const QString& type, const QJsonObject& 
             {"options", current->toJson()},
             {"status", storageStatus()}};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

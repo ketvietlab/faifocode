@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 
 // Read-only presentation of daemon audit records. No route or finding here grants an action.
 class TeamDecisionView final : public QWidget {
@@ -20,4 +20,4 @@ class TeamDecisionView final : public QWidget {
     [[nodiscard]] static QString eventText(const QJsonObject& entry);
 };
 
-} // namespace ketplus
+} // namespace faifocode

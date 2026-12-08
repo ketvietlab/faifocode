@@ -9,7 +9,7 @@
 #include <QTimer>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr qsizetype maximumSessionIdLength = 128;
@@ -271,4 +271,4 @@ void SessionHost::completeFork(const std::shared_ptr<PendingFork>& pending) {
          {QStringLiteral("forked_from_session_id"), sourceId}});
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

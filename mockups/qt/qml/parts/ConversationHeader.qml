@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // The conversation's 44 px header: the Git | Editor | Chat view switch, reference, title,
 // worktree, reviewer and the pane toggles. A member's role shows in the sidebar.

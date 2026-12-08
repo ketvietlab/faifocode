@@ -10,8 +10,8 @@
 #include <QTest>
 
 using namespace remote_job_ledger_test;
-using ketplus::daemon::runner::remote::RelayRoute;
-using ketplus::daemon::runner::remote::relayRoute;
+using faifocode::daemon::runner::remote::RelayRoute;
+using faifocode::daemon::runner::remote::relayRoute;
 
 namespace {
 

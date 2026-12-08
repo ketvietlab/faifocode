@@ -90,26 +90,26 @@ int main(int argc, char* argv[]) {
     const QByteArray oneMebibyte = makeDocument(mebibyte);
     const QByteArray tenMebibytes = makeDocument(10 * mebibyte);
     const QByteArray fiftyMebibytes = makeDocument(50 * mebibyte);
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
 
     editor.setText(oneMebibyte);
     printMetric(output, QStringLiteral("set_text_1_mib"),
                 measure(15, [&] { editor.setText(oneMebibyte); }), 15, oneMebibyte.size());
 
     editor.configureLexerForPath(QStringLiteral("benchmark.cpp"));
-    ketplus::ThemePalette palette;
-    auto typography = ketplus::EditorSettings::defaults();
+    faifocode::ThemePalette palette;
+    auto typography = faifocode::EditorSettings::defaults();
     bool useAlternateTypography = false;
-    printMetric(
-        output, QStringLiteral("apply_typography_1_mib"),
-        measure(15, [&] {
-            useAlternateTypography = !useAlternateTypography;
-            typography.fontSizePixels = useAlternateTypography ? 14 : 13;
-            typography.lineHeightPixels = useAlternateTypography ? 25 : 24;
-            editor.setEditorSettings(typography);
-            editor.applyTheme(palette);
-        }),
-        15, oneMebibyte.size());
+    printMetric(output, QStringLiteral("apply_typography_1_mib"),
+                measure(15,
+                        [&] {
+                            useAlternateTypography = !useAlternateTypography;
+                            typography.fontSizePixels = useAlternateTypography ? 14 : 13;
+                            typography.lineHeightPixels = useAlternateTypography ? 25 : 24;
+                            editor.setEditorSettings(typography);
+                            editor.applyTheme(palette);
+                        }),
+                15, oneMebibyte.size());
 
     editor.setText(tenMebibytes);
     printMetric(output, QStringLiteral("set_text_10_mib"),

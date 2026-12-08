@@ -1,7 +1,7 @@
 #include "JetBrainsImport_p.h"
 #include "JetBrainsMapping.h"
 
-namespace ketplus::jetbrains_detail {
+namespace faifocode::jetbrains_detail {
 using faifo::theme::io::XmlNode;
 namespace {
 QString optionName(const XmlNode& node) { return node.attributes.value(QStringLiteral("name")); }
@@ -223,4 +223,4 @@ bool parseEditor(const QByteArray& bytes, const QString& path, JetBrainsImported
                         "name (Darcula/dark); remaining bases use light"));
     return true;
 }
-} // namespace ketplus::jetbrains_detail
+} // namespace faifocode::jetbrains_detail

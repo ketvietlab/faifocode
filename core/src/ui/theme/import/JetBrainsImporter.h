@@ -1,7 +1,7 @@
 #pragma once
 #include "ui/theme/ColorScheme.h"
 
-namespace ketplus {
+namespace faifocode {
 struct JetBrainsImportedScheme {
     ColorScheme scheme;
     ImportReport report;
@@ -22,4 +22,4 @@ class JetBrainsImporter {
                                                           const QString& rootDirectory = {});
     [[nodiscard]] static JetBrainsImportResult importArchive(const QString& path);
 };
-} // namespace ketplus
+} // namespace faifocode

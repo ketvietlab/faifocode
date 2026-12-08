@@ -36,7 +36,7 @@
 #include <utility>
 #include <vector>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int pathRole = Qt::UserRole;
@@ -539,4 +539,4 @@ void GitChangesPanel::openItem(QTreeWidgetItem* item) {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -15,7 +15,7 @@ class QLabel;
 class QTimer;
 class QWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDirectory;
 
@@ -99,4 +99,4 @@ class TeamCommands final : public QObject {
     int stillWaiting_{stillWaitingMs};
 };
 
-} // namespace ketplus
+} // namespace faifocode

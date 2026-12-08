@@ -23,12 +23,12 @@
 
 static void initializeMermaidThemeResources() {
     [[maybe_unused]] static const bool initialized = [] {
-        Q_INIT_RESOURCE(ketplus_mermaid_themes);
+        Q_INIT_RESOURCE(faifocode_mermaid_themes);
         return true;
     }();
 }
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // v4: labels are SVG text rows, not HTML in <foreignObject>, which Qt SVG does not draw.
@@ -488,4 +488,4 @@ void MermaidRenderer::finishCurrent(const bool succeeded, const QString& error) 
     startNext();
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -18,7 +18,7 @@
 
 #include <QUuid>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 // Accepted-jobs storage that cannot be read: nothing is accepted, so every spec is refused.
@@ -162,4 +162,4 @@ RunnerLoop& RunnerAssembly::loop() { return *m_parts->loop; }
 
 const QString& RunnerAssembly::workDirectory() const { return m_parts->work.path(); }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

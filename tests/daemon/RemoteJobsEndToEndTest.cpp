@@ -65,8 +65,8 @@ class RemoteJobsEndToEndTest final : public QObject {
         QCOMPARE(record->state, state::completed);
         QCOMPARE(e.h.f.state(id), state::completed);
         QCOMPARE(outboxOf(e.h.f, id), 1);
-        const ketplus::daemon::BackgroundOutputPage page =
-            ketplus::daemon::BackgroundTaskOutput(e.h.f.database).read(id);
+        const faifocode::daemon::BackgroundOutputPage page =
+            faifocode::daemon::BackgroundTaskOutput(e.h.f.database).read(id);
         QCOMPARE(page.bytes, e.output);
         QCOMPARE(page.totalBytes, qint64(e.output.size()));
     }
@@ -179,7 +179,7 @@ class RemoteJobsEndToEndTest final : public QObject {
         second.send(result);
         QVERIFY(e.play(second, [&] { return e.resultAcked; }, false));
         QCOMPARE(e.h.f.state(id), state::completed);
-        QCOMPARE(ketplus::daemon::BackgroundTaskOutput(e.h.f.database).read(id).bytes,
+        QCOMPARE(faifocode::daemon::BackgroundTaskOutput(e.h.f.database).read(id).bytes,
                  QByteArrayLiteral("abcdef"));
     }
 
@@ -212,7 +212,7 @@ class RemoteJobsEndToEndTest final : public QObject {
         EndToEnd e;
         const QString id = e.submit();
         QVERIFY(!id.isEmpty());
-        ketplus::daemon::BackgroundTaskLedger other(e.h.f.database);
+        faifocode::daemon::BackgroundTaskLedger other(e.h.f.database);
         const QString local =
             taskIdOf(other.create(intentFor(QStringLiteral("local-request"), std::nullopt)));
         QVERIFY(!local.isEmpty());

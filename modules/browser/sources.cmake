@@ -1,5 +1,5 @@
 # Also read by tests/daemon/cloud-privacy.
-set(KETPLUS_BROWSER_TOOLS_SOURCES
+set(FAIFOCODE_BROWSER_TOOLS_SOURCES
     src/BrowserAgentInstructions.cpp
     src/BrowserAgentInstructions.h
     src/BrowserToolLaunch.cpp

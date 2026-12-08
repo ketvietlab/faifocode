@@ -3,7 +3,7 @@
 
 #include <QPointer>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
                                    const QJsonObject& configuration, QString* error) {
@@ -59,4 +59,4 @@ bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

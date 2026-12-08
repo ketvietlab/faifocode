@@ -9,7 +9,7 @@
 #include <QTest>
 
 using namespace agent_test;
-namespace teams = ketplus::daemon::teams;
+namespace teams = faifocode::daemon::teams;
 
 namespace {
 const QByteArray paragraph =

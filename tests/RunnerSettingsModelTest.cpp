@@ -8,7 +8,7 @@
 #include <QJsonObject>
 #include <QtTest>
 
-using namespace ketplus::runners;
+using namespace faifocode::runners;
 
 namespace {
 

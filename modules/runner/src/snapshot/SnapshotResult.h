@@ -6,7 +6,7 @@
 #include <utility>
 
 // Errors and the result type every snapshot call returns.
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 enum class ErrorCode {
     GitUnavailable, // git could not be started.
@@ -48,4 +48,4 @@ template <typename T> class Result {
     Error m_error;
 };
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

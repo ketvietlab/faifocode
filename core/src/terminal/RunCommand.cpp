@@ -3,7 +3,7 @@
 #include <QDir>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString posixQuote(QString value) {
@@ -125,4 +125,4 @@ RunCommand runCommandFor(const ShellKind kind, const QString& interpreter,
     return {QStringLiteral("%1 %2").arg(posixQuote(shell), posixQuote(absolutePath)), {}};
 }
 
-} // namespace ketplus
+} // namespace faifocode

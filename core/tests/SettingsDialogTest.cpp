@@ -23,7 +23,7 @@
 
 namespace {
 
-class TestSettingsPage final : public ketplus::SettingsPage {
+class TestSettingsPage final : public faifocode::SettingsPage {
   public:
     TestSettingsPage(QString id = QStringLiteral("test"),
                      QString title = QStringLiteral("Test page"), QWidget* parent = nullptr)
@@ -51,9 +51,9 @@ class TestSettingsPage final : public ketplus::SettingsPage {
 
 // Pro's Settings page: a registered page shown as a section of the workspace, below the
 // dialog's own controls.
-class TestWorkspace final : public ketplus::SettingsWorkspace {
+class TestWorkspace final : public faifocode::SettingsWorkspace {
   public:
-    TestWorkspace(ketplus::SettingsDialog* dialog, QWidget* page)
+    TestWorkspace(faifocode::SettingsDialog* dialog, QWidget* page)
         : SettingsWorkspace(dialog, QStringLiteral("⌘ ,"), QStringLiteral("Porto Faifo Sans")) {
         addSection(QStringLiteral("Test"), QStringLiteral("test"), page);
     }
@@ -84,7 +84,7 @@ class SettingsDialogTest final : public QObject {
 };
 
 void SettingsDialogTest::kitLabelsKeepRecipeFontsAcrossThemeChanges() {
-    ketplus::ThemeManager theme(*qApp);
+    faifocode::ThemeManager theme(*qApp);
     faifo::EmptyState empty({}, "Title", "Message");
     const auto title = [&empty] {
         for (auto* label : empty.findChildren<QLabel*>())
@@ -95,7 +95,7 @@ void SettingsDialogTest::kitLabelsKeepRecipeFontsAcrossThemeChanges() {
     QVERIFY(title);
     empty.show();
     for (const auto mode :
-         {ketplus::ThemeManager::Mode::Light, ketplus::ThemeManager::Mode::Dark}) {
+         {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
         theme.setMode(mode);
         theme.previewMode(mode);
         theme.cancelPreview();
@@ -110,15 +110,15 @@ void SettingsDialogTest::kitLabelsKeepRecipeFontsAcrossThemeChanges() {
 }
 
 void SettingsDialogTest::pixelSelectPreservesRangeAndKeyboardSelection() {
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::PixelSelect field;
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::PixelSelect field;
     field.setRange(8, 32);
     field.setValue(17);
     field.show();
     auto* select = field.findChild<faifo::Select*>();
     QVERIFY(select);
     QCOMPARE(select->currentText(), QStringLiteral("17 px"));
-    QSignalSpy changes(&field, &ketplus::PixelSelect::valueChanged);
+    QSignalSpy changes(&field, &faifocode::PixelSelect::valueChanged);
     select->setFocus();
     QTest::keyClick(select, Qt::Key_Down);
     QCOMPARE(field.value(), 18);
@@ -136,9 +136,9 @@ void SettingsDialogTest::pixelSelectPreservesRangeAndKeyboardSelection() {
 }
 
 void SettingsDialogTest::defaultFontResolvesWithoutPlatformFallback() {
-    ketplus::registerBundledFonts();
-    ketplus::ThemeManager theme(*qApp);
-    auto settings = ketplus::EditorSettings::defaults();
+    faifocode::registerBundledFonts();
+    faifocode::ThemeManager theme(*qApp);
+    auto settings = faifocode::EditorSettings::defaults();
     QCOMPARE(QRawFont::fromFont(settings.font()).familyName(), QStringLiteral("Porto Faifo Mono"));
     QCOMPARE(QRawFont::fromFont(settings.font()).styleName(), QStringLiteral("Regular"));
     // KÉT Sans Mono, the code font of older builds, under either saved spelling.
@@ -153,17 +153,17 @@ void SettingsDialogTest::defaultFontResolvesWithoutPlatformFallback() {
 }
 
 void SettingsDialogTest::editsAndResetsTypography() {
-    auto initial = ketplus::EditorSettings::defaults();
+    auto initial = faifocode::EditorSettings::defaults();
     initial.fontSizePixels = 15;
     initial.lineHeightPixels = 28;
-    ketplus::SettingsDialog dialog(initial);
+    faifocode::SettingsDialog dialog(initial);
 
     auto* fontBox = dialog.findChild<QComboBox*>(QStringLiteral("editorFontFamily"));
-    auto* fontSizeBox = dialog.findChild<ketplus::PixelSelect*>(QStringLiteral("editorFontSize"));
+    auto* fontSizeBox = dialog.findChild<faifocode::PixelSelect*>(QStringLiteral("editorFontSize"));
     auto* lineHeightBox =
-        dialog.findChild<ketplus::PixelSelect*>(QStringLiteral("editorLineHeight"));
+        dialog.findChild<faifocode::PixelSelect*>(QStringLiteral("editorLineHeight"));
     auto* interfaceSizeBox =
-        dialog.findChild<ketplus::PixelSelect*>(QStringLiteral("interfaceFontSize"));
+        dialog.findChild<faifocode::PixelSelect*>(QStringLiteral("interfaceFontSize"));
     QVERIFY(fontBox != nullptr);
     QVERIFY(fontSizeBox != nullptr);
     QVERIFY(lineHeightBox != nullptr);
@@ -171,7 +171,7 @@ void SettingsDialogTest::editsAndResetsTypography() {
     // Terminal and Markdown sizes have no controls; they follow the editor and the interface.
     for (const auto* name :
          {"terminalFontSize", "terminalLineHeight", "previewFontSize", "previewLineHeight"})
-        QVERIFY(dialog.findChild<ketplus::PixelSelect*>(QString::fromLatin1(name)) == nullptr);
+        QVERIFY(dialog.findChild<faifocode::PixelSelect*>(QString::fromLatin1(name)) == nullptr);
     QCOMPARE(fontBox->property("fontListLoaded").toBool(), false);
     QCOMPARE(fontBox->count(), 1);
     QCOMPARE(fontSizeBox->value(), 15);
@@ -183,9 +183,9 @@ void SettingsDialogTest::editsAndResetsTypography() {
     QCOMPARE(dialog.settings().fontSizePixels, 17);
     QCOMPARE(dialog.settings().lineHeightPixels, 31);
     QCOMPARE(dialog.appearanceSettings().interfaceFontSizePixels, 16);
-    QCOMPARE(dialog.appearanceSettings().terminal, (ketplus::TextTypographySettings{17, 31}));
+    QCOMPARE(dialog.appearanceSettings().terminal, (faifocode::TextTypographySettings{17, 31}));
     // One pixel over the interface, at the 15/26 rhythm: 17 px on 29 px.
-    QCOMPARE(dialog.appearanceSettings().preview, (ketplus::TextTypographySettings{17, 29}));
+    QCOMPARE(dialog.appearanceSettings().preview, (faifocode::TextTypographySettings{17, 29}));
 
     fontBox->showPopup();
     QCOMPARE(fontBox->property("fontListLoaded").toBool(), true);
@@ -202,10 +202,10 @@ void SettingsDialogTest::editsAndResetsTypography() {
     QVERIFY(resetButton != nullptr);
     resetButton->click();
     const auto resetSettings = dialog.settings();
-    const auto defaults = ketplus::EditorSettings::defaults();
+    const auto defaults = faifocode::EditorSettings::defaults();
     QCOMPARE(resetSettings.fontSizePixels, defaults.fontSizePixels);
     QCOMPARE(resetSettings.lineHeightPixels, defaults.lineHeightPixels);
-    QCOMPARE(dialog.appearanceSettings(), ketplus::AppearanceSettings::defaults());
+    QCOMPARE(dialog.appearanceSettings(), faifocode::AppearanceSettings::defaults());
     if (fontBox->count() > 0) {
         QCOMPARE(resetSettings.fontFamily, defaults.fontFamily);
     }
@@ -215,7 +215,7 @@ void SettingsDialogTest::persistsAndNormalizesAppearance() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings storage(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    auto settings = ketplus::AppearanceSettings::defaults();
+    auto settings = faifocode::AppearanceSettings::defaults();
     QCOMPARE(settings.editor.fontFamily, QStringLiteral("Porto Faifo Mono"));
     QCOMPARE(settings.editor.fontSizePixels, 14);
     settings.interfaceFontSizePixels = 99;
@@ -228,49 +228,49 @@ void SettingsDialogTest::persistsAndNormalizesAppearance() {
     settings.save(storage);
     storage.sync();
 
-    const auto loaded = ketplus::AppearanceSettings::load(storage);
+    const auto loaded = faifocode::AppearanceSettings::load(storage);
     QCOMPARE(loaded.interfaceFontSizePixels,
-             ketplus::AppearanceSettings::maximumInterfaceFontSizePixels);
+             faifocode::AppearanceSettings::maximumInterfaceFontSizePixels);
     QCOMPARE(loaded.interfaceZoomPercent, 110);
     QCOMPARE(loaded.editor.fontSizePixels, 18);
     QCOMPARE(loaded.editor.lineHeightPixels, 18);
     // Stored terminal and preview sizes are not read: they follow the editor and interface.
-    QCOMPARE(loaded.terminal, (ketplus::TextTypographySettings{18, 18}));
+    QCOMPARE(loaded.terminal, (faifocode::TextTypographySettings{18, 18}));
     // 17 px at the 110% zoom.
-    QCOMPARE(loaded.preview, (ketplus::TextTypographySettings{19, qRound(19 * 26.0 / 15.0)}));
-    QCOMPARE(ketplus::AppearanceSettings::defaults().preview,
-             (ketplus::TextTypographySettings{15, 26}));
-    QCOMPARE(ketplus::AppearanceSettings::defaults().terminal,
-             (ketplus::TextTypographySettings{14, 24}));
+    QCOMPARE(loaded.preview, (faifocode::TextTypographySettings{19, qRound(19 * 26.0 / 15.0)}));
+    QCOMPARE(faifocode::AppearanceSettings::defaults().preview,
+             (faifocode::TextTypographySettings{15, 26}));
+    QCOMPARE(faifocode::AppearanceSettings::defaults().terminal,
+             (faifocode::TextTypographySettings{14, 24}));
     QCOMPARE(loaded.terminalFontFamily, QStringLiteral("Menlo"));
 
     // The dialog has no terminal font picker, so saving it keeps the stored family.
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::SettingsDialog dialog(loaded, theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::SettingsDialog dialog(loaded, theme);
     QCOMPARE(dialog.appearanceSettings().terminalFontFamily, QStringLiteral("Menlo"));
 }
 
 void SettingsDialogTest::appliesThemeSelectionAtOnce() {
     QCoreApplication::setOrganizationName(QStringLiteral("KetPlusTests"));
     QCoreApplication::setApplicationName(QStringLiteral("SettingsDialogTest"));
-    ketplus::ThemeManager theme(*qApp);
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
-    ketplus::SettingsDialog dialog(ketplus::AppearanceSettings::defaults(), theme);
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    faifocode::SettingsDialog dialog(faifocode::AppearanceSettings::defaults(), theme);
     int saved = 0;
-    connect(&dialog, &ketplus::SettingsDialog::appearanceSettingsSaved, &dialog,
-            [&saved](const ketplus::AppearanceSettings&) { ++saved; });
+    connect(&dialog, &faifocode::SettingsDialog::appearanceSettingsSaved, &dialog,
+            [&saved](const faifocode::AppearanceSettings&) { ++saved; });
 
     auto* darkTheme = dialog.findChild<QAbstractButton*>(QStringLiteral("darkThemeCard"));
     QVERIFY(darkTheme != nullptr);
     darkTheme->click();
     QVERIFY(theme.palette().dark);
-    QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+    QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
     // There is nothing to save or cancel: closing keeps the chosen theme.
     QVERIFY(dialog.findChild<QAbstractButton*>(QStringLiteral("settingsSaveButton")) == nullptr);
     QVERIFY(dialog.findChild<QAbstractButton*>(QStringLiteral("settingsCancelButton")) == nullptr);
     dialog.show();
     QTest::keyClick(&dialog, Qt::Key_Escape);
-    QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+    QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
     // The theme is not an appearance field, and opening the dialog saved nothing.
     QCOMPARE(saved, 0);
 }
@@ -278,10 +278,10 @@ void SettingsDialogTest::appliesThemeSelectionAtOnce() {
 // Two windows open on Light: after the second picks Dark, the first follows and can pick
 // Light again.
 void SettingsDialogTest::reselectsAThemeAnotherWindowChanged() {
-    ketplus::ThemeManager theme(*qApp);
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
-    ketplus::SettingsDialog first(ketplus::AppearanceSettings::defaults(), theme);
-    ketplus::SettingsDialog second(ketplus::AppearanceSettings::defaults(), theme);
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    faifocode::SettingsDialog first(faifocode::AppearanceSettings::defaults(), theme);
+    faifocode::SettingsDialog second(faifocode::AppearanceSettings::defaults(), theme);
     auto* firstLight = first.findChild<QAbstractButton*>(QStringLiteral("lightThemeCard"));
     auto* firstDark = first.findChild<QAbstractButton*>(QStringLiteral("darkThemeCard"));
     auto* secondDark = second.findChild<QAbstractButton*>(QStringLiteral("darkThemeCard"));
@@ -289,17 +289,17 @@ void SettingsDialogTest::reselectsAThemeAnotherWindowChanged() {
     QVERIFY(firstLight->isChecked());
 
     secondDark->click();
-    QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+    QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
     QVERIFY(firstDark->isChecked());
     QVERIFY(!firstLight->isChecked());
 
     firstLight->click();
-    QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Light);
+    QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Light);
     QVERIFY(!theme.palette().dark);
 }
 
 void SettingsDialogTest::extensionPagesApplyAtOnce() {
-    ketplus::SettingsDialog dialog(ketplus::EditorSettings::defaults());
+    faifocode::SettingsDialog dialog(faifocode::EditorSettings::defaults());
     auto* page = new TestSettingsPage;
     dialog.addPage(page);
     QCOMPARE(page->applyCount, 0);
@@ -308,11 +308,11 @@ void SettingsDialogTest::extensionPagesApplyAtOnce() {
 }
 
 void SettingsDialogTest::appearanceChangesApplyAtOnce() {
-    ketplus::SettingsDialog dialog(ketplus::EditorSettings::defaults());
-    QList<ketplus::AppearanceSettings> saved;
-    connect(&dialog, &ketplus::SettingsDialog::appearanceSettingsSaved, &dialog,
-            [&saved](const ketplus::AppearanceSettings& settings) { saved.append(settings); });
-    auto* size = dialog.findChild<ketplus::PixelSelect*>(QStringLiteral("editorFontSize"));
+    faifocode::SettingsDialog dialog(faifocode::EditorSettings::defaults());
+    QList<faifocode::AppearanceSettings> saved;
+    connect(&dialog, &faifocode::SettingsDialog::appearanceSettingsSaved, &dialog,
+            [&saved](const faifocode::AppearanceSettings& settings) { saved.append(settings); });
+    auto* size = dialog.findChild<faifocode::PixelSelect*>(QStringLiteral("editorFontSize"));
     QVERIFY(size != nullptr);
     size->setValue(size->value() + 2);
     QCOMPARE(saved.size(), 1);
@@ -333,28 +333,28 @@ void SettingsDialogTest::migratesTheLegacyInterfaceSize() {
         QSettings storage(directory.filePath(QStringLiteral("legacy-%1.ini").arg(pixels)),
                           QSettings::IniFormat);
         storage.setValue(QStringLiteral("appearance/interfaceFontSizePixels"), pixels);
-        const auto loaded = ketplus::AppearanceSettings::load(storage);
+        const auto loaded = faifocode::AppearanceSettings::load(storage);
         QCOMPARE(loaded.interfaceZoomPercent, zoom);
         QCOMPARE(loaded.interfaceFontSizePixels, 14);
         // Saved once, the zoom is read as it is and the size is no longer a zoom.
         loaded.save(storage);
         storage.setValue(QStringLiteral("appearance/interfaceFontSizePixels"), 16);
-        const auto again = ketplus::AppearanceSettings::load(storage);
+        const auto again = faifocode::AppearanceSettings::load(storage);
         QCOMPARE(again.interfaceZoomPercent, zoom);
         QCOMPARE(again.interfaceFontSizePixels, 16);
     }
     QSettings fresh(directory.filePath(QStringLiteral("fresh.ini")), QSettings::IniFormat);
-    QCOMPARE(ketplus::AppearanceSettings::load(fresh), ketplus::AppearanceSettings::defaults());
-    QCOMPARE(ketplus::AppearanceSettings::defaults().interfaceZoomPercent, 100);
+    QCOMPARE(faifocode::AppearanceSettings::load(fresh), faifocode::AppearanceSettings::defaults());
+    QCOMPARE(faifocode::AppearanceSettings::defaults().interfaceZoomPercent, 100);
 }
 
 void SettingsDialogTest::zoomAndInterfaceSizeApplyApart() {
-    ketplus::SettingsDialog dialog(ketplus::EditorSettings::defaults());
-    QList<ketplus::AppearanceSettings> saved;
-    connect(&dialog, &ketplus::SettingsDialog::appearanceSettingsSaved, &dialog,
-            [&saved](const ketplus::AppearanceSettings& settings) { saved.append(settings); });
+    faifocode::SettingsDialog dialog(faifocode::EditorSettings::defaults());
+    QList<faifocode::AppearanceSettings> saved;
+    connect(&dialog, &faifocode::SettingsDialog::appearanceSettingsSaved, &dialog,
+            [&saved](const faifocode::AppearanceSettings& settings) { saved.append(settings); });
     auto* zoom = dialog.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"));
-    auto* size = dialog.findChild<ketplus::PixelSelect*>(QStringLiteral("interfaceFontSize"));
+    auto* size = dialog.findChild<faifocode::PixelSelect*>(QStringLiteral("interfaceFontSize"));
     QVERIFY(zoom != nullptr);
     QVERIFY(size != nullptr);
     QCOMPARE(zoom->options(), (QStringList{"90%", "100%", "110%", "125%"}));
@@ -375,33 +375,35 @@ void SettingsDialogTest::zoomAndInterfaceSizeApplyApart() {
     QCOMPARE(saved.constLast().interfaceFontSizePixels, 16);
 
     // A dialog opens on the saved zoom.
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::SettingsDialog opened(ketplus::AppearanceSettings{.interfaceZoomPercent = 90}, theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::SettingsDialog opened(faifocode::AppearanceSettings{.interfaceZoomPercent = 90},
+                                     theme);
     QCOMPARE(
         opened.findChild<faifo::SegmentedControl*>(QStringLiteral("interfaceZoom"))->currentIndex(),
         0);
 }
 
 void SettingsDialogTest::validatesPageRegistrationWithoutTransferringFailedOwnership() {
-    ketplus::SettingsDialog dialog(ketplus::EditorSettings::defaults());
-    QCOMPARE(dialog.registerPage({{}, nullptr}), ketplus::SettingsRegistrationResult::MissingPage);
+    faifocode::SettingsDialog dialog(faifocode::EditorSettings::defaults());
+    QCOMPARE(dialog.registerPage({{}, nullptr}),
+             faifocode::SettingsRegistrationResult::MissingPage);
 
     auto* invalid = new TestSettingsPage(QStringLiteral("Bad//Id"), QStringLiteral("Invalid"));
     QCOMPARE(dialog.registerPage({{invalid->id(), invalid->title(), {}, 0}, invalid}),
-             ketplus::SettingsRegistrationResult::InvalidId);
+             faifocode::SettingsRegistrationResult::InvalidId);
     QVERIFY(invalid->parent() == nullptr);
     delete invalid;
 
     auto* reserved = new TestSettingsPage(QStringLiteral("general"), QStringLiteral("General"));
     QCOMPARE(dialog.registerPage({{reserved->id(), reserved->title(), {}, 0}, reserved}),
-             ketplus::SettingsRegistrationResult::DuplicateId);
+             faifocode::SettingsRegistrationResult::DuplicateId);
     QVERIFY(reserved->parent() == nullptr);
     delete reserved;
 
     auto* mismatch =
         new TestSettingsPage(QStringLiteral("private/archive"), QStringLiteral("Archived"));
     QCOMPARE(dialog.registerPage({{mismatch->id(), QStringLiteral("Other"), {}, 0}, mismatch}),
-             ketplus::SettingsRegistrationResult::MetadataMismatch);
+             faifocode::SettingsRegistrationResult::MetadataMismatch);
     QVERIFY(mismatch->parent() == nullptr);
     delete mismatch;
 
@@ -409,35 +411,35 @@ void SettingsDialogTest::validatesPageRegistrationWithoutTransferringFailedOwner
     auto* parented =
         new TestSettingsPage(QStringLiteral("private/owned"), QStringLiteral("Owned"), &owner);
     QCOMPARE(dialog.registerPage({{parented->id(), parented->title(), {}, 0}, parented}),
-             ketplus::SettingsRegistrationResult::AlreadyParented);
+             faifocode::SettingsRegistrationResult::AlreadyParented);
 
     auto* page =
         new TestSettingsPage(QStringLiteral("private/archive"), QStringLiteral("Archived"));
     QCOMPARE(dialog.registerPage({{page->id(), page->title(), {}, 10}, page}),
-             ketplus::SettingsRegistrationResult::Registered);
+             faifocode::SettingsRegistrationResult::Registered);
     QVERIFY(page->parent() != nullptr);
     QCOMPARE(dialog.registerPage({{page->id(), page->title(), {}, 10}, page}),
-             ketplus::SettingsRegistrationResult::PointerAlreadyRegistered);
+             faifocode::SettingsRegistrationResult::PointerAlreadyRegistered);
 
     auto* duplicate =
         new TestSettingsPage(QStringLiteral("private/archive"), QStringLiteral("Duplicate"));
     QCOMPARE(dialog.registerPage({{duplicate->id(), duplicate->title(), {}, 0}, duplicate}),
-             ketplus::SettingsRegistrationResult::DuplicateId);
+             faifocode::SettingsRegistrationResult::DuplicateId);
     QVERIFY(duplicate->parent() == nullptr);
     delete duplicate;
 }
 
 void SettingsDialogTest::ordersAndSelectsRegisteredPagesByStableIdentity() {
-    ketplus::SettingsDialog dialog(ketplus::EditorSettings::defaults());
+    faifocode::SettingsDialog dialog(faifocode::EditorSettings::defaults());
     auto* later = new TestSettingsPage(QStringLiteral("private/later"), QStringLiteral("Later"));
     auto* first = new TestSettingsPage(QStringLiteral("private/first"), QStringLiteral("First"));
     auto* tied = new TestSettingsPage(QStringLiteral("private/tied"), QStringLiteral("Tied"));
     QCOMPARE(dialog.registerPage({{later->id(), later->title(), {}, 20}, later}),
-             ketplus::SettingsRegistrationResult::Registered);
+             faifocode::SettingsRegistrationResult::Registered);
     QCOMPARE(dialog.registerPage({{first->id(), first->title(), {}, -1}, first}),
-             ketplus::SettingsRegistrationResult::Registered);
+             faifocode::SettingsRegistrationResult::Registered);
     QCOMPARE(dialog.registerPage({{tied->id(), tied->title(), {}, 20}, tied}),
-             ketplus::SettingsRegistrationResult::Registered);
+             faifocode::SettingsRegistrationResult::Registered);
 
     auto* navigation = dialog.findChild<QListWidget*>();
     QVERIFY(navigation != nullptr);
@@ -452,11 +454,11 @@ void SettingsDialogTest::ordersAndSelectsRegisteredPagesByStableIdentity() {
 }
 
 void SettingsDialogTest::removesDestroyedPageAndFallsBackToGeneral() {
-    ketplus::SettingsDialog dialog(ketplus::EditorSettings::defaults());
+    faifocode::SettingsDialog dialog(faifocode::EditorSettings::defaults());
     auto* page =
         new TestSettingsPage(QStringLiteral("private/archive"), QStringLiteral("Archived"));
     QCOMPARE(dialog.registerPage({{page->id(), page->title(), {}, 0}, page}),
-             ketplus::SettingsRegistrationResult::Registered);
+             faifocode::SettingsRegistrationResult::Registered);
     QVERIFY(dialog.selectPage(page->id()));
     delete page;
     QCOMPARE(dialog.selectedPageId(), QStringLiteral("appearance"));
@@ -464,8 +466,8 @@ void SettingsDialogTest::removesDestroyedPageAndFallsBackToGeneral() {
 }
 
 void SettingsDialogTest::zoomDuringExtensionRebuildKeepsNavigationAlive() {
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::SettingsDialog dialog(ketplus::AppearanceSettings{}, theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::SettingsDialog dialog(faifocode::AppearanceSettings{}, theme);
     for (int i = 0; i < 12; ++i) {
         auto* page = new TestSettingsPage(QStringLiteral("page-%1").arg(i));
         dialog.addPage(page);
@@ -486,15 +488,15 @@ void SettingsDialogTest::zoomDuringExtensionRebuildKeepsNavigationAlive() {
 // Closing the Settings page deleted its sections, the dialog's moved controls among them, before
 // the dialog; a section page's destruction then applied the deleted controls (0.1.56 crash).
 void SettingsDialogTest::closingTheWorkspaceLeavesTheDialogQuiet() {
-    ketplus::ThemeManager theme(*qApp);
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
-    auto* dialog = new ketplus::SettingsDialog(ketplus::AppearanceSettings{}, theme);
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    auto* dialog = new faifocode::SettingsDialog(faifocode::AppearanceSettings{}, theme);
     auto* section = new TestSettingsPage(QStringLiteral("private/section"));
     auto* watcher = new TestSettingsPage(QStringLiteral("private/watcher"));
     dialog->addPage(section);
     dialog->addPage(watcher);
     auto* workspace = new TestWorkspace(dialog, section);
-    QPointer<ketplus::SettingsDialog> alive(dialog);
+    QPointer<faifocode::SettingsDialog> alive(dialog);
     int readsWhileClosing = 0;
     connect(workspace, &QObject::destroyed, this, [watcher, &readsWhileClosing, alive] {
         if (alive)
@@ -502,7 +504,7 @@ void SettingsDialogTest::closingTheWorkspaceLeavesTheDialogQuiet() {
     });
     // Destroying the scheme panel cancels its preview synchronously. The dialog must
     // stop listening before that can update controls partway through destruction.
-    theme.previewMode(ketplus::ThemeManager::Mode::Dark);
+    theme.previewMode(faifocode::ThemeManager::Mode::Dark);
     QVERIFY(theme.palette().dark);
     delete workspace;
     QVERIFY(alive.isNull());

@@ -17,7 +17,7 @@ namespace faifo {
 class Badge;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 class AgentWorkspaceView;
 class AtlasTab;
@@ -101,4 +101,4 @@ class AtlasBuilderTab final : public QWidget {
     quint64 bundleFingerprint_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

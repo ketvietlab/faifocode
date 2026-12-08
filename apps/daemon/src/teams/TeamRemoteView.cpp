@@ -7,7 +7,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace ketplus::daemon::teams::remote {
+namespace faifocode::daemon::teams::remote {
 namespace {
 
 // At most `characters`, never half a surrogate pair.
@@ -599,4 +599,4 @@ std::optional<QJsonObject> bounded(QJsonObject result) {
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::teams::remote
+} // namespace faifocode::daemon::teams::remote

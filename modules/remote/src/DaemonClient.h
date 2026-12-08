@@ -10,7 +10,7 @@
 
 #include <functional>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 class DaemonClient final : public QObject {
     Q_OBJECT
@@ -155,4 +155,4 @@ class DaemonClient final : public QObject {
     quint64 nextSequence_{0};
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

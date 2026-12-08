@@ -7,14 +7,14 @@
 
 class QString;
 
-namespace ketplus {
+namespace faifocode {
 
 // The syntax tables live in ketplus-syntax, shared with the KetPlus phone app; these take Qt
 // strings.
-inline constexpr std::size_t syntaxKeywordSetCount = syntax::keywordSetCount;
+inline constexpr std::size_t syntaxKeywordSetCount = ketplus::syntax::keywordSetCount;
 
-using SyntaxDefinition = syntax::SyntaxDefinition;
-using SyntaxChoice = syntax::SyntaxChoice;
+using SyntaxDefinition = ketplus::syntax::SyntaxDefinition;
+using SyntaxChoice = ketplus::syntax::SyntaxChoice;
 
 [[nodiscard]] const SyntaxDefinition& syntaxDefinitionForPath(const QString& filePath);
 [[nodiscard]] const SyntaxDefinition* syntaxDefinitionByName(const QString& name);
@@ -22,4 +22,4 @@ using SyntaxChoice = syntax::SyntaxChoice;
 [[nodiscard]] const std::vector<SyntaxChoice>& syntaxChoices();
 [[nodiscard]] QString syntaxDisplayName(const QString& name);
 
-} // namespace ketplus
+} // namespace faifocode

@@ -28,9 +28,9 @@ fi
 cmake -S "$repository_dir" -B "$build_dir" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$QT_ROOT" \
-    -DKETPLUS_BUILD_TESTS=OFF \
-    -DKETPLUS_BUILD_BENCHMARKS=ON
-cmake --build "$build_dir" --target ketplus_agent_benchmark --parallel
+    -DFAIFOCODE_BUILD_TESTS=OFF \
+    -DFAIFOCODE_BUILD_BENCHMARKS=ON
+cmake --build "$build_dir" --target faifocode_agent_benchmark --parallel
 
 mkdir -p "$(dirname "$result_file")"
 {
@@ -45,7 +45,7 @@ mkdir -p "$(dirname "$result_file")"
         done
         output="$temporary_dir/instance-$instance.txt"
         outputs+=("$output")
-        "$build_dir/ketplus_agent_benchmark" \
+        "$build_dir/faifocode_agent_benchmark" \
             --multi-app-stress \
             --instance "$instance" \
             --instances "$instances" \

@@ -20,7 +20,7 @@
 
 // The session's CommandRunner over the job executor: one command at a time, its output read from
 // the executor's store, its end reported once; and whether a command may run at all.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 class ExecutorCommandRunner final : public QObject, public session::CommandRunner {
   public:
@@ -133,4 +133,4 @@ class ExecutorCommandRunner final : public QObject, public session::CommandRunne
     QTimer m_cleanupRetry;
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

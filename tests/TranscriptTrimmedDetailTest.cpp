@@ -12,17 +12,17 @@ using namespace agent_workspace_test;
 
 void AgentWorkspaceViewTest::trimmedTurnOpensStorageSettings() {
     // A turn end as the daemon projects it once retention has reduced the turn's detail.
-    auto old = ketplus::agent_message::daemonEventNotice(
+    auto old = faifocode::agent_message::daemonEventNotice(
         "turn.completed",
         {{"status", "completed"},
          {"detail_trimmed",
           QJsonObject{{"commands", 38}, {"tool_results", 12}, {"older_than_days", 30}}}},
         "daemon-notice:1");
     old.insert("turnId", "old-turn");
-    auto recent = ketplus::agent_message::daemonEventNotice(
+    auto recent = faifocode::agent_message::daemonEventNotice(
         "turn.completed", {{"status", "completed"}}, "daemon-notice:2");
     recent.insert("turnId", "recent-turn");
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 900);
     view.show();
@@ -55,7 +55,7 @@ void AgentWorkspaceViewTest::trimmedTurnOpensStorageSettings() {
     QVERIFY(notes.first()->mapToItem(root, QPointF(0, notes.first()->height())).y() <=
             notice->mapToItem(root, QPointF()).y());
 
-    QSignalSpy settings(&view, &ketplus::AgentWorkspaceView::settingsRequested);
+    QSignalSpy settings(&view, &faifocode::AgentWorkspaceView::settingsRequested);
     auto* button = findVisualItem(notes.first(), "transcriptStorageSettings");
     QVERIFY(button && button->isVisible());
     QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
@@ -65,11 +65,11 @@ void AgentWorkspaceViewTest::trimmedTurnOpensStorageSettings() {
 
 // The mock's compaction: a divider with its text and what it means under it, not a banner.
 void AgentWorkspaceViewTest::compactionReadsAsAnEventLine() {
-    auto row = ketplus::agent_message::activityMessage(
+    auto row = faifocode::agent_message::activityMessage(
         QJsonObject{{"id", "compaction"}, {"type", "contextCompaction"}, {"status", "completed"}},
         true);
     row.insert("messageKey", "compaction");
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(1100, 700);
     view.show();

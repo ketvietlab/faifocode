@@ -6,7 +6,7 @@
 #include <QStorageInfo>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 std::optional<journal_space::Usage> LocalJournal::space() const {
     QSqlQuery query(database_);
@@ -144,4 +144,4 @@ std::optional<qint64> LocalJournal::reclaimFreePages(const qint64 maximumPages) 
     return before->freePages - after->freePages;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

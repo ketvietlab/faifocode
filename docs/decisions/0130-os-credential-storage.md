@@ -8,7 +8,7 @@ Security audit DA-03 is an informational storage-contract discrepancy. Base64 in
 the previous owner-only JSON file is encoding, not encryption. Decision D-7 chooses
 the existing promise: long-lived credentials belong in an OS credential store.
 
-`ketplus_control_crypto` keeps the `CredentialStore` API shared by the daemon and
+`faifocode_control_crypto` keeps the `CredentialStore` API shared by the daemon and
 remote client. Each service namespace has one versioned secret record containing
 its accounts. An `update` or `removeIf` replaces that record atomically; unchanged
 transactions do not write. A per-service process lock serializes migration and

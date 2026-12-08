@@ -6,7 +6,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 class PtyBackend;
 
@@ -35,4 +35,4 @@ class PtyProcess final : public QObject {
     std::unique_ptr<PtyBackend> backend_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

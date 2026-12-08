@@ -10,7 +10,7 @@ namespace faifo {
 class Dialog;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // A launch-local description, never a persisted grant. The CLI reads the contract again.
 struct AtlasRendererPermission {
@@ -31,4 +31,4 @@ struct AtlasRendererPermission {
 
 faifo::Dialog* rendererPermissionDialog(QWidget* anchor, const AtlasRendererPermission& permission);
 
-} // namespace ketplus
+} // namespace faifocode

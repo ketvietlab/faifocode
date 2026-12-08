@@ -10,8 +10,8 @@
 #include <QTemporaryDir>
 #include <QWebSocketServer>
 #include <QtTest>
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 namespace {
 bool write(const QString& path, const QByteArray& bytes) {
     QFile file(path);

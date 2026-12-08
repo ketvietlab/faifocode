@@ -24,7 +24,7 @@
 #
 # Without a private journal, generate a synthetic one (no real data) and point
 # Mermaid at a stub renderer so diagrams go through their loading state:
-#   ketplus_synthetic_transcript_journal /tmp/synth 120 3
+#   faifocode_synthetic_transcript_journal /tmp/synth 120 3
 #   KETPLUS_MMDC=benchmarks/stub-mmdc.sh run-transcript-scroll.sh \
 #       --journal /tmp/synth/journal.sqlite3 --title-substr synthetic-scroll
 set -euo pipefail
@@ -66,7 +66,7 @@ if [[ ! -f "$journal" ]]; then
 fi
 if [[ ${#arm_names[@]} -eq 0 ]]; then
     arm_names=(baseline)
-    arm_binaries=("$repo/build/release/ketplus_transcript_scroll_benchmark")
+    arm_binaries=("$repo/build/release/faifocode_transcript_scroll_benchmark")
 fi
 if [[ -z "$out" ]]; then
     out="$repo/benchmarks/results/scroll-$(date +%Y%m%d-%H%M%S)"
@@ -76,7 +76,7 @@ mkdir -p "$out"
 for binary in "${arm_binaries[@]}"; do
     if [[ ! -x "$binary" ]]; then
         echo "arm binary not executable: $binary" >&2
-        echo "build with -DKETPLUS_BUILD_BENCHMARKS=ON -DKETPLUS_BUILD_TRANSCRIPT_SCROLL_BENCH=ON" >&2
+        echo "build with -DFAIFOCODE_BUILD_BENCHMARKS=ON -DFAIFOCODE_BUILD_TRANSCRIPT_SCROLL_BENCH=ON" >&2
         exit 2
     fi
 done

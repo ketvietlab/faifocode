@@ -5,7 +5,7 @@
 #include <QTcpSocket>
 #include <QWebSocket>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Byte streams are restricted to origins owned by this Atlas process. HTTP,
 // renderer WebSockets and SSE retain their original semantics inside each stream.
 class AtlasLiveTunnel final : public QObject {
@@ -37,4 +37,4 @@ class AtlasLiveTunnel final : public QObject {
     quint32 drainAfter_{0};
     bool stopped_{false};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

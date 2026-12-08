@@ -11,7 +11,7 @@ class QListWidget;
 class QStackedWidget;
 class QVBoxLayout;
 
-namespace ketplus {
+namespace faifocode {
 
 class SettingsDialog;
 
@@ -77,4 +77,4 @@ class SettingsWorkspace : public QWidget {
     bool inDialog_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

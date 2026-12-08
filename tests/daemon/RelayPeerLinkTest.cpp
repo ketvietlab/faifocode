@@ -7,7 +7,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-using namespace ketplus::daemon::transport;
+using namespace faifocode::daemon::transport;
 
 namespace {
 QJsonObject subscribe(const QString& session = "session", qint64 cursor = 0) {

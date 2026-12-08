@@ -1,14 +1,14 @@
 # The runner's retry delay, shared by its Relay calls and its Relay socket.
-add_library(ketplus_runner_backoff STATIC src/run/Backoff.cpp src/run/Backoff.h)
-target_link_libraries(ketplus_runner_backoff PUBLIC Qt6::Core)
-target_include_directories(ketplus_runner_backoff PUBLIC
+add_library(faifocode_runner_backoff STATIC src/run/Backoff.cpp src/run/Backoff.h)
+target_link_libraries(faifocode_runner_backoff PUBLIC Qt6::Core)
+target_include_directories(faifocode_runner_backoff PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_backoff)
+faifocode_enable_warnings(faifocode_runner_backoff)
 
 # ketplus-runner: the process on a build node. Identity, registration, pairing, access tokens
 # and heartbeat; its keys live in its own state directory, never in an OS credential store.
-add_library(ketplus_runner_app STATIC
+add_library(faifocode_runner_app STATIC
     src/Environment.h
     src/ExitCode.h
     src/RunnerRules.cpp
@@ -41,23 +41,23 @@ add_library(ketplus_runner_app STATIC
     src/state/StateDirectory.cpp
     src/state/StateDirectory.h
 )
-target_link_libraries(ketplus_runner_app
-    PUBLIC Qt6::Core Qt6::Network ketplus_runner_backoff ketplus_runner_pairing
-    ketplus_runner_protocol ketplus_runner_delivery ketplus_control_crypto_primitives
-    PRIVATE ketplus_product_version OpenSSL::Crypto)
-target_include_directories(ketplus_runner_app PUBLIC
+target_link_libraries(faifocode_runner_app
+    PUBLIC Qt6::Core Qt6::Network faifocode_runner_backoff faifocode_runner_pairing
+    faifocode_runner_protocol faifocode_runner_delivery faifocode_control_crypto_primitives
+    PRIVATE faifocode_product_version OpenSSL::Crypto)
+target_include_directories(faifocode_runner_app PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
 # The same Relay selection as the daemon: only a Debug build with the remote demo reads
 # KETPLUS_CONTROL_URL from the environment.
-target_compile_definitions(ketplus_runner_app PRIVATE
-    $<$<AND:$<BOOL:${KETPLUS_ENABLE_REMOTE_DEMO}>,$<CONFIG:Debug>>:KETPLUS_REMOTE_DEMO_AVAILABLE=1>
+target_compile_definitions(faifocode_runner_app PRIVATE
+    $<$<AND:$<BOOL:${FAIFOCODE_ENABLE_REMOTE_DEMO}>,$<CONFIG:Debug>>:FAIFOCODE_REMOTE_DEMO_AVAILABLE=1>
 )
-ketplus_enable_warnings(ketplus_runner_app)
+faifocode_enable_warnings(faifocode_runner_app)
 
 # One job on the peer connection, as a state machine over interfaces: no socket, process or
 # clock of its own.
-add_library(ketplus_runner_session STATIC
+add_library(faifocode_runner_session STATIC
     src/session/JobSession.h
     src/session/JobSessionChannel.cpp
     src/session/JobSessionOutput.cpp
@@ -68,15 +68,15 @@ add_library(ketplus_runner_session STATIC
     src/session/OutputBuffer.h
     src/session/SessionPorts.h
 )
-target_link_libraries(ketplus_runner_session PUBLIC Qt6::Core ketplus_runner_protocol)
-target_include_directories(ketplus_runner_session PUBLIC
+target_link_libraries(faifocode_runner_session PUBLIC Qt6::Core faifocode_runner_protocol)
+target_include_directories(faifocode_runner_session PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_session)
+faifocode_enable_warnings(faifocode_runner_session)
 
 # The session's SnapshotReceiver over the state directory: partial packs, mirrors and
 # workspaces, with disk and Git work on one worker thread.
-add_library(ketplus_runner_snapshot_receiver STATIC
+add_library(faifocode_runner_snapshot_receiver STATIC
     src/snapshot/ReceiverChunks.cpp
     src/snapshot/ReceiverOffer.cpp
     src/snapshot/ReceiverStore.cpp
@@ -85,14 +85,14 @@ add_library(ketplus_runner_snapshot_receiver STATIC
     src/snapshot/ReceiverWork.h
     src/snapshot/SnapshotStoreReceiver.h
 )
-target_link_libraries(ketplus_runner_snapshot_receiver
-    PUBLIC Qt6::Core ketplus_runner_app ketplus_runner_session ketplus_runner_snapshot
-    ketplus_runner_protocol)
-ketplus_enable_warnings(ketplus_runner_snapshot_receiver)
+target_link_libraries(faifocode_runner_snapshot_receiver
+    PUBLIC Qt6::Core faifocode_runner_app faifocode_runner_session faifocode_runner_snapshot
+    faifocode_runner_protocol)
+faifocode_enable_warnings(faifocode_runner_snapshot_receiver)
 
 # The runner's Relay socket and its peer connection to a desktop: pure logic over the
 # interfaces in PeerPorts.h, plus the Qt and WebRTC adapters.
-add_library(ketplus_runner_peer STATIC
+add_library(faifocode_runner_peer STATIC
     src/peer/PeerChannels.cpp
     src/peer/PeerChannels.h
     src/peer/PeerConnector.cpp
@@ -113,18 +113,18 @@ add_library(ketplus_runner_peer STATIC
     src/peer/WebRtcTransport.cpp
     src/peer/WebRtcTransport.h
 )
-target_link_libraries(ketplus_runner_peer
-    PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets ketplus_runner_backoff ketplus_runner_pairing
-    ketplus_runner_session ketplus_peer_link
-    PRIVATE ketplus_control_crypto_primitives)
-target_include_directories(ketplus_runner_peer PUBLIC
+target_link_libraries(faifocode_runner_peer
+    PUBLIC Qt6::Core Qt6::Network Qt6::WebSockets faifocode_runner_backoff faifocode_runner_pairing
+    faifocode_runner_session faifocode_peer_link
+    PRIVATE faifocode_control_crypto_primitives)
+target_include_directories(faifocode_runner_peer PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_peer)
+faifocode_enable_warnings(faifocode_runner_peer)
 
 # Job delivery: acquire, lease, renewal and journal, as a state machine over interfaces like
 # the session.
-add_library(ketplus_runner_delivery STATIC
+add_library(faifocode_runner_delivery STATIC
     src/delivery/DeliveryAcquire.cpp
     src/delivery/DeliveryLease.cpp
     src/delivery/DeliveryPorts.h
@@ -135,16 +135,16 @@ add_library(ketplus_runner_delivery STATIC
     src/delivery/JobSessionLink.cpp
     src/delivery/JobSessionLink.h
 )
-target_link_libraries(ketplus_runner_delivery
-    PUBLIC Qt6::Core ketplus_runner_backoff ketplus_runner_session)
-target_include_directories(ketplus_runner_delivery PUBLIC
+target_link_libraries(faifocode_runner_delivery
+    PUBLIC Qt6::Core faifocode_runner_backoff faifocode_runner_session)
+target_include_directories(faifocode_runner_delivery PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_delivery)
+faifocode_enable_warnings(faifocode_runner_delivery)
 
 # Running a job's command under the job executor: launch plan, output, end, readiness and the
 # cleanup of what a restart left, over interfaces; the executor's own client is the adapter below.
-add_library(ketplus_runner_exec STATIC
+add_library(faifocode_runner_exec STATIC
     src/exec/ExecLog.cpp
     src/exec/ExecLog.h
     src/exec/ExecPorts.h
@@ -161,30 +161,30 @@ add_library(ketplus_runner_exec STATIC
     src/exec/LinuxPolicy.h
     src/exec/Readiness.h
 )
-target_link_libraries(ketplus_runner_exec PUBLIC Qt6::Core ketplus_runner_session)
-target_include_directories(ketplus_runner_exec PUBLIC
+target_link_libraries(faifocode_runner_exec PUBLIC Qt6::Core faifocode_runner_session)
+target_include_directories(faifocode_runner_exec PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_exec)
+faifocode_enable_warnings(faifocode_runner_exec)
 
-if(TARGET ketplus_job_client)
-    add_library(ketplus_runner_exec_native STATIC
+if(TARGET faifocode_job_client)
+    add_library(faifocode_runner_exec_native STATIC
         src/exec/NativeExecutor.cpp
         src/exec/NativeExecutor.h
     )
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_sources(ketplus_runner_exec_native PRIVATE
+        target_sources(faifocode_runner_exec_native PRIVATE
             src/exec/LinuxSystemHost.cpp
             src/exec/LinuxSystemHost.h
         )
     endif()
-    target_link_libraries(ketplus_runner_exec_native PUBLIC ketplus_runner_exec
-        PRIVATE ketplus_job_client)
-    ketplus_enable_warnings(ketplus_runner_exec_native)
+    target_link_libraries(faifocode_runner_exec_native PUBLIC faifocode_runner_exec
+        PRIVATE faifocode_job_client)
+    faifocode_enable_warnings(faifocode_runner_exec_native)
 endif()
 
 # `run`: the pieces wired into one event loop, and the command line that starts it.
-add_library(ketplus_runner_run STATIC
+add_library(faifocode_runner_run STATIC
     src/commands/Cli.cpp
     src/run/ClientRelayPort.cpp
     src/run/ClientRelayPort.h
@@ -207,32 +207,32 @@ add_library(ketplus_runner_run STATIC
     src/run/WorkDirectory.cpp
     src/run/WorkDirectory.h
 )
-target_link_libraries(ketplus_runner_run
-    PUBLIC Qt6::Core ketplus_runner_app ketplus_runner_delivery ketplus_runner_exec
-    ketplus_runner_exec_native ketplus_runner_peer ketplus_runner_session
-    ketplus_runner_snapshot_receiver
-    PRIVATE ketplus_runner_pairing)
-ketplus_enable_warnings(ketplus_runner_run)
+target_link_libraries(faifocode_runner_run
+    PUBLIC Qt6::Core faifocode_runner_app faifocode_runner_delivery faifocode_runner_exec
+    faifocode_runner_exec_native faifocode_runner_peer faifocode_runner_session
+    faifocode_runner_snapshot_receiver
+    PRIVATE faifocode_runner_pairing)
+faifocode_enable_warnings(faifocode_runner_run)
 
 add_executable(ketplus-runner src/main.cpp)
-target_link_libraries(ketplus-runner PRIVATE ketplus_runner_run)
-ketplus_enable_warnings(ketplus-runner)
+target_link_libraries(ketplus-runner PRIVATE faifocode_runner_run)
+faifocode_enable_warnings(ketplus-runner)
 
 # Runners are Linux nodes; the macOS build exists for tests only and ships no runner.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(TARGETS ketplus-runner RUNTIME DESTINATION bin COMPONENT Runtime)
     include("${PROJECT_SOURCE_DIR}/packaging/linux/RuntimePlugins.cmake")
-    qt_generate_deploy_app_script(TARGET ketplus-runner OUTPUT_SCRIPT ketplus_runner_deploy
+    qt_generate_deploy_app_script(TARGET ketplus-runner OUTPUT_SCRIPT faifocode_runner_deploy
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
-        EXCLUDE_PLUGINS qxcb qoffscreen ${ketplus_linux_excluded_runtime_plugins})
-    install(SCRIPT "${ketplus_runner_deploy}" COMPONENT Runtime)
+        EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
+    install(SCRIPT "${faifocode_runner_deploy}" COMPONENT Runtime)
 
     # The runner package (packaging/linux/runner): the runner, the job executor it starts from
     # its own directory, and their Qt runtime, as the Runner component. Off by default, because
     # a plain `cmake --install` installs every component and the desktop package is one.
-    option(KETPLUS_LINUX_RUNNER_PACKAGE "Install the Runner component for the runner package" OFF)
-    if(KETPLUS_LINUX_RUNNER_PACKAGE)
-        if(KETPLUS_LINUX_DESKTOP_PACKAGE)
+    option(FAIFOCODE_LINUX_RUNNER_PACKAGE "Install the Runner component for the runner package" OFF)
+    if(FAIFOCODE_LINUX_RUNNER_PACKAGE)
+        if(FAIFOCODE_LINUX_DESKTOP_PACKAGE)
             message(FATAL_ERROR "The runner package and the desktop package need separate builds")
         endif()
         if(NOT TARGET ketplus_job_executor)
@@ -240,18 +240,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endif()
         install(TARGETS ketplus-runner ketplus_job_executor RUNTIME DESTINATION bin
             COMPONENT Runner EXCLUDE_FROM_ALL)
-        list(JOIN ketplus_linux_excluded_runtime_plugins " " ketplus_runner_excluded_plugins)
+        list(JOIN faifocode_linux_excluded_runtime_plugins " " faifocode_runner_excluded_plugins)
         # The built files, as qt_generate_deploy_app_script names them: the deploy tool reads
         # their dependencies and copies the libraries and plugins into the install prefix.
-        qt_generate_deploy_script(TARGET ketplus-runner NAME ketplus_runner_package
-            OUTPUT_SCRIPT ketplus_runner_package_deploy CONTENT "
+        qt_generate_deploy_script(TARGET ketplus-runner NAME faifocode_runner_package
+            OUTPUT_SCRIPT faifocode_runner_package_deploy CONTENT "
 qt_deploy_runtime_dependencies(
     EXECUTABLE \"$<TARGET_FILE:ketplus-runner>\"
     ADDITIONAL_EXECUTABLES \"$<TARGET_FILE:ketplus_job_executor>\"
     GENERATE_QT_CONF NO_TRANSLATIONS
     EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
-    EXCLUDE_PLUGINS qxcb qoffscreen ${ketplus_runner_excluded_plugins})
+    EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_runner_excluded_plugins})
 ")
-        install(SCRIPT "${ketplus_runner_package_deploy}" COMPONENT Runner EXCLUDE_FROM_ALL)
+        install(SCRIPT "${faifocode_runner_package_deploy}" COMPONENT Runner EXCLUDE_FROM_ALL)
     endif()
 endif()

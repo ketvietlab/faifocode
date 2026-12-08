@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 namespace {
 
@@ -137,4 +137,4 @@ std::optional<ToolLaunch> BundledRuntimeProvider::resolve(const QString& toolId,
     return launch;
 }
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

@@ -5,7 +5,7 @@
 #include <utility>
 #include <variant>
 
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 using namespace protocol;
 
@@ -263,4 +263,4 @@ void JobPeerSession::timerFired(const PeerTimer timer) {
     }
 }
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

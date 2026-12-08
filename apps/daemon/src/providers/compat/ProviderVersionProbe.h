@@ -13,7 +13,7 @@
 class QProcess;
 class QTimer;
 
-namespace ketplus::daemon::compat {
+namespace faifocode::daemon::compat {
 
 // Runs `<cli> --version` without blocking the daemon and evaluates it against the manifest.
 // Results are cached per executable fingerprint (path, size, modification time), so every
@@ -66,4 +66,4 @@ class ProviderVersionProbe final : public QObject {
     Runtime cachedRuntime_;
 };
 
-} // namespace ketplus::daemon::compat
+} // namespace faifocode::daemon::compat

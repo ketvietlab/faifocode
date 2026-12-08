@@ -1,6 +1,6 @@
 #include "remote/LinuxMachines.h"
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "control/ControlV2Client.h"
 #include "remote/AccountEntitlements.h"
 #include "remote/LinuxMachinesSection.h"
@@ -14,11 +14,11 @@
 #include <QTimer>
 #include <QUrl>
 
-namespace ketplus {
+namespace faifocode {
 
 LinuxMachines::LinuxMachines(QObject* parent)
-    : QObject(parent),
-      client_(new remote::ControlV2Client(QUrl(QStringLiteral(KETPLUS_DEFAULT_CONTROL_URL)), this)),
+    : QObject(parent), client_(new remote::ControlV2Client(
+                           QUrl(QStringLiteral(FAIFOCODE_DEFAULT_CONTROL_URL)), this)),
       model_(new LinuxMachineModel(this)), presence_(new QTimer(this)) {
     connect(model_, &LinuxMachineModel::machinesChanged, this, &LinuxMachines::publishMachines);
     // After Forget old key the card opens again on that host, once, in one window.
@@ -213,4 +213,4 @@ bool LinuxMachines::shown() const {
     return false;
 }
 
-} // namespace ketplus
+} // namespace faifocode

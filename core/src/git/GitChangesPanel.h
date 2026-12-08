@@ -17,7 +17,7 @@ class QStackedWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
 
-namespace ketplus {
+namespace faifocode {
 
 class GitChangesPanel final : public QWidget {
     Q_OBJECT
@@ -31,7 +31,7 @@ class GitChangesPanel final : public QWidget {
     void mutationFinished(const QString& operation, bool ok, const QString& error);
 
   signals:
-    void diffRequested(const QString& path, ketplus::GitDiffMode mode);
+    void diffRequested(const QString& path, faifocode::GitDiffMode mode);
     void fileOpenRequested(const QString& path);
     void refreshRequested();
     void stageRequested(const QString& path);
@@ -65,4 +65,4 @@ class GitChangesPanel final : public QWidget {
     QSet<QString> collapsedFolders_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

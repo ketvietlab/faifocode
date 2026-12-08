@@ -3,7 +3,7 @@
 
 #include <QtTest>
 
-namespace tw = ketplus::transcript_window;
+namespace tw = faifocode::transcript_window;
 
 namespace {
 QVariantMap row(const QString& key, const QString& turn = {}, qsizetype bodyBytes = 8) {
@@ -24,7 +24,7 @@ class AgentTranscriptWindowBudgetTest final : public QObject {
     Q_OBJECT
   private slots:
     void pageTurnLimitFillsThreeViewportsWithinBounds() {
-        namespace tp = ketplus::transcript_paging;
+        namespace tp = faifocode::transcript_paging;
         // Unknown geometry keeps the historical three-turn page.
         QCOMPARE(tp::adaptiveTurnLimit(0, 0, 0, 20), 3);
         QCOMPARE(tp::adaptiveTurnLimit(700, -1, 2, 20), 3);
@@ -59,7 +59,7 @@ class AgentTranscriptWindowBudgetTest final : public QObject {
     }
 
     void batchReadsUntilItFillsTheBuffer() {
-        namespace tp = ketplus::transcript_paging;
+        namespace tp = faifocode::transcript_paging;
         // The configured page count is always read.
         QVERIFY(tp::batchWantsMore(2, 5, 1000, 1000, 100));
         // Unknown geometry stops at that count.
@@ -76,7 +76,7 @@ class AgentTranscriptWindowBudgetTest final : public QObject {
     }
 
     void windowBudgetFollowsRenderedHeight() {
-        namespace tw = ketplus::transcript_window;
+        namespace tw = faifocode::transcript_window;
         // Unknown geometry keeps the fixed count.
         QCOMPARE(tw::messageBudget(0, 300, 948), tw::maximumMessages);
         QCOMPARE(tw::messageBudget(2400, 0, 948), tw::maximumMessages);
@@ -96,7 +96,7 @@ class AgentTranscriptWindowBudgetTest final : public QObject {
     }
 
     void windowParamsSelectDirectionAndFencing() {
-        namespace tp = ketplus::transcript_paging;
+        namespace tp = faifocode::transcript_paging;
         const auto initial = tp::windowParams(tp::Direction::Older, {}, 40, 2);
         QCOMPARE(initial.value("before_cursor").toInteger(), 0);
         QCOMPARE(initial.value("turn_limit").toInt(), 3);

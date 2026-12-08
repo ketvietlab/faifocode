@@ -17,8 +17,8 @@
 // it opens; no job comes, so no peer transport is ever made.
 namespace runner_app_test {
 
-using namespace ketplus::runner;
-using namespace ketplus::runner::app;
+using namespace faifocode::runner;
+using namespace faifocode::runner::app;
 
 namespace {
 

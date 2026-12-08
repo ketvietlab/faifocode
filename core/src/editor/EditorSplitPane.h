@@ -7,7 +7,7 @@
 
 class QTabBar;
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 
@@ -58,4 +58,4 @@ class EditorSplitPane final : public QWidget {
     bool switching_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

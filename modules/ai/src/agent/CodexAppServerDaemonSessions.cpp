@@ -26,7 +26,7 @@
 
 // Daemon mode: calls, the session list and restoring attached conversations.
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int legacyRestoreReplayBatchSize = 16;
@@ -735,4 +735,4 @@ void CodexAppServer::attachDaemonSession(const QString& sessionId) {
         });
 }
 
-} // namespace ketplus
+} // namespace faifocode

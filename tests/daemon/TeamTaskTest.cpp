@@ -12,8 +12,8 @@
 
 #include <algorithm>
 
-using namespace ketplus::daemon;
-using namespace ketplus::daemon::teams;
+using namespace faifocode::daemon;
+using namespace faifocode::daemon::teams;
 
 namespace {
 

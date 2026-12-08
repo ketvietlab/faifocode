@@ -11,8 +11,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using ketplus::agent_message::reasoningHeading;
-using ketplus::agent_message::workingLine;
+using faifocode::agent_message::reasoningHeading;
+using faifocode::agent_message::workingLine;
 
 // #385: the running line names the latest reasoning heading, "Working · profiling …".
 class WorkingLineTest final : public QObject {
@@ -92,9 +92,9 @@ for line in sys.stdin:
         server.close();
         QVERIFY(finalizeScriptFixture(server));
 
-        ketplus::CodexAppServer appServer(serverPath);
-        ketplus::AgentSessionManager manager(&appServer);
-        QSignalSpy details(&manager, &ketplus::AgentSessionManager::workingDetailChanged);
+        faifocode::CodexAppServer appServer(serverPath);
+        faifocode::AgentSessionManager manager(&appServer);
+        QSignalSpy details(&manager, &faifocode::AgentSessionManager::workingDetailChanged);
         manager.submitPrompt(worktree, QStringLiteral("Profile it"));
         QTRY_COMPARE_WITH_TIMEOUT(manager.workingDetail(worktree),
                                   QStringLiteral("profiling the provider handshake"), 3000);
@@ -141,9 +141,9 @@ for line in sys.stdin:
         server.close();
         QVERIFY(finalizeScriptFixture(server));
 
-        ketplus::CodexAppServer appServer(serverPath);
+        faifocode::CodexAppServer appServer(serverPath);
         {
-            ketplus::AgentSessionManager manager(&appServer);
+            faifocode::AgentSessionManager manager(&appServer);
             manager.submitPrompt(worktree, QStringLiteral("Wait forever"));
             QTRY_VERIFY_WITH_TIMEOUT(manager.isRunning(worktree), 3000);
             QTest::qWait(500); // thread/start answered, turn/start is the pending request
@@ -201,8 +201,8 @@ for line in sys.stdin:
         server.close();
         QVERIFY(finalizeScriptFixture(server));
 
-        ketplus::CodexAppServer appServer(serverPath);
-        ketplus::AgentSessionManager manager(&appServer);
+        faifocode::CodexAppServer appServer(serverPath);
+        faifocode::AgentSessionManager manager(&appServer);
         manager.submitPrompt(worktree, QStringLiteral("First"));
         QTRY_COMPARE_WITH_TIMEOUT(manager.workingDetail(worktree),
                                   QStringLiteral("profiling the first"), 3000);
@@ -220,7 +220,7 @@ for line in sys.stdin:
             return false;
         };
 
-        QSignalSpy details(&manager, &ketplus::AgentSessionManager::workingDetailChanged);
+        QSignalSpy details(&manager, &faifocode::AgentSessionManager::workingDetailChanged);
         manager.newSession(worktree);
         manager.submitPrompt(worktree, QStringLiteral("Second"));
         QTRY_COMPARE_WITH_TIMEOUT(manager.workingDetail(worktree),
@@ -235,7 +235,7 @@ for line in sys.stdin:
             QVERIFY(emitted.at(1).toString() != QStringLiteral("profiling the first"));
 
         // Switching back reads the first conversation's own state.
-        QSignalSpy states(&manager, &ketplus::AgentSessionManager::sessionStateChanged);
+        QSignalSpy states(&manager, &faifocode::AgentSessionManager::sessionStateChanged);
         manager.selectConversation(worktree, first);
         QVERIFY(!states.isEmpty());
         QVERIFY(manager.workingDetail(worktree).isEmpty());

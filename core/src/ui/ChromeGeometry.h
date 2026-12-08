@@ -8,7 +8,7 @@ class QLayout;
 class QBoxLayout;
 class QAbstractButton;
 
-namespace ketplus::chrome_geometry {
+namespace faifocode::chrome_geometry {
 // Opt-in product geometry, always expressed in logical pixels at 100% zoom. These
 // bindings never inspect or change the geometry of unregistered CM controls.
 void fixedHeight(QWidget* widget, int height);
@@ -30,4 +30,4 @@ void addSpacing(QBoxLayout* layout, int spacing);
 // created after the user changes zoom. Existing bindings never compound.
 void apply(QWidget* surface, int zoomPercent);
 int zoomPercent(const QObject* object);
-} // namespace ketplus::chrome_geometry
+} // namespace faifocode::chrome_geometry

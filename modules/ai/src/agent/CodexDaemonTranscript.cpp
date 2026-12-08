@@ -7,7 +7,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 bool validWindow(const QJsonObject& page, const QString& sessionId, qint64 generation,
@@ -384,4 +384,4 @@ void CodexAppServer::finishDaemonTranscriptWindow(const QString& sessionId, cons
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -15,7 +15,7 @@
 // the types and their JSON form; storing them is the caller's. JSON carries keys in base64url
 // without padding, times in RFC 3339 UTC and "version": 1. Reading checks every field and that
 // the fingerprint matches the keys.
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 
 // Kept by a runner, one per desktop. Never holds the ticket secret or the token.
 struct RunnerPin {
@@ -70,4 +70,4 @@ struct DesktopRunnerPin {
     [[nodiscard]] static PairingResult<DesktopRunnerPin> fromJson(const QJsonObject& object);
 };
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

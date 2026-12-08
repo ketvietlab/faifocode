@@ -1,7 +1,7 @@
 # SSH transport
 
-Status: transport primitive (`ketplus_remote_ssh`) and the ADR 0119 machine
-backend over it (`ketplus_remote_ssh_backend`, see "Machine backend") are
+Status: transport primitive (`faifocode_remote_ssh`) and the ADR 0119 machine
+backend over it (`faifocode_remote_ssh_backend`, see "Machine backend") are
 implemented. They are not yet composed into Desktop: no UI adds a host yet.
 
 Desktop can reach the FaifoCode daemon of a Linux host that it can already reach
@@ -11,7 +11,7 @@ the hosted service sees nothing.
 
 ## Route
 
-`ketplus::remote::ssh::SshTunnel` drives the system `ssh` client. It never
+`faifocode::remote::ssh::SshTunnel` drives the system `ssh` client. It never
 implements SSH itself, so `~/.ssh/config` (Host aliases, ProxyJump, identity
 files) and the user's agent (`SSH_AUTH_SOCK`) apply as in a terminal. Every call
 adds `-T` (and `-n` unless stdin carries the daemon connection), `BatchMode=yes`,
@@ -163,7 +163,7 @@ is destroyed while it runs.
 
 ## Tests
 
-`ketplus_remote_ssh_tunnel_tests` starts a non-root loopback `sshd` on
+`faifocode_remote_ssh_tunnel_tests` starts a non-root loopback `sshd` on
 `127.0.0.1` with throwaway host and user keys and a client config passed with
 `-F` (`IdentityAgent none`, `IdentitiesOnly yes`, fixture known_hosts, no
 `~/.ssh` file). That config also sets `ControlMaster auto` with a
@@ -345,29 +345,29 @@ so choosing a machine binds the Desktop composition to it
 
 ### Backend tests
 
-`ketplus_remote_ssh_backend_tests` drives the backend with a fake link and a
+`faifocode_remote_ssh_backend_tests` drives the backend with a fake link and a
 fake daemon. It covers the state mapping, an Offline request, the first hello,
 restart persistence without secrets, a dropped session that replays a read,
 rotation fail-closed and re-trust with binding moves, a daemon that names no
 identity, durable add and remove, accepted host keys removed with their machine
 and forgotten for re-trust, an unreadable store, and destination parsing.
-`ketplus_remote_known_hosts_tests` covers `removeKnownHost()` and
+`faifocode_remote_known_hosts_tests` covers `removeKnownHost()` and
 `hasKnownHost()`, including a key ssh appends while the file is rewritten (it
-is kept) and a file that keeps changing (left as it is). `ketplus_linux_ssh_machines_tests` (offscreen) drives
+is kept) and a file that keeps changing (left as it is). `faifocode_linux_ssh_machines_tests` (offscreen) drives
 Connections' SSH route through the same fake link and daemon
-(`tests/daemon/FakeSshLink.h`). `ketplus_linux_relay_machines_tests` (offscreen) drives the hosted service route
+(`tests/daemon/FakeSshLink.h`). `faifocode_linux_relay_machines_tests` (offscreen) drives the hosted service route
 with fake links: live state, the entitlement gate, fingerprint keying with SSH
 preferred, the hosted service fallback (Disconnect and Connect again, a user Disconnect
 that keeps SSH), host presence, pending outcomes and the Pro hint.
-`ketplus_machine_window_tests` shows two windows on one set: one tunnel and
+`faifocode_machine_window_tests` shows two windows on one set: one tunnel and
 one hosted service link per host, the same backend in both windows' `MachineSelection`,
 a prompt opening in one window, and the second window still connected after
-the first closes. `ketplus_remote_relay_backend_tests` keeps the commands two
+the first closes. `faifocode_remote_relay_backend_tests` keeps the commands two
 windows queue on the shared backend across a restart and applies each once.
-`ketplus_linux_machines_tests` covers the launch start (saved SSH machines and,
+`faifocode_linux_machines_tests` covers the launch start (saved SSH machines and,
 only while entitled, the hosted service machines connect with Connections hidden) and
 the fallback row's SSH failure and Use SSH.
-`ketplus_remote_ssh_daemon_integration_tests` runs a real
+`faifocode_remote_ssh_daemon_integration_tests` runs a real
 `ketplus_daemon` with FakeCodex (no provider quota) behind the loopback `sshd`
 fixture (`tests/daemon/SshFixture.h`). It lists repositories and
 conversations, completes an approval round-trip, pages a transcript,

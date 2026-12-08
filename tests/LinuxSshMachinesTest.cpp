@@ -11,7 +11,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
+using namespace faifocode;
 using remote::ssh::HostKey;
 using remote::ssh::SshMachineStore;
 using remote::ssh::SshTunnel;
@@ -304,9 +304,9 @@ class LinuxSshMachinesTest final : public QObject {
         }
         LinuxMachineModel model;
         LinuxSshMachines machines(&model, fixture.storePath(), fixture.links());
-        QPointer<ketplus::testing::FakeRelayLink> relayLink;
+        QPointer<faifocode::testing::FakeRelayLink> relayLink;
         LinuxRelayMachines relay(&model, [&relayLink](const QString& relayId) {
-            auto made = std::make_unique<ketplus::testing::FakeRelayLink>(relayId);
+            auto made = std::make_unique<faifocode::testing::FakeRelayLink>(relayId);
             relayLink = made.get();
             return made;
         });

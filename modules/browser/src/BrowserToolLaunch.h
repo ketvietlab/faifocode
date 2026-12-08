@@ -6,7 +6,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 // Shared host policy for every provider. Missing runtime, disabled tools or invalid
 // settings return no launch; provider-supplied turn input never selects a server.
@@ -31,4 +31,4 @@ bool signalTurnEnd(const QString& path);
 browserSkillFile(const Settings& settings,
                  const QString& applicationDir = QCoreApplication::applicationDirPath());
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

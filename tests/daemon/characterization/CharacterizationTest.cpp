@@ -9,7 +9,7 @@
 #include <QFile>
 #include <QSysInfo>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 class CharacterizationTest final : public QObject {
     Q_OBJECT

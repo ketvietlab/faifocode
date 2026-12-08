@@ -5,7 +5,7 @@
 #include <QLoggingCategory>
 
 // A daemon start: the records a restart cut off end, the others resume.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 namespace {
 Q_LOGGING_CATEGORY(lcRemoteRestore, "ketplus.runner.remote")
@@ -86,4 +86,4 @@ void RemoteJobs::endUnreadable(const QStringList& taskIds) {
     }
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

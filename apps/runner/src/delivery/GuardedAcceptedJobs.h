@@ -5,7 +5,7 @@
 
 // The AcceptedJobs of a session that JobDelivery feeds: a record that cannot be written stops
 // the delivery from taking jobs until the process restarts. The session refuses that spec.
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 class GuardedAcceptedJobs final : public session::AcceptedJobs {
   public:
@@ -29,4 +29,4 @@ class GuardedAcceptedJobs final : public session::AcceptedJobs {
     JobDelivery& m_delivery;
 };
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

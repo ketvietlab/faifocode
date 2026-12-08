@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // Source Control: the repository's changes and staged changes, and the selected file's diff.
 // Git commands stay in the terminal.

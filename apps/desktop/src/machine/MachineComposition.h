@@ -7,12 +7,12 @@
 
 class QWidget;
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class DaemonClient;
 class DaemonMachineBackend;
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-namespace ketplus {
+namespace faifocode {
 
 class MachineCatalog;
 class MachineSelection;
@@ -57,4 +57,4 @@ class MachineComposition final : public QObject {
     QPointer<MachineWorkspaceView> view_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -19,7 +19,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::mcp_media {
+namespace faifocode::mcp_media {
 namespace {
 
 constexpr qsizetype maximumSummaryCharacters = 160;
@@ -180,4 +180,4 @@ QString argumentSummary(const QJsonValue& arguments) {
     return summary;
 }
 
-} // namespace ketplus::mcp_media
+} // namespace faifocode::mcp_media

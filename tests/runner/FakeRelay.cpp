@@ -16,8 +16,8 @@
 #include <openssl/evp.h>
 
 namespace runner_app_test {
-namespace pairing = ketplus::runner::pairing;
-namespace crypto = ketplus::control_crypto;
+namespace pairing = faifocode::runner::pairing;
+namespace crypto = faifocode::control_crypto;
 
 namespace {
 

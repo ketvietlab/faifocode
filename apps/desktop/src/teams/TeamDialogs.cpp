@@ -32,7 +32,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // The keys of the dialogs' commands (TeamCommands): one new team per repository and one
@@ -911,4 +911,4 @@ faifo::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams,
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

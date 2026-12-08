@@ -8,8 +8,8 @@
 #include <QtTest>
 
 using namespace runner_test;
-using ketplus::daemon::runner::RelayFailure;
-using ketplus::daemon::runner::RelayReply;
+using faifocode::daemon::runner::RelayFailure;
+using faifocode::daemon::runner::RelayReply;
 
 namespace {
 

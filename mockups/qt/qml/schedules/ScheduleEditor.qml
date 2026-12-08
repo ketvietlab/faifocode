@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 import "ScheduleRules.js" as Rules
 
 FaifoDialog {

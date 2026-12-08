@@ -8,7 +8,7 @@
 #include <cmath>
 #include <limits>
 
-namespace ketplus::daemon::schedule {
+namespace faifocode::daemon::schedule {
 namespace {
 
 ParseResult failure(const QString& code, const QString& message) {
@@ -682,4 +682,4 @@ QString liveSummary(const ScheduleRule& rule, const QDateTime& now) {
     return summary(rule) + QStringLiteral(" (") + offset + QStringLiteral(") · next: ") + when;
 }
 
-} // namespace ketplus::daemon::schedule
+} // namespace faifocode::daemon::schedule

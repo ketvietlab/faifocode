@@ -31,14 +31,14 @@ Linux packaging/release job signs through repository secret
 not add a secret, publish a release or enable a signing workflow.
 
 Desktop resolves its own product version, not `latest`, to tag `v<version>` and
-build-configured `KETPLUS_DAEMON_RELEASE_MANIFEST_URL` (default):
+build-configured `FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL` (default):
 
 ```text
 https://github.com/ketvietlab/faifocode/releases/download/v<version>/ketplus-daemon-linux-manifest.json
 https://github.com/ketvietlab/faifocode/releases/download/v<version>/ketplus-daemon-linux-manifest.json.sig
 ```
 
-`KETPLUS_DAEMON_RELEASE_PUBLIC_KEY` is one CMake cache constant containing exactly
+`FAIFOCODE_DAEMON_RELEASE_PUBLIC_KEY` is one CMake cache constant containing exactly
 64 lowercase hex digits (32 raw Ed25519 public-key bytes). **Its default is empty.**
 An unset key or manifest URL yields **Install unavailable: no trusted release
 channel**, with no download. There is no environment override or trust-on-first-

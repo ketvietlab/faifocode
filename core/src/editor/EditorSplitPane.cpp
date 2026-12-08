@@ -9,7 +9,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr unsigned int message(const Scintilla::Message value) {
@@ -198,4 +198,4 @@ void EditorSplitPane::restoreViewState(EditorWidget* source) {
                   static_cast<uptr_t>(state.firstVisibleLine));
 }
 
-} // namespace ketplus
+} // namespace faifocode

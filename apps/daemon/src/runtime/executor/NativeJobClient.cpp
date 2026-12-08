@@ -14,7 +14,7 @@
 #include <QProcessEnvironment>
 #include <unistd.h>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 NativeJobClient::NativeJobClient(QString executable, QString directory, QString taskId,
                                  QString lease, QObject* parent)
     : QObject(parent), executable_(std::move(executable)), directory_(std::move(directory)),
@@ -329,5 +329,5 @@ void NativeJobClient::tick() {
         recoverLostSupervisor();
     }
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor
 #endif // !Q_OS_WIN

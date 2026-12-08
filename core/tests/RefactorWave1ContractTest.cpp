@@ -34,7 +34,7 @@ QByteArray nulSeparated(const std::initializer_list<QByteArray>& fields) {
     return output;
 }
 
-class SyntheticSettingsPage final : public ketplus::SettingsPage {
+class SyntheticSettingsPage final : public faifocode::SettingsPage {
   public:
     SyntheticSettingsPage(QString id, QString title, QSettings& storage, QString storageKey,
                           int defaultValue = 0)
@@ -76,7 +76,7 @@ class SyntheticSettingsPage final : public ketplus::SettingsPage {
     int bufferedValue_{0};
 };
 
-QAbstractButton* findButton(ketplus::SettingsDialog& dialog,
+QAbstractButton* findButton(faifocode::SettingsDialog& dialog,
                             const QDialogButtonBox::StandardButton role,
                             const QString& fallbackRole = {}) {
     auto* buttons = dialog.findChild<QWidget*>(QStringLiteral("settingsButtons"));
@@ -119,7 +119,7 @@ void RefactorWave1ContractTest::extensionChangesApplyAndPersistAtOnce() {
     storage.setValue(QStringLiteral("extension/value"), 7);
     storage.sync();
 
-    ketplus::SettingsDialog dialog(ketplus::AppearanceSettings::defaults().editor);
+    faifocode::SettingsDialog dialog(faifocode::AppearanceSettings::defaults().editor);
     auto* page = new SyntheticSettingsPage(QStringLiteral("synthetic/apply"),
                                            QStringLiteral("Synthetic apply page"), storage,
                                            QStringLiteral("extension/value"));
@@ -140,7 +140,7 @@ void RefactorWave1ContractTest::restoreDefaultsAppliesAtOnce() {
     storage.setValue(QStringLiteral("extension/value"), 17);
     storage.sync();
 
-    ketplus::SettingsDialog dialog(ketplus::AppearanceSettings::defaults().editor);
+    faifocode::SettingsDialog dialog(faifocode::AppearanceSettings::defaults().editor);
     auto* page = new SyntheticSettingsPage(QStringLiteral("synthetic/reset"),
                                            QStringLiteral("Synthetic reset page"), storage,
                                            QStringLiteral("extension/value"), 3);
@@ -158,20 +158,20 @@ void RefactorWave1ContractTest::restoreDefaultsAppliesAtOnce() {
 }
 
 void RefactorWave1ContractTest::themeChoiceAppliesAndSurvivesClosing() {
-    ketplus::ThemeManager theme(*qApp);
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
-    ketplus::SettingsDialog dialog(ketplus::AppearanceSettings::defaults(), theme);
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    faifocode::SettingsDialog dialog(faifocode::AppearanceSettings::defaults(), theme);
 
     auto* darkTheme = dialog.findChild<QAbstractButton*>(QStringLiteral("darkThemeCard"));
     QVERIFY(darkTheme != nullptr);
     darkTheme->click();
     QVERIFY(theme.palette().dark);
-    QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+    QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
 
     dialog.show();
     QTest::keyClick(&dialog, Qt::Key_Escape);
     QVERIFY(theme.palette().dark);
-    QCOMPARE(theme.mode(), ketplus::ThemeManager::Mode::Dark);
+    QCOMPARE(theme.mode(), faifocode::ThemeManager::Mode::Dark);
 }
 
 void RefactorWave1ContractTest::onlyChangedExtensionPagesApply() {
@@ -183,7 +183,7 @@ void RefactorWave1ContractTest::onlyChangedExtensionPagesApply() {
     storage.setValue(QStringLiteral("clean/value"), 2);
     storage.sync();
 
-    ketplus::SettingsDialog dialog(ketplus::AppearanceSettings::defaults().editor);
+    faifocode::SettingsDialog dialog(faifocode::AppearanceSettings::defaults().editor);
     auto* dirtyPage = new SyntheticSettingsPage(QStringLiteral("synthetic/dirty"),
                                                 QStringLiteral("Synthetic dirty page"), storage,
                                                 QStringLiteral("dirty/value"));
@@ -215,28 +215,28 @@ void RefactorWave1ContractTest::onlyChangedExtensionPagesApply() {
 void RefactorWave1ContractTest::themeFollowsKetAppearance() {
     // The mode, a preview and its cancel go through faifo::Appearance, which QML (FaifoTheme),
     // the kit's style and FaifoTerm read; a theme change there reaches the palette.
-    ketplus::ThemeManager theme(*qApp);
+    faifocode::ThemeManager theme(*qApp);
     auto& appearance = faifo::Appearance::instance();
-    QSignalSpy changes(&theme, &ketplus::ThemeManager::themeChanged);
+    QSignalSpy changes(&theme, &faifocode::ThemeManager::themeChanged);
 
-    theme.setMode(ketplus::ThemeManager::Mode::Dark);
+    theme.setMode(faifocode::ThemeManager::Mode::Dark);
     QCOMPARE(appearance.mode(), faifo::Appearance::Mode::Dark);
     QVERIFY(theme.palette().dark);
 
-    theme.previewMode(ketplus::ThemeManager::Mode::Light);
+    theme.previewMode(faifocode::ThemeManager::Mode::Light);
     QCOMPARE(appearance.mode(), faifo::Appearance::Mode::Light);
     QVERIFY(!theme.palette().dark);
     theme.cancelPreview();
     QCOMPARE(appearance.mode(), faifo::Appearance::Mode::Dark);
     QVERIFY(theme.palette().dark);
 
-    theme.setMode(ketplus::ThemeManager::Mode::System);
+    theme.setMode(faifocode::ThemeManager::Mode::System);
     QCOMPARE(appearance.mode(), faifo::Appearance::Mode::System);
     QCOMPARE(theme.palette().dark, appearance.dark());
 
     // Each switch applies once, not again when Appearance reports the same change.
     changes.clear();
-    theme.setMode(ketplus::ThemeManager::Mode::Dark);
+    theme.setMode(faifocode::ThemeManager::Mode::Dark);
     QCOMPARE(changes.size(), 1);
 
     // A change made on faifo::Appearance itself (FaifoTerm, or the system scheme while
@@ -251,7 +251,7 @@ void RefactorWave1ContractTest::themeFollowsKetAppearance() {
 }
 
 void RefactorWave1ContractTest::interfaceZoomUpdatesKitZoom() {
-    ketplus::ThemeManager theme(*qApp);
+    faifocode::ThemeManager theme(*qApp);
     auto& appearance = faifo::Appearance::instance();
     QSignalSpy changes(&appearance, &faifo::Appearance::zoomChanged);
     // Every zoom step. Repeat to catch compounded scaling, and preserve the current zoom
@@ -262,9 +262,9 @@ void RefactorWave1ContractTest::interfaceZoomUpdatesKitZoom() {
         QCOMPARE(changes.size(), 1);
         QCOMPARE(QToolTip::font().pixelSize(), qRound(13.0 * zoom / 100));
         QCOMPARE(qApp->font().pixelSize(), qRound(14.0 * zoom / 100));
-        theme.setMode(ketplus::ThemeManager::Mode::Dark);
+        theme.setMode(faifocode::ThemeManager::Mode::Dark);
         QCOMPARE(appearance.zoom(), zoom / 100.0);
-        theme.setMode(ketplus::ThemeManager::Mode::Light);
+        theme.setMode(faifocode::ThemeManager::Mode::Light);
         QCOMPARE(appearance.zoom(), zoom / 100.0);
         theme.setInterfaceScale(14, zoom);
         QCOMPARE(changes.size(), 1);
@@ -277,14 +277,14 @@ void RefactorWave1ContractTest::interfaceZoomUpdatesKitZoom() {
         bool event(QEvent* event) override {
             if (event->type() == QEvent::ApplicationFontChange ||
                 event->type() == QEvent::FontChange)
-                seen = ketplus::InterfaceZoomMetrics::current();
+                seen = faifocode::InterfaceZoomMetrics::current();
             return QWidget::event(event);
         }
     } probe;
     probe.show();
     theme.setInterfaceScale(14, 125);
     QCOMPARE(probe.seen, 125);
-    QCOMPARE(ketplus::InterfaceZoomMetrics::current(), 125);
+    QCOMPARE(faifocode::InterfaceZoomMetrics::current(), 125);
     theme.setInterfaceScale(14, 90);
     QCOMPARE(probe.seen, 90);
 
@@ -303,10 +303,10 @@ void RefactorWave1ContractTest::themeInstallsTheKetStyle() {
     // FaifoCode metrics (code at 14 px) and the kit's style: it keeps the application and
     // tooltip palettes on faifo::Appearance, and draws menus, tooltips and tab bars, which the
     // stylesheet leaves to it.
-    ketplus::ThemeManager theme(*qApp);
+    faifocode::ThemeManager theme(*qApp);
     QCOMPARE(faifo::Profile::current().codePixels, 14.0);
     for (const auto mode :
-         {ketplus::ThemeManager::Mode::Dark, ketplus::ThemeManager::Mode::Light}) {
+         {faifocode::ThemeManager::Mode::Dark, faifocode::ThemeManager::Mode::Light}) {
         theme.setMode(mode);
         const QPalette expected = faifo::Style::paletteFor(faifo::Appearance::instance().theme());
         QCOMPARE(qApp->palette().color(QPalette::Window), expected.color(QPalette::Window));
@@ -351,13 +351,13 @@ void RefactorWave1ContractTest::themeInstallsTheKetStyle() {
     {
         // A clean start: the application has no stylesheet yet, as in main().
         qApp->setStyleSheet(QString());
-        ketplus::ThemeManager fresh(*qApp);
+        faifocode::ThemeManager fresh(*qApp);
         QCOMPARE(QToolTip::font().pixelSize(), tooltipPixels());
         QCOMPARE(shownTooltipPixels(), tooltipPixels());
         fresh.setInterfaceScale(fresh.interfaceFontSizePixels(), 125);
         QCOMPARE(QToolTip::font().pixelSize(), tooltipPixels());
         QCOMPARE(shownTooltipPixels(), tooltipPixels());
-        QCOMPARE(ketplus::tooltipFontPixels(), tooltipPixels());
+        QCOMPARE(faifocode::tooltipFontPixels(), tooltipPixels());
     }
     const QString styleSheet = qApp->styleSheet();
     for (const char* selector : {"QMenu {", "QMenu::item", "QTabBar::tab"}) {
@@ -374,13 +374,13 @@ void RefactorWave1ContractTest::themeInstallsTheKetStyle() {
 }
 
 void RefactorWave1ContractTest::currentNativePaletteBaseline() {
-    ketplus::ThemeManager theme(*qApp);
+    faifocode::ThemeManager theme(*qApp);
     const auto token = [](const char* name, const faifo::Theme ketTheme) {
         return faifo::Tokens::color(QString::fromLatin1(name), ketTheme).name().toUpper();
     };
 
     // Every role comes from a Két DS token (or the kit's syntax recipe), not a literal.
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
     const auto light = theme.palette();
     QVERIFY(!light.dark);
     QCOMPARE(light.pageBackground, token("page-bg", faifo::Theme::Light));
@@ -396,7 +396,7 @@ void RefactorWave1ContractTest::currentNativePaletteBaseline() {
     QVERIFY(!light.focus.isEmpty());
     QVERIFY(!light.danger.isEmpty());
 
-    theme.setMode(ketplus::ThemeManager::Mode::Dark);
+    theme.setMode(faifocode::ThemeManager::Mode::Dark);
     const auto dark = theme.palette();
     QVERIFY(dark.dark);
     QCOMPARE(dark.pageBackground, token("page-bg", faifo::Theme::Dark));
@@ -457,7 +457,7 @@ void RefactorWave1ContractTest::parserReadsObservedWorktreeFlags() {
         "",
     });
 
-    const auto worktrees = ketplus::git_parser::parseWorktrees(output, QStringLiteral("/repo"));
+    const auto worktrees = faifocode::git_parser::parseWorktrees(output, QStringLiteral("/repo"));
     QCOMPARE(worktrees.size(), 4);
 
     QVERIFY(worktrees.at(0).current);

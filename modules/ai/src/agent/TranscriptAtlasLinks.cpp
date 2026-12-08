@@ -7,7 +7,7 @@
 #include <QTextFragment>
 #include <QUrl>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 class LinkDocument final : public QTextDocument {
     QVariant loadResource(int, const QUrl&) override { return {}; }
@@ -41,4 +41,4 @@ QStringList transcriptAtlasLinks(const QString& markdown) {
     }
     return result;
 }
-} // namespace ketplus
+} // namespace faifocode

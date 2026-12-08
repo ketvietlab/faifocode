@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject failure(const QString& code, const QString& message) {
@@ -299,4 +299,4 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
     return {{"ok", true}, {"path", repository}, {"keep_worktrees", toKeep}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

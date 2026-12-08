@@ -1,6 +1,6 @@
 #include "Environment.h"
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "relay/RelayClient.h"
 
 #include <QElapsedTimer>
@@ -14,7 +14,7 @@
 #include <csignal>
 #include <cstdio>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 std::atomic_bool stopSignal{false};
@@ -58,8 +58,8 @@ Environment systemEnvironment() {
     environment.platform = currentPlatform();
     environment.hostName = QSysInfo::machineHostName();
     environment.relayUrl = compiledRelayUrl();
-    environment.runnerVersion = QStringLiteral(KETPLUS_PRODUCT_VERSION);
+    environment.runnerVersion = QStringLiteral(FAIFOCODE_PRODUCT_VERSION);
     return environment;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

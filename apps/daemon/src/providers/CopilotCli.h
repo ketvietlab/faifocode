@@ -7,7 +7,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon::copilot_cli {
+namespace faifocode::daemon::copilot_cli {
 
 enum class Platform { MacOS, Linux, Windows };
 
@@ -59,4 +59,4 @@ struct Failure final {
 // Empty for unrelated failures, allowing the adapter to retain its normal error handling.
 [[nodiscard]] QString authenticationGuidance(const Failure& failure);
 
-} // namespace ketplus::daemon::copilot_cli
+} // namespace faifocode::daemon::copilot_cli

@@ -4,7 +4,7 @@
 #include <QTimer>
 #include <QWebSocketServer>
 #include <QtTest>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 class AtlasLiveTunnelTest final : public QObject {
     Q_OBJECT
   private slots:

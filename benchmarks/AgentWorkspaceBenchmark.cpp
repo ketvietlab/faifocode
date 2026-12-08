@@ -60,11 +60,11 @@ bool waitUntil(const std::function<bool()>& predicate, const int timeoutMs = 500
     return predicate();
 }
 
-bool waitForUsableViewport(ketplus::AgentWorkspaceView& view, const int timeoutMs = 5000) {
+bool waitForUsableViewport(faifocode::AgentWorkspaceView& view, const int timeoutMs = 5000) {
     return waitUntil([&] { return view.benchmarkUsableViewport(); }, timeoutMs);
 }
 
-bool waitForMaterialization(ketplus::AgentWorkspaceView& view, const int timeoutMs = 5000) {
+bool waitForMaterialization(faifocode::AgentWorkspaceView& view, const int timeoutMs = 5000) {
     return waitUntil([&] { return !view.benchmarkMaterializing(); }, timeoutMs);
 }
 
@@ -160,8 +160,8 @@ QVariantList makeConversation(const int conversation, const int count) {
                                      : user ? QStringLiteral("user")
                                             : QStringLiteral("assistant")},
             {QStringLiteral("body"),
-             tool ? QStringLiteral("Inspecting repository files for conversation %1")
-                        .arg(conversation + 1)
+             tool   ? QStringLiteral("Inspecting repository files for conversation %1")
+                          .arg(conversation + 1)
              : user ? QStringLiteral("Conversation %1 message %2: inspect this worktree.")
                           .arg(conversation + 1)
                           .arg(index + 1)
@@ -177,8 +177,8 @@ QVariantList makeConversation(const int conversation, const int count) {
     return messages;
 }
 
-QVector<ketplus::GitWorktree> makeWorktrees(const QString& repositoryPath, const int count) {
-    QVector<ketplus::GitWorktree> worktrees;
+QVector<faifocode::GitWorktree> makeWorktrees(const QString& repositoryPath, const int count) {
+    QVector<faifocode::GitWorktree> worktrees;
     worktrees.reserve(count);
     for (int index = 0; index < count; ++index) {
         worktrees.append(
@@ -244,7 +244,7 @@ int main(int argc, char* argv[]) {
                        instanceOption, instancesOption, pathologicalOption,
                        pathologicalStreamRateOption, pathologicalStreamSecondsOption});
     parser.process(app);
-    ketplus::ThemeManager theme(app);
+    faifocode::ThemeManager theme(app);
 
     const bool multiAppStress = parser.isSet(stressOption);
     const int conversationCount = qBound(1, parser.value(conversationsOption).toInt(), 20);
@@ -260,7 +260,7 @@ int main(int argc, char* argv[]) {
 
     QElapsedTimer firstFrameTimer;
     firstFrameTimer.start();
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     if (multiAppStress && QGuiApplication::primaryScreen() != nullptr) {
         const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
         const int columns = totalInstances <= 4 ? 2 : 3;
@@ -276,7 +276,7 @@ int main(int argc, char* argv[]) {
         view.resize(900, 700);
     }
     view.applyTheme(theme.palette());
-    QVector<ketplus::GitWorktree> stressWorktrees;
+    QVector<faifocode::GitWorktree> stressWorktrees;
     if (multiAppStress) {
         stressWorktrees = makeWorktrees(repositoryPath, conversationCount);
         view.setWorktrees(stressWorktrees, stressWorktrees.constFirst().path);

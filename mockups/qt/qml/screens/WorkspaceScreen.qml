@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // Agent Workspace: the conversation's 44 px header, its transcript, background tasks and the
 // composer, with an optional details pane (changes and Atlases) on the right. The header's

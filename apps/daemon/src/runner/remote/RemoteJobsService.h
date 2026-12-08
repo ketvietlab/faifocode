@@ -10,11 +10,11 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class CloudControlClient;
 }
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 class RunnerPinStore;
 class RunnerRelayPort;
 namespace jobs {
@@ -37,11 +37,11 @@ class RemoteJobEntry;
 namespace sync {
 class RunnerSecret;
 }
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner
 
 // Remote jobs on the running daemon's real parts: the background task registry, the Control
 // client's runner port and Relay socket, the pin store, WebRTC and the system git.
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 class RemoteJobs;
 class SnapshotStores;
@@ -100,4 +100,4 @@ class RemoteJobsService final : public QObject {
     std::unique_ptr<entry::RemoteJobEntry> entry_;
 };
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

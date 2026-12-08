@@ -9,7 +9,7 @@
 
 // Fingerprints, the pairing digest and its confirmation code, and the check of the desktop
 // keys the Relay reports against the pairing token. Pure functions; keys are raw bytes.
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 
 class PairingToken;
 
@@ -62,4 +62,4 @@ struct ReportedDesktop {
 [[nodiscard]] std::optional<PairingError> checkDesktopKeys(const PairingToken& token,
                                                            const ReportedDesktop& desktop);
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

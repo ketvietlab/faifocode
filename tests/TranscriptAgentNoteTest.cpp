@@ -27,7 +27,7 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
                            {"background_task_id", "job-1"},
                            {"text", text}};
     };
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events", QJsonArray{turn(1, wake(headline)),
                                turn(2, wake(QStringLiteral("Background task job-1: completed"))),
                                turn(3, {{"text", headline}})}}});
@@ -41,7 +41,7 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
         appearance.setMode(previousMode);
         appearance.setZoom(previousZoom);
     });
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -72,7 +72,7 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
 
 // The mock's "Message to @agent/8941  DS Icon · Claude · Replied" note, its text under it.
 void AgentWorkspaceViewTest::sentAgentMessageReadsAsTheMockNote() {
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events",
           QJsonArray{
               QJsonObject{{"cursor", 1},
@@ -97,7 +97,7 @@ void AgentWorkspaceViewTest::sentAgentMessageReadsAsTheMockNote() {
                                                                           {"reply_to", "q1"},
                                                                           {"from_number", "8941"},
                                                                           {"body", "Yes"}}}}}}}}}});
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
@@ -134,7 +134,7 @@ void AgentWorkspaceViewTest::incomingAgentCardsClampAndExpand() {
                                          {"kind", messageKind}}}
                 : QJsonArray{QJsonObject{
                       {"from_number", ""}, {"from_title", "Team Example"}, {"kind", "digest"}}};
-        auto rows = ketplus::agent_message::daemonWindowMessages(
+        auto rows = faifocode::agent_message::daemonWindowMessages(
             {{"events",
               QJsonArray{QJsonObject{{"cursor", 1},
                                      {"turn_sequence", 1},
@@ -143,7 +143,7 @@ void AgentWorkspaceViewTest::incomingAgentCardsClampAndExpand() {
                                                              {"text", longText},
                                                              {"agent_messages", senders}}}}}}});
         QCOMPARE(rows.size(), 1);
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.applyTheme(testPalette());
         view.resize(900, 640);
         view.show();
@@ -196,14 +196,14 @@ void AgentWorkspaceViewTest::incomingAgentCardsClampAndExpand() {
         QTRY_VERIFY(qAbs(note->height() - collapsed) < 1);
     }
     // Only owner input retains the right-aligned filled bubble.
-    ketplus::AgentWorkspaceView view;
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(900, 640);
     view.show();
     for (const auto type : {"userMessage", "daemonUserMessage"}) {
-        const auto owner = ketplus::ActivityNormalizer::normalize(
+        const auto owner = faifocode::ActivityNormalizer::normalize(
             {{"id", "owner"}, {"type", type}, {"text", "Synthetic owner input"}},
-            ketplus::TranscriptPhase::Completed);
+            faifocode::TranscriptPhase::Completed);
         QCOMPARE(owner.subtype, QString{});
         view.resetMessages({owner.toVariantMap()}, QStringLiteral("owner-") + type);
         QTRY_VERIFY(findVisibleItem(view.quickView()->rootObject(), "messageBody"));
@@ -221,7 +221,7 @@ void AgentWorkspaceViewTest::agentCardEvidence() {
     if (directory.isEmpty())
         return;
     QVERIFY(QDir().mkpath(directory));
-    const auto rows = ketplus::agent_message::daemonWindowMessages(
+    const auto rows = faifocode::agent_message::daemonWindowMessages(
         {{"events",
           QJsonArray{QJsonObject{
               {"cursor", 1},
@@ -238,7 +238,7 @@ void AgentWorkspaceViewTest::agentCardEvidence() {
                                                              {"from_provider", "claude"}}}}}}}}}});
     for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
         faifo::Appearance::instance().setMode(mode);
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.applyTheme(testPalette());
         view.resize(1000, 720);
         view.show();
@@ -250,7 +250,7 @@ void AgentWorkspaceViewTest::agentCardEvidence() {
         auto incoming = rows.first().toMap();
         incoming.insert("body", QStringLiteral("Synthetic selectable digest line.\n").repeated(8));
         incoming.insert("messageKey", "paired-incoming");
-        const auto outgoing = ketplus::agent_message::agentNote(
+        const auto outgoing = faifocode::agent_message::agentNote(
             {{"state", "sent"},
              {"message_id", "synthetic-outgoing"},
              {"direction", "outgoing"},

@@ -2,7 +2,7 @@
 
 #include "agent/AgentMessageFormatter.h"
 
-namespace ketplus {
+namespace faifocode {
 
 QVariantList TranscriptPresentationGrouper::group(const QVariantList& canonicalItems) {
     QVariantList result;
@@ -26,4 +26,4 @@ QVariantList TranscriptPresentationGrouper::group(const QVariantList& canonicalI
     return result;
 }
 
-} // namespace ketplus
+} // namespace faifocode

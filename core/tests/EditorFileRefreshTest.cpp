@@ -29,7 +29,7 @@ class EditorFileRefreshTest final : public QObject {
         second.replace("VERSION 1", "VERSION 2");
         write(path, first);
         const auto stamp = QFileInfo(path).lastModified();
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         editor.resize(700, 250);
         editor.show();
         QVERIFY(editor.loadFile(path).ok);
@@ -54,7 +54,7 @@ class EditorFileRefreshTest final : public QObject {
         QTemporaryDir dir;
         const auto path = dir.filePath("file.txt");
         write(path, "original");
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         QVERIFY(editor.loadFile(path).ok);
         editor.replaceAllText("my unsaved edits");
         QVERIFY(editor.document().isModified());
@@ -74,7 +74,7 @@ class EditorFileRefreshTest final : public QObject {
         QTemporaryDir dir;
         const auto path = dir.filePath("file.txt");
         write(path, "keep this readable content");
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         QVERIFY(editor.loadFile(path).ok);
         QVERIFY(QFile::remove(path));
         QVERIFY(!editor.refreshFromDisk().ok);
@@ -86,13 +86,13 @@ class EditorFileRefreshTest final : public QObject {
         QTemporaryDir dir;
         const auto path = dir.filePath("latin1.txt");
         write(path, QByteArray("caf\xe9"));
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         QVERIFY(editor.loadFile(path).ok);
-        QCOMPARE(editor.document().textEncoding(), ketplus::TextEncoding::Latin1);
+        QCOMPARE(editor.document().textEncoding(), faifocode::TextEncoding::Latin1);
         write(path, QByteArray("th\xe9"));
         QVERIFY(editor.refreshFromDisk().ok);
         QCOMPARE(editor.text(), QString::fromUtf8("thé").toUtf8());
-        QCOMPARE(editor.document().textEncoding(), ketplus::TextEncoding::Latin1);
+        QCOMPARE(editor.document().textEncoding(), faifocode::TextEncoding::Latin1);
     }
     void retargetsTabsAfterARename() {
         QTemporaryDir dir;
@@ -101,9 +101,9 @@ class EditorFileRefreshTest final : public QObject {
         write(dir.filePath("sub/b.txt"), "b\n");
         write(dir.filePath("subway.txt"), "c\n");
         QTabWidget tabs;
-        auto* a = new ketplus::EditorWidget;
-        auto* b = new ketplus::EditorWidget;
-        auto* c = new ketplus::EditorWidget;
+        auto* a = new faifocode::EditorWidget;
+        auto* b = new faifocode::EditorWidget;
+        auto* c = new faifocode::EditorWidget;
         QVERIFY(a->loadFile(dir.filePath("a.txt")).ok);
         QVERIFY(b->loadFile(dir.filePath("sub/b.txt")).ok);
         QVERIFY(c->loadFile(dir.filePath("subway.txt")).ok);
@@ -112,13 +112,13 @@ class EditorFileRefreshTest final : public QObject {
         tabs.addTab(c, "c");
         b->replaceAllText("unsaved\n");
 
-        QCOMPARE(ketplus::tab_paths::editorsWithin(&tabs, dir.filePath("sub")),
-                 QList<ketplus::EditorWidget*>{b});
-        QCOMPARE(ketplus::tab_paths::editorsWithin(&tabs, dir.path()).size(), 3);
+        QCOMPARE(faifocode::tab_paths::editorsWithin(&tabs, dir.filePath("sub")),
+                 QList<faifocode::EditorWidget*>{b});
+        QCOMPARE(faifocode::tab_paths::editorsWithin(&tabs, dir.path()).size(), 3);
         QVERIFY(QDir(dir.path()).rename("sub", "moved"));
         const auto moved =
-            ketplus::tab_paths::retarget(&tabs, dir.filePath("sub"), dir.filePath("moved"));
-        QCOMPARE(moved, QList<ketplus::EditorWidget*>{b});
+            faifocode::tab_paths::retarget(&tabs, dir.filePath("sub"), dir.filePath("moved"));
+        QCOMPARE(moved, QList<faifocode::EditorWidget*>{b});
         QCOMPARE(b->document().filePath(),
                  QFileInfo(dir.filePath("moved/b.txt")).absoluteFilePath());
         QVERIFY(b->document().isModified());
@@ -132,26 +132,26 @@ class EditorFileRefreshTest final : public QObject {
         QTemporaryDir dir;
         const auto path = dir.filePath("rewritten.txt");
         write(path, QByteArray("caf\xe9"));
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         QVERIFY(editor.loadFile(path).ok);
-        QCOMPARE(editor.document().textEncoding(), ketplus::TextEncoding::Latin1);
+        QCOMPARE(editor.document().textEncoding(), faifocode::TextEncoding::Latin1);
         write(path, QString::fromUtf8("café ✓").toUtf8());
         QVERIFY(editor.refreshFromDisk().ok);
-        QCOMPARE(editor.document().textEncoding(), ketplus::TextEncoding::Utf8);
+        QCOMPARE(editor.document().textEncoding(), faifocode::TextEncoding::Utf8);
         QCOMPARE(editor.text(), QString::fromUtf8("café ✓").toUtf8());
 
         // An encoding the user picked survives the next refresh.
-        QVERIFY(editor.reloadWithEncoding(ketplus::TextEncoding::Latin1).ok);
+        QVERIFY(editor.reloadWithEncoding(faifocode::TextEncoding::Latin1).ok);
         write(path, QString::fromUtf8("thé").toUtf8());
         QVERIFY(editor.refreshFromDisk().ok);
-        QCOMPARE(editor.document().textEncoding(), ketplus::TextEncoding::Latin1);
+        QCOMPARE(editor.document().textEncoding(), faifocode::TextEncoding::Latin1);
     }
     void keepsEveryByteAfterANul() {
         QTemporaryDir dir;
         const auto path = dir.filePath("data.bin");
         const QByteArray bytes("abc\0def\n", 8);
         write(path, bytes);
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         QVERIFY(editor.loadFile(path).ok);
         QCOMPARE(editor.text(), bytes);
         QVERIFY(!editor.document().isModified());
@@ -164,7 +164,7 @@ class EditorFileRefreshTest final : public QObject {
         QTemporaryDir dir;
         const auto path = dir.filePath("file.txt");
         write(path, "original\n");
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         QVERIFY(editor.loadFile(path).ok);
         QVERIFY(!editor.document().changedOnDisk());
         editor.replaceAllText("my edit\n");
@@ -195,7 +195,7 @@ class EditorFileRefreshTest final : public QObject {
         QTemporaryDir dir;
         const auto path = dir.filePath("file.txt");
         write(path, "on disk\n");
-        ketplus::EditorWidget editor;
+        faifocode::EditorWidget editor;
         QVERIFY(editor.loadFile(path).ok);
         QVERIFY(editor.hibernate());
         QVERIFY(QFile::remove(path));

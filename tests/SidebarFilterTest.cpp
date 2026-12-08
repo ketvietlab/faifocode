@@ -25,7 +25,7 @@
 #include <QTest>
 #include <QToolButton>
 #include <memory>
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 QVariantMap conversation(const QString& id, const QString& title, bool selected = false) {
     return {

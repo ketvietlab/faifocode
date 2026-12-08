@@ -62,8 +62,8 @@ class TranscriptSafetyTest final : public QObject {
                            "Done, see [the docs](%1/docs). ![logo][brand]\n\n"
                            "[brand]: %1/logo.png")
                 .arg(origin);
-        ketplus::AgentWorkspaceView view;
-        view.applyTheme(ketplus::currentThemePalette());
+        faifocode::AgentWorkspaceView view;
+        view.applyTheme(faifocode::currentThemePalette());
         view.resize(900, 640);
         view.show();
         view.resetMessages(
@@ -98,8 +98,8 @@ class TranscriptSafetyTest final : public QObject {
     // A file path can name another machine. Opening it would connect to that host (SMB on
     // Windows), so the transcript opens such a path only inside a worktree on that share.
     void pathsOnAnotherMachineAreNotOpened() {
-        using ketplus::namesAnotherMachine;
-        using ketplus::transcriptMayOpen;
+        using faifocode::namesAnotherMachine;
+        using faifocode::transcriptMayOpen;
         QVERIFY(namesAnotherMachine(QStringLiteral("//host/share/a.png")));
         QVERIFY(namesAnotherMachine(QStringLiteral("\\\\host\\share\\a.png")));
         QVERIFY(namesAnotherMachine(QUrl(QStringLiteral("file://host/share/a.png"))));
@@ -122,8 +122,8 @@ class TranscriptSafetyTest final : public QObject {
         QVERIFY(!transcriptMayOpen(QStringLiteral("//elsewhere/team/repo/a.png"), share));
 
         // An answer naming such an image keeps its place in the text and reads no file.
-        ketplus::AgentWorkspaceView view;
-        view.applyTheme(ketplus::currentThemePalette());
+        faifocode::AgentWorkspaceView view;
+        view.applyTheme(faifocode::currentThemePalette());
         view.resize(900, 640);
         view.show();
         view.resetMessages(
@@ -149,8 +149,8 @@ class TranscriptSafetyTest final : public QObject {
     void themeChangeRestylesRenderedAnswers() {
         auto& appearance = faifo::Appearance::instance();
         appearance.setMode(faifo::Appearance::Mode::Light);
-        ketplus::AgentWorkspaceView view;
-        view.applyTheme(ketplus::currentThemePalette());
+        faifocode::AgentWorkspaceView view;
+        view.applyTheme(faifocode::currentThemePalette());
         view.resize(900, 640);
         view.show();
         view.resetMessages({QVariantMap{{"kind", "assistant"},
@@ -180,8 +180,8 @@ class TranscriptSafetyTest final : public QObject {
         QImage large(4000, 3000, QImage::Format_RGB32);
         large.fill(Qt::darkCyan);
         QVERIFY(large.save(path));
-        ketplus::AgentWorkspaceView view;
-        view.applyTheme(ketplus::currentThemePalette());
+        faifocode::AgentWorkspaceView view;
+        view.applyTheme(faifocode::currentThemePalette());
         view.resize(900, 640);
         view.show();
         const QUrl url = QUrl::fromLocalFile(path);
@@ -205,8 +205,8 @@ class TranscriptSafetyTest final : public QObject {
 
     void traceRecordsGeometryNotWords() {
         const QString secret = QStringLiteral("Zephyr-quartz-7731");
-        ketplus::AgentWorkspaceView view;
-        view.applyTheme(ketplus::currentThemePalette());
+        faifocode::AgentWorkspaceView view;
+        view.applyTheme(faifocode::currentThemePalette());
         view.resize(900, 640);
         view.show();
         QVariantList rows;

@@ -9,7 +9,7 @@
 #include <QThread>
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& text) {
     return {{"ok", false}, {"error_code", code}, {"error_message", text}};
@@ -239,4 +239,4 @@ QJsonObject JournalStorageJobs::exportStatus() const {
     }
     return status;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -16,7 +16,7 @@
 #include <QSet>
 #include <algorithm>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 DaemonDisplayState daemonDisplayState(const QString& state) {
     if (state == "queued")
@@ -628,7 +628,7 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
             continue;
         }
         // Team plumbing and the task snapshot stay in the journal, out of the transcript.
-        if (ketplus::remote::transcript_visibility::hidden(type, data))
+        if (faifocode::remote::transcript_visibility::hidden(type, data))
             continue;
         auto notice = daemonEventNotice(
             type, data, daemonNoticeItemId(event.value("cursor").toInteger()), sessionUsage, turn);
@@ -964,4 +964,4 @@ QVariantList mergeDaemonHistory(const QVariantList& older, const QVariantList& n
     return result;
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

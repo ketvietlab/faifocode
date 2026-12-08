@@ -62,9 +62,9 @@ def main():
     if args.output.exists() and any(args.output.iterdir()):
         parser.error(f"{args.output} is not empty; use a new directory per attempt.")
     args.output.mkdir(parents=True, exist_ok=True)
-    executable = args.build.resolve() / "ketplus_agent_idle_benchmark.app/Contents/MacOS/ketplus_agent_idle_benchmark"
+    executable = args.build.resolve() / "faifocode_agent_idle_benchmark.app/Contents/MacOS/faifocode_agent_idle_benchmark"
     if not executable.is_file():
-        parser.error("Build the ketplus_agent_idle_benchmark target first.")
+        parser.error("Build the faifocode_agent_idle_benchmark target first.")
     command = [str(executable), "--work", args.work, "--visibility", args.visibility]
     if args.capture:
         command += ["--capture", str(args.output.resolve() / "workspace.png")]

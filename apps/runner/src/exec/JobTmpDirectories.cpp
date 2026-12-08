@@ -11,7 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 constexpr QFile::Permissions ownerOnly = QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
@@ -132,4 +132,4 @@ bool JobTmpDirectories::remove(const QString& name) const {
     return ok;
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

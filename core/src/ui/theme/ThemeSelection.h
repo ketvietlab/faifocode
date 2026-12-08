@@ -5,7 +5,7 @@
 
 class QFileSystemWatcher;
 
-namespace ketplus {
+namespace faifocode {
 struct ThemeSelection {
     bool followSystem{true};
     QString schemeId{QStringLiteral("builtin-light")};
@@ -41,4 +41,4 @@ class ThemeSelectionStore final : public QObject {
     quint64 revision_{0};
     QString lastError_;
 };
-} // namespace ketplus
+} // namespace faifocode

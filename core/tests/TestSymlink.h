@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <system_error>
 
-namespace ketplus::test {
+namespace faifocode::test {
 
 // QFile::link creates Windows shortcuts, which do not exercise filesystem links.
 inline QString createSymlink(const QString& target, const QString& link,
@@ -26,4 +26,4 @@ inline QString createSymlink(const QString& target, const QString& link,
     return {};
 }
 
-} // namespace ketplus::test
+} // namespace faifocode::test

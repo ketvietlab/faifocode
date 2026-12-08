@@ -3,8 +3,8 @@
 #include "runner/link/RunnerLinkState.h"
 #include "runner/link/RunnerLinks.h"
 
-namespace ketplus::daemon::runner::link {
-namespace rules = ketplus::runner::protocol::rules;
+namespace faifocode::daemon::runner::link {
+namespace rules = faifocode::runner::protocol::rules;
 using transport::FrameCodec;
 
 void RunnerLinks::send(const QString& connectionId, const FrameChannel channel,
@@ -101,4 +101,4 @@ void RunnerLinks::received(Link& link, const TransportChannel channel, const QBy
         bytes);
 }
 
-} // namespace ketplus::daemon::runner::link
+} // namespace faifocode::daemon::runner::link

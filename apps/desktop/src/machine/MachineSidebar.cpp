@@ -5,7 +5,7 @@
 #include <QHash>
 #include <QObject>
 
-namespace ketplus {
+namespace faifocode {
 
 QVector<SidebarRepository> machineSidebarRepositories(const MachineCatalog& catalog,
                                                       const QString& openSessionId) {
@@ -70,4 +70,4 @@ QVector<SidebarRepository> machineSidebarRepositories(const MachineCatalog& cata
     return repositories;
 }
 
-} // namespace ketplus
+} // namespace faifocode

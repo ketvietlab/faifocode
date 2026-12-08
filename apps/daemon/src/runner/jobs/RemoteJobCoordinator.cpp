@@ -2,7 +2,7 @@
 
 #include "runner/jobs/RemoteJobLabels.h"
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace {
 const QString user = QStringLiteral("user");
@@ -296,4 +296,4 @@ void RemoteJobCoordinator::reconcile() {
     }
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

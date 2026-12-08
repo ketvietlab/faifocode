@@ -11,7 +11,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 QSqlDatabase journalConnection(const QString& path) {
@@ -326,7 +326,7 @@ class JournalStartupTest final : public QObject {
         QTest::newRow("300000-one-session") << 300000 << 1;
     }
     void startupBacklogCharacterization() {
-        KETPLUS_SKIP_ON_WINDOWS(
+        FAIFOCODE_SKIP_ON_WINDOWS(
             "the 250 ms startup budget is a macOS/Linux timing characterization; SQLite commits "
             "are several times slower on NTFS");
         QFETCH(int, rows);

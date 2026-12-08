@@ -18,11 +18,11 @@
 #include <QtTest>
 #include <memory>
 
-namespace ketplus::daemon::detail {
+namespace faifocode::daemon::detail {
 QString sessionTombstonesQuery(bool continuation);
 }
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 QList<QPair<QString, QString>> unsupportedOwnershipMetadata() {
     return {{"broken-json", "not-json"},

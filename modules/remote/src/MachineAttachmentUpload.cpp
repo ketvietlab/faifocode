@@ -3,7 +3,7 @@
 #include <QTimer>
 #include <QUuid>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 constexpr int chunkBytes = 32 * 1024;
 QString digest(const QByteArray& bytes) {
@@ -147,4 +147,4 @@ void MachineAttachmentUpload::fail(const QString& error) {
     bytes_.clear();
     emit finished({}, error);
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

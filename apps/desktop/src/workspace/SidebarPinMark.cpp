@@ -10,7 +10,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 // Logical pixels at 100% zoom.
@@ -115,4 +115,4 @@ void SidebarPinMark::paintEvent(QPaintEvent* /*event*/) {
     painter.drawLine(QPointF(6, 7), QPointF(6, 11));
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class CloudCrypto final {
   public:
@@ -98,4 +98,4 @@ class CloudCrypto final {
     QHash<QString, QByteArray> keys_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

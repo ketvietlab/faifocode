@@ -18,7 +18,7 @@ workflow IDs changed.
   invalid message/sender rejection, system changes and settings persistence.
 - `ketatlas validate` and `ketatlas audit --strict`: 13 flows, 10 screens, no
   warnings or errors. The workflow schema remains version 1.
-- Focused `ketplus_atlas_tests`: passed, including the 0.5.0 install command.
+- Focused `faifocode_atlas_tests`: passed, including the 0.5.0 install command.
 - The public CM gitlink and generated design-system assets are unchanged.
 
 ## Browser limits

@@ -8,7 +8,7 @@
 #include <optional>
 
 // Steps several commands begin with. Each prints its own error.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 // Linux on x86_64 or arm64, as the Relay accepts.
 [[nodiscard]] bool supportedPlatform(const Environment& environment);
@@ -20,4 +20,4 @@ namespace ketplus::runner::app {
 // False after printing that this build names no Relay.
 [[nodiscard]] bool relayConfigured(const Environment& environment);
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

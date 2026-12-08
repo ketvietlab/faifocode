@@ -6,7 +6,7 @@
 
 #include <QRegularExpression>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 namespace {
 
 bool isNonce(const QString& nonce) {
@@ -111,4 +111,4 @@ AccessTokens::callOnce(const std::function<RelayResult(const QString& token)>& r
     return call;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

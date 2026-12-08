@@ -7,7 +7,7 @@
 #include <QString>
 #include <QVariantMap>
 
-namespace ketplus::sidebar_list {
+namespace faifocode::sidebar_list {
 
 // Conversations a repository shows before "Show N more".
 inline constexpr int kPreviewConversationCount = 5;
@@ -24,4 +24,4 @@ inline constexpr int kPreviewConversationCount = 5;
 // attention, or a finished turn not opened yet.
 [[nodiscard]] bool waitsForUser(const QVariantMap& conversation, bool seen);
 
-} // namespace ketplus::sidebar_list
+} // namespace faifocode::sidebar_list

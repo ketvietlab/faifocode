@@ -12,7 +12,7 @@
 #include <utility>
 class QProcess;
 class QTimer;
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Shared ACP stdio/session/transcript engine. Subclasses own CLI discovery, launch
 // policy, catalogs and provider extensions; this class never authenticates a CLI.
 class AcpAdapter : public ProviderAdapter {
@@ -181,4 +181,4 @@ class AcpAdapter : public ProviderAdapter {
                          const QString& message = {});
     void stopSessionWorkers();
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

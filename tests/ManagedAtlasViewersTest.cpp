@@ -46,11 +46,11 @@ class ManagedAtlasViewersTest final : public QObject {
                                               "<b>local only</b>", "{port}", "{atlasDirectory}"}}})
             .toJson();
     }
-    ketplus::AtlasDescriptor fixture() {
+    faifocode::AtlasDescriptor fixture() {
         const auto path = root_->filePath("sample.ketatlas/atlas.json");
         write(path, R"({"version":1,"title":"Local fixture","screens":[],"flows":[]})");
         write(root_->filePath("sample.ketatlas/atlas.renderer.json"), contract());
-        return ketplus::AtlasIndex::readManifest(path, root_->path());
+        return faifocode::AtlasIndex::readManifest(path, root_->path());
     }
     static faifo::Dialog* pending(QWidget& window) {
         for (auto* dialog : window.findChildren<faifo::Dialog*>("atlasRendererPermission"))
@@ -116,7 +116,7 @@ class ManagedAtlasViewersTest final : public QObject {
         QWidget window;
         window.resize(1000, 720);
         window.show();
-        ketplus::ManagedAtlasViewers viewers;
+        faifocode::ManagedAtlasViewers viewers;
         viewers.open(atlas, action == "no-anchor" ? nullptr : &window);
         auto* dialog = pending(window);
         const bool prompt = action != "static" && action != "invalid" && action != "no-anchor";
@@ -207,7 +207,7 @@ class ManagedAtlasViewersTest final : public QObject {
         window.resize(1000, 720);
         window.show();
         for (int restart = 0; restart < 2; ++restart) {
-            ketplus::ManagedAtlasViewers viewers;
+            faifocode::ManagedAtlasViewers viewers;
             for (int reopen = 0; reopen < 2; ++reopen) {
                 viewers.open(atlas, &window);
                 auto* dialog = pending(window);
@@ -271,7 +271,7 @@ class ManagedAtlasViewersTest final : public QObject {
         QWidget window;
         window.resize(1000, 720);
         window.show();
-        ketplus::ManagedAtlasViewers viewers;
+        faifocode::ManagedAtlasViewers viewers;
         if (afterConsent) {
             viewers.open(atlas, &window);
             QVERIFY(pending(window));
@@ -292,7 +292,7 @@ class ManagedAtlasViewersTest final : public QObject {
             QCOMPARE(::symlink(QFile::encodeName(target), QFile::encodeName(path)), 0);
         } else
             QCOMPARE(::mkfifo(QFile::encodeName(path), 0600), 0);
-        const auto permission = ketplus::AtlasRendererPermission::read(
+        const auto permission = faifocode::AtlasRendererPermission::read(
             atlas, QProcessEnvironment::systemEnvironment(), 43121);
         QVERIFY(permission.present);
         QVERIFY(!permission.error.isEmpty());
@@ -321,12 +321,12 @@ class ManagedAtlasViewersTest final : public QObject {
                                             QStringLiteral("one\ntwo") + QChar(0x202e) +
                                                 QChar(0x2028) + QChar(0x2029) + "<tag>"});
         QVERIFY(write(atlas.directory + "/atlas.renderer.json", QJsonDocument(object).toJson()));
-        const auto permission = ketplus::AtlasRendererPermission::read(
+        const auto permission = faifocode::AtlasRendererPermission::read(
             atlas, QProcessEnvironment::systemEnvironment(), 43121);
         QVERIFY(permission.error.isEmpty());
         QWidget window;
         window.resize(1000, 720);
-        auto* dialog = ketplus::rendererPermissionDialog(&window, permission);
+        auto* dialog = faifocode::rendererPermissionDialog(&window, permission);
         const auto text = dialog->findChild<QLabel*>("atlasRendererCommand")->text();
         QVERIFY(!text.contains(QChar(0x202e)));
         QVERIFY(!text.contains(QChar(0x2028)));
@@ -356,7 +356,7 @@ class ManagedAtlasViewersTest final : public QObject {
         const auto sidecar = atlas.directory + "/atlas.renderer.json";
         QVERIFY(QFile::remove(sidecar));
         QCOMPARE(::symlink(QFile::encodeName(target), QFile::encodeName(sidecar)), 0);
-        const auto permission = ketplus::AtlasRendererPermission::read(
+        const auto permission = faifocode::AtlasRendererPermission::read(
             atlas, QProcessEnvironment::systemEnvironment(), 43121);
         QVERIFY(permission.error.isEmpty());
         // The CLI canonicalizes the contract itself before deriving its directory.
@@ -378,7 +378,7 @@ class ManagedAtlasViewersTest final : public QObject {
         QVERIFY(QDir().mkpath(atlas.directory + "/nested"));
         QCOMPARE(::symlink("other/nested", QFile::encodeName(atlas.directory + "/work")), 0);
         QVERIFY(write(atlas.directory + "/atlas.renderer.json", contract(cwd)));
-        const auto permission = ketplus::AtlasRendererPermission::read(
+        const auto permission = faifocode::AtlasRendererPermission::read(
             atlas, QProcessEnvironment::systemEnvironment(), 43121);
         QVERIFY(permission.error.isEmpty());
         // KetAtlas 0.6.1 uses fs.realpath(path.resolve(contractDirectory, cwd)).
@@ -389,7 +389,7 @@ class ManagedAtlasViewersTest final : public QObject {
 #endif
     }
     void liveThemeZoomAndLayout() {
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         QWidget window;
         if (QGuiApplication::platformName() == "cocoa") {
             const auto screens = QGuiApplication::screens();
@@ -408,15 +408,15 @@ class ManagedAtlasViewersTest final : public QObject {
                                             QStringLiteral("one") + QChar(0x2028) + "two" +
                                                 QChar(0x2029) + "<plain argument>"});
         QVERIFY(write(atlas.directory + "/atlas.renderer.json", QJsonDocument(object).toJson()));
-        const auto permission = ketplus::AtlasRendererPermission::read(
+        const auto permission = faifocode::AtlasRendererPermission::read(
             atlas, QProcessEnvironment::systemEnvironment(), 43121);
         QVERIFY(permission.error.isEmpty());
-        auto* dialog = ketplus::rendererPermissionDialog(&window, permission);
+        auto* dialog = faifocode::rendererPermissionDialog(&window, permission);
         const auto details = dialog->findChild<QLabel*>("atlasRendererCommand")->text();
         QVERIFY(details.contains("u2028") && details.contains("u2029"));
         for (const auto mode :
-             {ketplus::ThemeManager::Mode::Light, ketplus::ThemeManager::Mode::Dark,
-              ketplus::ThemeManager::Mode::System}) {
+             {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark,
+              faifocode::ThemeManager::Mode::System}) {
             theme.setMode(mode);
             for (const int zoom : {90, 100, 110, 125}) {
                 theme.setInterfaceScale(13, zoom);
@@ -436,10 +436,10 @@ class ManagedAtlasViewersTest final : public QObject {
             !dir.isEmpty()) {
             QVERIFY(QDir().mkpath(dir));
             for (const auto mode :
-                 {ketplus::ThemeManager::Mode::Light, ketplus::ThemeManager::Mode::Dark}) {
+                 {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
                 theme.setMode(mode);
                 QCoreApplication::processEvents();
-                QVERIFY(window.grab().save(dir + (mode == ketplus::ThemeManager::Mode::Light
+                QVERIFY(window.grab().save(dir + (mode == faifocode::ThemeManager::Mode::Light
                                                       ? "/light.png"
                                                       : "/dark.png")));
             }

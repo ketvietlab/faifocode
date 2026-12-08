@@ -17,7 +17,7 @@
 #include <limits>
 #include <utility>
 
-namespace ketplus::runners {
+namespace faifocode::runners {
 namespace {
 
 using dialog_text::Role;
@@ -445,4 +445,4 @@ void RunnerPairingDialog::clearToken() {
     copyToken_->setEnabled(false);
 }
 
-} // namespace ketplus::runners
+} // namespace faifocode::runners

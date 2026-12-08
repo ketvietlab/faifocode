@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace ketplus::codeindex {
+namespace faifocode::codeindex {
 namespace {
 
 constexpr int maxExtendsDepth = 5;
@@ -472,4 +472,4 @@ ModuleResolver::TsConfig ModuleResolver::readTsConfig(const QString& path, const
     return config;
 }
 
-} // namespace ketplus::codeindex
+} // namespace faifocode::codeindex

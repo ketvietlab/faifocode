@@ -26,7 +26,7 @@
 #include <QTextEdit>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 int scaled(const qreal logical) { return qRound(faifo::Appearance::instance().scaled(logical)); }
@@ -323,4 +323,4 @@ QJsonObject ScheduleWindow::selectedSchedule() const {
     return schedule ? schedule::toJson(*schedule) : QJsonObject{};
 }
 
-} // namespace ketplus
+} // namespace faifocode

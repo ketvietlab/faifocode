@@ -12,7 +12,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr qint64 maximumBytes = 20 * 1024 * 1024;
@@ -127,4 +127,4 @@ void GitRevisionContent::load(const QString& path, GitDiffMode mode) {
                    {QStringLiteral("show"), QStringLiteral(":./") + file.fileName()});
 }
 
-} // namespace ketplus
+} // namespace faifocode

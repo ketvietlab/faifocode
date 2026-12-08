@@ -14,7 +14,7 @@
 | `--kv-text-xl` mapping was wrong | Corrected to 18px; 22px is `--kv-text-2xl` at 16px root | None for source fact |
 | Native values were at risk of becoming KDS truth | Provenance, resolver rules, status categories, units/scaling/rounding, drift and QA gates are separated | Mapping fixture and QA |
 | Parser/palette tests overstated enforcement/parity | Renamed as parser observation/current-native baselines; current SettingsDialog behavior gets isolated synthetic storage coverage | Proposed API tests remain planned |
-| Installable SDK was presented as a release blocker | Kept as an optional independent scope; build-tree `KetPlusCM::*` consumers remain supported | Separate SDK decision |
+| Installable SDK was presented as a release blocker | Kept as an optional independent scope; build-tree `FaifoCodeCM::*` consumers remain supported | Separate SDK decision |
 
 ## Compatibility risks
 

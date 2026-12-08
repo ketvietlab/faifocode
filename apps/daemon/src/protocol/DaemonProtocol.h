@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::daemon::protocol {
+namespace faifocode::daemon::protocol {
 
 inline constexpr int currentVersion = 0;
 // Additive revisions within `currentVersion` (ADR 0015 step 5). A client sends the newest minor
@@ -40,4 +40,4 @@ struct ValidationResult final {
 // `schedules/1` (ADR 0126) is the schedule.* requests and events in ScheduleProtocol.h.
 [[nodiscard]] QJsonArray features(int minor);
 
-} // namespace ketplus::daemon::protocol
+} // namespace faifocode::daemon::protocol

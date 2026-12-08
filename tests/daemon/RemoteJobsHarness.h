@@ -17,8 +17,8 @@
 namespace remote_jobs_test {
 
 using namespace remote_job_ledger_test;
-using namespace ketplus::daemon::runner::remote;
-namespace sync = ketplus::daemon::runner::sync;
+using namespace faifocode::daemon::runner::remote;
+namespace sync = faifocode::daemon::runner::sync;
 
 struct RemoteHarness {
     LedgerFixture f;
@@ -43,7 +43,7 @@ struct RemoteHarness {
     // Another registry to run on, as a session host's journal holds; the fixture's otherwise.
     struct Registry {
         QSqlDatabase database;
-        ketplus::daemon::BackgroundTaskLedger* ledger = nullptr;
+        faifocode::daemon::BackgroundTaskLedger* ledger = nullptr;
     };
     std::optional<Registry> registry;
 
@@ -80,7 +80,7 @@ struct RemoteHarness {
             prepared.append(request);
             preparing.append(std::move(done));
         };
-        ports.makeLinks = [](ketplus::daemon::runner::link::LinkEvents&) { return nullptr; };
+        ports.makeLinks = [](faifocode::daemon::runner::link::LinkEvents&) { return nullptr; };
         ports.openSpool = [](const QString&) { return nullptr; };
         ports.defer = [this](const qint64 delayMs, std::function<void()> work) {
             deferred.append({delayMs, std::move(work)});

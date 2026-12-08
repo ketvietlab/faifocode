@@ -4,9 +4,9 @@
 #include "pairing/PairingSignatures.h"
 #include "pairing/PairingToken.h"
 
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
-namespace pairing = ketplus::runner::pairing;
+namespace pairing = faifocode::runner::pairing;
 
 void RunnerService::createPairing(const QJsonObject& payload, Callback callback) {
     std::optional<QString> runnerId;
@@ -315,4 +315,4 @@ void RunnerService::poll(const QString& ticketId, const quint64 generation) {
     });
 }
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

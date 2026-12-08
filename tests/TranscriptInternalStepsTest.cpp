@@ -76,8 +76,8 @@ void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
                                         {"phase", "final_answer"},
                                         {"text", "The reviewer agreed."}}}}),
         journaled(13, 2, "turn.completed", {{"status", "completed"}})};
-    const auto rows = ketplus::agent_message::daemonWindowMessages({{"events", events}});
-    ketplus::AgentWorkspaceView view;
+    const auto rows = faifocode::agent_message::daemonWindowMessages({{"events", events}});
+    faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
     view.resize(760, 900);
     view.show();

@@ -15,7 +15,7 @@
 #include <memory>
 #include <optional>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using Access = CloudPrivacyTestAccess;
 
 namespace {
@@ -52,7 +52,7 @@ class MachineChallengeTest final : public QObject {
     void init() { r03::credentials.clear(); }
 
     void matchesRelayVectorAndRejectsCrossDomainSignature() {
-        QFile file(QStringLiteral(KETPLUS_CHALLENGE_FIXTURE));
+        QFile file(QStringLiteral(FAIFOCODE_CHALLENGE_FIXTURE));
         QVERIFY(file.open(QIODevice::ReadOnly));
         const auto vector = QJsonDocument::fromJson(file.readAll()).object();
         QVERIFY(!vector.isEmpty());

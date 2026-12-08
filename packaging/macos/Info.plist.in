@@ -40,5 +40,5 @@
 
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
-@KETPLUS_UPDATE_PLIST_KEYS@</dict>
+@FAIFOCODE_UPDATE_PLIST_KEYS@</dict>
 </plist>

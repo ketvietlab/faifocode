@@ -11,7 +11,7 @@
 
 namespace runner_app_test {
 
-using namespace ketplus::runner::app;
+using namespace faifocode::runner::app;
 
 namespace {
 
@@ -282,8 +282,8 @@ void RunnerAppJobCallsTest::invalidAccessRenewsTheTokenOnce() {
 }
 
 void RunnerAppJobCallsTest::deliveryCallsMapTheAnswers() {
-    using ketplus::runner::delivery::CallResult;
-    using ketplus::runner::delivery::LeaseCall;
+    using faifocode::runner::delivery::CallResult;
+    using faifocode::runner::delivery::LeaseCall;
     TestHost host;
     host.registerRunner();
     queueJob(host);

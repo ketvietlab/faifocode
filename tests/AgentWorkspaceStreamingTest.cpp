@@ -11,7 +11,7 @@
 #include <QtTest>
 #include <ctime>
 
-using ketplus::AgentWorkspaceView;
+using faifocode::AgentWorkspaceView;
 
 namespace {
 QVariantMap streamed(const QString& body, const QString& key = "first") {
@@ -84,7 +84,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
         auto items = perf::history(20);
         items.append(streamed("", "stream"));
         items.append(QVariantMap{{"kind", "user"}, {"body", "tail"}, {"messageKey", "after"}});
-        ketplus::AgentMessageModel model;
+        faifocode::AgentMessageModel model;
         model.reset(items);
         const int streamRow = 20;
         QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
@@ -107,7 +107,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
             QCOMPARE(model.indexOfKey("after"), model.rowCount() - 1);
         }
         QCOMPARE(resets.count(), 0);
-        ketplus::AgentMessageModel expected;
+        faifocode::AgentMessageModel expected;
         QVariantList source;
         for (int i = 0; i < model.sourceCount(); ++i)
             source.append(model.source(i));
@@ -139,7 +139,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
             items.append(QVariantMap{{"kind", "assistant"},
                                      {"body", row % 3 == 0 ? big : QStringLiteral("s%1").arg(row)},
                                      {"messageKey", QStringLiteral("k%1").arg(row)}});
-        ketplus::AgentMessageModel model;
+        faifocode::AgentMessageModel model;
         model.reset(items.mid(4));
         model.prepend(items.mid(0, 4));
         const qsizetype bytesBefore = model.estimatedTextBytes();
@@ -153,7 +153,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
         for (int i = 0; i < model.sourceCount(); ++i)
             current.append(model.source(i));
         const auto checkMatchesReset = [&model](const QVariantList& source) {
-            ketplus::AgentMessageModel expected;
+            faifocode::AgentMessageModel expected;
             expected.reset(source);
             QCOMPARE(model.rowCount(), expected.rowCount());
             for (int row = 0; row < model.rowCount(); ++row) {
@@ -204,7 +204,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
         const QString final = perf::codeHeavyBody(90 * 1024);
         auto items = perf::history(historyRows);
         items.append(streamed("", "stream"));
-        ketplus::AgentMessageModel model;
+        faifocode::AgentMessageModel model;
         model.reset(items);
         perf::Counters counters;
         perf::count(&model, &counters, &model);
@@ -230,7 +230,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
                                            {"body", final},
                                            {"meta", "Codex"},
                                            {"messageKey", "stream"}});
-        ketplus::AgentMessageModel expected;
+        faifocode::AgentMessageModel expected;
         QVariantList source;
         for (int i = 0; i < model.sourceCount(); ++i)
             source.append(model.source(i));
@@ -281,7 +281,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
             trimSource.append(QVariantMap{{"kind", "assistant"},
                                           {"body", row % 10 == 0 ? final : QString("short")},
                                           {"messageKey", QStringLiteral("t%1").arg(row)}});
-        ketplus::AgentMessageModel trim;
+        faifocode::AgentMessageModel trim;
         qint64 trimNs = 0;
         const int trims = 10;
         for (int i = 0; i < trims; ++i) {
@@ -293,22 +293,21 @@ class AgentWorkspaceStreamingTest final : public QObject {
         }
         QCOMPARE(trim.sourceCount(), historyRows / 2);
 
-        qInfo().noquote()
-            << "PERF_METRIC"
-            << QJsonDocument(
-                   QJsonObject{{"sample", QTest::currentDataTag()},
-                               {"flushes", flushes},
-                               {"flushAvgMs", sumNs / 1e6 / flushes},
-                               {"flushMaxMs", maxNs / 1e6},
-                               {"streamTotalMs", totalMs},
-                               {"dataChanged", counters.dataChanged},
-                               {"rowsInserted", counters.rowsInserted},
-                               {"rowsRemoved", counters.rowsRemoved},
-                               {"modelReset", counters.modelReset},
-                               {"switchAvgMs", switchSumNs / 1e6 / switches},
-                               {"switchMaxMs", switchMaxNs / 1e6},
-                               {"trimAvgMs", trimNs / 1e6 / trims}})
-                   .toJson(QJsonDocument::Compact);
+        qInfo().noquote() << "PERF_METRIC"
+                          << QJsonDocument(
+                                 QJsonObject{{"sample", QTest::currentDataTag()},
+                                             {"flushes", flushes},
+                                             {"flushAvgMs", sumNs / 1e6 / flushes},
+                                             {"flushMaxMs", maxNs / 1e6},
+                                             {"streamTotalMs", totalMs},
+                                             {"dataChanged", counters.dataChanged},
+                                             {"rowsInserted", counters.rowsInserted},
+                                             {"rowsRemoved", counters.rowsRemoved},
+                                             {"modelReset", counters.modelReset},
+                                             {"switchAvgMs", switchSumNs / 1e6 / switches},
+                                             {"switchMaxMs", switchMaxNs / 1e6},
+                                             {"trimAvgMs", trimNs / 1e6 / trims}})
+                                 .toJson(QJsonDocument::Compact);
     }
 
     void streamedBodyCrossingChunkBoundariesDoesNotResetModel() {
@@ -318,7 +317,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
                 body += QStringLiteral("%1 paragraph %2 ").arg(tag).arg(i).repeated(8) + "\n\n";
             return body;
         };
-        ketplus::AgentMessageModel model;
+        faifocode::AgentMessageModel model;
         model.reset({QVariantMap{{"kind", "user"}, {"body", "hi"}, {"messageKey", "user-1"}},
                      streamed(paragraphs(400, "a"), "assistant-1"),
                      QVariantMap{{"kind", "user"}, {"body", "after"}, {"messageKey", "user-2"}}});
@@ -337,7 +336,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
                  QStringLiteral("user-2"));
         QCOMPARE(model.indexOfKey("user-2"), model.rowCount() - 1);
 
-        ketplus::AgentMessageModel expected;
+        faifocode::AgentMessageModel expected;
         QVariantList source;
         for (int i = 0; i < model.sourceCount(); ++i)
             source.append(model.source(i));

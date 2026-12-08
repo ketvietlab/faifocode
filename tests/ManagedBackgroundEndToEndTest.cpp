@@ -19,8 +19,8 @@
 #include <QtTest>
 #include <memory>
 
-using namespace ketplus;
-using namespace ketplus::daemon;
+using namespace faifocode;
+using namespace faifocode::daemon;
 
 class ManagedBackgroundEndToEndTest final : public QObject {
     Q_OBJECT

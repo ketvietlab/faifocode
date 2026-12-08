@@ -7,7 +7,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 class DesktopStartRetentionTest final : public QObject {
     Q_OBJECT
   private slots:
@@ -89,7 +89,7 @@ class DesktopStartRetentionTest final : public QObject {
         QSqlDatabase::removeDatabase(connection);
         const auto before = journal.compactedEventsAfter("s", 1, 0, 500);
         const auto projected =
-            ketplus::agent_message::daemonWindowMessages({{"events", before.events}});
+            faifocode::agent_message::daemonWindowMessages({{"events", before.events}});
         const auto groupBefore =
             journal.activityGroupPage("s", 1, {{"group_id", QString::number(first)}});
         const auto snapshot = journal.transcriptWindow("s", 1);
@@ -99,7 +99,7 @@ class DesktopStartRetentionTest final : public QObject {
                                                 : order == "reverse" ? 1
                                                                      : 0));
         const auto after = journal.compactedEventsAfter("s", 1, 0, 500);
-        QCOMPARE(ketplus::agent_message::daemonWindowMessages({{"events", after.events}}),
+        QCOMPARE(faifocode::agent_message::daemonWindowMessages({{"events", after.events}}),
                  projected);
         QCOMPARE(after.nextCursor, before.nextCursor);
         auto page = journal.transcriptPage("s", 1, 0, 20);
@@ -111,8 +111,8 @@ class DesktopStartRetentionTest final : public QObject {
             journal.activityGroupPage("s", 1, {{"group_id", QString::number(first)}});
         QVERIFY(groupBefore.value("ok").toBool());
         QVERIFY(groupAfter.value("ok").toBool());
-        QCOMPARE(ketplus::agent_message::daemonWindowMessages(groupAfter),
-                 ketplus::agent_message::daemonWindowMessages(groupBefore));
+        QCOMPARE(faifocode::agent_message::daemonWindowMessages(groupAfter),
+                 faifocode::agent_message::daemonWindowMessages(groupBefore));
         if (order != "interleaved")
             QCOMPARE(journal
                          .transcriptWindow("s", 1, snapshot.beforeCursor, snapshot.snapshotCursor,

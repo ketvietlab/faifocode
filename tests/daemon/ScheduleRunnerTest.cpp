@@ -9,10 +9,10 @@
 
 #include <QtTest>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
-namespace documents = ketplus::schedule;
+namespace documents = faifocode::schedule;
 
 QDateTime at(int year, int month, int day, int hour, int minute, int second = 0, int ms = 0) {
     return QDateTime(QDate(year, month, day), QTime(hour, minute, second, ms), QTimeZone::utc());
@@ -783,7 +783,7 @@ void ScheduleRunnerTest::qtAlarmCanArmAndDisarm() {
     QVERIFY(!fired);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 
-QTEST_GUILESS_MAIN(ketplus::daemon::ScheduleRunnerTest)
+QTEST_GUILESS_MAIN(faifocode::daemon::ScheduleRunnerTest)
 #include "ScheduleRunnerTest.moc"

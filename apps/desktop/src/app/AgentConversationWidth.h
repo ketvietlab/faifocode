@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QString>
 
-namespace ketplus {
+namespace faifocode {
 
 // How wide the AI workspace lets its conversation column grow. A desktop
 // preference rather than an appearance setting: Atlas embeds the same
@@ -32,4 +32,4 @@ class AgentConversationWidth final : public QObject {
     using QObject::QObject;
 };
 
-} // namespace ketplus
+} // namespace faifocode

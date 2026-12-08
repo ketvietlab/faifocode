@@ -7,7 +7,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 SettingsIdleCompaction::SettingsIdleCompaction(Requester requester, QWidget* parent)
     : QWidget(parent), requester_(std::move(requester)) {
     setObjectName(QStringLiteral("idleCompaction"));
@@ -81,4 +81,4 @@ void SettingsIdleCompaction::request(const QString& operation, const QJsonObject
             enabled_->setEnabled(true);
         });
 }
-} // namespace ketplus
+} // namespace faifocode

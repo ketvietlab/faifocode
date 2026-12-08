@@ -139,7 +139,7 @@ class RemoteJobsSubmitTest final : public QObject {
     void noJobIsTakenWithoutTheRegistry() {
         RemoteHarness h;
         QSqlDatabase closed; // never opened
-        ketplus::daemon::BackgroundTaskLedger unopened(closed);
+        faifocode::daemon::BackgroundTaskLedger unopened(closed);
         h.adjust = [&](RemoteJobsPorts& ports) {
             ports.database = closed;
             ports.ledger = &unopened;

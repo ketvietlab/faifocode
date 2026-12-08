@@ -6,7 +6,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 // team.create start_at, and team.startAt.update. Wire names are snake_case.
 // `at` is a local civil time "YYYY-MM-DDTHH:mm". `timezone` is an IANA id.
@@ -31,7 +31,7 @@ struct TeamStartPlan final {
                                                            TeamStartRequest* request);
 
 // The fire must be at least one minute and at most 30 days after `now`.
-[[nodiscard]] std::optional<TeamStartError> planTeamStart(const TeamStartRequest& request,
-                                                          const QDateTime& now, TeamStartPlan* plan);
+[[nodiscard]] std::optional<TeamStartError>
+planTeamStart(const TeamStartRequest& request, const QDateTime& now, TeamStartPlan* plan);
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

@@ -4,7 +4,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 
-namespace ketplus::schedule {
+namespace faifocode::schedule {
 namespace {
 
 void fail(Failure* failure, const char* code, const QString& message) {
@@ -583,4 +583,4 @@ std::optional<Run> runFromJson(const QJsonObject& json, Failure* failure) {
     return run;
 }
 
-} // namespace ketplus::schedule
+} // namespace faifocode::schedule

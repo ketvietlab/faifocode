@@ -6,7 +6,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject parseObject(const QString& value) {
     return QJsonDocument::fromJson(value.toUtf8()).object();
@@ -328,4 +328,4 @@ bool LocalJournal::discardCloudEvent(const QString& sessionId, qint64 generation
     transaction = false;
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

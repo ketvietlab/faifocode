@@ -1,7 +1,7 @@
 #include "delivery/DeliveryRecords.h"
 #include "delivery/JobDelivery.h"
 
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 namespace {
 
@@ -253,4 +253,4 @@ QString JobDelivery::phase() const {
     return m_lastPhase;
 }
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

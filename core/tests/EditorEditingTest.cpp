@@ -13,7 +13,7 @@ constexpr unsigned int message(const Scintilla::Message value) {
     return static_cast<unsigned int>(value);
 }
 
-void select(ketplus::EditorWidget& editor, const int anchor, const int caret) {
+void select(faifocode::EditorWidget& editor, const int anchor, const int caret) {
     editor.send(message(Scintilla::Message::SetSel), static_cast<uptr_t>(anchor), caret);
 }
 
@@ -38,7 +38,7 @@ class EditorEditingTest final : public QObject {
 };
 
 void EditorEditingTest::togglesBlockComments() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("int a = f(x);\n");
     editor.configureLexerForPath(QStringLiteral("sample.cpp"));
     select(editor, 8, 12);
@@ -69,7 +69,7 @@ void EditorEditingTest::togglesBlockComments() {
 }
 
 void EditorEditingTest::indentsAndOutdentsLines() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     auto options = editor.viewOptions();
     options.useTabs = false;
     options.tabWidth = 4;
@@ -99,7 +99,7 @@ void EditorEditingTest::indentsAndOutdentsLines() {
 }
 
 void EditorEditingTest::copiesLinesUpAndDown() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("one\ntwo\nthree");
     select(editor, 5, 5); // in "two"
     editor.copyLines(true);
@@ -118,7 +118,7 @@ void EditorEditingTest::copiesLinesUpAndDown() {
 }
 
 void EditorEditingTest::insertsLinesAtTheCaretIndentation() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("if (x) {\n    call();\n}");
     select(editor, 14, 14); // inside "call"
     editor.insertLine(false);
@@ -133,7 +133,7 @@ void EditorEditingTest::insertsLinesAtTheCaretIndentation() {
 }
 
 void EditorEditingTest::preparesTextForSave() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("a  \n\tb\t\nc");
     editor.configureLexerForPath(QStringLiteral("notes.txt"));
     editor.prepareForSave(false, false);
@@ -184,7 +184,7 @@ void EditorEditingTest::detectsIndentation() {
     QFETCH(bool, useTabs);
     QFETCH(int, width);
 
-    const auto detected = ketplus::detectIndentation(text);
+    const auto detected = faifocode::detectIndentation(text);
     QCOMPARE(detected.has_value(), found);
     if (detected) {
         QCOMPARE(detected->useTabs, useTabs);
@@ -201,7 +201,7 @@ void EditorEditingTest::appliesDetectedIndentationUntilChosen() {
     file.write("a:\n  b:\n    c: 1\n  d: 2\n");
     file.close();
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     auto options = editor.viewOptions();
     options.useTabs = true;
     options.tabWidth = 8;
@@ -229,8 +229,8 @@ void EditorEditingTest::appliesDetectedIndentationUntilChosen() {
     QCOMPARE(editor.send(message(Scintilla::Message::GetTabWidth)), sptr_t(4));
 }
 
-using Kind = ketplus::LineChange::Kind;
-using Changes = std::vector<ketplus::LineChange>;
+using Kind = faifocode::LineChange::Kind;
+using Changes = std::vector<faifocode::LineChange>;
 Q_DECLARE_METATYPE(Changes)
 
 void EditorEditingTest::comparesLines_data() {
@@ -261,7 +261,7 @@ void EditorEditingTest::comparesLines() {
     QFETCH(QByteArray, base);
     QFETCH(QByteArray, current);
     QFETCH(Changes, expected);
-    QCOMPARE(ketplus::compareLines(base, current), expected);
+    QCOMPARE(faifocode::compareLines(base, current), expected);
 }
 
 void EditorEditingTest::marksChangedLinesInTheGutter() {
@@ -273,11 +273,11 @@ void EditorEditingTest::marksChangedLinesInTheGutter() {
         current += (line % 2 == 0 ? QByteArray("changed ") : QByteArray()) +
                    QByteArray::number(line) + '\n';
     }
-    const auto large = ketplus::compareLines(base, current);
+    const auto large = faifocode::compareLines(base, current);
     QCOMPARE(large.size(), std::size_t(1));
-    QCOMPARE(large.front(), (ketplus::LineChange{Kind::Modified, 0, 1999}));
+    QCOMPARE(large.front(), (faifocode::LineChange{Kind::Modified, 0, 1999}));
 
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("a\nb\nc\n");
     editor.setChangeBase(QByteArray("a\nb\nc\n"));
     QVERIFY(editor.lineChanges().empty());

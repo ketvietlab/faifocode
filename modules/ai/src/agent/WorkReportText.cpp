@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QVariantList>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 namespace {
 
 QString cell(QString text) {
@@ -76,4 +76,4 @@ QString workReportText(const QVariantMap& report) {
            rows.join(QLatin1Char('\n'));
 }
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

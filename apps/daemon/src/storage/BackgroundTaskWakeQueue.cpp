@@ -5,7 +5,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -147,4 +147,4 @@ bool BackgroundTaskLedger::wakeDispatchAllowed(const QString& eventId,
     query.addBindValue(owner.generation);
     return query.exec() && query.next();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

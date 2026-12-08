@@ -10,7 +10,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 bool LocalJournal::initializeContexts() {
     QSqlQuery query(database_);
@@ -425,4 +425,4 @@ bool LocalJournal::restoreWorkspaceRepository(const QString& repository) {
     return query.exec();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

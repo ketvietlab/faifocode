@@ -18,38 +18,39 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 unsigned int message(Scintilla::Message value) { return static_cast<unsigned int>(value); }
 
-QString slice(const std::string_view text, const syntax::ByteRange range) {
+QString slice(const std::string_view text, const ketplus::syntax::ByteRange range) {
     if (range.empty() || range.end > text.size())
         return {};
     return QString::fromUtf8(text.data() + range.begin, qsizetype(range.end - range.begin));
 }
 
-LocalHoverInput::Kind kindOf(syntax::LocalKind kind) {
+LocalHoverInput::Kind kindOf(ketplus::syntax::LocalKind kind) {
     switch (kind) {
-    case syntax::LocalKind::parameter:
+    case ketplus::syntax::LocalKind::parameter:
         return LocalHoverInput::Kind::parameter;
-    case syntax::LocalKind::variable:
+    case ketplus::syntax::LocalKind::variable:
         return LocalHoverInput::Kind::variable;
-    case syntax::LocalKind::function:
+    case ketplus::syntax::LocalKind::function:
         return LocalHoverInput::Kind::function;
-    case syntax::LocalKind::classType:
+    case ketplus::syntax::LocalKind::classType:
         return LocalHoverInput::Kind::classType;
-    case syntax::LocalKind::type:
+    case ketplus::syntax::LocalKind::type:
         return LocalHoverInput::Kind::type;
-    case syntax::LocalKind::import:
+    case ketplus::syntax::LocalKind::import:
         return LocalHoverInput::Kind::import;
     }
     return LocalHoverInput::Kind::variable;
 }
 
 // What an import names, from the declaration store; nothing when it cannot be resolved.
-std::optional<HoverContent> importedContent(const syntax::SyntaxTree& tree, const qint64 position,
-                                            const QString& filePath, const QString& language) {
+std::optional<HoverContent> importedContent(const ketplus::syntax::SyntaxTree& tree,
+                                            const qint64 position, const QString& filePath,
+                                            const QString& language) {
     if (filePath.isEmpty())
         return std::nullopt;
     const auto imported = tree.importAt(std::size_t(position));
@@ -72,8 +73,8 @@ std::optional<HoverContent> importedContent(const syntax::SyntaxTree& tree, cons
 
 QString codeLanguageFor(const QString& filePath) {
     const std::string path = filePath.toStdString();
-    return syntax::treeGrammarForPath(path) == "javascript" ? QStringLiteral("javascript")
-                                                            : QStringLiteral("typescript");
+    return ketplus::syntax::treeGrammarForPath(path) == "javascript" ? QStringLiteral("javascript")
+                                                                     : QStringLiteral("typescript");
 }
 
 } // namespace
@@ -110,8 +111,8 @@ EditorHover::Answer EditorHover::answerAt(qint64 position) const {
                                static_cast<uptr_t>(position), 1);
     if (answer.end <= answer.start)
         return answer;
-    auto* tree = reinterpret_cast<syntax::SyntaxTree*>(editor_->send(
-        message(Scintilla::Message::PrivateLexerCall), syntax::syntaxTreePrivateCall, 0));
+    auto* tree = reinterpret_cast<ketplus::syntax::SyntaxTree*>(editor_->send(
+        message(Scintilla::Message::PrivateLexerCall), ketplus::syntax::syntaxTreePrivateCall, 0));
     if (tree == nullptr)
         return answer;
     // The lexer reparses when it styles; hover may come first after an edit.
@@ -123,7 +124,7 @@ EditorHover::Answer EditorHover::answerAt(qint64 position) const {
     const auto definition = tree->definitionAt(std::size_t(position));
     // An imported name, or a member of a namespace import, shows what the other file declares,
     // and nothing when that cannot be found: the import statement is already on screen.
-    if (!definition || definition->kind == syntax::LocalKind::import) {
+    if (!definition || definition->kind == ketplus::syntax::LocalKind::import) {
         answer.content = importedContent(*tree, position, filePath, language);
         return answer;
     }
@@ -179,4 +180,4 @@ void EditorHover::show(const HoverContent& content, qint64 start, qint64 end) {
     card_->showFor(editor_->viewport(), targetRect(start, end));
 }
 
-} // namespace ketplus
+} // namespace faifocode

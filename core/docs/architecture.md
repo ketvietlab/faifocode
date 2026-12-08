@@ -37,11 +37,11 @@ Qt application shell
 - `src/git` owns read-only repository discovery, status/diff requests, porcelain
   parsing, and linked-worktree discovery. It never stages, commits, or changes
   the checkout.
-- `src/terminal` is split into `KetPlusCM::terminal_core` and
-  `KetPlusCM::terminal_ui`. `TerminalSession` owns VT state, bounded scrollback,
+- `src/terminal` is split into `FaifoCodeCM::terminal_core` and
+  `FaifoCodeCM::terminal_ui`. `TerminalSession` owns VT state, bounded scrollback,
   keyboard encoding and `PtyProcess` without depending on Qt Widgets;
   `TerminalView` and `TerminalPanel` own painting, selection, clipboard, search,
-  and panel actions. `KetPlusCM::terminal` remains a compatibility target for
+  and panel actions. `FaifoCodeCM::terminal` remains a compatibility target for
   the complete UI. `PtyProcess` isolates platform process creation so a ConPTY
   backend can be added without changing the session or UI contracts. Its PTY
   master is marked close-on-exec right after `forkpty`, so shells and child
@@ -55,7 +55,7 @@ Qt application shell
   windows, tabs, native menu actions, Finder open requests, and LaunchServices
   metadata, while reusing `terminal_core` and `terminal_ui` unchanged. The
   target is enabled by default for public macOS app builds and stays out of
-  embedded consumers whenever `KETPLUS_CM_BUILD_APP=OFF`.
+  embedded consumers whenever `FAIFOCODE_CM_BUILD_APP=OFF`.
 - `src/preview` keeps Mermaid output as SVG through the full-size diagram viewer;
   mouse-wheel and native trackpad pinch gestures zoom the vector scene without
   rasterizing it.
@@ -63,8 +63,8 @@ Qt application shell
   separate files and targets. They must not be added behind compile flags in
   this repository or implemented by modifying CM files without publishing those
   modifications under MPL 2.0.
-- Reusable CMake targets are exposed through the `KetPlusCM::` namespace. The
-  public app is optional through `KETPLUS_CM_BUILD_APP`, so a proprietary
+- Reusable CMake targets are exposed through the `FaifoCodeCM::` namespace. The
+  public app is optional through `FAIFOCODE_CM_BUILD_APP`, so a proprietary
   consumer does not compile or package the CM shell.
 - `develop` is the integration branch. Production consumers pin a commit from
   `main`, preferably the commit identified by an immutable `cm-v*` release tag.

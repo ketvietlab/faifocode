@@ -47,9 +47,9 @@ def read_cache(build):
         if line and not line.startswith(("#", "//")) and "=" in line and ":" in line:
             key, value = line.split("=", 1)
             values[key.split(":", 1)[0]] = value
-    for key, required in {"KETPLUS_EDITION": "pro", "CMAKE_BUILD_TYPE": "Release",
-                          "KETPLUS_PRODUCTION_RELEASE": "ON",
-                          "KETPLUS_LINUX_DESKTOP_PACKAGE": "ON"}.items():
+    for key, required in {"FAIFOCODE_EDITION": "pro", "CMAKE_BUILD_TYPE": "Release",
+                          "FAIFOCODE_PRODUCTION_RELEASE": "ON",
+                          "FAIFOCODE_LINUX_DESKTOP_PACKAGE": "ON"}.items():
         if values.get(key) != required:
             raise ValueError(f"{key} must be {required} for Linux desktop packages")
     return values

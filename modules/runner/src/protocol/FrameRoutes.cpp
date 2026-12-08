@@ -4,7 +4,7 @@
 
 #include <array>
 
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 namespace {
 
 using limits::maxFrameBytes;
@@ -58,4 +58,4 @@ bool allows(const Route& route, const Direction direction) {
     return direction == Direction::RunnerToDesktop ? route.fromRunner : route.fromDesktop;
 }
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

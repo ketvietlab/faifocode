@@ -38,9 +38,9 @@
 
 namespace runner_desktop_test {
 
-using Access = ketplus::daemon::CloudPrivacyTestAccess;
-namespace daemon = ketplus::daemon;
-namespace runner = ketplus::daemon::runner;
+using Access = faifocode::daemon::CloudPrivacyTestAccess;
+namespace daemon = faifocode::daemon;
+namespace runner = faifocode::daemon::runner;
 
 // One real WebRTC transport between a runner link and the WebRTC stack, which the test can
 // lose: the stack closes and the link hears closed(), as after a failed ICE or DTLS path.
@@ -317,13 +317,13 @@ bool DesktopEnd::socketOpen() const { return Access::wakeups(*m_client).isOpen()
 
 QByteArray DesktopEnd::signingPublicKey() const {
     const QJsonObject keys = Access::crypto(*m_client).publicKeys();
-    return ketplus::runner::pairing::decodeBase64Url(keys.value("signingPublicKey").toString())
+    return faifocode::runner::pairing::decodeBase64Url(keys.value("signingPublicKey").toString())
         .value_or(QByteArray());
 }
 
 QByteArray DesktopEnd::agreementPublicKey() const {
     const QJsonObject keys = Access::crypto(*m_client).publicKeys();
-    return ketplus::runner::pairing::decodeBase64Url(keys.value("agreementPublicKey").toString())
+    return faifocode::runner::pairing::decodeBase64Url(keys.value("agreementPublicKey").toString())
         .value_or(QByteArray());
 }
 

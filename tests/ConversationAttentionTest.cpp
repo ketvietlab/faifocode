@@ -21,7 +21,7 @@
 
 #include <algorithm>
 
-using namespace ketplus;
+using namespace faifocode;
 
 class ConversationAttentionTest final : public QObject {
     Q_OBJECT

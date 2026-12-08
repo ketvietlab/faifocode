@@ -72,7 +72,7 @@ cmake --build --preset lite-dev
 ctest --preset lite-dev
 ```
 
-`KETPLUS_EDITION` selects the edition. It defaults to `pro` on macOS and to
+`FAIFOCODE_EDITION` selects the edition. It defaults to `pro` on macOS and to
 `lite` elsewhere, where Pro is not built yet.
 
 Build work is cached in stages locally and in CI:
@@ -166,7 +166,7 @@ visible on failure and a successful install retries the preview.
 On macOS, Atlas uses the system WebKit through Qt WebView. The Qt 6.11 C++ API
 is a Technology Preview. Windows uses an available WebView backend; Linux needs
 Qt WebEngine as the Qt WebView backend. Native macOS rendering and suspension
-can be checked with `KETPLUS_NATIVE_ATLAS_TEST=1 build/dev/ketplus_atlas_tests nativeAtlasSmoke`.
+can be checked with `KETPLUS_NATIVE_ATLAS_TEST=1 build/dev/faifocode_atlas_tests nativeAtlasSmoke`.
 
 ## Current capabilities
 

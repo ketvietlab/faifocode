@@ -6,7 +6,7 @@
 #include <QList>
 #include <QPointer>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 class FakeFrameSocket final : public FrameSocket {
   public:
@@ -70,4 +70,4 @@ struct FakeFrameSockets {
     }
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

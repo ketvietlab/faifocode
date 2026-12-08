@@ -12,7 +12,7 @@
 // target (alias, user, port) and the daemon host key fingerprint last trusted as its machine id,
 // plus the conversations bound to each machine id. Accepted SSH host keys stay in SshTunnel's
 // FaifoCode known_hosts file.
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 // Splits Connections' "user@host[:port]" (or "[v6]:port") input into an SshTarget. Returns an
 // invalid target and sets `error` when the input is not one destination.
@@ -81,4 +81,4 @@ class SshMachineStore final {
     QHash<QString, QString> bindings_;
 };
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

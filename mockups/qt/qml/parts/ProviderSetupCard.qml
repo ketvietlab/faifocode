@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // The guide for a provider that cannot work (Fixtures.providerSetup): what happened in plain
 // words, the provider's own message, numbered steps with the exact commands, then one primary

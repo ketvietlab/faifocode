@@ -1,7 +1,7 @@
 #include "DaemonPaths.h"
 #include <QDir>
 #include <QStandardPaths>
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 QString configured(const char* name, const QString& fallback) {
     const auto value = qEnvironmentVariable(name).trimmed();
@@ -35,4 +35,4 @@ QString DaemonPaths::token() {
     return configured("KETPLUS_DAEMON_TOKEN_FILE",
                       QDir(dataDirectory()).filePath("daemon/local.token"));
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

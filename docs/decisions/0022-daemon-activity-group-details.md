@@ -155,7 +155,7 @@ older daemon continues its existing local grouping. Packaging uses the staging
 Control URL. This change does not deploy a Linux server, install a phone app or
 replace/restart the user's active app or daemon.
 
-The staging delivery uses `KETPLUS_AUTO_UPGRADE_DAEMON=OFF` so replacing Desktop
+The staging delivery uses `FAIFOCODE_AUTO_UPGRADE_DAEMON=OFF` so replacing Desktop
 can retain a compatible older daemon. The ordinary build default remains `ON`.
 No running daemon is upgraded as part of producing this artifact.
 
@@ -163,7 +163,7 @@ No running daemon is upgraded as part of producing this artifact.
 
 Implementation tree `508e83a575be917499858208d0032c52928d701a` was checked
 on macOS 26.2 ARM64, Qt 6.11.1, Release with
-`KETPLUS_AUTO_UPGRADE_DAEMON=OFF`. The full private suite passed 66/66 targets;
+`FAIFOCODE_AUTO_UPGRADE_DAEMON=OFF`. The full private suite passed 66/66 targets;
 a post-review selection of seven activity, upgrade-policy and transcript-window
 targets also passed. These use synthetic journals/providers and isolated IPC,
 not live provider calls or the user's daemon.

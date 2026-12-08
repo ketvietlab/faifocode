@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ketplus::transcript_paging {
+namespace faifocode::transcript_paging {
 namespace {
 PageCounts& counts() {
     static PageCounts value;
@@ -11,9 +11,7 @@ PageCounts& counts() {
 }
 } // namespace
 
-PageCounts pageCounts() {
-    return counts();
-}
+PageCounts pageCounts() { return counts(); }
 
 void setPageCounts(const PageCounts counts_) {
     counts() = {std::max(1, counts_.initial), std::max(1, counts_.continuation), counts_.readAhead,
@@ -66,4 +64,4 @@ QJsonObject windowParams(const Direction direction, const QString& cursor, qint6
     return result;
 }
 
-} // namespace ketplus::transcript_paging
+} // namespace faifocode::transcript_paging

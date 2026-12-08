@@ -6,8 +6,8 @@
 #include "service/UnixSignals.h"
 #include "service/WindowsShutdown.h"
 
-#include "KetPlusBuildIdentity.h"
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeBuildIdentity.h"
+#include "FaifoCodeProductVersion.h"
 #include "ToolLocations.h"
 
 #include <QCommandLineParser>
@@ -24,7 +24,7 @@
 #include <sys/stat.h>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 int main(int argc, char* argv[]) {
 #if defined(Q_OS_UNIX)
@@ -34,10 +34,10 @@ int main(int argc, char* argv[]) {
 #endif
     // Started from the Finder or a desktop launcher, PATH lacks where a terminal finds the
     // provider CLIs (Homebrew, nvm and other Node version managers).
-    ketplus::tool_locations::addToolDirectoriesToPath();
+    faifocode::tool_locations::addToolDirectoriesToPath();
     DaemonApplication application(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("ketplus-daemon"));
-    QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_PRODUCT_VERSION));
+    QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
     QCoreApplication::setOrganizationDomain(QStringLiteral("ketsuite.com"));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
     DaemonApplication::addBundledPluginPath();
@@ -75,10 +75,10 @@ int main(int argc, char* argv[]) {
 
     if (parser.isSet(QStringLiteral("build-info"))) {
         const QJsonObject info{
-            {QStringLiteral("product_version"), QStringLiteral(KETPLUS_PRODUCT_VERSION)},
-            {QStringLiteral("build_revision"), QStringLiteral(KETPLUS_BUILD_REVISION)},
+            {QStringLiteral("product_version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
+            {QStringLiteral("build_revision"), QStringLiteral(FAIFOCODE_BUILD_REVISION)},
             {QStringLiteral("control_url"), CloudControlClient::configuredControlUrl().toString()},
-#if defined(KETPLUS_REMOTE_DEMO_AVAILABLE)
+#if defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
             {QStringLiteral("control_url_overridable"), true},
 #else
             {QStringLiteral("control_url_overridable"), false},
@@ -122,7 +122,7 @@ int main(int argc, char* argv[]) {
     }
 
     // One line a support log can be matched to a build and a relay by.
-    qInfo("ketplus-daemon %s (%s) relay %s", KETPLUS_PRODUCT_VERSION, KETPLUS_BUILD_REVISION,
+    qInfo("ketplus-daemon %s (%s) relay %s", FAIFOCODE_PRODUCT_VERSION, FAIFOCODE_BUILD_REVISION,
           qUtf8Printable(CloudControlClient::configuredControlUrl().toString()));
 #if defined(Q_OS_UNIX)
     UnixSignals shutdownSignals;

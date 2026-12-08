@@ -20,7 +20,7 @@
 class QProcess;
 class QTimer;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace compat {
 class ProviderVersionProbe;
@@ -140,4 +140,4 @@ class CursorAdapter final : public AcpAdapter {
     compat::ProviderVersionProbe* versionProbe_{nullptr};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

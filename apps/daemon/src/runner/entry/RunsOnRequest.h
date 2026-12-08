@@ -6,12 +6,12 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct BackgroundTaskIntent;
 }
 
 // `runs_on` of a background task start: the labels that make the task a remote job.
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 inline const QString runsOnKey = QStringLiteral("runs_on");
 
@@ -37,4 +37,4 @@ struct RunsOnRead {
 // remote job compares with the stored one.
 void prepareRetry(BackgroundTaskIntent& intent);
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

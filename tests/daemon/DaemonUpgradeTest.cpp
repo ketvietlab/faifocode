@@ -4,8 +4,8 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 
+#include "FaifoCodeProductVersion.h"
 #include "FakeCodex.h"
-#include "KetPlusProductVersion.h"
 
 #include <QDir>
 #include <QJsonDocument>
@@ -14,7 +14,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 
@@ -129,11 +129,11 @@ class DaemonUpgradeTest final : public QObject {
                                       .value(QStringLiteral("payload"))
                                       .toObject();
         QCOMPARE(hello.value(QStringLiteral("daemon_version")).toString(),
-                 QStringLiteral(KETPLUS_PRODUCT_VERSION));
+                 QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
 
         client.send(request(
             QStringLiteral("daemon.prepare_upgrade"), QStringLiteral("same-version"),
-            {{QStringLiteral("replacement_version"), QStringLiteral(KETPLUS_PRODUCT_VERSION)}}));
+            {{QStringLiteral("replacement_version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}));
         QTRY_VERIFY_WITH_TIMEOUT(client.hasResponse(QStringLiteral("same-version")), 1000);
         QCOMPARE(client.takeResponse(QStringLiteral("same-version"))
                      .value(QStringLiteral("payload"))

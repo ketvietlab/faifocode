@@ -7,7 +7,7 @@
 #include <QSqlError>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 bool ManagedTaskRuntime::appendChildOutput(const QString& id, qint64 turn,
                                            const QByteArray& bytes) {
     const auto live = live_.value(id);
@@ -75,4 +75,4 @@ QJsonObject ManagedTaskRuntime::output(const QString& id, const BackgroundTaskOw
         {"truncated",
          page.truncated || authorized.value("task").toObject().value("output_truncated").toBool()}};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

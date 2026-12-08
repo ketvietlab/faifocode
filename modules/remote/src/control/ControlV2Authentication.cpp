@@ -8,7 +8,7 @@
 #include <QUrl>
 #include <QUuid>
 #include <utility>
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 bool validCredential(const QJsonObject& value) {
     const QRegularExpression token("^[A-Za-z0-9_-]{48,256}$");
@@ -442,4 +442,4 @@ bool ControlV2Client::acceptPairing(const QJsonObject& ticket, QString* error) {
     });
     return true;
 }
-} // namespace ketplus::remote
+} // namespace faifocode::remote

@@ -7,7 +7,7 @@
 #include <QHBoxLayout>
 #include <QResizeEvent>
 
-namespace ketplus {
+namespace faifocode {
 
 void EditorWidget::setBreadcrumbPath(const QString& path) {
     if (!breadcrumb_) {
@@ -42,4 +42,4 @@ void EditorWidget::resizeEvent(QResizeEvent* event) {
     updateBreadcrumbGeometry();
 }
 
-} // namespace ketplus
+} // namespace faifocode

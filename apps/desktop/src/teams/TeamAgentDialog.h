@@ -12,7 +12,7 @@ class Select;
 } // namespace faifo
 class QLabel;
 
-namespace ketplus {
+namespace faifocode {
 
 // The agent a team member runs: a provider, a model of it and an effort (#465).
 struct TeamAgent final {
@@ -84,4 +84,4 @@ class TeamAgentChooser final : public QWidget {
     faifo::Select* efforts_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

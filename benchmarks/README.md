@@ -35,12 +35,12 @@ The sidebar alone, offscreen (initial build, unchanged, select, running, rename,
 add; median ms):
 
 ```sh
-cmake --preset release -DKETPLUS_BUILD_TESTS=ON -DKETPLUS_BUILD_BENCHMARKS=ON
-build/release/ketplus_sidebar_scale_benchmark 3000 150 5
+cmake --preset release -DFAIFOCODE_BUILD_TESTS=ON -DFAIFOCODE_BUILD_BENCHMARKS=ON
+build/release/faifocode_sidebar_scale_benchmark 3000 150 5
 ```
 
-The real Pro app on a synthetic journal (`ketplus_large_workspace_journal`, cached
-under `$TMPDIR`), against `ketplus_fixture_daemon` with file-backed synthetic
+The real Pro app on a synthetic journal (`faifocode_large_workspace_journal`, cached
+under `$TMPDIR`), against `faifocode_fixture_daemon` with file-backed synthetic
 credentials and no provider:
 
 ```sh
@@ -61,7 +61,7 @@ Measure cold/warm conversation selection and repeated history body measurement
 with two synthetic 90-turn conversations (8 KiB assistant bodies):
 
 ```sh
-cmake --preset release -DKETPLUS_BUILD_BENCHMARKS=ON
+cmake --preset release -DFAIFOCODE_BUILD_BENCHMARKS=ON
 bash benchmarks/run-conversation-switch.sh build/release /tmp/conversation-switch.txt
 ```
 
@@ -78,9 +78,9 @@ Exercise the bounded renderer with 1,000/10,000 rows and an indivisible 8 MiB
 assistant response (all data is synthetic):
 
 ```sh
-build/release/ketplus_agent_benchmark --multi-app-stress --conversations 1 --messages-per-conversation 1000
-build/release/ketplus_agent_benchmark --multi-app-stress --conversations 1 --messages-per-conversation 10000
-build/release/ketplus_agent_benchmark --pathological-assistant-mib 8
+build/release/faifocode_agent_benchmark --multi-app-stress --conversations 1 --messages-per-conversation 1000
+build/release/faifocode_agent_benchmark --multi-app-stress --conversations 1 --messages-per-conversation 10000
+build/release/faifocode_agent_benchmark --pathological-assistant-mib 8
 ```
 
 The giant-response run reports the number of independently virtualized block
@@ -118,7 +118,7 @@ were recorded in the results directory.
 ## Metrics
 
 For a synthetic streaming comparison in a Release tree configured with
-`KETPLUS_BUILD_TESTS=ON`, run
+`FAIFOCODE_BUILD_TESTS=ON`, run
 `bash benchmarks/run-transcript-stream.sh build/release /tmp/stream.log`.
 It compares the original direct QML update path with coalesced presentation in
 the same binary, three samples each with 1,000/10,000 history rows. Each sample
@@ -227,7 +227,7 @@ Build (off by default: the benchmark needs a daemon journal to replay):
 
 ```sh
 cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release \
-      -DKETPLUS_BUILD_BENCHMARKS=ON -DKETPLUS_BUILD_TRANSCRIPT_SCROLL_BENCH=ON
+      -DFAIFOCODE_BUILD_BENCHMARKS=ON -DFAIFOCODE_BUILD_TRANSCRIPT_SCROLL_BENCH=ON
 cmake --build build/release
 ```
 
@@ -238,8 +238,8 @@ display refresh-rate change has already invalidated one):
 ```sh
 ./benchmarks/run-transcript-scroll.sh \
     --journal /path/to/journal.sqlite3 --title-substr "Some Conversation" \
-    --arm baseline=build/release/ketplus_transcript_scroll_benchmark \
-    --arm candidate=../other-build/ketplus_transcript_scroll_benchmark \
+    --arm baseline=build/release/faifocode_transcript_scroll_benchmark \
+    --arm candidate=../other-build/faifocode_transcript_scroll_benchmark \
     --rounds 3
 ```
 
@@ -256,8 +256,8 @@ opt-in benchmark target:
 
 ```sh
 cmake --preset daemon-dev
-cmake --build --preset daemon-dev --target ketplus_heartbeat_worktree_catalog_benchmark
-bench=build/daemon-dev/ketplus_heartbeat_worktree_catalog_benchmark
+cmake --build --preset daemon-dev --target faifocode_heartbeat_worktree_catalog_benchmark
+bench=build/daemon-dev/faifocode_heartbeat_worktree_catalog_benchmark
 fixture="$PWD/build/heartbeat-fixture"
 "$bench" --fixture "$fixture"
 ```

@@ -8,7 +8,7 @@
 
 class QTcpSocket;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // One sign-in through the system browser (RFC 8252 with PKCE S256). The relay's sign-in page
 // sends the browser back to a loopback port this listens on, with a one-time code and the
@@ -46,4 +46,4 @@ class BrowserSignIn final : public QObject {
     bool finished_{false};
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

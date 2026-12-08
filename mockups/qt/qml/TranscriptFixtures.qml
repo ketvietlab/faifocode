@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 pragma Singleton
 import QtQuick
-import KetPlusMock
+import FaifoCodeMock
 
 // One transcript per provider with every content type its journal events produce
 // (measured on a working journal: Claude Agent SDK, Codex app-server and Cursor CLI). The
@@ -34,7 +34,7 @@ import KetPlusMock
 //   Skill                                skill         Task (Cursor)  subagent
 //   EnterPlanMode                        plan
 QtObject {
-    readonly property string asset: "qrc:/qt/qml/KetPlusMock/assets/"
+    readonly property string asset: "qrc:/qt/qml/FaifoCodeMock/assets/"
     function shot(name) { return { source: asset + "screenshot-" + name + ".png", caption: name } }
 
     readonly property string sidebarDiff: "@@ -548,7 +548,9 @@ Item {\n"

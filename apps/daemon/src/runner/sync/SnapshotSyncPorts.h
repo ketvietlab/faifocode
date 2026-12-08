@@ -12,9 +12,9 @@
 // The ports a snapshot sender works through. The sender never opens a connection, reads the
 // clock or touches a file itself: the peer session sends what it emits, and long work (building
 // a pack, reading a chunk) runs elsewhere and answers on the event loop.
-namespace ketplus::daemon::runner::sync {
+namespace faifocode::daemon::runner::sync {
 
-namespace protocol = ketplus::runner::protocol;
+namespace protocol = faifocode::runner::protocol;
 
 // Codes the sender ends with besides the runner's own `snapshot.error` codes.
 namespace code {
@@ -110,4 +110,4 @@ class SyncEvents {
     virtual void snapshotFailed(const QString& jobId, const QString& code) = 0;
 };
 
-} // namespace ketplus::daemon::runner::sync
+} // namespace faifocode::daemon::runner::sync

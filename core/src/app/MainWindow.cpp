@@ -51,7 +51,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 // Keep QMainWindow/QStatusBar message and visibility APIs while the kit owns
 // the painted bar. Temporary messages update the left item; permanent actions
@@ -502,4 +502,4 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     event->accept();
 }
 
-} // namespace ketplus
+} // namespace faifocode

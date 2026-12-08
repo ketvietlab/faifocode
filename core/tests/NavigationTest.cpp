@@ -47,61 +47,64 @@ void NavigationTest::buildsDefinitionPatterns() {
     };
 
     const QString cpp =
-        ketplus::definitionExpression(QStringLiteral("Widget"), QStringLiteral("c-cpp"));
+        faifocode::definitionExpression(QStringLiteral("Widget"), QStringLiteral("c-cpp"));
     QVERIFY(matches(cpp, QStringLiteral("class Widget final : public QWidget {")));
     QVERIFY(!matches(cpp, QStringLiteral("    auto* widget = new Widget(this);")));
 
     const QString python =
-        ketplus::definitionExpression(QStringLiteral("render"), QStringLiteral("python"));
+        faifocode::definitionExpression(QStringLiteral("render"), QStringLiteral("python"));
     QVERIFY(matches(python, QStringLiteral("def render(self):")));
     QVERIFY(!matches(python, QStringLiteral("    self.render()")));
 
-    const QString js = ketplus::definitionExpression(QStringLiteral("handler"),
-                                                     QStringLiteral("javascript-typescript"));
+    const QString js = faifocode::definitionExpression(QStringLiteral("handler"),
+                                                       QStringLiteral("javascript-typescript"));
     QVERIFY(matches(js, QStringLiteral("const handler = (event) => {")));
     QVERIFY(matches(js, QStringLiteral("function handler(event) {")));
 
     const QString css =
-        ketplus::definitionExpression(QStringLiteral("panel"), QStringLiteral("css"));
+        faifocode::definitionExpression(QStringLiteral("panel"), QStringLiteral("css"));
     QVERIFY(matches(css, QStringLiteral(".panel { color: red; }")));
 
     // Not a name, so there is nothing to look for.
-    QVERIFY(ketplus::definitionExpression(QStringLiteral("10"), QStringLiteral("c-cpp")).isEmpty());
+    QVERIFY(
+        faifocode::definitionExpression(QStringLiteral("10"), QStringLiteral("c-cpp")).isEmpty());
 
     // An unrecognised syntax still finds the shapes other languages use.
     const QString unknown =
-        ketplus::definitionExpression(QStringLiteral("helpUrl"), QStringLiteral("generic"));
+        faifocode::definitionExpression(QStringLiteral("helpUrl"), QStringLiteral("generic"));
     QVERIFY(matches(unknown, QStringLiteral("export const helpUrl = 'https://example.com';")));
     QVERIFY(!matches(unknown, QStringLiteral("import { helpUrl } from '../data/help';")));
 
     // An import without an extension may mean any of several files.
-    const QStringList candidates = ketplus::fileReferenceCandidates(QStringLiteral("../data/help"));
+    const QStringList candidates =
+        faifocode::fileReferenceCandidates(QStringLiteral("../data/help"));
     QVERIFY(candidates.contains(QStringLiteral("../data/help")));
     QVERIFY(candidates.contains(QStringLiteral("../data/help.ts")));
     QVERIFY(candidates.contains(QStringLiteral("../data/help/index.ts")));
-    QVERIFY(ketplus::fileReferenceCandidates(QStringLiteral("helpUrl")).isEmpty());
+    QVERIFY(faifocode::fileReferenceCandidates(QStringLiteral("helpUrl")).isEmpty());
     // TypeScript projects import the built "./menus.js" from a file that is "./menus.ts".
-    QVERIFY(ketplus::fileReferenceCandidates(QStringLiteral("./menus.js"))
+    QVERIFY(faifocode::fileReferenceCandidates(QStringLiteral("./menus.js"))
                 .contains(QStringLiteral("./menus.ts")));
 
     // The module a name is imported from, so a click follows the import.
-    QCOMPARE(ketplus::importedModuleOnLine(QStringLiteral("import { menus } from './menus.js';")),
+    QCOMPARE(faifocode::importedModuleOnLine(QStringLiteral("import { menus } from './menus.js';")),
              QStringLiteral("./menus.js"));
-    QCOMPARE(ketplus::importedModuleOnLine(QStringLiteral("const a = require(\"../lib/a\")")),
+    QCOMPARE(faifocode::importedModuleOnLine(QStringLiteral("const a = require(\"../lib/a\")")),
              QStringLiteral("../lib/a"));
-    QCOMPARE(ketplus::importedModuleOnLine(QStringLiteral("#include \"app/main.h\"")),
+    QCOMPARE(faifocode::importedModuleOnLine(QStringLiteral("#include \"app/main.h\"")),
              QStringLiteral("app/main.h"));
-    QCOMPARE(ketplus::importedModuleOnLine(QStringLiteral("from .helpers import render")),
+    QCOMPARE(faifocode::importedModuleOnLine(QStringLiteral("from .helpers import render")),
              QStringLiteral("/helpers"));
-    QVERIFY(ketplus::importedModuleOnLine(QStringLiteral("const menus = buildMenus();")).isEmpty());
+    QVERIFY(
+        faifocode::importedModuleOnLine(QStringLiteral("const menus = buildMenus();")).isEmpty());
 
-    QVERIFY(ketplus::looksLikeFileReference(QStringLiteral("./theme.css")));
-    QVERIFY(ketplus::looksLikeFileReference(QStringLiteral("app/main.h")));
-    QVERIFY(!ketplus::looksLikeFileReference(QStringLiteral("renderWidget")));
+    QVERIFY(faifocode::looksLikeFileReference(QStringLiteral("./theme.css")));
+    QVERIFY(faifocode::looksLikeFileReference(QStringLiteral("app/main.h")));
+    QVERIFY(!faifocode::looksLikeFileReference(QStringLiteral("renderWidget")));
 }
 
 void NavigationTest::readsSymbolsAndFileTokensUnderTheCaret() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     const QByteArray text = "#include \"app/MainWindow.h\"\nWidget* widget = nullptr;\n";
     editor.setText(text);
 
@@ -109,17 +112,18 @@ void NavigationTest::readsSymbolsAndFileTokensUnderTheCaret() {
     QCOMPARE(editor.fileTokenAtPosition(text.indexOf("app/MainWindow.h") + 4),
              QStringLiteral("app/MainWindow.h"));
     // A word is not a file reference, and whitespace has neither.
-    QVERIFY(!ketplus::looksLikeFileReference(editor.fileTokenAtPosition(text.indexOf("* widget"))));
+    QVERIFY(
+        !faifocode::looksLikeFileReference(editor.fileTokenAtPosition(text.indexOf("* widget"))));
 }
 
 void NavigationTest::requestsDefinitionOnModifierClick() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.resize(420, 200);
     editor.setText("Widget* widget = nullptr;\n");
     editor.show();
     QVERIFY(QTest::qWaitForWindowExposed(&editor));
 
-    QSignalSpy spy(&editor, &ketplus::EditorWidget::definitionRequested);
+    QSignalSpy spy(&editor, &faifocode::EditorWidget::definitionRequested);
     // Aim at the third character of the word, in the editor's own coordinates.
     const auto messageOf = [](const Scintilla::Message value) {
         return static_cast<unsigned int>(value);
@@ -140,19 +144,19 @@ void NavigationTest::requestsDefinitionOnModifierClick() {
 }
 
 void NavigationTest::scoresFuzzyMatches() {
-    QCOMPARE(ketplus::fuzzyMatchScore(u"", u"anything"), 0);
-    QCOMPARE(ketplus::fuzzyMatchScore(u"xyz", u"MainWindow.cpp"), -1);
-    QVERIFY(ketplus::fuzzyMatchScore(u"mwc", u"src/app/MainWindow.cpp") >= 0);
-    QVERIFY(ketplus::fuzzyMatchScore(u"mw", u"MainWindow") >
-            ketplus::fuzzyMatchScore(u"mw", u"somewhere"));
-    QVERIFY(ketplus::fuzzyMatchScore(u"main", u"src/main.cpp") >
-            ketplus::fuzzyMatchScore(u"main", u"main/src/other.cpp"));
+    QCOMPARE(faifocode::fuzzyMatchScore(u"", u"anything"), 0);
+    QCOMPARE(faifocode::fuzzyMatchScore(u"xyz", u"MainWindow.cpp"), -1);
+    QVERIFY(faifocode::fuzzyMatchScore(u"mwc", u"src/app/MainWindow.cpp") >= 0);
+    QVERIFY(faifocode::fuzzyMatchScore(u"mw", u"MainWindow") >
+            faifocode::fuzzyMatchScore(u"mw", u"somewhere"));
+    QVERIFY(faifocode::fuzzyMatchScore(u"main", u"src/main.cpp") >
+            faifocode::fuzzyMatchScore(u"main", u"main/src/other.cpp"));
 }
 
 void NavigationTest::filtersAndActivatesQuickOpenItems() {
     QWidget window;
     window.resize(900, 600);
-    ketplus::QuickOpenPopup popup(&window);
+    faifocode::QuickOpenPopup popup(&window);
     window.show();
 
     popup.open(QStringLiteral("Go to file"),
@@ -168,7 +172,7 @@ void NavigationTest::filtersAndActivatesQuickOpenItems() {
     QCOMPARE(popup.visibleItems().size(), 1);
     QCOMPARE(popup.visibleItems().first().label, QStringLiteral("src/app/MainWindow.cpp"));
 
-    QSignalSpy activated(&popup, &ketplus::QuickOpenPopup::itemActivated);
+    QSignalSpy activated(&popup, &faifocode::QuickOpenPopup::itemActivated);
     QTest::keyClick(queryEdit, Qt::Key_Return);
     QCOMPARE(activated.size(), 1);
     QCOMPARE(activated.first().first().toString(), QStringLiteral("main"));
@@ -187,17 +191,17 @@ void NavigationTest::collectsWorkspaceFiles() {
         QVERIFY(file.open(QIODevice::WriteOnly));
     }
 
-    const auto files = ketplus::collectWorkspaceFiles(directory.path());
+    const auto files = faifocode::collectWorkspaceFiles(directory.path());
     QCOMPARE(files.relativePaths,
              QStringList({QStringLiteral("a.txt"), QStringLiteral("src/b.cpp")}));
     QVERIFY(!files.truncated);
 
-    const auto limited = ketplus::collectWorkspaceFiles(directory.path(), 1);
+    const auto limited = faifocode::collectWorkspaceFiles(directory.path(), 1);
     QCOMPARE(limited.relativePaths.size(), 1);
     QVERIFY(limited.truncated);
 
     const std::atomic_bool cancelled{true};
-    const auto stopped = ketplus::collectWorkspaceFiles(directory.path(), 100, &cancelled);
+    const auto stopped = faifocode::collectWorkspaceFiles(directory.path(), 100, &cancelled);
     QVERIFY(stopped.relativePaths.isEmpty());
     QVERIFY(stopped.truncated);
 }
@@ -228,14 +232,14 @@ void NavigationTest::listsRepositoryFilesByIgnoreRules() {
                  QStringLiteral("src"), QStringLiteral("gone.txt")}));
     QVERIFY(QFile::remove(root.filePath(QStringLiteral("gone.txt"))));
 
-    const auto files = ketplus::collectWorkspaceFiles(directory.path());
+    const auto files = faifocode::collectWorkspaceFiles(directory.path());
     // Committed vendor/ and src/out/ are listed, the ignored folder and the deleted file are not,
     // and untracked notes.txt is.
     QCOMPARE(files.relativePaths,
              QStringList({QStringLiteral(".gitignore"), QStringLiteral("notes.txt"),
                           QStringLiteral("src/out/gen.c"), QStringLiteral("vendor/lib.c")}));
     QVERIFY(!files.truncated);
-    const auto limited = ketplus::collectWorkspaceFiles(directory.path(), 2);
+    const auto limited = faifocode::collectWorkspaceFiles(directory.path(), 2);
     QCOMPARE(limited.relativePaths.size(), 2);
     QVERIFY(limited.truncated);
 
@@ -248,10 +252,10 @@ void NavigationTest::listsRepositoryFilesByIgnoreRules() {
     outsideFile.close();
     QVERIFY(QDir(root.filePath(QStringLiteral("src"))).removeRecursively());
     const QString linkError =
-        ketplus::test::createSymlink(outside.path(), root.filePath(QStringLiteral("src")), true);
+        faifocode::test::createSymlink(outside.path(), root.filePath(QStringLiteral("src")), true);
     QVERIFY2(linkError.isEmpty(), qPrintable(linkError));
     QVERIFY(QFileInfo(root.filePath(QStringLiteral("src/out/gen.c"))).isFile());
-    const auto linked = ketplus::collectWorkspaceFiles(directory.path());
+    const auto linked = faifocode::collectWorkspaceFiles(directory.path());
     QVERIFY2(!linked.relativePaths.contains(QStringLiteral("src/out/gen.c")),
              qPrintable(linked.relativePaths.join(u',')));
     QVERIFY(linked.relativePaths.contains(QStringLiteral("vendor/lib.c")));
@@ -265,7 +269,7 @@ void NavigationTest::listsRepositoryFilesByIgnoreRules() {
 }
 
 void NavigationTest::extractsCppSymbols() {
-    const QByteArray source = "namespace ketplus {\n"
+    const QByteArray source = "namespace faifocode {\n"
                               "class MainWindow final : public QMainWindow {\n"
                               "enum class Mode { A };\n"
                               "void MainWindow::openFile(const QString& path) {\n"
@@ -274,7 +278,7 @@ void NavigationTest::extractsCppSymbols() {
                               "    }\n"
                               "}\n"
                               "static int helper(int value)\n";
-    const auto symbols = ketplus::extractDocumentSymbols(source, QStringLiteral("c-cpp"));
+    const auto symbols = faifocode::extractDocumentSymbols(source, QStringLiteral("c-cpp"));
 
     QStringList names;
     for (const auto& symbol : symbols) {
@@ -290,32 +294,32 @@ void NavigationTest::extractsCppSymbols() {
 }
 
 void NavigationTest::extractsScriptAndMarkdownSymbols() {
-    const auto python = ketplus::extractDocumentSymbols(
+    const auto python = faifocode::extractDocumentSymbols(
         "class Foo:\n    def bar(self):\n        pass\n", QStringLiteral("python"));
     QCOMPARE(python.size(), 2);
     QCOMPARE(python.at(1).name, QStringLiteral("bar"));
     QCOMPARE(python.at(1).kind, QStringLiteral("function"));
     QCOMPARE(python.at(1).depth, 1);
 
-    const auto script = ketplus::extractDocumentSymbols(
+    const auto script = faifocode::extractDocumentSymbols(
         "export const load = async (id) => {\n}\nfunction save() {}\n",
         QStringLiteral("javascript-typescript"));
     QCOMPARE(script.size(), 2);
     QCOMPARE(script.at(0).name, QStringLiteral("load"));
     QCOMPARE(script.at(1).name, QStringLiteral("save"));
 
-    const auto markdown =
-        ketplus::extractDocumentSymbols("# Title\ntext\n## Details\n", QStringLiteral("markdown"));
+    const auto markdown = faifocode::extractDocumentSymbols("# Title\ntext\n## Details\n",
+                                                            QStringLiteral("markdown"));
     QCOMPARE(markdown.size(), 2);
     QCOMPARE(markdown.at(1).name, QStringLiteral("Details"));
     QCOMPARE(markdown.at(1).depth, 1);
     QCOMPARE(markdown.at(1).line, 3);
 
-    QVERIFY(ketplus::extractDocumentSymbols("{\"a\": 1}", QStringLiteral("json")).isEmpty());
+    QVERIFY(faifocode::extractDocumentSymbols("{\"a\": 1}", QStringLiteral("json")).isEmpty());
 }
 
 void NavigationTest::movesCaretToPosition() {
-    ketplus::EditorWidget editor;
+    faifocode::EditorWidget editor;
     editor.setText("one\ntwo\nthree");
     editor.setCaretPosition(5);
     QCOMPARE(editor.caretPosition(), 5);
@@ -335,9 +339,9 @@ void NavigationTest::messageDialogKeepsSafeDismissalAndExplicitChoices() {
         if (auto* dialog = window.findChild<faifo::Dialog*>())
             QTest::keyClick(dialog, Qt::Key_Escape);
     });
-    QCOMPARE(ketplus::message_dialog::warning(&window, "Unsaved changes", "Keep or discard edits?",
-                                              QMessageBox::Discard | QMessageBox::Cancel,
-                                              QMessageBox::Cancel),
+    QCOMPARE(faifocode::message_dialog::warning(
+                 &window, "Unsaved changes", "Keep or discard edits?",
+                 QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Cancel),
              QMessageBox::Cancel);
     QTimer::singleShot(0, &window, [&window] {
         auto* dialog = window.findChild<faifo::Dialog*>();
@@ -347,9 +351,9 @@ void NavigationTest::messageDialogKeepsSafeDismissalAndExplicitChoices() {
             if (button->property("standardButton").toInt() == int(QMessageBox::Discard))
                 button->click();
     });
-    QCOMPARE(ketplus::message_dialog::warning(&window, "Unsaved changes", "Discard edits?",
-                                              QMessageBox::Discard | QMessageBox::Cancel,
-                                              QMessageBox::Cancel),
+    QCOMPARE(faifocode::message_dialog::warning(&window, "Unsaved changes", "Discard edits?",
+                                                QMessageBox::Discard | QMessageBox::Cancel,
+                                                QMessageBox::Cancel),
              QMessageBox::Discard);
     QVERIFY(window.findChild<faifo::Dialog*>() == nullptr);
 }
@@ -359,8 +363,8 @@ void NavigationTest::numberDialogAcceptsOnlyTheRange() {
     window.resize(900, 600);
     window.show();
     const auto ask = [&window] {
-        return ketplus::message_dialog::number(&window, "Go to Line", "Line number (1–40)", 7, 1,
-                                               40, "Go");
+        return faifocode::message_dialog::number(&window, "Go to Line", "Line number (1–40)", 7, 1,
+                                                 40, "Go");
     };
     // Escape cancels; the field starts at the current value.
     QString initial;

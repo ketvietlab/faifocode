@@ -11,7 +11,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 Q_LOGGING_CATEGORY(lcSsh, "ketplus.remote.ssh")
 
 namespace {
@@ -291,4 +291,4 @@ void SshTunnel::resolve() {
         });
 }
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

@@ -8,7 +8,7 @@
 
 #include <utility>
 
-namespace ketplus::browser_tools {
+namespace faifocode::browser_tools {
 
 SourceCheckoutProvider::SourceCheckoutProvider(Settings settings, QString searchStart)
     : settings_(std::move(settings)), searchStart_(std::move(searchStart)) {}
@@ -57,4 +57,4 @@ std::optional<ToolLaunch> ToolPackageRegistry::resolve(const QString& toolId,
     return std::nullopt;
 }
 
-} // namespace ketplus::browser_tools
+} // namespace faifocode::browser_tools

@@ -26,9 +26,9 @@ class GitChangesPanelTest final : public QObject {
 };
 
 void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
-    ketplus::ThemeManager theme(*qApp);
-    theme.setMode(ketplus::ThemeManager::Mode::Light);
-    ketplus::GitSnapshot snapshot;
+    faifocode::ThemeManager theme(*qApp);
+    theme.setMode(faifocode::ThemeManager::Mode::Light);
+    faifocode::GitSnapshot snapshot;
     snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-desktop");
     snapshot.branch = QStringLiteral("develop");
     snapshot.files = {
@@ -46,7 +46,7 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
          QLatin1Char('.')},
     };
 
-    ketplus::GitChangesPanel panel;
+    faifocode::GitChangesPanel panel;
     panel.resize(224, 640);
     panel.setSnapshot(snapshot);
     panel.show();
@@ -94,17 +94,17 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     const auto capture = qEnvironmentVariable("KETPLUS_GIT_PANEL_CAPTURE");
     if (!capture.isEmpty())
         QVERIFY(panel.grab().save(capture));
-    QSignalSpy diffRequested(&panel, &ketplus::GitChangesPanel::diffRequested);
+    QSignalSpy diffRequested(&panel, &faifocode::GitChangesPanel::diffRequested);
     QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier,
                       tree->visualItemRect(changedFile).center());
     QCOMPARE(diffRequested.count(), 1);
-    QCOMPARE(diffRequested.constFirst().at(1).value<ketplus::GitDiffMode>(),
-             ketplus::GitDiffMode::Unstaged);
+    QCOMPARE(diffRequested.constFirst().at(1).value<faifocode::GitDiffMode>(),
+             faifocode::GitDiffMode::Unstaged);
 }
 
 void GitChangesPanelTest::keepsSelectionAcrossRefreshes() {
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::GitSnapshot snapshot;
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::GitSnapshot snapshot;
     snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-refresh");
     snapshot.branch = QStringLiteral("develop");
     for (int index = 0; index < 40; ++index)
@@ -113,7 +113,7 @@ void GitChangesPanelTest::keepsSelectionAcrossRefreshes() {
                                QLatin1Char('.'),
                                QLatin1Char('M')});
 
-    ketplus::GitChangesPanel panel;
+    faifocode::GitChangesPanel panel;
     panel.resize(224, 320);
     panel.setSnapshot(snapshot);
     panel.show();
@@ -128,7 +128,7 @@ void GitChangesPanelTest::keepsSelectionAcrossRefreshes() {
 
     // A save or a Git command refreshes with an unrelated new file at the top.
     snapshot.files.prepend({QStringLiteral("aaa/new.txt"), {}, QLatin1Char('.'), QLatin1Char('M')});
-    QSignalSpy diffRequested(&panel, &ketplus::GitChangesPanel::diffRequested);
+    QSignalSpy diffRequested(&panel, &faifocode::GitChangesPanel::diffRequested);
     panel.setSnapshot(snapshot);
     QVERIFY(tree->currentItem() != nullptr);
     QCOMPARE(tree->currentItem()->text(0), QStringLiteral("file30.cpp"));
@@ -139,13 +139,13 @@ void GitChangesPanelTest::keepsSelectionAcrossRefreshes() {
 // Under a group, folders and files take the Explorer's columns at every interface zoom: a folder
 // leads with its chevron, a file keeps that slot free, and a nested row hangs from a guide.
 void GitChangesPanelTest::foldersTakeTheExplorersColumns() {
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::GitSnapshot snapshot;
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::GitSnapshot snapshot;
     snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-columns");
     snapshot.branch = QStringLiteral("develop");
     snapshot.files = {{QStringLiteral("src/main.cpp"), {}, QLatin1Char('.'), QLatin1Char('M')},
                       {QStringLiteral("README.md"), {}, QLatin1Char('.'), QLatin1Char('M')}};
-    ketplus::GitChangesPanel panel;
+    faifocode::GitChangesPanel panel;
     panel.resize(320, 900);
     panel.setSnapshot(snapshot);
     panel.show();
@@ -179,10 +179,10 @@ void GitChangesPanelTest::foldersTakeTheExplorersColumns() {
         const auto px = [&appearance](qreal v) { return qRound(appearance.scaled(v)); };
         const auto file = faifo::fileRowRecipe(false, {}, appearance.theme());
         const auto header = faifo::groupHeaderRecipe(false, {}, appearance.theme());
-        const auto group0 = ketplus::tree_rows::sourceControlColumns(file, header, px);
-        const auto depth0 = ketplus::tree_rows::explorerColumns(file, 0, px);
-        const auto depth1 = ketplus::tree_rows::explorerColumns(file, 1, px);
-        const int guide = ketplus::tree_rows::indentGuide(file, 0, px);
+        const auto group0 = faifocode::tree_rows::sourceControlColumns(file, header, px);
+        const auto depth0 = faifocode::tree_rows::explorerColumns(file, 0, px);
+        const auto depth1 = faifocode::tree_rows::explorerColumns(file, 1, px);
+        const int guide = faifocode::tree_rows::indentGuide(file, 0, px);
         const auto background = [&image](const QRect& row) {
             return image.pixelColor(image.width() - 8, row.center().y());
         };
@@ -215,11 +215,11 @@ void GitChangesPanelTest::foldersTakeTheExplorersColumns() {
 }
 
 void GitChangesPanelTest::aClosedFolderStaysClosedAcrossRefreshes() {
-    ketplus::GitSnapshot snapshot;
+    faifocode::GitSnapshot snapshot;
     snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-folders");
     snapshot.files = {{QStringLiteral("src/a.cpp"), {}, QLatin1Char('.'), QLatin1Char('M')},
                       {QStringLiteral("docs/b.md"), {}, QLatin1Char('.'), QLatin1Char('M')}};
-    ketplus::GitChangesPanel panel;
+    faifocode::GitChangesPanel panel;
     panel.resize(320, 480);
     panel.setSnapshot(snapshot);
     panel.show();
@@ -245,8 +245,8 @@ void GitChangesPanelTest::aClosedFolderStaysClosedAcrossRefreshes() {
 }
 
 void GitChangesPanelTest::contextMenuKeepsItsTargetAcrossRefresh() {
-    ketplus::GitChangesPanel panel;
-    ketplus::GitSnapshot snapshot;
+    faifocode::GitChangesPanel panel;
+    faifocode::GitSnapshot snapshot;
     snapshot.repositoryRoot = QStringLiteral("/tmp/ketplus-refresh");
     snapshot.files = {{QStringLiteral("one.txt"), {}, QLatin1Char('.'), QLatin1Char('M')}};
     panel.setSnapshot(snapshot);
@@ -255,7 +255,7 @@ void GitChangesPanelTest::contextMenuKeepsItsTargetAcrossRefresh() {
     auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
     QVERIFY(tree);
     const QPoint position = tree->visualItemRect(tree->topLevelItem(0)->child(0)).center();
-    QSignalSpy requested(&panel, &ketplus::GitChangesPanel::diffRequested);
+    QSignalSpy requested(&panel, &faifocode::GitChangesPanel::diffRequested);
     QTimer::singleShot(0, &panel, [&] {
         auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
         if (!menu) {

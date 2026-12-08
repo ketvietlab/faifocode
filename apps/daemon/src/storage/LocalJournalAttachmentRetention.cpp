@@ -6,7 +6,7 @@
 #include <QVariant>
 #include <mutex>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr qint64 byteBudget = 1024 * 1024;
 constexpr int manifestLimit = 32;
@@ -236,4 +236,4 @@ bool LocalJournal::purgeExpiredAttachments() {
     transaction = false;
     return true;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

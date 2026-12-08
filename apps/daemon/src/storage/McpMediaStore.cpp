@@ -18,7 +18,7 @@
 #include <unistd.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 constexpr QFileDevice::Permissions ownerDirectory =
@@ -280,4 +280,4 @@ QJsonObject McpMediaStore::write(const QByteArray& bytes, const QString& extensi
     return reference;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

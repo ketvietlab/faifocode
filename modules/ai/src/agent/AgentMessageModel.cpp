@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 bool presentationHidden(const QVariantMap& item) {
     // Preserve canonical history/source indexes, but allocate no delegate or geometry
@@ -1467,4 +1467,4 @@ void AgentMessageModel::applyRenderedUpdate(const int sourceRow, const QVariantM
     settleMaterializing();
 }
 
-} // namespace ketplus
+} // namespace faifocode

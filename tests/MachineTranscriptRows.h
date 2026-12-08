@@ -7,7 +7,7 @@
 
 #include <QStringList>
 
-namespace ketplus::test {
+namespace faifocode::test {
 
 // The rows a remote conversation shows, read from the rich renderer's model (ketplus#598):
 // each row's Markdown body, or its command or target for an activity row without one.
@@ -25,4 +25,4 @@ inline QStringList transcriptRows(const MachineWorkspaceView& view) {
     return rows;
 }
 
-} // namespace ketplus::test
+} // namespace faifocode::test

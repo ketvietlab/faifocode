@@ -7,7 +7,7 @@
 #include <QPushButton>
 #include <QTabWidget>
 
-namespace ketplus::disk_change {
+namespace faifocode::disk_change {
 
 bool restoreBeforeSave(QWidget* parent, EditorWidget* editor) {
     if (!editor->isHibernated()) {
@@ -65,4 +65,4 @@ void refreshCleanTabs(QTabWidget* tabs) {
     }
 }
 
-} // namespace ketplus::disk_change
+} // namespace faifocode::disk_change

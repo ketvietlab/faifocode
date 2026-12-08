@@ -8,7 +8,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 
-namespace ketplus {
+namespace faifocode {
 
 // Settings → Computer use (ADR 0030, 0032): the opt-in for ketplus_computer, the work display and
 // the user's deny list.
@@ -37,4 +37,4 @@ class SettingsComputerPage final : public QWidget {
     QLabel* error_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

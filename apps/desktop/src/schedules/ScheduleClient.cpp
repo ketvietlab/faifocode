@@ -9,7 +9,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 
 ScheduleClient::ScheduleClient(QObject* parent) : QObject(parent) {}
 
@@ -222,4 +222,4 @@ std::optional<schedule::Run> ScheduleClient::run(const QString& runId) const {
     return std::nullopt;
 }
 
-} // namespace ketplus
+} // namespace faifocode

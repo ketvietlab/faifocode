@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr int maximumScrollbackLines = 5000;
@@ -389,4 +389,4 @@ void TerminalSession::emitContentChangedWhenReady() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

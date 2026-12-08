@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 // T-75 (ADR 0114 §7): the line a review verdict adds to Updates, which the leader reads in
 // its next digest, the team page shows and the phone receives.
@@ -53,4 +53,4 @@ struct Verdict final {
 [[nodiscard]] QString text(const Verdict& verdict);
 
 } // namespace verdict_line
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

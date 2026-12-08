@@ -8,7 +8,7 @@
 #include <QLabel>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 void SchemeLibraryPanel::duplicateSelected() {
     const auto original = library_.catalog().load(selectedId_);
     if (!original.success) {
@@ -121,4 +121,4 @@ void SchemeLibraryPanel::deleteSelected() {
     connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     dialog->open();
 }
-} // namespace ketplus
+} // namespace faifocode

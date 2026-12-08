@@ -13,13 +13,13 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 class SshLink;
 class SshMachineBackend;
 class SshDaemonInstaller;
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh
 
-namespace ketplus {
+namespace faifocode {
 
 // The SSH half of Connections (ADR 0119, docs/ssh-transport.md). Every machine saved in
 // SshMachineStore has one SshMachineBackend, and its live state, route, verified host key and
@@ -101,4 +101,4 @@ class LinuxSshMachines final : public QObject {
     QHash<QString, QPointer<remote::ssh::SshDaemonInstaller>> installers_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

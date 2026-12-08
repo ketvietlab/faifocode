@@ -2,7 +2,7 @@
 #include <QCoreApplication>
 #include <QTimer>
 #include <QUrl>
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const auto args = app.arguments();

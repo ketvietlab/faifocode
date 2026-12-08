@@ -10,7 +10,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QVBoxLayout>
-namespace ketplus {
+namespace faifocode {
 SettingsClaudeAnalytics::SettingsClaudeAnalytics(SettingsClaudeCredentials::Requester requester,
                                                  QWidget* parent)
     : QWidget(parent), requester_(std::move(requester)) {
@@ -121,4 +121,4 @@ void SettingsClaudeAnalytics::request(const QString& operation, const QJsonObjec
                    updateControls();
                });
 }
-} // namespace ketplus
+} // namespace faifocode

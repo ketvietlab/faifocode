@@ -1,7 +1,7 @@
 #include "DaemonClient.h"
 #include "agent/CodexAppServer.h"
 
-namespace ketplus {
+namespace faifocode {
 bool CodexAppServer::hasDaemonActivityGroups() const noexcept {
     return daemon_ && daemon_->hasFeature("transcript.activity_groups/1");
 }
@@ -38,4 +38,4 @@ void CodexAppServer::readDaemonActivityGroup(const QString& sessionId, const QJs
                                                std::move(callback));
                   });
 }
-} // namespace ketplus
+} // namespace faifocode

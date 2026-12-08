@@ -6,7 +6,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -132,4 +132,4 @@ QString TranscriptFileLinks::resolve(const QString& path, bool* final) {
     return found;
 }
 
-} // namespace ketplus
+} // namespace faifocode

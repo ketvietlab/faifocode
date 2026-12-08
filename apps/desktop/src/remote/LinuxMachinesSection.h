@@ -16,12 +16,12 @@ namespace faifo {
 class Dialog;
 }
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class ControlV2Client;
 class MachineBackend;
-} // namespace ketplus::remote
+} // namespace faifocode::remote
 
-namespace ketplus {
+namespace faifocode {
 
 class LinuxMachinesSection final : public QWidget {
     Q_OBJECT
@@ -78,4 +78,4 @@ class LinuxMachinesSection final : public QWidget {
     bool pairingEntryShown_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

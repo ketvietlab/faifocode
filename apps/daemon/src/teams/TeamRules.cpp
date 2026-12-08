@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace ketplus::daemon::teams::rules {
+namespace faifocode::daemon::teams::rules {
 namespace {
 
 TeamError refusal(const QString& code, const QString& message) { return {code, message}; }
@@ -120,7 +120,7 @@ std::optional<TeamError> validReviewRounds(const QJsonValue& value, int* rounds)
 }
 
 std::optional<TeamError> validLanguage(const QString& language) {
-    if (!::ketplus::remote::team_language::isSupported(language))
+    if (!::faifocode::remote::team_language::isSupported(language))
         return refusal(QStringLiteral("invalid_payload"),
                        QStringLiteral("Choose a content preference: follow prompt (\"auto\"), "
                                       "English (\"en\") or Vietnamese (\"vi\")."));
@@ -298,4 +298,4 @@ std::optional<TeamError> fence(const Team& team, const QString& type, const QJso
                      QStringLiteral("The team changed after you looked at it. Look again.")};
 }
 
-} // namespace ketplus::daemon::teams::rules
+} // namespace faifocode::daemon::teams::rules

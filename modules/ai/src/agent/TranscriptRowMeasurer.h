@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 
 // Measures a transcript row's body without realizing its delegate.
 //
@@ -101,4 +101,4 @@ class TranscriptRowMeasurer final : public QObject {
     quint64 generation_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

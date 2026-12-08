@@ -10,7 +10,7 @@ namespace r03 {
 
 // Shared by the existing daemon protocol suite and the isolated Release runner.
 inline void productionProjectionChecks() {
-    using namespace ketplus::daemon;
+    using namespace faifocode::daemon;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     LocalJournal journal(directory.filePath("synthetic.sqlite"));

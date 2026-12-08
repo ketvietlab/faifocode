@@ -2,7 +2,7 @@
 #include <QObject>
 #if defined(Q_OS_UNIX)
 #include <csignal>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 class UnixSignals final : public QObject {
   public:
     explicit UnixSignals(QObject* parent = nullptr);
@@ -15,5 +15,5 @@ class UnixSignals final : public QObject {
     struct sigaction previousInt_{};
     bool ready_{false};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon
 #endif

@@ -8,11 +8,11 @@
 
 #include <functional>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 class MachineBackend;
 }
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0119 "Binding to the selected machine": the window's one selected machine and the
 // MachineBackend of every machine the window knows. Connections registers a backend per machine
@@ -49,7 +49,7 @@ class MachineSelection final : public QObject {
     void select(const QString& machineId);
 
   signals:
-    void selectionChanged(const QString& machineId, ketplus::remote::MachineBackend* backend);
+    void selectionChanged(const QString& machineId, faifocode::remote::MachineBackend* backend);
     void backendsChanged();
 
   private:
@@ -57,4 +57,4 @@ class MachineSelection final : public QObject {
     QString selected_{QStringLiteral("local")};
 };
 
-} // namespace ketplus
+} // namespace faifocode

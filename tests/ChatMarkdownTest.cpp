@@ -15,7 +15,7 @@
 #include <QTextLayout>
 #include <QtTest>
 
-using ketplus::chat_markdown::escapeRawHtml;
+using faifocode::chat_markdown::escapeRawHtml;
 
 namespace {
 
@@ -59,9 +59,9 @@ class ChatMarkdownTest final : public QObject {
         QFile file(directory.filePath("10k rows.csv"));
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.close();
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.resize(900, 700);
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.selectWorktree(directory.path());
         view.show();
@@ -161,9 +161,9 @@ class ChatMarkdownTest final : public QObject {
     void preparesBareUrls() {
         QFETCH(QString, source);
         QFETCH(QString, expected);
-        const auto prepared = ketplus::chat_markdown::prepareForDisplay(source);
+        const auto prepared = faifocode::chat_markdown::prepareForDisplay(source);
         QCOMPARE(prepared, expected);
-        QCOMPARE(ketplus::chat_markdown::prepareForDisplay(prepared), prepared);
+        QCOMPARE(faifocode::chat_markdown::prepareForDisplay(prepared), prepared);
     }
 
     void bareUrlInTranscript_data() {
@@ -177,11 +177,11 @@ class ChatMarkdownTest final : public QObject {
         const QString url =
             QStringLiteral("http://127.0.0.1:60551/__atlas/crm/"
                            "screen?screen=partner-detail&id=PARTNER-70&sample-phone=away");
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         view.resize(900, 700);
-        ketplus::ThemeManager theme(*qApp);
-        theme.previewMode(dark ? ketplus::ThemeManager::Mode::Dark
-                               : ketplus::ThemeManager::Mode::Light);
+        faifocode::ThemeManager theme(*qApp);
+        theme.previewMode(dark ? faifocode::ThemeManager::Mode::Dark
+                               : faifocode::ThemeManager::Mode::Light);
         view.applyTheme(theme.palette());
         view.show();
         view.raise();
@@ -286,14 +286,14 @@ class ChatMarkdownTest final : public QObject {
     }
 
     void transcriptShowsTheWholeAnswer() {
-        ketplus::AgentWorkspaceView view;
+        faifocode::AgentWorkspaceView view;
         QCOMPARE(view.renderChatMarkdown(placeholderAnswer), escapeRawHtml(placeholderAnswer));
         // The Mermaid path rewrites the text line by line and must keep the escaping.
         QCOMPARE(view.renderChatMarkdown(QStringLiteral("A mermaid <b> diagram")),
                  QStringLiteral("A mermaid \\<b> diagram"));
 
         view.resize(900, 700);
-        ketplus::ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         view.applyTheme(theme.palette());
         view.show();
         view.resetMessages({QVariantMap{{"kind", "assistant"},

@@ -7,7 +7,7 @@
 
 #include <memory>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr int gitTimeoutMs = 10'000;
 } // namespace
@@ -45,4 +45,4 @@ void runGit(QObject* owner, const QString& directory, const QStringList& argumen
                    QStringList{QStringLiteral("--no-optional-locks")} + arguments);
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

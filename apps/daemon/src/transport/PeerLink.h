@@ -3,7 +3,7 @@
 #include "transport/FrameCodec.h"
 #include <QObject>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 // All methods and signals live on the daemon thread. Implementations marshal native callbacks.
 class PeerLink : public QObject {
     Q_OBJECT
@@ -24,4 +24,4 @@ class PeerLink : public QObject {
   private:
     qint64 diagnosticEpoch_{0};
 };
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

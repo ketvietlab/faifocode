@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // Connections: this Mac, paired phones and trusted Linux machines (over SSH or through the
 // FaifoCode Relay, ADR 0118), and the account. Pairing and trust are

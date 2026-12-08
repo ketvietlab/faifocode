@@ -14,7 +14,7 @@
 #include <functional>
 #include <utility>
 
-using namespace ketplus;
+using namespace faifocode;
 
 class SettingsTeamsPageTest final : public QObject {
     Q_OBJECT

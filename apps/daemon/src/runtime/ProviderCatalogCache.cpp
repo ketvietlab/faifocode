@@ -3,7 +3,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <utility>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 ProviderCatalogCache::ProviderCatalogCache(QObject* parent, int freshMs, int timeoutMs, int retryMs)
     : QObject(parent), freshMs_(freshMs), timeoutMs_(timeoutMs), retryMs_(retryMs) {
     clock_.start();
@@ -71,4 +71,4 @@ void ProviderCatalogCache::invalidate(const QString& key) {
     for (const auto& done : entry.waiters)
         done({}, "Provider runtime changed; refresh settings.");
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

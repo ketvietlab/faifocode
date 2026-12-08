@@ -8,7 +8,7 @@
 #include <ScintillaMessages.h>
 #include <ScintillaTypes.h>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr unsigned int message(const Scintilla::Message value) {
@@ -125,4 +125,4 @@ void EditorWidget::updateLineChanges() {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

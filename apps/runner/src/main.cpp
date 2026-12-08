@@ -8,5 +8,5 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setApplicationName(QStringLiteral("ketplus-runner"));
     QStringList arguments = QCoreApplication::arguments();
     arguments.removeFirst();
-    return ketplus::runner::app::runCli(arguments, ketplus::runner::app::systemEnvironment());
+    return faifocode::runner::app::runCli(arguments, faifocode::runner::app::systemEnvironment());
 }

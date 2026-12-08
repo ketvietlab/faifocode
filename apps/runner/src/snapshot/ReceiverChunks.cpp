@@ -1,7 +1,7 @@
 #include "protocol/FrameLimits.h"
 #include "snapshot/SnapshotStoreReceiver.h"
 
-namespace ketplus::runner::receiver {
+namespace faifocode::runner::receiver {
 namespace {
 
 constexpr qsizetype maxHeldChunks = 4; // paired or not, beyond the one being written
@@ -129,4 +129,4 @@ void SnapshotStoreReceiver::dropPartial() {
         [](quint64, const bool&) {});
 }
 
-} // namespace ketplus::runner::receiver
+} // namespace faifocode::runner::receiver

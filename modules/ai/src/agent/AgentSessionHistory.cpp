@@ -19,7 +19,7 @@
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionState.h"
 
-namespace ketplus {
+namespace faifocode {
 using namespace agent_message;
 
 void AgentSessionManager::hydrateConversation(const SessionPtr& session, bool loadOlder) {
@@ -394,4 +394,4 @@ void AgentSessionManager::cancelConversationCopy(const QString& worktreePath) {
     emitHistoryState(session);
 }
 
-} // namespace ketplus
+} // namespace faifocode

@@ -167,8 +167,8 @@ class LiteWindowTest final : public QObject {
         write(workspace.filePath(QStringLiteral("compile_commands.json")),
               QJsonDocument(QJsonArray{command}).toJson());
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.resize(1000, 800);
         window.openFolder(workspace.path());
         window.openFile(source);
@@ -176,7 +176,7 @@ class LiteWindowTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         auto* tabs = window.findChild<QTabWidget*>();
         QVERIFY(tabs);
-        auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         QVERIFY(editor);
         const QByteArray firstEdit = prefix + "Alpha::pick(0.0); }\n";
         editor->setText(firstEdit);
@@ -191,7 +191,7 @@ class LiteWindowTest final : public QObject {
                           Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
         QApplication::sendEvent(editor->viewport(), &click);
         QTRY_VERIFY_WITH_TIMEOUT(tabs->currentWidget() != editor, 10000);
-        auto* target = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        auto* target = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         QVERIFY(target);
         QCOMPARE(QFileInfo(target->document().filePath()).canonicalFilePath(),
                  QFileInfo(declarations).canonicalFilePath());
@@ -206,7 +206,7 @@ class LiteWindowTest final : public QObject {
         QTest::keyClick(editor, Qt::Key_F12);
         QTRY_COMPARE_WITH_TIMEOUT(tabs->currentWidget(), target, 10000);
         QCOMPARE(target->caretPosition(), body.lastIndexOf("pick(int)"));
-        QVERIFY(!window.findChild<ketplus::SearchPanel*>());
+        QVERIFY(!window.findChild<faifocode::SearchPanel*>());
     }
 
     void modifierClickResolvesDefinitionWithoutOpeningSearch() {
@@ -223,8 +223,8 @@ class LiteWindowTest final : public QObject {
             write(workspace.filePath(targetName), targetText);
         }
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.resize(1000, 800);
         window.openFolder(workspace.path());
         window.openFile(source);
@@ -233,7 +233,7 @@ class LiteWindowTest final : public QObject {
         auto* tabs = window.findChild<QTabWidget*>();
         QVERIFY(tabs);
         const auto currentEditor = [tabs] {
-            return qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            return qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         };
         auto* editor = currentEditor();
         QVERIFY(editor);
@@ -247,7 +247,7 @@ class LiteWindowTest final : public QObject {
             editor->send(static_cast<unsigned int>(Scintilla::Message::PointYFromPosition), 0,
                          position) +
                 2);
-        QSignalSpy definition(editor, &ketplus::EditorWidget::definitionRequested);
+        QSignalSpy definition(editor, &faifocode::EditorWidget::definitionRequested);
         QSignalSpy status(window.statusBar(), &QStatusBar::messageChanged);
         QMouseEvent event(QEvent::MouseButtonPress, click, editor->viewport()->mapToGlobal(click),
                           Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
@@ -264,13 +264,13 @@ class LiteWindowTest final : public QObject {
             QTRY_COMPARE(currentEditor()->document().filePath(), target);
         }
         QCOMPARE(currentEditor()->currentLine(), targetLine);
-        QVERIFY(!window.findChild<ketplus::SearchPanel*>());
+        QVERIFY(!window.findChild<faifocode::SearchPanel*>());
     }
 
     void colorSchemeCommandOpensKeyboardPicker() {
         QTemporaryDir selection;
-        ketplus::ThemeManager theme(*qApp, nullptr, selection.path());
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp, nullptr, selection.path());
+        faifocode::MainWindow window(theme);
         window.resize(1000, 800);
         window.show();
         auto* action = window.findChild<QAction*>(QStringLiteral("selectColorScheme"));
@@ -285,14 +285,14 @@ class LiteWindowTest final : public QObject {
 
     void themeChangeKeepsAnActiveDiffTab() {
         QTemporaryDir selection;
-        ketplus::ThemeManager theme(*qApp, nullptr, selection.path());
-        theme.setMode(ketplus::ThemeManager::Mode::Light);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp, nullptr, selection.path());
+        theme.setMode(faifocode::ThemeManager::Mode::Light);
+        faifocode::MainWindow window(theme);
         auto* tabs = window.findChild<QTabWidget*>();
         QVERIFY(tabs);
-        auto* diff = new ketplus::GitDiffView(tabs);
+        auto* diff = new faifocode::GitDiffView(tabs);
         tabs->setCurrentIndex(tabs->addTab(diff, QStringLiteral("Diff")));
-        theme.setMode(ketplus::ThemeManager::Mode::Dark);
+        theme.setMode(faifocode::ThemeManager::Mode::Dark);
         QCOMPARE(tabs->currentWidget(), diff);
         QVERIFY(theme.palette().dark);
     }
@@ -301,13 +301,13 @@ class LiteWindowTest final : public QObject {
         QTemporaryDir other;
         QVERIFY(other.isValid());
         write(other.filePath(QStringLiteral("notes.md")), "# Guide\n");
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         viewAction(window, QStringLiteral("Search in Files"))->trigger();
-        auto* search = window.findChild<ketplus::SearchPanel*>();
+        auto* search = window.findChild<faifocode::SearchPanel*>();
         QVERIFY(search != nullptr);
-        ketplus::WorkspaceSearchOptions options;
+        faifocode::WorkspaceSearchOptions options;
         options.query = QStringLiteral("Guide");
         search->setOptions(options);
         emit search->searchRequested();
@@ -328,8 +328,8 @@ class LiteWindowTest final : public QObject {
     }
 
     void sidePanelStartsClosedAndItsButtonTogglesIt() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -350,8 +350,8 @@ class LiteWindowTest final : public QObject {
     }
 
     void explorerShowsTheFolderAsItsRootRow() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         viewAction(window, QStringLiteral("Explorer"))->trigger();
         auto* root = window.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"));
@@ -377,8 +377,8 @@ class LiteWindowTest final : public QObject {
     }
 
     void activityBarMarksThePanelOnScreen() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -392,7 +392,7 @@ class LiteWindowTest final : public QObject {
         QCOMPARE(window.findChild<QTreeView*>(QStringLiteral("explorerTree"))->window(), &window);
         QCOMPARE(window.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"))->width(),
                  qRound(faifo::Appearance::instance().scaled(
-                     ketplus::NavigationPanelWidth::defaultWidth)));
+                     faifocode::NavigationPanelWidth::defaultWidth)));
 
         // Switching panels sets the actions under signal blockers; the buttons still repaint.
         PaintCounter counter;
@@ -417,23 +417,23 @@ class LiteWindowTest final : public QObject {
         git.setWorkingDirectory(repository.path());
         git.start(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-q")});
         QVERIFY(git.waitForFinished(10000) && git.exitCode() == 0);
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.resize(1280, 820);
         window.openFolder(repository.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         const int standard = qRound(
-            faifo::Appearance::instance().scaled(ketplus::NavigationPanelWidth::defaultWidth));
+            faifo::Appearance::instance().scaled(faifocode::NavigationPanelWidth::defaultWidth));
         viewAction(window, QStringLiteral("Explorer"))->trigger();
-        auto* explorer = window.findChild<ketplus::ExplorerPanel*>();
-        ketplus::GitChangesPanel* changes = nullptr;
+        auto* explorer = window.findChild<faifocode::ExplorerPanel*>();
+        faifocode::GitChangesPanel* changes = nullptr;
         QVERIFY(explorer != nullptr);
         QTRY_COMPARE(explorer->width(), standard);
         QTRY_VERIFY_WITH_TIMEOUT(viewAction(window, QStringLiteral("Source Control"))->isEnabled(),
                                  10000);
         viewAction(window, QStringLiteral("Source Control"))->trigger();
-        changes = window.findChild<ketplus::GitChangesPanel*>();
+        changes = window.findChild<faifocode::GitChangesPanel*>();
         QVERIFY(changes != nullptr);
         QTRY_COMPARE(changes->width(), standard);
 
@@ -456,14 +456,14 @@ class LiteWindowTest final : public QObject {
     }
 
     void sidePanelWidthFollowsTheZoom() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.resize(1280, 820);
         window.openFolder(workspace_.path());
         viewAction(window, QStringLiteral("Explorer"))->trigger();
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        auto* explorer = window.findChild<ketplus::ExplorerPanel*>();
+        auto* explorer = window.findChild<faifocode::ExplorerPanel*>();
         // A width the user dragged scales with the zoom, too.
         auto* split = qobject_cast<QSplitter*>(explorer->parentWidget());
         QVERIFY(split != nullptr);
@@ -482,26 +482,26 @@ class LiteWindowTest final : public QObject {
     }
 
     void revealOpensACollapsedRoot() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         viewAction(window, QStringLiteral("Explorer"))->trigger();
         auto* root = window.findChild<faifo::FileRow*>(QStringLiteral("explorerRoot"));
         auto* tree = window.findChild<QTreeView*>(QStringLiteral("explorerTree"));
         root->click();
         QVERIFY(!tree->isVisibleTo(&window));
-        auto* explorer = window.findChild<ketplus::ExplorerPanel*>();
+        auto* explorer = window.findChild<faifocode::ExplorerPanel*>();
         explorer->revealPath(explorer->rootPath() + QStringLiteral("/docs/guide.md"));
         QVERIFY(root->isChecked());
         QVERIFY(tree->isVisibleTo(&window));
     }
 
     void terminalSitsBelowTheEditorOnly() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         viewAction(window, QStringLiteral("Terminal"))->trigger();
-        auto* terminal = window.findChild<ketplus::TerminalPanel*>();
+        auto* terminal = window.findChild<faifocode::TerminalPanel*>();
         QVERIFY(terminal != nullptr);
         auto* column = window.findChild<QWidget*>(QStringLiteral("editorColumn"));
         QVERIFY(column->isAncestorOf(terminal));
@@ -510,8 +510,8 @@ class LiteWindowTest final : public QObject {
     }
 
     void oneStatusBarAndTabIcons() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         window.openFile(workspace_.filePath(QStringLiteral("main.cpp")));
         window.openFile(workspace_.filePath(QStringLiteral("docs/guide.md")));
@@ -573,8 +573,8 @@ class LiteWindowTest final : public QObject {
                      QStringLiteral("-qm"), QStringLiteral("start")}));
         write(repository.filePath(QStringLiteral("changed.txt")), "after\n");
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository.path());
         window.openFile(repository.filePath(QStringLiteral("changed.txt")));
         auto* tabs = window.findChild<QTabWidget*>();
@@ -598,7 +598,7 @@ class LiteWindowTest final : public QObject {
         const QString first = checkout.filePath("link-one.txt");
         const QString second = checkout.filePath("link-two.txt");
         for (const auto& path : {first, second}) {
-            const auto error = ketplus::test::createSymlink(external, path);
+            const auto error = faifocode::test::createSymlink(external, path);
             QVERIFY2(error.isEmpty(), qPrintable(error));
         }
 
@@ -610,27 +610,27 @@ class LiteWindowTest final : public QObject {
             QVERIFY(git.waitForFinished(10000) && git.exitCode() == 0);
         }
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(checkout.path());
-        auto* git = window.findChild<ketplus::GitService*>();
+        auto* git = window.findChild<faifocode::GitService*>();
         QVERIFY(git);
         QTRY_COMPARE(git->snapshot().files.size(), 2);
         auto* sourceControl = viewAction(window, QStringLiteral("Source Control"));
         QVERIFY(sourceControl && sourceControl->isEnabled());
         sourceControl->trigger();
-        auto* panel = window.findChild<ketplus::GitChangesPanel*>();
+        auto* panel = window.findChild<faifocode::GitChangesPanel*>();
         QVERIFY(panel);
         auto* tabs = window.findChild<QTabWidget*>();
         QVERIFY(tabs);
         for (const auto& path : {first, second}) {
-            emit panel->diffRequested(path, ketplus::GitDiffMode::Unstaged);
-            QTRY_VERIFY(qobject_cast<ketplus::GitDiffView*>(tabs->currentWidget()));
-            QTRY_COMPARE(qobject_cast<ketplus::GitDiffView*>(tabs->currentWidget())->filePath(),
+            emit panel->diffRequested(path, faifocode::GitDiffMode::Unstaged);
+            QTRY_VERIFY(qobject_cast<faifocode::GitDiffView*>(tabs->currentWidget()));
+            QTRY_COMPARE(qobject_cast<faifocode::GitDiffView*>(tabs->currentWidget())->filePath(),
                          path);
         }
-        QCOMPARE(tabs->findChildren<ketplus::GitDiffView*>().size(), 2);
-        auto* diff = qobject_cast<ketplus::GitDiffView*>(tabs->currentWidget());
+        QCOMPARE(tabs->findChildren<faifocode::GitDiffView*>().size(), 2);
+        auto* diff = qobject_cast<faifocode::GitDiffView*>(tabs->currentWidget());
         emit diff->refreshRequested(diff->filePath(), diff->mode());
         QTRY_COMPARE(window.statusBar()->currentMessage(), QStringLiteral("Updated Git diff"));
     }
@@ -643,8 +643,8 @@ class LiteWindowTest final : public QObject {
         git.setWorkingDirectory(repository.path());
         git.start(QStringLiteral("git"), {QStringLiteral("init"), QStringLiteral("-q")});
         QVERIFY(git.waitForFinished(10000) && git.exitCode() == 0);
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(repository.path());
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -707,20 +707,20 @@ class LiteWindowTest final : public QObject {
     void reviewCaptureRunsItsSteps() {
         QTemporaryDir out;
         QVERIFY(out.isValid());
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(workspace_.path());
         window.show();
         const auto saved = out.filePath(QStringLiteral("terminal.png"));
         qputenv("KETPLUS_CAPTURE_STEPS", "View/Terminal");
-        ketplus::runReviewCapture(theme, window, saved);
+        faifocode::runReviewCapture(theme, window, saved);
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(saved), 5000);
-        QVERIFY(window.findChild<ketplus::TerminalPanel*>() != nullptr);
+        QVERIFY(window.findChild<faifocode::TerminalPanel*>() != nullptr);
 
         // A step that finds nothing fails the capture instead of saving the wrong state.
         const auto missing = out.filePath(QStringLiteral("missing.png"));
         qputenv("KETPLUS_CAPTURE_STEPS", "View/No Such Panel");
-        ketplus::runReviewCapture(theme, window, missing);
+        faifocode::runReviewCapture(theme, window, missing);
         QTest::qWait(2000);
         QVERIFY(!QFile::exists(missing));
         qunsetenv("KETPLUS_CAPTURE_STEPS");
@@ -732,31 +732,31 @@ class LiteWindowTest final : public QObject {
         const QString source = workspace_.filePath(QStringLiteral("main.cpp"));
         const QString guide = workspace_.filePath(QStringLiteral("docs/guide.md"));
         {
-            ketplus::ThemeManager theme(*qApp);
-            ketplus::MainWindow window(theme);
+            faifocode::ThemeManager theme(*qApp);
+            faifocode::MainWindow window(theme);
             window.openFolder(workspace_.path());
             window.openFile(source);
             auto* tabs = window.findChild<QTabWidget*>();
-            auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
             QVERIFY(editor != nullptr);
             editor->setCaretPosition(4);
             window.openFile(guide);
             QVERIFY(window.close());
         }
 
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         QVERIFY(window.restoreSession());
         auto* tabs = window.findChild<QTabWidget*>();
         QCOMPARE(tabs->count(), 2);
-        auto* active = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        auto* active = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         QVERIFY(active != nullptr);
         QCOMPARE(QFileInfo(active->document().filePath()), QFileInfo(guide));
-        auto* first = qobject_cast<ketplus::EditorWidget*>(tabs->widget(0));
+        auto* first = qobject_cast<faifocode::EditorWidget*>(tabs->widget(0));
         QVERIFY(first != nullptr);
         QCOMPARE(QFileInfo(first->document().filePath()), QFileInfo(source));
         QCOMPARE(first->caretPosition(), sptr_t(4));
-        QVERIFY(window.findChild<ketplus::ExplorerPanel*>() != nullptr);
+        QVERIFY(window.findChild<faifocode::ExplorerPanel*>() != nullptr);
 
         // A file removed since then is left out.
         QSettings().setValue(
@@ -764,16 +764,16 @@ class LiteWindowTest final : public QObject {
             QVariantList{QVariantMap{
                 {QStringLiteral("path"), workspace_.filePath(QStringLiteral("gone.cpp"))}}});
         QSettings().setValue(QStringLiteral("session/workspace"), QString());
-        ketplus::MainWindow empty(theme);
+        faifocode::MainWindow empty(theme);
         QVERIFY(!empty.restoreSession());
     }
 
     // Edit > Keymap lays another editor's shortcuts over the menus: every name the presets use
     // is a menu command, no two commands share a key, and FaifoCode brings the menus' own back.
     void keymapPresetsSwitchShortcuts() {
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
-        ketplus::keymap::Keymap probe;
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        faifocode::keymap::Keymap probe;
         probe.captureDefaults(window.menuBar());
         auto* keymapAction = menuAction(window, QStringLiteral("Edit"), QStringLiteral("Keymap"));
         QVERIFY(keymapAction != nullptr && keymapAction->menu() != nullptr);
@@ -803,7 +803,7 @@ class LiteWindowTest final : public QObject {
 
         for (auto* choice : keymapMenu->actions()) {
             const QString name = choice->text();
-            const auto preset = ketplus::keymap::presetFromKey(choice->data().toString());
+            const auto preset = faifocode::keymap::presetFromKey(choice->data().toString());
             QVERIFY(preset.has_value());
             QVERIFY2(probe.unknownPaths(*preset).isEmpty(),
                      qPrintable(probe.unknownPaths(*preset).join(", ")));
@@ -836,13 +836,13 @@ class LiteWindowTest final : public QObject {
                  addNext);
         QVERIFY(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Selection"),
                            QStringLiteral("Add Next Occurrence")) != addNext);
-        QCOMPARE(ketplus::keymap::loadPreset(), ketplus::keymap::Preset::JetBrains);
+        QCOMPARE(faifocode::keymap::loadPreset(), faifocode::keymap::Preset::JetBrains);
 
         keymapMenu->actions().first()->trigger();
         QCOMPARE(shortcutOf(QStringLiteral("Edit"), QStringLiteral("Selection"),
                             QStringLiteral("Add Next Occurrence")),
                  addNext);
-        QCOMPARE(ketplus::keymap::loadPreset(), ketplus::keymap::Preset::FaifoCode);
+        QCOMPARE(faifocode::keymap::loadPreset(), faifocode::keymap::Preset::FaifoCode);
     }
 
     // A file previewed from the Explorer replaces the last preview until it is edited, its
@@ -855,11 +855,11 @@ class LiteWindowTest final : public QObject {
             paths.append(directory.filePath(QString::fromLatin1(name)));
             write(paths.last(), name);
         }
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         auto* tabs = window.findChild<QTabWidget*>();
         const auto currentPath = [tabs] {
-            auto* editor = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
             return editor != nullptr ? QFileInfo(editor->document().filePath()).fileName()
                                      : QString();
         };
@@ -874,7 +874,7 @@ class LiteWindowTest final : public QObject {
         QCOMPARE(tabs->count(), 2);
         QCOMPARE(currentPath(), QStringLiteral("c.txt"));
 
-        auto* edited = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+        auto* edited = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
         edited->replaceAllText("changed");
         window.previewFile(paths.at(3));
         QCOMPARE(tabs->count(), 3);
@@ -902,18 +902,18 @@ class LiteWindowTest final : public QObject {
         const QString path = directory.filePath(QStringLiteral("draft.txt"));
         write(path, "on disk\n");
         {
-            ketplus::ThemeManager theme(*qApp);
-            ketplus::MainWindow window(theme);
+            faifocode::ThemeManager theme(*qApp);
+            faifocode::MainWindow window(theme);
             window.openFile(path);
             auto* tabs = window.findChild<QTabWidget*>();
-            auto* file = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            auto* file = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
             QVERIFY(file != nullptr);
             file->replaceAllText("edited\n");
             QVERIFY(file->document().isModified());
             auto* newTab = menuAction(window, QStringLiteral("File"), QStringLiteral("New Tab"));
             QVERIFY(newTab != nullptr);
             newTab->trigger();
-            auto* untitled = qobject_cast<ketplus::EditorWidget*>(tabs->currentWidget());
+            auto* untitled = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
             QVERIFY(untitled != nullptr && untitled != file);
             untitled->replaceAllText("scratch");
             // No dialog: a modal one would block here.
@@ -924,17 +924,17 @@ class LiteWindowTest final : public QObject {
         QCOMPARE(disk.readAll(), QByteArray("on disk\n"));
 
         {
-            ketplus::ThemeManager theme(*qApp);
-            ketplus::MainWindow window(theme);
+            faifocode::ThemeManager theme(*qApp);
+            faifocode::MainWindow window(theme);
             QVERIFY(window.restoreSession());
             auto* tabs = window.findChild<QTabWidget*>();
             QCOMPARE(tabs->count(), 2);
-            auto* file = qobject_cast<ketplus::EditorWidget*>(tabs->widget(0));
+            auto* file = qobject_cast<faifocode::EditorWidget*>(tabs->widget(0));
             QVERIFY(file != nullptr);
             QCOMPARE(QFileInfo(file->document().filePath()), QFileInfo(path));
             QCOMPARE(file->text(), QByteArray("edited\n"));
             QVERIFY(file->document().isModified());
-            auto* untitled = qobject_cast<ketplus::EditorWidget*>(tabs->widget(1));
+            auto* untitled = qobject_cast<faifocode::EditorWidget*>(tabs->widget(1));
             QVERIFY(untitled != nullptr && untitled->document().isUntitled());
             QCOMPARE(untitled->text(), QByteArray("scratch"));
             QCOMPARE(tabs->currentWidget(), untitled);
@@ -957,11 +957,11 @@ class LiteWindowTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString path = directory.filePath(QStringLiteral("notes.txt"));
         write(path, "first\n");
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFile(path);
-        auto* editor =
-            qobject_cast<ketplus::EditorWidget*>(window.findChild<QTabWidget*>()->currentWidget());
+        auto* editor = qobject_cast<faifocode::EditorWidget*>(
+            window.findChild<QTabWidget*>()->currentWidget());
         QVERIFY(editor != nullptr);
         auto* autoSave = menuAction(window, QStringLiteral("File"), QStringLiteral("Auto Save"));
         auto* trim = menuAction(window, QStringLiteral("File"),

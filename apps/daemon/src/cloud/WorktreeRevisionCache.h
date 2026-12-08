@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The workspace revision each heartbeat publishes for a worktree (a hash of HEAD, the status and
 // dirty content). Computing it runs git twice per worktree, which for every stored conversation
@@ -49,4 +49,4 @@ class WorktreeRevisionCache final {
     QHash<QString, Entry> entries_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

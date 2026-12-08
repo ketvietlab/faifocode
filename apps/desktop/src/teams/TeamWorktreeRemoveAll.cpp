@@ -17,7 +17,7 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 using team_page::Text;
@@ -205,4 +205,4 @@ faifo::Dialog* teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, con
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

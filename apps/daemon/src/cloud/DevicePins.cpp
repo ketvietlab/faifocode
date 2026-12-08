@@ -6,7 +6,7 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 const QString account = QStringLiteral("device-pins");
@@ -190,4 +190,4 @@ QJsonArray DevicePins::trusted(const QJsonArray& devices, QString* error) const 
     return result;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

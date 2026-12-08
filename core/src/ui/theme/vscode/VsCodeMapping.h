@@ -1,7 +1,7 @@
 #pragma once
 #include "ui/theme/ColorScheme.h"
 #include <array>
-namespace ketplus::vscode_detail {
+namespace faifocode::vscode_detail {
 struct WorkbenchMapping {
     SchemeColors ColorScheme::* group;
     const char* key;
@@ -165,4 +165,4 @@ inline constexpr RoleScope roleScopes[] = {
     {"constant", "variable.other.constant.ts"},
     {"operator", "keyword.operator.arithmetic.ts"},
 };
-} // namespace ketplus::vscode_detail
+} // namespace faifocode::vscode_detail

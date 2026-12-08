@@ -5,7 +5,7 @@
 #include <QVariantList>
 #include <QVector>
 
-namespace ketplus::file_mentions {
+namespace faifocode::file_mentions {
 
 // A composer mention: `@src/main.cpp`, `@docs/` or `@"path with spaces"`.
 struct Mention {
@@ -45,4 +45,4 @@ struct ResolvedMention {
 
 [[nodiscard]] QString insertionText(const QString& relativePath);
 
-} // namespace ketplus::file_mentions
+} // namespace faifocode::file_mentions

@@ -6,7 +6,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 // Reads again every live task whose remote job has started, through `changed`: the remote jobs
 // service may have ended one before the runtime held its port, for example at a daemon start.
@@ -19,4 +19,4 @@ void readStartedAgain(const LiveTasks& live, const QSqlDatabase& database, const
             changed(id);
 }
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

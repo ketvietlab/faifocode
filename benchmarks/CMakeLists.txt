@@ -1,103 +1,103 @@
-qt_add_executable(ketplus_repository_metadata_benchmark RepositoryMetadataBenchmark.cpp)
-target_link_libraries(ketplus_repository_metadata_benchmark PRIVATE ketplus_desktop_support)
-ketplus_enable_warnings(ketplus_repository_metadata_benchmark)
+qt_add_executable(faifocode_repository_metadata_benchmark RepositoryMetadataBenchmark.cpp)
+target_link_libraries(faifocode_repository_metadata_benchmark PRIVATE faifocode_desktop_support)
+faifocode_enable_warnings(faifocode_repository_metadata_benchmark)
 
-qt_add_executable(ketplus_editor_benchmark EditorBenchmark.cpp)
-target_link_libraries(ketplus_editor_benchmark PRIVATE
+qt_add_executable(faifocode_editor_benchmark EditorBenchmark.cpp)
+target_link_libraries(faifocode_editor_benchmark PRIVATE
     Qt6::Widgets
-    KetPlusCM::editor
+    FaifoCodeCM::editor
 )
-ketplus_enable_warnings(ketplus_editor_benchmark)
+faifocode_enable_warnings(faifocode_editor_benchmark)
 
-qt_add_executable(ketplus_agent_benchmark AgentWorkspaceBenchmark.cpp)
-target_link_libraries(ketplus_agent_benchmark PRIVATE
+qt_add_executable(faifocode_agent_benchmark AgentWorkspaceBenchmark.cpp)
+target_link_libraries(faifocode_agent_benchmark PRIVATE
     Qt6::Quick
     Qt6::Widgets
-    ketplus_ai
-    KetPlusCM::ui
+    faifocode_ai
+    FaifoCodeCM::ui
 )
-ketplus_enable_warnings(ketplus_agent_benchmark)
+faifocode_enable_warnings(faifocode_agent_benchmark)
 
-qt_add_executable(ketplus_agent_idle_benchmark AgentIdleBenchmark.cpp AgentTranscriptFixture.cpp)
-target_link_libraries(ketplus_agent_idle_benchmark PRIVATE
-    Qt6::Quick Qt6::Widgets ketplus_ai KetPlusCM::ui
+qt_add_executable(faifocode_agent_idle_benchmark AgentIdleBenchmark.cpp AgentTranscriptFixture.cpp)
+target_link_libraries(faifocode_agent_idle_benchmark PRIVATE
+    Qt6::Quick Qt6::Widgets faifocode_ai FaifoCodeCM::ui
 )
 # The mock's screenshots, for --transcript captures.
-target_compile_definitions(ketplus_agent_idle_benchmark PRIVATE
-    KETPLUS_MOCK_ASSETS="${PROJECT_SOURCE_DIR}/mockups/qt/assets")
-ketplus_enable_warnings(ketplus_agent_idle_benchmark)
+target_compile_definitions(faifocode_agent_idle_benchmark PRIVATE
+    FAIFOCODE_MOCK_ASSETS="${PROJECT_SOURCE_DIR}/mockups/qt/assets")
+faifocode_enable_warnings(faifocode_agent_idle_benchmark)
 if(APPLE)
-    set_target_properties(ketplus_agent_idle_benchmark PROPERTIES
+    set_target_properties(faifocode_agent_idle_benchmark PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_GUI_IDENTIFIER dev.ketplus.benchmark.idle
         MACOSX_BUNDLE_BUNDLE_NAME "KetPlus Idle Benchmark"
     )
 endif()
 
-qt_add_executable(ketplus_daemon_restore_benchmark DaemonRestoreBenchmark.cpp)
-target_link_libraries(ketplus_daemon_restore_benchmark PRIVATE
+qt_add_executable(faifocode_daemon_restore_benchmark DaemonRestoreBenchmark.cpp)
+target_link_libraries(faifocode_daemon_restore_benchmark PRIVATE
     Qt6::Core
-    ketplus_ai
-    ketplus_daemon_core
+    faifocode_ai
+    faifocode_daemon_core
 )
-ketplus_enable_warnings(ketplus_daemon_restore_benchmark)
+faifocode_enable_warnings(faifocode_daemon_restore_benchmark)
 
-qt_add_executable(ketplus_conversation_switch_benchmark ConversationSwitchBenchmark.cpp)
-target_link_libraries(ketplus_conversation_switch_benchmark PRIVATE
-    Qt6::Gui ketplus_ai ketplus_daemon_core
+qt_add_executable(faifocode_conversation_switch_benchmark ConversationSwitchBenchmark.cpp)
+target_link_libraries(faifocode_conversation_switch_benchmark PRIVATE
+    Qt6::Gui faifocode_ai faifocode_daemon_core
 )
-ketplus_enable_warnings(ketplus_conversation_switch_benchmark)
+faifocode_enable_warnings(faifocode_conversation_switch_benchmark)
 
-qt_add_executable(ketplus_conversation_return_benchmark ConversationReturnBenchmark.cpp)
-target_include_directories(ketplus_conversation_return_benchmark PRIVATE
+qt_add_executable(faifocode_conversation_return_benchmark ConversationReturnBenchmark.cpp)
+target_include_directories(faifocode_conversation_return_benchmark PRIVATE
     ${PROJECT_SOURCE_DIR}/apps/daemon/src
 )
-target_link_libraries(ketplus_conversation_return_benchmark PRIVATE
+target_link_libraries(faifocode_conversation_return_benchmark PRIVATE
     Qt6::Quick
     Qt6::Widgets
-    ketplus_ai
-    ketplus_daemon_core
-    KetPlusCM::ui
+    faifocode_ai
+    faifocode_daemon_core
+    FaifoCodeCM::ui
 )
-ketplus_enable_warnings(ketplus_conversation_return_benchmark)
+faifocode_enable_warnings(faifocode_conversation_return_benchmark)
 
 
 # Needs a private daemon journal to replay, so it is never part of a default
 # build: enable it explicitly when measuring transcript scroll behaviour.
-option(KETPLUS_BUILD_TRANSCRIPT_SCROLL_BENCH
+option(FAIFOCODE_BUILD_TRANSCRIPT_SCROLL_BENCH
        "Build the transcript scroll benchmark (requires a local daemon journal to run)" OFF)
-if(KETPLUS_BUILD_TRANSCRIPT_SCROLL_BENCH)
-    qt_add_executable(ketplus_transcript_scroll_benchmark TranscriptScrollBenchmark.cpp)
-    target_include_directories(ketplus_transcript_scroll_benchmark PRIVATE
+if(FAIFOCODE_BUILD_TRANSCRIPT_SCROLL_BENCH)
+    qt_add_executable(faifocode_transcript_scroll_benchmark TranscriptScrollBenchmark.cpp)
+    target_include_directories(faifocode_transcript_scroll_benchmark PRIVATE
         ${PROJECT_SOURCE_DIR}/apps/daemon/src
     )
-    target_link_libraries(ketplus_transcript_scroll_benchmark PRIVATE
+    target_link_libraries(faifocode_transcript_scroll_benchmark PRIVATE
         Qt6::Quick
         Qt6::Widgets
-        ketplus_ai
-        ketplus_daemon_core
-        KetPlusCM::ui
+        faifocode_ai
+        faifocode_daemon_core
+        FaifoCodeCM::ui
     )
-    ketplus_enable_warnings(ketplus_transcript_scroll_benchmark)
+    faifocode_enable_warnings(faifocode_transcript_scroll_benchmark)
 
     # Synthetic journal for the benchmark above, so it can run without a real one.
-    qt_add_executable(ketplus_synthetic_transcript_journal SyntheticTranscriptJournal.cpp)
-    target_include_directories(ketplus_synthetic_transcript_journal PRIVATE
+    qt_add_executable(faifocode_synthetic_transcript_journal SyntheticTranscriptJournal.cpp)
+    target_include_directories(faifocode_synthetic_transcript_journal PRIVATE
         ${PROJECT_SOURCE_DIR}/apps/daemon/src
     )
-    target_link_libraries(ketplus_synthetic_transcript_journal PRIVATE ketplus_daemon_core)
-    ketplus_enable_warnings(ketplus_synthetic_transcript_journal)
+    target_link_libraries(faifocode_synthetic_transcript_journal PRIVATE faifocode_daemon_core)
+    faifocode_enable_warnings(faifocode_synthetic_transcript_journal)
 endif()
 
 # Large-install scale: the sidebar offscreen, and a journal for the real app.
-qt_add_executable(ketplus_sidebar_scale_benchmark SidebarScaleBenchmark.cpp)
-target_link_libraries(ketplus_sidebar_scale_benchmark PRIVATE ketplus_desktop_shell)
-ketplus_enable_warnings(ketplus_sidebar_scale_benchmark)
+qt_add_executable(faifocode_sidebar_scale_benchmark SidebarScaleBenchmark.cpp)
+target_link_libraries(faifocode_sidebar_scale_benchmark PRIVATE faifocode_desktop_shell)
+faifocode_enable_warnings(faifocode_sidebar_scale_benchmark)
 
 # Thousands of conversations over many repositories, for sidebar and restore scale.
-qt_add_executable(ketplus_large_workspace_journal LargeWorkspaceJournal.cpp)
-target_include_directories(ketplus_large_workspace_journal PRIVATE
+qt_add_executable(faifocode_large_workspace_journal LargeWorkspaceJournal.cpp)
+target_include_directories(faifocode_large_workspace_journal PRIVATE
     ${PROJECT_SOURCE_DIR}/apps/daemon/src
 )
-target_link_libraries(ketplus_large_workspace_journal PRIVATE ketplus_daemon_core)
-ketplus_enable_warnings(ketplus_large_workspace_journal)
+target_link_libraries(faifocode_large_workspace_journal PRIVATE faifocode_daemon_core)
+faifocode_enable_warnings(faifocode_large_workspace_journal)

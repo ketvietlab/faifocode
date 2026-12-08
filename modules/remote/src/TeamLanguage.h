@@ -8,7 +8,7 @@
 
 class QObject;
 
-namespace ketplus::remote::team_language {
+namespace faifocode::remote::team_language {
 
 inline const QString automatic = QStringLiteral("auto");
 inline const QString english = QStringLiteral("en");
@@ -46,4 +46,4 @@ void setAmbient(const QString& language, QObject* owner = nullptr);
 void clearAmbient(QObject* owner);
 [[nodiscard]] QString current();
 
-} // namespace ketplus::remote::team_language
+} // namespace faifocode::remote::team_language

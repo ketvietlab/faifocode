@@ -5,7 +5,7 @@
 #include <QObject>
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 // Runtime-local catalogs: shared by conversations, never persisted with credentials.
 class ProviderCatalogCache final : public QObject {
   public:
@@ -33,4 +33,4 @@ class ProviderCatalogCache final : public QObject {
     QElapsedTimer clock_;
     int freshMs_, timeoutMs_, retryMs_;
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

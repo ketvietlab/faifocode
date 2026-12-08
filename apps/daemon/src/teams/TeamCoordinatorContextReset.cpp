@@ -5,7 +5,7 @@
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 std::optional<TeamCoordinator::ContextResetPlan>
 TeamCoordinator::planContextReset(const QString& sessionId, const QString& taskHint,
@@ -105,4 +105,4 @@ std::optional<TeamError> TeamCoordinator::changeContextReset(Team& team, const Q
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

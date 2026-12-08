@@ -7,7 +7,7 @@
 #include <QString>
 
 // Helpers shared by the CloudControlClient translation units.
-namespace ketplus::daemon::cloud_control {
+namespace faifocode::daemon::cloud_control {
 
 inline QJsonObject object(const QJsonValue& value) {
     return value.isObject() ? value.toObject() : QJsonObject{};
@@ -38,4 +38,4 @@ inline QJsonArray daemonCapabilities() {
 [[nodiscard]] QJsonObject sourceContext(const QString& worktreePath, const QByteArray& salt,
                                         const QString& recordedRepository = {});
 
-} // namespace ketplus::daemon::cloud_control
+} // namespace faifocode::daemon::cloud_control

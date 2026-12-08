@@ -4,7 +4,7 @@
 #include <QList>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Bounds the worktrees paired devices create on this Mac (#86). Each creation is a full
 // checkout beside the repository, so a looping or compromised phone app could otherwise fill
@@ -27,4 +27,4 @@ class RemoteWorktreeQuota final {
     QHash<QString, QList<qint64>> created_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

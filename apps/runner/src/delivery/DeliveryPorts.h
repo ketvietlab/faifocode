@@ -10,7 +10,7 @@
 // What job delivery needs from the rest of the runner. Like the job session, it opens no socket
 // and reads no clock: every effect goes through these interfaces and every answer comes back as
 // a call on JobDelivery.
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 // A lease the Relay granted, with what the session and a restart need to know about it.
 struct HeldLease {
@@ -137,4 +137,4 @@ class DeliveryClock {
     virtual void disarm(DeliveryTimer timer) = 0;
 };
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

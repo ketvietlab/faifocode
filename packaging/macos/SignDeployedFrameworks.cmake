@@ -1,4 +1,4 @@
-if(NOT DEFINED KETPLUS_APP_BUNDLE OR NOT IS_DIRECTORY "${KETPLUS_APP_BUNDLE}")
+if(NOT DEFINED FAIFOCODE_APP_BUNDLE OR NOT IS_DIRECTORY "${FAIFOCODE_APP_BUNDLE}")
     message(FATAL_ERROR "KetPlus app bundle is unavailable for signing")
 endif()
 
@@ -8,8 +8,8 @@ endif()
 # daemon on launch. Re-sign whatever it left invalid, then the app, whose seal
 # records the nested signatures.
 file(GLOB deployed_frameworks LIST_DIRECTORIES true
-    "${KETPLUS_APP_BUNDLE}/Contents/Frameworks/*.framework"
-    "${KETPLUS_APP_BUNDLE}/Contents/Frameworks/*.dylib"
+    "${FAIFOCODE_APP_BUNDLE}/Contents/Frameworks/*.framework"
+    "${FAIFOCODE_APP_BUNDLE}/Contents/Frameworks/*.dylib"
 )
 set(resigned FALSE)
 foreach(framework IN LISTS deployed_frameworks)
@@ -36,11 +36,11 @@ endforeach()
 
 if(resigned)
     execute_process(
-        COMMAND /usr/bin/codesign --force --sign - "${KETPLUS_APP_BUNDLE}"
+        COMMAND /usr/bin/codesign --force --sign - "${FAIFOCODE_APP_BUNDLE}"
         RESULT_VARIABLE sign_result
         ERROR_VARIABLE sign_error
     )
     if(NOT sign_result EQUAL 0)
-        message(FATAL_ERROR "Unable to sign ${KETPLUS_APP_BUNDLE}: ${sign_error}")
+        message(FATAL_ERROR "Unable to sign ${FAIFOCODE_APP_BUNDLE}: ${sign_error}")
     endif()
 endif()

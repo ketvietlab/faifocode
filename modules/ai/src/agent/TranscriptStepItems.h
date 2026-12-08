@@ -2,7 +2,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // How provider tool items read as the steps of mockups/qt (TranscriptActivityItem.qml).
 
@@ -32,4 +32,4 @@ struct CommandStep {
 [[nodiscard]] QString browserStepTitle(const QString& operation, const QJsonObject& item,
                                        bool completed);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

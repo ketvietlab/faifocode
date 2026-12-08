@@ -5,7 +5,7 @@
 
 // A Relay link for Connections' tests: its backend follows connect and disconnect at once, as a
 // reachable relay would, and the test sets the pending commands.
-namespace ketplus::testing {
+namespace faifocode::testing {
 
 using ConnectionState = remote::MachineBackend::ConnectionState;
 
@@ -73,4 +73,4 @@ class FakeRelayLink final : public LinuxRelayLink {
     int pending{0};
 };
 
-} // namespace ketplus::testing
+} // namespace faifocode::testing

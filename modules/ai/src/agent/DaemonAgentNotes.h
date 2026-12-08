@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QVariantMap>
 
-namespace ketplus::agent_message {
+namespace faifocode::agent_message {
 
 // The mock's note for a message this conversation sent to another agent: "Message to
 // @agent/8941", then "DS Icon · Claude · Replied" and the start of the text. One note follows
@@ -24,4 +24,4 @@ QVariantMap repliedAgentNote(const QVariantMap& note);
 // The messages a delivered agent turn answers (`reply_to` of its replies).
 QStringList agentRepliesTo(const QJsonArray& agentMessages);
 
-} // namespace ketplus::agent_message
+} // namespace faifocode::agent_message

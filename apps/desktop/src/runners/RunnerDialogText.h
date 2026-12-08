@@ -8,7 +8,7 @@ class QWidget;
 // Text inside the runner dialogs. A dialog sits over the whole window, outside the Settings
 // page, so its labels take their colours and sizes from the Két field-row recipe and follow
 // theme and zoom changes themselves. Every label is plain text.
-namespace ketplus::runners::dialog_text {
+namespace faifocode::runners::dialog_text {
 
 enum class Role { Label, Help, Error, Code };
 
@@ -17,4 +17,4 @@ enum class Role { Label, Help, Error, Code };
 // every later change while `root` lives.
 void follow(QWidget* root);
 
-} // namespace ketplus::runners::dialog_text
+} // namespace faifocode::runners::dialog_text

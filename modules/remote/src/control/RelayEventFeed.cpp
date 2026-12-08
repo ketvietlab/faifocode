@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 namespace {
 const QString cursorsAccount = QStringLiteral("event-cursors");
 
@@ -237,4 +237,4 @@ bool RelayEventFeed::flush() {
     return true;
 }
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

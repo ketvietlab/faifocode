@@ -7,7 +7,7 @@
 #include <QSet>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString folded(const QString& text) { return text.trimmed().toCaseFolded(); }
@@ -132,4 +132,4 @@ QString TeamDeveloperRows::validate() {
     return problem;
 }
 
-} // namespace ketplus
+} // namespace faifocode

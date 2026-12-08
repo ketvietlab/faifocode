@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 void CodexAppServer::queueDaemonDiscovery(const QJsonObject& envelope) {
     const auto id = envelope.value("session_id").toString();
@@ -106,4 +106,4 @@ void CodexAppServer::discoverDaemonSessions() {
         });
 }
 
-} // namespace ketplus
+} // namespace faifocode

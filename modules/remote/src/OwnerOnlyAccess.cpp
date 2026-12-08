@@ -11,7 +11,7 @@
 #include <sddl.h>
 #endif
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 #if defined(Q_OS_WIN)
 namespace {
 // The user SID of `token` in `buffer`; null when it cannot be read.
@@ -113,4 +113,4 @@ bool restrictToCurrentUser(const QString& path, const bool directory, QString* e
 bool restrictToCurrentUser(const QString&, bool, QString*) { return true; }
 bool serverRunsAsCurrentUser(QLocalSocket*, QString*) { return true; }
 #endif
-} // namespace ketplus::remote
+} // namespace faifocode::remote

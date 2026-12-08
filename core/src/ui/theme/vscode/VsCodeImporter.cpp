@@ -2,7 +2,7 @@
 #include <QDir>
 #include <QFileInfo>
 
-namespace ketplus {
+namespace faifocode {
 using namespace vscode_detail;
 bool VsCodeImportResult::ok() const { return !schemes.isEmpty() && !failed(report); }
 namespace {
@@ -111,4 +111,4 @@ VsCodeImportResult VsCodeImporter::importVsix(const QString& path) {
         failure(result.report, manifestPath, QStringLiteral("No supported theme variants"));
     return result;
 }
-} // namespace ketplus
+} // namespace faifocode

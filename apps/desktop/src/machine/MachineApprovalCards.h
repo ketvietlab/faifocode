@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QWidget>
 
-namespace ketplus {
+namespace faifocode {
 
 class MachineConversationSession;
 
@@ -26,4 +26,4 @@ class MachineApprovalCards final : public QWidget {
     MachineConversationSession* session_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

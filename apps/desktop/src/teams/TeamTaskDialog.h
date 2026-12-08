@@ -15,7 +15,7 @@ class Select;
 class TextField;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDirectory;
 
@@ -101,4 +101,4 @@ class TeamTaskDialog final : public QWidget {
     int builds_{0};
 };
 
-} // namespace ketplus
+} // namespace faifocode

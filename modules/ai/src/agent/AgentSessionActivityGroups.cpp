@@ -3,7 +3,7 @@
 #include "agent/AgentSessionState.h"
 #include "agent/DaemonTranscriptProjection.h"
 
-namespace ketplus {
+namespace faifocode {
 void AgentSessionManager::setActivityGroupOpen(const QString& path, const QString& scope,
                                                const QString& key, bool expanded) {
     const auto session = sessions_.value(normalizedPath(path));
@@ -71,4 +71,4 @@ void AgentSessionManager::acceptActivityGroup(const SessionPtr& session,
                                    summary.value("last_change_cursor").toInteger(),
                                    summary.value("membership_cursor").toInteger());
 }
-} // namespace ketplus
+} // namespace faifocode

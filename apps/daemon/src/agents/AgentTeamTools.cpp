@@ -3,7 +3,7 @@
 #include <QJsonObject>
 #include <QStringList>
 
-namespace ketplus::daemon::agent_mcp {
+namespace faifocode::daemon::agent_mcp {
 namespace {
 
 QJsonObject text(const QString& description) {
@@ -342,4 +342,4 @@ QString teamOperationFor(const QString& tool) {
     return names().contains(tool) ? QStringLiteral("agents.") + tool : QString{};
 }
 
-} // namespace ketplus::daemon::agent_mcp
+} // namespace faifocode::daemon::agent_mcp

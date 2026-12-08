@@ -12,8 +12,8 @@
 #include <QTimer>
 #include <QtTest>
 
-using namespace ketplus;
-using namespace ketplus::remote;
+using namespace faifocode;
+using namespace faifocode::remote;
 class MachineAttachmentPanelTest final : public QObject {
     Q_OBJECT
   private slots:

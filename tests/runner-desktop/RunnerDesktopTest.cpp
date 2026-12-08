@@ -10,9 +10,9 @@
 #include <QTest>
 
 using namespace runner_desktop_test;
-namespace state = ketplus::daemon::runner::jobs::state;
-namespace placement = ketplus::daemon::runner::jobs::placement;
-namespace cleanup = ketplus::daemon::runner::jobs::cleanup;
+namespace state = faifocode::daemon::runner::jobs::state;
+namespace placement = faifocode::daemon::runner::jobs::placement;
+namespace cleanup = faifocode::daemon::runner::jobs::cleanup;
 
 // The real ketplus-runner and the desktop daemon's real remote job parts, over a fake Relay on
 // this machine and real WebRTC without ICE servers. Linux with job containment only, and only
@@ -42,20 +42,21 @@ class RunnerDesktopTest final : public QObject {
   private slots:
     void initTestCase() {
         // The desktop says its version in `welcome`, as the daemon's main sets it.
-        QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_PRODUCT_VERSION));
+        QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
 #if !defined(Q_OS_LINUX)
         QSKIP("the runner contains jobs on Linux only");
-#elif !defined(KETPLUS_REMOTE_DEMO_AVAILABLE)
+#elif !defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
         QSKIP("the runner and desktop read KETPLUS_CONTROL_URL only in a remote demo build");
 #else
         if (qEnvironmentVariable("KETPLUS_RUN_RUNNER_DESKTOP_E2E") != QStringLiteral("1"))
             QSKIP("set KETPLUS_RUN_RUNNER_DESKTOP_E2E=1 in a prepared Linux user session");
-        QVERIFY(QFileInfo(QStringLiteral(KETPLUS_RUNNER_PATH)).isExecutable());
-        QVERIFY(QFileInfo(QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH)).isExecutable());
+        QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_RUNNER_PATH)).isExecutable());
+        QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)).isExecutable());
         // The runner's own containment checks, as `run` makes them before taking a job.
         const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
-        ketplus::runner::exec::LinuxSystemHost host(runtime);
-        ketplus::runner::exec::LinuxPolicy policy(host, QStringLiteral(KETPLUS_JOB_EXECUTOR_PATH));
+        faifocode::runner::exec::LinuxSystemHost host(runtime);
+        faifocode::runner::exec::LinuxPolicy policy(host,
+                                                    QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH));
         std::optional<std::pair<bool, QString>> probed;
         policy.probe([&](const bool ok, const QString& code) { probed = {ok, code}; });
         QVERIFY(QTest::qWaitFor([&] { return probed.has_value(); }, 60'000));

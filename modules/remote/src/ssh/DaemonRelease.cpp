@@ -1,17 +1,17 @@
 #include "ssh/DaemonRelease.h"
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <openssl/evp.h>
 
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 DaemonReleaseChannel DaemonReleaseChannel::production() {
-    return {QUrl(QStringLiteral(KETPLUS_DAEMON_RELEASE_MANIFEST_URL)),
-            QByteArray::fromHex(QByteArray(KETPLUS_DAEMON_RELEASE_PUBLIC_KEY)),
-            QStringLiteral(KETPLUS_PRODUCT_VERSION), QStringLiteral(KETPLUS_DEFAULT_CONTROL_URL),
-            false};
+    return {QUrl(QStringLiteral(FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL)),
+            QByteArray::fromHex(QByteArray(FAIFOCODE_DAEMON_RELEASE_PUBLIC_KEY)),
+            QStringLiteral(FAIFOCODE_PRODUCT_VERSION),
+            QStringLiteral(FAIFOCODE_DEFAULT_CONTROL_URL), false};
 }
 
 bool DaemonReleaseChannel::permits(const QUrl& url) const {
@@ -108,4 +108,4 @@ verifyDaemonRelease(const DaemonReleaseChannel& channel, const QByteArray& manif
     }
     return found ? found : reject("No matching Linux daemon artifact is available.");
 }
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

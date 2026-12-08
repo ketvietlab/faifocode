@@ -8,7 +8,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 namespace storage {
 // Below this many bytes free (decimal GB, as the Finder counts them) the team page warns.
@@ -40,4 +40,4 @@ using StorageDone = std::function<void(const StorageFacts&)>;
 // The error of removing a worktree, in words; empty when it was removed.
 using RemovalDone = std::function<void(const QString&)>;
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

@@ -4,7 +4,7 @@
 
 #include <functional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct ManagedTaskAdmission final {
     BackgroundTaskIntent intent;
     QJsonObject execution;
@@ -27,4 +27,4 @@ struct ManagedTaskContext final {
 
 ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
                                          const ManagedTaskContext& context);
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

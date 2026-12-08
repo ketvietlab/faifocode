@@ -4,7 +4,7 @@
 #include "state/RunnerState.h"
 
 // The runner's key signs its offers; its state directory holds the desktops it trusts.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 class IdentitySigner final : public peer::OfferSigner {
   public:
@@ -29,4 +29,4 @@ class StatePins final : public peer::PinLookup {
     const RunnerState& m_state;
 };
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

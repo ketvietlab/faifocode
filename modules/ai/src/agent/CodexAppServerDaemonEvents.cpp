@@ -27,7 +27,7 @@
 
 // Daemon mode: journal events and approvals projected into Codex-shaped notifications.
 
-namespace ketplus {
+namespace faifocode {
 
 void CodexAppServer::consumeDaemonEvent(const QJsonObject& envelope) {
     const QString sessionId = envelope.value(QStringLiteral("session_id")).toString();
@@ -605,4 +605,4 @@ void CodexAppServer::dispatchDaemonApproval(const QString& sessionId, const QJso
          {QStringLiteral("questions"), questions}});
 }
 
-} // namespace ketplus
+} // namespace faifocode

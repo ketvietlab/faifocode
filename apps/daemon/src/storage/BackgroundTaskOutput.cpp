@@ -8,7 +8,7 @@
 #include <limits>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 constexpr int chunkBytes = BackgroundTaskOutput::maximumPageBytes;
 
@@ -374,4 +374,4 @@ BackgroundOutputPage BackgroundTaskOutput::read(const QString& taskId, const QSt
     return page;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

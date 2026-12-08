@@ -8,7 +8,7 @@
 #include <QImage>
 #include <QStandardPaths>
 
-namespace ketplus {
+namespace faifocode {
 
 QString AgentWorkspaceView::imageCaption(const QUrl& source) const {
     const QString name =
@@ -57,4 +57,4 @@ QRect AgentWorkspaceView::hostWindowGeometry() const {
     return top->isVisible() ? top->geometry() : QRect(mapToGlobal(QPoint(0, 0)), size());
 }
 
-} // namespace ketplus
+} // namespace faifocode

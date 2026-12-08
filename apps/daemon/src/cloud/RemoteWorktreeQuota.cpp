@@ -1,6 +1,6 @@
 #include "cloud/RemoteWorktreeQuota.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 QString RemoteWorktreeQuota::reserve(const QString& repository, const qint64 nowMs,
                                      const qint64 freeBytes) {
@@ -16,4 +16,4 @@ QString RemoteWorktreeQuota::reserve(const QString& repository, const qint64 now
     return {};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

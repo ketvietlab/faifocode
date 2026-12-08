@@ -22,13 +22,13 @@ class ConversationWorktreeStoreTest final : public QObject {
         QVERIFY(QDir().mkpath(primary));
         QVERIFY(QDir().mkpath(extra));
 
-        ketplus::ConversationWorktreeStore store(database);
+        faifocode::ConversationWorktreeStore store(database);
         store.save(QStringLiteral("conversation-a"), primary,
-                   QString::fromLatin1(ketplus::ConversationWorktreeStore::kRolePrimary));
+                   QString::fromLatin1(faifocode::ConversationWorktreeStore::kRolePrimary));
         store.save(QStringLiteral("conversation-a"), extra,
-                   QString::fromLatin1(ketplus::ConversationWorktreeStore::kRoleAgent));
+                   QString::fromLatin1(faifocode::ConversationWorktreeStore::kRoleAgent));
         store.save(QStringLiteral("conversation-b"), directory.filePath(QStringLiteral("other")),
-                   QString::fromLatin1(ketplus::ConversationWorktreeStore::kRoleAgent));
+                   QString::fromLatin1(faifocode::ConversationWorktreeStore::kRoleAgent));
 
         QCOMPARE(store.visiblePaths(QStringLiteral("conversation-a")).size(), 2);
         QVERIFY(!store.containsPath(extra, QStringLiteral("conversation-a")));
@@ -56,10 +56,10 @@ class ConversationWorktreeStoreTest final : public QObject {
         QVERIFY(QFile::link(real, alias));
         const QString worktree = QDir(alias).filePath(QStringLiteral("repo-agent"));
 
-        ketplus::ConversationWorktreeStore store(
+        faifocode::ConversationWorktreeStore store(
             directory.filePath(QStringLiteral("conversation-worktrees.sqlite")));
         store.save(QStringLiteral("conversation-a"), worktree,
-                   QString::fromLatin1(ketplus::ConversationWorktreeStore::kRoleAgent));
+                   QString::fromLatin1(faifocode::ConversationWorktreeStore::kRoleAgent));
         QCOMPARE(store.visiblePaths(QStringLiteral("conversation-a")).size(), 1);
 
         // Once the worktree is gone it has no canonical path, but its parent still resolves.
@@ -87,7 +87,7 @@ class ConversationWorktreeStoreTest final : public QObject {
         const QString original = QFileInfo(directory.filePath("linked")).canonicalFilePath();
         const QString moved = directory.filePath("moved");
         const QString database = directory.filePath("conversation-worktrees.sqlite");
-        ketplus::ConversationWorktreeStore store(database);
+        faifocode::ConversationWorktreeStore store(database);
         store.save("conversation-a", original, QString::fromLatin1(store.kRoleAgent));
         QCOMPARE(store.removablePaths("conversation-a"), QStringList{original});
         QCOMPARE(store.visiblePaths("conversation-a"), QStringList{original});
@@ -99,7 +99,7 @@ class ConversationWorktreeStoreTest final : public QObject {
         QVERIFY(git({"-C", "repo", "worktree", "add", "-b", "replacement", original}));
         QVERIFY(store.visiblePaths("conversation-a").isEmpty());
         QVERIFY(!store.containsPath(original, "conversation-b"));
-        ketplus::ConversationWorktreeStore reopened(database);
+        faifocode::ConversationWorktreeStore reopened(database);
         QVERIFY(reopened.removablePaths("conversation-a").isEmpty());
         reopened.save("conversation-b", original, QString::fromLatin1(store.kRoleAgent));
         QCOMPARE(reopened.removablePaths("conversation-b"), QStringList{original});
@@ -122,11 +122,11 @@ class ConversationWorktreeStoreTest final : public QObject {
             QFileInfo(directory.filePath(QStringLiteral("repo-created"))).canonicalFilePath();
         QVERIFY(!main.isEmpty() && !existing.isEmpty() && !created.isEmpty());
 
-        QCOMPARE(ketplus::ConversationWorktreeStore::createdDuringTurn(
+        QCOMPARE(faifocode::ConversationWorktreeStore::createdDuringTurn(
                      {main, existing}, {main, existing, created, created}, main),
                  QStringList{created});
-        QVERIFY(
-            ketplus::ConversationWorktreeStore::createdDuringTurn({main}, {main}, main).isEmpty());
+        QVERIFY(faifocode::ConversationWorktreeStore::createdDuringTurn({main}, {main}, main)
+                    .isEmpty());
     }
 };
 

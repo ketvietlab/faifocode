@@ -7,7 +7,7 @@
 #include "ui/Theme.h"
 #include "update/AppUpdater.h"
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "ToolLocations.h"
 
 #include <QAction>
@@ -35,7 +35,7 @@ int main(int argc, char* argv[]) {
     startupTimer.start();
 
     const auto settingsName = QStringLiteral("KetPlus");
-    if (const auto error = ketplus::configureQaSettingsIsolation(settingsName, settingsName);
+    if (const auto error = faifocode::configureQaSettingsIsolation(settingsName, settingsName);
         !error.isEmpty()) {
         std::fprintf(stderr, "FaifoCode QA settings isolation failed: %s\n", qPrintable(error));
         return 1;
@@ -47,9 +47,9 @@ int main(int argc, char* argv[]) {
     // Started from the Finder or a desktop launcher, PATH lacks where a terminal finds the
     // provider CLIs (Homebrew, nvm and other Node version managers). The daemon it starts
     // inherits it.
-    ketplus::tool_locations::addToolDirectoriesToPath();
+    faifocode::tool_locations::addToolDirectoriesToPath();
     QtWebView::initialize();
-    ketplus::applyApplicationAttributes();
+    faifocode::applyApplicationAttributes();
     QApplication app(argc, argv);
 #ifdef Q_OS_LINUX
     // Installed-package diagnostic: inspect a real child, never the app's own
@@ -81,7 +81,7 @@ int main(int argc, char* argv[]) {
     // The name keeps the settings location of existing installs; users see FaifoCode Pro.
     QCoreApplication::setApplicationName(settingsName);
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode Pro"));
-    QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_PRODUCT_VERSION));
+    QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
     QCoreApplication::setOrganizationName(settingsName);
     // Matches packaging/linux/ketplus-pro.desktop, so Wayland compositors use its name and icon.
     QGuiApplication::setDesktopFileName(QStringLiteral("ketplus-pro"));
@@ -98,43 +98,43 @@ int main(int argc, char* argv[]) {
                                              QString::number(qHash(QDir(profile).absolutePath())));
     }
 
-    ketplus::ThemeManager theme(app);
-    ketplus::InterfaceUiFont::apply(app, theme.interfaceTextPixels());
-    QObject::connect(&theme, &ketplus::ThemeManager::themeChanged, &app, [&app, &theme] {
-        ketplus::InterfaceUiFont::apply(app, theme.interfaceTextPixels());
+    faifocode::ThemeManager theme(app);
+    faifocode::InterfaceUiFont::apply(app, theme.interfaceTextPixels());
+    QObject::connect(&theme, &faifocode::ThemeManager::themeChanged, &app, [&app, &theme] {
+        faifocode::InterfaceUiFont::apply(app, theme.interfaceTextPixels());
     });
-    ketplus::RepositoryRouter repositories;
+    faifocode::RepositoryRouter repositories;
     // The app's one set of Linux machines (ADR 0119): every window shows it, and it connects
     // once, at launch, so each window's picker lists the machines before Connections opens.
-    ketplus::LinuxMachines linuxMachines;
+    faifocode::LinuxMachines linuxMachines;
     linuxMachines.attachSshBackend();
     linuxMachines.attachRelayBackend();
     linuxMachines.start();
-    std::function<ketplus::MainWindow*()> createWindow;
+    std::function<faifocode::MainWindow*()> createWindow;
     createWindow = [&app, &theme, &repositories, &createWindow, &linuxMachines] {
-        auto* window = new ketplus::MainWindow(theme);
+        auto* window = new faifocode::MainWindow(theme);
         window->setAttribute(Qt::WA_DeleteOnClose);
-        QObject::connect(window, &ketplus::MainWindow::newWindowRequested, &app,
+        QObject::connect(window, &faifocode::MainWindow::newWindowRequested, &app,
                          [&createWindow] { createWindow()->show(); });
-        QObject::connect(window, &ketplus::MainWindow::repositoryOpened, &repositories,
+        QObject::connect(window, &faifocode::MainWindow::repositoryOpened, &repositories,
                          [&repositories, window](const QString& path) {
                              repositories.registerWindowLater(path, window);
                          });
-        QObject::connect(window, &ketplus::MainWindow::repositoryRequested, &repositories,
-                         &ketplus::RepositoryRouter::activate);
-        QObject::connect(window, &ketplus::MainWindow::repositoryFileRequested, &repositories,
-                         &ketplus::RepositoryRouter::openFile);
-        QObject::connect(window, &ketplus::MainWindow::repositoryFileDiffRequested, &repositories,
-                         &ketplus::RepositoryRouter::openFileDiff);
+        QObject::connect(window, &faifocode::MainWindow::repositoryRequested, &repositories,
+                         &faifocode::RepositoryRouter::activate);
+        QObject::connect(window, &faifocode::MainWindow::repositoryFileRequested, &repositories,
+                         &faifocode::RepositoryRouter::openFile);
+        QObject::connect(window, &faifocode::MainWindow::repositoryFileDiffRequested, &repositories,
+                         &faifocode::RepositoryRouter::openFileDiff);
         window->useLinuxMachines(&linuxMachines);
         return window;
     };
-    QObject::connect(&repositories, &ketplus::RepositoryRouter::worktreeRequested, &app,
+    QObject::connect(&repositories, &faifocode::RepositoryRouter::worktreeRequested, &app,
                      [](QWidget* window, const QString& path) {
-                         if (auto* target = qobject_cast<ketplus::MainWindow*>(window))
+                         if (auto* target = qobject_cast<faifocode::MainWindow*>(window))
                              target->switchToWorktree(path);
                      });
-    QObject::connect(&repositories, &ketplus::RepositoryRouter::openRequested, &app,
+    QObject::connect(&repositories, &faifocode::RepositoryRouter::openRequested, &app,
                      [&createWindow](const QString& path) {
                          auto* target = createWindow();
                          target->openFolder(path);
@@ -142,17 +142,17 @@ int main(int argc, char* argv[]) {
                          target->raise();
                          target->activateWindow();
                      });
-    QObject::connect(&repositories, &ketplus::RepositoryRouter::fileRequested, &app,
+    QObject::connect(&repositories, &faifocode::RepositoryRouter::fileRequested, &app,
                      [](QWidget* window, const QString& filePath) {
-                         if (auto* target = qobject_cast<ketplus::MainWindow*>(window))
+                         if (auto* target = qobject_cast<faifocode::MainWindow*>(window))
                              target->openFile(filePath);
                      });
-    QObject::connect(&repositories, &ketplus::RepositoryRouter::fileDiffRequested, &app,
+    QObject::connect(&repositories, &faifocode::RepositoryRouter::fileDiffRequested, &app,
                      [](QWidget* window, const QString& filePath) {
-                         if (auto* target = qobject_cast<ketplus::MainWindow*>(window))
+                         if (auto* target = qobject_cast<faifocode::MainWindow*>(window))
                              target->openFileDiff(filePath);
                      });
-    QObject::connect(&repositories, &ketplus::RepositoryRouter::openFileRequested, &app,
+    QObject::connect(&repositories, &faifocode::RepositoryRouter::openFileRequested, &app,
                      [&createWindow](const QString& repositoryPath, const QString& filePath) {
                          auto* target = createWindow();
                          target->openFolder(repositoryPath);
@@ -161,7 +161,7 @@ int main(int argc, char* argv[]) {
                          target->raise();
                          target->activateWindow();
                      });
-    QObject::connect(&repositories, &ketplus::RepositoryRouter::openFileDiffRequested, &app,
+    QObject::connect(&repositories, &faifocode::RepositoryRouter::openFileDiffRequested, &app,
                      [&createWindow](const QString& repositoryPath, const QString& filePath) {
                          auto* target = createWindow();
                          target->openFolder(repositoryPath);
@@ -170,7 +170,7 @@ int main(int argc, char* argv[]) {
                          target->raise();
                          target->activateWindow();
                      });
-    QObject::connect(&repositories, &ketplus::RepositoryRouter::activationFailed, &app,
+    QObject::connect(&repositories, &faifocode::RepositoryRouter::activationFailed, &app,
                      [](const QString& message) {
                          QMessageBox::warning(QApplication::activeWindow(),
                                               QStringLiteral("FaifoCode Spotlight"), message);
@@ -201,7 +201,7 @@ int main(int argc, char* argv[]) {
             action->setChecked(true);
     }
     // Scheduled update checks start once a window is up, so they never delay launch.
-    QTimer::singleShot(0, &app, [] { ketplus::AppUpdater::instance().start(); });
+    QTimer::singleShot(0, &app, [] { faifocode::AppUpdater::instance().start(); });
 
     if (qEnvironmentVariableIsSet("KETPLUS_BENCHMARK_STARTUP")) {
         QTimer::singleShot(0, &app, [&app, &startupTimer] {

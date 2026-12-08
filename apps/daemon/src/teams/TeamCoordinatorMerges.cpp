@@ -4,7 +4,7 @@
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 bool dependenciesDone(const Team& team, const Task& task) {
@@ -229,4 +229,4 @@ void TeamCoordinator::applyMergeFacts(const qint64 teamId, const QList<Task>& as
         qWarning("Unable to record the merged tasks of team %lld.", static_cast<long long>(teamId));
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

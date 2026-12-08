@@ -5,7 +5,7 @@
 
 class QFile;
 
-namespace ketplus::daemon::workspace_file_access {
+namespace faifocode::daemon::workspace_file_access {
 
 enum class OpenResult { Opened, Missing, Symlink, NotRegular, Failed };
 
@@ -16,4 +16,4 @@ QJsonObject failure(const QString& code);
 bool textContent(const QByteArray& data);
 QJsonObject readTextFile(QFile& source, qint64 size, const QString& path);
 
-} // namespace ketplus::daemon::workspace_file_access
+} // namespace faifocode::daemon::workspace_file_access

@@ -57,8 +57,8 @@ in the development and testing guides. Put machine-specific overrides in ignored
 ## Implement and verify
 
 Keep changes in the owning module. `core/` must build without Pro directories;
-Pro uses exported `KetPlusCM::*` targets and public include paths. Do not add
-`KETPLUS_EDITION` checks in `core/` or relative includes into `core/src`.
+Pro uses exported `FaifoCodeCM::*` targets and public include paths. Do not add
+`FAIFOCODE_EDITION` checks in `core/` or relative includes into `core/src`.
 Hosted services enforce paid entitlements; a client build flag is not an
 access-control boundary.
 

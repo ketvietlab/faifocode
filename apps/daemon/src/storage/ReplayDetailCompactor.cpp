@@ -5,7 +5,7 @@
 #include <QJsonDocument>
 #include <algorithm>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QByteArray prefix(const QByteArray& bytes, qsizetype budget) {
     qsizetype end = std::min(bytes.size(), budget);
@@ -454,4 +454,4 @@ std::optional<QJsonObject> compactCompletedReplayItem(const QJsonObject& origina
         return images;
     return detail;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

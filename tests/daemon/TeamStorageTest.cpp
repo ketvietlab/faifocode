@@ -24,7 +24,7 @@
 
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 using namespace team_test;
 
 namespace {
@@ -253,9 +253,9 @@ class TeamStorageTest final : public QObject {
 
     // Criterion 3: the main checkout is never offered nor removed, by whatever path it is named.
     void theMainCheckoutIsRefused() {
-        KETPLUS_SKIP_ON_WINDOWS("the fixture links the worktree to the main checkout with "
-                                "QFile::link, which makes a .lnk "
-                                "shortcut on Windows, not a symbolic link");
+        FAIFOCODE_SKIP_ON_WINDOWS("the fixture links the worktree to the main checkout with "
+                                  "QFile::link, which makes a .lnk "
+                                  "shortcut on Windows, not a symbolic link");
         QString id;
         (void)teams_->createTask(team_, {.title = "Cart", .lane = "Web"}, "lead", &id);
         QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
@@ -902,8 +902,8 @@ class TeamStorageTest final : public QObject {
 
     // ADR 0140: a done task's worktree that an open task also works in is never removed.
     void aWorktreeAnOpenTaskSharesIsKept() {
-        KETPLUS_SKIP_ON_WINDOWS("the fixture links two worktrees with QFile::link, which makes "
-                                "a .lnk shortcut on Windows, not a symbolic link");
+        FAIFOCODE_SKIP_ON_WINDOWS("the fixture links two worktrees with QFile::link, which makes "
+                                  "a .lnk shortcut on Windows, not a symbolic link");
         const QString done = taskWithWorktree("Cart");
         const QString open = taskWithWorktree("Docs", false);
         QVERIFY(QDir(get(open).worktree).removeRecursively());

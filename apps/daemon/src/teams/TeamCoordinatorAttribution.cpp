@@ -6,7 +6,7 @@
 
 #include <QRegularExpression>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 bool isCommitId(const QString& text) {
@@ -74,4 +74,4 @@ std::optional<TeamError> TeamCoordinator::attributeHead(const Team& team, Task& 
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

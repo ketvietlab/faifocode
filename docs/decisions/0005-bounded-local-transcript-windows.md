@@ -158,7 +158,7 @@ Cloud projection still strips the answer receipt. Pending drafts remain memory-o
 
 ## Verification
 
-`ketplus_daemon_transcript_window_tests` covers newest-three/older paging, a
+`faifocode_daemon_transcript_window_tests` covers newest-three/older paging, a
 1,050-item giant turn, encoded-byte continuation, 200-delta partial item
 reassembly, append-only and compaction races, reused item IDs across turns,
 restart/raw acknowledgement, current approval pagination, input/scope fences,

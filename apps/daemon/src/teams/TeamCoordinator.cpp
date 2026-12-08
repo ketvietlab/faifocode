@@ -1,8 +1,8 @@
 // ADR 0114: the team store and the membership rules.
 #include "teams/TeamCoordinator.h"
 
-#include "teams/TeamStart.h"
 #include "teams/TeamBranchNames.h"
+#include "teams/TeamStart.h"
 
 #include <QTimer>
 
@@ -10,7 +10,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 TeamError journalError(const QString& message) {
@@ -564,7 +564,7 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                 {.kind = QStringLiteral("language"),
                  .text =
                      say(language, QT_TRANSLATE_NOOP("Team", "Content language preference: %1."))
-                         .arg(::ketplus::remote::team_language::nativeName(language)),
+                         .arg(::faifocode::remote::team_language::nativeName(language)),
                  .data = {{QStringLiteral("from"), team->language},
                           {QStringLiteral("to"), language}}});
         team->language = language;
@@ -1034,4 +1034,4 @@ std::optional<TeamError> TeamCoordinator::archiveRefusal(const QString& sessionI
                          .arg(team->name)};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

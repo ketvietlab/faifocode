@@ -4,10 +4,10 @@
 #include <QJsonArray>
 #include <memory>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 // One libdatachannel peer connection in one of two roles, chosen by the first call:
 // answer() for the host, which accepts the client's three channels, or offer() for the side that
-// creates them. Session-host independent: it is part of the ketplus_peer_link library.
+// creates them. Session-host independent: it is part of the faifocode_peer_link library.
 class WebRtcPeerLink final : public PeerLink {
     Q_OBJECT
   public:
@@ -37,4 +37,4 @@ class WebRtcPeerLink final : public PeerLink {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

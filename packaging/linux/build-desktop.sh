@@ -16,13 +16,13 @@ node --test "$source_dir/apps/browser/test/runtime-smoke.test.mjs"
 cmake -S "$source_dir" -B "$build_dir" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib \
   -DCMAKE_PREFIX_PATH="${QT_ROOT:-/opt/qt/current}" \
-  -DKETPLUS_EDITION=pro -DKETPLUS_BUILD_DESKTOP=ON -DKETPLUS_BUILD_TESTS=ON \
-  -DKETPLUS_PRODUCTION_RELEASE=ON -DKETPLUS_ENABLE_REMOTE_DEMO=OFF \
-  -DKETPLUS_LINUX_DESKTOP_PACKAGE=ON \
-  -DKETPLUS_LINUX_PACKAGE_OUTPUT_DIR="$output_dir"
+  -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=ON -DFAIFOCODE_BUILD_TESTS=ON \
+  -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_ENABLE_REMOTE_DEMO=OFF \
+  -DFAIFOCODE_LINUX_DESKTOP_PACKAGE=ON \
+  -DFAIFOCODE_LINUX_PACKAGE_OUTPUT_DIR="$output_dir"
 nice -n 10 cmake --build "$build_dir" --parallel 3 --target \
-  ketplus ketplus_daemon ketplusctl ketplus_bundled_browser_runtime_tests ketplus_daemon_claude_adapter_tests
+  ketplus ketplus_daemon ketplusctl faifocode_bundled_browser_runtime_tests faifocode_daemon_claude_adapter_tests
 ctest --test-dir "$build_dir" --output-on-failure \
   -R '^ketplus_(bundled_browser_runtime|production_control|daemon_control_build_info|daemon_claude_adapter)_tests$'
 python3 "$source_dir/tests/packaging/test_linux_desktop_packages.py"
-nice -n 10 cmake --build "$build_dir" --parallel 3 --target ketplus_linux_packages
+nice -n 10 cmake --build "$build_dir" --parallel 3 --target faifocode_linux_packages

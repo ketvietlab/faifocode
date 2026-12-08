@@ -8,7 +8,7 @@
 #include <QJsonDocument>
 #include <QTextStream>
 
-using namespace ketplus;
+using namespace faifocode;
 namespace {
 QByteArray read(const QString& path) {
     QFile file(path);

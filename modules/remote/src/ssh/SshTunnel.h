@@ -17,7 +17,7 @@ class QTimer;
 // daemon socket the way the user unit does, bridges it through `ssh -W` to a private local socket
 // and exposes that socket. It also reads the daemon's local token over the same verified
 // connection.
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 
 // What FaifoCode stores for a host: no secret. The key and the agent stay with OpenSSH.
 struct SshTarget {
@@ -113,7 +113,7 @@ class SshTunnel : public QObject {
     void holdForInstallation();
 
   signals:
-    void stateChanged(ketplus::remote::ssh::SshTunnel::State state);
+    void stateChanged(faifocode::remote::ssh::SshTunnel::State state);
 
   private:
     using StepDone = std::function<void(bool finished, int exitCode, const QByteArray& out,
@@ -167,4 +167,4 @@ class SshTunnel : public QObject {
     QTimer* retry_{nullptr};
 };
 
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

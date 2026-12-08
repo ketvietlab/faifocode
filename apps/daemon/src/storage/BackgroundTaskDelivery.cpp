@@ -4,7 +4,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -129,4 +129,4 @@ bool BackgroundTaskLedger::holdOwner(const BackgroundTaskOwner& owner, const QSt
     return true;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

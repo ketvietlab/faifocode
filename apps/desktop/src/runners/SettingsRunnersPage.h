@@ -20,7 +20,7 @@ class Button;
 class EmptyState;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 // Settings → Runners: the runners of the FaifoCode account, how each relates to this computer,
 // adding one with a pairing token, and pairing, disabling, enabling, unpairing or removing
@@ -93,4 +93,4 @@ class SettingsRunnersPage final : public QWidget {
     bool queued_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

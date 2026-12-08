@@ -3,7 +3,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 std::optional<JournalRetentionPolicy> LocalJournal::retentionPolicy() const {
     setError({});
     QSqlQuery query(database_);
@@ -129,4 +129,4 @@ double LocalJournal::detailSweepProgress() const {
         return 0;
     return qBound(0.0, double(detailRetentionScanRow_) / query.value(0).toDouble(), 1.0);
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

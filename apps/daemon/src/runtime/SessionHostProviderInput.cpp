@@ -3,7 +3,7 @@
 #include <QJsonArray>
 #include <QStringList>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 namespace {
 
@@ -81,4 +81,4 @@ bool SessionHost::acceptProviderNotification(Session* session, const QString& me
     return false;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

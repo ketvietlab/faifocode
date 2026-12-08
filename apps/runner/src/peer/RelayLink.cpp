@@ -4,7 +4,7 @@
 
 #include <QJsonDocument>
 
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 namespace {
 
 constexpr int closeCredentialExpired = 4001;
@@ -203,4 +203,4 @@ void RelayLink::socketRefused(const int status) {
     retryOnBackoff(m_last401 || (status == 0 && firstFailure));
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

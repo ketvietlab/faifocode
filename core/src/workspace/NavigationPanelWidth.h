@@ -6,7 +6,7 @@
 #include <QWidget>
 #include <QtMath>
 
-namespace ketplus {
+namespace faifocode {
 
 // One width for the Explorer and Source Control columns. They open at the default, or at
 // wherever the user last dragged either of them, so switching between the two never moves the
@@ -39,4 +39,4 @@ class NavigationPanelWidth final {
     qreal logical_ = defaultWidth;
 };
 
-} // namespace ketplus
+} // namespace faifocode

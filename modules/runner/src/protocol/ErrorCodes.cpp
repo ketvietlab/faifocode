@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace ketplus::runner::protocol {
+namespace faifocode::runner::protocol {
 namespace {
 
 struct Entry {
@@ -65,4 +65,4 @@ std::optional<ErrorCode> errorCodeFromString(const QStringView text) {
 
 ErrorFrame errorFrame(const ErrorCode code) { return entry(code).frame; }
 
-} // namespace ketplus::runner::protocol
+} // namespace faifocode::runner::protocol

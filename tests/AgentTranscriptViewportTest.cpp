@@ -17,7 +17,7 @@
 #include <QTextDocument>
 #include <QtTest>
 
-using ketplus::AgentWorkspaceView;
+using faifocode::AgentWorkspaceView;
 
 namespace {
 QVariantMap streamed(const QString& body, const QString& key = "first") {
@@ -273,7 +273,7 @@ class AgentTranscriptViewportTest final : public QObject {
             view.quickView()->rootObject()->findChild<QQuickItem*>("agentTranscript");
         QVERIFY(transcript);
         QTRY_COMPARE(transcript->opacity(), 1.0);
-        auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+        auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
         QVERIFY(model);
         auto* geometry = model->geometry();
         transcript->setProperty("followTail", false);
@@ -323,7 +323,7 @@ class AgentTranscriptViewportTest final : public QObject {
         QVERIFY(transcript);
         QTRY_COMPARE(transcript->opacity(), 1.0);
         transcript->setProperty("idlePrefetchDone", true);
-        auto* model = transcript->property("messageModel").value<ketplus::AgentMessageModel*>();
+        auto* model = transcript->property("messageModel").value<faifocode::AgentMessageModel*>();
         QVERIFY(model);
         auto* geometry = model->geometry();
         transcript->setProperty("followTail", false);

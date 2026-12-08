@@ -4,7 +4,7 @@
 
 #include <QFile>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 bool supportedPlatform(const Environment& environment) {
     const Platform& platform = environment.platform;
@@ -67,4 +67,4 @@ bool relayConfigured(const Environment& environment) {
     return false;
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

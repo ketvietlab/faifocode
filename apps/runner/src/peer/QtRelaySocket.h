@@ -11,7 +11,7 @@ class QWebSocket;
 
 // RelaySocket over QWebSocket: the `/v2/relay` URL with the control subprotocol, a bearer
 // token, and a ping that aborts a path that stopped answering.
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 class QtRelaySocket final : public RelaySocket {
   public:
@@ -40,4 +40,4 @@ class QtRelaySocket final : public RelaySocket {
     QTimer m_ping;
 };
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

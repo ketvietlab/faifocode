@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // A ```mermaid fence, as the app shows it: its source by default, and the diagram once the
 // reader switches to Mermaid. The diagram opens in the image viewer. The mock's diagrams

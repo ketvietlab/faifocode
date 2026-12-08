@@ -12,16 +12,16 @@
 #include <QTest>
 #include <QTimeZone>
 
-using namespace ketplus::daemon;
-using namespace ketplus::daemon::runner::jobs;
-namespace pairing = ketplus::runner::pairing;
+using namespace faifocode::daemon;
+using namespace faifocode::daemon::runner::jobs;
+namespace pairing = faifocode::runner::pairing;
 
 namespace {
 
 using Fire = QPair<QString, JobTimer>;
 
 pairing::DesktopRunnerPin pinFor(const QString& runnerId, const QString& name) {
-    const auto key = ketplus::control_crypto::generateEd25519();
+    const auto key = faifocode::control_crypto::generateEd25519();
     return {runnerId,      1,
             key.publicKey, pairing::runnerFingerprint(key.publicKey),
             name,          QDateTime(QDate(2026, 11, 18), QTime(9, 0), QTimeZone::UTC)};

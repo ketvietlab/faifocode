@@ -6,7 +6,7 @@
 
 // Shared by the ControlV2Client translation units: structural checks for host-signed session
 // content before it is handed to CloudCrypto.
-namespace ketplus::remote::control_v2 {
+namespace faifocode::remote::control_v2 {
 // sessionKeys() reports this when the host has not wrapped the key for this device yet.
 inline constexpr char noSessionKeyGrant[] =
     "No host-signed session key was granted to this device.";
@@ -38,4 +38,4 @@ inline QJsonArray contentScope(const QJsonObject& content) {
     return {content.value("keyId"), content.value("keyEpoch"), content.value("senderDeviceId"),
             content.value("senderKeyVersion")};
 }
-} // namespace ketplus::remote::control_v2
+} // namespace faifocode::remote::control_v2

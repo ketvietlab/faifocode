@@ -10,7 +10,7 @@
 #include <QUuid>
 #include <QVariant>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 class Connection final {
   public:
@@ -159,4 +159,4 @@ void RepositoryMetadataStore::remove(const QString& path) const {
     query.exec();
 }
 
-} // namespace ketplus
+} // namespace faifocode

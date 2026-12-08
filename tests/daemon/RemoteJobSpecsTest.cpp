@@ -4,8 +4,8 @@
 
 #include <QTest>
 
-using namespace ketplus::daemon::runner::jobs;
-namespace protocol = ketplus::daemon::runner::peer::protocol;
+using namespace faifocode::daemon::runner::jobs;
+namespace protocol = faifocode::daemon::runner::peer::protocol;
 
 namespace {
 

@@ -10,7 +10,7 @@
 #include <QJsonArray>
 #include <QLoggingCategory>
 
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 namespace {
 
@@ -131,4 +131,4 @@ QJsonObject RemoteJobEntry::withPlacement(QJsonObject reply) const {
     return reply;
 }
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

@@ -4,7 +4,7 @@
 #include <QImageReader>
 #include <QPainter>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject unavailable() { return {{"ok", false}, {"error_code", "media_unavailable"}}; }
 } // namespace
@@ -47,4 +47,4 @@ QJsonObject McpMediaStore::encodePreview(QIODevice* source, int maximumSide) {
                                                        QByteArray::OmitTrailingEquals))}};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

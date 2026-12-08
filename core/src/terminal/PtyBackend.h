@@ -6,7 +6,7 @@
 
 #include <memory>
 
-namespace ketplus {
+namespace faifocode {
 
 // Platform pseudo-terminal backend behind PtyProcess. POSIX uses forkpty, Windows uses ConPTY.
 // Implementations emit outputReceived/exited on the owner's thread and are no longer running
@@ -38,4 +38,4 @@ class PtyBackend : public QObject {
     QString shellPath_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

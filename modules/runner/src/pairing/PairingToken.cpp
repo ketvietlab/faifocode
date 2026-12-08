@@ -11,7 +11,7 @@
 
 #include <limits>
 
-namespace ketplus::runner::pairing {
+namespace faifocode::runner::pairing {
 namespace {
 
 constexpr QLatin1StringView prefix("kpr1.");
@@ -115,4 +115,4 @@ QDebug operator<<(QDebug debug, const PairingToken& token) {
     return debug;
 }
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

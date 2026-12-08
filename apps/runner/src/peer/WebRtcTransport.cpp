@@ -2,7 +2,7 @@
 
 #include "transport/WebRtcPeerLink.h"
 
-namespace ketplus::runner::peer {
+namespace faifocode::runner::peer {
 
 using daemon::transport::WebRtcPeerLink;
 
@@ -70,4 +70,4 @@ std::unique_ptr<PeerTransport> WebRtcTransportFactory::create(PeerTransportEvent
     return std::make_unique<WebRtcTransport>(events);
 }
 
-} // namespace ketplus::runner::peer
+} // namespace faifocode::runner::peer

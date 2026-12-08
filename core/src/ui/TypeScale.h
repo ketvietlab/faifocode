@@ -7,7 +7,7 @@
 #include <QString>
 #include <QtGlobal>
 
-namespace ketplus {
+namespace faifocode {
 
 // Compatibility names for existing product adapters. Each resolves a published Két
 // profile role; new surfaces consume the kit component/recipe directly.
@@ -107,4 +107,4 @@ struct TypeScale final {
     }
 };
 
-} // namespace ketplus
+} // namespace faifocode

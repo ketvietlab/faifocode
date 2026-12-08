@@ -4,7 +4,7 @@
 #include <QJsonObject>
 #include <QVariantMap>
 
-namespace ketplus::team_blocks {
+namespace faifocode::team_blocks {
 
 // #468: what a team sends into a member's conversation is a structured message of the daemon
 // (ADR 0114): an assignment (#457), the leader's digest (#459), a review request or its
@@ -31,4 +31,4 @@ QVariantMap fromAgentMessages(const QJsonArray& agentMessages);
 // The screen-reader name of a block: its kind and title, as one item.
 QString accessibleName(const QVariantMap& block);
 
-} // namespace ketplus::team_blocks
+} // namespace faifocode::team_blocks

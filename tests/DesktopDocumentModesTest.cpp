@@ -29,15 +29,15 @@ class DesktopDocumentModesTest final : public QObject {
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("# Desktop preview\n\nA **formatted** document.\n");
         file.close();
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.resize(1200, 800);
         window.openFolder(directory.path());
         window.show();
         QVERIFY(sidebar_destinations::openExplorer(window));
         window.openFile(path);
-        ketplus::EditorWidget* editor = nullptr;
-        for (auto* candidate : window.findChildren<ketplus::EditorWidget*>())
+        faifocode::EditorWidget* editor = nullptr;
+        for (auto* candidate : window.findChildren<faifocode::EditorWidget*>())
             if (QFileInfo(candidate->document().filePath()).canonicalFilePath() ==
                 QFileInfo(path).canonicalFilePath())
                 editor = candidate;
@@ -79,13 +79,13 @@ class DesktopDocumentModesTest final : public QObject {
             return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
         };
         QVERIFY(write(original));
-        ketplus::ThemeManager theme(*qApp);
-        ketplus::MainWindow window(theme);
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
         window.openFolder(directory.path());
         window.show();
         window.openFile(path);
-        ketplus::EditorWidget* editor = nullptr;
-        for (auto* candidate : window.findChildren<ketplus::EditorWidget*>())
+        faifocode::EditorWidget* editor = nullptr;
+        for (auto* candidate : window.findChildren<faifocode::EditorWidget*>())
             if (QFileInfo(candidate->document().filePath()).canonicalFilePath() ==
                 QFileInfo(path).canonicalFilePath())
                 editor = candidate;
@@ -107,7 +107,7 @@ class DesktopDocumentModesTest final : public QObject {
         QVERIFY(!editor->isHibernated());
     }
     void exportedTerminalIncludesNewControls() {
-        ketplus::TerminalPanel terminal;
+        faifocode::TerminalPanel terminal;
         QStringList controls;
         for (auto* button : terminal.findChildren<QAbstractButton*>())
             controls.append(button->accessibleName());

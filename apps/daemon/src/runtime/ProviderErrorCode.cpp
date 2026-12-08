@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // Codex serializes CodexErrorInfo as a string, or as an object keyed by the variant when it
 // carries data (`{"httpConnectionFailed": {...}}`).
@@ -82,4 +82,4 @@ QString readinessForErrorCode(const QString& code) {
     return {};
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

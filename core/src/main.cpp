@@ -15,8 +15,8 @@
 
 #include <cstdio>
 
-#ifndef KETPLUS_CM_VERSION
-#define KETPLUS_CM_VERSION "0.3.5"
+#ifndef FAIFOCODE_CM_VERSION
+#define FAIFOCODE_CM_VERSION "0.3.5"
 #endif
 
 int main(int argc, char* argv[]) {
@@ -27,7 +27,7 @@ int main(int argc, char* argv[]) {
     // The name keeps the settings location of KetPlus CM installs; users see FaifoCode.
     QCoreApplication::setApplicationName(QStringLiteral("KetPlus CM"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode"));
-    QCoreApplication::setApplicationVersion(QStringLiteral(KETPLUS_CM_VERSION));
+    QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
     // Matches core/assets/linux/ketplus.desktop, so Wayland compositors use its name and icon.
     QGuiApplication::setDesktopFileName(QStringLiteral("ketplus"));
@@ -43,12 +43,12 @@ int main(int argc, char* argv[]) {
             return 1;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, captureSettings->path());
-        ketplus::prepareReviewCapture();
+        faifocode::prepareReviewCapture();
     }
 
-    ketplus::registerBundledFonts();
-    ketplus::ThemeManager theme(app);
-    ketplus::MainWindow window(theme);
+    faifocode::registerBundledFonts();
+    faifocode::ThemeManager theme(app);
+    faifocode::MainWindow window(theme);
     window.show();
 
     const auto arguments = QCoreApplication::arguments();
@@ -72,7 +72,7 @@ int main(int argc, char* argv[]) {
     // Review evidence without a screen: with QT_QPA_PLATFORM=offscreen, KETPLUS_CAPTURE=<file>
     // saves the window once it has laid out, then quits (docs/design-system.md).
     if (const QString capture = qEnvironmentVariable("KETPLUS_CAPTURE"); !capture.isEmpty())
-        ketplus::runReviewCapture(theme, window, capture);
+        faifocode::runReviewCapture(theme, window, capture);
 
     if (qEnvironmentVariableIsSet("KETPLUS_BENCHMARK_STARTUP")) {
         QTimer::singleShot(0, &app, [&app, &startupTimer] {

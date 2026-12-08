@@ -9,7 +9,7 @@
 namespace runner_peer_test {
 namespace {
 
-namespace cc = ketplus::control_crypto;
+namespace cc = faifocode::control_crypto;
 
 const QString kId = QString::fromLatin1(vectors::connectionId);
 const QString kOtherId = QStringLiteral("pc_zzzzzzzzzzzzzzzzzzzzzzzz");

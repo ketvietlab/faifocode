@@ -134,7 +134,7 @@ recorded digest was refreshed. Existing license/copyright notices are unchanged.
 
 ## Deliberate public names and network fixtures retained
 
-- `ketplus_control_crypto` and `ketplus_remote_control`: exported public CMake
+- `faifocode_control_crypto` and `faifocode_remote_control`: exported public CMake
   targets in modules/remote and their consumers; these are public API names.
 - `ketplus-app-icon.png`: the public app-icon filename, not a repository link.
 - `@ketvietlab/*`, public publisher domains and KETVIET JSC attribution: package

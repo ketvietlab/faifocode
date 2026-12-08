@@ -59,7 +59,7 @@ class PublicTreeTest(unittest.TestCase):
 
     def test_narrow_public_exceptions(self):
         for payload in ("KETVIET JSC", "https://ketviet.vn", "@ketvietlab/design-system",
-                        "ketplus_control_crypto", "ketplus_remote_control", "ketplus-app-icon.png"):
+                        "faifocode_control_crypto", "faifocode_remote_control", "ketplus-app-icon.png"):
             self.assertEqual(violations("src/public.cpp", payload), [])
         self.assertEqual(violations("apps/browser/test/origin-proxy.test.mjs", "100.97.50.8"), [])
         self.assertTrue(violations("docs/deployment.md", "100.97.50.8"))

@@ -17,7 +17,7 @@
 #include <QPointer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("TeamReviewSettings", text); }
@@ -177,4 +177,4 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

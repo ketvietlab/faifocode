@@ -15,7 +15,7 @@
 
 #include <array>
 
-namespace ketplus::team_page {
+namespace faifocode::team_page {
 namespace {
 
 QColor token(const QString& name) {
@@ -365,4 +365,4 @@ bool TaskRows::eventFilter(QObject* watched, QEvent* event) {
     return false;
 }
 
-} // namespace ketplus::team_page
+} // namespace faifocode::team_page

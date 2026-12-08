@@ -1,6 +1,6 @@
 #pragma once
 #include "TeamLanguage.h"
-namespace ketplus::sidebar_filter {
+namespace faifocode::sidebar_filter {
 inline constexpr auto name =
     QT_TRANSLATE_NOOP("SidebarFilter", "Filter repositories and conversations");
 inline constexpr auto placeholder =
@@ -13,4 +13,4 @@ inline constexpr auto empty =
 inline QString text(const char* source) {
     return remote::team_language::text(remote::team_language::english, "SidebarFilter", source);
 }
-} // namespace ketplus::sidebar_filter
+} // namespace faifocode::sidebar_filter

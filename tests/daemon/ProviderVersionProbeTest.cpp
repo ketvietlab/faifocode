@@ -9,7 +9,7 @@
 
 #include <optional>
 
-using namespace ketplus::daemon::compat;
+using namespace faifocode::daemon::compat;
 
 namespace {
 Policy fixturePolicy() {

@@ -4,7 +4,7 @@
 #include <QFileInfo>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // The path of a provider CLI. An explicit path is kept as given. A discovered path is looked up
 // again when there is none or the file has gone, so a CLI installed while the daemon runs, or one
@@ -45,4 +45,4 @@ class ProviderExecutable final {
     mutable QElapsedTimer lastLookup_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

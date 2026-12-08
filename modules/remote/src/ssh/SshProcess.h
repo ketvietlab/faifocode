@@ -4,7 +4,7 @@
 #include <QStringList>
 
 // Internal to SshTunnel's translation units: the options and environment every ssh call shares.
-namespace ketplus::remote::ssh {
+namespace faifocode::remote::ssh {
 Q_DECLARE_LOGGING_CATEGORY(lcSsh)
 
 // The flags every call shares: no prompt of any kind, no tty, and none of the user's
@@ -15,4 +15,4 @@ Q_DECLARE_LOGGING_CATEGORY(lcSsh)
                                        const QString& logLevel = QStringLiteral("ERROR"));
 // ProxyJump hops read the user's config, not these options: no askpass dialog on any hop.
 [[nodiscard]] QProcessEnvironment sshEnvironment();
-} // namespace ketplus::remote::ssh
+} // namespace faifocode::remote::ssh

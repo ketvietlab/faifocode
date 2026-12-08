@@ -7,7 +7,7 @@
 #include <QPainter>
 #include <QtConcurrent/QtConcurrentRun>
 
-namespace ketplus {
+namespace faifocode {
 
 AtlasThumbnailCache::AtlasThumbnailCache(QObject* parent) : QObject(parent) {
     pool_.setMaxThreadCount(2);
@@ -111,4 +111,4 @@ QImage AtlasThumbnailCache::render(const AtlasDescriptor& atlas) {
     return image;
 }
 
-} // namespace ketplus
+} // namespace faifocode

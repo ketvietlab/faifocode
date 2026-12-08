@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QString>
 
-namespace ketplus {
+namespace faifocode {
 
 // ADR 0019: the Desktop's in-app updater. One instance serves the whole process, because the
 // application bundle (not a window) is what gets replaced. The Sparkle implementation shows
@@ -59,4 +59,4 @@ class AppUpdater : public QObject {
     bool pendingDownloaded_{false};
 };
 
-} // namespace ketplus
+} // namespace faifocode

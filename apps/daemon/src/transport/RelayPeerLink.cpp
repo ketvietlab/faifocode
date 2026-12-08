@@ -2,7 +2,7 @@
 #include <QJsonDocument>
 #include <QMetaObject>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 RelayPeerLink::RelayPeerLink(QString device, Sender sender, QObject* parent)
     : PeerLink(parent), device_(std::move(device)), sender_(std::move(sender)) {}
 
@@ -53,4 +53,4 @@ void RelayPeerLink::fail() {
     // Queued: the caller is inside its own send loop.
     QMetaObject::invokeMethod(this, [this] { emit closed(); }, Qt::QueuedConnection);
 }
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

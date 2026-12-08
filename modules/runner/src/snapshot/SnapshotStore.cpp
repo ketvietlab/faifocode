@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 
 namespace {
 
@@ -232,4 +232,4 @@ SourceHead readSourceHead(const RepositoryLayout& layout) {
     return head;
 }
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

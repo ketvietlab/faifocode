@@ -14,7 +14,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 SettingsClaudeCredentials::SettingsClaudeCredentials(Requester requester, QWidget* parent)
     : QWidget(parent), requester_(std::move(requester)) {
     setObjectName(QStringLiteral("claudeCredentials"));
@@ -173,4 +173,4 @@ void SettingsClaudeCredentials::apply(const QJsonObject& status) {
                     .arg(observed.value("estimated_cost_usd").toDouble(), 0, 'f', 4);
     observation_->setText(text);
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -9,7 +9,7 @@
 
 #include <functional>
 
-namespace ketplus {
+namespace faifocode {
 
 class GitService final : public QObject {
     Q_OBJECT
@@ -40,9 +40,9 @@ class GitService final : public QObject {
     void requestBaseContent(const QString& filePath);
 
   signals:
-    void snapshotChanged(const ketplus::GitSnapshot& snapshot);
-    void worktreesChanged(const QVector<ketplus::GitWorktree>& worktrees);
-    void diffReady(const QString& filePath, ketplus::GitDiffMode mode, const QString& diff,
+    void snapshotChanged(const faifocode::GitSnapshot& snapshot);
+    void worktreesChanged(const QVector<faifocode::GitWorktree>& worktrees);
+    void diffReady(const QString& filePath, faifocode::GitDiffMode mode, const QString& diff,
                    const QString& error);
     void baseContentReady(const QString& filePath, bool hasBase, const QByteArray& content);
     void mutationRunningChanged(bool running);
@@ -78,4 +78,4 @@ class GitService final : public QObject {
     QTimer* refreshTimer_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 
-namespace ketplus::runner::snapshot {
+namespace faifocode::runner::snapshot {
 namespace {
 
 constexpr qint64 smallFileLimit = 64 * 1024;
@@ -97,4 +97,4 @@ Result<RepositoryLayout> readRepositoryLayout(const QString& worktreePath) {
     return layout;
 }
 
-} // namespace ketplus::runner::snapshot
+} // namespace faifocode::runner::snapshot

@@ -6,7 +6,7 @@
 #include <QSaveFile>
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 bool SchemeImportBatch::ok() const {
     return !candidates.isEmpty() &&
            std::none_of(diagnostics.cbegin(), diagnostics.cend(),
@@ -96,4 +96,4 @@ QString SchemeLibrary::diagnosticText(const QList<SchemeDiagnostic>& diagnostics
         lines.append(d.path.isEmpty() ? d.message : d.path + QStringLiteral(": ") + d.message);
     return lines.join(u'\n');
 }
-} // namespace ketplus
+} // namespace faifocode

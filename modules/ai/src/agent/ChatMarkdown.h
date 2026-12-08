@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus::chat_markdown {
+namespace faifocode::chat_markdown {
 
 // Assistant Markdown as the transcript renders it: every '<' that could open raw HTML outside
 // code is backslash-escaped. Qt's Markdown importer hands raw HTML to its HTML parser, and a tag
@@ -15,4 +15,4 @@ QString escapeRawHtml(const QString& markdown);
 // code and existing links; the stored/copied message remains unchanged. Safe in worker threads.
 QString prepareForDisplay(const QString& markdown);
 
-} // namespace ketplus::chat_markdown
+} // namespace faifocode::chat_markdown

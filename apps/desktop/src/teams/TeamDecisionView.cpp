@@ -8,7 +8,7 @@
 #include <QJsonArray>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 using team_page::px;
 using team_page::Text;
@@ -273,4 +273,4 @@ TeamDecisionView::TeamDecisionView(const QJsonObject& team, const QJsonObject& t
     // layout to its unwrapped size hint and can clip height-for-width text.
     box->addStretch();
 }
-} // namespace ketplus
+} // namespace faifocode

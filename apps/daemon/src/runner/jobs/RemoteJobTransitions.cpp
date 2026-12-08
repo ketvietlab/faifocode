@@ -2,7 +2,7 @@
 
 #include <limits>
 
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace {
 
@@ -70,4 +70,4 @@ RemoteStep remoteStep(const RemoteJobRecord& from, const RemoteJobRecord& to) {
     return forward(from.state, to.state) ? taskStep(to) : RemoteStep{};
 }
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

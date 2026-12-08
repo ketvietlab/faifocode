@@ -7,7 +7,7 @@
 #include <QFileInfo>
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 QString worktreeGitDirectory(const QString& worktree) {
     const QFileInfo dotGit(QDir(worktree).filePath(QStringLiteral(".git")));
@@ -73,7 +73,8 @@ QHash<QString, QString> resolveWorktreeRepositories(LocalJournal& journal) {
             known.insert(repository);
             if (repository == worktree)
                 continue;
-            if (it.value() != repository && journal.rememberWorktreeRepository(it.key(), repository))
+            if (it.value() != repository &&
+                journal.rememberWorktreeRepository(it.key(), repository))
                 it.value() = repository;
         } else if (it.value().isEmpty()) {
             unresolved.append(it.key());
@@ -121,4 +122,4 @@ QHash<QString, QString> resolveWorktreeRepositories(LocalJournal& journal) {
     return repositories;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

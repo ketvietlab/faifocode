@@ -5,7 +5,7 @@
 
 // How a stored remote job record moves its registry task. Closed: a step not listed is
 // refused and nothing is written.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 struct RemoteStep {
     enum class Kind {
@@ -22,4 +22,4 @@ struct RemoteStep {
 // The step from `from` (a reserved task reads as queued and submitting) to `to`.
 [[nodiscard]] RemoteStep remoteStep(const RemoteJobRecord& from, const RemoteJobRecord& to);
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

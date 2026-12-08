@@ -5,7 +5,7 @@
 #include <QDir>
 #include <QTabWidget>
 
-namespace ketplus::tab_paths {
+namespace faifocode::tab_paths {
 
 bool isWithin(const QString& path, const QString& root) {
     const QString cleanPath = QDir::cleanPath(path);
@@ -36,4 +36,4 @@ QList<EditorWidget*> retarget(QTabWidget* tabs, const QString& from, const QStri
     return editors;
 }
 
-} // namespace ketplus::tab_paths
+} // namespace faifocode::tab_paths

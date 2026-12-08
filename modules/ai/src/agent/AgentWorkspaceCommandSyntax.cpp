@@ -4,7 +4,7 @@
 #include "FaifoAppearance.h"
 #include <QQuickTextDocument>
 
-namespace ketplus {
+namespace faifocode {
 void AgentWorkspaceView::formatCommandDocument(QObject* document, const QString& command) {
     auto* quickDocument = qobject_cast<QQuickTextDocument*>(document);
     if (quickDocument == nullptr)
@@ -12,4 +12,4 @@ void AgentWorkspaceView::formatCommandDocument(QObject* document, const QString&
     applyShellCommandSyntax(quickDocument->textDocument(), command,
                             faifo::Appearance::instance().theme(), colorScheme_.get());
 }
-} // namespace ketplus
+} // namespace faifocode

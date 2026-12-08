@@ -18,7 +18,7 @@
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionState.h"
 
-namespace ketplus {
+namespace faifocode {
 using namespace agent_message;
 
 void AgentSessionManager::ensureThread(const SessionPtr& session) {
@@ -192,4 +192,4 @@ void AgentSessionManager::startTurn(const SessionPtr& session) {
                });
 }
 
-} // namespace ketplus
+} // namespace faifocode

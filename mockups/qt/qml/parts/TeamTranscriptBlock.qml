@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // #468: what a team sends into a member's conversation, drawn as what it is. The daemon writes
 // these messages, not an agent, so each is a card with its kind, its task and the facts the

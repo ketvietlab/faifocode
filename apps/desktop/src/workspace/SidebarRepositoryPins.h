@@ -3,7 +3,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus {
+namespace faifocode {
 
 // T-92: the repositories the user pinned to the top of the sidebar, in the order they were
 // pinned, by canonical path. Kept per machine in QSettings (`sidebar/pinnedRepositories`);
@@ -29,4 +29,4 @@ class SidebarRepositoryPins final {
     QStringList paths_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

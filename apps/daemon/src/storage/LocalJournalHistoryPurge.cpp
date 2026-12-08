@@ -5,7 +5,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 struct HistoryTable {
     const char* name;
@@ -172,4 +172,4 @@ bool LocalJournal::hasPendingHistoryPurge() const {
     return query.exec("SELECT 1 FROM session_history_purge LIMIT 1") && query.next();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

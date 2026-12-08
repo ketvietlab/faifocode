@@ -17,7 +17,7 @@
 #include <QVariant>
 #include <algorithm>
 
-namespace ketplus::daemon::journal_reader {
+namespace faifocode::daemon::journal_reader {
 namespace {
 // A read-only connection owned by the calling thread, removed when it goes out of scope.
 class Reader final {
@@ -447,4 +447,4 @@ std::optional<QJsonObject> exportConversations(const QString& databasePath,
     progress(exported, int(rows.size()));
     return QJsonObject{{"directory", folder}, {"exported", exported}};
 }
-} // namespace ketplus::daemon::journal_reader
+} // namespace faifocode::daemon::journal_reader

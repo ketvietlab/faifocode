@@ -10,7 +10,7 @@
 
 class QTimer;
 
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 // PeerClock on Qt timers: one single-shot timer per (job, timer). The answer always comes from
 // the event loop, never from inside arm(), and never after the clock is destroyed.
@@ -40,4 +40,4 @@ class QtJobPeerClock final : public PeerClock {
     QHash<Key, QTimer*> m_timers;
 };
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

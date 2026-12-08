@@ -6,7 +6,7 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 
-namespace ketplus::codeindex {
+namespace faifocode::codeindex {
 namespace {
 
 // Parses of modules for the store get more time than a parse on the UI thread while typing.
@@ -16,7 +16,7 @@ QString toQString(const std::string& text) {
     return QString::fromUtf8(text.data(), qsizetype(text.size()));
 }
 
-Declaration declarationOf(const syntax::ModuleExport& item, const QString& filePath) {
+Declaration declarationOf(const ketplus::syntax::ModuleExport& item, const QString& filePath) {
     Declaration result;
     result.name = toQString(item.name);
     result.kind = item.kind;
@@ -32,7 +32,7 @@ Declaration declarationOf(const syntax::ModuleExport& item, const QString& fileP
 Declaration moduleDeclaration(const QString& filePath) {
     Declaration result;
     result.name = QFileInfo(filePath).fileName();
-    result.kind = syntax::LocalKind::type;
+    result.kind = ketplus::syntax::LocalKind::type;
     result.filePath = filePath;
     result.isModule = true;
     return result;
@@ -94,18 +94,19 @@ std::optional<qint64> DeclarationIndex::moduleFor(const QString& filePath) {
         ++counters_.reused;
     } else {
         const std::string path = filePath.toStdString();
-        const std::string_view grammar = syntax::treeGrammarForPath(path);
-        syntax::SyntaxTree::Limits parseLimits;
+        const std::string_view grammar = ketplus::syntax::treeGrammarForPath(path);
+        ketplus::syntax::SyntaxTree::Limits parseLimits;
         parseLimits.maxBytes = std::size_t(limits_.maxFileBytes);
         parseLimits.parseBudgetMicros = moduleParseBudgetMicros;
         const auto summary =
             grammar.empty()
                 ? std::nullopt
-                : syntax::summarizeModule(
+                : ketplus::syntax::summarizeModule(
                       grammar, std::string_view(content.constData(), std::size_t(content.size())),
                       parseLimits);
         // A file that cannot be read as a module is stored empty, so it is not parsed again.
-        module = store_.add(id, content.size(), summary ? *summary : syntax::ModuleSummary{});
+        module =
+            store_.add(id, content.size(), summary ? *summary : ketplus::syntax::ModuleSummary{});
         if (!module)
             return std::nullopt;
         ++counters_.parsed;
@@ -115,7 +116,7 @@ std::optional<qint64> DeclarationIndex::moduleFor(const QString& filePath) {
 }
 
 std::optional<Declaration> DeclarationIndex::lookup(const QString& fromFile,
-                                                    const syntax::ModuleImport& import) {
+                                                    const ketplus::syntax::ModuleImport& import) {
     const auto target = resolver_.resolve(fromFile, toQString(import.specifier));
     if (!target)
         return std::nullopt;
@@ -159,4 +160,4 @@ std::optional<Declaration> DeclarationIndex::find(const QString& filePath, const
     return std::nullopt;
 }
 
-} // namespace ketplus::codeindex
+} // namespace faifocode::codeindex

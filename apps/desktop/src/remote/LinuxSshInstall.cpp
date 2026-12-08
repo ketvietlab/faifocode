@@ -2,7 +2,7 @@
 #include "ssh/SshDaemonInstaller.h"
 #include "ssh/SshMachineBackend.h"
 
-namespace ketplus {
+namespace faifocode {
 using remote::MachineBackend;
 
 bool LinuxSshMachines::installationBusy(const QString& key) {
@@ -87,4 +87,4 @@ void LinuxSshMachines::finishInstall(const QString& key, bool success, const QSt
         model_->reportSshFailure(attempt.host, LinuxMachine::Error::Other, message);
     }
 }
-} // namespace ketplus
+} // namespace faifocode

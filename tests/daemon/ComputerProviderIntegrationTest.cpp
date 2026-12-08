@@ -13,8 +13,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
-namespace computer = ketplus::computer_tools;
+using namespace faifocode::daemon;
+namespace computer = faifocode::computer_tools;
 
 namespace {
 QList<QJsonObject> logged(const QString& path, const QByteArray& prefix) {
@@ -60,7 +60,7 @@ class ComputerProviderIntegrationTest final : public QObject {
     }
 
     void frontFollowsSettingsForEachProvider() {
-        KETPLUS_SKIP_ON_WINDOWS(
+        FAIFOCODE_SKIP_ON_WINDOWS(
             "the front is a macOS app bundle path (Contents/MacOS), not an executable on Windows");
         QFETCH(bool, claude);
         QTemporaryDir root;

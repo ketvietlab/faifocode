@@ -14,7 +14,7 @@
 class QJsonObject;
 class QProcess;
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 
@@ -74,4 +74,4 @@ class LspDefinitionClient final : public QObject {
     std::optional<Request> pending_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

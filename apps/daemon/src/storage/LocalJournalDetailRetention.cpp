@@ -12,7 +12,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // Maintenance yields to another writer instead of spending the normal busy timeout on
 // the daemon thread. Restore the connection policy on success and every failure path.
@@ -635,4 +635,4 @@ QJsonObject LocalJournal::turnDetailTrimmed(const QString& sessionId, qint64 gen
         trimmed.insert("older_than_days", days);
     return trimmed;
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

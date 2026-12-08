@@ -13,7 +13,7 @@ constexpr qsizetype maximumProviderMessageBytes = 16 * 1024 * 1024;
 
 } // namespace
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QString AcpAdapter::responseError(const QJsonObject& error) {
     const QString message = error.value(QStringLiteral("message")).toString();
     if (!message.isEmpty())
@@ -236,4 +236,4 @@ void AcpAdapter::respondError(const QJsonValue& requestId, const QString& code,
                                                       {QStringLiteral("message"), message}}}});
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

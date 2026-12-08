@@ -10,7 +10,7 @@
 
 // The desktop record of a job that runs on a runner, and the pure rules that move it. Values
 // are the ADR 0127 registry states and cleanup statuses with the runner placements.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 namespace state {
 inline const QString queued = QStringLiteral("queued");
@@ -113,4 +113,4 @@ applyRelayJob(const RemoteJobRecord& record, const RelayJob& job, const QString&
 [[nodiscard]] RemoteJobRecord endUndispatched(RemoteJobRecord record, const QString& terminal,
                                               const QString& reason);
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

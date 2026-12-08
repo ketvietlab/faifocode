@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 QJsonArray strings(const QStringList& values) { return QJsonArray::fromStringList(values); }
@@ -529,9 +529,9 @@ Team teamFromJson(const QJsonObject& json) {
         json.value(QStringLiteral("execution_policy")).toString(QStringLiteral("ask"));
     team.provider = json.value(QStringLiteral("provider")).toString();
     // Missing content preference follows the prompt, without rewriting any saved content.
-    team.language = ::ketplus::remote::team_language::orEnglish(
+    team.language = ::faifocode::remote::team_language::orEnglish(
         json.value(QStringLiteral("language"))
-            .toString(::ketplus::remote::team_language::automatic));
+            .toString(::faifocode::remote::team_language::automatic));
     team.leaderWritesRequirements =
         json.value(QStringLiteral("leader_writes_requirements")).toBool(true);
     team.paused = json.value(QStringLiteral("paused")).toBool();
@@ -650,4 +650,4 @@ Team taskScope(const Team& team, const Task& task) {
     return scope;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

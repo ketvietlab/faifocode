@@ -21,7 +21,7 @@
 #include <algorithm>
 #include <cstdio>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 QString normalizedPath(const QString& path) {
     if (path.isEmpty()) {
@@ -327,4 +327,4 @@ void MainWindow::openSidebarConversation(const QString& worktreePath,
         agentManager_->selectConversation(path, conversationId);
 }
 
-} // namespace ketplus
+} // namespace faifocode

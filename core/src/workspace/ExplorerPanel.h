@@ -17,7 +17,7 @@ class FileRow;
 class QStackedWidget;
 class QTreeView;
 
-namespace ketplus {
+namespace faifocode {
 
 class ExplorerPanel final : public QWidget {
     Q_OBJECT
@@ -103,4 +103,4 @@ class ExplorerPanel final : public QWidget {
     std::function<int(const QString& path)> unsavedTabs_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

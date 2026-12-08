@@ -9,7 +9,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-using namespace ketplus::daemon::executor;
+using namespace faifocode::daemon::executor;
 
 namespace {
 

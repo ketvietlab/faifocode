@@ -7,7 +7,7 @@
 #include <QSet>
 #include <QString>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 inline constexpr int maximumHeartbeatSessions = 100;
 
@@ -81,4 +81,4 @@ inline QSet<QString> heartbeatRefusedSessions(const QJsonValue& reply) {
     return refused;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

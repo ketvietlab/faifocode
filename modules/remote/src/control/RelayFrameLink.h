@@ -7,7 +7,7 @@
 #include <functional>
 #include <memory>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // One text connection to the relay, as the link needs it; the Qt WebSocket in production and a
 // scripted peer in tests.
@@ -61,7 +61,7 @@ class RelayFrameLink final : public QObject {
     [[nodiscard]] static SocketFactory qtSockets();
 
   signals:
-    void stateChanged(ketplus::remote::RelayFrameLink::State state);
+    void stateChanged(faifocode::remote::RelayFrameLink::State state);
     // The socket opened: subscriptions are gone and must be sent again.
     void opened();
     void frameReceived(const QString& machineId, const QByteArray& frame);
@@ -88,4 +88,4 @@ class RelayFrameLink final : public QObject {
     qint64 openedAt_{0};
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

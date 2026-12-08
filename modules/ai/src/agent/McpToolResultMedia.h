@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVariantList>
 
-namespace ketplus::mcp_media {
+namespace faifocode::mcp_media {
 
 inline constexpr int maximumImagesPerCall = 4;
 inline constexpr qsizetype maximumImageBytes = 16 * 1024 * 1024;
@@ -37,4 +37,4 @@ materializeImages(const QJsonObject& result, const QString& targetDirectory = di
 // Short, sanitized one-line summary of scalar tool arguments (ids and secrets excluded).
 [[nodiscard]] QString argumentSummary(const QJsonValue& arguments);
 
-} // namespace ketplus::mcp_media
+} // namespace faifocode::mcp_media

@@ -5,7 +5,7 @@
 #include "agents/AgentInstructions.h"
 #include "teams/TeamAgentTasks.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 QJsonObject refusal(const QString& code, const QString& message) {
@@ -371,4 +371,4 @@ QJsonObject SessionHost::teamDecisionOperation(const QString& sessionId, const Q
                    QStringLiteral("Unknown team tool %1.").arg(operation));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -8,8 +8,8 @@
 
 #include <openssl/crypto.h>
 
-namespace ketplus::runner::pairing {
-namespace cc = ketplus::control_crypto;
+namespace faifocode::runner::pairing {
+namespace cc = faifocode::control_crypto;
 
 QString runnerFingerprint(const QByteArray& runnerPublicKey) {
     if (runnerPublicKey.size() != publicKeyBytes)
@@ -90,4 +90,4 @@ std::optional<PairingError> checkDesktopKeys(const PairingToken& token,
     return std::nullopt;
 }
 
-} // namespace ketplus::runner::pairing
+} // namespace faifocode::runner::pairing

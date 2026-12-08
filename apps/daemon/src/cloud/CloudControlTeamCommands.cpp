@@ -9,7 +9,7 @@
 
 #include <QPointer>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::sourceContext;
 
 namespace {
@@ -125,4 +125,4 @@ void CloudControlClient::noteTeamChanged() {
     teamSyncTimer_.start(int(std::max<qint64>(300, teamHeartbeatMilliseconds - since)));
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

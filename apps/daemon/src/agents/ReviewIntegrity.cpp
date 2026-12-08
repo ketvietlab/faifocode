@@ -9,7 +9,7 @@
 
 #include <memory>
 
-namespace ketplus::daemon::review_integrity {
+namespace faifocode::daemon::review_integrity {
 namespace {
 
 QString firstLine(const std::optional<QString>& output) {
@@ -154,4 +154,4 @@ QString codexReviewInstructions() {
         "this turn and compares it after; any change voids this review.");
 }
 
-} // namespace ketplus::daemon::review_integrity
+} // namespace faifocode::daemon::review_integrity

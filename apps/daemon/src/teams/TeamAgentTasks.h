@@ -13,7 +13,7 @@
 #include <functional>
 #include <optional>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 // The newest entries one task read returns when no page is asked for.
 inline constexpr int agentHistoryPage = 10;
@@ -52,4 +52,4 @@ using MemberLookup = std::function<AgentMember(const QString& sessionId)>;
 [[nodiscard]] QJsonObject agentTaskEntry(const Task& task, qsizetype index,
                                          const std::optional<QString>& wholeText);
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

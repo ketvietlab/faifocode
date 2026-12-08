@@ -52,7 +52,7 @@ The queue/index are additive. The index's one-time creation and migration failur
 behavior remain part of H1.2 acceptance. Other command/tombstone/audit sweeps,
 cloud-event deletion and explicit session deletion remain separate audit work.
 
-`ketplus_daemon_ack_retention_tests` covers real backlog ACK, row/byte bounds,
+`faifocode_daemon_ack_retention_tests` covers real backlog ACK, row/byte bounds,
 actual prepared query plans, slower/new clients, generation isolation, queue
 rotation/reopen, embedded NULs, unsupported values/capability absence and busy/fault
 retry. Actual SessionHost `session.events_after` regressions preserve the suffix

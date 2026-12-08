@@ -29,7 +29,7 @@
 #include <pty.h>
 #endif
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QString findShell() {
@@ -315,4 +315,4 @@ class PosixPtyBackend final : public PtyBackend {
 
 std::unique_ptr<PtyBackend> PtyBackend::create() { return std::make_unique<PosixPtyBackend>(); }
 
-} // namespace ketplus
+} // namespace faifocode

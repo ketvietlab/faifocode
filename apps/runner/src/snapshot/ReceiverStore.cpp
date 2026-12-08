@@ -8,7 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-namespace ketplus::runner::receiver {
+namespace faifocode::runner::receiver {
 namespace {
 
 constexpr int version = 1;
@@ -214,4 +214,4 @@ bool ReceiverStore::removeRepository(const QString& repositoryKey) const {
     return ok;
 }
 
-} // namespace ketplus::runner::receiver
+} // namespace faifocode::runner::receiver

@@ -16,7 +16,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 using team_page::px;
 using team_page::Text;
@@ -225,4 +225,4 @@ void TeamPage::buildDoneWorktrees(const QJsonObject& team) {
     layout_->addWidget(panel);
 }
 
-} // namespace ketplus
+} // namespace faifocode

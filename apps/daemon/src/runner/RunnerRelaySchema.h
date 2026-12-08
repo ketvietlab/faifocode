@@ -11,7 +11,7 @@
 
 // The Control v2 runner answers a desktop reads, checked against the contract's schemas.
 // Fields the schema does not name are ignored; a value that breaks the schema fails the answer.
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
 struct RunnerTicket {
     QString ticketId;
@@ -66,4 +66,4 @@ struct RunnerPage {
 // RunnerPairState: the pair state.
 [[nodiscard]] std::optional<QString> parsePairState(const QJsonValue& value);
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

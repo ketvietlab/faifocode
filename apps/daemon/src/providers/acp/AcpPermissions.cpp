@@ -1,6 +1,6 @@
 #include "providers/acp/AcpAdapter.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void AcpAdapter::sendPermissionOutcome(const QJsonValue& requestId, const QString& optionId) {
     QJsonObject outcome{{"outcome", "cancelled"}};
     if (!optionId.isEmpty())
@@ -87,4 +87,4 @@ void AcpAdapter::cancelPermissions(const QString& sessionId) {
         sendPermissionOutcome(pending.providerId);
     }
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

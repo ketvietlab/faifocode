@@ -2,10 +2,10 @@
 
 // Autoreleased Objective-C objects that count their own release, for tests that check an
 // autorelease pool was drained. macOS only.
-namespace ketplus::test {
+namespace faifocode::test {
 
 void autoreleaseProbe();
 int releasedProbes();
 void resetReleasedProbes();
 
-} // namespace ketplus::test
+} // namespace faifocode::test

@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 TeamResult TeamCoordinator::acceptReview(const qint64 teamId, const QString& taskId,
                                          const QString& evidence, const QString& reason,
@@ -237,4 +237,4 @@ void TeamCoordinator::reviewPassAnswered(Team& team, Task& task, const QString& 
               updates);
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

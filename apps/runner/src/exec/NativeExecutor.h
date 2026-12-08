@@ -4,7 +4,7 @@
 
 // The job executor installed beside the runner: its client starts and stops the supervisor
 // process, and its output store is read from the job's directory.
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 
 class NativeExecutor final : public Executor {
   public:
@@ -23,4 +23,4 @@ class NativeExecutor final : public Executor {
     QString m_program;
 };
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

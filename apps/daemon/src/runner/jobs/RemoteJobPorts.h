@@ -11,7 +11,7 @@
 
 // What the remote job coordinator needs from the rest of the daemon. It reads no clock, opens no
 // connection and writes no file itself: every effect goes through these interfaces.
-namespace ketplus::daemon::runner::jobs {
+namespace faifocode::daemon::runner::jobs {
 
 // Durable remote job records. `put` succeeds only when the stored revision is `expected`
 // (0 for a new record) and then stores `record` with revision `expected + 1`.
@@ -78,4 +78,4 @@ class JobPeers {
     virtual void cancel(const QString& taskId, const QString& runnerId) = 0;
 };
 
-} // namespace ketplus::daemon::runner::jobs
+} // namespace faifocode::daemon::runner::jobs

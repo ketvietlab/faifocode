@@ -14,7 +14,7 @@
 
 namespace runner_desktop_test {
 
-using RemoteJobRecord = ketplus::daemon::runner::jobs::RemoteJobRecord;
+using RemoteJobRecord = faifocode::daemon::runner::jobs::RemoteJobRecord;
 
 // Processes, seen from the test, whose command line holds `marker`.
 [[nodiscard]] int processesWith(const QByteArray& marker);

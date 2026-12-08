@@ -1,5 +1,5 @@
 # Worktree snapshots for runner jobs: create, pack and apply with the system git.
-add_library(ketplus_runner_snapshot STATIC
+add_library(faifocode_runner_snapshot STATIC
     src/snapshot/UserGitRules.cpp
     src/snapshot/UserGitRules.h
     src/snapshot/RepositoryLayout.cpp
@@ -15,15 +15,15 @@ add_library(ketplus_runner_snapshot STATIC
     src/snapshot/WorktreeSnapshot.cpp
     src/snapshot/WorktreeSnapshot.h
 )
-target_link_libraries(ketplus_runner_snapshot PUBLIC Qt6::Core)
-target_include_directories(ketplus_runner_snapshot PUBLIC
+target_link_libraries(faifocode_runner_snapshot PUBLIC Qt6::Core)
+target_include_directories(faifocode_runner_snapshot PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_snapshot)
+faifocode_enable_warnings(faifocode_runner_snapshot)
 
 # Runner pairing: token, fingerprints, pairing code, signed payloads and pin records, shared by
 # the desktop daemon and the runner. Keys are passed in; nothing is stored.
-add_library(ketplus_runner_pairing STATIC
+add_library(faifocode_runner_pairing STATIC
     src/pairing/PairingIdentity.cpp
     src/pairing/PairingIdentity.h
     src/pairing/PairingPins.cpp
@@ -35,16 +35,16 @@ add_library(ketplus_runner_pairing STATIC
     src/pairing/PairingToken.cpp
     src/pairing/PairingToken.h
 )
-target_link_libraries(ketplus_runner_pairing
+target_link_libraries(faifocode_runner_pairing
     PUBLIC Qt6::Core
-    PRIVATE ketplus_control_crypto_primitives OpenSSL::Crypto)
-target_include_directories(ketplus_runner_pairing PUBLIC
+    PRIVATE faifocode_control_crypto_primitives OpenSSL::Crypto)
+target_include_directories(faifocode_runner_pairing PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_pairing)
+faifocode_enable_warnings(faifocode_runner_pairing)
 
 # Runner peer protocol frames: types, JSON encode/decode and limit checks.
-add_library(ketplus_runner_protocol STATIC
+add_library(faifocode_runner_protocol STATIC
     src/protocol/Capabilities.h
     src/protocol/ErrorCodes.cpp
     src/protocol/ErrorCodes.h
@@ -58,8 +58,8 @@ add_library(ketplus_runner_protocol STATIC
     src/protocol/FrameValidation.cpp
     src/protocol/Frames.h
 )
-target_link_libraries(ketplus_runner_protocol PUBLIC Qt6::Core)
-target_include_directories(ketplus_runner_protocol PUBLIC
+target_link_libraries(faifocode_runner_protocol PUBLIC Qt6::Core)
+target_include_directories(faifocode_runner_protocol PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
 )
-ketplus_enable_warnings(ketplus_runner_protocol)
+faifocode_enable_warnings(faifocode_runner_protocol)

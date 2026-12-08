@@ -6,7 +6,7 @@
 
 #include <QtTest>
 
-using namespace ketplus::agent_message;
+using namespace faifocode::agent_message;
 
 namespace {
 
@@ -42,7 +42,7 @@ class TranscriptActivityGroupsTest final : public QObject {
     // The turn's changed files: its file-change rows and its daemon groups' files, merged by
     // path in the order first changed, never another turn's and never a failed change.
     void turnFilesGatherOnlyThisTurnsChanges() {
-        using namespace ketplus::agent_message;
+        using namespace faifocode::agent_message;
         const auto stats = [](const QString& path, int added, int removed,
                               const QString& operation = "Edited", bool known = true) {
             return QVariantMap{{"path", path},   {"destination", ""},  {"operation", operation},
@@ -617,7 +617,7 @@ class TranscriptActivityGroupsTest final : public QObject {
                           {"status", "completed"},
                           {"commandActions",
                            QJsonArray{QJsonObject{{"type", "listFiles"}, {"path", "src"}}}}})};
-        ketplus::AgentMessageModel model;
+        faifocode::AgentMessageModel model;
         model.reset(daemonWindowMessages({{"events", events}}));
         QCOMPARE(model.get(0).value("groupSize").toInt(), 4);
         QCOMPARE(model.get(0).value("groupSummary").toString(),

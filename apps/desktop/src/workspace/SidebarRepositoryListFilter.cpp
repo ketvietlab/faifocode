@@ -7,7 +7,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QResizeEvent>
-namespace ketplus {
+namespace faifocode {
 void SidebarRepositoryList::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     if (filterEmpty_ && event->size().width() != event->oldSize().width())
@@ -104,4 +104,4 @@ void SidebarRepositoryList::applyFilter() {
     }
     filterEmpty_->setVisible(!any);
 }
-} // namespace ketplus
+} // namespace faifocode

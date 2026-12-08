@@ -2,7 +2,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 
 // A team in the sidebar tree (concept): a branch of its repository, beside the conversations
 // that belong to no team. The chevron folds it; the name opens the team's page; the count is

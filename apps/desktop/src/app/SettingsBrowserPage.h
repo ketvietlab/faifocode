@@ -10,7 +10,7 @@ class QAbstractButton;
 class QLabel;
 class QLineEdit;
 
-namespace ketplus {
+namespace faifocode {
 
 // Settings → Browser: FaifoCode browser tools for agents (ADR 0008), on by default with all
 // origins allowed. Values are written straight to the shared browser-tools.json; after each save
@@ -69,4 +69,4 @@ class SettingsBrowserPage final : public QWidget {
     QLabel* status_{nullptr};
 };
 
-} // namespace ketplus
+} // namespace faifocode

@@ -4,7 +4,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -118,4 +118,4 @@ bool MachineTranscript::applyRow(const QJsonObject& event) {
     return false;
 }
 
-} // namespace ketplus
+} // namespace faifocode

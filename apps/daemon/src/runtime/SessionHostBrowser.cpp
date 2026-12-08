@@ -3,7 +3,7 @@
 #include "CodexBrowserTools.h"
 #include "providers/CodexAdapter.h"
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 // Agents are told to close every browser session before their final answer, but a model can
 // forget. Codex keeps a thread's MCP servers alive across turns, so a forgotten session would
@@ -37,4 +37,4 @@ void SessionHost::closeTurnBrowserSessions(Session& session) {
         });
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

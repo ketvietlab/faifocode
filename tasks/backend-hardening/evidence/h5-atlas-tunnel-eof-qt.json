@@ -9,10 +9,10 @@
     "focused": "7/7 PASS, 1015ms",
     "affected": "4/4 PASS, 9.59s",
     "targets": [
-      "ketplus_atlas_live_tunnel_tests",
-      "ketplus_atlas_live_runtime_tests",
-      "ketplus_daemon_cloud_privacy_tests",
-      "ketplus_remote_control_client_tests"
+      "faifocode_atlas_live_tunnel_tests",
+      "faifocode_atlas_live_runtime_tests",
+      "faifocode_daemon_cloud_privacy_tests",
+      "faifocode_remote_control_client_tests"
     ],
     "real_CLI": "opt-in skipped"
   },

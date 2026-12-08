@@ -4,7 +4,7 @@
 #include <array>
 #include <iterator>
 
-namespace ketplus::vscode_detail {
+namespace faifocode::vscode_detail {
 namespace {
 bool supportedAtom(const QString& scope) {
     if (scope.isEmpty())
@@ -209,4 +209,4 @@ void mapRules(const QList<Rule>& rules, ColorScheme& scheme, ImportReport& out) 
         scheme.syntax.insert(name, style);
     }
 }
-} // namespace ketplus::vscode_detail
+} // namespace faifocode::vscode_detail

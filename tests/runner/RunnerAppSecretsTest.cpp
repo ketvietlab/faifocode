@@ -20,7 +20,7 @@ void captureMessage(QtMsgType, const QMessageLogContext&, const QString& message
 
 // Text forms a key could take in output.
 QStringList keyForms(const QByteArray& key) {
-    return {QString::fromLatin1(ketplus::control_crypto::base64Url(key)),
+    return {QString::fromLatin1(faifocode::control_crypto::base64Url(key)),
             QString::fromLatin1(key.toBase64()), QString::fromLatin1(key.toHex())};
 }
 
@@ -71,8 +71,8 @@ void RunnerAppRunTest::secretsNeverLeave() {
         QCOMPARE(host.run({"status"}), 0);
         {
             QString error;
-            const std::optional<ketplus::runner::app::StateDirectory> running =
-                ketplus::runner::app::StateDirectory::open(host.stateDir(), &error);
+            const std::optional<faifocode::runner::app::StateDirectory> running =
+                faifocode::runner::app::StateDirectory::open(host.stateDir(), &error);
             QVERIFY(running);
             QCOMPARE(host.run({"status"}), 0); // while `run` holds the lock
         }
@@ -125,7 +125,7 @@ void RunnerAppRunTest::helpListsEveryExitCode() {
     QCOMPARE(host.run({"launch"}), 2);
     QCOMPARE(host.run({"status", "extra"}), 2);
     QCOMPARE(host.run({"register", "--label"}), 2);
-    QCOMPARE(ketplus::runner::app::runCli({}, host.environment()), 2);
+    QCOMPARE(faifocode::runner::app::runCli({}, host.environment()), 2);
     QCOMPARE(host.run({"--version"}), 0);
     QVERIFY(host.output().contains("ketplus-runner 0.1.0-test"));
 }

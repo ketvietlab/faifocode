@@ -22,7 +22,7 @@
 #include <malloc/malloc.h>
 #endif
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 QJsonObject request(const QString& messageId, const QString& sessionId) {

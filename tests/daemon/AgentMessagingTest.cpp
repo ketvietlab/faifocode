@@ -26,7 +26,7 @@
 
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 using namespace agent_test;
 
@@ -37,9 +37,9 @@ class AgentMessagingTest final : public QObject {
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
     void deliveryGuidanceFollowsExpectReply() {
-        using ketplus::daemon::agent_messaging::automaticTurnGuidance;
-        using ketplus::daemon::agent_messaging::deliveryText;
-        ketplus::daemon::AgentMessageRecord reply;
+        using faifocode::daemon::agent_messaging::automaticTurnGuidance;
+        using faifocode::daemon::agent_messaging::deliveryText;
+        faifocode::daemon::AgentMessageRecord reply;
         reply.id = "m2";
         reply.kind = "reply";
         reply.replyTo = "m1";

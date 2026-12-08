@@ -24,7 +24,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 int scaled(const qreal logical) { return qRound(faifo::Appearance::instance().scaled(logical)); }
@@ -288,4 +288,4 @@ void ScheduleWindow::reloadDetail() {
     rebuilding_ = false;
 }
 
-} // namespace ketplus
+} // namespace faifocode

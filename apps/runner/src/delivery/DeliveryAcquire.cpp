@@ -3,7 +3,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::runner::delivery {
+namespace faifocode::runner::delivery {
 
 namespace {
 
@@ -262,4 +262,4 @@ QStringList effectiveLabels(const QStringList& userLabels, const QString& arch) 
     return labels;
 }
 
-} // namespace ketplus::runner::delivery
+} // namespace faifocode::runner::delivery

@@ -13,7 +13,7 @@
 
 #include <memory>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 QByteArray badFrame(const QString& shape) {

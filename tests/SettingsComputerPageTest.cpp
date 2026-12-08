@@ -11,8 +11,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus;
-namespace computer = ketplus::computer_tools;
+using namespace faifocode;
+namespace computer = faifocode::computer_tools;
 
 class SettingsComputerPageTest final : public QObject {
     Q_OBJECT

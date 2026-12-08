@@ -11,7 +11,7 @@
 // the same checks and must give the same results.
 namespace remote_job_store_test {
 
-using namespace ketplus::daemon::runner::jobs;
+using namespace faifocode::daemon::runner::jobs;
 
 // A store under test, with the hooks the contract needs.
 struct StoreUnderTest {

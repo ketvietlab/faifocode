@@ -2,7 +2,7 @@
 
 #include <QVariantList>
 
-namespace ketplus {
+namespace faifocode {
 
 // Builds the UI projection from canonical entries without mutating the source list.
 class TranscriptPresentationGrouper final {
@@ -10,4 +10,4 @@ class TranscriptPresentationGrouper final {
     [[nodiscard]] static QVariantList group(const QVariantList& canonicalItems);
 };
 
-} // namespace ketplus
+} // namespace faifocode

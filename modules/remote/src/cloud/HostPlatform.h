@@ -1,6 +1,6 @@
 #pragma once
 #include <QString>
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 inline QString hostPlatform() {
 #if defined(Q_OS_MACOS)
     return QStringLiteral("macos");
@@ -12,4 +12,4 @@ inline QString hostPlatform() {
     return QStringLiteral("unsupported");
 #endif
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

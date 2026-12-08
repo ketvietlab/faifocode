@@ -47,8 +47,8 @@ QAction* actionWithText(QObject& parent, const QString& text) {
 }
 
 // Only the current tab of a QTabWidget is visible, so this is the active editor.
-ketplus::EditorWidget* visibleEditor(QWidget& window) {
-    for (auto* editor : window.findChildren<ketplus::EditorWidget*>()) {
+faifocode::EditorWidget* visibleEditor(QWidget& window) {
+    for (auto* editor : window.findChildren<faifocode::EditorWidget*>()) {
         if (editor->isVisible()) {
             return editor;
         }
@@ -111,8 +111,8 @@ void MainWindowEditorFeaturesTest::runsFileEditAndViewCommands() {
     const QString second = writeFile(root, QStringLiteral("b.txt"), "beta\n");
     QVERIFY(!first.isEmpty() && !second.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.show();
@@ -141,7 +141,7 @@ void MainWindowEditorFeaturesTest::runsFileEditAndViewCommands() {
     auto* paletteAction = window.findChild<QAction*>(QStringLiteral("commandPaletteAction"));
     QVERIFY(paletteAction);
     paletteAction->trigger();
-    auto* palette = window.findChild<ketplus::QuickOpenPopup*>();
+    auto* palette = window.findChild<faifocode::QuickOpenPopup*>();
     QVERIFY(palette && palette->isVisible());
     auto* paletteQuery = palette->findChild<QLineEdit*>();
     QVERIFY(paletteQuery);
@@ -175,8 +175,8 @@ void MainWindowEditorFeaturesTest::findsFilesInSpotlightAndNavigatesBack() {
     const QString notes = writeFile(root, QStringLiteral("notes.txt"), "notes\n");
     QVERIFY(!source.isEmpty() && !notes.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.show();
@@ -186,7 +186,7 @@ void MainWindowEditorFeaturesTest::findsFilesInSpotlightAndNavigatesBack() {
     auto* goToFile = window.findChild<QAction*>(QStringLiteral("goToFileAction"));
     QVERIFY(goToFile);
     goToFile->trigger();
-    auto* dialog = window.findChild<ketplus::SpotlightDialog*>(QStringLiteral("spotlightDialog"));
+    auto* dialog = window.findChild<faifocode::SpotlightDialog*>(QStringLiteral("spotlightDialog"));
     QVERIFY(dialog);
     auto* query = dialog->findChild<QLineEdit*>(QStringLiteral("spotlightQuery"));
     auto* results = dialog->commandPalette();
@@ -212,8 +212,8 @@ void MainWindowEditorFeaturesTest::splitsViewsAndSharesTheDocument() {
     const QString source = writeFile(QDir(workspace.path()), QStringLiteral("a.cpp"), "int a;\n");
     QVERIFY(!source.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.show();
@@ -226,7 +226,7 @@ void MainWindowEditorFeaturesTest::splitsViewsAndSharesTheDocument() {
     auto* closeSplit = actionWithText(window, QStringLiteral("Close Split"));
     QVERIFY(splitRight && closeSplit);
     splitRight->trigger();
-    auto* splitEditor = window.findChild<ketplus::EditorWidget*>(QStringLiteral("splitEditor"));
+    auto* splitEditor = window.findChild<faifocode::EditorWidget*>(QStringLiteral("splitEditor"));
     QVERIFY(splitEditor && splitEditor->isVisible());
     QVERIFY(closeSplit->isEnabled());
     QCOMPARE(splitEditor->text(), tabEditor->text());
@@ -236,7 +236,8 @@ void MainWindowEditorFeaturesTest::splitsViewsAndSharesTheDocument() {
     QVERIFY(tabEditor->document().isModified());
 
     closeSplit->trigger();
-    QTRY_VERIFY(window.findChild<ketplus::EditorWidget*>(QStringLiteral("splitEditor")) == nullptr);
+    QTRY_VERIFY(window.findChild<faifocode::EditorWidget*>(QStringLiteral("splitEditor")) ==
+                nullptr);
     QVERIFY(!closeSplit->isEnabled());
     QCOMPARE(tabEditor->text(), QByteArray("int a;\nx"));
 
@@ -248,7 +249,8 @@ void MainWindowEditorFeaturesTest::splitsViewsAndSharesTheDocument() {
     auto* closeButton = qobject_cast<QToolButton*>(splitTabs->tabButton(0, QTabBar::RightSide));
     QVERIFY(closeButton);
     closeButton->click();
-    QTRY_VERIFY(window.findChild<ketplus::EditorWidget*>(QStringLiteral("splitEditor")) == nullptr);
+    QTRY_VERIFY(window.findChild<faifocode::EditorWidget*>(QStringLiteral("splitEditor")) ==
+                nullptr);
     QVERIFY(!closeSplit->isEnabled());
 }
 
@@ -260,8 +262,8 @@ void MainWindowEditorFeaturesTest::goesToADeclarationInTheSameFile() {
                   "class Widget {};\n\nint main() {\n    Widget widget;\n    return 0;\n}\n");
     QVERIFY(!source.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.show();
@@ -292,8 +294,8 @@ void MainWindowEditorFeaturesTest::modifierClickChoosesAmongDefinitionsWithoutOp
                                      "// Second page\nexport const homePage = () => <aside />;\n");
     QVERIFY(!source.isEmpty() && !first.isEmpty() && !second.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.openFile(source);
@@ -311,17 +313,17 @@ void MainWindowEditorFeaturesTest::modifierClickChoosesAmongDefinitionsWithoutOp
                       Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
     QApplication::sendEvent(editor->viewport(), &click);
 
-    QTRY_VERIFY(window.findChild<ketplus::QuickOpenPopup*>());
-    auto* picker = window.findChild<ketplus::QuickOpenPopup*>();
+    QTRY_VERIFY(window.findChild<faifocode::QuickOpenPopup*>());
+    auto* picker = window.findChild<faifocode::QuickOpenPopup*>();
     QCOMPARE(picker->visibleItems().size(), 2);
-    QVERIFY(!window.findChild<ketplus::SearchPanel*>());
+    QVERIFY(!window.findChild<faifocode::SearchPanel*>());
     auto* query = picker->findChild<QLineEdit*>();
     QVERIFY(query);
     QTest::keyClicks(query, "second.tsx");
     QTest::keyClick(query, Qt::Key_Return);
     QTRY_COMPARE(visibleFilePath(window), second);
     QCOMPARE(visibleEditor(window)->currentLine(), 2);
-    QVERIFY(!window.findChild<ketplus::SearchPanel*>());
+    QVERIFY(!window.findChild<faifocode::SearchPanel*>());
 }
 
 void MainWindowEditorFeaturesTest::searchesAndReplacesAcrossFiles() {
@@ -332,8 +334,8 @@ void MainWindowEditorFeaturesTest::searchesAndReplacesAcrossFiles() {
     const QString closedPath = writeFile(root, QStringLiteral("closed.txt"), "alpha beta\r\n");
     QVERIFY(!openPath.isEmpty() && !closedPath.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.show();
@@ -345,7 +347,7 @@ void MainWindowEditorFeaturesTest::searchesAndReplacesAcrossFiles() {
     QVERIFY(searchAction);
     QCOMPARE(searchAction->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+F")));
     searchAction->trigger();
-    auto* panel = window.findChild<ketplus::SearchPanel*>(QStringLiteral("searchPanel"));
+    auto* panel = window.findChild<faifocode::SearchPanel*>(QStringLiteral("searchPanel"));
     QVERIFY(panel && panel->isVisible());
 
     QLineEdit* query = nullptr;
@@ -404,8 +406,8 @@ void MainWindowEditorFeaturesTest::showsAndChangesFileFormat() {
     const QString windowsText = writeFile(root, QStringLiteral("windows.txt"), "one\r\ntwo\r\n");
     QVERIFY(!unixSource.isEmpty() && !windowsText.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.show();
@@ -458,8 +460,8 @@ void MainWindowEditorFeaturesTest::routesFindToFocusedTranscriptOrEditor() {
     const QString file = writeFile(root, QStringLiteral("a.cpp"), "int alpha = 1;\n");
     QVERIFY(!file.isEmpty());
 
-    ketplus::ThemeManager theme(*qApp);
-    ketplus::MainWindow window(theme);
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::MainWindow window(theme);
     window.resize(1100, 700);
     window.openFolder(workspace.path());
     window.show();
@@ -470,7 +472,7 @@ void MainWindowEditorFeaturesTest::routesFindToFocusedTranscriptOrEditor() {
     auto* find = actionWithText(window, QStringLiteral("&Find…"));
     auto* findNext = actionWithText(window, QStringLiteral("Find &Next"));
     auto* agentAction = actionWithText(window, QStringLiteral("Agent Workspace"));
-    auto* bar = window.findChild<ketplus::FindReplaceBar*>();
+    auto* bar = window.findChild<faifocode::FindReplaceBar*>();
     QVERIFY(find && findNext && agentAction && bar);
 
     // A focused editor keeps Edit > Find.
@@ -485,7 +487,7 @@ void MainWindowEditorFeaturesTest::routesFindToFocusedTranscriptOrEditor() {
     // A focused agent workspace takes Find and Find Next; the workspace registers no competing
     // QML shortcuts for them.
     agentAction->setChecked(true);
-    auto* agent = window.findChild<ketplus::AgentWorkspaceView*>();
+    auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
     QVERIFY(agent && agent->isVisible());
     QVERIFY(agent->findActionsProvided());
     agent->resetMessages({QVariantMap{{"messageKey", "a"},

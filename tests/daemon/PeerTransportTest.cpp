@@ -11,8 +11,8 @@
 #include <atomic>
 #include <rtc/rtc.hpp>
 
-using namespace ketplus::daemon;
-using namespace ketplus::daemon::transport;
+using namespace faifocode::daemon;
+using namespace faifocode::daemon::transport;
 using Access = CloudPrivacyTestAccess;
 
 namespace {

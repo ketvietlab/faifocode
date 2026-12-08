@@ -9,7 +9,7 @@
 
 #include <optional>
 
-namespace ketplus::daemon::runner::entry {
+namespace faifocode::daemon::runner::entry {
 
 // The output page of a task whose remote job started: the remote jobs keep what its runner sent
 // in the registry, where no executor writes. Empty for any other task. `authorized` is the
@@ -42,4 +42,4 @@ inline std::optional<QJsonObject> remoteOutput(const QSqlDatabase& database, con
                         page.truncated || task.value(QStringLiteral("output_truncated")).toBool()}};
 }
 
-} // namespace ketplus::daemon::runner::entry
+} // namespace faifocode::daemon::runner::entry

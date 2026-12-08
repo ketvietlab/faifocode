@@ -1,7 +1,7 @@
 # Agent instructions
 
 These instructions apply to the entire public `faifocode` repository (formerly `ketplus`). It builds two
-editions from one source tree (ADR 0029): FaifoCode (`KETPLUS_EDITION=lite`, the
+editions from one source tree (ADR 0029): FaifoCode (`FAIFOCODE_EDITION=lite`, the
 editor in `core/`) and FaifoCode Pro (`pro`).
 
 ## Start here
@@ -26,8 +26,8 @@ Product, identity, gateway, Router, and monetization decisions live in
   Describe external ownership generically; preserve public library API names and licenses.
 - Security must not depend on the source or protocol staying private. Paid
   features are enforced by the hosted services, never by a build flag.
-- `core/` must build without any Pro directory. Do not add `KETPLUS_EDITION`
-  checks inside it; Pro extends it through exported `KetPlusCM::*` targets and
+- `core/` must build without any Pro directory. Do not add `FAIFOCODE_EDITION`
+  checks inside it; Pro extends it through exported `FaifoCodeCM::*` targets and
   public include paths, never relative includes into `core/src`.
 - Never commit credentials, access tokens, user transcripts, machine-specific
   paths, generated build trees, `.cache` contents, or signing material.
@@ -104,7 +104,7 @@ still takes colours or metrics from that stylesheet or from `ThemePalette`:
 - `modules/ai`: provider transport and Agent Workspace.
 - `modules/atlas`: Atlas process, WebView, and code index.
 - `modules/remote`: daemon IPC client, relay (Control v2) client, and the
-  `ketplus_control_crypto` keys/credentials/sign-in target the daemon also links.
+  `faifocode_control_crypto` keys/credentials/sign-in target the daemon also links.
 - `modules/computer`: computer use settings and provider MCP launch.
 - `modules/runner`: runner job support; `src/snapshot` creates, packs and applies worktree
   snapshots with the system git; `src/pairing` holds the pairing token, fingerprints,

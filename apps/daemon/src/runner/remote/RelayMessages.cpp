@@ -2,7 +2,7 @@
 
 #include "runner/link/OfferCheck.h"
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 RelayRoute relayRoute(const QJsonObject& message,
                       const std::function<bool(const QString& connectionId)>& ownsConnection) {
@@ -21,4 +21,4 @@ RelayRoute relayRoute(const QJsonObject& message,
     return RelayRoute::Device;
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

@@ -16,7 +16,7 @@
 #include <csignal>
 #include <unistd.h>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 namespace {
 // The handler only stores integers; the main loop inspects and logs the sender. A signal
 // handler's sa_mask is per thread, so another thread may run a second handler concurrently.
@@ -325,4 +325,4 @@ void NativeJobSupervisor::drainOutput() {
         }
     }
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor

@@ -17,7 +17,7 @@
 // Runner pairing and management for the local IPC types runner.*. Every operation runs only
 // while the Relay offers runner.relay/1; otherwise it answers runner_unavailable and calls no
 // runner route. Failures answer {"ok": false, "error_code", "error_message"}.
-namespace ketplus::daemon::runner {
+namespace faifocode::daemon::runner {
 
 class RunnerService final : public QObject {
     Q_OBJECT
@@ -91,4 +91,4 @@ class RunnerService final : public QObject {
     QHash<QString, PollState> polls_;
 };
 
-} // namespace ketplus::daemon::runner
+} // namespace faifocode::daemon::runner

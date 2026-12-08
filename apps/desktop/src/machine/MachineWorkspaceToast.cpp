@@ -10,7 +10,7 @@
 #include <QPushButton>
 #include <QTimer>
 
-namespace ketplus {
+namespace faifocode {
 using toast_avoidance::ownerProperty;
 
 MachineWorkspaceView::~MachineWorkspaceView() {
@@ -81,4 +81,4 @@ void MachineWorkspaceView::updateToastAvoidance() {
     host->setProperty(ownerProperty, QVariant::fromValue<QObject*>(this));
     faifo::Toast::setBottomAvoidance(host, qMax(0, host->height() - top));
 }
-} // namespace ketplus
+} // namespace faifocode

@@ -5,7 +5,7 @@
 
 class QTabWidget;
 
-namespace ketplus {
+namespace faifocode {
 
 class EditorWidget;
 
@@ -21,4 +21,4 @@ namespace tab_paths {
 QList<EditorWidget*> retarget(QTabWidget* tabs, const QString& from, const QString& to);
 
 } // namespace tab_paths
-} // namespace ketplus
+} // namespace faifocode

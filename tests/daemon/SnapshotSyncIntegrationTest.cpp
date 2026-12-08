@@ -20,7 +20,7 @@
 #include <memory>
 
 using namespace snapshot_sync_test;
-namespace snapshot = ketplus::runner::snapshot;
+namespace snapshot = faifocode::runner::snapshot;
 
 namespace {
 

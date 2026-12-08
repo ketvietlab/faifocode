@@ -7,7 +7,7 @@
 #include <QSet>
 #include <QThreadPool>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr qint64 fileMentionCacheMs = 10 * 1000;
@@ -136,4 +136,4 @@ bool AgentWorkspaceView::referencedPathsForPrompt(const QString& prompt, QVarian
     return true;
 }
 
-} // namespace ketplus
+} // namespace faifocode

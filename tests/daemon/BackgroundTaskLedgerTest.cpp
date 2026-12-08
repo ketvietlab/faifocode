@@ -7,7 +7,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 bool seedOwner(QSqlDatabase database) {

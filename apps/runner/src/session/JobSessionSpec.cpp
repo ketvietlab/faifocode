@@ -1,6 +1,6 @@
 #include "session/JobSession.h"
 
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 
 using namespace protocol;
 
@@ -160,4 +160,4 @@ void JobSession::answerCurrentState() {
     }
 }
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

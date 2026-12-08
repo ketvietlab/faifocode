@@ -18,7 +18,7 @@ namespace faifo {
 class Dialog;
 } // namespace faifo
 
-namespace ketplus {
+namespace faifocode {
 
 class TeamDirectory;
 
@@ -71,4 +71,4 @@ teamWorktreeRemovalAll(QWidget* anchor, TeamDirectory* teams, const QString& tea
                        const QJsonArray& entries, std::function<void()> started,
                        std::function<void(const team_storage::Outcome&)> finished);
 
-} // namespace ketplus
+} // namespace faifocode

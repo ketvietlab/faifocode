@@ -44,7 +44,7 @@ class ProductNameTest(unittest.TestCase):
             self.assertTrue(old_name_lines("docs/example.md", payload), payload)
 
     def test_allows_identifiers_and_constants(self):
-        for payload in ("KetPlusCM::ui", "ketplus_daemon", "ketplus.control.v2", "Ketsuite/KetPlus",
+        for payload in ("FaifoCodeCM::ui", "ketplus_daemon", "ketplus.control.v2", "Ketsuite/KetPlus",
                         "[KetPlus agent message]", "https://github.com/ketvietlab/ketplus-syntax",
                         "X-KetPlus-Control-Version", "KetPlus Syntax"):
             self.assertEqual(old_name_lines("src/example.cpp", payload), [], payload)

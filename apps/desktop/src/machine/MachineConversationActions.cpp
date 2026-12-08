@@ -15,7 +15,7 @@
 #include <memory>
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 MachineConversationActions::MachineConversationActions(MachineCatalog* catalog, QObject* parent)
     : QObject(parent), catalog_(catalog) {}
@@ -214,4 +214,4 @@ void renameMachineConversation(MachineComposition* composition, const QString& s
         Qt::QueuedConnection);
 }
 
-} // namespace ketplus
+} // namespace faifocode

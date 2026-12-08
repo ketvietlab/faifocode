@@ -16,7 +16,7 @@
 #include <QPointer>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -133,4 +133,4 @@ faifo::Dialog* teamRepositorySettings(QWidget* anchor, TeamDirectory* teams,
     return dialog;
 }
 
-} // namespace ketplus
+} // namespace faifocode

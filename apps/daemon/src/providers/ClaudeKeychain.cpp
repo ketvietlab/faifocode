@@ -4,7 +4,7 @@
 #include <Security/Security.h>
 #endif
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 ClaudeCredentials::Storage ClaudeCredentials::keychainStorage(const QString& profile) {
 #if defined(Q_OS_MACOS)
     const QByteArray account =
@@ -78,4 +78,4 @@ ClaudeCredentials::Storage ClaudeCredentials::keychainStorage(const QString& pro
             QStringLiteral("unavailable")};
 #endif
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

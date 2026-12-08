@@ -7,7 +7,7 @@
 
 #include <QDateTime>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 QJsonObject SessionHost::agentSchedule(const QString& sessionId, const QString& operation,
                                        const QJsonObject& payload) {
@@ -27,8 +27,8 @@ QJsonObject SessionHost::agentSchedule(const QString& sessionId, const QString& 
     }
     if (result.value(QStringLiteral("ok")).toBool() &&
         operation != QLatin1String("schedule_list")) {
-        ::ketplus::schedule::Failure failure;
-        const auto document = ::ketplus::schedule::scheduleFromJson(
+        ::faifocode::schedule::Failure failure;
+        const auto document = ::faifocode::schedule::scheduleFromJson(
             result.value(QStringLiteral("schedule")).toObject(), &failure);
         if (document)
             emit scheduleEvent(
@@ -50,7 +50,7 @@ void SessionHost::disableAgentSchedules(const QString& sessionId) {
         const auto record = journal_->schedule(id);
         if (!record)
             continue;
-        ::ketplus::schedule::Failure failure;
+        ::faifocode::schedule::Failure failure;
         const auto schedule = scheduleFromRecord(*record, &failure);
         if (!schedule)
             continue;
@@ -61,4 +61,4 @@ void SessionHost::disableAgentSchedules(const QString& sessionId) {
         noteSchedulesChanged();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace ketplus::daemon::executor {
+namespace faifocode::daemon::executor {
 namespace {
 QString controlDirectory() {
 #ifdef Q_OS_MACOS
@@ -43,5 +43,5 @@ bool ensureControlDirectory(QString* error) {
     }
     return true;
 }
-} // namespace ketplus::daemon::executor
+} // namespace faifocode::daemon::executor
 #endif // !Q_OS_WIN

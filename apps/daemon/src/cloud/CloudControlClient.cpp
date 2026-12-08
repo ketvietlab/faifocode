@@ -11,7 +11,7 @@
 #include "runner/RunnerService.h"
 #include <QUrlQuery>
 
-#include "KetPlusProductVersion.h"
+#include "FaifoCodeProductVersion.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -36,7 +36,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 using cloud_control::object;
 using cloud_control::responseCode;
 using cloud_control::sourceContext;
@@ -71,7 +71,7 @@ QJsonValue lastTurnOutcome(const StoredSession& session) {
 }
 
 QUrl compiledControlUrl() {
-    const QUrl compiled(QStringLiteral(KETPLUS_DEFAULT_CONTROL_URL));
+    const QUrl compiled(QStringLiteral(FAIFOCODE_DEFAULT_CONTROL_URL));
     return compiled.isValid() && !compiled.host().isEmpty()
                ? compiled
                : QUrl(QStringLiteral("https://ketplus-staging.ketviet.vn"));
@@ -79,7 +79,7 @@ QUrl compiledControlUrl() {
 
 QUrl controlBaseUrl() {
     const QUrl defaultRelay = compiledControlUrl();
-#if defined(KETPLUS_REMOTE_DEMO_AVAILABLE)
+#if defined(FAIFOCODE_REMOTE_DEMO_AVAILABLE)
     const QUrl configured(qEnvironmentVariable("KETPLUS_CONTROL_URL", defaultRelay.toString()));
     const bool loopback = configured.host() == QStringLiteral("localhost") ||
                           configured.host() == QStringLiteral("127.0.0.1") ||
@@ -416,20 +416,20 @@ void CloudControlClient::pruneSessionCredentials() {
 }
 
 QJsonObject CloudControlClient::status() const {
-    QJsonObject values{{QStringLiteral("ok"), true},
-                       {QStringLiteral("configured"), !machineId_.isEmpty()},
-                       {QStringLiteral("connected"), !daemonToken_.isEmpty()},
-                       {QStringLiteral("wake_ups"), wakeups_.isOpen()},
-                       {QStringLiteral("machine_id"), machineId_},
-                       {QStringLiteral("control_url"), baseUrl_.toString()},
-                       {QStringLiteral("product_version"), QStringLiteral(KETPLUS_PRODUCT_VERSION)},
-                       {QStringLiteral("session_count"), journal_->sessions().size()},
-                       {QStringLiteral("last_error"), lastError_},
-                       // A browser sign-in waiting for its callback, or why the last one failed.
-                       {QStringLiteral("sign_in_pending"), !browserSignIn_.isNull() ||
-                                                               deviceSignInStarting_ ||
-                                                               !deviceCode_.isEmpty()},
-                       {QStringLiteral("sign_in_error"), signInError_}};
+    QJsonObject values{
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("configured"), !machineId_.isEmpty()},
+        {QStringLiteral("connected"), !daemonToken_.isEmpty()},
+        {QStringLiteral("wake_ups"), wakeups_.isOpen()},
+        {QStringLiteral("machine_id"), machineId_},
+        {QStringLiteral("control_url"), baseUrl_.toString()},
+        {QStringLiteral("product_version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
+        {QStringLiteral("session_count"), journal_->sessions().size()},
+        {QStringLiteral("last_error"), lastError_},
+        // A browser sign-in waiting for its callback, or why the last one failed.
+        {QStringLiteral("sign_in_pending"),
+         !browserSignIn_.isNull() || deviceSignInStarting_ || !deviceCode_.isEmpty()},
+        {QStringLiteral("sign_in_error"), signInError_}};
     if (!otherRelay_.isEmpty())
         values.insert(QStringLiteral("enrolled_control_url"), otherRelay_);
     // Enrollments from before ADR 0109 have no name until the next sign-in.
@@ -793,4 +793,4 @@ QJsonArray CloudControlClient::worktreeSnapshots() const {
     return worktrees;
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

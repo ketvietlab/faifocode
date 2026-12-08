@@ -13,7 +13,7 @@
 #include <QUuid>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 namespace {
 struct Fixture {
     QTemporaryDir root;

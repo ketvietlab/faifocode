@@ -5,7 +5,7 @@
 #include <QHash>
 #include <functional>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 // Host-only producer. It executes a fixed, read-only recipe; no caller check names,
 // commands, risk assertions or serialized VerifiedEvidence enter this boundary.
@@ -42,4 +42,4 @@ class RoutingEvidence final {
     quint64 order_{0};
 };
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

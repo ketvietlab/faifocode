@@ -1,4 +1,4 @@
-// CloudCrypto's existing static API against ketplus_control_crypto_primitives on the same input,
+// CloudCrypto's existing static API against faifocode_control_crypto_primitives on the same input,
 // and CloudCrypto's stored-key signing against the passed-key primitive.
 #include "cloud-privacy/MemoryCredentials.h"
 #include "cloud/CloudCrypto.h"
@@ -9,9 +9,9 @@
 #include <limits>
 #include <utility>
 
-using ketplus::daemon::CloudCrypto;
-using ketplus::daemon::CredentialStore;
-namespace primitives = ketplus::control_crypto;
+using faifocode::daemon::CloudCrypto;
+using faifocode::daemon::CredentialStore;
+namespace primitives = faifocode::control_crypto;
 
 class ControlCryptoParityTest final : public QObject {
     Q_OBJECT

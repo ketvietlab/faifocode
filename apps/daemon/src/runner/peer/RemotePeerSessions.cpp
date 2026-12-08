@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace ketplus::daemon::runner::peer {
+namespace faifocode::daemon::runner::peer {
 
 RemotePeerSessions::RemotePeerSessions(JobRecords& records, Factory factory)
     : records_(records), factory_(std::move(factory)) {}
@@ -90,4 +90,4 @@ void RemotePeerSessions::release(const QString& jobId) {
         found->close();
 }
 
-} // namespace ketplus::daemon::runner::peer
+} // namespace faifocode::daemon::runner::peer

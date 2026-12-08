@@ -18,7 +18,7 @@
 // The runner's SnapshotReceiver: takes a job's pack chunk by chunk into a partial pack, then
 // into the repository's mirror and the workspace, through the snapshot library. Disk and Git
 // work runs on one worker thread; the session hears back only on the thread that made this.
-namespace ketplus::runner::receiver {
+namespace faifocode::runner::receiver {
 
 struct ReceiverOptions {
     qint64 budgetBytes = qint64(50) * 1024 * 1024 * 1024; // workspaces, mirrors, partial packs
@@ -139,4 +139,4 @@ void SnapshotStoreReceiver::work(std::function<T()> job,
     });
 }
 
-} // namespace ketplus::runner::receiver
+} // namespace faifocode::runner::receiver

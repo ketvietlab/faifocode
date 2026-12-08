@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace ketplus {
+namespace faifocode {
 
 TeamDirectory::TeamDirectory(QObject* parent) : QObject(parent) {}
 
@@ -220,4 +220,4 @@ int TeamDirectory::count(const QJsonObject& team, const QString& role) {
     }));
 }
 
-} // namespace ketplus
+} // namespace faifocode

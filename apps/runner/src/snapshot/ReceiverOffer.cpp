@@ -6,7 +6,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::receiver {
+namespace faifocode::runner::receiver {
 namespace {
 
 using protocol::SnapshotError;
@@ -407,4 +407,4 @@ SnapshotStoreReceiver::Key SnapshotStoreReceiver::key() const {
     return {m_job->spec.repositoryKey, m_job->spec.workspaceKey};
 }
 
-} // namespace ketplus::runner::receiver
+} // namespace faifocode::runner::receiver

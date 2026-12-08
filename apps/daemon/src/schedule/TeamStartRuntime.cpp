@@ -2,9 +2,9 @@
 
 #include "teams/TeamCoordinator.h"
 
-namespace ketplus::daemon::schedule {
+namespace faifocode::daemon::schedule {
 namespace {
-namespace documents = ::ketplus::schedule;
+namespace documents = ::faifocode::schedule;
 
 QString teamKey(const QString& teamId) { return QStringLiteral("team:") + teamId; }
 
@@ -80,4 +80,4 @@ void TeamStartRuntime::emitChanged(const QString& change, const documents::Sched
         changed_(change, schedule);
 }
 
-} // namespace ketplus::daemon::schedule
+} // namespace faifocode::daemon::schedule

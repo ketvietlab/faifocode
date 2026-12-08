@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 class LargeEventReassembler final {
   public:
@@ -40,4 +40,4 @@ class LargeEventReassembler final {
     bool complete_{false};
 };
 
-} // namespace ketplus::remote
+} // namespace faifocode::remote

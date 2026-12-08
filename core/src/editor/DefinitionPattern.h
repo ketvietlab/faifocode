@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace ketplus {
+namespace faifocode {
 
 // A regular expression that matches where `symbol` is most likely declared in files of the
 // given syntax (see SyntaxDefinition). Returns an empty string when the symbol is not a name.
@@ -22,4 +22,4 @@ namespace ketplus {
 // nothing, and never a package name such as "react" that no file in the tree holds.
 [[nodiscard]] QString importedModuleOnLine(const QString& line);
 
-} // namespace ketplus
+} // namespace faifocode

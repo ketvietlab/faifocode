@@ -4,7 +4,7 @@
 
 #include <QSet>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 void SessionHost::prepareManagedTaskOrigin(Session& session, const QJsonObject& options) {
     session.mutationOrigin.revoke();
     const auto* target = provider(session.stored.adapter);
@@ -90,4 +90,4 @@ void SessionHost::resumeManagedTaskWake(const QString& id, qint64 generation) {
 QJsonObject SessionHost::managedTaskSnapshot(const QString& id, qint64 generation) const {
     return managedTasks_ ? managedTasks_->snapshot({id, generation, {}}) : QJsonObject{};
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

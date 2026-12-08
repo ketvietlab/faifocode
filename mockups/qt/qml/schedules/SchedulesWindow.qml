@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
+import FaifoCodeMock
 import "ScheduleRules.js" as Rules
 
 // One reusable, non-modal window. List selection, edits and history share the same store.

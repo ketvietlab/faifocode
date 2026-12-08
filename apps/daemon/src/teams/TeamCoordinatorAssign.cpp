@@ -5,7 +5,7 @@
 #include <QDir>
 #include <QPointer>
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 namespace {
 
 TeamError refusal(const QString& code, const QString& message) { return {code, message}; }
@@ -204,4 +204,4 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
     return {.teamId = teamId};
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

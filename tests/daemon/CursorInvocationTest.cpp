@@ -5,7 +5,7 @@
 #include <QDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 class CursorInvocationTest final : public QObject {
     Q_OBJECT

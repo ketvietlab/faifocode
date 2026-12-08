@@ -10,7 +10,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::exec {
+namespace faifocode::runner::exec {
 namespace {
 
 using daemon::BackgroundTaskOutput;
@@ -115,4 +115,4 @@ std::unique_ptr<OutputSpool> NativeExecutor::output(const QString& directory,
     return std::make_unique<NativeSpool>(directory + QStringLiteral("/output.sqlite"), taskId);
 }
 
-} // namespace ketplus::runner::exec
+} // namespace faifocode::runner::exec

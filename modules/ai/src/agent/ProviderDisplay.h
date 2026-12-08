@@ -3,7 +3,7 @@
 #include <QList>
 #include <QString>
 
-namespace ketplus::provider_display {
+namespace faifocode::provider_display {
 
 // The one table of the providers FaifoCode offers, in the order every picker lists them.
 // Provider ids remain protocol values; every visible name uses the product's spelling.
@@ -48,4 +48,4 @@ inline QString choice(const QString& provider) {
     return name(provider);
 }
 
-} // namespace ketplus::provider_display
+} // namespace faifocode::provider_display

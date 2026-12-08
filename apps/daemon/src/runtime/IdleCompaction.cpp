@@ -1,6 +1,6 @@
 #include "runtime/IdleCompaction.h"
 
-namespace ketplus::daemon::idle_compaction {
+namespace faifocode::daemon::idle_compaction {
 
 std::optional<QDateTime> dueAt(const Thread& thread) {
     if (!thread.enabled || thread.lastTurnCompacted || !thread.lastTurnEnded.isValid())
@@ -29,4 +29,4 @@ QString refusal(const Moment& moment) {
     return {};
 }
 
-} // namespace ketplus::daemon::idle_compaction
+} // namespace faifocode::daemon::idle_compaction

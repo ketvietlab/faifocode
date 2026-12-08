@@ -103,7 +103,7 @@ class Environment {
     QMap<QByteArray, QByteArray> saved;
 };
 
-bool callAnswered(ketplus::remote::DaemonClient& client) {
+bool callAnswered(faifocode::remote::DaemonClient& client) {
     bool answered = false;
     client.call(QStringLiteral("remote.status"), {}, {}, -1,
                 [&answered](const QJsonObject& payload, const QString& error) {
@@ -127,7 +127,7 @@ class DaemonClientReconnectTest final : public QObject {
         FakeDaemon daemon(environment.socket);
         QVERIFY(daemon.listening);
 
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
         QVERIFY(callAnswered(client));
         QPointer<QLocalSocket> first = client.findChild<QLocalSocket*>();
@@ -151,7 +151,7 @@ class DaemonClientReconnectTest final : public QObject {
         const Environment environment(directory);
         QVERIFY(environment.ok);
 
-        ketplus::remote::DaemonClient client;
+        faifocode::remote::DaemonClient client;
         // No daemon yet: each attempt fails on its own socket, and none is left behind.
         QTest::qWait(500);
         QVERIFY(!client.isReady());

@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
-import KetPlusMock
-import KetPlusMock.Native
+import FaifoCodeMock
+import FaifoCodeMock.Native
 
 // The main sidebar: the top band (the window buttons and the Agent Workspace | Connections
 // switch), brand, Quick search, the machine and its repositories with their conversations,

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::session {
+namespace faifocode::runner::session {
 namespace {
 
 // Small writes are joined so a read walks few pieces.
@@ -98,4 +98,4 @@ QByteArray OutputBuffer::read(const qint64 from, const qint64 maxBytes) const {
     return out;
 }
 
-} // namespace ketplus::runner::session
+} // namespace faifocode::runner::session

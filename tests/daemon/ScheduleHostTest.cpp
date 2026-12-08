@@ -13,7 +13,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace ketplus::daemon;
+using namespace faifocode::daemon;
 
 namespace {
 QJsonObject command(SessionHost& host, const QString& id, const QString& type,
@@ -345,7 +345,7 @@ class ScheduleHostTest final : public QObject {
                           conversationTarget(QStringLiteral("session-a")), QString{},
                           QStringLiteral("{\"kind\":\"daily\"}"), QStringLiteral("skip")));
         QCOMPARE(empty.value(QStringLiteral("error_code")).toString(),
-                 QString::fromLatin1(ketplus::schedule::emptyPromptCode));
+                 QString::fromLatin1(faifocode::schedule::emptyPromptCode));
         auto extra = createPayload(QStringLiteral("Nightly"),
                                    conversationTarget(QStringLiteral("session-a")),
                                    QStringLiteral("Summarise"),
@@ -354,11 +354,11 @@ class ScheduleHostTest final : public QObject {
         const auto unknown = command(host, QStringLiteral("bad-field"),
                                      QString::fromLatin1(protocol::scheduleCreateType), extra);
         QCOMPARE(unknown.value(QStringLiteral("error_code")).toString(),
-                 QString::fromLatin1(ketplus::schedule::unknownFieldCode));
+                 QString::fromLatin1(faifocode::schedule::unknownFieldCode));
         const auto other = command(host, QStringLiteral("bad-type"), QStringLiteral("schedule.foo"),
                                    QJsonObject{});
         QCOMPARE(other.value(QStringLiteral("error_code")).toString(),
-                 QString::fromLatin1(ketplus::schedule::invalidPayloadCode));
+                 QString::fromLatin1(faifocode::schedule::invalidPayloadCode));
         QCOMPARE(journal.schedules(ScheduleFilter{}).value_or(QList<ScheduleRecord>{}).size(), 0);
         const auto missingSession =
             command(host, QStringLiteral("missing-session"),

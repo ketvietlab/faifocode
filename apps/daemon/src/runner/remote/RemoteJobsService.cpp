@@ -22,7 +22,7 @@
 
 #include <algorithm>
 
-namespace ketplus::daemon::runner::remote {
+namespace faifocode::daemon::runner::remote {
 
 namespace {
 
@@ -163,4 +163,4 @@ void RemoteJobsService::start() {
     sweep_.start();
 }
 
-} // namespace ketplus::daemon::runner::remote
+} // namespace faifocode::daemon::runner::remote

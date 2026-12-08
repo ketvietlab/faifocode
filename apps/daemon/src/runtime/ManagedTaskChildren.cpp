@@ -4,7 +4,7 @@
 
 #include <QJsonArray>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 QJsonObject ManagedTaskBridge::prepareTurn(const BackgroundTaskOwner& owner) {
     const auto linked = ledger_.linkedTask(owner.sessionId, owner.generation);
     if (!linked.value("ok").toBool())
@@ -239,4 +239,4 @@ void ManagedTaskBridge::pollChildren() {
             stoppingChildren_.remove(id);
     }
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

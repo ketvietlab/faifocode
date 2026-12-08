@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QUuid>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code) {
     return {{"ok", false},
@@ -111,4 +111,4 @@ void SessionHost::expirePreparedSessions() {
             preparedSessions_.remove(preparation.sessionId);
     }
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

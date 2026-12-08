@@ -12,7 +12,7 @@ class QLockFile;
 class QLocalServer;
 class QLocalSocket;
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class ClaudeCredentials;
 class SessionHost;
@@ -86,4 +86,4 @@ class LocalIpcServer final : public QObject {
     QHash<QLocalSocket*, Connection> connections_;
 };
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

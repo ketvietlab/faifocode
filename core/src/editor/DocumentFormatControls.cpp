@@ -11,7 +11,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 DocumentFormatControls::DocumentFormatControls(QWidget* window, Host host)
     : QObject(window), window_(window), host_(std::move(host)) {}
@@ -188,4 +188,4 @@ void DocumentFormatControls::saveWithEncoding(const TextEncoding encoding) {
     updateIndicators();
 }
 
-} // namespace ketplus
+} // namespace faifocode

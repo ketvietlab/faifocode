@@ -3,7 +3,7 @@
 #include <QJsonDocument>
 #include <QtEndian>
 
-namespace ketplus::daemon::transport {
+namespace faifocode::daemon::transport {
 namespace {
 QJsonObject decode(const QByteArray& bytes, QString* error) {
     QJsonParseError parse;
@@ -120,4 +120,4 @@ bool FrameCodec::expire(qint64 now) {
         return now - entry.value().started > timeout;
     }) != 0;
 }
-} // namespace ketplus::daemon::transport
+} // namespace faifocode::daemon::transport

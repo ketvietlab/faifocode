@@ -2,7 +2,7 @@
 #include <QByteArray>
 #include <QJsonObject>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 struct AtlasTunnelFrame {
     QJsonObject header;
     QByteArray body;
@@ -20,4 +20,4 @@ class AtlasTunnelCodec {
     bool daemon_;
     quint64 sent_{0}, received_{0};
 };
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

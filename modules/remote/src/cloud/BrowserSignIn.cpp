@@ -8,7 +8,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 
 // A browser's request line and headers; anything larger is not the callback.
@@ -152,4 +152,4 @@ void BrowserSignIn::respond(QTcpSocket* socket, QByteArray status, const QString
     socket->disconnectFromHost();
 }
 
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

@@ -12,7 +12,7 @@
 
 #include <dpapi.h>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 namespace {
 // One file per service, sealed with DPAPI for the current user: another account, or the same
 // disk read offline, cannot open it. The service name is already validated by CredentialStore
@@ -85,4 +85,4 @@ class DpapiCredentialBackend final : public CredentialBackend {
 std::shared_ptr<CredentialBackend> platformCredentialBackend() {
     return std::make_shared<DpapiCredentialBackend>();
 }
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

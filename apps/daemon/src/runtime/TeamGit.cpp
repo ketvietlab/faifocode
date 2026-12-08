@@ -12,7 +12,7 @@
 #include <QProcessEnvironment>
 #include <QSet>
 
-namespace ketplus::daemon::team_git {
+namespace faifocode::daemon::team_git {
 namespace {
 
 QProcessEnvironment gitEnvironment() {
@@ -435,4 +435,4 @@ QHash<QString, teams::TaskFacts> facts(const teams::Team& team, const QList<team
     return answers;
 }
 
-} // namespace ketplus::daemon::team_git
+} // namespace faifocode::daemon::team_git

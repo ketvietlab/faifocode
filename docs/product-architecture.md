@@ -8,8 +8,8 @@ ERP are independent products that share platform capabilities.
 
 | Product | Position | Source model | Revenue role |
 | --- | --- | --- | --- |
-| FaifoCode (Lite) | Lightweight native editor with workspace, Git, terminal, and document preview; default editor on Lampion | Public `faifocode`, `KETPLUS_EDITION=lite`, MPL 2.0 | Free open-source distribution |
-| FaifoCode Pro | Full productivity IDE with Agent Workspace, Atlas, daemon, and remote sessions | Public `faifocode`, `KETPLUS_EDITION=pro`, MPL 2.0 | Free desktop client that drives paid services |
+| FaifoCode (Lite) | Lightweight native editor with workspace, Git, terminal, and document preview; default editor on Lampion | Public `faifocode`, `FAIFOCODE_EDITION=lite`, MPL 2.0 | Free open-source distribution |
+| FaifoCode Pro | Full productivity IDE with Agent Workspace, Atlas, daemon, and remote sessions | Public `faifocode`, `FAIFOCODE_EDITION=pro`, MPL 2.0 | Free desktop client that drives paid services |
 | FaifoCode App | iOS/Android remote session client | Private the private mobile app, proprietary | App Store and Play Store subscription or purchase |
 | FaifoCode Daemon | Local and headless Linux session/process control plane | Public `ketplus/apps/daemon`, MPL 2.0 | Host side of managed remote sessions |
 | KétRouter | Multi-provider model gateway similar to OpenRouter | Private service | Usage-based credits and billing |
@@ -34,7 +34,7 @@ Until ADR 0029 the Pro desktop was the private `ketplus-desktop` repository,
 which pinned the public editor as a Git submodule. That repository is archived;
 its history is not published.
 
-Pro code extends `core/` through its exported `KetPlusCM::*` CMake targets and
+Pro code extends `core/` through its exported `FaifoCodeCM::*` CMake targets and
 separate modules, not through edition compile flags inside `core/`, so the Lite
 build stays the editor alone.
 

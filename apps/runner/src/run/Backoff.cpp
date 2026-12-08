@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 qint64 Backoff::next() {
     const int doublings = std::min(m_failures, 6); // 64 seconds is already past the cap
@@ -12,4 +12,4 @@ qint64 Backoff::next() {
     return std::min(backoffCapMs, base + static_cast<qint64>(static_cast<double>(base) * jitter));
 }
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

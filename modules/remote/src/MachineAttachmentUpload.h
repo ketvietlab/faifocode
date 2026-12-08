@@ -4,7 +4,7 @@
 #include <QByteArray>
 #include <QPointer>
 
-namespace ketplus::remote {
+namespace faifocode::remote {
 
 // One generation-fenced upload. Every step waits for the daemon result, including when
 // the Relay initially answers queued. Bytes are never put in a transport outside MachineBackend.
@@ -34,4 +34,4 @@ class MachineAttachmentUpload final : public QObject {
     bool sentCancel_{false};
     bool started_{false}, pending_{false}, cancelling_{false}, ready_{false}, done_{false};
 };
-} // namespace ketplus::remote
+} // namespace faifocode::remote

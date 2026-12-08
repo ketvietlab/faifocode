@@ -8,8 +8,8 @@ a Desktop on the user's own SSH access reaches it only through SSH (ADR 0119).
 The daemon opens outbound HTTPS and WebSocket connections to the hosted service; this
 topology needs no inbound TCP port or display server.
 
-The Qt remote-client backend is implemented in `ketplus_remote_control`. Desktop
-and daemon reuse the private `ketplus_control_crypto` target for keys and credentials;
+The Qt remote-client backend is implemented in `faifocode_remote_control`. Desktop
+and daemon reuse the private `faifocode_control_crypto` target for keys and credentials;
 the client target does not depend on provider/session-host runtime code. Desktop
 UI/composition is deliberately deferred: the current Desktop still attaches to its
 local daemon. Android remains the existing v1 preview; accepting `android` in the
@@ -22,15 +22,15 @@ Gui, Network, DBus, Sql and WebSockets. Gui supplies image decoding; Widgets, QM
 WebView, `core/` and an X server are not needed for the headless
 target. Tests additionally require Qt Test. Node 24+ and npm stage the Claude
 sidecar. An already staged tree can be supplied with
-`KETPLUS_CLAUDE_SIDECAR_DIR` for an offline build.
+`FAIFOCODE_CLAUDE_SIDECAR_DIR` for an offline build.
 
 Set the intended service URL at configure time. Release builds cannot replace it
 using an environment variable. A loopback URL is suitable only for isolated tests.
 
 ```sh
 cmake -S . -B build/daemon -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DKETPLUS_EDITION=pro -DKETPLUS_BUILD_DESKTOP=OFF \
-  -DKETPLUS_BUILD_TESTS=ON \
+  -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF \
+  -DFAIFOCODE_BUILD_TESTS=ON \
   -DKETPLUS_CONTROL_URL=https://CONTROL_ORIGIN/native/TENANT
 cmake --build build/daemon --parallel 4
 ctest --test-dir build/daemon --output-on-failure --parallel 2

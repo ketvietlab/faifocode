@@ -7,7 +7,7 @@
 class QTabWidget;
 class QAbstractButton;
 
-namespace ketplus {
+namespace faifocode {
 
 class TerminalTab;
 class TerminalView;
@@ -54,4 +54,4 @@ class TerminalPanel final : public QWidget {
     QString workingDirectory_;
 };
 
-} // namespace ketplus
+} // namespace faifocode

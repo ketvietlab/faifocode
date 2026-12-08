@@ -1,7 +1,7 @@
 #pragma once
 #include "ui/Theme.h"
 #include <QStringList>
-namespace ketplus::scheme_detail {
+namespace faifocode::scheme_detail {
 struct PaletteToken {
     const char* path;
     QString ThemePalette::* member;
@@ -100,4 +100,4 @@ inline const QStringList terminalKeys{
     QStringLiteral("ansi11"),    QStringLiteral("ansi12"), QStringLiteral("ansi13"),
     QStringLiteral("ansi14"),    QStringLiteral("ansi15")};
 inline const QStringList diffKeys{QStringLiteral("added"), QStringLiteral("removed")};
-} // namespace ketplus::scheme_detail
+} // namespace faifocode::scheme_detail

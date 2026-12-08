@@ -5,7 +5,7 @@
 
 #include <QFileInfo>
 
-namespace ketplus {
+namespace faifocode {
 
 QString documentTabTitle(const EditorWidget* editor) {
     auto title = editor->document().displayName();
@@ -23,4 +23,4 @@ QIcon documentTabIcon(const EditorWidget* editor) {
     return faifo::Icons::icon(faifo::Icons::codeForLucide(text ? u"file-text" : u"file-code"));
 }
 
-} // namespace ketplus
+} // namespace faifocode

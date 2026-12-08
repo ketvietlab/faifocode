@@ -34,7 +34,7 @@ class QaSettingsIsolationTest : public QObject {
 
 void QaSettingsIsolationTest::unsetKeepsNativeDefaults() {
     QCOMPARE(QSettings::defaultFormat(), QSettings::NativeFormat);
-    QVERIFY(ketplus::configureQaSettingsIsolation(QStringLiteral("qa"), QStringLiteral("qa"))
+    QVERIFY(faifocode::configureQaSettingsIsolation(QStringLiteral("qa"), QStringLiteral("qa"))
                 .isEmpty());
     QCOMPARE(QSettings::defaultFormat(), QSettings::NativeFormat);
 }
@@ -45,7 +45,7 @@ void QaSettingsIsolationTest::rejectsUnusablePaths() {
     const auto organization = QStringLiteral("qa");
     const auto application = QStringLiteral("desktop");
     const auto expectError = [&] {
-        const auto error = ketplus::configureQaSettingsIsolation(organization, application);
+        const auto error = faifocode::configureQaSettingsIsolation(organization, application);
         QVERIFY2(error.startsWith(QStringLiteral("KETPLUS_QA_SETTINGS_DIR")), qPrintable(error));
         QCOMPARE(QSettings::defaultFormat(), QSettings::NativeFormat);
     };
@@ -122,7 +122,7 @@ void QaSettingsIsolationTest::isolatesNativeSettingsAndIniFallbacks() {
 
     const auto isolatedPath = scratch.filePath(QStringLiteral("isolated"));
     useDirectory(isolatedPath);
-    const auto error = ketplus::configureQaSettingsIsolation(organization, application);
+    const auto error = faifocode::configureQaSettingsIsolation(organization, application);
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QCOMPARE(QSettings::defaultFormat(), QSettings::IniFormat);
     QSettings isolated;
@@ -150,7 +150,7 @@ void QaSettingsIsolationTest::isolatesNativeSettingsAndIniFallbacks() {
     QCOMPARE(userFallback.value(recent).toString(), ordinaryValue);
     QCOMPARE(systemFallback.value(repositories).toString(), ordinaryValue);
 
-    auto& updater = ketplus::AppUpdater::instance();
+    auto& updater = faifocode::AppUpdater::instance();
     updater.start();
     updater.checkForUpdates();
     QVERIFY(!updater.isConfigured());

@@ -7,7 +7,7 @@
 
 // Local checks of what the runner sends the Relay, so a value the contract refuses never
 // leaves the node.
-namespace ketplus::runner::app {
+namespace faifocode::runner::app {
 
 inline constexpr qsizetype maxNameCharacters = 64;
 inline constexpr qsizetype maxLabels = 32;
@@ -27,4 +27,4 @@ inline constexpr qsizetype maxLabelCharacters = 64;
 // never normalizes a label, so neither does the runner. Empty when valid, else the reason.
 [[nodiscard]] QString labelsError(const QStringList& labels);
 
-} // namespace ketplus::runner::app
+} // namespace faifocode::runner::app

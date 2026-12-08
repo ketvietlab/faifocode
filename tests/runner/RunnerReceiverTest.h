@@ -15,7 +15,7 @@
 
 namespace runner_receiver_test {
 
-using namespace ketplus::runner;
+using namespace faifocode::runner;
 
 struct Packed {
     QString commit;

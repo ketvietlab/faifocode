@@ -23,7 +23,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 QLabel* textLabel(const QString& text, const QString& objectName, QWidget* parent) {
@@ -299,4 +299,4 @@ void SettingsBrowserPage::applyCheck(const Check& check) {
     }
 }
 
-} // namespace ketplus
+} // namespace faifocode

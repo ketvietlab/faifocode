@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -119,4 +119,4 @@ void MachineRichTranscript::publishHistory() {
                             {QStringLiteral("requestToken"), requestToken_}});
 }
 
-} // namespace ketplus
+} // namespace faifocode

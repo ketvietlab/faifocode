@@ -17,7 +17,7 @@
 
 #include <utility>
 
-namespace ketplus {
+namespace faifocode {
 namespace {
 
 constexpr auto feature = "workspace.repository_remove/1";
@@ -194,4 +194,4 @@ void MainWindow::removeSidebarRepository(const QString& path) {
         });
 }
 
-} // namespace ketplus
+} // namespace faifocode

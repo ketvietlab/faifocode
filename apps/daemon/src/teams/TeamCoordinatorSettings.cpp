@@ -4,7 +4,7 @@
 
 #include "storage/LocalJournal.h"
 
-namespace ketplus::daemon::teams {
+namespace faifocode::daemon::teams {
 
 QJsonObject TeamCoordinator::teamSettings() const {
     return {{QStringLiteral("turn_budget"), turnBudgetSetting()},
@@ -81,4 +81,4 @@ std::optional<TeamError> TeamCoordinator::changeTurnBudget(Team& team, const QJs
     return std::nullopt;
 }
 
-} // namespace ketplus::daemon::teams
+} // namespace faifocode::daemon::teams

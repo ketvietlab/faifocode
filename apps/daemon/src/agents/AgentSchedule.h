@@ -5,7 +5,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace ketplus::daemon {
+namespace faifocode::daemon {
 
 class LocalJournal;
 
@@ -36,4 +36,4 @@ inline constexpr auto onceOnlyCode = "once_only";
 [[nodiscard]] QStringList disableAgentSchedules(LocalJournal& journal, const QString& sessionId);
 
 } // namespace agent_schedule
-} // namespace ketplus::daemon
+} // namespace faifocode::daemon

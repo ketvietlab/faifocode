@@ -3,7 +3,7 @@
 #include <QString>
 #include <QVariantMap>
 
-namespace ketplus::transcript_trace {
+namespace faifocode::transcript_trace {
 
 // One process-wide JSONL trace for transcript layout and data events, opened
 // from KETPLUS_CHAT_LAYOUT_TRACE. The view's frame records and the model's and
@@ -15,4 +15,4 @@ namespace ketplus::transcript_trace {
 [[nodiscard]] bool enabled();
 void write(const QString& event, QVariantMap values);
 
-} // namespace ketplus::transcript_trace
+} // namespace faifocode::transcript_trace

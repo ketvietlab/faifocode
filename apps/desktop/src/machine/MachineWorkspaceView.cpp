@@ -22,7 +22,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace ketplus {
+namespace faifocode {
 
 namespace {
 
@@ -507,4 +507,4 @@ void MachineWorkspaceView::finishCreate(const QString& machine, const QJsonObjec
     bind(created.sessionId, created.generation, true);
 }
 
-} // namespace ketplus
+} // namespace faifocode

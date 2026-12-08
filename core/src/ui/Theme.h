@@ -8,7 +8,7 @@
 class QApplication;
 class QFont;
 
-namespace ketplus {
+namespace faifocode {
 
 struct ColorScheme;
 class ThemeSchemeController;
@@ -124,4 +124,4 @@ class ThemeManager final : public QObject {
     int interfaceZoomPercent_{100};
 };
 
-} // namespace ketplus
+} // namespace faifocode

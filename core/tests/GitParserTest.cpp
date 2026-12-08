@@ -81,7 +81,7 @@ void GitParserTest::parsesPorcelainV2Status() {
         "? notes new.txt",
     });
 
-    const auto snapshot = ketplus::git_parser::parseStatus(output, QStringLiteral("/repo"));
+    const auto snapshot = faifocode::git_parser::parseStatus(output, QStringLiteral("/repo"));
     QCOMPARE(snapshot.repositoryRoot,
              QDir::cleanPath(QFileInfo(QStringLiteral("/repo")).absoluteFilePath()));
     QCOMPARE(snapshot.head, QStringLiteral("0123456789abcdef"));
@@ -129,7 +129,7 @@ void GitParserTest::parsesWorktreeList() {
     });
 
     const auto worktrees =
-        ketplus::git_parser::parseWorktrees(output, QDir::cleanPath(QStringLiteral("/repo")));
+        faifocode::git_parser::parseWorktrees(output, QDir::cleanPath(QStringLiteral("/repo")));
     QCOMPARE(worktrees.size(), 4);
     QVERIFY(worktrees.at(0).current);
     QCOMPARE(worktrees.at(0).branch, QStringLiteral("main"));
@@ -176,7 +176,7 @@ void GitParserTest::discoversWorktreesAndProducesDiffs() {
                    {QStringLiteral("worktree"), QStringLiteral("add"), linkedRoot,
                     QStringLiteral("feature/worktree")}));
 
-    ketplus::GitService service;
+    faifocode::GitService service;
     service.setWorkspacePath(root);
     QTRY_VERIFY_WITH_TIMEOUT(service.snapshot().isRepository(), 5000);
     QTRY_COMPARE_WITH_TIMEOUT(service.worktrees().size(), 2, 5000);
@@ -193,10 +193,10 @@ void GitParserTest::discoversWorktreesAndProducesDiffs() {
     QString trackedDiff;
     QString trackedError;
     bool trackedFinished = false;
-    connect(&service, &ketplus::GitService::diffReady, &service,
-            [&](const QString& path, const ketplus::GitDiffMode mode, const QString& diff,
+    connect(&service, &faifocode::GitService::diffReady, &service,
+            [&](const QString& path, const faifocode::GitDiffMode mode, const QString& diff,
                 const QString& error) {
-                if (path == tracked.fileName() && mode == ketplus::GitDiffMode::Combined) {
+                if (path == tracked.fileName() && mode == faifocode::GitDiffMode::Combined) {
                     trackedDiff = diff;
                     trackedError = error;
                     trackedFinished = true;
@@ -220,24 +220,24 @@ void GitParserTest::discoversWorktreesAndProducesDiffs() {
     QString unstagedDiff;
     bool stagedFinished = false;
     bool unstagedFinished = false;
-    connect(&service, &ketplus::GitService::diffReady, &service,
-            [&](const QString& path, const ketplus::GitDiffMode mode, const QString& diff,
+    connect(&service, &faifocode::GitService::diffReady, &service,
+            [&](const QString& path, const faifocode::GitDiffMode mode, const QString& diff,
                 const QString&) {
                 if (path != tracked.fileName()) {
                     return;
                 }
-                if (mode == ketplus::GitDiffMode::Staged) {
+                if (mode == faifocode::GitDiffMode::Staged) {
                     stagedDiff = diff;
                     stagedFinished = true;
-                } else if (mode == ketplus::GitDiffMode::Unstaged) {
+                } else if (mode == faifocode::GitDiffMode::Unstaged) {
                     unstagedDiff = diff;
                     unstagedFinished = true;
                 }
             });
     // Only the newest request is answered, so ask one at a time.
-    service.requestDiff(tracked.fileName(), ketplus::GitDiffMode::Staged);
+    service.requestDiff(tracked.fileName(), faifocode::GitDiffMode::Staged);
     QTRY_VERIFY_WITH_TIMEOUT(stagedFinished, 5000);
-    service.requestDiff(tracked.fileName(), ketplus::GitDiffMode::Unstaged);
+    service.requestDiff(tracked.fileName(), faifocode::GitDiffMode::Unstaged);
     QTRY_VERIFY_WITH_TIMEOUT(unstagedFinished, 5000);
     QVERIFY(stagedDiff.contains(QStringLiteral("-before")));
     QVERIFY(stagedDiff.contains(QStringLiteral("+after")));
@@ -255,16 +255,16 @@ void GitParserTest::discoversWorktreesAndProducesDiffs() {
     QString untrackedDiff;
     QString untrackedError;
     bool untrackedFinished = false;
-    connect(&service, &ketplus::GitService::diffReady, &service,
-            [&](const QString& path, const ketplus::GitDiffMode mode, const QString& diff,
+    connect(&service, &faifocode::GitService::diffReady, &service,
+            [&](const QString& path, const faifocode::GitDiffMode mode, const QString& diff,
                 const QString& error) {
-                if (path == untrackedPath && mode == ketplus::GitDiffMode::Unstaged) {
+                if (path == untrackedPath && mode == faifocode::GitDiffMode::Unstaged) {
                     untrackedDiff = diff;
                     untrackedError = error;
                     untrackedFinished = true;
                 }
             });
-    service.requestDiff(untrackedPath, ketplus::GitDiffMode::Unstaged);
+    service.requestDiff(untrackedPath, faifocode::GitDiffMode::Unstaged);
     QTRY_VERIFY_WITH_TIMEOUT(untrackedFinished, 5000);
     QVERIFY2(untrackedError.isEmpty(), qPrintable(untrackedError));
     QVERIFY2(untrackedDiff.contains(QStringLiteral("+new")), qPrintable(untrackedDiff));
@@ -301,9 +301,9 @@ void GitParserTest::diffsSymlinksAsLinks() {
     const QString link = QDir(root).filePath(QStringLiteral("link.txt"));
     const QString outsideLink = QDir(root).filePath(QStringLiteral("outside-link.txt"));
     const QString firstLinkError =
-        ketplus::test::createSymlink(QStringLiteral("sub/target.txt"), link);
+        faifocode::test::createSymlink(QStringLiteral("sub/target.txt"), link);
     QVERIFY2(firstLinkError.isEmpty(), qPrintable(firstLinkError));
-    const QString outsideLinkError = ketplus::test::createSymlink(outside, outsideLink);
+    const QString outsideLinkError = faifocode::test::createSymlink(outside, outsideLink);
     QVERIFY2(outsideLinkError.isEmpty(), qPrintable(outsideLinkError));
     QVERIFY(runGit(
         git, root,
@@ -317,22 +317,22 @@ void GitParserTest::diffsSymlinksAsLinks() {
 
     // Retarget both links and change the old target, so a diff of the target would differ.
     QVERIFY(QFile::remove(link));
-    const QString retargetError = ketplus::test::createSymlink(QStringLiteral("other.txt"), link);
+    const QString retargetError = faifocode::test::createSymlink(QStringLiteral("other.txt"), link);
     QVERIFY2(retargetError.isEmpty(), qPrintable(retargetError));
     QVERIFY(QFile::remove(outsideLink));
     const QString outsideRetargetError =
-        ketplus::test::createSymlink(QStringLiteral("other.txt"), outsideLink);
+        faifocode::test::createSymlink(QStringLiteral("other.txt"), outsideLink);
     QVERIFY2(outsideRetargetError.isEmpty(), qPrintable(outsideRetargetError));
     QVERIFY(write(QDir(root).filePath(QStringLiteral("sub/target.txt")), "target after\n"));
 
-    ketplus::GitService service;
+    faifocode::GitService service;
     service.setWorkspacePath(root);
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 3, 5000);
 
     QHash<QString, QString> diffs;
     QHash<QString, QString> errors;
-    connect(&service, &ketplus::GitService::diffReady, &service,
-            [&](const QString& path, const ketplus::GitDiffMode, const QString& diff,
+    connect(&service, &faifocode::GitService::diffReady, &service,
+            [&](const QString& path, const faifocode::GitDiffMode, const QString& diff,
                 const QString& error) {
                 diffs.insert(path, diff);
                 errors.insert(path, error);
@@ -373,7 +373,7 @@ void GitParserTest::diffsUntrackedFilesWithDecomposedNames() {
         QCOMPARE(file.write("xin chao\n"), 9);
     }
 
-    ketplus::GitService service;
+    faifocode::GitService service;
     service.setWorkspacePath(root);
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 1, 5000);
     QVERIFY(service.snapshot().files.at(0).untracked);
@@ -381,14 +381,14 @@ void GitParserTest::diffsUntrackedFilesWithDecomposedNames() {
     QString diff;
     QString error;
     bool finished = false;
-    connect(&service, &ketplus::GitService::diffReady, &service,
-            [&](const QString&, const ketplus::GitDiffMode, const QString& output,
+    connect(&service, &faifocode::GitService::diffReady, &service,
+            [&](const QString&, const faifocode::GitDiffMode, const QString& output,
                 const QString& message) {
                 diff = output;
                 error = message;
                 finished = true;
             });
-    service.requestDiff(path, ketplus::GitDiffMode::Unstaged);
+    service.requestDiff(path, faifocode::GitDiffMode::Unstaged);
     QTRY_VERIFY_WITH_TIMEOUT(finished, 5000);
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QVERIFY2(diff.contains(QStringLiteral("+xin chao")), qPrintable(diff));
@@ -401,7 +401,7 @@ void GitParserTest::stopsPendingCommandsBeforeDestruction() {
     QTemporaryDir workspace;
     QVERIFY(workspace.isValid());
     QVERIFY(runGit(git, workspace.path(), {QStringLiteral("init"), QStringLiteral("-q")}));
-    auto service = std::make_unique<ketplus::GitService>();
+    auto service = std::make_unique<faifocode::GitService>();
     service->setWorkspacePath(workspace.path());
     QTRY_VERIFY_WITH_TIMEOUT(!service->worktrees().isEmpty(), 5000);
     service->refresh();
@@ -445,7 +445,7 @@ void GitParserTest::diffsFilesBeforeTheFirstCommit() {
     // A tracked symlink whose target does not exist is still an entry on disk.
     const QString danglingLink = QDir(root).filePath(QStringLiteral("dangling-link"));
     const QString danglingError =
-        ketplus::test::createSymlink(QStringLiteral("missing-target"), danglingLink);
+        faifocode::test::createSymlink(QStringLiteral("missing-target"), danglingLink);
     QVERIFY2(danglingError.isEmpty(), qPrintable(danglingError));
     QVERIFY(runGit(
         git, root,
@@ -454,15 +454,15 @@ void GitParserTest::diffsFilesBeforeTheFirstCommit() {
     // Staged, then deleted from the working tree: only the index still has it.
     QVERIFY(QFile::remove(removed));
 
-    ketplus::GitService service;
+    faifocode::GitService service;
     service.setWorkspacePath(root);
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 3, 5000);
     QCOMPARE(service.snapshot().head, QStringLiteral("(initial)"));
 
     QHash<QString, QString> diffs;
     QHash<QString, QString> errors;
-    connect(&service, &ketplus::GitService::diffReady, &service,
-            [&](const QString& path, const ketplus::GitDiffMode, const QString& diff,
+    connect(&service, &faifocode::GitService::diffReady, &service,
+            [&](const QString& path, const faifocode::GitDiffMode, const QString& diff,
                 const QString& error) {
                 diffs.insert(path, diff);
                 errors.insert(path, error);
@@ -503,25 +503,25 @@ void GitParserTest::answersOnlyTheNewestDiffRequest() {
         QCOMPARE(file.write("line\n"), 5);
     }
 
-    ketplus::GitService service;
+    faifocode::GitService service;
     service.setWorkspacePath(root);
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
 
     QStringList answered;
-    connect(&service, &ketplus::GitService::diffReady, &service,
-            [&](const QString& path, const ketplus::GitDiffMode, const QString&, const QString&) {
+    connect(&service, &faifocode::GitService::diffReady, &service,
+            [&](const QString& path, const faifocode::GitDiffMode, const QString&, const QString&) {
                 answered.append(path);
             });
     // An older reply arriving later would replace the diff the user asked for last.
-    service.requestDiff(first, ketplus::GitDiffMode::Unstaged);
-    service.requestDiff(second, ketplus::GitDiffMode::Unstaged);
+    service.requestDiff(first, faifocode::GitDiffMode::Unstaged);
+    service.requestDiff(second, faifocode::GitDiffMode::Unstaged);
     QTRY_COMPARE_WITH_TIMEOUT(answered.size(), 1, 5000);
     QTest::qWait(300);
     QCOMPARE(answered, QStringList{second});
 
     // A diff of the previous workspace never opens in the new one.
     answered.clear();
-    service.requestDiff(first, ketplus::GitDiffMode::Unstaged);
+    service.requestDiff(first, faifocode::GitDiffMode::Unstaged);
     service.setWorkspacePath(other.path());
     QTest::qWait(500);
     QVERIFY(answered.isEmpty());
@@ -542,7 +542,7 @@ void GitParserTest::refreshesWhenGitRunsOutsideKetPlus() {
         QCOMPARE(file.write("notes\n"), 6);
     }
 
-    ketplus::GitService service;
+    faifocode::GitService service;
     service.setWorkspacePath(root);
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 1, 5000);
     QVERIFY(service.snapshot().files.at(0).untracked);
@@ -587,8 +587,8 @@ void GitParserTest::stagesLiteralPathsAndCommitsOnlyTheIndex() {
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write("content\n");
     }
-    ketplus::GitService service;
-    QSignalSpy finished(&service, &ketplus::GitService::mutationFinished);
+    faifocode::GitService service;
+    QSignalSpy finished(&service, &faifocode::GitService::mutationFinished);
     service.setWorkspacePath(repo.path());
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
     service.stageFile(repo.filePath("../outside.txt"));
@@ -649,8 +649,8 @@ void GitParserTest::discardsWorkingTreeChangesOfATrackedFile() {
     QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "edited\n"));
     QVERIFY(writeGitFixture(root.filePath("other.txt"), "new\n"));
 
-    ketplus::GitService service;
-    QSignalSpy finished(&service, &ketplus::GitService::mutationFinished);
+    faifocode::GitService service;
+    QSignalSpy finished(&service, &faifocode::GitService::mutationFinished);
     service.setWorkspacePath(root.path());
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
     service.discardFile(root.filePath("../outside.txt"));
@@ -687,8 +687,8 @@ void GitParserTest::readsTheStagedCopyForChangeMarkers() {
     QVERIFY(writeGitFixture(root.filePath("new.txt"), "new\n"));
     QVERIFY(writeGitFixture(root.filePath("ignored.txt"), "ignored\n"));
 
-    ketplus::GitService service;
-    QSignalSpy ready(&service, &ketplus::GitService::baseContentReady);
+    faifocode::GitService service;
+    QSignalSpy ready(&service, &faifocode::GitService::baseContentReady);
     service.setWorkspacePath(root.path());
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 2, 5000);
 
@@ -730,14 +730,14 @@ void GitParserTest::stagesEditedRenameWithoutStagingRecreatedSource() {
     QVERIFY(runGit(git, root.path(), {"mv", "--", oldName, newName}));
     QVERIFY(writeGitFixture(newPath, "one\ntwo\nthree\nfour\nfive\nnew line\n"));
 
-    ketplus::GitService service;
-    QSignalSpy diff(&service, &ketplus::GitService::diffReady);
-    QSignalSpy mutations(&service, &ketplus::GitService::mutationFinished);
+    faifocode::GitService service;
+    QSignalSpy diff(&service, &faifocode::GitService::diffReady);
+    QSignalSpy mutations(&service, &faifocode::GitService::mutationFinished);
     service.setWorkspacePath(root.path());
     QTRY_COMPARE(service.snapshot().files.size(), 1);
     QCOMPARE(service.snapshot().files.first().originalPath, oldName);
     QCOMPARE(service.snapshot().files.first().path, newName);
-    service.requestDiff(newPath, ketplus::GitDiffMode::Staged);
+    service.requestDiff(newPath, faifocode::GitDiffMode::Staged);
     QTRY_COMPARE(diff.size(), 1);
     QVERIFY(diff.first().at(2).toString().contains("similarity index 100%"));
     QVERIFY(diff.first().at(3).toString().isEmpty());
@@ -785,18 +785,18 @@ void GitParserTest::separatesStagedDeletionFromUntrackedReplacement() {
     QVERIFY(runGit(git, root.path(), {"rm", "--", name}));
     QVERIFY(writeGitFixture(path, "replacement\n"));
 
-    ketplus::GitService service;
-    QSignalSpy diff(&service, &ketplus::GitService::diffReady);
+    faifocode::GitService service;
+    QSignalSpy diff(&service, &faifocode::GitService::diffReady);
     service.setWorkspacePath(root.path());
     QTRY_COMPARE(service.snapshot().files.size(), 2);
-    service.requestDiff(path, ketplus::GitDiffMode::Staged);
+    service.requestDiff(path, faifocode::GitDiffMode::Staged);
     QTRY_COMPARE(diff.size(), 1);
     auto result = diff.takeFirst();
     QVERIFY(result.at(3).toString().isEmpty());
     QVERIFY(result.at(2).toString().contains("-original"));
     QVERIFY(!result.at(2).toString().contains("+replacement"));
 
-    service.requestDiff(path, ketplus::GitDiffMode::Unstaged);
+    service.requestDiff(path, faifocode::GitDiffMode::Unstaged);
     QTRY_COMPARE(diff.size(), 1);
     result = diff.takeFirst();
     QVERIFY(result.at(3).toString().isEmpty());
@@ -819,8 +819,8 @@ void GitParserTest::fencesMutationsToTheSelectedRepository() {
         QVERIFY(runGit(git, repo, {"init", "-q"}));
         QVERIFY(writeGitFixture(QDir(repo).filePath("selected.txt"), "content\n"));
     }
-    ketplus::GitService service;
-    QSignalSpy mutations(&service, &ketplus::GitService::mutationFinished);
+    faifocode::GitService service;
+    QSignalSpy mutations(&service, &faifocode::GitService::mutationFinished);
     service.setWorkspacePath(selected);
     QTRY_COMPARE(service.snapshot().files.size(), 1);
 
@@ -846,7 +846,7 @@ void GitParserTest::fencesMutationsToTheSelectedRepository() {
     QTRY_VERIFY(service.snapshot().files.first().hasStagedChange());
 
     // A reentrant workspace switch must not retarget a mutation already accepted.
-    connect(&service, &ketplus::GitService::mutationRunningChanged, &service, [&](bool running) {
+    connect(&service, &faifocode::GitService::mutationRunningChanged, &service, [&](bool running) {
         if (running)
             service.setWorkspacePath(neighbor);
     });
@@ -870,8 +870,8 @@ void GitParserTest::rejectsMutationWhenNestedRepositoryDisappears() {
     QVERIFY(runGit(git, child.path(), {"init", "-q"}));
     const QString file = child.filePath("changed.txt");
     QVERIFY(writeGitFixture(file, "nested worktree change\n"));
-    ketplus::GitService service;
-    QSignalSpy mutations(&service, &ketplus::GitService::mutationFinished);
+    faifocode::GitService service;
+    QSignalSpy mutations(&service, &faifocode::GitService::mutationFinished);
     service.setWorkspacePath(child.path());
     QTRY_COMPARE(service.snapshot().files.size(), 1);
     QVERIFY(parent.rename("child/.git", "moved-git"));
@@ -893,8 +893,8 @@ void GitParserTest::rejectsConfiguredWorktreeOutsideWorkspace() {
     QVERIFY(runGit(git, selected.path(), {"init", "-q"}));
     QVERIFY(runGit(git, other.path(), {"init", "-q"}));
     QVERIFY(runGit(git, selected.path(), {"config", "core.worktree", other.path()}));
-    ketplus::GitService service;
-    QSignalSpy errors(&service, &ketplus::GitService::errorOccurred);
+    faifocode::GitService service;
+    QSignalSpy errors(&service, &faifocode::GitService::errorOccurred);
     service.setWorkspacePath(selected.path());
     QTRY_COMPARE(errors.size(), 1);
     QVERIFY(!service.snapshot().isRepository());
@@ -910,25 +910,25 @@ void GitParserTest::clearsPreviousWorktreesBeforeDiscoveringNewRoot() {
     QVERIFY(first.isValid() && second.isValid());
     QVERIFY(runGit(git, first.path(), {"init", "-q"}));
     QVERIFY(runGit(git, second.path(), {"init", "-q"}));
-    ketplus::GitService service;
+    faifocode::GitService service;
     service.setWorkspacePath(first.path());
     QTRY_COMPARE(service.worktrees().size(), 1);
-    QSignalSpy changed(&service, &ketplus::GitService::worktreesChanged);
+    QSignalSpy changed(&service, &faifocode::GitService::worktreesChanged);
     service.setWorkspacePath(second.path());
     QCOMPARE(changed.size(), 1);
-    QVERIFY(changed.first().first().value<QVector<ketplus::GitWorktree>>().isEmpty());
+    QVERIFY(changed.first().first().value<QVector<faifocode::GitWorktree>>().isEmpty());
     QTRY_COMPARE(service.worktrees().size(), 1);
     QCOMPARE(service.worktrees().first().path, QFileInfo(second.path()).canonicalFilePath());
 }
 
 void GitParserTest::reportsGitDiscoveryFailure() {
-    ketplus::GitService service;
+    faifocode::GitService service;
     if (!service.isAvailable())
         QSKIP("Git is not installed.");
     QTemporaryDir temp;
     QVERIFY(temp.isValid());
     const QString absent = temp.filePath("missing");
-    QSignalSpy errors(&service, &ketplus::GitService::errorOccurred);
+    QSignalSpy errors(&service, &faifocode::GitService::errorOccurred);
     service.setWorkspacePath(absent);
     QTRY_COMPARE(errors.size(), 1);
     QVERIFY(!errors.first().first().toString().isEmpty());
@@ -958,15 +958,15 @@ void GitParserTest::diffsDirtySubmoduleAsAGitlink() {
     QVERIFY(runGit(git, checkout.path(), {"config", "diff.submodule", "diff"}));
     QVERIFY(writeGitFixture(checkout.filePath(module + "/tracked.txt"), "edited\n"));
 
-    ketplus::GitService service;
-    QSignalSpy diff(&service, &ketplus::GitService::diffReady);
+    faifocode::GitService service;
+    QSignalSpy diff(&service, &faifocode::GitService::diffReady);
     service.setWorkspacePath(checkout.path());
     QTRY_COMPARE(service.snapshot().files.size(), 1);
     const auto status = service.snapshot().files.first();
     QCOMPARE(status.path, module);
     QVERIFY(status.hasUnstagedChange());
     QVERIFY(!status.hasStagedChange());
-    service.requestDiff(checkout.filePath(module), ketplus::GitDiffMode::Unstaged);
+    service.requestDiff(checkout.filePath(module), faifocode::GitDiffMode::Unstaged);
     QTRY_COMPARE(diff.size(), 1);
     QVERIFY(diff.first().at(3).toString().isEmpty());
     QVERIFY(diff.first().at(2).toString().contains("Subproject commit"));
@@ -978,8 +978,8 @@ void GitParserTest::previewReadsOnlyTheLatestRegularWorkingFile() {
     QVERIFY(temp.isValid());
     const QString path = temp.filePath("latest.md");
     QVERIFY(writeGitFixture(path, "# New working file\n"));
-    ketplus::GitRevisionContent revision;
-    QSignalSpy results(&revision, &ketplus::GitRevisionContent::ready);
+    faifocode::GitRevisionContent revision;
+    QSignalSpy results(&revision, &faifocode::GitRevisionContent::ready);
     QSemaphore started;
     QSemaphore release;
     auto* pool = QThreadPool::globalInstance();
@@ -995,8 +995,8 @@ void GitParserTest::previewReadsOnlyTheLatestRegularWorkingFile() {
         pool->waitForDone();
     });
     QVERIFY(started.tryAcquire(1, 5000));
-    revision.load(temp.filePath("deleted.md"), ketplus::GitDiffMode::Unstaged);
-    revision.load(path, ketplus::GitDiffMode::Unstaged);
+    revision.load(temp.filePath("deleted.md"), faifocode::GitDiffMode::Unstaged);
+    revision.load(path, faifocode::GitDiffMode::Unstaged);
     QCoreApplication::processEvents();
     QVERIFY(results.isEmpty()); // The UI can process events while the read is still queued.
     release.release();
@@ -1005,7 +1005,7 @@ void GitParserTest::previewReadsOnlyTheLatestRegularWorkingFile() {
     QCOMPARE(result.at(0).toString(), QStringLiteral("# New working file\n"));
     QVERIFY(result.at(1).toString().isEmpty());
 
-    revision.load(temp.path(), ketplus::GitDiffMode::Combined);
+    revision.load(temp.path(), faifocode::GitDiffMode::Combined);
     QTRY_COMPARE(results.size(), 1);
     result = results.takeFirst();
     QVERIFY(result.at(0).toString().isEmpty());
