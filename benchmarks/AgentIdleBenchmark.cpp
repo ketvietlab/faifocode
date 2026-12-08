@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
                                                : faifo::Appearance::Mode::Light);
     appearance.setZoom(zoom);
     ketplus::AgentWorkspaceView view;
-    view.setWindowTitle("KétPlus idle CPU fixture");
+    view.setWindowTitle("FaifoCode idle CPU fixture");
     view.resize(1440, 900);
     view.setAgentAvailable(true);
     view.setActivePath(settings.path());

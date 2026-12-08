@@ -14,7 +14,7 @@ namespace ketplus {
 class ConnectionsScene;
 
 // Connections before sign-in (#177, mockups/qt ConnectionsIntro): what connecting gives, this
-// Mac's Agent Workspace and KetPlus Mobile answering the same question, the three pairing steps
+// Mac's Agent Workspace and FaifoCode App answering the same question, the three pairing steps
 // and who stays in control.
 class RemoteConnectionsIntro final : public QWidget {
     Q_OBJECT

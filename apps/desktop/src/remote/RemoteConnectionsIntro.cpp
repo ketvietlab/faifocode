@@ -80,7 +80,7 @@ QWidget* iconNote(const char* icon, const int size, const QString& value, QWidge
 
 } // namespace
 
-// This Mac's Agent Workspace and a phone running KetPlus Mobile, both waiting on the same kind of
+// This Mac's Agent Workspace and a phone running FaifoCode App, both waiting on the same kind of
 // question: captures of the two mocks (mockups/qt/assets/connections), painted as in the mock.
 class ConnectionsScene final : public QWidget {
   public:

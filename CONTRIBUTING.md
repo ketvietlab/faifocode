@@ -82,6 +82,7 @@ decisions under `docs/decisions/`. Before committing, run:
 ```sh
 git diff --check
 python3 tests/hygiene/test_public_tree.py
+python3 tests/hygiene/test_product_name.py
 ```
 
 Review new and untracked files as well as the diff before staging them. The
