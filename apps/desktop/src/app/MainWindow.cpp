@@ -535,16 +535,18 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
     const bool keepAgentWorkspace = agentWorkspaceMode_;
     auto* explorer = ensureExplorer();
     explorer->setRootPath(workspaceRoot_);
+    git_->setWorkspacePath(workspaceRoot_);
     if (keepAgentWorkspace) {
         ensureAgentWorkspace();
         explorer->hide();
     } else {
         setExplorerVisible(true);
     }
+    // Activating the conversation may move Files and Source Control to its execution
+    // worktree, so it runs after the folder's own Git path is set and wins over it.
     syncAgentWorkspaceContext(keepAgentWorkspace);
     setWindowTitle(QStringLiteral("%1 — FaifoCode Pro").arg(folder.fileName()));
     statusBar()->showMessage(QStringLiteral("Opened %1").arg(workspaceRoot_), 2500);
-    git_->setWorkspacePath(workspaceRoot_);
     if (!suppressWorkspaceRestore_ && !restoringWorkspaceState_) {
         restoreWorkspaceState();
     }
