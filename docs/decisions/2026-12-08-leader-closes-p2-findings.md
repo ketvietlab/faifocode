@@ -55,7 +55,7 @@ still blocked, and the three tasks depending on it waited.
    decision, or nothing is closed. `p0`, `p1`, `unknown` and mandatory findings still need
    the reviewer.
 
-3. **When.** The task must have had the team's automatic passes (`min(2, max_rounds)`), so
+3. **When.** The task must have had the team's automatic passes (`max_rounds`; `min(2, max_rounds)` before [the 2026-12-08 decision on automatic passes](2026-12-08-max-review-passes-run-automatically.md)), so
    the reviewer always reads the work at least that often. Every other fence of
    `resolve_findings` applies:
    - the actor is the team's leader and is not the task owner;

@@ -149,13 +149,13 @@ class TeamReviewPlaceTest final : public QObject {
             logged = logged || (update.kind == "review_rounds" &&
                                 update.text == QStringLiteral("Max review passes: 4"));
         QVERIFY(logged);
-        // Stored settings remain compatible, but do not authorize a third content pass.
+        // Every pass up to the setting runs by itself; past it nothing does.
         const QString id = inReview();
-        for (int pass = 1; pass <= 2; ++pass) {
+        for (int pass = 1; pass <= 4; ++pass) {
             QVERIFY(
-                reviewsTo("rev").last().body.contains(QStringLiteral("(round %1 of 2)").arg(pass)));
+                reviewsTo("rev").last().body.contains(QStringLiteral("(round %1 of 4)").arg(pass)));
             finishReview(*teams_, "rev", "Verdict: findings", false);
-            if (pass == 1) {
+            if (pass < 4) {
                 QCOMPARE(task(id).state, state::inProgress);
                 again(id);
             }
@@ -163,7 +163,7 @@ class TeamReviewPlaceTest final : public QObject {
         QCOMPARE(task(id).state, state::blocked);
         again(id);
         QCOMPARE(task(id).state, state::blocked);
-        QCOMPARE(task(id).round, 2);
+        QCOMPARE(task(id).round, 4);
     }
 
     void aTeamSavedWithSixRoundsKeepsTwo() {
@@ -255,9 +255,9 @@ class TeamReviewPlaceTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
         again(id);
         QCOMPARE(task(id).state, state::inReview);
-        QVERIFY(reviewsTo("rev").last().body.contains("(round 2 of 2)"));
+        QVERIFY(reviewsTo("rev").last().body.contains("(round 2 of 3)"));
         finishReview(*teams_, "rev", "Verdict: findings", false);
-        QCOMPARE(task(id).state, state::blocked);
+        QCOMPARE(task(id).state, state::inProgress);
     }
 
     void onThePullRequestTheBoardKeepsTheVerdictAndTheLink() {
