@@ -3,10 +3,13 @@
 #include "cloud/WorktreeBranches.h"
 #include "cloud/WorktreeRepositories.h"
 #include "teams/TeamBranchNames.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QSaveFile>
 #include <QTemporaryDir>
 
 #include <optional>
@@ -21,6 +24,42 @@ QString ownershipPath(const QString& worktree) {
     if (git.isEmpty() || !QFileInfo(QDir(git).filePath("commondir")).isFile())
         return {};
     return QDir(git).filePath(ownershipMarker);
+}
+
+QString planningPath(const teams::Team& team, const teams::planning::Round& round) {
+    return QStringLiteral("%1-planning-%2").arg(team.repository, round.id);
+}
+
+QString planningMarker(const QString& worktree) {
+    const QString git = worktreeGitDirectory(worktree);
+    if (git.isEmpty() || !QFileInfo(QDir(git).filePath("commondir")).isFile())
+        return {};
+    return QDir(git).filePath(QStringLiteral("faifocode-planning-checkout"));
+}
+
+QJsonObject planningRegistration(const teams::Team& team, const teams::planning::Round& round,
+                                 const QString& path) {
+    const QFileInfo root(path);
+    if (!root.isDir() || root.isSymLink() ||
+        root.canonicalFilePath() != planningPath(team, round) ||
+        (!round.worktree.isEmpty() && path != round.worktree) ||
+        checkoutBranch(path) != round.branch(team.id))
+        return {};
+    const QString common = worktreeCommonDirectory(path);
+    if (common.isEmpty() || common != worktreeCommonDirectory(team.repository))
+        return {};
+    const QString marker = planningMarker(path);
+    if (marker.isEmpty() || QFileInfo(marker).isSymLink())
+        return {};
+    QFile file(marker);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 2048)
+        return {};
+    const auto fields = QJsonDocument::fromJson(file.readAll()).object();
+    const auto base = fields.value("base").toString();
+    if (fields.value("round").toString() != round.id || base.isEmpty() ||
+        (!round.baseCommit.isEmpty() && round.baseCommit != base))
+        return {};
+    return fields;
 }
 
 QString existingCheckout(const QString& repository, const QString& branchRef) {
@@ -158,6 +197,72 @@ LeaderCheckout integrationCheckout(const QString& repository, const QString& bra
 } // namespace
 
 QString leaderBranch(const qint64 teamId) { return teams::branch_names::leaderBranch(teamId); }
+
+bool isPlanningCheckout(const teams::Team& team, const teams::planning::Round& round,
+                        const QString& worktree) {
+    return !planningRegistration(team, round, worktree).isEmpty();
+}
+
+LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::planning::Round& round,
+                                       const QString& current, const QSet<QString>& busyCheckouts) {
+    const QString path = planningPath(team, round);
+    const QString checkout = QFileInfo(current).canonicalFilePath();
+    const auto blocked = [](const QString& reason) {
+        return LeaderCheckout{.error = reason, .notice = reason};
+    };
+    if (repositoryOf(team.repository) != team.repository || round.integrationBranch.isEmpty() ||
+        round.integrationBranch != team.integrationBranch)
+        return blocked(QStringLiteral("Planning requires the registered main repository."));
+    if (checkout != path) {
+        const auto git = worktreeGitDirectory(checkout);
+        if (!git.isEmpty() && QFileInfo(QDir(git).filePath("commondir")).isFile()) {
+            if (const QString reason = leaveRefusal(checkout); !reason.isEmpty())
+                return checkoutFailure(reason, checkout);
+        }
+    }
+    if (busyCheckouts.contains(path))
+        return blocked(QStringLiteral("The Planning checkout is in use by another turn or job."));
+    if (const auto fields = planningRegistration(team, round, path); !fields.isEmpty())
+        return {.worktree = path,
+                .baseCommit = fields.value("base").toString(),
+                .repositoryId = fields.value("repository_id").toString()};
+    if (!round.worktree.isEmpty() || QFileInfo(path).exists() || QFileInfo(path).isSymLink() ||
+        hasCommit(team.repository, QStringLiteral("refs/heads/") + round.branch(team.id)))
+        return blocked(QStringLiteral("The Planning branch or worktree exists without its round "
+                                      "registration. Local work was kept."));
+
+    const auto fetched = fetchIntegration(team);
+    if (fetched == IntegrationFetch::failed)
+        return blocked(QStringLiteral("Could not fetch the Integration branch. Try again online."));
+    const auto base =
+        output(team.repository,
+               {"rev-parse", "--verify", "--end-of-options",
+                (fetched == IntegrationFetch::fetched ? "refs/remotes/origin/" : "refs/heads/") +
+                    round.integrationBranch + "^{commit}"});
+    if (!base)
+        return blocked(QStringLiteral("Git could not resolve the Integration branch."));
+    const auto commit = base->trimmed();
+    const auto origin = output(team.repository, {"remote", "get-url", "origin"});
+    const auto repoId = teams::completion::repositoryId(origin.value_or(QString{}).trimmed());
+    if (!QDir().mkdir(path))
+        return blocked(QStringLiteral("Could not reserve a distinct Planning checkout directory."));
+    if (!output(team.repository, {"worktree", "add", "--no-track", "-b", round.branch(team.id),
+                                  "--", path, commit})) {
+        (void)QDir().rmdir(path);
+        return blocked(QStringLiteral("Git could not create the Planning branch and checkout."));
+    }
+    const auto marker = planningMarker(path);
+    if (marker.isEmpty())
+        return blocked(QStringLiteral("Git did not register the new linked checkout."));
+    QSaveFile file(marker);
+    const auto bytes =
+        QJsonDocument(QJsonObject{{"round", round.id}, {"base", commit}, {"repository_id", repoId}})
+            .toJson(QJsonDocument::Compact);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return blocked(QStringLiteral("Could not record Planning checkout ownership. "
+                                      "The checkout was kept."));
+    return {.worktree = path, .created = true, .baseCommit = commit, .repositoryId = repoId};
+}
 
 LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& current,
                                      const QSet<QString>& busyCheckouts) {

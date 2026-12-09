@@ -133,6 +133,91 @@ class TeamLeaderCheckoutTest final : public QObject {
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
+    void planningCheckoutsAreDistinctAndDoNotFollowIntegration() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = QDir(root).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, team.integrationBranch);
+        const auto initial = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(initial.error.isEmpty(), qPrintable(initial.error));
+        QVERIFY(initial.created);
+        QCOMPARE(branch(initial.worktree), round.branch(team.id));
+        QCOMPARE(initial.baseCommit, ref(repository, "HEAD"));
+        round.worktree = initial.worktree;
+        round.baseCommit = initial.baseCommit;
+        round.repositoryId = initial.repositoryId;
+        QVERIFY(team_git::isPlanningCheckout(team, round, initial.worktree));
+
+        const teams::Team other{.id = 2, .repository = repository, .integrationBranch = "main"};
+        const auto otherRound = teams::planning::create(1, other.integrationBranch);
+        const auto second = team_git::preparePlanningCheckout(other, otherRound, repository);
+        QVERIFY2(second.error.isEmpty(), qPrintable(second.error));
+        QVERIFY(second.worktree != initial.worktree);
+        QVERIFY(!team_git::isPlanningCheckout(team, round, second.worktree));
+        QVERIFY(!team_git::preparePlanningCheckout(team, round, repository, {initial.worktree})
+                     .error.isEmpty());
+
+        commitFile(repository, "advance.txt", "integration");
+        QFile draft(QDir(initial.worktree).filePath("draft.md"));
+        QVERIFY(draft.open(QIODevice::WriteOnly));
+        QCOMPARE(draft.write("# draft\n"), 8);
+        draft.close();
+        const auto reused = team_git::preparePlanningCheckout(team, round, initial.worktree);
+        QVERIFY2(reused.error.isEmpty(), qPrintable(reused.error));
+        QVERIFY(!reused.created);
+        QCOMPARE(reused.worktree, initial.worktree);
+        QCOMPARE(ref(reused.worktree, "HEAD"), initial.baseCommit);
+        QVERIFY(draft.exists());
+        QVERIFY(!team_git::preparePlanningCheckout(other, otherRound, initial.worktree)
+                     .error.isEmpty());
+    }
+
+    void planningNeverAdoptsAnUnregisteredCheckout() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository =
+            QDir(QFileInfo(scratch.path()).canonicalFilePath()).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        const auto round = teams::planning::create(1, team.integrationBranch);
+        const auto occupied = repository + "-planning-" + round.id;
+        git(repository, {"worktree", "add", "-b", round.branch(team.id), "--", occupied, "main"});
+        QVERIFY(!team_git::isPlanningCheckout(team, round, occupied));
+        const auto refused = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY(!refused.error.isEmpty());
+        QCOMPARE(branch(occupied), round.branch(team.id));
+    }
+
+    void planningArtifactChecksTheWholeTreeAndMarkdown() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository =
+            QDir(QFileInfo(scratch.path()).canonicalFilePath()).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        QVERIFY(QDir(round.worktree).mkpath("docs/team-plans"));
+        commitFile(round.worktree, round.path(), "# Planning\n\nBuild and test the change.\n");
+        const auto plan = team_git::planningArtifact(team, round);
+        QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+        QCOMPARE(plan.commit, ref(round.worktree, "HEAD"));
+        commitFile(round.worktree, "product.cpp", "// unrelated change\n");
+        QVERIFY(!team_git::planningArtifact(team, round).error.isEmpty());
+        QVERIFY(!team_git::planningMarkdownError(QStringLiteral("# User transcript\n")).isEmpty());
+        QVERIFY(!team_git::planningMarkdownError(QStringLiteral("Use `/Users/sample/project`.\n"))
+                     .isEmpty());
+    }
+
     void creationAndPollingFastForwardIntegrationWithoutMovingATask() {
         Fixture fixture;
         QVERIFY(fixture.open());

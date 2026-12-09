@@ -217,8 +217,11 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     const QString leaderIntegration = host_->leaderIntegrationBranch(team);
     json.insert(QStringLiteral("leader_integration_branch"), leaderIntegration);
     // The leader works on its own copy of that branch.
-    if (!leaderIntegration.isEmpty())
-        json.insert(QStringLiteral("leader_branch"), branch_names::leaderBranch(team.id));
+    if (!leaderIntegration.isEmpty()) {
+        const auto* round = team.activePlanningRound();
+        json.insert(QStringLiteral("leader_branch"),
+                    round ? round->branch(team.id) : branch_names::leaderBranch(team.id));
+    }
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients

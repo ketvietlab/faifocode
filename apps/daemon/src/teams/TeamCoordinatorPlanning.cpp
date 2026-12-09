@@ -50,7 +50,34 @@ TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject
                      .data = {{QStringLiteral("round_id"), round.id}}}},
                    true))
         return {.error = failed};
+    if (const Member* leader = team->memberWithRole(role::leader))
+        emit leaderIntegrationChanged(leader->sessionId);
     return {.teamId = teamId};
+}
+
+std::optional<TeamError> TeamCoordinator::recordPlanningCheckout(const qint64 teamId,
+                                                                 const QString& roundId,
+                                                                 const QString& worktree,
+                                                                 const QString& base,
+                                                                 const QString& repositoryId) {
+    Team* team = mutableTeam(teamId);
+    const auto* round = team ? team->activePlanningRound() : nullptr;
+    if (!round || round->id != roundId)
+        return TeamError{QStringLiteral("stale_revision"),
+                         QStringLiteral("The Planning round changed while Git was preparing it.")};
+    if (round->worktree == worktree && round->baseCommit == base &&
+        round->repositoryId == repositoryId)
+        return std::nullopt;
+    if (!round->worktree.isEmpty() || worktree.isEmpty() || base.isEmpty())
+        return TeamError{
+            QStringLiteral("planning_conflict"),
+            QStringLiteral("The Planning checkout no longer matches its registration.")};
+    const Team before = *team;
+    auto& stored = team->planningRounds.last();
+    stored.worktree = worktree;
+    stored.baseCommit = base;
+    stored.repositoryId = repositoryId;
+    return commit(*team, before, QStringLiteral("daemon"), {});
 }
 
 // Planning is the user's: the leader proposes the plan in its conversation, and the user

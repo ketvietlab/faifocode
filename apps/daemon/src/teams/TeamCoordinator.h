@@ -509,6 +509,9 @@ class TeamCoordinator : public QObject {
     // turn_budget, and repository with an optional reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
+    std::optional<TeamError> recordPlanningCheckout(qint64 teamId, const QString& roundId,
+                                                    const QString& worktree, const QString& base,
+                                                    const QString& repositoryId);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
     // kept in the journal. Only `turn_budget` for now; changing it changes no team.
