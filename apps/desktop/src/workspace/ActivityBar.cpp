@@ -13,6 +13,7 @@
 #include "FaifoIcons.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoUpdateCard.h"
+#include "ThisMachine.h"
 #include "ui/Theme.h"
 #include "ui/TypeScale.h"
 #include "workspace/SidebarControls.h"
@@ -259,7 +260,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     machineSelect_->setObjectName(QStringLiteral("productMachineSelect"));
     machineSelect_->setAccessibleName(tr("Machine for repositories"));
     machineSelect_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    machineSelect_->addItem(tr("This Mac"), QStringLiteral("local"));
+    machineSelect_->addItem(faifocode::remote::thisMachineName(), QStringLiteral("local"));
     chrome_geometry::fixedHeight(machineSelect_, 28);
     connect(machineSelect_, &QComboBox::currentIndexChanged, this, [this](int index) {
         if (index >= 0)

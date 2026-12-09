@@ -1,5 +1,6 @@
 #include "app/MainWindow.h"
 
+#include "ThisMachine.h"
 #include "git/GitChangesPanel.h"
 #include "machine/MachineComposition.h"
 #include "machine/MachineSelection.h"
@@ -69,7 +70,7 @@ void MainWindow::ensureRemoteControl() {
                 remoteMachineIds_ = ids;
                 QStringList choices{QStringLiteral("local")};
                 choices.append(ids);
-                QStringList labels{tr("This Mac")};
+                QStringList labels{faifocode::remote::thisMachineName()};
                 labels.append(names);
                 // ADR 0119: every listed machine's backend, SSH or the Relay fallback. A
                 // machine no longer listed is forgotten (MainWindowMachine follows it).

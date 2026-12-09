@@ -2,6 +2,7 @@
 #include "FaifoIcons.h"
 #include "FaifoTokens.h"
 #include "SidebarDestinations.h"
+#include "ThisMachine.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/ApplicationAttributes.h"
 #include "app/AtlasBuilderTab.h"
@@ -294,6 +295,15 @@ class AtlasWorkspaceTest final : public QObject {
         auto* machineSelect = bar->findChild<QComboBox*>(QStringLiteral("productMachineSelect"));
         QVERIFY(machineSelect);
         QVERIFY(bar->styleSheet().contains(QStringLiteral("QComboBox#productMachineSelect")));
+        // The user's own computer is named as its system names it.
+        QCOMPARE(machineSelect->itemText(0), faifocode::remote::thisMachineName());
+#if defined(Q_OS_MACOS)
+        QCOMPARE(machineSelect->itemText(0), QStringLiteral("This Mac"));
+#elif defined(Q_OS_WIN)
+        QCOMPARE(machineSelect->itemText(0), QStringLiteral("This PC"));
+#else
+        QCOMPARE(machineSelect->itemText(0), QStringLiteral("This computer"));
+#endif
         bar->setMachines({QStringLiteral("local"), QStringLiteral("linux-1")},
                          {QStringLiteral("This Mac"), QStringLiteral("Linux lab")},
                          QStringLiteral("linux-1"));

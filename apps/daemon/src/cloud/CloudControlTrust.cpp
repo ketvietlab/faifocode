@@ -1,3 +1,4 @@
+#include "ThisMachine.h"
 #include "cloud/CloudControlClient.h"
 #include "cloud/CloudControlSupport.h"
 #include "storage/LocalJournal.h"
@@ -152,8 +153,9 @@ void CloudControlClient::createPairing(LocalCallback callback) {
         QString keyError;
         const QString fingerprint = DevicePins::hostFingerprint(crypto_.publicKeys(&keyError));
         if (fingerprint.isEmpty()) {
-            callback({},
-                     keyError.isEmpty() ? QStringLiteral("This Mac has no valid keys.") : keyError);
+            callback({}, keyError.isEmpty() ? QStringLiteral("%1 has no valid keys.")
+                                                  .arg(faifocode::remote::thisMachineName())
+                                            : keyError);
             return;
         }
         const QString host = QStringLiteral("&machine=%1&kv=%2&fp=%3")
