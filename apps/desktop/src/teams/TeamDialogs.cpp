@@ -147,6 +147,8 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
       developers_(new faifo::SegmentedControl({"1", "2", "3", "4", "5"}, this)),
       reviewers_(new faifo::SegmentedControl({"1", "2"}, this)),
       requirements_(new faifo::Checkbox(tr("The leader also writes the requirements"), this)),
+      planning_(new faifo::Checkbox(tr("Plan with the leader first: no tasks until I end planning"),
+                                    this)),
       hint_(note(this, "teamDialogHint")), error_(note(this, "teamDialogError")) {
     setObjectName(QStringLiteral("newTeamForm"));
     auto* layout = new QVBoxLayout(this);
@@ -293,6 +295,9 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     requirements_->setChecked(true);
     requirements_->setWordWrap(true);
     contextLayout->addWidget(requirements_);
+    planning_->setObjectName(QStringLiteral("teamPlanningFirst"));
+    planning_->setWordWrap(true);
+    contextLayout->addWidget(planning_);
     if (defaults.singleProvider)
         showNote(hint_, tr("Everything runs on one provider. A second provider gives a more "
                            "independent review."));
@@ -316,6 +321,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         reviewers_,
         agentButtons_.value(reviewer),
         requirements_,
+        planning_,
         branch_,
         language_,
         leaderMerges_,
@@ -390,6 +396,7 @@ QJsonObject NewTeamForm::payload() const {
                        {QStringLiteral("risk_acknowledged"),
                         permissions_->currentData().toString() == QStringLiteral("full")},
                        {QStringLiteral("leader_writes_requirements"), requirements_->isChecked()},
+                       {QStringLiteral("planning"), planning_->isChecked()},
                        {QStringLiteral("turn_budget"), budget_->text().trimmed().toInt()},
                        {QStringLiteral("max_rounds"), review_->rounds()},
                        {QStringLiteral("review_place"), review_->place()},

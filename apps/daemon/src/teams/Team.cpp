@@ -482,6 +482,7 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("provider"), team.provider},
         {QStringLiteral("language"), team.language},
         {QStringLiteral("leader_writes_requirements"), team.leaderWritesRequirements},
+        {QStringLiteral("planning"), team.planning},
         {QStringLiteral("paused"), team.paused},
         {QStringLiteral("paused_reason"), team.pausedReason},
         {QStringLiteral("quiesced"), !team.quiescedReason.isEmpty()},
@@ -559,6 +560,7 @@ Team teamFromJson(const QJsonObject& json) {
             .toString(::faifocode::remote::team_language::automatic));
     team.leaderWritesRequirements =
         json.value(QStringLiteral("leader_writes_requirements")).toBool(true);
+    team.planning = json.value(QStringLiteral("planning")).toBool();
     team.paused = json.value(QStringLiteral("paused")).toBool();
     team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();

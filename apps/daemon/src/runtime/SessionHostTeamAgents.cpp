@@ -84,6 +84,7 @@ agent_messaging::TeamRoleContext SessionHost::teamContextFor(const QString& sess
             .integrationBranch = team->integrationBranch.isEmpty() ? QStringLiteral("HEAD")
                                                                    : team->integrationBranch,
             .leaderWritesRequirements = team->leaderWritesRequirements,
+            .planning = team->planning,
             .language = team->language};
 }
 

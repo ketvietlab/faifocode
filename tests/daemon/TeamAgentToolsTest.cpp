@@ -465,6 +465,11 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(conversationContext(
                     "79461", {.role = "leader", .mergePolicy = "user", .integrationBranch = "i"})
                     .contains("The user merges reviewed tasks"));
+        QVERIFY(conversationContext("79461",
+                                    {.role = "leader", .integrationBranch = "i", .planning = true})
+                    .contains("team_task_create is refused until the user ends planning"));
+        QVERIFY(!conversationContext("79461", {.role = "leader", .integrationBranch = "i"})
+                     .contains("ends planning"));
         const QString developer = teamInstructions("developer");
         QVERIFY(conversationContext("79461", {.role = "developer", .lane = "Web"})
                     .contains("Your lane is \"Web\"."));

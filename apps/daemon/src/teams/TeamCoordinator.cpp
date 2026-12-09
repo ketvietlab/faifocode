@@ -638,6 +638,10 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
             return {.error = invalid};
         }
     }
+    if (auto invalid = changePlanning(*team, changes, actor, updates)) {
+        *team = before;
+        return {.error = invalid};
+    }
     if (auto invalid = changeContextReset(*team, changes, updates)) {
         *team = before;
         return {.error = invalid};
@@ -667,12 +671,15 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
         }
     }
     const bool resumed = before.paused && !team->paused;
+    const bool planned = before.planning && !team->planning;
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
     if (before.repository != team->repository ||
         before.integrationBranch != team->integrationBranch)
         if (const Member* leader = team->memberWithRole(role::leader))
             emit leaderIntegrationChanged(leader->sessionId);
+    if (planned)
+        planningEnded(teamId);
     if (resumed) {
         const Team* current = this->team(teamId);
         const bool waiting = current && current->startWaiting && !current->leaderStarted;
@@ -760,9 +767,13 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                                "(agents_send). Creating the team sent them nothing.");
     }
     body << QString{}
-         << QStringLiteral("Plan the work: one task per deliverable, its work as steps with "
-                           "their criteria and its lane (team_task_create), then assign it "
-                           "(team_task_assign).");
+         << (team->planning
+                 ? QStringLiteral("The user plans the work with you first. Discuss the goal: "
+                                  "ask what you need, then propose the tasks and their steps. "
+                                  "Create no task until the user ends planning.")
+                 : QStringLiteral("Plan the work: one task per deliverable, its work as steps "
+                                  "with their criteria and its lane (team_task_create), then "
+                                  "assign it (team_task_assign)."));
     wake(*team, {.teamId = team->id,
                  .teamName = team->name,
                  .toSession = leader->sessionId,

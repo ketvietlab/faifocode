@@ -387,6 +387,9 @@ struct Team final {
     // Content preference only: auto follows the prompt; legacy en/vi are fallback hints.
     QString language{QStringLiteral("auto")};
     bool leaderWritesRequirements{true};
+    // The user plans the work with the leader first: until the user ends planning, the
+    // leader discusses and creates no task.
+    bool planning{false};
     bool paused{false};
     QString pausedReason;
     QString quiescedReason;

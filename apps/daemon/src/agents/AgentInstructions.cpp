@@ -265,6 +265,12 @@ QString conversationContext(const QString& number, const TeamRoleContext& contex
         if (!context.leaderWritesRequirements)
             lines << QStringLiteral(
                 "Acceptance criteria are written by the user. You may not change their text.");
+        if (context.planning)
+            lines << QStringLiteral(
+                "The user is planning the work with you. Discuss it with the user in this "
+                "conversation: ask what you need, propose the tasks and their steps, and agree "
+                "on them. Do not create tasks or start work: team_task_create is refused until "
+                "the user ends planning, and you are told when.");
         lines << (context.mergePolicy == QStringLiteral("user")
                       ? QStringLiteral("The user merges reviewed tasks into %1; do not merge "
                                        "unless the user allowed that one task.")
