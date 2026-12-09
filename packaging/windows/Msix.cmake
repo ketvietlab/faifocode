@@ -55,7 +55,7 @@ add_custom_target(msix
     VERBATIM
 )
 add_dependencies(msix faifocode_pro)
-foreach(faifocode_msix_program IN ITEMS faifoagent faifoctl)
+foreach(faifocode_msix_program IN ITEMS faifoengine faifoctl)
     if(TARGET ${faifocode_msix_program})
         add_dependencies(msix ${faifocode_msix_program})
     endif()

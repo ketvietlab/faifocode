@@ -124,7 +124,7 @@ Chrome for Testing are not redistributed. See `docs/licensing.md`.
   `com.apple.security.cs.allow-unsigned-executable-memory`), which match Node's
   own notarized builds. Those entitlements apply to
   `Contents/Resources/faifocode-browser/bin/node` only, never to FaifoCode or
-  `faifoagent`. CMake only copies the runtime and does not sign anything:
+  `faifoengine`. CMake only copies the runtime and does not sign anything:
   the release signing pipeline must sign `bin/node` with these entitlements
   (`codesign --options runtime --timestamp --entitlements
   packaging/macos/faifocode-browser-node.entitlements`) before signing the app,
@@ -140,7 +140,7 @@ Chrome for Testing are not redistributed. See `docs/licensing.md`.
   attribute into the user's data directory and is not covered by the app's
   notarization. System Chrome and Edge are signed by their vendors.
 - Local check: ad-hoc signing inside-out (`bin/node` with the entitlements and
-  `--options runtime`, then `faifoagent`, then the app, all without `--deep`)
+  `--options runtime`, then `faifoengine`, then the app, all without `--deep`)
   passes `codesign --verify --deep --strict`, and the signed node still serves
   MCP and captures. `codesign --deep --force` on the app strips the helper
   entitlements. Notarization is not exercised here.

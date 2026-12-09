@@ -343,7 +343,7 @@ void LinuxMachinesSectionTest::sshFailuresAreActionable() {
     const QList<std::pair<Error, QString>> failures{
         {Error::HostKeyMismatch, QStringLiteral("does not match the one in known_hosts")},
         {Error::AuthenticationFailed, QStringLiteral("ssh-add")},
-        {Error::DaemonNotInstalled, QStringLiteral("FaifoAgent is not installed on")},
+        {Error::DaemonNotInstalled, QStringLiteral("FaifoEngine is not installed on")},
         {Error::Other, QStringLiteral("Connection timed out")},
     };
     for (const auto& [error, phrase] : failures) {
@@ -716,7 +716,7 @@ void LinuxMachinesSectionTest::anIdentityChangeShowsBothIdentitiesBeforeTrust() 
     rotated.presentedIdentity.clear();
     model->setMachines({rotated});
     QCOMPARE(text(details, QStringLiteral("linuxDetailsPresentedIdentity")),
-             QStringLiteral("None: FaifoAgent named no identity"));
+             QStringLiteral("None: FaifoEngine named no identity"));
     QVERIFY(!trust->isEnabled());
     rotated.presentedIdentity = QStringLiteral("SHA256:presentedDaemonKey");
     model->setMachines({rotated});

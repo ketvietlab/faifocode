@@ -26,16 +26,16 @@ void SshTunnel::locate() {
             hostKeyStatus_ = HostKeyStatus::Verified;
             remoteSocket_ = probe.socketPath;
             if (!probe.present) {
-                fail(State::DaemonSocketMissing, "FaifoAgent is not running on the host.");
+                fail(State::DaemonSocketMissing, "FaifoEngine is not running on the host.");
                 return;
             }
             switch (probe.token) {
             case DaemonProbe::Token::Missing:
-                fail(State::DaemonSocketMissing, "FaifoAgent not installed or not initialised");
+                fail(State::DaemonSocketMissing, "FaifoEngine not installed or not initialised");
                 return;
             case DaemonProbe::Token::Permissive:
                 fail(State::DaemonTokenInsecure,
-                     "FaifoAgent token on the host is readable by other users.");
+                     "FaifoEngine token on the host is readable by other users.");
                 return;
             case DaemonProbe::Token::Present:
                 break;
@@ -120,7 +120,7 @@ void SshTunnel::forward() {
         socket_ = socket;
         connect(socket, &QLocalSocket::disconnected, this, [this, socket, generation] {
             if (generation == generation_ && socket_ == socket)
-                lost("FaifoAgent connection closed.");
+                lost("FaifoEngine connection closed.");
         });
         if (carried_)
             settle(generation);

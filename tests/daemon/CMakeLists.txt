@@ -141,7 +141,7 @@ faifocode_enable_warnings(faifocode_remote_ssh_backend_tests)
 target_link_libraries(faifocode_remote_ssh_backend_tests PRIVATE Qt6::Test faifocode_remote_ssh_backend)
 add_test(NAME faifocode_remote_ssh_backend_tests COMMAND faifocode_remote_ssh_backend_tests)
 
-# ADR 0119 over SSH with a real faifoagent behind a loopback sshd and FakeCodex.
+# ADR 0119 over SSH with a real faifoengine behind a loopback sshd and FakeCodex.
 qt_add_executable(faifocode_remote_ssh_daemon_integration_tests SshDaemonIntegrationTest.cpp)
 faifocode_enable_warnings(faifocode_remote_ssh_daemon_integration_tests)
 target_link_libraries(faifocode_remote_ssh_daemon_integration_tests PRIVATE
@@ -515,7 +515,7 @@ target_link_libraries(faifocode_desktop_activity_groups_tests PRIVATE faifocode_
 
 faifocode_add_daemon_test(faifocode_desktop_daemon_client_tests DesktopDaemonClientTest.cpp)
 target_link_libraries(faifocode_desktop_daemon_client_tests PRIVATE faifocode_ai)
-add_dependencies(faifocode_desktop_daemon_client_tests faifoagent)
+add_dependencies(faifocode_desktop_daemon_client_tests faifoengine)
 
 faifocode_add_daemon_test(faifocode_desktop_transcript_window_tests DesktopTranscriptWindowTest.cpp)
 target_link_libraries(faifocode_desktop_transcript_window_tests PRIVATE faifocode_ai)

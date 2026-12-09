@@ -116,10 +116,10 @@ class SshTunnelTest : public QObject {
                                                         probe.socketPath)
                           : QString();
         };
-        QCOMPARE(resolve(), "missing " + dir.filePath("run/faifoagent-v0"));
+        QCOMPARE(resolve(), "missing " + dir.filePath("run/faifoengine-v0"));
         QLocalServer server;
-        QVERIFY(server.listen(dir.filePath("run/faifoagent-v0")));
-        QCOMPARE(resolve(), "present " + dir.filePath("run/faifoagent-v0"));
+        QVERIFY(server.listen(dir.filePath("run/faifoengine-v0")));
+        QCOMPARE(resolve(), "present " + dir.filePath("run/faifoengine-v0"));
         // A socket without its token: not installed or not initialised.
         QCOMPARE(probe.token, DaemonProbe::Token::Missing);
 
@@ -591,7 +591,7 @@ class SshTunnelTest : public QObject {
         QVERIFY(QFile::remove(fixture.path("local.token")));
         tunnel.open();
         QTRY_COMPARE_WITH_TIMEOUT(tunnel.state(), SshTunnel::State::DaemonSocketMissing, patience);
-        QCOMPARE(tunnel.lastError(), "FaifoAgent not installed or not initialised");
+        QCOMPARE(tunnel.lastError(), "FaifoEngine not installed or not initialised");
         QCOMPARE(fixture.daemonConnections.size(), 0);
         tunnel.close();
     }

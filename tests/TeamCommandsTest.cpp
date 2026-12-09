@@ -195,7 +195,7 @@ class TeamCommandsTest final : public QObject {
             page.show();
             QVERIFY(QTest::qWaitForWindowExposed(&page));
             daemon_.hold = true;
-            const QString reason = transport ? QStringLiteral("FaifoAgent is not reachable.")
+            const QString reason = transport ? QStringLiteral("FaifoEngine is not reachable.")
                                              : QStringLiteral("The decision is already answered.");
             daemon_.answers.insert("team.decisions.answer_batch",
                                    {{"ok", false}, {"error_message", reason}});

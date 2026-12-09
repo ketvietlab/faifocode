@@ -59,8 +59,7 @@ sqlite3* sqliteHandle(const QSqlDatabase& db) {
 
 QSqlDatabase journalConnection(const QString& path) {
     for (const auto& name : QSqlDatabase::connectionNames())
-        if (name.startsWith("faifoagent-") &&
-            QSqlDatabase::database(name).databaseName() == path)
+        if (name.startsWith("faifoengine-") && QSqlDatabase::database(name).databaseName() == path)
             return QSqlDatabase::database(name);
     return {};
 }

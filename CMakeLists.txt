@@ -56,7 +56,7 @@ option(FAIFOCODE_ENABLE_REMOTE_DEMO "Enable Debug-only synthetic remote-control 
 # The relay (Control API) the daemon talks to: the standalone FaifoCode runtime, which serves
 # /v2/... at the root of its own host. Only a Debug build with the remote demo reads
 # FAIFOCODE_CONTROL_URL from the environment, so a Release build meant for any other relay must
-# name it here. `faifoagent --build-info` and the bundle check report the one compiled in.
+# name it here. `faifoengine --build-info` and the bundle check report the one compiled in.
 include(cmake/FaifoCodeProductionControl.cmake)
 faifocode_configure_production_control()
 set(FAIFOCODE_CONTROL_URL "https://ketplus-staging.ketviet.vn" CACHE STRING
@@ -104,7 +104,7 @@ include(cmake/OffscreenTests.cmake)
 include(cmake/TestLabels.cmake)
 
 set(faifocode_daemon_release_manifest_url
-    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/faifoagent-linux-manifest.json")
+    "https://github.com/ketvietlab/faifocode/releases/download/v${PROJECT_VERSION}/faifoengine-linux-manifest.json")
 set(FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL "${faifocode_daemon_release_manifest_url}"
     CACHE STRING "Version-matched GitHub Releases manifest URL; empty disables daemon installation")
 if(NOT FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL STREQUAL "" AND
@@ -190,7 +190,7 @@ if(FAIFOCODE_BUILD_TESTS)
         COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/ProductionControlTest.cmake")
     set_tests_properties(faifocode_production_control_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_test(NAME faifocode_daemon_control_build_info_tests
-        COMMAND "${CMAKE_COMMAND}" "-DFAIFOCODE_DAEMON=$<TARGET_FILE:faifoagent>"
+        COMMAND "${CMAKE_COMMAND}" "-DFAIFOCODE_DAEMON=$<TARGET_FILE:faifoengine>"
             "-DFAIFOCODE_CONTROL_URL=${FAIFOCODE_CONTROL_URL}"
             "-DFAIFOCODE_PRODUCTION_RELEASE=${FAIFOCODE_PRODUCTION_RELEASE}"
             -P "${PROJECT_SOURCE_DIR}/tests/packaging/DaemonControlBuildInfoTest.cmake")

@@ -76,7 +76,7 @@ def verified_runtime(cache, arch, pin):
 
 
 def validate_prefix(prefix):
-    required = ["bin/faifocode-pro", "bin/faifoagent", "bin/faifoctl", "faifocode-pro",
+    required = ["bin/faifocode-pro", "bin/faifoengine", "bin/faifoctl", "faifocode-pro",
                 "bin/qt.conf", "libexec/qt.conf", "lib/libQt6Core.so.6", "lib/libQt6Widgets.so.6",
                 "lib/libQt6PrintSupport.so.6", "lib/libQt6SvgWidgets.so.6",
                 "lib/libQt6Core5Compat.so.6", "libexec/QtWebEngineProcess",
@@ -90,7 +90,7 @@ def validate_prefix(prefix):
     missing = [name for name in required if not (prefix / name).is_file()]
     if missing:
         raise ValueError("Incomplete installed runtime: " + ", ".join(missing))
-    for name in ["bin/faifocode-pro", "bin/faifoagent", "bin/faifoctl", "faifocode-pro",
+    for name in ["bin/faifocode-pro", "bin/faifoengine", "bin/faifoctl", "faifocode-pro",
                  "libexec/QtWebEngineProcess", "lib/faifocode/faifocode-browser/bin/node"]:
         if not os.access(prefix / name, os.X_OK):
             raise ValueError(f"Installed runtime is not executable: {name}")

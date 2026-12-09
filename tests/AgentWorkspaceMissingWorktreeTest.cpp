@@ -149,7 +149,7 @@ void AgentWorkspaceViewTest::restoresMetadataBeforeDaemonDiscovery() {
     emit server.daemonSessionDiscovered(
         {{QStringLiteral("session_id"), QStringLiteral("daemon-derived")},
          {QStringLiteral("worktree_path"), path},
-         {QStringLiteral("title"), QStringLiteral("Recovered FaifoAgent title")},
+         {QStringLiteral("title"), QStringLiteral("Recovered FaifoEngine title")},
          {QStringLiteral("state"), QStringLiteral("ready")}});
     emit server.daemonSessionDiscovered(
         {{QStringLiteral("session_id"), QStringLiteral("daemon-custom")},
@@ -162,7 +162,7 @@ void AgentWorkspaceViewTest::restoresMetadataBeforeDaemonDiscovery() {
     QCOMPARE(conversations.at(0).toMap().value(QStringLiteral("id")).toString(),
              QStringLiteral("ui-derived"));
     QCOMPARE(conversations.at(0).toMap().value(QStringLiteral("title")).toString(),
-             QStringLiteral("Recovered FaifoAgent title"));
+             QStringLiteral("Recovered FaifoEngine title"));
     QCOMPARE(conversations.at(1).toMap().value(QStringLiteral("id")).toString(),
              QStringLiteral("ui-custom"));
     QCOMPARE(conversations.at(1).toMap().value(QStringLiteral("title")).toString(),

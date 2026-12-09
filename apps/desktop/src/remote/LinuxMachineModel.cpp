@@ -232,13 +232,13 @@ QString LinuxMachineModel::errorMessage(const LinuxMachine::Error error, const Q
                   "connect again:\nssh-add")
             .arg(host);
     case LinuxMachine::Error::DaemonNotInstalled:
-        return tr("FaifoAgent is not installed on %1. Install it for this user on the "
+        return tr("FaifoEngine is not installed on %1. Install it for this user on the "
                   "machine, then connect again.")
             .arg(host);
     case LinuxMachine::Error::IdentityChanged:
-        return tr("FaifoAgent on %1 now names another host identity, so FaifoCode did "
+        return tr("FaifoEngine on %1 now names another host identity, so FaifoCode did "
                   "not "
-                  "connect. If FaifoAgent was reinstalled, check its identity on the machine "
+                  "connect. If FaifoEngine was reinstalled, check its identity on the machine "
                   "(faifoctl status), then trust the new identity in Details.")
             .arg(host);
     case LinuxMachine::Error::Other:

@@ -8,9 +8,8 @@ void AgentWorkspaceView::requestClaudeAccountUsage() {
     claudeAccountUsage_ = {{"loading", true}};
     emit claudeAccountUsageChanged();
     if (!claudeUsageRequester_) {
-        claudeAccountUsage_ = {
-            {"error",
-             tr("Connect to the updated FaifoAgent on this computer to load organization usage.")}};
+        claudeAccountUsage_ = {{"error", tr("Connect to the updated FaifoEngine on this computer "
+                                            "to load organization usage.")}};
         emit claudeAccountUsageChanged();
         return;
     }

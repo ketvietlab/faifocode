@@ -124,7 +124,7 @@ void SettingsClaudeCredentials::updateControls() {
 void SettingsClaudeCredentials::request(const QString& operation, const QJsonObject& payload) {
     if (!requester_) {
         status_->setText(
-            tr("Connect to an updated FaifoAgent on this computer to configure Claude API keys."));
+            tr("Connect to an updated FaifoEngine on this computer to configure Claude API keys."));
         return;
     }
     busy_ = true;

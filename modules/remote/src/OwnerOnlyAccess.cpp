@@ -34,21 +34,21 @@ bool serverRunsAsCurrentUser(QLocalSocket* socket, QString* error) {
         return false;
     };
     if (socket == nullptr || socket->socketDescriptor() == -1)
-        return refuse(QStringLiteral("The FaifoAgent connection has no pipe handle."));
+        return refuse(QStringLiteral("The FaifoEngine connection has no pipe handle."));
     const auto pipe = reinterpret_cast<HANDLE>(socket->socketDescriptor());
     ULONG serverId = 0;
     if (!::GetNamedPipeServerProcessId(pipe, &serverId))
         return refuse(
-            QStringLiteral("Unable to identify the process serving FaifoAgent on this computer."));
+            QStringLiteral("Unable to identify the process serving FaifoEngine on this computer."));
     HANDLE server = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, serverId);
     if (server == nullptr)
         return refuse(
-            QStringLiteral("Unable to inspect the process serving FaifoAgent on this computer."));
+            QStringLiteral("Unable to inspect the process serving FaifoEngine on this computer."));
     const auto closeServer = qScopeGuard([server] { ::CloseHandle(server); });
     HANDLE serverToken = nullptr;
     HANDLE ownToken = nullptr;
     if (!::OpenProcessToken(server, TOKEN_QUERY, &serverToken))
-        return refuse(QStringLiteral("Unable to read the user of the FaifoAgent process."));
+        return refuse(QStringLiteral("Unable to read the user of the FaifoEngine process."));
     const auto closeServerToken = qScopeGuard([serverToken] { ::CloseHandle(serverToken); });
     if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &ownToken))
         return refuse(QStringLiteral("Unable to read the current user."));
@@ -58,7 +58,7 @@ bool serverRunsAsCurrentUser(QLocalSocket* socket, QString* error) {
     PSID serverSid = tokenUser(serverToken, &serverBuffer);
     PSID ownSid = tokenUser(ownToken, &ownBuffer);
     if (serverSid == nullptr || ownSid == nullptr || !::EqualSid(serverSid, ownSid))
-        return refuse(QStringLiteral("The FaifoAgent endpoint is served by another user; "
+        return refuse(QStringLiteral("The FaifoEngine endpoint is served by another user; "
                                      "refusing to send the credential."));
     return true;
 }

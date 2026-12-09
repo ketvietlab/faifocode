@@ -139,7 +139,7 @@ bool DaemonService::start() {
     const QFileInfo stateInfo(configuration_.statePath);
     const QFileInfo tokenInfo(configuration_.tokenPath);
     if (!QDir().mkpath(stateInfo.absolutePath()) || !QDir().mkpath(tokenInfo.absolutePath())) {
-        error_ = QStringLiteral("Unable to create FaifoAgent state directory.");
+        error_ = QStringLiteral("Unable to create FaifoEngine state directory.");
         return false;
     }
 #if defined(Q_OS_UNIX)
@@ -147,7 +147,7 @@ bool DaemonService::start() {
     // a place to keep or replace them.
     if (!restrictDirectory(stateInfo.absolutePath()) ||
         !restrictDirectory(tokenInfo.absolutePath())) {
-        error_ = QStringLiteral("Unable to restrict FaifoAgent state directory to its owner.");
+        error_ = QStringLiteral("Unable to restrict FaifoEngine state directory to its owner.");
         return false;
     }
 #endif
@@ -156,7 +156,7 @@ bool DaemonService::start() {
     // alone and make everything created below inherit it (journal, WAL/SHM, token, media).
     if (!remote::restrictToCurrentUser(stateInfo.absolutePath(), true, &error_) ||
         !remote::restrictToCurrentUser(tokenInfo.absolutePath(), true, &error_)) {
-        error_ = QStringLiteral("Unable to restrict FaifoAgent state directory to its owner.");
+        error_ = QStringLiteral("Unable to restrict FaifoEngine state directory to its owner.");
         return false;
     }
 #endif
@@ -165,7 +165,7 @@ bool DaemonService::start() {
     // handled at its target, which is where new files take their entries from.
     if (!removeExtendedAcl(QFileInfo(stateInfo.absolutePath()).canonicalFilePath()) ||
         !removeExtendedAcl(QFileInfo(tokenInfo.absolutePath()).canonicalFilePath())) {
-        error_ = QStringLiteral("Unable to remove access-control entries from FaifoAgent state.");
+        error_ = QStringLiteral("Unable to remove access-control entries from FaifoEngine state.");
         return false;
     }
 #endif
@@ -174,7 +174,7 @@ bool DaemonService::start() {
     // closing.
     journalLock_ = std::make_unique<QLockFile>(configuration_.statePath + QStringLiteral(".lock"));
     if (!journalLock_->tryLock(5'000)) {
-        error_ = QStringLiteral("Another FaifoAgent uses this journal.");
+        error_ = QStringLiteral("Another FaifoEngine uses this journal.");
         journalLock_.reset();
         return false;
     }
@@ -191,14 +191,14 @@ bool DaemonService::start() {
     }
 #if defined(Q_OS_UNIX)
     if (!QFile::setPermissions(configuration_.statePath, ownerFile)) {
-        error_ = QStringLiteral("Unable to protect the FaifoAgent journal.");
+        error_ = QStringLiteral("Unable to protect the FaifoEngine journal.");
         return false;
     }
     // WAL mode keeps recent transcript pages in sidecar files created with the process umask.
     for (const QString& suffix : {QStringLiteral("-wal"), QStringLiteral("-shm")}) {
         const QString sidecar = configuration_.statePath + suffix;
         if (QFileInfo::exists(sidecar) && !QFile::setPermissions(sidecar, ownerFile)) {
-            error_ = QStringLiteral("Unable to protect the FaifoAgent journal.");
+            error_ = QStringLiteral("Unable to protect the FaifoEngine journal.");
             return false;
         }
     }
@@ -210,7 +210,7 @@ bool DaemonService::start() {
             journalAclRemoved && removeExtendedAcl(configuration_.statePath + suffix);
     if (!journalAclRemoved ||
         !removeExtendedAclsBelow(McpMediaStore::directoryForJournal(configuration_.statePath))) {
-        error_ = QStringLiteral("Unable to remove access-control entries from FaifoAgent state.");
+        error_ = QStringLiteral("Unable to remove access-control entries from FaifoEngine state.");
         return false;
     }
 #endif
@@ -248,11 +248,11 @@ bool DaemonService::start() {
     connect(ipc_.get(), &LocalIpcServer::shutdownRequested, QCoreApplication::instance(),
             &QCoreApplication::quit, Qt::QueuedConnection);
     if (!ipc_->listen()) {
-        error_ = QStringLiteral("Unable to listen on the FaifoAgent endpoint: %1")
+        error_ = QStringLiteral("Unable to listen on the FaifoEngine endpoint: %1")
                      .arg(ipc_->errorString());
         return false;
     }
-    // ADR 0027: agents reach this endpoint through `faifoagent --mcp-agents`.
+    // ADR 0027: agents reach this endpoint through `faifoengine --mcp-agents`.
     host_->setAgentEndpoint(ipc_->fullServerName(), QCoreApplication::applicationFilePath());
     // Remote jobs resume and take runner messages before the Relay socket first opens.
     remoteJobs_ = std::make_unique<runner::remote::RemoteJobsService>(
@@ -323,7 +323,7 @@ QByteArray DaemonService::loadOrCreateToken() {
     // replace it rather than trust it. Desktop reads the file again on every connection.
     // Not even its type is checked: a denied "readsecurity" makes stat fail too.
     if (hasExtendedAcl(configuration_.tokenPath) && !QFile::remove(configuration_.tokenPath)) {
-        error_ = QStringLiteral("Unable to replace the exposed FaifoAgent credential.");
+        error_ = QStringLiteral("Unable to replace the exposed FaifoEngine credential.");
         return {};
     }
 #endif
@@ -346,7 +346,7 @@ QByteArray DaemonService::loadOrCreateToken() {
     if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(ownerFile) ||
         file.write(token) != token.size() || !file.commit() ||
         !QFile::setPermissions(configuration_.tokenPath, ownerFile)) {
-        error_ = QStringLiteral("Unable to create the FaifoAgent credential.");
+        error_ = QStringLiteral("Unable to create the FaifoEngine credential.");
         return {};
     }
     return token;

@@ -114,7 +114,7 @@ struct ReleaseServer : QTcpServer {
             return false;
         const QJsonObject descriptor{
             {"schema", 1},
-            {"product", "faifoagent"},
+            {"product", "faifoengine"},
             {"version", channel.version},
             {"tag", "v" + channel.version},
             {"revision", info.value("build_revision")},

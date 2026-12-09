@@ -17,7 +17,7 @@ using DaemonCall = std::function<QJsonObject(const QString& operation, const QJs
                                         bool advertiseMutation = true,
                                         bool preloadDeveloperTools = false);
 
-// `faifoagent --mcp-agents`: serves MCP on stdio for the conversation whose token is in
+// `faifoengine --mcp-agents`: serves MCP on stdio for the conversation whose token is in
 // FAIFOCODE_AGENT_TOKEN, through the daemon socket in FAIFOCODE_AGENT_SOCKET. Returns the exit
 // code.
 int run();

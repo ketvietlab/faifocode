@@ -63,7 +63,7 @@ class ExistingDaemon final : public QObject {
                             // The default policy must continue attaching when replacement is busy.
                             payload = {{QStringLiteral("ok"), false},
                                        {QStringLiteral("error_message"),
-                                        QStringLiteral("fixture FaifoAgent is busy")}};
+                                        QStringLiteral("fixture FaifoEngine is busy")}};
                         } else {
                             payload = {{QStringLiteral("ok"), authenticated},
                                        {QStringLiteral("sessions"), QJsonArray{}}};

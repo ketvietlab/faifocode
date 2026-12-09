@@ -145,7 +145,7 @@ void ScheduleWindow::reload() {
         const QString listError = client_->listError();
         if (!client_->isAvailable()) {
             empty_->setTitle(tr("Schedules"));
-            empty_->setMessage(tr("Schedules need a FaifoAgent that supports them."));
+            empty_->setMessage(tr("Schedules need a FaifoEngine that supports them."));
             empty_->action()->hide();
         } else if (all.isEmpty()) {
             empty_->setTitle(listError.isEmpty() ? tr("No schedules yet")

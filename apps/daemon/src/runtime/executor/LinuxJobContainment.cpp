@@ -122,7 +122,7 @@ QJsonObject linuxUnitProperties(const QString& unit, QString* error) {
 bool linuxContainmentAvailable(const QString& helper, QString* error) {
 #ifdef Q_OS_LINUX
     if (geteuid() == 0 || linuxBootId().isEmpty()) {
-        *error = "The Linux executor requires a non-root FaifoAgent user and a boot identity.";
+        *error = "The Linux executor requires a non-root FaifoEngine user and a boot identity.";
         return false;
     }
     const auto task = QUuid::createUuid().toString(QUuid::Id128);
@@ -205,7 +205,7 @@ void probeAsync(const QString& helper, const QStringList& extra, QObject* owner,
                 std::function<void(bool, QString)> done) {
 #ifdef Q_OS_LINUX
     if (geteuid() == 0 || linuxBootId().isEmpty()) {
-        done(false, "The Linux executor requires a non-root FaifoAgent user and a boot identity.");
+        done(false, "The Linux executor requires a non-root FaifoEngine user and a boot identity.");
         return;
     }
     const auto task = QUuid::createUuid().toString(QUuid::Id128);

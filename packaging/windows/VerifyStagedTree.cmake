@@ -9,7 +9,7 @@ endif()
 get_filename_component(STAGE "${STAGE}" ABSOLUTE)
 
 foreach(required
-        bin/faifoagent.exe bin/faifoctl.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
+        bin/faifoengine.exe bin/faifoctl.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
         bin/vcruntime140.dll bin/msvcp140.dll plugins/sqldrivers/qsqlite.dll
         share/licenses/faifocode/LICENSE share/licenses/faifocode/THIRD_PARTY_NOTICES.md
         lib/faifocode/claude-sidecar/index.mjs)
@@ -63,19 +63,19 @@ if(EXISTS "${STAGE}/bin/vc_redist.x64.exe")
 endif()
 
 set(ENV{PATH} "$ENV{SystemRoot}\\System32;$ENV{SystemRoot}")
-execute_process(COMMAND "${STAGE}/bin/faifoagent.exe" --build-info
+execute_process(COMMAND "${STAGE}/bin/faifoengine.exe" --build-info
     OUTPUT_VARIABLE build_info RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
-    message(FATAL_ERROR "faifoagent --build-info failed (${result}); a DLL is probably missing")
+    message(FATAL_ERROR "faifoengine --build-info failed (${result}); a DLL is probably missing")
 endif()
 string(JSON product_version GET "${build_info}" product_version)
 if(FAIFOCODE_VERSION AND NOT product_version STREQUAL FAIFOCODE_VERSION)
     message(FATAL_ERROR "Daemon reports ${product_version}, expected ${FAIFOCODE_VERSION}")
 endif()
-execute_process(COMMAND "${STAGE}/bin/faifoagent.exe" --check-runtime RESULT_VARIABLE result
+execute_process(COMMAND "${STAGE}/bin/faifoengine.exe" --check-runtime RESULT_VARIABLE result
     OUTPUT_QUIET)
 if(NOT result EQUAL 0)
-    message(FATAL_ERROR "faifoagent --check-runtime failed (${result}): a Qt plugin is missing")
+    message(FATAL_ERROR "faifoengine --check-runtime failed (${result}): a Qt plugin is missing")
 endif()
 execute_process(COMMAND "${STAGE}/bin/faifoctl.exe" --help RESULT_VARIABLE result OUTPUT_QUIET)
 if(NOT result EQUAL 0)

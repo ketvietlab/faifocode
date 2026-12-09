@@ -26,19 +26,22 @@ readers:
   (`dev.faifocode.lite`), `FaifoTerm.app` (`dev.faifocode.term`) and
   `FaifoComputer.app` (`dev.faifocode.computer`); `FaifoCodePro.exe` and
   `FaifoCode.exe` on Windows; the `faifocode-pro` and `faifocode-runner` Linux
-  packages, with the `faifoagent.service` and `faifocode-pro-agent.service` user
+  packages, with the `faifoengine.service` and `faifocode-pro-agent.service` user
   units. Packages, DMG volumes and update
   archives are named FaifoCode.
-- **FaifoAgent.** The daemon is FaifoAgent in everything people read. Its executables
-  are `faifoagent` and `faifoctl` (`.exe` on Windows; macOS ships
-  `Contents/Helpers/faifoagent`), and its local socket or pipe `faifoagent-v0`.
+- **FaifoEngine.** The daemon is FaifoEngine in everything people read. Its executables
+  are `faifoengine` and `faifoctl` (`.exe` on Windows; macOS ships
+  `Contents/Helpers/faifoengine`), and its local socket or pipe `faifoengine-v0`.
+  It was first named FaifoAgent; it became FaifoEngine on 2026-12-09, before any
+  release, because "agent" already names the AI providers the daemon runs and
+  the agent tools it gives them. `faifoctl` kept its name.
   Internal names (`apps/daemon`, the `faifocode::daemon` namespace,
   `faifocode_daemon_*` targets, `daemon.*` methods) keep "daemon".
 - **Code.** The `faifocode` namespace, `faifocode_*` and `FaifoCodeCM::*` targets,
   `FAIFOCODE_*` CMake options and environment variables, file and resource names.
 - **What agents see.** Instruction markers `[FaifoCode …]` and the MCP servers
   `faifocode_agents`, `faifocode_browser` and `faifocode_computer`.
-- **Stored state.** The data directory FaifoCode Pro shares with FaifoAgent is
+- **Stored state.** The data directory FaifoCode Pro shares with FaifoEngine is
   `<GenericDataLocation>/Ketsuite/FaifoCode` (`core/src/core/ProductData.h`); the
   settings use organization `Ketsuite` and applications `FaifoCode Pro`,
   `FaifoCode Lite` and `FaifoTerm`; credentials are stored under

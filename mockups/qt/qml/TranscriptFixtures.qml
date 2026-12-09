@@ -260,8 +260,8 @@ QtObject {
             { kind: "command", title: "Ran", detail: "sqlite3 -readonly journal.sqlite3 \"pragma freelist_count\"", duration: "0.2 s",
               cwd: "~/Library/Application Support/Ketsuite/FaifoCode/daemon", command: "sqlite3 -readonly journal.sqlite3 \"pragma page_count; pragma freelist_count\"",
               output: "2205637\n1261337" },
-            { kind: "command", title: "Build the daemon", detail: "cmake --build build --target faifoagent", status: "running", duration: "38 s",
-              command: "cmake --build build --target faifoagent", output: "[412/980] Building CXX object apps/daemon/CMakeFiles/…/LocalJournal.cpp.o\n[413/980] Building CXX object apps/daemon/CMakeFiles/…/SessionHost.cpp.o" }
+            { kind: "command", title: "Build the daemon", detail: "cmake --build build --target faifoengine", status: "running", duration: "38 s",
+              command: "cmake --build build --target faifoengine", output: "[412/980] Building CXX object apps/daemon/CMakeFiles/…/LocalJournal.cpp.o\n[413/980] Building CXX object apps/daemon/CMakeFiles/…/SessionHost.cpp.o" }
         ] },
         { type: "approval", tool: "Command", state: "pending", reason: "Codex wants to run a command outside the workspace sandbox (network access).",
           command: "git push origin feat/journal-storage" },

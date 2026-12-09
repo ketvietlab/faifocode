@@ -240,7 +240,7 @@ class CloudPrivacyTest final : public QObject {
         Context c(path);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -276,7 +276,7 @@ class CloudPrivacyTest final : public QObject {
         Context c(path);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());

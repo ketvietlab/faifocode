@@ -861,7 +861,7 @@ void AgentWorkspaceViewTest::listCodeBlocksStayInTheirItem() {
     using faifocode::agent_message::qtMarkdownSource;
     // A reply giving a command per step, as a tight list.
     const QString steps =
-        QStringLiteral("Run:\n\n1. Restart FaifoAgent:\n   ```\n   pkill faifoagent\n"
+        QStringLiteral("Run:\n\n1. Restart FaifoEngine:\n   ```\n   pkill faifoengine\n"
                        "   ```\n2. Open the app:\n   ```sh\n   open App.app\n"
                        "   ```\n3. Install.\n\nDone.");
     QTextDocument document;
@@ -877,8 +877,8 @@ void AgentWorkspaceViewTest::listCodeBlocksStayInTheirItem() {
                      block.blockFormat().hasProperty(QTextFormat::BlockCodeFence)});
     QCOMPARE(rows.size(), 7);
     const QList<std::tuple<QString, int, bool>> expected{{"Run:", 0, false},
-                                                         {"Restart FaifoAgent:", 1, false},
-                                                         {"pkill faifoagent", 0, true},
+                                                         {"Restart FaifoEngine:", 1, false},
+                                                         {"pkill faifoengine", 0, true},
                                                          {"Open the app:", 2, false},
                                                          {"open App.app", 0, true},
                                                          {"Install.", 3, false},

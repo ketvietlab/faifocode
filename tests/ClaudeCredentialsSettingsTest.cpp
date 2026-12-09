@@ -262,7 +262,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
             [&](const QString&, const QJsonObject&, auto reply) { pending = std::move(reply); });
         page->show();
         QTRY_VERIFY(bool(pending));
-        pending({}, "Connect to an updated FaifoAgent on this computer.");
+        pending({}, "Connect to an updated FaifoEngine on this computer.");
         QVERIFY(!page->findChild<QAbstractButton*>("claudeCredentialsSave")->isEnabled());
         QVERIFY(page->findChild<QAbstractButton*>("claudeCredentialsRefresh")->isEnabled());
         page->refresh();

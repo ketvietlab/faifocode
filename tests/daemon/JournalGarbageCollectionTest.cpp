@@ -303,7 +303,7 @@ class JournalGarbageCollectionTest : public QObject {
         QVERIFY(db.payloads(2, 1));
         QSqlDatabase connection;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 connection = QSqlDatabase::database(name);
         QVERIFY(connection.isValid());

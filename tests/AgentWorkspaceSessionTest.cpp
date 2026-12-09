@@ -427,7 +427,7 @@ for line in sys.stdin:
     QCOMPARE(errors.size(), 1);
     QVERIFY(!manager.isRunning(directory.path()));
     options["provider"] = "cursor";
-    manager.submitPrompt(directory.path(), "Must not use Cursor without FaifoAgent", options);
+    manager.submitPrompt(directory.path(), "Must not use Cursor without FaifoEngine", options);
     QCOMPARE(errors.size(), 2);
     QVERIFY(!manager.isRunning(directory.path()));
 }

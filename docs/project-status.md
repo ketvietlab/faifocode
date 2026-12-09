@@ -60,8 +60,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   entries, the `BrandLockup` wordmark ("Faifo" in the text colour, "Code" in the accent),
   the README and DMG lockups, the messages that name the app or its daemon, the Relay
   (FaifoCode Relay) and the Pro plan. The standalone terminal is FaifoTerm, the
-  computer-use helper FaifoComputer and the daemon FaifoAgent (`faifoagent`, `faifoctl`,
-  local endpoint `faifoagent-v0`). The bundles are `FaifoCode Pro.app`
+  computer-use helper FaifoComputer and the daemon FaifoEngine (`faifoengine`, `faifoctl`,
+  local endpoint `faifoengine-v0`). The bundles are `FaifoCode Pro.app`
   (`dev.faifocode.pro`), `FaifoCode.app` (`dev.faifocode.lite`), `FaifoTerm.app`
   (`dev.faifocode.term`) and `FaifoComputer.app` (`dev.faifocode.computer`). Code
   identifiers, CMake options, environment variables, MCP server names, agent message
@@ -1101,9 +1101,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper without a resolvable
   `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
-  `FaifoCodePro.exe`, `faifoagent.exe`, `faifoctl.exe` and the Pro test executables.
+  `FaifoCodePro.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts
-  `faifoagent.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
+  `faifoengine.exe` and the daemon creates its state under `%LOCALAPPDATA%`. POSIX-only runner
   code (`apps/runner` and the peer-session runner suite) is not built on Windows; computer use reports itself unsupported and the daemon stores credentials with
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
   Not verified: the desktop shell with a visible window (workspace, Agent Workspace, terminal,

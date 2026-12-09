@@ -90,7 +90,7 @@ void SettingsClaudeAnalytics::updateControls() {
 }
 void SettingsClaudeAnalytics::request(const QString& operation, const QJsonObject& payload) {
     if (!requester_) {
-        status_->setText(tr("Connect to the updated FaifoAgent on this computer."));
+        status_->setText(tr("Connect to the updated FaifoEngine on this computer."));
         return;
     }
     busy_ = true;

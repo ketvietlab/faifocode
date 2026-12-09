@@ -346,7 +346,7 @@ class MachineBackendTest final : public QObject {
                                              QStringLiteral("site"), false)}}}};
         QCOMPARE(result, (QJsonObject{{QStringLiteral("repositories"), expected}}));
 
-        failure = QStringLiteral("FaifoAgent busy.");
+        failure = QStringLiteral("FaifoEngine busy.");
         QString error;
         result = {{QStringLiteral("stale"), true}};
         backend.listRepositories([&](const QJsonObject& reply, const QString& message) {
@@ -427,9 +427,9 @@ class MachineBackendTest final : public QObject {
 
         // DaemonClient drops readiness first, then reports why; it reconnects on its own.
         emit client->readyChanged(false);
-        emit client->disconnected(QStringLiteral("FaifoAgent disconnected."));
+        emit client->disconnected(QStringLiteral("FaifoEngine disconnected."));
         QCOMPARE(backend.connectionState(), State::Reconnecting);
-        QCOMPARE(backend.connectionReason(), QStringLiteral("FaifoAgent disconnected."));
+        QCOMPARE(backend.connectionReason(), QStringLiteral("FaifoEngine disconnected."));
 
         emit client->readyChanged(true);
         QCOMPARE(backend.connectionState(), State::Connected);

@@ -44,7 +44,7 @@ SettingsStoragePage::SettingsStoragePage(Requester requester, QWidget* parent)
     timeout_->setInterval(20'000);
     connect(timeout_, &QTimer::timeout, this, [this] {
         ++generation_; // A timed-out save may have committed; late replies cannot replace a reload.
-        fail(tr("FaifoAgent did not respond in time. Reload before making another change."));
+        fail(tr("FaifoEngine did not respond in time. Reload before making another change."));
     });
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 8, 24);
@@ -203,7 +203,7 @@ void SettingsStoragePage::request(const QString& operation, const QJsonObject& p
     timeout_->start();
     if (!requester_) {
         receive(operation, {},
-                tr("Connect to an updated FaifoAgent on this computer, then reload settings."));
+                tr("Connect to an updated FaifoEngine on this computer, then reload settings."));
         return;
     }
     const QPointer<SettingsStoragePage> guard(this);
@@ -239,14 +239,14 @@ void SettingsStoragePage::receiveDetail(const QJsonObject& result, bool saving) 
     const int index = integer(days, 90) ? days_->findData(days.toInt()) : -1;
     if (!integer(result.value("revision")) || policy.size() != 2 || index < 0 ||
         !policy.value("automatic_detail_retention").isBool()) {
-        fail(tr("FaifoAgent returned unsupported storage settings. Update it and reload."));
+        fail(tr("FaifoEngine returned unsupported storage settings. Update it and reload."));
         return;
     }
     if (saving &&
         (result.value("revision").toInteger() != revision_ + 1 ||
          days.toInt() != days_->currentData().toInt() ||
          policy.value("automatic_detail_retention").toBool() != automatic_->isChecked())) {
-        fail(tr("FaifoAgent did not confirm this change. Reload to check the saved settings."));
+        fail(tr("FaifoEngine did not confirm this change. Reload to check the saved settings."));
         return;
     }
     revision_ = result.value("revision").toInteger();
@@ -273,8 +273,8 @@ void SettingsStoragePage::receiveSize(const QJsonObject& result, bool saving) {
         !integer(warning, 100) || warning.toInt() < 1 ||
         (saving && (result.value("revision").toInteger() != sizeRevision_ + 1 ||
                     limit.toInteger() != limit_->currentData().toLongLong()))) {
-        fail(tr(
-            "FaifoAgent did not confirm the database target. Reload to check the saved settings."));
+        fail(tr("FaifoEngine did not confirm the database target. Reload to check the saved "
+                "settings."));
         return;
     }
     sizeRevision_ = result.value("revision").toInteger();
@@ -312,7 +312,7 @@ void SettingsStoragePage::receiveOptions(const QJsonObject& result, bool saving)
         (saving && (result.value("revision").toInteger() != optionsRevision_ + 1 ||
                     images != images_->currentIndex() || archived != archived_->currentIndex() ||
                     options.value("warn_near_limit").toBool() != warn_->isChecked()))) {
-        fail(tr("FaifoAgent did not confirm the storage options. Reload to check the saved "
+        fail(tr("FaifoEngine did not confirm the storage options. Reload to check the saved "
                 "settings."));
         return;
     }

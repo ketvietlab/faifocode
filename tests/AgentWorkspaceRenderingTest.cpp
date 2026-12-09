@@ -2634,7 +2634,7 @@ void AgentWorkspaceViewTest::transcriptNoticesUseRuntimeState() {
                                     {"category", "system"},
                                     {"subtype", "reconnecting"},
                                     {"title", "Reconnecting"},
-                                    {"body", "Reconnecting… 2/5 · FaifoAgent closed the "
+                                    {"body", "Reconnecting… 2/5 · FaifoEngine closed the "
                                              "connection to wss://relay.example.test/v1/"
                                              "sessions/0123456789abcdef0123456789abcdef while "
                                              "the turn was streaming its answer"},

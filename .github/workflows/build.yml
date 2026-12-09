@@ -69,14 +69,14 @@ jobs:
           ctest --test-dir build/daemon --output-on-failure --parallel 2
       - name: Stage complete runtime and inspect build information
         run: |
-          cmake --install build/daemon --prefix "$RUNNER_TEMP/faifoagent"
-          env -u LD_LIBRARY_PATH "$RUNNER_TEMP/faifoagent/bin/faifoagent" --check-runtime
-          "$RUNNER_TEMP/faifoagent/bin/faifoagent" --build-info
+          cmake --install build/daemon --prefix "$RUNNER_TEMP/faifoengine"
+          env -u LD_LIBRARY_PATH "$RUNNER_TEMP/faifoengine/bin/faifoengine" --check-runtime
+          "$RUNNER_TEMP/faifoengine/bin/faifoengine" --build-info
           cpack --config build/daemon/CPackConfig.cmake -B build/packages
       - name: Verify installed daemon and CLI in a clean Ubuntu runtime
         run: |
-          docker build -f packaging/linux/Dockerfile.runtime-test -t faifoagent-runtime-test packaging/linux
-          docker run --rm -v "$RUNNER_TEMP/faifoagent:/runtime:ro" faifoagent-runtime-test
+          docker build -f packaging/linux/Dockerfile.runtime-test -t faifoengine-runtime-test packaging/linux
+          docker run --rm -v "$RUNNER_TEMP/faifoengine:/runtime:ro" faifoengine-runtime-test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-daemon-x86_64

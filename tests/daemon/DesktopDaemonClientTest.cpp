@@ -92,7 +92,7 @@ int errorRows(const QVariantList& messages) {
     return rows;
 }
 
-// Stands in for faifoagent: accepts every hello and records the other requests, which the
+// Stands in for faifoengine: accepts every hello and records the other requests, which the
 // test answers or leaves waiting.
 class FakeDaemon final : public QObject {
   public:
@@ -492,12 +492,12 @@ class DesktopDaemonClientTest final : public QObject {
             };
             QTRY_VERIFY_WITH_TIMEOUT(providerStarted(), 2000);
             desktop.renameConversation(worktree, desktop.activeConversationId(worktree),
-                                       QStringLiteral("Renamed across FaifoAgent"));
+                                       QStringLiteral("Renamed across FaifoEngine"));
             const auto providerRenamed = [&directory, &providerThread] {
                 QFile log(directory.filePath(QStringLiteral("provider.log")));
                 return log.open(QIODevice::ReadOnly) &&
                        log.readAll().contains("name:" + providerThread +
-                                              ":Renamed across FaifoAgent");
+                                              ":Renamed across FaifoEngine");
             };
             QTRY_VERIFY_WITH_TIMEOUT(providerRenamed(), 2000);
         }
@@ -530,7 +530,7 @@ class DesktopDaemonClientTest final : public QObject {
                                           row.toMap().value("status") == "completed";
                                }),
                  1);
-        QCOMPARE(reopened.title(worktree), QStringLiteral("Renamed across FaifoAgent"));
+        QCOMPARE(reopened.title(worktree), QStringLiteral("Renamed across FaifoEngine"));
 
         qunsetenv("FAIFOCODE_DAEMON_SOCKET");
         qunsetenv("FAIFOCODE_DAEMON_STATE");
@@ -710,7 +710,7 @@ class DesktopDaemonClientTest final : public QObject {
         SessionHost host(&journal, &adapter);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == journal.databasePath())
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -1347,7 +1347,7 @@ class DesktopDaemonClientTest final : public QObject {
                                    "daemon/storageExport/start", "daemon/storageUnknown/read"}) {
             bool rejected = false;
             server.call(method, {}, [&](const QJsonObject&, const QString& error) {
-                rejected = error.contains("FaifoAgent on this computer");
+                rejected = error.contains("FaifoEngine on this computer");
             });
             QVERIFY(rejected);
         }
@@ -1372,7 +1372,7 @@ class DesktopDaemonClientTest final : public QObject {
         QTRY_VERIFY(bridge.isReady());
         bool rejected = false;
         bridge.call(ui + "read", {}, [&](const QJsonObject&, const QString& error) {
-            rejected = error.contains("updated FaifoAgent on this computer");
+            rejected = error.contains("updated FaifoEngine on this computer");
         });
         QVERIFY(rejected);
         for (const auto& request : daemon.requests)
@@ -1532,9 +1532,9 @@ class DesktopDaemonClientTest final : public QObject {
             QCOMPARE(daemon.requests.at(index).value(QStringLiteral("message_id")),
                      sentReads.at(index).value(QStringLiteral("message_id")));
         }
-        QVERIFY(
-            answered.contains(QStringLiteral("seen-1!FaifoAgent disconnected before confirming the "
-                                             "request. Check its result before retrying.")));
+        QVERIFY(answered.contains(
+            QStringLiteral("seen-1!FaifoEngine disconnected before confirming the "
+                           "request. Check its result before retrying.")));
 
         // Each answer lets one more call out, until every call has been sent once.
         daemon.onRequest = [&daemon](const QJsonObject& request) {

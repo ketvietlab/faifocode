@@ -97,7 +97,7 @@ struct Fixture final {
         host =
             std::make_unique<SessionHost>(journal.get(), codex.get(), claude.get(), cursor.get());
         if (endpoint)
-            host->setAgentEndpoint(directory.filePath("daemon.sock"), "/opt/faifoagent");
+            host->setAgentEndpoint(directory.filePath("daemon.sock"), "/opt/faifoengine");
     }
 
     QString start(const QString& provider, const QString& prompt, const QString& sessionId = {},

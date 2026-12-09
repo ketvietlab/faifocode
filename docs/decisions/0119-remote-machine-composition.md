@@ -80,11 +80,11 @@ Three implementations:
   `DaemonMachineBackend` operations with the host's machine id and
   `Route::Ssh`, over a remote-mode `DaemonClient` that adopts `SshTunnel`'s
   connection, which `ssh -W` bridges to the Linux user's own daemon socket
-  (`$XDG_RUNTIME_DIR/faifoagent-v0`).
+  (`$XDG_RUNTIME_DIR/faifoengine-v0`).
   The remote-mode client never starts, replaces or reconnects a daemon;
   `SshTunnel` owns reconnects. The wire protocol is the local one;
   only the transport differs (see "SSH trust"). Connection reasons are
-  route-neutral ("FaifoAgent is not running."), and only the local
+  route-neutral ("FaifoEngine is not running."), and only the local
   route turns a missing local daemon install into Offline; the SSH route
   reports its own reasons (host unreachable, key changed, not installed on the
   host).
