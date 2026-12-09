@@ -1,3 +1,4 @@
+#include "ThisMachine.h"
 #include "cloud/CloudControlClient.h"
 #include "cloud/CloudControlSupport.h"
 #include "cloud/MachineChallenge.h"
@@ -18,7 +19,9 @@ void CloudControlClient::ensureDaemonCredential(ReadyCallback callback) {
     if (credentialRequestInFlight_)
         return;
     if (machineId_.isEmpty()) {
-        finishCredentialWaiters(false, QStringLiteral("This Mac has not been enrolled."));
+        finishCredentialWaiters(
+            false,
+            QStringLiteral("%1 has not been enrolled.").arg(faifocode::remote::thisMachineName()));
         return;
     }
     credentialRequestInFlight_ = true;

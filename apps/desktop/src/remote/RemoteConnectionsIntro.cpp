@@ -3,6 +3,7 @@
 #include "FaifoIcons.h"
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
+#include "ThisMachine.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/SymbolIcon.h"
@@ -143,7 +144,8 @@ class ConnectionsScene final : public QWidget {
         for (int dot = 0; dot < 3; ++dot)
             painter.drawEllipse(
                 QRectF(bar.left() + (12 + dot * 10) * s, bar.center().y() - 3 * s, 6 * s, 6 * s));
-        caption(painter, bar, displayIcon, 12, QStringLiteral("This Mac"), Qt::AlignCenter);
+        caption(painter, bar, displayIcon, 12, faifocode::remote::thisMachineName(),
+                Qt::AlignCenter);
         painter.fillRect(QRectF(bar.left(), bar.bottom() - 1, bar.width(), 1), colors_.border);
         const QRectF shot = desktop.adjusted(1, bar.height(), -1, -1);
         QPainterPath shotPath;

@@ -9,6 +9,7 @@
 #include "FaifoRecipes.h"
 #include "FaifoTextField.h"
 #include "FaifoTokens.h"
+#include "ThisMachine.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/SymbolIcon.h"
 
@@ -626,7 +627,7 @@ QWidget* RemoteControlView::createControlPage() {
     auto* overviewCopy = new QVBoxLayout;
     chrome_geometry::spacing(overviewCopy, 10);
     overviewCopy->addStretch(1);
-    overviewCopy->addWidget(label(QStringLiteral("This Mac"), "overviewTitle"));
+    overviewCopy->addWidget(label(faifocode::remote::thisMachineName(), "overviewTitle"));
     overviewDescription_ = label(QStringLiteral("Ready for your connected devices"), "description");
     overviewDescription_->setObjectName(QStringLiteral("remoteOverviewDescription"));
     chrome_geometry::maximumWidth(overviewDescription_, 460);
@@ -1110,8 +1111,9 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
     overviewStatus_->style()->polish(overviewStatus_);
     intro_->setExpired(!configured_ && !lastError.isEmpty());
     if (offline_)
-        setNotice(QStringLiteral("This Mac is offline. Your local sessions keep running. Remote "
-                                 "updates resume when connected."));
+        setNotice(QStringLiteral("%1 is offline. Your local sessions keep running. Remote "
+                                 "updates resume when connected.")
+                      .arg(faifocode::remote::thisMachineName()));
     else
         setNotice({});
     if (configured_ && (!wasConfigured || !devicesLoaded_))

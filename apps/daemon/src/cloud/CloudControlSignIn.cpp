@@ -6,6 +6,7 @@
 // PKCE verifier, for a short user session that is used only to enroll this Mac. remote.status
 // reports the sign-in while it waits and why it failed.
 
+#include "ThisMachine.h"
 #include "cloud/BrowserSignIn.h"
 #include "cloud/CloudControlClient.h"
 #include "cloud/HostPlatform.h"
@@ -186,8 +187,8 @@ void CloudControlClient::restoreEnrollment() {
     const auto relay = QString::fromUtf8(values.value("control-url"));
     if (!relay.isEmpty() && relay != baseUrl_.toString()) {
         otherRelay_ = relay;
-        lastError_ =
-            QStringLiteral("This Mac is enrolled with %1, not %2.").arg(relay, baseUrl_.toString());
+        lastError_ = QStringLiteral("%1 is enrolled with %2, not %3.")
+                         .arg(faifocode::remote::thisMachineName(), relay, baseUrl_.toString());
         return;
     }
     bool changedDuringRestore = false;
