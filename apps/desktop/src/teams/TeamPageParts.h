@@ -123,6 +123,8 @@ class TaskRows final : public QStyledItemDelegate {
     explicit TaskRows(QTableWidget* table);
 
     static constexpr int kStateColumn = 5;
+    // On the Title item: an epic's current step, painted muted under the title.
+    static constexpr int kStepRole = Qt::UserRole + 1;
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option,
                const QModelIndex& index) const override;

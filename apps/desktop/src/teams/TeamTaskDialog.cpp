@@ -309,7 +309,7 @@ void TeamTaskDialog::rebuild() {
                                      faifo::BadgeTone::Neutral, badges));
     column->addWidget(badges);
 
-    // The facts, two to a line: a muted label over its value.
+    // The facts, three to a line as mockups/qt's task dialog: a muted label over its value.
     const QString none = QStringLiteral("–");
     QStringList depends;
     for (const auto& value : task.value(QStringLiteral("depends_on")).toArray())
@@ -358,23 +358,28 @@ void TeamTaskDialog::rebuild() {
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setHorizontalSpacing(px(16));
     grid->setVerticalSpacing(px(14));
-    grid->setColumnStretch(0, 1);
-    grid->setColumnStretch(1, 1);
+    constexpr int kFactColumns = 3;
+    for (int index = 0; index < kFactColumns; ++index)
+        grid->setColumnStretch(index, 1);
     for (int index = 0; index < facts.size(); ++index) {
         const Fact& fact = facts.at(index);
         auto* label = new Text(fact.label, details_, Text::Fit::Elide);
         label->setTone(QStringLiteral("text-muted"));
         label->setType(12);
         const bool has = !fact.value.isEmpty();
-        // A path or a branch is cut in the middle, where it says least.
         QWidget* value = fact.externalLink ? pullRequestLink(fact.value, details_) : nullptr;
         const bool link = value != nullptr;
         if (!value) {
-            auto* text = new Text(has ? fact.value : none, details_, Text::Fit::ElideMiddle);
+            // Three facts share a line, so a long branch or path wraps onto a second line
+            // instead of being cut; the whole value stays one hover away.
+            auto* text = new Text(has ? fact.value : none, details_);
+            text->setMaximumLines(2);
             text->setType(has && fact.mono ? 12 : 13,
                           has && fact.mono ? QFont::Medium : QFont::Normal, has && fact.mono);
             text->setAccessibleName(
                 QStringLiteral("%1: %2").arg(fact.label, has ? fact.value : none));
+            if (has)
+                text->setToolTip(fact.value);
             value = text;
         }
         value->setObjectName(QLatin1String(fact.name));
@@ -382,7 +387,8 @@ void TeamTaskDialog::rebuild() {
         cell->setSpacing(px(4));
         cell->addWidget(label);
         cell->addWidget(value, 0, link ? Qt::AlignLeft : Qt::Alignment{});
-        grid->addLayout(cell, index / 2, index % 2);
+        cell->addStretch();
+        grid->addLayout(cell, index / kFactColumns, index % kFactColumns, Qt::AlignTop);
     }
     column->addLayout(grid);
 

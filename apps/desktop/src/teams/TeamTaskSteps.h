@@ -23,6 +23,8 @@ class TeamTaskSteps final : public QWidget {
     static void addCriterion(QBoxLayout* column, const QJsonObject& criterion, QWidget* parent);
     // "Step 2 of 4: title" for the step in progress, or empty.
     [[nodiscard]] static QString currentStepText(const QJsonObject& task);
+    // How many of the task's steps are done, by the daemon's rule.
+    [[nodiscard]] static int stepsDone(const QJsonObject& task);
 
   signals:
     // The user opened or folded a step; the dialog builds again.

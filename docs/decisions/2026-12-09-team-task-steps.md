@@ -49,7 +49,12 @@ doing it.
    lists the criteria grouped by step and names the current step.
 6. **The desktop shows the steps.** The task dialog lists them with their criteria, the step
    in progress open and the others collapsed; the board shows the current step under the
-   title.
+   title. As in `mockups/qt/evidence/team-epics/`, a team with any stepped task heads its
+   board Epics and counts steps done instead of criteria met, and the task dialog is 768
+   pixels wide with three facts to a line. The mock's state and lane badges in the dialog
+   header wait for a header slot in the Két kit's dialog; until then they stay at the top of
+   the body. The mock's reason for an epic kept apart has no field in the team document and
+   is not shown.
 
 ## Existing teams (backfill)
 

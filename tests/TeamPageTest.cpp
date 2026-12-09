@@ -764,7 +764,7 @@ class TeamPageTest final : public QObject {
     }
 
     // ADR 2026-12-09: a task with steps shows them, only the step in progress open, and the
-    // board names that step after the title.
+    // board, as the mock's epic board, counts steps and names that step under the title.
     void theTaskDialogShowsStepsWithTheCurrentOneOpen() {
         QJsonObject team = fixture();
         QJsonArray tasks = team.value("tasks").toArray();
@@ -786,7 +786,15 @@ class TeamPageTest final : public QObject {
         window.resize(1024, 640);
         TeamPage page(teams_.get(), "7", "/work/shop", &window);
         window.show();
-        QVERIFY(page.tasksTable()->item(0, 1)->text().contains("Step 2 of 2: Close the finding"));
+        QTableWidget* board = page.tasksTable();
+        QCOMPARE(board->horizontalHeaderItem(0)->text(), QStringLiteral("Epic"));
+        QCOMPARE(board->horizontalHeaderItem(2)->text(), QStringLiteral("Steps"));
+        QCOMPARE(board->item(0, 2)->text(), QStringLiteral("1/2"));
+        QVERIFY(!board->item(0, 1)->text().contains("Step"));
+        QCOMPARE(board->item(0, 1)->data(team_page::TaskRows::kStepRole).toString(),
+                 QStringLiteral("Step 2 of 2: Close the finding"));
+        // A task without steps on an epic board has no step count.
+        QCOMPARE(board->item(1, 2)->text(), QString::fromUtf8("—"));
         auto* dialog = page.openTask("T-1");
         QVERIFY(dialog->findChild<QWidget*>("teamTaskSteps"));
         QVERIFY(!dialog->findChild<QLabel*>("teamTaskCriteriaHeading"));
@@ -1187,7 +1195,12 @@ class TeamPageTest final : public QObject {
         QVERIFY(!dialog->findChild<faifo::Button*>("teamTaskDescriptionAll")->isVisibleTo(dialog));
         if (size.width() > 1000)
             QVERIFY(dialog->card()->width() >= team_page::px(700));
-        QVERIFY(dialog->findChild<QLabel*>("teamTaskOwner")->width() > dialog->card()->width() / 3);
+        // Three facts to a line, as the mock: owner, reviewer and pull request share the first.
+        auto* owner = dialog->findChild<QLabel*>("teamTaskOwner");
+        QVERIFY(owner->width() > dialog->card()->width() / 5);
+        QCOMPARE(owner->mapTo(dialog, QPoint()).y(),
+                 dialog->findChild<QLabel*>("teamTaskReviewer")->mapTo(dialog, QPoint()).y());
+        QCOMPARE(owner->mapTo(dialog, QPoint()).y(), pr->mapTo(dialog, QPoint()).y());
         const QRect frame(QPoint(), window.size());
         QVERIFY(frame.contains(
             QRect(dialog->card()->mapTo(&window, QPoint()), dialog->card()->size())));
