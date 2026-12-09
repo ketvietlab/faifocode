@@ -161,6 +161,14 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
               << QStringLiteral("Your last reply to this round had no verdict line, so it was "
                                 "not counted. Review again and end with the verdict line.");
     lines << QString{}
+          << QStringLiteral("Read the developer's verification note with team_tasks for this "
+                            "task. Check that the reported commands or CI runs cover the "
+                            "acceptance criteria and match the head under review. Reuse "
+                            "applicable results. Run only the specific checks whose evidence "
+                            "is missing, unclear, stale or inappropriate, or that are needed "
+                            "to investigate a concrete issue. Explain why you ran them and "
+                            "report their results.");
+    lines << QString{}
           << QStringLiteral("Review read-only against the criteria: say for each one whether it "
                             "is met, then each finding with file, line, severity and a one-line "
                             "summary. End with exactly one line: \"Verdict: findings\" or "
