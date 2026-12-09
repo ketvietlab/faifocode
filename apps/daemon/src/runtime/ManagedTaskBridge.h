@@ -62,7 +62,7 @@ class ManagedTaskBridge final : public QObject {
     qint64 wakeAfter_{0};
     QHash<QString, QString> stoppingChildren_;
     struct Wake {
-        QString eventId;
+        QStringList eventIds;
         qint64 generation;
         qint64 turn;
     };

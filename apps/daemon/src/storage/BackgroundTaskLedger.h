@@ -121,6 +121,7 @@ class BackgroundTaskLedger final {
     bool setCompletionHoldReason(const QString& eventId, const QString& reason);
     // A dispatching inference is never claimed again after restart.
     QJsonObject claimWake(const QString& eventId, const BackgroundTaskOwner& owner);
+    QJsonObject claimWakes(const QStringList& eventIds, const BackgroundTaskOwner& owner);
     // Runtime-only scans/links; never expose these without the IPC owner/grant checks.
     [[nodiscard]] QJsonObject runtimeTask(const QString& taskId) const { return task(taskId); }
     [[nodiscard]] QJsonObject linkedTask(const QString& childSessionId, qint64 generation) const;
@@ -138,8 +139,10 @@ class BackgroundTaskLedger final {
     // Suppresses a completion or a notice and its accepted wake.
     QJsonObject suppressCompletion(const QString& eventId, const QString& reason);
     QJsonObject finishWake(const QString& eventId, const QString& state);
+    QJsonObject finishWakes(const QStringList& eventIds, const QString& state);
     QJsonObject recoverDispatchingWakes();
     QJsonObject deferWake(const QString& eventId);
+    QJsonObject deferWakes(const QStringList& eventIds);
     QJsonObject prune(qint64 nowMs);
     bool outputRemoved(const QString& taskId);
     // Writes an allowed change of `record` (the task as read, at `revision`) with the effects of

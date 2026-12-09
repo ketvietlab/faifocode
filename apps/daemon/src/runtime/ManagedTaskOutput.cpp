@@ -33,7 +33,8 @@ bool ManagedTaskRuntime::appendChildOutput(const QString& id, qint64 turn,
 }
 
 QJsonObject ManagedTaskRuntime::output(const QString& id, const BackgroundTaskOwner& owner,
-                                       const QString& cursor, bool localAdministration) const {
+                                       const QString& cursor, bool localAdministration,
+                                       bool tail) const {
     const auto authorized = ledger_.get(id, owner, localAdministration);
     if (!authorized.value("ok").toBool())
         return authorized;
@@ -59,9 +60,10 @@ QJsonObject ManagedTaskRuntime::output(const QString& id, const BackgroundTaskOw
             if (!QFileInfo::exists(path))
                 output.initialize(&page.error);
             if (page.error.isEmpty())
-                page =
-                    output.read(id, cursor, BackgroundTaskOutput::maximumPageBytes, true,
-                                authorized.value("task").toObject().value("ended_at").isDouble());
+                page = tail ? output.tail(id)
+                            : output.read(
+                                  id, cursor, BackgroundTaskOutput::maximumPageBytes, true,
+                                  authorized.value("task").toObject().value("ended_at").isDouble());
         }
     }
     QSqlDatabase::removeDatabase(connection);

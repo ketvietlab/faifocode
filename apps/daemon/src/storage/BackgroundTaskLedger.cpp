@@ -307,38 +307,39 @@ QJsonObject BackgroundTaskLedger::create(const BackgroundTaskIntent& intent) {
         return fail("stale_owner", "The root owner generation is no longer current.");
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const QJsonObject record{{"task_id", id},
-                             {"schema_version", 1},
-                             {"owner_session_id", intent.owner.sessionId},
-                             {"owner_generation", intent.owner.generation},
-                             {"originating_turn_id", intent.owner.turnId},
-                             {"root_owner_session_id", rootSession},
-                             {"root_owner_generation", rootGeneration},
-                             {"parent_task_id", parentTask.isEmpty() ? QJsonValue(QJsonValue::Null)
-                                                                     : QJsonValue(parentTask)},
-                             {"kind", intent.kind},
-                             {"title", intent.title},
-                             {"state", "queued"},
-                             {"containment_mode", intent.kind == "process"
-                                                      ? QJsonValue(intent.containmentMode)
+    const QJsonObject record{
+        {"task_id", id},
+        {"schema_version", 1},
+        {"owner_session_id", intent.owner.sessionId},
+        {"owner_generation", intent.owner.generation},
+        {"originating_turn_id", intent.owner.turnId},
+        {"root_owner_session_id", rootSession},
+        {"root_owner_generation", rootGeneration},
+        {"parent_task_id",
+         parentTask.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(parentTask)},
+        {"kind", intent.kind},
+        {"title", intent.title},
+        {"state", "queued"},
+        {"containment_mode", intent.kind == "process" ? QJsonValue(intent.containmentMode)
                                                       : QJsonValue(QJsonValue::Null)},
-                             {"cleanup_status", "not_required"},
-                             {"executor_stopped", true},
-                             {"revision", 1},
-                             {"created_at", now},
-                             {"updated_at", now},
-                             {"timeout_ms", intent.timeoutMs},
-                             {"execution", intent.executionMetadata},
-                             {"permission_approved", false},
-                             {"exit_code", QJsonValue::Null},
-                             {"error", QJsonValue::Null},
-                             {"reason", QJsonValue::Null},
-                             {"output_cursor", QJsonValue::Null},
-                             {"output_size", 0},
-                             {"output_truncated", false},
-                             {"completion_event_id", QJsonValue::Null},
-                             {"execution_identity", QJsonObject{}},
-                             {"completion", QJsonValue::Null}};
+        {"cleanup_status", "not_required"},
+        {"executor_stopped", true},
+        {"revision", 1},
+        {"created_at", now},
+        {"updated_at", now},
+        {"timeout_ms", intent.timeoutMs},
+        {"on_completion", intent.requestPayload.value("on_completion").toString("resume")},
+        {"execution", intent.executionMetadata},
+        {"permission_approved", false},
+        {"exit_code", QJsonValue::Null},
+        {"error", QJsonValue::Null},
+        {"reason", QJsonValue::Null},
+        {"output_cursor", QJsonValue::Null},
+        {"output_size", 0},
+        {"output_truncated", false},
+        {"completion_event_id", QJsonValue::Null},
+        {"execution_identity", QJsonObject{}},
+        {"completion", QJsonValue::Null}};
     query.prepare(
         "INSERT INTO managed_jobs(task_id,owner_session_id,owner_generation,"
         "client_request_id,spec_fingerprint,record,root_session_id,root_generation,state) "

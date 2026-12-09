@@ -374,4 +374,49 @@ BackgroundOutputPage BackgroundTaskOutput::read(const QString& taskId, const QSt
     return page;
 }
 
+BackgroundOutputPage BackgroundTaskOutput::tail(const QString& taskId) const {
+    BackgroundOutputPage page;
+    QSqlQuery query(database_);
+    // Two full-sized chunks fill a page. A third row covers a short final chunk.
+    query.prepare("SELECT h.total_bytes,c.position,c.bytes FROM job_output_heads h "
+                  "LEFT JOIN job_output_chunks c ON c.task_id=h.task_id "
+                  "WHERE h.task_id=? ORDER BY c.position DESC LIMIT 3");
+    query.addBindValue(taskId);
+    if (!query.exec()) {
+        page.error = query.lastError().text();
+        return page;
+    }
+    if (!query.next()) {
+        page.nextCursor = encodeCursor(taskId, 0);
+        return page;
+    }
+    page.totalBytes = query.value(0).toLongLong();
+    const auto end = query.value(1).isNull()
+                         ? page.totalBytes
+                         : query.value(1).toLongLong() + query.value(2).toByteArray().size();
+    qint64 start = end;
+    do {
+        if (query.value(1).isNull())
+            break;
+        const auto position = query.value(1).toLongLong();
+        const auto bytes = query.value(2).toByteArray();
+        if (position + bytes.size() != start)
+            break; // Do not join the bytes on both sides of a gap.
+        const auto take = qMin(bytes.size(), maximumPageBytes - page.bytes.size());
+        page.bytes.prepend(bytes.last(take));
+        start -= take;
+    } while (page.bytes.size() < maximumPageBytes && query.next());
+    if (start > 0) {
+        // The first byte can be in the middle of a UTF-8 sequence at the page boundary.
+        qsizetype skip = 0;
+        while (skip < qMin(qsizetype(3), page.bytes.size()) &&
+               (static_cast<uchar>(page.bytes.at(skip)) & 0xc0) == 0x80)
+            ++skip;
+        page.bytes.remove(0, skip);
+    }
+    page.truncated = start > 0 || end < page.totalBytes;
+    page.nextCursor = encodeCursor(taskId, end);
+    return page;
+}
+
 } // namespace faifocode::daemon

@@ -87,6 +87,16 @@ QJsonObject BackgroundTaskLedger::accept(const QString& table, const QString& ev
 
 QJsonObject BackgroundTaskLedger::claimWake(const QString& eventId,
                                             const BackgroundTaskOwner& owner) {
+    auto result = claimWakes(QStringList{eventId}, owner);
+    if (result.value("ok").toBool())
+        result.insert("event_id", eventId);
+    return result;
+}
+
+QJsonObject BackgroundTaskLedger::claimWakes(const QStringList& eventIds,
+                                             const BackgroundTaskOwner& owner) {
+    if (eventIds.isEmpty() || !database_.transaction())
+        return failure("storage_error", database_.lastError().text());
     QSqlQuery query(database_);
     query.prepare("UPDATE managed_job_wakes SET state='dispatching' WHERE event_id=? "
                   "AND owner_session_id=? AND owner_generation=? AND state='accepted' "
@@ -95,15 +105,27 @@ QJsonObject BackgroundTaskLedger::claimWake(const QString& eventId,
                   "AND NOT EXISTS(SELECT 1 FROM managed_job_owner_fences f "
                   "WHERE f.owner_session_id=managed_job_wakes.owner_session_id "
                   "AND f.owner_generation=managed_job_wakes.owner_generation)");
-    query.addBindValue(eventId);
-    query.addBindValue(owner.sessionId);
-    query.addBindValue(owner.generation);
-    if (!query.exec())
-        return failure("storage_error", query.lastError().text());
-    if (query.numRowsAffected() != 1)
-        return failure("wake_not_dispatchable",
-                       "This wake was claimed or belongs to another owner.");
-    return {{"ok", true}, {"event_id", eventId}};
+    for (const auto& eventId : eventIds) {
+        query.bindValue(0, eventId);
+        query.bindValue(1, owner.sessionId);
+        query.bindValue(2, owner.generation);
+        if (!query.exec() || query.numRowsAffected() != 1) {
+            const auto error = query.lastError();
+            query.finish();
+            database_.rollback();
+            if (error.isValid())
+                return failure("storage_error", error.text());
+            return failure("wake_not_dispatchable",
+                           "A wake was claimed or belongs to another owner.");
+        }
+    }
+    query.finish();
+    if (!database_.commit()) {
+        const auto error = database_.lastError();
+        database_.rollback();
+        return failure("storage_error", error.text());
+    }
+    return {{"ok", true}};
 }
 
 bool BackgroundTaskLedger::holdOwner(const BackgroundTaskOwner& owner, const QString& reason,

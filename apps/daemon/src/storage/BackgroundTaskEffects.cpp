@@ -102,10 +102,25 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
             suppressed = "permission_denied";
         if (change.state == "cancelled" && suppressed.isEmpty())
             suppressed = "cancelled";
-        const QJsonObject payload{{"task_id", id},
-                                  {"state", change.state},
-                                  {"summary", change.summary},
-                                  {"output_reference", id}};
+        const auto policy = record.value("on_completion");
+        if (suppressed.isEmpty() &&
+            (policy == "notify" || (policy == "resume_on_failure" && change.state == "completed")))
+            suppressed = "notify_only";
+        QJsonObject payload{{"task_id", id},
+                            {"state", change.state},
+                            {"title", record.value("title")},
+                            {"summary", change.summary.left(512)},
+                            {"output_reference", id}};
+        for (const auto* key :
+             {"exit_code", "error", "reason", "output_size", "output_truncated"}) {
+            const auto value = record.value(QLatin1String(key));
+            if (!value.isNull() && !value.isUndefined() && value != QStringLiteral(""))
+                payload.insert(QLatin1String(key), value);
+        }
+        const auto startedAt = record.value("started_at");
+        if (startedAt.isDouble())
+            payload.insert("duration_ms",
+                           record.value("ended_at").toInteger() - startedAt.toInteger());
         query.prepare("INSERT INTO managed_job_outbox(event_id,task_id,owner_session_id,"
                       "owner_generation,payload,status,reason) VALUES(?,?,?,?,?,?,?)");
         query.addBindValue(eventId);

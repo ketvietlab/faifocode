@@ -168,9 +168,14 @@ void ManagedTaskBridge::command(const QJsonObject& request, const QString& clien
         remote(code);
     else if (type == "session.task.stop")
         done(runtime_->stop(id, owner, localAdministration));
-    else if (type == "session.task.output")
-        done(runtime_->output(id, owner, payload.value("cursor").toString(), localAdministration));
-    else
+    else if (type == "session.task.output") {
+        const auto cursor = payload.value("cursor").toString();
+        const auto tail = payload.value("tail");
+        if ((!tail.isUndefined() && !tail.isBool()) || (tail.toBool() && !cursor.isEmpty()))
+            done(failure("invalid_request", "Choose a tail read or pass an output cursor."));
+        else
+            done(runtime_->output(id, owner, cursor, localAdministration, tail.toBool()));
+    } else
         done(failure("unknown_command", "Unknown managed task operation."));
 }
 
