@@ -551,20 +551,42 @@ void MainWindow::ensureAgentWorkspace() {
                     agentManager_->activeConversationId(path) == id)
                     agentWorkspace_->copyText(text);
             });
-    connect(agentManager_, &AgentSessionManager::messageAppended, this,
-            [this](const QString& path, const int, const QVariantMap& message) {
-                if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
-                    agentWorkspace_->appendMessage(message);
-                }
-            });
+    // Edits need not touch Git's index or reflog. A daemon can also publish an entire
+    // completed tool as the first row of an activity group, without a later update.
+    const auto showsExecutionCheckout = [this] {
+        const QString checkout = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
+        return !checkout.isEmpty() &&
+               normalizedPath(checkout) == normalizedPath(agentWorkspace_->executionPath());
+    };
+    auto* liveGitRefresh = new QTimer(this);
+    liveGitRefresh->setSingleShot(true);
+    liveGitRefresh->setInterval(350);
+    connect(liveGitRefresh, &QTimer::timeout, this, [this, showsExecutionCheckout] {
+        if (showsExecutionCheckout())
+            git_->refresh();
+    });
+    const auto queueLiveGitRefresh = [liveGitRefresh,
+                                      showsExecutionCheckout](const QVariantMap& message) {
+        const QString kind = message.value(QStringLiteral("kind")).toString();
+        // Coalesce bursts without postponing the refresh until a busy turn goes quiet.
+        if ((kind == QStringLiteral("tool") || kind == QStringLiteral("file")) &&
+            !liveGitRefresh->isActive() && showsExecutionCheckout())
+            liveGitRefresh->start();
+    };
+    connect(
+        agentManager_, &AgentSessionManager::messageAppended, this,
+        [this, queueLiveGitRefresh](const QString& path, const int, const QVariantMap& message) {
+            if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                agentWorkspace_->appendMessage(message);
+                queueLiveGitRefresh(message);
+            }
+        });
     connect(agentManager_, &AgentSessionManager::messageUpdated, this,
-            [this](const QString& path, const int index, const QVariantMap& message) {
+            [this, queueLiveGitRefresh](const QString& path, const int index,
+                                        const QVariantMap& message) {
                 if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
                     agentWorkspace_->updateMessage(index, message);
-                }
-                const QString kind = message.value(QStringLiteral("kind")).toString();
-                if (kind == QStringLiteral("tool") || kind == QStringLiteral("file")) {
-                    git_->scheduleRefresh(350);
+                    queueLiveGitRefresh(message);
                 }
             });
     connect(agentManager_, &AgentSessionManager::workingDetailChanged, this,
