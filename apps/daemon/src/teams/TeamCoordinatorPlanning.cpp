@@ -27,8 +27,8 @@ TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJson
     if (const auto failed =
             commit(*team, before, actor,
                    {{.kind = "planning_task_released",
-                     .taskId = id,
                      .text = "The owner released this task for the merged plan.",
+                     .taskId = id,
                      .data = {{"round_id", merged->id}, {"revision", merged->revision}}}},
                    true))
         return {.error = failed};

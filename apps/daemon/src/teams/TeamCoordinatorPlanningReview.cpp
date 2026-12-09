@@ -1,5 +1,7 @@
 #include "teams/TeamCoordinator.h"
 
+#include "storage/LocalJournal.h"
+
 #include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QRegularExpression>
