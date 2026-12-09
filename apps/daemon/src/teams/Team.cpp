@@ -570,11 +570,11 @@ Team teamFromJson(const QJsonObject& json) {
     team.leaderWritesRequirements =
         json.value(QStringLiteral("leader_writes_requirements")).toBool(true);
     team.planning = json.value(QStringLiteral("planning")).toBool();
-    const auto rounds = json.value(QStringLiteral("planning_rounds"));
-    if (!rounds.isUndefined()) {
+    const auto planningRounds = json.value(QStringLiteral("planning_rounds"));
+    if (!planningRounds.isUndefined()) {
         QSet<QString> ids;
-        const auto items = rounds.toArray();
-        bool valid = rounds.isArray() && !items.isEmpty();
+        const auto items = planningRounds.toArray();
+        bool valid = planningRounds.isArray() && !items.isEmpty();
         for (const auto& item : items) {
             const auto round = planning::fromJson(item);
             if (!round || ids.contains(round->id) || round->number != ids.size() + 1 ||
@@ -587,7 +587,7 @@ Team teamFromJson(const QJsonObject& json) {
         }
         if (!valid) {
             team.planningRounds.clear();
-            team.unreadablePlanningRounds = rounds;
+            team.unreadablePlanningRounds = planningRounds;
         }
         team.planning = !valid || team.activePlanningRound();
     }
