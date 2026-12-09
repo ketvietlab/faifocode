@@ -591,6 +591,16 @@ if(UNIX AND NOT APPLE)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/linux/hicolor/"
         DESTINATION share/icons/hicolor COMPONENT Runtime)
     include("${PROJECT_SOURCE_DIR}/packaging/linux/DesktopRuntime.cmake")
+elseif(WIN32)
+    # The Agent Workspace and Atlas QML live in resource collections, which windeployqt cannot
+    # see: hand them to the QML import scanner so the Windows install deploys QtQuick.Controls,
+    # Layouts, Effects and QtWebView (packaging/windows/WindowsDeploy.cmake), as Linux does.
+    file(GLOB faifocode_windows_qml CONFIGURE_DEPENDS
+        "${PROJECT_SOURCE_DIR}/modules/ai/src/agent/qml/*.qml")
+    list(APPEND faifocode_windows_qml "${PROJECT_SOURCE_DIR}/packaging/linux/RuntimeImports.qml")
+    set_property(TARGET faifocode_pro PROPERTY QT_QML_MODULE_QML_FILES "${faifocode_windows_qml}")
+    set_property(TARGET faifocode_pro PROPERTY QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS
+        "${PROJECT_SOURCE_DIR}/modules/ai/src/agent/qml")
 endif()
 
 if(APPLE AND FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
