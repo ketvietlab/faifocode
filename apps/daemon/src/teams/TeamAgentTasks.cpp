@@ -1,4 +1,5 @@
 #include "teams/TeamAgentTasks.h"
+#include "teams/TeamSteps.h"
 
 #include <algorithm>
 
@@ -51,6 +52,15 @@ QJsonObject agentTaskRow(const Task& task, const AgentMember& owner) {
                                             {QStringLiteral("name"), owner.name}}));
     if (task.state == state::blocked)
         row.insert(QStringLiteral("question"), task.question);
+    if (!task.steps.isEmpty()) {
+        int done = 0;
+        for (int step = 0; step < task.steps.size(); ++step)
+            done += steps::done(task, step) ? 1 : 0;
+        row.insert(QStringLiteral("steps"),
+                   QStringLiteral("%1/%2").arg(done).arg(task.steps.size()));
+        if (const int now = steps::current(task); now >= 0)
+            row.insert(QStringLiteral("current_step"), task.steps.at(now).title);
+    }
     if (task.routingDecision) {
         row.insert(QStringLiteral("routing_decision"), risk::toJson(*task.routingDecision));
         row.insert(QStringLiteral("conclusion_source"), QStringLiteral("leader_policy"));

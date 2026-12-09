@@ -7,6 +7,7 @@ import FaifoCodeMock
 import FaifoCodeMock.Native
 import "../schedules/ScheduleSamples.js" as ScheduleSamples
 import "../parts/TeamLanguageChecks.js" as TeamLanguageChecks
+import "../parts/EpicSamples.js" as EpicSamples
 
 // Teams (concept): several conversations with one goal. The page answers, in order, what waits
 // for the user, who is on the team and what each member holds, and where every task stands.
@@ -72,6 +73,8 @@ Item {
     readonly property var leader: members.find(m => m.role === "leader") || null
     readonly property int developers: members.filter(m => m.role === "developer").length
     readonly property int reviewers: members.filter(m => m.role === "reviewer").length
+    // Epics carry steps: the board then counts steps instead of criteria.
+    readonly property bool epicBoard: tasks.some(t => (t.steps || []).length > 0)
     readonly property int doneTasks: tasks.filter(t => t.state === "done").length
     // Past three developers one reviewer's reviews queue; a second reviewer shortens it (T-23).
     readonly property bool reviewQueue: developers >= 4 && reviewers < Fixtures.mostReviewers
@@ -170,6 +173,14 @@ Item {
                     reviewing: "T-6", queue: [] }]) })
         if (state === "task")
             Qt.callLater(() => screen.showTask("T-3"))
+        // `teams/epics`: the same work as three epics with steps; `teams/epic` opens E-1, and
+        // `teams/epic-split` opens E-3, the epic kept apart with a reason.
+        if (state === "epics" || state === "epic" || state === "epic-split")
+            change({ tasks: EpicSamples.tasks, updates: EpicSamples.updates,
+                decisions: decisions.map(d => Object.assign({}, d, { task: d.task === "T-5" ? "E-2" : "E-3" })),
+                members: members.map(m => Object.assign({}, m, { now: EpicSamples.memberNow[m.number] || m.now })) })
+        if (state === "epic" || state === "epic-split")
+            Qt.callLater(() => screen.showTask(state === "epic" ? "E-1" : "E-3"))
         // `teams/goal-open`: the team's goal opened with Show more.
         if (state === "goal-open")
             Qt.callLater(() => { teamGoalText.expanded = true })
@@ -853,11 +864,15 @@ Item {
         property bool mono: false
         Layout.fillWidth: true
         Layout.preferredWidth: 1
+        Layout.alignment: Qt.AlignTop
         spacing: screen.px(4)
         Label { width: parent.width; text: label; color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
         Label {
             width: parent.width
             text: value || "–"
+            // Three facts share a row, so a long branch or worktree wraps (at - or /) instead of being cut.
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
             font.family: mono && value ? FaifoTheme.monoFontFamily : FaifoTheme.fontFamily
             font.weight: mono && value ? Font.Medium : Font.Normal
         }
@@ -1234,7 +1249,7 @@ Item {
             Item { width: 1; height: screen.px(4) }
 
             SectionTitle {
-                title: screen.copy("Tasks")
+                title: screen.epicBoard ? screen.copy("Epics") : screen.copy("Tasks")
                 count: screen.tasks.length > 0 ? screen.doneTasks + screen.copy(" of ") + screen.tasks.length + screen.copy(" done") : ""
                 FaifoSegmentedControl {
                     visible: screen.tasks.length > 0
@@ -1264,8 +1279,8 @@ Item {
                         width: parent.width - screen.px(36)
                         height: screen.px(34)
                         spacing: screen.px(16)
-                        Label { Layout.fillWidth: true; text: screen.copy("Task"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
-                        Label { Layout.preferredWidth: screen.px(52); text: screen.copy("Criteria"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.fillWidth: true; text: screen.epicBoard ? screen.copy("Epic") : screen.copy("Task"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
+                        Label { Layout.preferredWidth: screen.px(52); text: screen.epicBoard ? screen.copy("Steps") : screen.copy("Criteria"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
                         Label { Layout.preferredWidth: screen.px(104); text: screen.copy("Owner"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
                         Label { visible: screen.wide; Layout.preferredWidth: screen.px(140); text: screen.copy("Lane"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
                         Label { Layout.preferredWidth: screen.px(96); text: screen.copy("State"); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
@@ -1285,8 +1300,9 @@ Item {
                             id: taskRow
                             required property var modelData
                             readonly property int met: modelData.criteria.filter(c => c.done).length
+                            readonly property var now: EpicSamples.currentStep(modelData)
                             width: taskList.width
-                            height: screen.px(48)
+                            height: screen.px(screen.epicBoard ? 60 : 48)
                             hoverEnabled: true
                             Accessible.name: modelData.id + " " + modelData.title + ", " + screen.states[modelData.state].label
                                              + ", " + screen.reference(modelData.owner)
@@ -1312,12 +1328,28 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: screen.px(10)
-                                    Mono { text: taskRow.modelData.id; Layout.preferredWidth: screen.px(28) }
-                                    Label { Layout.fillWidth: true; text: taskRow.modelData.title; font.pixelSize: screen.px(14) }
+                                    Mono { text: taskRow.modelData.id; Layout.preferredWidth: screen.px(28); Layout.alignment: screen.epicBoard ? Qt.AlignTop : Qt.AlignVCenter }
+                                    Column {
+                                        Layout.fillWidth: true
+                                        spacing: screen.px(3)
+                                        Label { width: parent.width; text: taskRow.modelData.title; font.pixelSize: screen.px(14) }
+                                        // An epic's current step, so the board shows where its owner is.
+                                        Label {
+                                            visible: screen.epicBoard
+                                            width: parent.width
+                                            text: !taskRow.now ? screen.copy("Every step done")
+                                                : screen.copy("Step ") + (taskRow.now.index + 1) + ": " + taskRow.now.step.text
+                                                  + (taskRow.now.step.waits ? screen.copy(" · waits for ") + taskRow.now.step.waits : "")
+                                            color: taskRow.now && taskRow.now.step.state === "blocked" ? FaifoTheme.t.warning : FaifoTheme.t.textMuted
+                                            font.pixelSize: screen.px(12)
+                                        }
+                                    }
                                 }
                                 Label {
                                     Layout.preferredWidth: screen.px(52)
-                                    text: taskRow.met + "/" + taskRow.modelData.criteria.length
+                                    text: screen.epicBoard
+                                          ? EpicSamples.stepsDone(taskRow.modelData) + "/" + (taskRow.modelData.steps || []).length
+                                          : taskRow.met + "/" + taskRow.modelData.criteria.length
                                     color: FaifoTheme.t.textSecondary
                                 }
                                 Mono {
@@ -1898,21 +1930,68 @@ Item {
         readonly property var reviewer: screen.members.find(m => m.role === "reviewer" && (m.reviews || []).includes(task.lane)) || null
         title: task.id + " · " + task.title
         // A task carries a description to read, so its dialog is wider than a form's.
-        width: parent ? Math.min(screen.px(640), parent.width - 2 * recipe.margin) : screen.px(640)
+        width: parent ? Math.min(screen.px(768), parent.width - 2 * recipe.margin) : screen.px(768)
+        // The facts start close under the header's badges.
+        topPadding: screen.px(14)
         // The description shows this much until the user asks for all of it.
         property bool wholeDescription: false
         onOpened: wholeDescription = false
-        DialogBody {
-            Flow {
-                width: parent.width
-                spacing: screen.px(8)
-                FaifoBadge { text: screen.states[taskDialog.task.state].label; tone: screen.states[taskDialog.task.state].tone }
-                FaifoBadge { text: taskDialog.task.lane || screen.copy("Whole epic") }
-                FaifoBadge { visible: !!taskDialog.task.decision; text: screen.copy("Waits for ") + taskDialog.task.decision; tone: FaifoTheme.BadgeTone.Warning }
+        // The kit's dialog header with the task's state, lane and decision under the title. The kit
+        // has no slot for this yet; the mock draws the same header itself.
+        header: Item {
+            // Tighter than the kit's header: the badges already add a row under the title.
+            readonly property real paddingBlock: screen.px(10)
+            implicitHeight: taskHeader.implicitHeight + 2 * paddingBlock + 1
+            RowLayout {
+                id: taskHeader
+                anchors.fill: parent
+                anchors.leftMargin: taskDialog.recipe.paddingInline
+                anchors.rightMargin: taskDialog.recipe.paddingInline
+                anchors.topMargin: parent.paddingBlock
+                anchors.bottomMargin: parent.paddingBlock + 1
+                spacing: taskDialog.recipe.footerGap
+                Column {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    spacing: screen.px(10)
+                    Text {
+                        width: parent.width
+                        text: taskDialog.title
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: taskDialog.recipe.title
+                        font.family: FaifoTheme.fontFamily
+                        font.pixelSize: taskDialog.recipe.titlePixels
+                        font.weight: taskDialog.recipe.titleWeight
+                        Accessible.role: Accessible.Heading
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: screen.px(8)
+                        FaifoBadge { text: screen.states[taskDialog.task.state].label; tone: screen.states[taskDialog.task.state].tone }
+                        FaifoBadge { text: taskDialog.task.lane || screen.copy("Whole epic") }
+                        FaifoBadge { visible: !!taskDialog.task.decision; text: screen.copy("Waits for ") + taskDialog.task.decision; tone: FaifoTheme.BadgeTone.Warning }
+                    }
+                }
+                FaifoIconButton {
+                    Layout.alignment: Qt.AlignTop
+                    text: screen.copy("Close")
+                    iconName: "close"
+                    showToolTip: false
+                    onClicked: taskDialog.reject()
+                }
             }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: taskDialog.recipe.divider
+            }
+        }
+        DialogBody {
             GridLayout {
                 width: parent.width
-                columns: 2
+                columns: 3
                 columnSpacing: screen.px(16)
                 rowSpacing: screen.px(14)
                 Fact { label: screen.copy("Owner"); value: taskDialog.task.owner ? screen.reference(taskDialog.task.owner) : screen.copy("Unassigned"); mono: !!taskDialog.task.owner }
@@ -1921,6 +2000,14 @@ Item {
                 Fact { label: screen.copy("Branch"); value: taskDialog.task.branch || ""; mono: true }
                 Fact { label: screen.copy("Worktree"); value: taskDialog.task.worktree || ""; mono: true }
                 Fact { label: screen.copy("Depends on"); value: taskDialog.task.dependsOn || ""; mono: true }
+            }
+            // An epic kept apart from the others says why; the leader gives the reason when it creates it.
+            FaifoBanner {
+                visible: !!taskDialog.task.splitReason
+                width: parent.width
+                tone: FaifoTheme.BannerTone.Info
+                title: screen.copy("A separate epic")
+                message: taskDialog.task.splitReason || ""
             }
             Rectangle { visible: descriptionBlock.visible; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
             // What the leader wrote for the owner, as Markdown. A long one is cut with a fade.
@@ -1960,8 +2047,18 @@ Item {
                     onClicked: taskDialog.wholeDescription = !taskDialog.wholeDescription
                 }
             }
-            Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
+            Rectangle { visible: epicSteps.visible; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
+            EpicSteps {
+                id: epicSteps
+                visible: (taskDialog.task.steps || []).length > 0
+                width: parent.width
+                task: taskDialog.task
+                language: screen.teamLanguage
+            }
+            // An epic shows its criteria under each step instead.
+            Rectangle { visible: !epicSteps.visible; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
             Column {
+                visible: !epicSteps.visible
                 width: parent.width
                 spacing: screen.px(10)
                 Row {

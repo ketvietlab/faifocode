@@ -4,6 +4,7 @@
 #include "storage/ScheduleRecord.h"
 #include "teams/Team.h"
 #include "teams/TeamRules.h"
+#include "teams/TeamSteps.h"
 #include "teams/TeamStorage.h"
 
 #include <QDateTime>
@@ -393,7 +394,9 @@ struct TaskDraft final {
     QString description;
     QString lane;
     QStringList dependsOn;
+    // Either the criteria of a task without steps, or its steps, each with its criteria.
     QStringList criteria;
+    QList<steps::Draft> steps;
     // T-90 (ADR 0123): another repository than the team's for this task, and its integration
     // branch (the team's when empty). Empty: the team's repository.
     QString repository;
@@ -567,6 +570,13 @@ class TeamCoordinator : public QObject {
                         const QString& reportedHead = {}, bool userOverride = false);
     TeamResult setCriteria(qint64 teamId, const QString& taskId, const QStringList& texts,
                            const QString& actor);
+    // ADR 2026-12-09, TeamCoordinatorSteps.cpp: append a step to a task not done (leader,
+    // user), and fold a To do task that never started into another open task as its last
+    // step, removing it from the board.
+    TeamResult addStep(qint64 teamId, const QString& taskId, const steps::Draft& step,
+                       const QString& actor);
+    TeamResult foldTask(qint64 teamId, const QString& taskId, const QString& intoId,
+                        const QString& actor);
     // TeamCoordinatorGit.cpp. An assignment and a handover make the task's worktree, and a
     // hand to review reads the worktree, through the host on the caller's thread. prepare()
     // asks the host first, where it may answer later, and then calls `then`: the command is
@@ -704,8 +714,10 @@ class TeamCoordinator : public QObject {
     // How many times a reply without a verdict is answered by asking the reviewer again.
     static constexpr int verdictRetries = 1;
 
-    // The quiet period after which an idle leader receives the digest (ADR 0114 §7).
-    static constexpr int defaultQuietPeriodMs = 20000;
+    // The quiet period after which an idle leader receives the digest (ADR 0114 §7), and an
+    // idle member a burst of messages. Zero since ADR 2026-12-09: the leader is woken as soon
+    // as an update needs it, after the change that wrote it; tests set a longer one.
+    static constexpr int defaultQuietPeriodMs = 0;
     void setQuietPeriod(int milliseconds) { quietPeriod_ = milliseconds; }
 
     // ADR 0114 §10 (TeamCoordinatorStorage.cpp), the user's only, from the desktop: the disk

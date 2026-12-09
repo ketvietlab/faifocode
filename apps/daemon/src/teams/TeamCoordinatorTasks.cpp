@@ -87,7 +87,14 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
     if (draft.criteria.size() > maximumCriteria)
         return {.error = refusal(QStringLiteral("invalid_payload"),
                                  QStringLiteral("A task has at most 20 criteria."))};
-    if (!draft.criteria.isEmpty() && role == role::leader && !team->leaderWritesRequirements)
+    if (!draft.steps.isEmpty() && !draft.criteria.isEmpty())
+        return {.error = refusal(QStringLiteral("invalid_payload"),
+                                 QStringLiteral("Give the criteria inside the steps, or give "
+                                                "criteria without steps, not both."))};
+    if (auto invalid = steps::check(draft.steps, 0, 0))
+        return {.error = invalid};
+    if ((!draft.criteria.isEmpty() || !draft.steps.isEmpty()) && role == role::leader &&
+        !team->leaderWritesRequirements)
         return {.error = forbidden(QStringLiteral("write the criteria of this team"),
                                    QStringLiteral("the user"))};
     for (const QString& criterion : draft.criteria)
@@ -104,6 +111,12 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
     task.dependsOn = draft.dependsOn;
     for (const QString& criterion : draft.criteria)
         task.criteria.append({.text = criterion.trimmed()});
+    for (const steps::Draft& step : draft.steps) {
+        QList<Criterion> criteria;
+        for (const QString& criterion : step.criteria)
+            criteria.append({.text = criterion.trimmed()});
+        steps::append(task, {.title = step.title.trimmed(), .kind = step.kind}, criteria);
+    }
     if (auto invalid = taskRepository(*team, draft, task)) {
         --team->nextTask;
         return {.error = invalid};
@@ -313,20 +326,12 @@ TeamResult TeamCoordinator::setCriteria(const qint64 teamId, const QString& task
         if (auto invalid = validText(text, QStringLiteral("A criterion"), 2000))
             return {.error = invalid};
     QStringList old;
-    QList<Criterion> criteria;
     for (const Criterion& criterion : task->criteria)
         old.append(criterion.text);
-    for (const QString& text : texts) {
-        const QString trimmed = text.trimmed();
-        bool met = false;
-        for (const Criterion& criterion : task->criteria)
-            if (criterion.text == trimmed)
-                met = criterion.met; // An unchanged criterion keeps its mark.
-        criteria.append({.text = trimmed, .met = met});
-    }
-    task->criteria = criteria;
+    // An unchanged criterion keeps its mark and its step (ADR 2026-12-09).
+    steps::replaceCriteria(*task, texts);
     QStringList now;
-    for (const Criterion& criterion : criteria)
+    for (const Criterion& criterion : task->criteria)
         now.append(criterion.text);
     addHistory(*task, actor, QStringLiteral("criteria"),
                say(team->language, QT_TRANSLATE_NOOP("Team", "Criteria changed by %1."))
@@ -617,13 +622,13 @@ QString TeamCoordinator::assignmentText(const Team& team, const Task& task, cons
     if (!task.description.isEmpty())
         lines << QString{} << task.description;
     if (!task.criteria.isEmpty()) {
-        lines << QString{} << QStringLiteral("Acceptance criteria:");
-        for (int index = 0; index < task.criteria.size(); ++index)
-            lines << QStringLiteral("%1. [%2] %3")
-                         .arg(index + 1)
-                         .arg(task.criteria.at(index).met ? QStringLiteral("x")
-                                                          : QStringLiteral(" "))
-                         .arg(task.criteria.at(index).text);
+        lines << QString{}
+              << (task.steps.isEmpty()
+                      ? QStringLiteral("Acceptance criteria:")
+                      : QStringLiteral("Acceptance criteria, by step. Work the steps in order "
+                                       "on this one branch; a step is done when its criteria "
+                                       "are met:"));
+        lines << steps::briefLines(task, true);
     }
     if (handover && !task.history.isEmpty()) {
         lines << QString{} << QStringLiteral("History:");

@@ -196,7 +196,7 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
             std::any_of(target->criteria.cbegin(), target->criteria.cend(),
                         [&](const Criterion& c) { return c.text == change.criterion; });
         if (!known)
-            target->criteria.append({.text = change.criterion, .met = false});
+            steps::appendCriterion(*target, change.criterion);
         addHistory(*target, actor, QStringLiteral("criteria"),
                    say(team.language,
                        QT_TRANSLATE_NOOP("Team", "%1 handed finding %2 of %3 over to this task."))

@@ -277,6 +277,7 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
              .lane = payload.value(QStringLiteral("lane")).toString(),
              .dependsOn = strings(payload.value(QStringLiteral("depends_on"))),
              .criteria = strings(payload.value(QStringLiteral("criteria"))),
+             .steps = teams::steps::draftsFromJson(payload.value(QStringLiteral("steps"))),
              .repository = payload.value(QStringLiteral("repository")).toString(),
              .integrationBranch = payload.value(QStringLiteral("integration_branch")).toString(),
              .branchType = payload.value(QStringLiteral("branch_type")).toString(),
@@ -304,6 +305,15 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                                           strings(payload.value(QStringLiteral("criteria"))),
                                           sessionId),
                       taskId);
+    if (operation == QStringLiteral("team_task_step_add"))
+        return answer(
+            teams_->addStep(teamId, taskId, teams::steps::draftFromJson(payload), sessionId),
+            taskId);
+    if (operation == QStringLiteral("team_task_fold"))
+        return answer(teams_->foldTask(teamId, taskId,
+                                       payload.value(QStringLiteral("into")).toString().trimmed(),
+                                       sessionId),
+                      payload.value(QStringLiteral("into")).toString().trimmed());
     if (operation == QStringLiteral("team_task_close"))
         return answer(
             teams_->closeTask(teamId, taskId, payload.value(QStringLiteral("evidence")).toString(),

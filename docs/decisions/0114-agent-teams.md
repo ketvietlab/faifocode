@@ -324,6 +324,8 @@ logged. Merging the integration branch onward always stays with the user.
 - Id `T-n` within the team, never reused. Title, description, lane, dependencies,
   ordered acceptance criteria with a met mark, at most one owner (a developer), branch,
   worktree, pull request, review round.
+- Optional ordered steps, each holding a run of the criteria; a task is one deliverable and
+  its follow-ups and checks are steps ([team task steps](2026-12-09-team-task-steps.md)).
 - States: `todo`, `in_progress`, `in_review`, `ready`, `blocked`, `done`.
 
 | Move | Who |
@@ -356,8 +358,9 @@ logged. Merging the integration branch onward always stays with the user.
 Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict that
 does not go back to an owner, a review hit its round limit, a developer has no task
 left while one can be handed out, a merge another task waited for or that leaves no open
-task, a developer's question. When the leader's turn ends with actionable updates waiting, or after a quiet
-period of **20 s** while it is idle, the daemon sends one digest of every update since
+task, a developer's question. When the leader's turn ends with actionable updates waiting, or at once while it is idle
+([decided 2026-12-09](2026-12-09-leader-woken-at-once-reviewer-context-per-pr.md); a quiet
+period of 20 s before), the daemon sends one digest of every update since
 the last one, grouped by task. Other updates ride along in the next digest.
 
 **A leader turn that starts takes the due digest with it (decided 2026-11-30).** When a

@@ -1,5 +1,6 @@
 #include "teams/Team.h"
 #include "teams/TeamCompletionPolicy.h"
+#include "teams/TeamSteps.h"
 
 #include <QDateTime>
 
@@ -55,7 +56,10 @@ Task taskFromJson(const QJsonObject& json) {
     task.dependsOn = stringList(json.value(QStringLiteral("depends_on")));
     for (const auto& value : json.value(QStringLiteral("criteria")).toArray())
         task.criteria.append({.text = value.toObject().value(QStringLiteral("text")).toString(),
-                              .met = value.toObject().value(QStringLiteral("met")).toBool()});
+                              .met = value.toObject().value(QStringLiteral("met")).toBool(),
+                              .step = value.toObject().value(QStringLiteral("step")).toInt(-1)});
+    task.steps = steps::fromJson(json.value(QStringLiteral("steps")));
+    steps::normalize(task);
     task.owner = json.value(QStringLiteral("owner")).toString();
     task.state = json.value(QStringLiteral("state")).toString(state::todo);
     task.externalWaitQuestion = json.value(QStringLiteral("external_wait_question")).toString();
@@ -330,8 +334,11 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
     QJsonArray criteria;
     int met = 0;
     for (const Criterion& criterion : task.criteria) {
-        criteria.append(QJsonObject{{QStringLiteral("text"), criterion.text},
-                                    {QStringLiteral("met"), criterion.met}});
+        QJsonObject entry{{QStringLiteral("text"), criterion.text},
+                          {QStringLiteral("met"), criterion.met}};
+        if (criterion.step >= 0)
+            entry.insert(QStringLiteral("step"), criterion.step);
+        criteria.append(entry);
         met += criterion.met ? 1 : 0;
     }
     QJsonObject json{{QStringLiteral("id"), task.id},
@@ -362,6 +369,11 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
                      {QStringLiteral("leader_may_merge"), task.leaderMayMerge},
                      {QStringLiteral("merge_offered"), task.mergeOffered},
                      {QStringLiteral("changed_revision"), task.changedRevision}};
+    // ADR 2026-12-09: sent only for a task with steps.
+    if (!task.steps.isEmpty()) {
+        json.insert(QStringLiteral("steps"), steps::toJson(task));
+        json.insert(QStringLiteral("current_step"), steps::current(task));
+    }
     if (task.routingDecision)
         json.insert(QStringLiteral("routing_decision"), risk::toJson(*task.routingDecision));
     if (task.acceptance)

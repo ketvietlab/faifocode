@@ -11,6 +11,7 @@
 #include "teams/TeamPageParts.h"
 #include "teams/TeamTaskDialog.h"
 #include "teams/TeamTaskForms.h"
+#include "teams/TeamTaskSteps.h"
 
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -170,8 +171,11 @@ void TeamPage::fillTasks() {
         const QString stateId = task.value(QStringLiteral("state")).toString();
         const QString state = team_states::label(stateId);
         const QString pullRequest = task.value(QStringLiteral("pull_request")).toString();
+        // ADR 2026-12-09: the step in progress follows the title.
+        const QString now = TeamTaskSteps::currentStepText(task);
+        const QString title = task.value(QStringLiteral("title")).toString();
         const QStringList cells{task.value(QStringLiteral("id")).toString(),
-                                task.value(QStringLiteral("title")).toString(),
+                                now.isEmpty() ? title : QStringLiteral("%1 · %2").arg(title, now),
                                 criteria == 0
                                     ? QStringLiteral("—")
                                     : QStringLiteral("%1/%2")

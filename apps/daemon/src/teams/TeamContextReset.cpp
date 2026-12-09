@@ -137,12 +137,14 @@ QString decide(const Team& team, const Member& member, std::optional<ContextMark
     // The fresh thread of the last reset, now that the provider has named it.
     if (mark->thread.isEmpty())
         mark->thread = thread;
-    if (team.contextReset == taskAndThreshold && !task.isEmpty()) {
+    if ((team.contextReset == taskAndThreshold || contextPerTask(member)) && !task.isEmpty()) {
         if (mark->task.isEmpty())
             mark->task = task;
         else if (mark->task != task)
             return taskChanged;
     }
+    if (contextPerTask(member))
+        return {};
     if (team.contextResetTurns > 0 && turnSequence - mark->since >= team.contextResetTurns)
         return thresholdReached;
     if (team.contextResetTokens > 0 && activity.contextTokens >= team.contextResetTokens)
@@ -193,10 +195,14 @@ QString briefing(const Team& team, const Member& member, const QString& taskId) 
     return withinBytes(text.join(QLatin1Char('\n')) + QStringLiteral("\n\n"), maximumBriefingBytes);
 }
 
-bool resumable(const Team& team, const ParkedContext& parked, const QString& adapter,
-               const QDateTime& now) {
+bool contextPerTask(const Member& member) { return member.role == role::reviewer; }
+
+bool resumable(const Team& team, const Member& member, const ParkedContext& parked,
+               const QString& adapter, const QDateTime& now) {
     if (parked.thread.isEmpty() || adapter.isEmpty() || parked.adapter != adapter)
         return false;
+    if (contextPerTask(member))
+        return true;
     if (team.contextResetTurns > 0 && parked.turns >= team.contextResetTurns)
         return false;
     if (team.contextResetTokens > 0 && parked.contextTokens >= team.contextResetTokens)
@@ -206,12 +212,14 @@ bool resumable(const Team& team, const ParkedContext& parked, const QString& ada
         {.lastTurnEnded = parked.lastTurnEnded, .contextTokens = parked.contextTokens, .now = now});
 }
 
-void keepParked(const Team& team, QHash<QString, ParkedContext>& parked) {
+void keepParked(const Team& team, const Member& member, QHash<QString, ParkedContext>& parked) {
     parked.removeIf([&](const auto& entry) {
         const Task* task = team.task(entry.key());
         return !task || task->state == state::done;
     });
-    while (parked.size() > maximumParkedContexts) {
+    const qsizetype bound =
+        contextPerTask(member) ? maximumReviewerContexts : maximumParkedContexts;
+    while (parked.size() > bound) {
         auto oldest = parked.begin();
         for (auto it = parked.begin(); it != parked.end(); ++it)
             if (it->lastTurnEnded < oldest->lastTurnEnded)

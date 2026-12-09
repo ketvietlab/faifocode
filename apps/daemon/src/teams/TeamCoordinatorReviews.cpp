@@ -124,8 +124,7 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
     lines << QString{} << QStringLiteral("Acceptance criteria:");
     if (task.criteria.isEmpty())
         lines << QStringLiteral("(none written)");
-    for (int index = 0; index < task.criteria.size(); ++index)
-        lines << QStringLiteral("%1. %2").arg(index + 1).arg(task.criteria.at(index).text);
+    lines << steps::briefLines(task, false);
     lines << QString{};
     if (diff && diff->outsideBranch) {
         // T-38: work done in another worktree or repository, named by the hand to review.

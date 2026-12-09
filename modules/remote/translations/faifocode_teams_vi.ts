@@ -110,6 +110,22 @@ Lane nào cũng được: %2</translation>
             <translation>Tiêu chí của %1 đã thay đổi.</translation>
         </message>
         <message>
+            <source>Step %1 "%2" added by %3.</source>
+            <translation>%3 đã thêm bước %1 "%2".</translation>
+        </message>
+        <message>
+            <source>%1 step %2 "%3" added.</source>
+            <translation>Đã thêm bước %2 "%3" vào %1.</translation>
+        </message>
+        <message>
+            <source>%1 "%2" folded in as step %3 by %4.</source>
+            <translation>%4 đã gộp %1 "%2" vào thành bước %3.</translation>
+        </message>
+        <message>
+            <source>%1 folded into %2 as step %3.</source>
+            <translation>Đã gộp %1 vào %2 thành bước %3.</translation>
+        </message>
+        <message>
             <source>%1 criterion %2 %3.</source>
             <translation>%1: tiêu chí %2 %3.</translation>
         </message>

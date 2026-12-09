@@ -48,3 +48,5 @@ decision, retain the old record and link both documents.
 - [The user controls a team's tasks from the desktop](2026-12-08-owner-controls-team-tasks.md)
 - [Reporting the pull request keeps a task's acceptance; an unverified merge asks the user](2026-12-08-pr-report-keeps-acceptance.md)
 - [Max review passes is the number of passes that run by themselves](2026-12-08-max-review-passes-run-automatically.md)
+- [A team task has steps; one task is one deliverable](2026-12-09-team-task-steps.md)
+- [The leader is woken at once; a reviewer keeps one context per pull request](2026-12-09-leader-woken-at-once-reviewer-context-per-pr.md)

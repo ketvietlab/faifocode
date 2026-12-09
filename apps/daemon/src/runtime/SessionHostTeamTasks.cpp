@@ -462,6 +462,7 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
              .lane = payload.value(QStringLiteral("lane")).toString(),
              .dependsOn = strings(payload.value(QStringLiteral("depends_on"))),
              .criteria = strings(payload.value(QStringLiteral("criteria"))),
+             .steps = teams::steps::draftsFromJson(payload.value(QStringLiteral("steps"))),
              // T-93: optional, as on the leader's team_task_create.
              .branchType = payload.value(QStringLiteral("branch_type")).toString(),
              .branchSlug = payload.value(QStringLiteral("branch_slug")).toString()},
@@ -489,6 +490,12 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
     if (type == QStringLiteral("team.task.criteria.set"))
         return answer(teams_->setCriteria(teamId, taskId,
                                           strings(payload.value(QStringLiteral("criteria"))), user),
+                      taskId);
+    if (type == QStringLiteral("team.task.step.add"))
+        return answer(teams_->addStep(teamId, taskId,
+                                      teams::steps::draftFromJson(
+                                          payload.value(QStringLiteral("step")).toObject()),
+                                      user),
                       taskId);
     if (type == QStringLiteral("team.task.findings.close")) {
         QList<teams::TeamCoordinator::FindingClosure> closures;

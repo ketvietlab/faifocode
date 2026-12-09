@@ -384,6 +384,7 @@ faifocode_add_daemon_test(faifocode_team_leader_checkout_tests TeamLeaderCheckou
 faifocode_add_daemon_test(faifocode_team_provider_switch_tests TeamProviderSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_tests TeamTaskTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_git_tests TeamTaskGitTest.cpp)
+faifocode_add_daemon_test(faifocode_team_task_steps_tests TeamTaskStepsTest.cpp)
 faifocode_add_daemon_test(faifocode_team_agent_tools_tests TeamAgentToolsTest.cpp)
 # T-36: team_tasks rows, history pages and whole entries for agents.
 faifocode_add_daemon_test(faifocode_team_agent_tasks_tests TeamAgentTasksTest.cpp)

@@ -133,6 +133,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamWorktreeDialog.h
     src/teams/TeamCommands.cpp
     src/teams/TeamTaskDialog.cpp
+    src/teams/TeamTaskSteps.cpp
+    src/teams/TeamTaskSteps.h
     src/teams/TeamTaskDialog.h
     src/teams/TeamTaskDialogActions.cpp
     src/teams/TeamTaskEditDialog.cpp

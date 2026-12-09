@@ -1,6 +1,7 @@
 # 0142: A team member resumes its context when it returns to a task
 
-Status: accepted. Amends [ADR 0114 §11](0114-agent-teams.md) (context reset, T-1).
+Status: accepted. Amends [ADR 0114 §11](0114-agent-teams.md) (context reset, T-1). Amended
+2026-12-09 for reviewers: [one context per pull request](2026-12-09-leader-woken-at-once-reviewer-context-per-pr.md).
 
 ## Problem
 

@@ -194,7 +194,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a member's turn start or end changes, so a phone reads the directory again (ADR 0116 §3).
   Automatic turns (#459): only an assignment, a handover, a review and an answered
   decision start a member's turn; every other change waits in Updates for the leader's
-  digest, sent once when its turn ends or after 20 s of quiet while it is idle. Pause
+  digest, sent when its turn ends or at once while it is idle (no quiet period since
+  2026-12-09). Pause
   holds every team message in order until Resume, and the team's budget of automatic
   turns pauses it with one decision ("Continue (N more turns)"). The budget (ADR 0114
   open point 2, `teams.settings/1`): a global value the daemon keeps, 40 until changed in
@@ -203,7 +204,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   to 200, and a larger budget withdraws the budget decision and resumes the team, its used
   turns still counted. The team page shows the turns used of it. The budget counts the turns
   that start: a batch of messages for one member is one turn, and an idle developer with several
-  messages in the outbox receives them after one quiet period as a single turn.
+  messages in the outbox receives them as a single turn.
   Context reset (ADR 0114 §11, T-1): a turn the team starts begins a fresh native thread of
   the same provider at a task boundary (developers and reviewers) or past the team's
   threshold (developers and reviewers; `context_reset_turns`, 12 by default), never for a
@@ -214,6 +215,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   most, open tasks only), and a return to that task resumes its thread
   (`session.context_resumed`) unless the reset rules would have ended it; a fresh context's
   briefing names the task's last review and `git diff <reviewed commit>..HEAD`.
+  A reviewer keeps one context per pull request (2026-12-09): no turn, size or cold-cache
+  reset, every open task's context parked (32 at most) and resumed on return for the same
+  provider.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
   Stall watchdog (ADR 0114 §8): 3 minutes after a member's turn ends, a team with work
