@@ -46,6 +46,9 @@ struct PlanningArtifact final {
     QString error;
 };
 [[nodiscard]] QString planningMarkdownError(const QString& markdown);
+[[nodiscard]] std::optional<QString> readPlanningMarkdown(const QString& repository,
+                                                          const teams::planning::Round& round,
+                                                          const QString& commit);
 // Only the expected single regular Markdown blob may differ from the pinned base.
 [[nodiscard]] PlanningArtifact planningArtifact(const teams::Team& team,
                                                 const teams::planning::Round& round);

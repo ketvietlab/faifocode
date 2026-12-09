@@ -77,6 +77,11 @@ contains plan Markdown, Git command output, unbounded findings, or an internal a
 `team.planning.list` pages summaries newest first using an exclusive `before_number`.
 `team.planning.get` reads a round and its bounded latest audit page. Historical artifacts
 open from the recorded commit, not whichever branch is checked out today.
+`team.planning.artifact.get` takes the round ID and expected revision and returns
+`path`, `commit`, `markdown` and `read_only: true` for the existing editor/preview.
+Both list commands return `has_more`. Use the last `number` as `before_number` for
+the next round page, or the last update `id` as `before_update_id` for the next audit page.
+Pages default to 10 items and accept a limit of 1–20.
 
 | Local command | Agent tool | Action |
 | --- | --- | --- |
@@ -118,6 +123,28 @@ wrong JSON types before side effects (`invalid_payload`), stale fences (`stale_r
 wrong actors (`forbidden`), invalid state (`planning_conflict`), and blocked worktree or
 host operations with actionable retry state. The host still rechecks the exact revision
 after asynchronous work before applying results.
+Release is idempotent by task and latest merged round and does not require a request key.
+The current round retains the latest 64 authoring and 64 phase mutation receipts. A
+finished review request that could not deliver a verdict can be retried with a new request
+key without starting a second concurrent review or consuming another pass.
+
+### Desktop examples
+
+The following are local command payloads after `daemon.hello` advertises `teams.planning/1`.
+The round identifier and revisions here are fixture values. Read fresh values from `team.get`.
+
+```json
+{"message_type":"team.planning.start","payload":{"team_id":"42","expected_team_revision":7,"request_id":"reopen-plan-1"}}
+{"message_type":"team.planning.scope","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1,"request_id":"scope-1","approved":true}}
+{"message_type":"team.planning.get","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","limit":10}}
+{"message_type":"team.planning.artifact.get","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1}}
+{"message_type":"team.planning.release","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1,"task_id":"T-4"}}
+```
+
+An owner scope lock is not a merge grant for an agent when the merge policy is `user`.
+Desktop can display `merge_failed` with the retry command, and use read-only history after
+the checkout is removed. Paired-device screens do not show this new capability. The
+shipping native desktop Planning screen is outside this backend change.
 
 ## Persistence and recovery
 

@@ -58,6 +58,7 @@ QJsonObject tool(const QString& name, const QString& description, const QJsonObj
 
 const QStringList& names() {
     static const QStringList value{QStringLiteral("team_get"),
+                                   QStringLiteral("team_planning_prepare"),
                                    QStringLiteral("team_planning_write"),
                                    QStringLiteral("team_planning_present"),
                                    QStringLiteral("team_planning_review"),
@@ -169,6 +170,9 @@ QJsonArray teamTools() {
               {"request_id", text("A replay-safe client request ID.")},
               {"markdown", text("The complete plan Markdown, at most 64 KiB.")}},
              {"round_id", "expected_revision", "request_id", "markdown"}),
+        tool(QStringLiteral("team_planning_prepare"),
+             QStringLiteral("Planning leader: check or retry registration of the active checkout."),
+             {{"round_id", text("The active Planning round ID.")}}, {"round_id"}),
         tool(QStringLiteral("team_planning_present"),
              QStringLiteral(
                  "Leader: present the exact drafted plan for the owner's scope decision."),
@@ -225,6 +229,9 @@ QJsonArray teamTools() {
                            {QStringLiteral("enum"),
                             QJsonArray{QStringLiteral("in_progress"), QStringLiteral("in_review"),
                                        QStringLiteral("blocked")}}}},
+              {"planning_round_id", text("Leader: bind scope to the latest verified merged plan.")},
+              {"planning_revision",
+               number("Use with planning_round_id, the exact merged revision.", 0)},
               {QStringLiteral("question"),
                text(QStringLiteral("For blocked: what you need answered."))},
               {QStringLiteral("note"),

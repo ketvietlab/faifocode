@@ -1,11 +1,14 @@
 #include "AgentTestFixture.h"
 #include "ipc/LocalIpcServer.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPlanningPullRequest.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QLocalSocket>
 #include <QScopeGuard>
 #include <QStandardPaths>
@@ -316,6 +319,121 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(call(token, changed).value("error_code").toString(),
                  QStringLiteral("planning_conflict"));
         QCOMPARE(ref(path, "HEAD"), drafted.value("commit").toString());
+        const auto teamId = team.value("id");
+        const auto desktop = [&](const QString& op, const QJsonObject& args,
+                                 const QString& client = "desktop-test") {
+            auto payload = args;
+            payload.insert("team_id", teamId);
+            return fixture.host->handleCommand(request(op, payload), client);
+        };
+        const auto list = desktop("team.planning.list", {{"limit", 1}});
+        QCOMPARE(list.value("rounds").toArray().size(), 1);
+        QVERIFY(!list.value("has_more").toBool());
+        const auto audit = desktop("team.planning.get", {{"round_id", id}, {"limit", 1}});
+        QVERIFY(audit.value("ok").toBool());
+        QCOMPARE(audit.value("updates").toArray().first().toObject().value("kind").toString(),
+                 QStringLiteral("planning_draft"));
+        QVERIFY(!audit.value("round").toObject().contains("repository"));
+        QVERIFY(!desktop("team.planning.list", {}, "cloud-control-v2").value("ok").toBool());
+        const auto artifact = std::make_shared<std::optional<QJsonObject>>();
+        fixture.host->handleCommandDeferred(
+            request("team.planning.artifact.get",
+                    {{"team_id", teamId}, {"round_id", id}, {"expected_revision", 1}}),
+            "desktop-test", [artifact](const auto& value) { *artifact = value; });
+        QTRY_VERIFY(artifact->has_value());
+        QVERIFY2(artifact->value().value("ok").toBool(), qPrintable(text(artifact->value())));
+        QCOMPARE(artifact->value().value("markdown").toString(), QStringLiteral("# Planning\n"));
+        QVERIFY(artifact->value().value("read_only").toBool());
+    }
+
+    void planningMergeAdapterUsesExactHostAndHead() {
+#ifdef Q_OS_UNIX
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = QDir(root).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        const auto artifact = team_git::writePlanningArtifact(team, round, "# Planning\n");
+        QVERIFY2(artifact.error.isEmpty(), qPrintable(artifact.error));
+        round.commit = artifact.commit;
+        round.scopeCommit = round.commit;
+        round.reviewedCommit = round.commit;
+        round.author = "leader";
+        round.reviewer = "reviewer";
+        round.reviewRequest = "review-request";
+        round.pullRequest = "https://github.com/example/planning/pull/4";
+        git(repository, {"remote", "add", "origin", "https://github.com/example/planning.git"});
+        round.repositoryId = teams::completion::repositoryId(round.pullRequest);
+
+        const auto answer = [&](const QString& headRepo, const QString& target, bool merged) {
+            return QJsonDocument(QJsonObject{{"html_url", round.pullRequest},
+                                             {"state", merged ? "closed" : "open"},
+                                             {"merged", merged},
+                                             {"merge_commit_sha", QString(40, u'f')},
+                                             {"base",
+                                              QJsonObject {
+                                                  {"ref", target},
+                                                  { "repo",
+                                                    QJsonObject {
+                                                        {"full_name", "example/planning"}
+                                                    } }
+                                              }},
+                                             { "head",
+                                               QJsonObject {
+                                                   {"ref", round.branch(team.id)},
+                                                   {"sha", round.commit},
+                                                   { "repo",
+                                                     QJsonObject {
+                                                         { "full_name",
+                                                           headRepo }
+                                                     } }
+                                               } }})
+                .toJson();
+        };
+        const auto localFile = [&](const QString& name) { return QDir(root).filePath(name); };
+        const auto save = [&](const QString& name, const QByteArray& value) {
+            QFile file(localFile(name));
+            return file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                   file.write(value) == value.size();
+        };
+        QVERIFY(save("open.json", answer("fork/planning", "main", false)));
+        QVERIFY(save("merged.json", answer("example/planning", "main", true)));
+        QVERIFY(save("gh", "#!/bin/sh\n"
+                           "root=$(dirname \"$0\")\n"
+                           "[ \"$1/$2/$3/$4\" = api/--hostname/github.com/--method ] || exit 1\n"
+                           "case \"$5\" in\n"
+                           "PUT) printf '%s\\n' \"$*\" > \"$root/put\"; printf '{}\\n' ;;\n"
+                           "GET) if [ -f \"$root/put\" ]; then cat \"$root/merged.json\"; else cat "
+                           "\"$root/open.json\"; fi ;;\n"
+                           "*) exit 1 ;;\n"
+                           "esac\n"));
+        QVERIFY(
+            QFile::setPermissions(localFile("gh"), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto path = qgetenv("PATH");
+        const auto restorePath = qScopeGuard([&] { qputenv("PATH", path); });
+        qputenv("PATH", root.toUtf8() + ':' + path);
+        const auto fork = team_git::mergePlanningPullRequest(team, round);
+        QVERIFY(!teams::planning::matches(round, team.id, fork));
+        QVERIFY(!QFileInfo::exists(localFile("put")));
+        QVERIFY(save("open.json", answer("example/planning", "other", false)));
+        QVERIFY(!teams::planning::matches(round, team.id,
+                                          team_git::mergePlanningPullRequest(team, round)));
+        QVERIFY(!QFileInfo::exists(localFile("put")));
+        QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        const auto merged = team_git::mergePlanningPullRequest(team, round);
+        QVERIFY2(teams::planning::matches(round, team.id, merged), qPrintable(merged.error));
+        QCOMPARE(merged.state, QStringLiteral("merged"));
+        QFile conditional(localFile("put"));
+        QVERIFY(conditional.open(QIODevice::ReadOnly));
+        QVERIFY(conditional.readAll().contains("-f sha=" + round.commit.toUtf8()));
+#endif
     }
 
     void creationAndPollingFastForwardIntegrationWithoutMovingATask() {

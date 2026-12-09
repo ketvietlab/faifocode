@@ -418,6 +418,12 @@ struct Team final {
                 return &*it;
         return nullptr;
     }
+    [[nodiscard]] const planning::Round* planningRoundById(const QString& id) const {
+        for (const auto& round : planningRounds)
+            if (round.id == id)
+                return &round;
+        return nullptr;
+    }
     [[nodiscard]] bool planningHolds(const Task& task) const {
         if (const auto* round = activePlanningRound())
             return !round->continuingTasks.contains(task.id);

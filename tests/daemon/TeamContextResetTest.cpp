@@ -80,6 +80,36 @@ class TeamContextResetTest final : public QObject {
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
+    void planningReviewContextIsIsolatedEvenWithOrdinaryResetsDisabled() {
+        Team snapshot = team();
+        snapshot.contextReset = context_reset::never;
+        auto round = planning::create(1, "integration");
+        round.reviewer = "rev";
+        round.pullRequest = "https://github.com/example/planning/pull/1";
+        round.state = planning::State::waitingReview;
+        snapshot.planningRounds.append(round);
+        const auto* reviewer = snapshot.member("rev");
+        QVERIFY(reviewer);
+        const auto key = QStringLiteral("planning/") + round.id;
+        QCOMPARE(context_reset::memberTask(snapshot, *reviewer, key), key);
+        QVERIFY(!snapshot.task(key));
+        std::optional<ContextMark> mark = ContextMark{.task = first_, .thread = "task-thread"};
+        QCOMPARE(context_reset::decide(snapshot, *reviewer, mark, key, "task-thread", 3, {}),
+                 context_reset::taskChanged);
+        mark = ContextMark{.task = key, .thread = "plan-thread"};
+        QVERIFY(
+            context_reset::decide(snapshot, *reviewer, mark, key, "plan-thread", 4, {}).isEmpty());
+        QCOMPARE(context_reset::decide(snapshot, *reviewer, mark, first_, "plan-thread", 5, {}),
+                 context_reset::taskChanged);
+        QVERIFY(context_reset::briefing(snapshot, *reviewer, key).contains(round.pullRequest));
+        QHash<QString, ParkedContext> parked{{key, {.adapter = "claude", .thread = "plan-thread"}}};
+        context_reset::keepParked(snapshot, *reviewer, parked);
+        QVERIFY(parked.contains(key));
+        snapshot.planningRounds.last().state = planning::State::merged;
+        context_reset::keepParked(snapshot, *reviewer, parked);
+        QVERIFY(!parked.contains(key));
+    }
+
     void init() {
         teams_.reset();
         journal_.reset();

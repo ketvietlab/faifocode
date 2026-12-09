@@ -596,6 +596,12 @@ the full Pro build and suite.
 Team Planning round changes additionally run `faifocode_team_task_tests` for owner
 authentication, typed fences, replay after journal restart, and the legacy flag bypass
 refusal. A managed round with unrecognized persisted metadata must not load as legacy.
+The Planning fixture matrix also includes Team store, flow, review, protocol, repository,
+reply, task Git, checkout, context reset, wait and agent-tools. The leader checkout fixture
+uses local Git and a fake `gh` to verify registered worktrees, symlink refusal, single-file
+authoring, exact content reads, matching host repository and base, and a conditional merge
+against the exact head. No provider quota or hosted API is used. The shared daemon and
+Team contract change retains the full Pro build and unfiltered CTest suite.
 
 Team wait changes run `faifocode_team_wait_tests`, `faifocode_team_agent_tools_tests`,
 and `faifocode_team_protocol_tests`.

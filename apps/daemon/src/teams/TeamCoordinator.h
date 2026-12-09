@@ -481,7 +481,8 @@ class TeamCoordinator : public QObject {
     // receives every team; a page reads the rest with team.get.
     [[nodiscard]] QJsonObject directoryJson(const Team& team) const;
     [[nodiscard]] QJsonArray updatesJson(qint64 teamId, int limit = defaultPage,
-                                         qint64 beforeId = 0) const;
+                                         qint64 beforeId = 0,
+                                         const QString& planningRound = {}) const;
     // T-36: the whole text of a task's history entry whose text in the document was cut;
     // nothing when it was not cut or the journal has no copy.
     [[nodiscard]] std::optional<QString> wholeHistoryText(qint64 teamId, const QString& taskId,

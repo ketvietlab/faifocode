@@ -227,10 +227,12 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                                QStringLiteral("Only the task's owner moves it or marks its "
                                               "criteria."));
             QJsonObject changes;
-            for (const QString& key : {QStringLiteral("branch_type"), QStringLiteral("branch_slug"),
-                                       QStringLiteral("title"), QStringLiteral("description"),
-                                       QStringLiteral("depends_on"), QStringLiteral("note"),
-                                       QStringLiteral("pull_request")})
+            for (const QString& key :
+                 {QStringLiteral("branch_type"), QStringLiteral("branch_slug"),
+                  QStringLiteral("title"), QStringLiteral("description"),
+                  QStringLiteral("depends_on"), QStringLiteral("note"),
+                  QStringLiteral("pull_request"), QStringLiteral("planning_round_id"),
+                  QStringLiteral("planning_revision")})
                 if (payload.contains(key))
                     changes.insert(key, payload.value(key));
             if (changes.isEmpty())

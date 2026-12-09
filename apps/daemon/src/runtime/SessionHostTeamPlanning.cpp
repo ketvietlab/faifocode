@@ -144,6 +144,22 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         planningHostAction(team->id, action, sessionId, payload, std::move(done));
         return;
     }
+    if (action == "prepare") {
+        const auto* round = team->activePlanningRound();
+        if (team->member(sessionId)->role != teams::role::leader || !round ||
+            round->id != payload.value("round_id").toString()) {
+            done(refused("forbidden", "Only the active round's leader prepares its checkout."));
+            return;
+        }
+        const bool ready =
+            team_git::isPlanningCheckout(*team, *round, conversation->stored.worktreePath);
+        if (!ready)
+            refreshLeaderIntegrationCheckout(sessionId);
+        done({{"ok", true},
+              {"checkout_ready", ready},
+              {"round", teams::planning::summary(*round, team->id)}});
+        return;
+    }
     if (action == "present" || action == "verdict") {
         if (planningOperations_.contains(team->id))
             done(refused("planning_conflict", "Wait for the pending Planning operation."));
@@ -175,9 +191,7 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
                     generation, done = std::move(done)] {
         std::optional<QString> markdown;
         if (team_git::planningArtifact(scope, snapshot).commit == snapshot.commit)
-            markdown =
-                team_git::output(scope.repository, {"--no-replace-objects", "cat-file", "blob",
-                                                    snapshot.commit + ':' + snapshot.path()});
+            markdown = team_git::readPlanningMarkdown(scope.repository, snapshot, snapshot.commit);
         QMetaObject::invokeMethod(
             guard,
             [guard, scope, snapshot, markdown, sessionId, generation, done] {
@@ -220,10 +234,12 @@ void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
     const auto* team = teams_->team(teamId);
     const auto* round = team ? team->activePlanningRound() : nullptr;
     const bool publishing = action == "review";
+    const bool validState =
+        round && (publishing ? (round->state == teams::planning::State::waitingOwner ||
+                                round->state == teams::planning::State::waitingReview)
+                             : round->state == teams::planning::State::merging);
     if ((replayed && publishing) || !round || round->id != payload.value("round_id").toString() ||
-        round->revision != payload.value("expected_revision").toInteger(-1) ||
-        round->state !=
-            (publishing ? teams::planning::State::waitingOwner : teams::planning::State::merging)) {
+        round->revision != payload.value("expected_revision").toInteger(-1) || !validState) {
         done(result(*teams_, preflight));
         return;
     }
@@ -250,6 +266,46 @@ void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
                         : guard->teams_->planningMergeResult(scope.id, snapshot.id,
                                                              snapshot.revision, fact);
                 done(result(*guard->teams_, applied));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void SessionHost::readDesktopPlan(const qint64 teamId, const QJsonObject& payload,
+                                  CommandCallback done) {
+    const auto* team = teams_ ? teams_->team(teamId) : nullptr;
+    const auto* round =
+        team ? team->planningRoundById(payload.value("round_id").toString()) : nullptr;
+    if (!round || round->revision != payload.value("expected_revision").toInteger(-1) ||
+        round->commit.isEmpty() || round->repository.isEmpty()) {
+        done(refused("stale_revision",
+                     "The recorded Planning artifact is unavailable at this revision."));
+        return;
+    }
+    teamGit_.start([guard = QPointer<SessionHost>(this), teamId, snapshot = *round,
+                    done = std::move(done)] {
+        const auto markdown =
+            team_git::readPlanningMarkdown(snapshot.repository, snapshot, snapshot.commit);
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, teamId, snapshot, markdown, done] {
+                if (!guard)
+                    return;
+                const auto* currentTeam = guard->teams_->team(teamId);
+                const auto* recorded =
+                    currentTeam ? currentTeam->planningRoundById(snapshot.id) : nullptr;
+                if (!markdown || !recorded || recorded->revision != snapshot.revision ||
+                    recorded->commit != snapshot.commit) {
+                    done(
+                        refused("stale_revision",
+                                "The recorded Planning artifact is unavailable at this revision."));
+                    return;
+                }
+                done({{"ok", true},
+                      {"commit", snapshot.commit},
+                      {"path", snapshot.path()},
+                      {"markdown", *markdown},
+                      {"read_only", true}});
             },
             Qt::QueuedConnection);
     });

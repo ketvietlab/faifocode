@@ -276,18 +276,18 @@ QList<TeamUpdateRecord> TeamCoordinator::updateRecords(const qint64 teamId,
     return updates;
 }
 
-QJsonArray TeamCoordinator::updatesJson(const qint64 teamId, const int limit,
-                                        const qint64 beforeId) const {
+QJsonArray TeamCoordinator::updatesJson(const qint64 teamId, const int limit, const qint64 beforeId,
+                                        const QString& planningRound) const {
     QJsonArray updates;
-    for (const TeamUpdateRecord& update :
-         updateRecords(teamId, false, std::clamp(limit, 1, maximumPage), beforeId))
+    for (const TeamUpdateRecord& update : journal_->teamUpdates(
+             teamId, false, std::clamp(limit, 1, maximumPage), beforeId, planningRound))
         updates.append(QJsonObject{{QStringLiteral("id"), update.id},
                                    {QStringLiteral("at"), update.at},
                                    {QStringLiteral("actor"), update.actor},
                                    {QStringLiteral("kind"), update.kind},
                                    {QStringLiteral("task_id"), update.taskId},
-                                   {QStringLiteral("text"), update.text},
-                                   {QStringLiteral("data"), update.data},
+                                   {QStringLiteral("text"), boundedText(update.text)},
+                                   {QStringLiteral("data"), boundedData(update.data)},
                                    {QStringLiteral("actionable"), update.actionable}});
     return updates;
 }
@@ -808,7 +808,14 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                                "(agents_send). Creating the team sent them nothing.");
     }
     body << QString{}
-         << (team->planning
+         << (team->activePlanningRound()
+                 ? QStringLiteral(
+                       "The owner opened managed Planning. Discuss scope, write the "
+                       "English Markdown artifact with team_planning_write, and present it "
+                       "with team_planning_present. Then wait for owner scope and request "
+                       "independent review. Do not create or assign implementation tasks "
+                       "before the verified plan PR merge.")
+             : team->planning
                  ? QStringLiteral("The user plans the work with you first. Discuss the goal: "
                                   "ask what you need, then propose the tasks and their steps. "
                                   "Create no task until the user ends planning.")

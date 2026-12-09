@@ -101,7 +101,8 @@ QJsonObject toJson(const Round& round) {
             {"merge_error", round.mergeError},
             {"action_receipts", round.actionReceipts},
             {"continuing_tasks", QJsonArray::fromStringList(round.continuingTasks)},
-            {"impacts", round.impacts}};
+            {"impacts", round.impacts},
+            {"repository", round.repository}};
 }
 
 QJsonObject summary(const Round& round, const qint64 teamId) {
@@ -167,7 +168,8 @@ std::optional<Round> fromJson(const QJsonValue& value) {
                  .mergeError = json.value("merge_error").toString(),
                  .actionReceipts = json.value("action_receipts").toArray(),
                  .continuingTasks = continuing,
-                 .impacts = json.value("impacts").toObject()};
+                 .impacts = json.value("impacts").toObject(),
+                 .repository = json.value("repository").toString()};
 }
 
 } // namespace faifocode::daemon::teams::planning

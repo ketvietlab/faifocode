@@ -89,6 +89,7 @@ TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject
                     QStringLiteral("Planning requires a repository and an integration branch.")}};
     const Team before = *team;
     auto round = planning::create(team->planningRounds.size() + 1, team->integrationBranch);
+    round.repository = team->repository;
     for (const Task& task : team->tasks) {
         if (task.state == state::done)
             continue;

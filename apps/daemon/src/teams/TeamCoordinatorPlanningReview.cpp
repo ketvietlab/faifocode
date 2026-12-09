@@ -150,11 +150,21 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
         event = QStringLiteral("planning_impact");
         message = QStringLiteral("The owner recorded a running task scope decision.");
     } else if (action == "review") {
-        if (round.state != State::waitingOwner || round.scopeCommit != round.commit ||
+        const auto prior = round.state == State::waitingReview
+                               ? journal_->agentMessage(round.reviewRequest)
+                               : std::nullopt;
+        const auto conversation =
+            round.reviewer.isEmpty() ? std::nullopt : host_->teamConversation(round.reviewer);
+        const bool retry =
+            round.state == State::waitingReview &&
+            (!team->member(round.reviewer) ||
+             (prior && (prior->state == "failed" || prior->state == "expired" ||
+                        (prior->state == "delivered" && conversation && conversation->idle))));
+        if ((round.state != State::waitingOwner && !retry) || round.scopeCommit != round.commit ||
             round.repositoryId.isEmpty() || round.author != actor)
             return conflict(
                 "The current author needs an exact owner scope lock and hosted repository.");
-        if (round.reviewPasses >= team->maxRounds)
+        if (!retry && round.reviewPasses >= team->maxRounds)
             return refusal("review_limit", "The Planning round has reached Max review passes.");
         const auto* reviewer = team->member(round.reviewer);
         if (!reviewer || reviewer->role != role::reviewer)
@@ -168,13 +178,15 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
         round.pullRequest = fact->url;
         round.reviewer = reviewer->sessionId;
         round.reviewRequest = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        ++round.reviewPasses;
+        if (!retry)
+            ++round.reviewPasses;
         round.state = State::waitingReview;
         event = QStringLiteral("planning_review_requested");
         message = QStringLiteral("Independent Planning review requested.");
         audit.insert("pull_request", round.pullRequest);
         audit.insert("review_request", round.reviewRequest);
         audit.insert("review_pass", round.reviewPasses);
+        audit.insert("retry", retry);
         enqueuePlanningWake(*team,
                             {.teamId = team->id,
                              .teamName = team->name,

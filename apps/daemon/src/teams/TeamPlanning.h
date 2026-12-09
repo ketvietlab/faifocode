@@ -50,6 +50,7 @@ struct Round final {
     QJsonArray actionReceipts;
     QStringList continuingTasks;
     QJsonObject impacts;
+    QString repository;
 
     [[nodiscard]] QString branch(qint64 teamId) const;
     [[nodiscard]] QString path() const;

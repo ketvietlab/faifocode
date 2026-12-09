@@ -109,27 +109,37 @@ PlanningArtifact planningArtifact(const teams::Team& team, const teams::planning
     if (!delta || *delta != path + QChar::Null)
         return failure(
             QStringLiteral("The Planning branch may change only its Markdown artifact."));
-    const auto blob =
-        output(round.worktree, {"--no-replace-objects", "ls-tree", "-r", "-z", commit, "--", path});
+    if (!readPlanningMarkdown(round.worktree, round, commit))
+        return failure(
+            QStringLiteral("The plan must be a clean, regular UTF-8 Markdown artifact."));
+    return {.commit = commit};
+}
+
+std::optional<QString> readPlanningMarkdown(const QString& repository,
+                                            const teams::planning::Round& round,
+                                            const QString& commit) {
+    if (!objectId(commit))
+        return std::nullopt;
+    const auto path = round.path();
+    const auto blob = output(repository, {"--no-replace-objects", "ls-tree", "--full-tree", "-r",
+                                          "-z", commit, "--", path});
     const QString treeRow = blob.value_or(QString{});
     const QString prefix = QStringLiteral("100644 blob ");
     const auto tab = treeRow.indexOf(u'\t');
     const auto oid = treeRow.mid(prefix.size(), tab - prefix.size());
     if (!treeRow.startsWith(prefix) || !objectId(oid) || treeRow.mid(tab + 1) != path + QChar::Null)
-        return failure(QStringLiteral("The Planning artifact must be a regular Markdown file."));
+        return std::nullopt;
     bool sizeOk = false;
-    const auto size = output(round.worktree, {"--no-replace-objects", "cat-file", "-s", oid})
+    const auto size = output(repository, {"--no-replace-objects", "cat-file", "-s", oid})
                           .value_or(QString{})
                           .trimmed()
                           .toLongLong(&sizeOk);
     if (!sizeOk || size <= 0 || size > maximumPlanBytes)
-        return failure(QStringLiteral("Supply nonempty Planning Markdown no longer than 64 KiB."));
-    const auto data = output(round.worktree, {"--no-replace-objects", "cat-file", "blob", oid});
+        return std::nullopt;
+    const auto data = output(repository, {"--no-replace-objects", "cat-file", "blob", oid});
     if (!data || data->toUtf8().size() != size)
-        return failure(QStringLiteral("The Planning Markdown could not be read as UTF-8."));
-    if (const auto error = planningMarkdownError(*data); !error.isEmpty())
-        return failure(error);
-    return {.commit = commit};
+        return std::nullopt;
+    return planningMarkdownError(*data).isEmpty() ? data : std::nullopt;
 }
 
 PlanningArtifact writePlanningArtifact(const teams::Team& team, const teams::planning::Round& round,

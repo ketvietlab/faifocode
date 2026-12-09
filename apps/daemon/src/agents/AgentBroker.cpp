@@ -636,6 +636,9 @@ void AgentBroker::deliverTo(const QString& sessionId) {
             notice(message, QStringLiteral("failed"), QStringLiteral("stale_team_work"));
             continue;
         }
+        if (!deliverable.isEmpty() &&
+            (deliverable.first().kind == "planning_review") != (message.kind == "planning_review"))
+            break; // A plan PR has its own reviewer context and read-only turn.
         // The receiver may have switched provider or lowered its policy since the request.
         if (reviewRequest(message) && !canReview(*receiver)) {
             markState(message, QStringLiteral("failed"), QStringLiteral("reviewer_unsupported"));

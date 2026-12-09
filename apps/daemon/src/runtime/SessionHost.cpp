@@ -1648,6 +1648,22 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                     "recreate a worktree for this work, FaifoCode moves the "
                                     "conversation to it after the turn.")
                          .arg(it->stored.worktreePath, turnDirectory)}});
+    if (planningAuthor) {
+        const auto* planTeam = leaderIntegrationTeam(sessionId);
+        const auto* round = planTeam ? planTeam->activePlanningRound() : nullptr;
+        if (round)
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral("Managed Planning round %1, revision %2. "
+                                "Your checkout is %3. Use team_planning_write "
+                                "for %4. Use team_get for current scope and PR state. "
+                                "Do not create or assign implementation tasks before "
+                                "the verified merge. This turn is read-only outside the plan tool.")
+                     .arg(round->id)
+                     .arg(round->revision)
+                     .arg(round->branch(planTeam->id), round->path())}});
+    }
     if (agentOrigin.isEmpty()) {
         if (teams_ && !payload.contains(QStringLiteral("schedule_id")))
             teams_->userMessageReceived(sessionId);
@@ -2043,6 +2059,12 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        if (type == QStringLiteral("team.planning.artifact.get")) {
+            const auto payload = request.value(QStringLiteral("payload")).toObject();
+            readDesktopPlan(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
+                            payload, std::move(done));
+            return;
+        }
         if (type == QStringLiteral("team.planning.merge")) {
             const auto payload = request.value(QStringLiteral("payload")).toObject();
             planningHostAction(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
