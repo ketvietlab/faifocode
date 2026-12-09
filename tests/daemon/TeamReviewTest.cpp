@@ -230,6 +230,9 @@ class TeamReviewTest final : public QObject {
         QVERIFY(request.body.contains("review task T-1 \"Cart\" (round 1 of 2)"));
         QVERIFY(request.body.contains("1. Adds an item"));
         QVERIFY(request.body.contains("web/T-1.txt"));
+        QVERIFY(request.body.contains("verification note with team_tasks"));
+        QVERIFY(request.body.contains("Reuse applicable results."));
+        QVERIFY(request.body.contains("missing, unclear, stale or inappropriate"));
         QVERIFY(request.body.contains("Verdict: no findings"));
         QCOMPARE(firstReviews(team()).reviewing, id);
         QCOMPARE(task(id).round, 1);

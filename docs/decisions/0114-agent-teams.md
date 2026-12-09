@@ -116,6 +116,13 @@ integration branch it was cut from. The verdict line of ADR 0067 decides: `no fi
 makes the task `ready`; `findings` returns it to its owner with round + 1. Past
 `max_rounds` the task is `blocked` and the leader's digest says why (see *Review rounds
 and where a team reviews* below).
+
+The developer records verification in the handoff note: the tested commit, commands
+or CI runs, results, and any skipped checks with reasons. The reviewer reads the note
+and checks that its evidence applies to the reviewed head and covers the criteria.
+They reuse applicable results and run targeted checks only to fill an evidence gap
+or investigate a concrete review concern. They report why they ran them and the results.
+
 A reply without the line has **no verdict** (T-19): it does not count a round and goes
 to no one but the reviewer, which is asked once more as the same round. A second reply
 without a verdict blocks the task with one actionable update for the leader. The
