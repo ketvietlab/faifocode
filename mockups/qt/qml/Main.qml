@@ -47,6 +47,23 @@ Basic.ApplicationWindow {
     // The terminal below the editor (editor/terminal).
     property bool editorTerminal: false
     // A file the editor opens (editor/markdown), and whether Markdown shows its source.
+    property var planningDocuments: ({})
+    function openPlanningDocument(document) {
+        planningDocuments = Object.assign({}, planningDocuments, { [document.path]: document.markdown })
+        editorSource = false
+        editorFile = document.path
+        screen = "editor"
+    }
+    function openPlanningReference(kind, round) {
+        if (kind === "decision" && round.decision) {
+            openPlanningDocument({ path: round.decision,
+                markdown: "# Onboarding scope reference\n\nKeep existing customer data unchanged. This reference does not approve the plan." })
+        } else if (kind === "atlas" && round.atlas && !round.missingAtlas) {
+            showScreen("atlas")
+        } else {
+            notify("Reference unavailable in this fixture. The Markdown plan is still available.")
+        }
+    }
     property string editorFile: ""
     property bool editorSource: false
     property string settingsTab: "appearance"
@@ -364,7 +381,9 @@ Basic.ApplicationWindow {
         let valid = true
         if (Mock.initialScreen === "schedules") valid = schedules.evidenceChecks(Mock.initialState)
         if (Mock.initialScreen === "workspace" && ["schedule-new", "schedule-repeat", "schedule-ready", "schedule-more", "schedule-at", "schedule-weekly", "schedule-existing"].includes(Mock.initialState)) valid = workspace.scheduleEvidenceChecks(Mock.initialState)
-        if (Mock.initialScreen === "teams") valid = teams.scheduleEvidenceChecks(Mock.initialState, Mock.initialPanel)
+        if (Mock.initialScreen === "teams")
+            valid = Mock.initialState.startsWith("planning-") ? teams.planningEvidenceChecks(Mock.initialState)
+                                                            : teams.scheduleEvidenceChecks(Mock.initialState, Mock.initialPanel)
         if (Mock.initialScreen === "atlas" && app.width >= 1440 && app.height >= 900 && FaifoTheme.zoom === 1)
             valid = atlas.evidenceChecks()
         if (!valid) console.warn("QML evidence check failed: " + Mock.initialScreen + "/" + Mock.initialState + "/" + Mock.initialPanel)
@@ -511,7 +530,7 @@ Basic.ApplicationWindow {
             if (state === "sign-in")
                 Qt.callLater(connections.openSignIn)
         }
-        if (name === "teams")
+        if (name === "teams" && state)
             teams.showState(state)
         if (name === "atlas")
             atlas.selectFlow(state === "sync" ? 1 : 0)

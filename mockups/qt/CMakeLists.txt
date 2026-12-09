@@ -141,7 +141,7 @@ if(BUILD_TESTING)
              COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=atlas --size=1440x900 --check-state)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    foreach(suite ContentTabsModel PlanRunModel ScheduleRules)
+    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
                          "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
@@ -160,6 +160,11 @@ if(BUILD_TESTING)
     foreach(panel new-team-repeat new-team-members)
         add_test(NAME mock_${panel}_startup COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=teams --open=${panel} --check-state)
         set_tests_properties(mock_${panel}_startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    endforeach()
+    foreach(state create create-off empty draft owner review changes approved stale merging merge-error merged active reopened impact missing-reference live)
+        add_test(NAME mock_planning_${state} COMMAND $<TARGET_FILE:faifocode_qt_mock>
+                 --screen=teams --state=planning-${state} --size=1024x640 --check-state)
+        set_tests_properties(mock_planning_${state} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     endforeach()
     add_test(NAME mock_smoke COMMAND $<TARGET_FILE:faifocode_qt_mock> --smoke)
     set_tests_properties(mock_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)

@@ -8,6 +8,7 @@ import FaifoCodeMock.Native
 import "../schedules/ScheduleSamples.js" as ScheduleSamples
 import "../parts/TeamLanguageChecks.js" as TeamLanguageChecks
 import "../parts/EpicSamples.js" as EpicSamples
+import "../parts/TeamPlanning.js" as Planning
 
 // Teams (concept): several conversations with one goal. The page answers, in order, what waits
 // for the user, who is on the team and what each member holds, and where every task stands.
@@ -126,6 +127,20 @@ Item {
         next[teamIndex] = Object.assign({}, team, patch)
         teams = next
     }
+    function reopenPlanning() {
+        if (!team || team.planning) return
+        const history = team.mergedPlans || []
+        change({ planning: Planning.reopen(history[history.length - 1], tasks), planningDemo: true })
+    }
+    function planningAction(action) {
+        const round = team.planning
+        if (action === "publish") {
+            const published = Planning.publish(round, tasks)
+            if (published) change({ planning: null, mergedPlans: (team.mergedPlans || []).concat([round]), tasks: published })
+        } else {
+            change({ planning: Planning.act(round, action) })
+        }
+    }
     function changeTask(id, patch, event) {
         change({ tasks: tasks.map(t => t.id !== id ? t : Object.assign({}, t, patch, {
             history: event ? t.history.concat([{ when: "Just now", text: event }]) : t.history })) })
@@ -155,6 +170,24 @@ Item {
             })
         if (vietnamese) change({ language: "vi" })
         filter = ""
+        if (state === "planning-active" || state === "planning-reopened" || state === "planning-impact") {
+            const prior = Planning.fixture("merged")
+            const running = Object.assign(Planning.task("T-1", prior), { state: "doing", owner: members.find(m => m.role === "developer").number })
+            const queued = Object.assign(Planning.task("T-2", prior), { title: "Review the onboarding checklist" })
+            change({ name: "Customer onboarding", planningDemo: true, mergedPlans: [prior], tasks: [running, queued], decisions: [], updates: [] })
+            if (state !== "planning-active") reopenPlanning()
+            if (state === "planning-impact") {
+                const next = Planning.draft(team.planning, Planning.suggestedMarkdown() + "\n- Replace the current workspace entry route.")
+                change({ planning: Planning.act(next, "submit") })
+            }
+        } else if (state.startsWith("planning-") && !state.startsWith("planning-create")) {
+            change({ name: state === "planning-missing-reference"
+                            ? "Customer onboarding and workspace discovery across the cross-functional enablement program"
+                            : "Customer onboarding",
+                planningDemo: true, planning: Planning.fixture(state.slice(9)), tasks: [], decisions: [], updates: [] })
+        }
+        if (state === "planning-create" || state === "planning-create-off")
+            Qt.callLater(() => screen.openDialog(state))
         if (state === "scheduled") {
             teamIndex = teams.findIndex(t => t.id === "website")
         }
@@ -271,6 +304,25 @@ Item {
             || !window.scheduleStore.forTeam(created.id).some(e => e.kind !== "team-start")) console.warn("QML schedule check: New team must save start and recurring work order")
         teams = oldTeams; teamIndex = oldIndex; window.started = oldStarted; window.scheduleStore.entries = oldEntries
     }
+    function planningEvidenceChecks(state) {
+        if (state === "planning-create" || state === "planning-create-off")
+            return newTeamDialog.visible && planFirst.checked === (state === "planning-create")
+        if (state === "planning-active")
+            return !team.planning && team.mergedPlans.length === 1 && tasks.length === 2
+        if (!team.planning || !planningPanel.visible || planningPanel.width <= 0)
+            return false
+        if (state === "planning-live") {
+            const before = team.planning
+            const zoom = Mock.zoom
+            Mock.setDark(!Mock.dark)
+            Mock.setZoom(zoom === 1.25 ? 1 : 1.25)
+            const stable = team.planning === before && planningPanel.visible
+            Mock.setFollowSystem(true)
+            Mock.setZoom(zoom)
+            return stable && team.planning === before && planningPanel.visible
+        }
+        return true
+    }
     function scheduleEvidenceChecks(state, panel) {
         if (state === "scheduled" && (!team || team.id !== "website" || team.automaticTurns !== 0 || tasks.length || decisions.length || team.updates.length || scheduledUpdates.length)) return false
         if (panel === "new-team-repeat" && (!teamStart.recurring || teamStart.workOrder !== teamGoal.text)) return false
@@ -278,7 +330,13 @@ Item {
         return true
     }
     function openDialog(name) {
-        if (["new-team-scheduled", "new-team-start-invalid", "new-team-repeat", "new-team-members"].includes(name)) {
+        if (name === "planning-create" || name === "planning-create-off") {
+            startNewTeam("")
+            teamName.text = "Customer onboarding"
+            teamGoal.text = "Make the first workspace easier to find"
+            planFirst.checked = name === "planning-create"
+        }
+        else if (["new-team-scheduled", "new-team-start-invalid", "new-team-repeat", "new-team-members"].includes(name)) {
             startNewTeam("")
             teamName.text = "Website"
             teamGoal.text = "Write a new post for the website"
@@ -563,7 +621,7 @@ Item {
     // `plan` is { leader, developer, reviewer }, each { count, provider, model, effort }.
     // `budget` is the team's own automatic turns; without one it takes Settings → Teams.
     // `review` is { rounds, place }; without one, two passes on the board.
-    function createTeam(repository, name, goal, branch, leaderWrites, plan, merges, permission, budget, review) {
+    function createTeam(repository, name, goal, branch, leaderWrites, plan, merges, permission, budget, review, planning) {
         const developers = Math.max(1, Math.min(Fixtures.mostDevelopers, plan.developer.count))
         const members = [newMember(repository, "leader", "Lead " + name, agentOf(plan.leader))]
         for (let i = 1; i <= developers; ++i)
@@ -583,6 +641,7 @@ Item {
             reviewRounds: review && review.rounds >= 1 && review.rounds <= 5 ? review.rounds : 2,
             reviewPlace: review && review.place === "pull_request" ? "pull_request" : "board",
             leaderWrites: leaderWrites, members: members,
+            planningDemo: !!planning, planning: planning ? Planning.round(1) : null,
             tasks: [], decisions: [], updates: [] }])
         teamIndex = teams.length - 1
         filter = ""
@@ -930,6 +989,30 @@ Item {
                     text: screen.copy("Team actions")
                     onClicked: teamMenu.popup(moreButton, moreButton.width - teamMenu.width, moreButton.height + screen.px(4))
                 }
+            }
+
+            TeamPlanningPanel {
+                id: planningPanel
+                width: parent.width
+                visible: !!round || !!(screen.team && screen.team.planningDemo)
+                mergedPlans: screen.team && screen.team.mergedPlans ? screen.team.mergedPlans : []
+                runningTasks: screen.tasks.filter(t => t.state === "doing").map(t => t.id)
+                waitingCount: screen.tasks.filter(t => t.state === "todo").length
+                onReopenRequested: screen.reopenPlanning()
+                onHistoryRequested: plan => screen.window.openPlanningDocument(Planning.document(plan))
+                round: screen.team && screen.team.planning ? screen.team.planning : null
+                reviewer: {
+                    const member = screen.members.find(m => m.role === "reviewer")
+                    return member ? member.title : "Not selected"
+                }
+                onLeaderRequested: {
+                    const leader = screen.members.find(m => m.role === "leader")
+                    if (leader) screen.openConversation(leader.number)
+                }
+                onMarkdownSaved: markdown => screen.change({ planning: Planning.draft(round, markdown) })
+                onActionRequested: action => screen.planningAction(action)
+                onPlanRequested: screen.window.openPlanningDocument(Planning.document(round))
+                onReferenceRequested: kind => screen.window.openPlanningReference(kind, round)
             }
 
             TeamSchedules { visible: !screen.releaseBoard; width: parent.width; window: screen.window; team: screen.team; language: screen.teamLanguage }
@@ -1755,6 +1838,7 @@ Item {
             }
         }
         FaifoMenuSeparator {}
+        FaifoMenuItem { text: "Reopen Planning"; visible: !!screen.team && !screen.team.planning; onTriggered: screen.reopenPlanning() }
         FaifoMenuItem { text: screen.copy("Delete team…"); iconName: "trash"; danger: true; onTriggered: disbandDialog.open() }
     }
 
@@ -2119,10 +2203,24 @@ Item {
         }
         actions: [
             FaifoButton {
-                visible: taskDialog.task.state !== "done"
+                visible: taskDialog.task.state !== "done" && !(screen.team && screen.team.planning)
                 text: taskDialog.task.owner ? screen.copy("Hand over…") : screen.copy("Assign…")
                 variant: FaifoTheme.ButtonVariant.Ghost
                 onClicked: { const task = taskDialog.task; taskDialog.accept(); screen.startHandover(task) }
+            },
+            FaifoButton {
+                visible: !!taskDialog.task.plan
+                text: "Open linked plan · v" + (taskDialog.task.plan ? taskDialog.task.plan.revision : "")
+                onClicked: {
+                    const link = taskDialog.task.plan
+                    const plan = (screen.team.mergedPlans || []).find(p => p.path === link.path && p.revision === link.revision)
+                    if (plan) {
+                        taskDialog.accept()
+                        screen.window.openPlanningDocument(Planning.document(plan))
+                    } else {
+                        screen.window.notify("This plan revision is unavailable in the fixture.")
+                    }
+                }
             },
             FaifoButton {
                 visible: !!taskDialog.task.owner
@@ -2378,7 +2476,7 @@ Item {
             return (entry ? entry.label : plan[role].provider) + " · " + plan[role].model + " · " + plan[role].effort
         }
         title: screen.copy("New team in ") + repository
-        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board" }
+        onOpened: { newTeamBody.followEnd = false; newTeamBody.contentY = 0; teamStart.reset(); planFirst.checked = false; tried = false; teamName.text = ""; teamGoal.text = ""; teamBudget.text = String(Fixtures.turnBudget); plan = defaults; merges = "leader"; leaderMerges.checked = true; teamPermission.currentIndex = 1; teamReview.rounds = 2; teamReview.place = "board" }
         DialogBody {
             id: newTeamBody
             FaifoFieldRow {
@@ -2387,7 +2485,13 @@ Item {
                 error: newTeamDialog.tried && teamName.text.trim() === "" ? screen.copy("Name the team.") : ""
                 FaifoTextField { id: teamName; width: parent.width; placeholderText: screen.copy("Onboarding rework"); invalid: newTeamDialog.tried && text.trim() === "" }
             }
-            TeamScheduleFields { id: teamStart; width: parent.width; goal: teamGoal.text }
+            FaifoChoice {
+                id: planFirst
+                width: parent.width
+                text: "Plan with the leader first"
+                description: "Agree on the Markdown plan before the leader creates implementation tasks."
+            }
+            TeamScheduleFields { visible: !planFirst.checked; id: teamStart; width: parent.width; goal: teamGoal.text }
             FaifoFieldRow {
                 width: parent.width
                 label: screen.copy("Goal")
@@ -2565,17 +2669,17 @@ Item {
                     newTeamDialog.tried = true
                     teamStart.tried = true
                     const name = teamName.text.trim()
-                    if (name === "" || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "" || teamStart.problem !== "")
+                    if (name === "" || teamGoal.problem !== "" || Fixtures.turnBudgetError(teamBudget.text) !== "" || (!planFirst.checked && teamStart.problem !== ""))
                         return
                     newTeamDialog.accept()
                     const created = screen.createTeam(newTeamDialog.repository, name, teamGoal.text.trim(), teamBranch.currentText,
                                       leaderWrites.checked, newTeamDialog.plan, newTeamDialog.merges, teamPermission.currentText,
-                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place })
-                    if (teamStart.scheduled) screen.window.scheduleStore.save({
+                                      Number(teamBudget.text.trim()), { rounds: teamReview.rounds, place: teamReview.place }, planFirst.checked)
+                    if (!planFirst.checked && teamStart.scheduled) screen.window.scheduleStore.save({
                         name: screen.copy("Start team ") + name, prompt: teamGoal.text.trim(), kind: "team-start", target: 2,
                         teamId: created, teamName: name, conversation: screen.team.members[0].number, rule: 0,
                         date: teamStart.date, time: teamStart.time, zone: teamStart.zone, days: [], hours: "4", busy: 0, missed: 0 })
-                    if (teamStart.recurring) screen.window.scheduleStore.save(Object.assign({}, teamStart.recurringDraft, {
+                    if (!planFirst.checked && teamStart.recurring) screen.window.scheduleStore.save(Object.assign({}, teamStart.recurringDraft, {
                         name: screen.copy("Morning release brief"), prompt: teamStart.workOrder, target: 2, teamId: created, teamName: name,
                         conversation: screen.team.members[0].number, date: teamStart.date, busy: 0, missed: 0 }))
                 }

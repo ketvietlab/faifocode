@@ -28,7 +28,7 @@ Item {
 
     readonly property var sources: Object.assign({
         "licensing.md": Mock.resourceText(":/docs/licensing.md")
-    }, Fixtures.sources)
+    }, Fixtures.sources, window.planningDocuments || {})
     readonly property string source: sources[current] || ""
     // Markdown opens in Preview; each file keeps its own Preview or Source choice.
     property var markdownModes: ({})
@@ -156,7 +156,7 @@ Item {
                 FaifoBreadcrumb {
                     Layout.fillWidth: true
                     visible: screen.current !== ""
-                    path: screen.markdown ? ["docs", screen.current]
+                    path: screen.markdown ? (screen.current.includes("/") ? screen.current.split("/") : ["docs", screen.current])
                           : ["src", "trails", screen.current]
                     FaifoButton {
                         visible: !screen.current.endsWith(".md")

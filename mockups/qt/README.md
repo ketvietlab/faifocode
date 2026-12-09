@@ -512,3 +512,33 @@ headers use `From @agent/NNNN · Title · Provider`, or the system/team name;
 outgoing headers retain Message/Reply/Notice to. Bodies are selectable plain text,
 collapsed to four lines with explicit Expand/Collapse controls. Task links stay directly available in the collapsed card. Structured team
 details and task links appear on expansion. Owner input keeps its user bubble.
+
+### Team Planning
+
+See the [flow and fixture boundaries](team-planning.md). Run these in the Pro
+mock with `--screen=teams --state=planning-STATE`:
+
+| Flow | STATE |
+| --- | --- |
+| Prefilled New team with Planning on or off | `create`, `create-off` |
+| Empty round or editable draft | `empty`, `draft` |
+| Owner scope, reviewer review, requested changes | `owner`, `review`, `changes` |
+| Current approval or approval invalidated by an edit | `approved`, `stale` |
+| Merge pending, recoverable error, ready to publish | `merging`, `merge-error`, `merged` |
+| Existing plan and tasks, reopened round, owner impact decision | `active`, `reopened`, `impact` |
+| Long name/path and a missing Atlas reference | `missing-reference` |
+
+```sh
+FaifoCodeMock --screen=teams --state=planning-impact --size=1440x900
+FaifoCodeMock --screen=teams --state=planning-impact --size=1024x640 \
+  --dark --zoom=1.25 --screenshot=planning-impact-dark.png
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock --output-on-failure
+QT_QPA_PLATFORM=offscreen FaifoCodeMock --smoke
+```
+
+The role-prefixed controls play different actors in a local fixture. They do
+not grant real permissions or represent working Git, review, scheduling,
+checkout locking, daemon, or provider functionality. The editor previews the
+same Markdown saved by the board's draft control. The Atlas action opens the
+mock's existing sample Atlas, not an external file. Use Settings → Appearance
+to change color scheme, follow system, or zoom without resetting the board.
