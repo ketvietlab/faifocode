@@ -17,6 +17,10 @@ The missing Atlas action is below the fold in the long-title capture.
 
 The Cocoa `--state=planning-live --size=1024x640 --check-state` check changes
 theme, enters Follow System and changes zoom without losing the in-memory
-round. It then opens the Markdown editor and leader conversation, publishes a
-task after a simulated merge, reopens Planning and runs both New team paths.
+round. It checks that an existing editor tab reads a newly saved revision,
+the leader conversation follows the current round's simulated branch, and
+a focused stage action leaves focus on the panel heading. It also publishes a
+task after simulated merge, reopens Planning, runs both New team paths and
+checks that two Planning teams in one repository cannot share a plan path,
+branch, PR number or Markdown source.
 This is neither a backend check nor a product build.
