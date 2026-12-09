@@ -253,6 +253,89 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(QFileInfo::exists(QDir(round.worktree).filePath(round.path())));
     }
 
+    void recoveryRejectsASecondParentAndPublicationChecksIntermediateTrees() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository = QFileInfo(scratch.path()).canonicalFilePath() + "/repo";
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        commitFile(repository, "product.cpp", "// unrelated change\n");
+        const auto side = ref(repository, "HEAD");
+        const QString draft = "# Plan\n";
+        const auto written = team_git::writePlanningArtifact(team, round, draft);
+        QVERIFY2(written.error.isEmpty(), qPrintable(written.error));
+        const auto merge = output(
+            round.worktree, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                             "commit-tree", written.commit + "^{tree}", "-p", round.baseCommit,
+                             "-p", side, "-m", "Unexpected merge"});
+        QVERIFY(merge.has_value());
+        git(round.worktree, {"reset", "--hard", merge->trimmed()});
+        QVERIFY(!team_git::writePlanningArtifact(team, round, draft).error.isEmpty());
+        QVERIFY(!team_git::planningArtifact(team, round).error.isEmpty());
+        QCOMPARE(ref(round.worktree, "HEAD"), merge->trimmed());
+
+        // A linear history may also hide unrelated changes by reverting them at the tip.
+        git(round.worktree, {"reset", "--hard", written.commit});
+        commitFile(round.worktree, "product.cpp", "// temporary change\n");
+        git(round.worktree, {"rm", "--", "product.cpp"});
+        git(round.worktree, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                             "-c", "commit.gpgsign=false", "commit", "-qm", "Hide the change"});
+        QVERIFY(!team_git::planningArtifact(team, round).error.isEmpty());
+    }
+
+    void verifiedPlanningMergeAllowsLeavingWithNarrowFetchButKeepsLocalChanges() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository = QFileInfo(scratch.path()).canonicalFilePath() + "/repo";
+        seedRepository(repository);
+        git(repository,
+            {"config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"});
+        teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        const auto written = team_git::writePlanningArtifact(team, round, "# Planning\n");
+        QVERIFY2(written.error.isEmpty(), qPrintable(written.error));
+        round.commit = written.commit;
+        git(round.worktree, {"push", "origin", "HEAD:refs/heads/" + round.branch(team.id)});
+        QVERIFY(ref(repository, "refs/remotes/origin/" + round.branch(team.id)).isEmpty());
+        QVERIFY(!team_git::prepareLeaderCheckout(team, round.worktree).error.isEmpty());
+
+        // Simulate the host's verified squash merge. Its hash differs from the Planning head.
+        commitFile(repository, "squashed.md", "# Planning\n");
+        git(repository, {"push", "origin", "main"});
+        round.mergeCommit = ref(repository, "HEAD");
+        round.state = teams::planning::State::merged;
+        team.planningRounds.append(round);
+
+        commitFile(round.worktree, round.path(), "# Unpublished extension\n");
+        QVERIFY(!team_git::prepareLeaderCheckout(team, round.worktree).error.isEmpty());
+        team_git::removeMergedPlanningCheckout(team, round);
+        QVERIFY(QFileInfo::exists(round.worktree));
+        git(round.worktree, {"reset", "--hard", round.commit});
+        QFile dirty(QDir(round.worktree).filePath("draft.md"));
+        QVERIFY(dirty.open(QIODevice::WriteOnly));
+        dirty.close();
+        QVERIFY(!team_git::prepareLeaderCheckout(team, round.worktree).error.isEmpty());
+        QVERIFY(dirty.remove());
+
+        const auto switched = team_git::prepareLeaderCheckout(team, round.worktree);
+        QVERIFY2(switched.error.isEmpty(), qPrintable(switched.error));
+        QCOMPARE(branch(switched.worktree), team_git::leaderBranch(team.id));
+        team_git::removeMergedPlanningCheckout(team, round);
+        QVERIFY(!QFileInfo::exists(round.worktree));
+        QCOMPARE(ref(repository, round.branch(team.id)), round.commit);
+    }
+
     void managedPlanningRefusesAPathSymlink() {
 #ifdef Q_OS_UNIX
         using namespace faifocode::daemon;
@@ -346,7 +429,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(artifact->value().value("read_only").toBool());
     }
 
-    void planningMergeAdapterUsesExactHostAndHead() {
+    void planningMergeAdapterOnlyVerifiesExactHostBaseAndHead() {
 #ifdef Q_OS_UNIX
         using namespace faifocode::daemon;
         QTemporaryDir scratch;
@@ -404,14 +487,12 @@ class TeamLeaderCheckoutTest final : public QObject {
                    file.write(value) == value.size();
         };
         QVERIFY(save("open.json", answer("fork/planning", "main", false)));
-        QVERIFY(save("merged.json", answer("example/planning", "main", true)));
         QVERIFY(save("gh", "#!/bin/sh\n"
                            "root=$(dirname \"$0\")\n"
                            "[ \"$1/$2/$3/$4\" = api/--hostname/github.com/--method ] || exit 1\n"
                            "case \"$5\" in\n"
                            "PUT) printf '%s\\n' \"$*\" > \"$root/put\"; printf '{}\\n' ;;\n"
-                           "GET) if [ -f \"$root/put\" ]; then cat \"$root/merged.json\"; else cat "
-                           "\"$root/open.json\"; fi ;;\n"
+                           "GET) cat \"$root/open.json\" ;;\n"
                            "*) exit 1 ;;\n"
                            "esac\n"));
         QVERIFY(
@@ -427,12 +508,14 @@ class TeamLeaderCheckoutTest final : public QObject {
                                           team_git::mergePlanningPullRequest(team, round)));
         QVERIFY(!QFileInfo::exists(localFile("put")));
         QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        const auto waiting = team_git::mergePlanningPullRequest(team, round);
+        QVERIFY(waiting.error.contains("on the host"));
+        QVERIFY(!QFileInfo::exists(localFile("put")));
+        QVERIFY(save("open.json", answer("example/planning", "main", true)));
         const auto merged = team_git::mergePlanningPullRequest(team, round);
         QVERIFY2(teams::planning::matches(round, team.id, merged), qPrintable(merged.error));
         QCOMPARE(merged.state, QStringLiteral("merged"));
-        QFile conditional(localFile("put"));
-        QVERIFY(conditional.open(QIODevice::ReadOnly));
-        QVERIFY(conditional.readAll().contains("-f sha=" + round.commit.toUtf8()));
+        QVERIFY(!QFileInfo::exists(localFile("put")));
 #endif
     }
 

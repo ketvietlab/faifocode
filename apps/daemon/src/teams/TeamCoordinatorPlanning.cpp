@@ -1,5 +1,7 @@
 #include "teams/TeamCoordinator.h"
 
+#include <QUuid>
+
 #include <utility>
 
 namespace faifocode::daemon::teams {
@@ -24,6 +26,17 @@ TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJson
         return {.teamId = teamId};
     task->planningRelease = merged->id;
     task->assignmentHeld = false;
+    if (!task->owner.isEmpty()) {
+        enqueuePlanningWake(
+            *team, {.teamId = teamId,
+                    .teamName = team->name,
+                    .toSession = task->owner,
+                    .kind = QStringLiteral("assignment"),
+                    .taskId = id,
+                    .body = assignmentText(*team, *task, actorName(*team, actor), false, {}),
+                    .id = QUuid::createUuid().toString(QUuid::WithoutBraces),
+                    .pointAt = task->worktree});
+    }
     if (const auto failed =
             commit(*team, before, actor,
                    {{.kind = "planning_task_released",
@@ -32,8 +45,7 @@ TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJson
                      .data = {{"round_id", merged->id}, {"revision", merged->revision}}}},
                    true))
         return {.error = failed};
-    if (const auto* updated = team->task(id); updated && !updated->owner.isEmpty())
-        deliverAssignment(*team, *updated, actor, false);
+    scheduleOutbox();
     return {.teamId = teamId};
 }
 

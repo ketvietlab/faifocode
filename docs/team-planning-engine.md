@@ -19,8 +19,8 @@ ownership on reuse. Do not substitute the user's checkout, accept caller-supplie
 sync this branch as the coordination branch. An active turn keeps its checkout. A managed
 authoring command writes only the regular artifact file, with no traversal or symbolic links
 in its path. Planning does not grant a leader general write access to the repository.
-Before review and merge, verify the full tree delta against the pinned base, not a filtered
-file list. Reject product-code changes, gitlinks, symlinks, binary or oversized content and
+Before review and merge, verify a single-parent chain from the pinned base and the full tree delta of
+every commit, not a filtered file list or just the final tree. Reject product-code changes, gitlinks, symlinks, binary or oversized content and
 detected secrets, host-local paths and transcript material. Artifact hygiene is not a claim
 that a detector recognizes every possible encoding of sensitive data.
 
@@ -33,7 +33,7 @@ that a detector recognizes every possible encoding of sensitive data.
 | `waiting_review` | The host confirms a plan PR from the registered branch into the pinned integration branch, at that exact commit. A team reviewer distinct from the author receives a Planning-specific review request. |
 | `changes_requested` | The assigned reviewer records findings for the request. The leader revises and presents the replacement, which needs a fresh owner lock and independent review. The team's review-pass limit applies to the round, not to each edit. |
 | `approved` | Current owner lock and reviewer pass both match the plan revision and PR head. The team's merge policy determines whether the leader can request merge or the owner has to authorize it. |
-| `merging`, `merge_failed` | The daemon requests or checks the merge. Host failure/offline remains retryable. A closed PR, edited head, different base or mismatched repository does not complete the round. |
+| `merging`, `merge_failed` | The daemon checks the merge. Host failure/offline remains retryable. A closed PR, edited head, different base or mismatched repository does not complete the round. |
 | `merged` | Trusted host facts confirm that exact PR/head merged into integration. The daemon closes the round, returns the leader to coordination when safe, and wakes the leader to publish task changes without scheduling them. |
 
 Editing the commit, scope, or impact invalidates the old grants. A grant is bound to round
@@ -46,12 +46,13 @@ proof of a host-verified merge.
 
 The host adapter publishes only the validated Planning commit, with no force push, to the
 pinned origin and opens or reuses the PR for that round's branch. Both the PR base and head
-repositories must match the pinned origin. For a merge, the adapter checks the current PR
-and uses the host's exact-head precondition. It reads the PR again after the attempt and
-only records completion when the host still confirms its identity and Integration target.
-If the host refuses the squash method, an authorized user can merge the exact PR on the
-host and use the same command to recheck it. Offline, changed, closed, and unknown PRs leave
-the round in a recoverable non-complete state.
+repositories must match the pinned origin. The GitHub merge API can fence the head SHA but
+does not fence the destination branch. A read before or after a merge call does not close
+that race. The adapter must not request a merge on a retargetable PR through that API.
+An authorized operator checks the approved head and Integration target and merges on the
+host. The same Planning command then verifies completion, subject to the team's merge
+policy. Offline, changed, closed, and unknown PRs leave the round in a recoverable
+non-complete state.
 
 An opened round records which tasks have already started. Their existing work, review/fix
 and merge can finish in the old scope. Unstarted work cannot be assigned or started during
@@ -104,7 +105,9 @@ The operation does not edit the task. After the plan merges, an authorized task 
 bind `planning_round_id` and `planning_revision` to the new plan before changing an affected
 task with an `apply` decision. Old tasks otherwise keep their previous plan references.
 `team.planning.release` takes the merged round ID, revision and one `task_id`. This is an
-owner start instruction, not an agent decision or a new assignment. An owner can also
+owner start instruction, not an agent decision or a new assignment. When the task already
+has an owner, the release and its assignment delivery intent are saved together. A verified
+Planning merge replaces the legacy first-plan gate without releasing any task. An owner can also
 assign the specific task directly once the round is merged. A later round holds every task
 that has not begun work, including previously queued deliveries.
 The existing `team.changed` revision and Team Updates announce transitions; no separate
@@ -151,7 +154,8 @@ shipping native desktop Planning screen is outside this backend change.
 Persist round transitions, current grants, review request identity, effect intent and
 bounded replay records with the team mutation. Plan text stays in Git. Restart resumes
 from recorded state and verifies the live checkout/PR instead of assuming an in-flight
-effect succeeded. Cleanup uses the existing linked-worktree safety checks and never forces
+effect succeeded. A recorded, verified merge attests to the exact published Planning
+head even when the local clone does not track the remote Planning ref. Cleanup uses the existing linked-worktree safety checks and never forces
 removal of dirty, busy, unpublished or unowned worktrees. Treat repository and integration
 changes as conflicts while an active round pins them.
 

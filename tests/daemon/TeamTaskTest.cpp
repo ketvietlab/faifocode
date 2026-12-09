@@ -3,8 +3,8 @@
 // scripted fake providers. No real provider is started.
 #include "AgentTestFixture.h"
 #include "TestPaths.h"
-#include "teams/TeamCoordinator.h"
 #include "teams/TeamCompletionPolicy.h"
+#include "teams/TeamCoordinator.h"
 
 #include <QDir>
 #include <QProcess>
@@ -51,6 +51,8 @@ class FakeHost final : public TeamHostPort {
         return task.branch + "@head";
     }
     QString postTeamMessage(const TeamMessage& message) override {
+        if (failPlanningReview && message.kind == "planning_review")
+            return QStringLiteral("Simulated journal write failure.");
         messages.append(message);
         return {};
     }
@@ -71,6 +73,7 @@ class FakeHost final : public TeamHostPort {
     QHash<QString, TeamConversation> conversations;
     QHash<QString, QString> pointed;
     QString pointError;
+    bool failPlanningReview{false};
     // Conversations that run a turn: they cannot change worktree until it ends.
     QSet<QString> busy;
     QSet<QString> dirty;
@@ -418,6 +421,13 @@ class TeamTaskTest final : public QObject {
     }
 
     void planningReviewAndMergeNeedIndependentDecisionsAndExactHostFacts() {
+        Team fresh = *teams_->team(team_);
+        fresh.planApproved = false;
+        QVERIFY(journal_->saveTeam(team_, fresh.revision, toJson(fresh), fresh.memberSessions()));
+        reopen();
+        const auto held = task("Assigned before Planning");
+        QVERIFY(teams_->assignTask(team_, held, "dev2", "lead").ok());
+        QVERIFY(get(held).assignmentHeld);
         const auto revision = teams_->team(team_)->revision;
         QVERIFY(teams_
                     ->startPlanning(
@@ -459,7 +469,15 @@ class TeamTaskTest final : public QObject {
         auto fork = fact;
         fork.headRepositoryId = QString(64, u'1');
         QVERIFY(!action("review", "lead", "review-1", {}, fork).ok());
+        host_.failPlanningReview = true;
         QVERIFY(action("review", "lead", "review-1", {}, fact).ok());
+        QVERIFY(!action("review", "lead", "duplicate-pending", {}, fact).ok());
+        QTRY_VERIFY(teams_->team(team_)->outbox.isEmpty());
+        QVERIFY(!journal_->agentMessage(teams_->team(team_)->activePlanningRound()->reviewRequest));
+        reopen();
+        host_.failPlanningReview = false;
+        QVERIFY(action("review", "lead", "retry-lost-review", {}, fact).ok());
+        QCOMPARE(teams_->team(team_)->activePlanningRound()->reviewPasses, 1);
         const auto firstRequest = teams_->team(team_)->planningRounds.last().reviewRequest;
         const QJsonObject changes{{"review_request", firstRequest},
                                   {"commit", initial},
@@ -509,8 +527,29 @@ class TeamTaskTest final : public QObject {
         QVERIFY(teams_->planningMergeResult(team_, id, 2, fact).ok());
         QVERIFY(!teams_->team(team_)->planning);
         QCOMPARE(teams_->team(team_)->planningRounds.last().mergeCommit, merge);
-        QVERIFY(teams_->team(team_)->tasks.isEmpty());
+        QCOMPARE(teams_->team(team_)->tasks.size(), 1);
+        QVERIFY(teams_->team(team_)->planApproved);
+        const auto decisions = teams_->team(team_)->decisions;
+        QVERIFY(std::any_of(decisions.cbegin(), decisions.cend(), [](const auto& decision) {
+            return decision.kind == "first_plan" && decision.state == "withdrawn";
+        }));
         QVERIFY(!teams_->planningMergeResult(team_, id, 2, fact).ok());
+
+        const QJsonObject releaseHeld{
+            {"round_id", id}, {"expected_revision", 2}, {"task_id", held}};
+        QVERIFY(teams_->releasePlanningTask(team_, releaseHeld, "user").ok());
+        // Restart synchronously, before the outbox gets a chance to deliver.
+        reopen();
+        QVERIFY(teams_->releasePlanningTask(team_, releaseHeld, "user").ok());
+        const auto assignments = [&] {
+            return std::count_if(
+                host_.messages.cbegin(), host_.messages.cend(), [&](const auto& m) {
+                    return m.kind == "assignment" && m.taskId == held && m.toSession == "dev2";
+                });
+        };
+        QTRY_COMPARE(assignments(), 1);
+        QTRY_VERIFY(teams_->team(team_)->outbox.isEmpty());
+        QCOMPARE(assignments(), 1);
 
         const auto firstPlan = id;
         const auto running = task("Already running");
@@ -523,6 +562,7 @@ class TeamTaskTest final : public QObject {
         QVERIFY(!teams_->releasePlanningTask(team_, release, "lead").ok());
         QVERIFY(teams_->releasePlanningTask(team_, release, "user").ok());
         QVERIFY(teams_->assignTask(team_, running, "dev1", "lead").ok());
+        QVERIFY(!get(running).assignmentHeld);
         QVERIFY(teams_->moveTask(team_, running, state::inProgress, "dev1").ok());
         QVERIFY(teams_
                     ->startPlanning(team_,

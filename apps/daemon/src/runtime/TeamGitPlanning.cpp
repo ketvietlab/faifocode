@@ -19,6 +19,26 @@ bool objectId(const QString& value) {
 
 PlanningArtifact failure(const QString& message) { return {.error = message}; }
 
+QString singleParent(const QString& worktree, const QString& commit) {
+    // Read the object's own headers. A local graft must not hide a parent that push will send.
+    const auto raw = output(worktree, {"--no-replace-objects", "cat-file", "commit", commit});
+    if (!raw)
+        return {};
+    const auto separator = raw->indexOf(QStringLiteral("\n\n"));
+    if (separator < 0)
+        return {};
+    QString parent;
+    for (const auto& line : raw->left(separator).split(u'\n')) {
+        if (!line.startsWith(QStringLiteral("parent ")))
+            continue;
+        const auto oid = line.mid(7);
+        if (!parent.isEmpty() || !objectId(oid))
+            return {};
+        parent = oid;
+    }
+    return parent;
+}
+
 // The temporary index limits the new commit to an explicit blob, without reading filters,
 // staging the user's changes, or opening a caller-selected worktree path for writing.
 std::optional<QString> planningGit(const QString& path, const QString& scratch,
@@ -97,21 +117,26 @@ PlanningArtifact planningArtifact(const teams::Team& team, const teams::planning
     const auto head =
         output(round.worktree, {"--no-replace-objects", "rev-parse", "--verify", "HEAD"});
     const QString commit = head.value_or(QString{}).trimmed();
-    if (!objectId(commit) || commit == round.baseCommit ||
-        !output(round.worktree,
-                {"--no-replace-objects", "merge-base", "--is-ancestor", round.baseCommit, commit}))
+    if (!objectId(commit) || commit == round.baseCommit)
         return failure(QStringLiteral("Commit the Planning artifact on the registered base."));
     const QString path = round.path();
-    const auto delta =
-        output(round.worktree, {"--no-replace-objects", "diff-tree", "-r", "--no-commit-id",
-                                "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
-                                "--name-only", "-z", round.baseCommit, commit, "--"});
-    if (!delta || *delta != path + QChar::Null)
-        return failure(
-            QStringLiteral("The Planning branch may change only its Markdown artifact."));
-    if (!readPlanningMarkdown(round.worktree, round, commit))
-        return failure(
-            QStringLiteral("The plan must be a clean, regular UTF-8 Markdown artifact."));
+    // Publication sends the whole reachable history, not just the final tree.
+    for (auto child = commit; child != round.baseCommit;) {
+        const auto parent = singleParent(round.worktree, child);
+        if (parent.isEmpty())
+            return failure(QStringLiteral("Planning commits must form a single-parent chain."));
+        const auto delta =
+            output(round.worktree, {"--no-replace-objects", "diff-tree", "-r", "--no-commit-id",
+                                    "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
+                                    "--name-only", "-z", parent, child, "--"});
+        if (!delta || *delta != path + QChar::Null)
+            return failure(
+                QStringLiteral("Each Planning commit may change only its Markdown artifact."));
+        if (!readPlanningMarkdown(round.worktree, round, child))
+            return failure(
+                QStringLiteral("Each plan revision must be a clean, regular UTF-8 artifact."));
+        child = parent;
+    }
     return {.commit = commit};
 }
 
@@ -163,10 +188,7 @@ PlanningArtifact writePlanningArtifact(const teams::Team& team, const teams::pla
         return failure(QStringLiteral("The Planning checkout has no verified base or head."));
     if (head != expected) {
         // An interrupted write may already have produced the desired, single-file child commit.
-        const auto parent =
-            output(worktree, {"--no-replace-objects", "rev-parse", "--verify", "HEAD^"})
-                .value_or(QString{})
-                .trimmed();
+        const auto parent = singleParent(worktree, head);
         const auto data = output(worktree, {"--no-replace-objects", "show", head + ':' + path});
         if (parent == expected && data && *data == markdown &&
             planningArtifact(team, round).commit == head)

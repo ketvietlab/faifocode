@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QUuid>
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode::daemon::teams {
@@ -157,9 +158,15 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
                                : std::nullopt;
         const auto conversation =
             round.reviewer.isEmpty() ? std::nullopt : host_->teamConversation(round.reviewer);
+        const auto pending = [&](const QJsonArray& queue) {
+            return std::any_of(queue.cbegin(), queue.cend(), [&](const QJsonValue& entry) {
+                return entry.toObject().value("id").toString() == round.reviewRequest;
+            });
+        };
+        const bool lost = !prior && !pending(team->held) && !pending(team->outbox);
         const bool retry =
             round.state == State::waitingReview &&
-            (!team->member(round.reviewer) ||
+            (!team->member(round.reviewer) || lost ||
              (prior && (prior->state == "failed" || prior->state == "expired" ||
                         (prior->state == "delivered" && conversation && conversation->idle))));
         if ((round.state != State::waitingOwner && !retry) || round.scopeCommit != round.commit ||
@@ -270,9 +277,17 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
                : QStringLiteral("The approved Planning PR merge is not verified. Retry.");
     round.state = merged ? State::merged : State::mergeFailed;
     round.mergeCommit = merged ? fact.mergeCommit : QString{};
-    round.mergeError = merged ? QString{} : message;
+    round.mergeError = merged ? QString{} : fact.error.isEmpty() ? message : fact.error;
     if (merged) {
         team->planning = false;
+        team->planApproved = true;
+        for (auto& decision : team->decisions) {
+            if (decision.kind == "first_plan" && decision.state == "open") {
+                decision.state = QStringLiteral("withdrawn");
+                decision.reason = QStringLiteral("Superseded by the verified Planning merge.");
+                decision.answeredAt = nowIso();
+            }
+        }
         if (const auto* leader = team->memberWithRole(role::leader))
             enqueuePlanningWake(*team,
                                 {.teamId = teamId,

@@ -157,17 +157,13 @@ PullRequest mergePlanningPullRequest(const teams::Team& team, const teams::plann
     const auto repo = pinnedOrigin(team, round);
     if (!repo || !teams::planning::approved(round))
         return failure(QStringLiteral("The Planning origin or approval changed."));
-    auto verified = read(*repo, round.pullRequest);
+    const auto verified = read(*repo, round.pullRequest);
     if (!teams::planning::matches(round, team.id, verified) || verified.state != "open")
         return verified;
-    if (planningArtifact(team, round).commit != round.commit)
-        return failure(
-            QStringLiteral("The current Git artifact no longer matches the approved head."));
-    const auto pr = number(*repo, round.pullRequest);
-    // The remote API compares the SHA atomically. Never fall back to a merge without it.
-    (void)api(*repo, "PUT", repo->path() + '/' + pr + "/merge",
-              {"-f", "sha=" + round.commit, "-f", "merge_method=squash"});
-    return read(*repo, round.pullRequest);
+    // The host API can fence the head SHA, but not the destination branch. Do not mutate a
+    // retargetable PR after a separate read. An authorized operator can check both in the host UI.
+    return failure(QStringLiteral("Merge the approved PR into its Integration branch on the host, "
+                                  "then retry verification."));
 }
 
 } // namespace faifocode::daemon::team_git

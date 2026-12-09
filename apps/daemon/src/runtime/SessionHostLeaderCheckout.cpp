@@ -89,7 +89,8 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
     const auto roundId = round ? round->id : QString{};
     const auto checkoutBranchName =
         round ? round->branch(team->id) : team_git::leaderBranch(team->id);
-    // The IPC replay or broker retry may take the worker's answer for this checkout.
+    // The IPC replay or broker retry may use the worker's answer. These checks read only
+    // checkout metadata files, never launch Git on the daemon thread.
     if (!session.leaderCheckoutReady.hasExpired()) {
         const auto& path = session.stored.worktreePath;
         if (round ? team_git::isPlanningCheckout(*team, *round, path)
@@ -112,8 +113,15 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
         return pending;
     leaderCheckoutWaiters_.insert(sessionId, {});
 
-    const teams::Team integration{
+    teams::Team integration{
         .id = team->id, .repository = team->repository, .integrationBranch = branch};
+    const auto historical = std::find_if(team->planningRounds.cbegin(), team->planningRounds.cend(),
+                                         [&](const auto& past) {
+                                             return past.worktree == session.stored.worktreePath &&
+                                                    past.state == teams::planning::State::merged;
+                                         });
+    if (historical != team->planningRounds.cend())
+        integration.planningRounds.append(*historical);
     const auto repository = integration.repository;
     const auto teamId = team->id;
     const auto generation = session.stored.generation;
@@ -123,9 +131,15 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
     teamGit_.start([guard = QPointer<SessionHost>(this), sessionId, teamId, generation, revision,
                     previous, repository, branch, integration, planning, roundId,
                     checkoutBranchName, busy = busyIntegrationCheckouts()] {
-        const auto ready =
-            planning ? team_git::preparePlanningCheckout(integration, *planning, previous, busy)
-                     : team_git::prepareLeaderCheckout(integration, previous, busy);
+        auto ready = planning
+                         ? team_git::preparePlanningCheckout(integration, *planning, previous, busy)
+                         : team_git::prepareLeaderCheckout(integration, previous, busy);
+        if (ready.error.isEmpty() &&
+            (planning ? !team_git::isPlanningCheckout(integration, *planning, ready.worktree)
+                      : !onLeaderBranch(ready.worktree, repository, checkoutBranchName))) {
+            ready.error = QStringLiteral("The checkout changed while Git was preparing it.");
+            ready.notice = ready.error;
+        }
         QMetaObject::invokeMethod(
             guard,
             [guard, sessionId, teamId, generation, revision, previous, repository, branch, ready,
@@ -140,6 +154,7 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                     team->integrationBranch != branch || current == guard->sessions_.end() ||
                     current->stored.generation != generation ||
                     current->stored.contextRevision != revision ||
+                    current->stored.worktreePath != previous ||
                     (round ? round->id : QString{}) != roundId;
                 if (scopeChanged) {
                     result = refusal("stale_context",
@@ -150,11 +165,6 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                 } else if (!ready.error.isEmpty()) {
                     result = checkoutBlocked(branch, ready.error);
                     notice = ready.notice;
-                } else if (round
-                               ? !team_git::isPlanningCheckout(*team, *round, ready.worktree)
-                               : !onLeaderBranch(ready.worktree, repository, checkoutBranchName)) {
-                    notice = QStringLiteral("The checkout changed while Git was preparing it.");
-                    result = checkoutBlocked(branch, notice);
                 } else {
                     if (round) {
                         const auto sessions = guard->conversationsIn(ready.worktree);

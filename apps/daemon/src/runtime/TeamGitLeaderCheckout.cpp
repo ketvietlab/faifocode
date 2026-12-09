@@ -12,6 +12,7 @@
 #include <QSaveFile>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <optional>
 
 namespace faifocode::daemon::team_git {
@@ -76,13 +77,20 @@ QString existingCheckout(const QString& repository, const QString& branchRef) {
     return {};
 }
 
-QString leaveRefusal(const QString& worktree) {
+QString leaveRefusal(const QString& worktree, const QString& publishedHead = {}) {
     const auto status = output(worktree, {"status", "--porcelain", "--untracked-files=normal",
                                           "--ignore-submodules=none"});
     if (!status)
         return QStringLiteral("Git could not check for changes in %1.");
     if (!status->isEmpty())
         return QStringLiteral("Commit or set aside the uncommitted changes in %1.");
+    // A verified merge attests to this exact published head, even with a narrow fetch
+    // refspec or after a squash deletes the remote head branch.
+    if (!publishedHead.isEmpty() &&
+        output(worktree, {"--no-replace-objects", "rev-parse", "--verify", "HEAD"})
+                .value_or(QString{})
+                .trimmed() == publishedHead)
+        return {};
     const auto remotes = output(worktree, {"for-each-ref", "--count=1", "refs/remotes"});
     if (!remotes)
         return QStringLiteral("Git could not check for remote refs in %1.");
@@ -102,6 +110,17 @@ QString leaveRefusal(const QString& worktree) {
     if (!unpublished->isEmpty())
         return QStringLiteral("Push the unpublished commits in %1 before switching.");
     return {};
+}
+
+QString verifiedPlanningHead(const teams::Team& team, const QString& worktree) {
+    const auto round = std::find_if(
+        team.planningRounds.cbegin(), team.planningRounds.cend(), [&](const auto& past) {
+            return past.worktree == worktree && past.state == teams::planning::State::merged;
+        });
+    if (round == team.planningRounds.cend() || round->mergeCommit.isEmpty() ||
+        planningRegistration(team, *round, worktree).isEmpty())
+        return {};
+    return round->commit;
 }
 
 LeaderCheckout checkoutFailure(const QString& message, const QString& path) {
@@ -216,7 +235,8 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
     if (checkout != path) {
         const auto git = worktreeGitDirectory(checkout);
         if (!git.isEmpty() && QFileInfo(QDir(git).filePath("commondir")).isFile()) {
-            if (const QString reason = leaveRefusal(checkout); !reason.isEmpty())
+            if (const QString reason = leaveRefusal(checkout, verifiedPlanningHead(team, checkout));
+                !reason.isEmpty())
                 return checkoutFailure(reason, checkout);
         }
     }
@@ -303,7 +323,9 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         // The primary checkout belongs to the user. Selecting another checkout leaves it alone.
         // A linked checkout the leader worked in may hold its work.
         if (!git.isEmpty() && QFileInfo(QDir(git).filePath("commondir")).isFile()) {
-            if (const QString reason = leaveRefusal(currentRoot); !reason.isEmpty())
+            if (const QString reason =
+                    leaveRefusal(currentRoot, verifiedPlanningHead(team, currentRoot));
+                !reason.isEmpty())
                 return checkoutFailure(reason, currentRoot);
         }
         ready.worktree = existingCheckout(repository, branchRef);
@@ -427,8 +449,9 @@ void removeUnusedLeaderCheckout(const QString& worktree) {
 }
 
 void removeMergedPlanningCheckout(const teams::Team& team, const teams::planning::Round& round) {
-    if (round.state != teams::planning::State::merged ||
-        !isPlanningCheckout(team, round, round.worktree) || !leaveRefusal(round.worktree).isEmpty())
+    if (round.state != teams::planning::State::merged || round.mergeCommit.isEmpty() ||
+        !isPlanningCheckout(team, round, round.worktree) ||
+        !leaveRefusal(round.worktree, round.commit).isEmpty())
         return;
     // Keep the round branch and commits for history, including for squash merges.
     (void)output(team.repository, {"worktree", "remove", "--", round.worktree});
