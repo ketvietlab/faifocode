@@ -1,6 +1,57 @@
 #include "teams/TeamCoordinator.h"
 
+#include <utility>
+
 namespace faifocode::daemon::teams {
+
+TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject& input,
+                                          const QString& actor) {
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return {.error = TeamError{QStringLiteral("team_not_found"),
+                                   QStringLiteral("The team no longer exists.")}};
+    if (actorRole(*team, actor) != QStringLiteral("user"))
+        return {.error = TeamError{QStringLiteral("forbidden"),
+                                   QStringLiteral("Only the user starts a Planning round.")}};
+    const auto expected = input.value(QStringLiteral("expected_team_revision")).toInteger(-1);
+    const auto requestId = input.value(QStringLiteral("request_id")).toString();
+    if (expected < 0 || requestId.isEmpty() || requestId.size() > 128 ||
+        requestId.trimmed() != requestId)
+        return {.error = TeamError{QStringLiteral("invalid_payload"),
+                                   QStringLiteral("Supply the team revision and a request ID.")}};
+    for (const auto& round : std::as_const(team->planningRounds)) {
+        if (round.startRequestId != requestId)
+            continue;
+        if (round.startTeamRevision != expected)
+            return {.error = TeamError{QStringLiteral("planning_conflict"),
+                                       QStringLiteral("The request ID was already used.")}};
+        return {.teamId = teamId};
+    }
+    if (expected != team->revision)
+        return {.error = TeamError{QStringLiteral("stale_revision"),
+                                   QStringLiteral("The team changed. Refresh to start Planning.")}};
+    if (team->activePlanningRound() || !team->unreadablePlanningRounds.isUndefined())
+        return {.error = TeamError{QStringLiteral("planning_conflict"),
+                                   QStringLiteral("The team already has a Planning round.")}};
+    if (team->repository.isEmpty() || team->integrationBranch.isEmpty())
+        return {.error = TeamError{
+                    QStringLiteral("planning_conflict"),
+                    QStringLiteral("Planning requires a repository and an integration branch.")}};
+    const Team before = *team;
+    auto round = planning::create(team->planningRounds.size() + 1, team->integrationBranch);
+    round.startRequestId = requestId;
+    round.startTeamRevision = expected;
+    team->planningRounds.append(round);
+    team->planning = true;
+    if (const auto failed =
+            commit(*team, before, actor,
+                   {{.kind = QStringLiteral("planning_started"),
+                     .text = QStringLiteral("Planning round %1 started.").arg(round.number),
+                     .data = {{QStringLiteral("round_id"), round.id}}}},
+                   true))
+        return {.error = failed};
+    return {.teamId = teamId};
+}
 
 // Planning is the user's: the leader proposes the plan in its conversation, and the user
 // decides when it is agreed. Only the user turns it on or off.
@@ -9,12 +60,20 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
                                                          QList<Update>& updates) const {
     if (!changes.contains(QStringLiteral("planning")))
         return std::nullopt;
-    const bool planning = changes.value(QStringLiteral("planning")).toBool();
-    if (planning == team.planning)
-        return std::nullopt;
+    const auto value = changes.value(QStringLiteral("planning"));
+    if (!value.isBool())
+        return TeamError{QStringLiteral("invalid_payload"),
+                         QStringLiteral("Planning must be a boolean.")};
     if (actorRole(team, actor) != QStringLiteral("user"))
         return TeamError{QStringLiteral("forbidden"),
                          QStringLiteral("Only the user starts or ends planning.")};
+    const bool planning = value.toBool();
+    if (planning == team.planning)
+        return std::nullopt;
+    if (team.hasManagedPlanning())
+        return TeamError{QStringLiteral("planning_conflict"),
+                         QStringLiteral("Use the Planning commands. An active round ends only "
+                                        "when the plan pull request merge is verified.")};
     team.planning = planning;
     updates.append(
         {.kind = planning ? QStringLiteral("planning_started") : QStringLiteral("planning_ended"),

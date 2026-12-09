@@ -1,0 +1,110 @@
+# Team Planning engine
+
+This is the backend contract for the approved [Qt Planning mock](../mockups/qt/team-planning.md).
+It extends [Planning first](decisions/2026-12-09-team-planning-first.md) and
+[Agent Teams](decisions/0114-agent-teams.md). Planning is a team phase, not a synthetic
+task, a task review, or an idle conversation that needs a nudge.
+
+## Identity and artifact
+
+Each round has a daemon-generated UUID scoped to its team and a monotonic display number.
+The UUID, not the daemon-local team number alone, separates Git refs even across independent
+daemons sharing a repository. A round pins the registered repository identity, integration
+branch and base commit. The branch is `team/<team-id>/planning/<round-id>` and the sole plan
+body is English Markdown at `docs/team-plans/<round-id>.md`. Atlas and decisions are optional
+references, never approvals. Team storage holds metadata and history, not the Markdown body.
+
+The daemon registers a linked worktree for that exact branch and repository and verifies its
+ownership on reuse. Do not substitute the user's checkout, accept caller-supplied paths, or
+sync this branch as the coordination branch. An active turn keeps its checkout. A managed
+authoring command writes only the regular artifact file, with no traversal or symbolic links
+in its path. Planning does not grant a leader general write access to the repository.
+Before review and merge, verify the full tree delta against the pinned base, not a filtered
+file list. Reject product-code changes, gitlinks, symlinks, binary or oversized content and
+detected secrets, host-local paths and transcript material. Artifact hygiene is not a claim
+that a detector recognizes every possible encoding of sensitive data.
+
+## Lifecycle and authority
+
+| State | Transition and authority |
+| --- | --- |
+| `empty`, `draft` | The owner opts in at team creation or explicitly opens a new round. The leader authors the plan in its registered round. The daemon records the verified commit as a new plan revision. |
+| `waiting_owner` | The leader presents the revision. The owner locks scope for that revision and resolves any running-task impact. |
+| `waiting_review` | The host confirms a plan PR from the registered branch into the pinned integration branch, at that exact commit. A team reviewer distinct from the author receives a Planning-specific review request. |
+| `changes_requested` | The assigned reviewer records findings for the request. The leader revises and presents the replacement, which needs a fresh owner lock and independent review. The team's review-pass limit applies to the round, not to each edit. |
+| `approved` | Current owner lock and reviewer pass both match the plan revision and PR head. The team's merge policy determines whether the leader can request merge or the owner has to authorize it. |
+| `merging`, `merge_failed` | The daemon requests or checks the merge. Host failure/offline remains retryable. A closed PR, edited head, different base or mismatched repository does not complete the round. |
+| `merged` | Trusted host facts confirm that exact PR/head merged into integration. The daemon closes the round, returns the leader to coordination when safe, and wakes the leader to publish task changes without scheduling them. |
+
+Editing the commit, scope, or impact invalidates the old grants. A grant is bound to round
+identity and plan revision. Review and merge additionally bind repository, PR, base, branch,
+and head. Changing the reviewer or PR cannot transfer the old verdict. No caller supplies
+its own role or a host receipt as proof. Local desktop commands use the authenticated owner
+path, while agent calls derive the caller from the invoking session. A review pass cannot
+act as owner scope or waive the merge policy, and a PR link or local ancestry alone is not
+proof of a host-verified merge.
+
+An opened round records which tasks have already started. Their existing work, review/fix
+and merge can finish in the old scope. Unstarted work cannot be assigned or started during
+Planning. Proposed changes affecting running work require a separate owner decision bound
+to the round and revision. No impact decision rewrites the already-running work silently.
+After a verified merge, new or updated implementation tasks cite the merged round and
+plan revision. New tasks wait for an owner start instruction. A later round neither reuses
+the old branch nor rewrites older task references.
+
+## Local wire and agent tools
+
+Advertise `teams.planning/1` in `daemon.hello` only with the complete local contract.
+`team.get` and `team.changed` carry `planning_round` (current round or null) and
+`last_merged_plan` (bounded reference or null). A round summary includes `id`, `number`,
+`state`, `revision`, `path`, `commit`, `branch`, `integration_branch`, reviewer identity,
+PR reference, scope lock and reviewer status, impact status, and recovery status. It never
+contains plan Markdown, Git command output, unbounded findings, or an internal auth token.
+`team.planning.list` pages summaries newest first using an exclusive `before_number`.
+`team.planning.get` reads a round and its bounded latest audit page. Historical artifacts
+open from the recorded commit, not whichever branch is checked out today.
+
+| Local command | Agent tool | Action |
+| --- | --- | --- |
+| `team.planning.start` | — | Owner starts or reopens a round. |
+| `team.planning.scope` | — | Owner locks the presented revision. |
+| `team.planning.impact` | — | Owner records the decision for an affected running task. |
+| — | `team_planning_prepare` | Leader resumes or retries registration of the round checkout. |
+| — | `team_planning_write` | Leader writes the Markdown artifact through the managed path. |
+| — | `team_planning_present` | Leader presents the committed artifact for owner scope. |
+| — | `team_planning_review` | Leader requests independent review of the verified plan PR. |
+| — | `team_planning_verdict` | Assigned reviewer records a verdict and findings for the daemon-issued review request. |
+| `team.planning.merge` | `team_planning_merge` | Owner, or leader under merge policy, requests merge or retries host verification. |
+
+There is no force-end command for a managed round. Merge confirmation performs completion.
+The existing `team.changed` revision and Team Updates announce transitions; no separate
+event is needed to observe recovery, findings activity, or completion. A successful
+mutation returns the updated summary. With no advertised capability, desktop keeps using
+the legacy flag/banner flow. On a newer daemon a legacy `planning:false` cannot end a
+managed active round. The existing paired-device contract is unchanged and does not offer
+new commands or fields for Planning.
+
+Use existing wire conventions for `team_id`. Managed mutations require the current
+`round_id` and `expected_revision` (a nonnegative integer), except `start`, which uses
+`expected_team_revision`. `request_id` is an opaque bounded client idempotency key. Same
+authenticated caller, command, key and payload replays the recorded outcome without another
+PR, verdict, audit entry or wake. Reusing a key with different input is a conflict. Reject
+wrong JSON types before side effects (`invalid_payload`), stale fences (`stale_revision`),
+wrong actors (`forbidden`), invalid state (`planning_conflict`), and blocked worktree or
+host operations with actionable retry state. The host still rechecks the exact revision
+after asynchronous work before applying results.
+
+## Persistence and recovery
+
+Persist round transitions, current grants, review request identity, effect intent and
+bounded replay records with the team mutation. Plan text stays in Git. Restart resumes
+from recorded state and verifies the live checkout/PR instead of assuming an in-flight
+effect succeeded. Cleanup uses the existing linked-worktree safety checks and never forces
+removal of dirty, busy, unpublished or unowned worktrees. Treat repository and integration
+changes as conflicts while an active round pins them.
+
+A stored legacy `planning:true` without a round stays in the legacy workflow and does not
+invent a review, PR or approval. Opting into the new contract creates an empty round and
+does not import conversation text. Stored teams with Planning off read unchanged. Once
+a managed round exists, the compatibility boolean is a projection of its active state;
+legacy mutation never bypasses the managed gate.

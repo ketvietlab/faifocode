@@ -593,6 +593,10 @@ The Agent Workspace View suite checks the locked control with both the configure
 branch and a different actual checkout. Shared daemon and Desktop changes use
 the full Pro build and suite.
 
+Team Planning round changes additionally run `faifocode_team_task_tests` for owner
+authentication, typed fences, replay after journal restart, and the legacy flag bypass
+refusal. A managed round with unrecognized persisted metadata must not load as legacy.
+
 Team wait changes run `faifocode_team_wait_tests`, `faifocode_team_agent_tools_tests`,
 and `faifocode_team_protocol_tests`.
 The coordinator fixture uses a local journal and fake host to check validation,

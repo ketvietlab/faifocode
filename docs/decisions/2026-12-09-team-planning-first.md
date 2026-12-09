@@ -2,6 +2,9 @@
 
 Status: accepted. Amends [ADR 0114](0114-agent-teams.md) (how the leader starts).
 
+This describes the legacy Planning flag. The repository-backed round contract is
+defined in [Team Planning engine](../team-planning-engine.md).
+
 ## Problem
 
 A new team's leader is told to plan the work and create tasks at once. A user who wants to

@@ -361,6 +361,61 @@ class TeamTaskTest final : public QObject {
         QVERIFY(!teams_->team(team_)->planning);
     }
 
+    void managedPlanningStartIsOwnerFencedAndReplaysAcrossRestart() {
+        const auto revision = teams_->team(team_)->revision;
+        const QJsonObject request{{"expected_team_revision", revision}, {"request_id", "start-1"}};
+        const auto code = [](const TeamResult& result) {
+            return result.error.value_or(TeamError{}).code;
+        };
+        QCOMPARE(code(teams_->startPlanning(team_, request, "lead")), QStringLiteral("forbidden"));
+        QCOMPARE(code(teams_->startPlanning(
+                     team_, {{"expected_team_revision", "1"}, {"request_id", "start-1"}}, "user")),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(code(teams_->startPlanning(
+                     team_, {{"expected_team_revision", revision - 1}, {"request_id", "start-1"}},
+                     "user")),
+                 QStringLiteral("stale_revision"));
+        QVERIFY(teams_->startPlanning(team_, request, "user").ok());
+        const auto* round = teams_->team(team_)->activePlanningRound();
+        QVERIFY(round);
+        const auto id = round->id;
+        const auto branch = round->branch(team_);
+        QVERIFY(branch.endsWith(id));
+        const auto committedRevision = teams_->team(team_)->revision;
+        QCOMPARE(code(teams_->update(team_, {{"planning", false}}, "user")),
+                 QStringLiteral("planning_conflict"));
+        QCOMPARE(code(teams_->update(team_, {{"planning", "false"}}, "user")),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(code(teams_->update(team_, {{"integration_branch", "other"}}, "user")),
+                 QStringLiteral("planning_conflict"));
+        QCOMPARE(teams_->team(team_)->revision, committedRevision);
+
+        reopen();
+        QVERIFY(teams_->team(team_)->planning);
+        QVERIFY(teams_->team(team_)->activePlanningRound());
+        QCOMPARE(teams_->team(team_)->activePlanningRound()->id, id);
+        QVERIFY(teams_->startPlanning(team_, request, "user").ok());
+        QCOMPARE(teams_->team(team_)->revision, committedRevision);
+        QCOMPARE(
+            code(teams_->startPlanning(
+                team_, {{"expected_team_revision", committedRevision}, {"request_id", "start-1"}},
+                "user")),
+            QStringLiteral("planning_conflict"));
+    }
+
+    void unreadableManagedPlanningRecordCannotBecomeLegacy() {
+        const auto legacy = teamFromJson(QJsonObject{{"planning", true}});
+        QVERIFY(legacy.planning);
+        QVERIFY(!legacy.hasManagedPlanning());
+        const QJsonArray unknown{QJsonObject{{"id", "unknown"}, {"state", "new_state"}}};
+        const auto unreadable =
+            teamFromJson(QJsonObject{{"planning", false}, {"planning_rounds", unknown}});
+        QVERIFY(unreadable.planning);
+        QVERIFY(unreadable.hasManagedPlanning());
+        QVERIFY(!unreadable.activePlanningRound());
+        QCOMPARE(toJson(unreadable).value("planning_rounds").toArray(), unknown);
+    }
+
     void handoverMovesTheWorktreeAndKeepsOneOwner() {
         const QString id = task("Cart");
         QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());

@@ -187,6 +187,7 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
+    json.remove(QStringLiteral("planning_rounds"));
     // The daemon's own bookkeeping: clients see what was sent as the members' turns.
     json.remove(QStringLiteral("outbox"));
     QJsonArray members;
@@ -540,6 +541,12 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     QList<Update> updates;
+    if (team->hasManagedPlanning() && team->planning &&
+        (changes.contains(QStringLiteral("repository")) ||
+         changes.contains(QStringLiteral("integration_branch"))))
+        return {.error = TeamError{QStringLiteral("planning_conflict"),
+                                   QStringLiteral("The active Planning round pins the repository "
+                                                  "and integration branch.")}};
     if (changes.contains(QStringLiteral("name"))) {
         const QString name = changes.value(QStringLiteral("name")).toString().trimmed();
         if (auto invalid = rules::validName(name, QStringLiteral("The team")))

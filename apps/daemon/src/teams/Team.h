@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TeamLanguage.h"
+#include "teams/TeamPlanning.h"
 #include "teams/TeamReviewPolicy.h"
 #include "teams/TeamRiskPolicy.h"
 
@@ -390,6 +391,18 @@ struct Team final {
     // The user plans the work with the leader first: until the user ends planning, the
     // leader discusses and creates no task.
     bool planning{false};
+    // Preserve a managed journal entry even if a newer or damaged record cannot be decoded.
+    // It must never fall through to the legacy "end planning" path.
+    QList<planning::Round> planningRounds;
+    QJsonValue unreadablePlanningRounds{QJsonValue::Undefined};
+    [[nodiscard]] bool hasManagedPlanning() const {
+        return !planningRounds.isEmpty() || !unreadablePlanningRounds.isUndefined();
+    }
+    [[nodiscard]] const planning::Round* activePlanningRound() const {
+        if (planningRounds.isEmpty() || planningRounds.last().state == planning::State::merged)
+            return nullptr;
+        return &planningRounds.last();
+    }
     bool paused{false};
     QString pausedReason;
     QString quiescedReason;

@@ -3,6 +3,7 @@
 #include "teams/TeamSteps.h"
 
 #include <QDateTime>
+#include <QSet>
 
 #include <algorithm>
 
@@ -535,6 +536,14 @@ QJsonObject toJson(const Team& team) {
     }
     if (team.sidebarRepository)
         json.insert(QStringLiteral("sidebar_repository"), *team.sidebarRepository);
+    if (!team.unreadablePlanningRounds.isUndefined()) {
+        json.insert(QStringLiteral("planning_rounds"), team.unreadablePlanningRounds);
+    } else if (!team.planningRounds.isEmpty()) {
+        QJsonArray rounds;
+        for (const planning::Round& round : team.planningRounds)
+            rounds.append(planning::toJson(round));
+        json.insert(QStringLiteral("planning_rounds"), rounds);
+    }
     return json;
 }
 
@@ -561,6 +570,27 @@ Team teamFromJson(const QJsonObject& json) {
     team.leaderWritesRequirements =
         json.value(QStringLiteral("leader_writes_requirements")).toBool(true);
     team.planning = json.value(QStringLiteral("planning")).toBool();
+    const auto rounds = json.value(QStringLiteral("planning_rounds"));
+    if (!rounds.isUndefined()) {
+        QSet<QString> ids;
+        const auto items = rounds.toArray();
+        bool valid = rounds.isArray() && !items.isEmpty();
+        for (const auto& item : items) {
+            const auto round = planning::fromJson(item);
+            if (!round || ids.contains(round->id) || round->number != ids.size() + 1 ||
+                team.activePlanningRound()) {
+                valid = false;
+                break;
+            }
+            ids.insert(round->id);
+            team.planningRounds.append(*round);
+        }
+        if (!valid) {
+            team.planningRounds.clear();
+            team.unreadablePlanningRounds = rounds;
+        }
+        team.planning = !valid || team.activePlanningRound();
+    }
     team.paused = json.value(QStringLiteral("paused")).toBool();
     team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();
