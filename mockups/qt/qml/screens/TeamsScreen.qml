@@ -1175,7 +1175,12 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: screen.px(10)
                     FaifoIcon { anchors.verticalCenter: parent.verticalCenter; name: "check"; box: screen.px(14); color: FaifoTheme.t.success }
-                    Label { text: screen.copy("Nothing waits for you. The leader asks here when a choice changes the product."); color: FaifoTheme.t.textSecondary }
+                    Label {
+                        text: screen.team && screen.team.planning
+                            ? "Planning decisions appear in the Planning section above."
+                            : screen.copy("Nothing waits for you. The leader asks here when a choice changes the product.")
+                        color: FaifoTheme.t.textSecondary
+                    }
                 }
             }
             Repeater {
@@ -1387,7 +1392,9 @@ Item {
                 width: parent.width
                 iconName: "view-list"
                 title: screen.copy("No task yet")
-                message: screen.copy("The leader breaks the goal into tasks, writes what done means for each, then assigns them. Open the leader to start.")
+                message: screen.team && screen.team.planning
+                    ? "Implementation tasks appear here after the plan PR merges. New tasks wait for the owner to start them."
+                    : screen.copy("The leader breaks the goal into tasks, writes what done means for each, then assigns them. Open the leader to start.")
                 actionText: screen.copy("Open the leader")
                 onActionTriggered: screen.openConversation(screen.leader.number)
             }
