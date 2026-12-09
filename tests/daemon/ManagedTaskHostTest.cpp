@@ -6,6 +6,7 @@
 #include "storage/LocalJournal.h"
 #include "teams/Team.h"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
@@ -64,6 +65,16 @@ int turns(const QString& path) {
 }
 QJsonObject task(SessionHost& host, const QString& id, const QString& owner = "owner") {
     return command(host, "session.task.get", {{"task_id", id}}, owner).value("task").toObject();
+}
+bool git(const QString& directory, const QStringList& args) {
+    QProcess process;
+    process.setWorkingDirectory(directory);
+    process.start("git",
+                  QStringList{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                              "-c", "commit.gpgsign=false"} +
+                      args);
+    return process.waitForFinished(10000) && process.exitStatus() == QProcess::NormalExit &&
+           process.exitCode() == 0;
 }
 } // namespace
 
@@ -540,6 +551,51 @@ class ManagedTaskHostTest final : public QObject {
             QCOMPARE(turns(log), 0);
             resumeAndVerify(host, journal);
         }
+    }
+
+    // A team leader's turn starts in its integration checkout. A job that ends while that
+    // checkout is not ready, as after any pause of more than ten seconds, waits for it and
+    // then wakes the leader; it does not end as a follow-up that could not start.
+    void leaderWakeWaitsForItsIntegrationCheckout() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto root = QFileInfo(directory.path()).canonicalFilePath();
+        const auto repo = root + "/project";
+        QVERIFY(QDir().mkpath(repo));
+        QVERIFY(git(repo, {"init", "-q", "-b", "main"}));
+        QVERIFY(git(repo, {"commit", "-qm", "seed", "--allow-empty"}));
+        QVERIFY(git(repo, {"init", "-q", "--bare", repo + ".git"}));
+        QVERIFY(git(repo, {"remote", "add", "origin", repo + ".git"}));
+        QVERIFY(git(repo, {"push", "-q", "origin", "HEAD:refs/heads/main",
+                           "HEAD:refs/heads/release/team"}));
+        const auto log = root + "/provider.log";
+        const auto provider = root + "/" + fixtureName("fake-codex");
+        QVERIFY(writeFakeCodex(provider, log));
+        LocalJournal journal(root + "/journal.sqlite");
+        QVERIFY(seed(journal, repo));
+        teams::Team team;
+        team.repository = repo;
+        team.name = "Fixture";
+        team.executionPolicy = "full";
+        team.integrationBranch = "release/team";
+        team.members.append({.sessionId = "owner", .role = teams::role::leader, .name = "Owner"});
+        QVERIFY(journal.insertTeam(repo, toJson(team), {"owner"}));
+        CodexAdapter adapter(provider);
+        SessionHost host(&journal, &adapter);
+        const auto stop = qScopeGuard([&] { adapter.stop(); });
+
+        const auto started =
+            command(host, "session.task.start", process(repo, {"/usr/bin/printf", "done"}));
+        QVERIFY2(started.value("ok").toBool(), QJsonDocument(started).toJson().constData());
+        const auto taskId = started.value("task").toObject().value("task_id").toString();
+        QTRY_COMPARE_WITH_TIMEOUT(turns(log), 1, 15000);
+        QCOMPARE(task(host, taskId).value("completion").toObject().value("status"), "delivered");
+        for (const auto value : journal.eventsAfter("owner", 1, 0))
+            QVERIFY(value.toObject().value("payload").toObject().value("kind") !=
+                    "background_wake_failed");
+        for (const auto& stored : journal.sessions())
+            if (stored.id == "owner")
+                QVERIFY2(stored.worktreePath != repo, qPrintable(stored.worktreePath));
     }
 
     void stoppedOwnerKeepsProcessAndHoldsWakeUntilExplicitUserTurn() {

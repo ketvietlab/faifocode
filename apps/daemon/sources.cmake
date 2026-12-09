@@ -240,6 +240,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamVerdictLine.h
     src/teams/TeamCoordinator.cpp
     src/teams/TeamCoordinator.h
+    src/teams/TeamCoordinatorPlanning.cpp
     src/teams/TeamCoordinatorStart.cpp
     src/teams/TeamStart.cpp
     src/teams/TeamStart.h

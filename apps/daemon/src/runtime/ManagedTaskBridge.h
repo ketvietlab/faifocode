@@ -4,6 +4,7 @@
 
 #include "runtime/ManagedTaskRuntime.h"
 
+#include <QDeadlineTimer>
 #include <QTemporaryDir>
 
 namespace faifocode::daemon {
@@ -46,6 +47,8 @@ class ManagedTaskBridge final : public QObject {
     void pollChildren();
     void recordChildEvent(const QJsonObject& event);
     void dispatchWakes();
+    bool wakeCheckoutReady(const QString& sessionId);
+    void retryWakeCheckout(const QString& sessionId);
     SessionHost* host_;
     BackgroundTaskLedger ledger_;
     std::unique_ptr<ManagedTaskRuntime> runtime_;
@@ -64,6 +67,13 @@ class ManagedTaskBridge final : public QObject {
         qint64 turn;
     };
     QHash<QString, Wake> activeWakes_;
+    // A team leader whose integration checkout is not ready yet: its wakes wait, and the
+    // checkout is asked again at `at`, backing off while it stays blocked.
+    struct CheckoutRetry {
+        QDeadlineTimer at{0};
+        int delayMs{0};
+    };
+    QHash<QString, CheckoutRetry> checkoutRetries_;
     QHash<QString, QList<QByteArray>> streamedItems_;
     bool deliveryPending_{false};
 };

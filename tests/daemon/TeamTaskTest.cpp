@@ -328,6 +328,39 @@ class TeamTaskTest final : public QObject {
         QVERIFY(teams_->setCriteria(team_, id, {"x"}, "user").ok());
     }
 
+    // The user plans with the leader first: the leader creates no task until the user ends
+    // planning, and is then told to create the tasks they agreed on.
+    void planningHoldsTheLeadersTasksUntilTheUserEndsIt() {
+        QVERIFY(!teams_->remove(team_));
+        Team team = standard();
+        team.goal = QStringLiteral("Ship the checkout");
+        team.planning = true;
+        team_ = teams_->create(team, "user").teamId;
+        QVERIFY(team_ > 0);
+        QVERIFY(!host_.messages.isEmpty());
+        QVERIFY(host_.messages.last().body.contains("Create no task until the user ends planning"));
+        QCOMPARE(
+            teams_->createTask(team_, {.title = "Early"}, "lead").error.value_or(TeamError{}).code,
+            QStringLiteral("team_planning"));
+        QVERIFY(teams_->createTask(team_, {.title = "From the user"}, "user").ok());
+        QCOMPARE(
+            teams_->update(team_, {{"planning", false}}, "lead").error.value_or(TeamError{}).code,
+            QStringLiteral("forbidden"));
+        QVERIFY(teams_->team(team_)->planning);
+
+        const auto sent = host_.messages.size();
+        QVERIFY(teams_->update(team_, {{"planning", false}}, "user").ok());
+        QVERIFY(!teams_->team(team_)->planning);
+        QTRY_VERIFY(host_.messages.size() > sent);
+        const TeamMessage& ended = host_.messages.last();
+        QCOMPARE(ended.toSession, QStringLiteral("lead"));
+        QVERIFY(ended.body.contains("The user ended planning"));
+        QVERIFY(teams_->createTask(team_, {.title = "Agreed"}, "lead").ok());
+
+        reopen();
+        QVERIFY(!teams_->team(team_)->planning);
+    }
+
     void handoverMovesTheWorktreeAndKeepsOneOwner() {
         const QString id = task("Cart");
         QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());

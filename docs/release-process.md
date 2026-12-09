@@ -124,6 +124,13 @@ source recorded in Qt's SBOM, and includes the texts of the licenses that SBOM d
 (`LicenseRef-*`). Texts of standard SPDX identifiers (MIT, Zlib, BSD, ...) are not in the Qt
 installation and are not copied here: supplying them is left to the legal review before a public
 Windows release.
+The Microsoft Store receives the Pro desktop as an MSIX (`--target msix`, see
+[development](development.md#microsoft-store-package-msix)), uploaded to the FaifoCode product in
+Partner Center. The Store signs the package, so it needs no Authenticode certificate of ours; the
+package identity in `packaging/windows/Msix.cmake` must match the product's identity there. The
+Store requires a new version for every submission: raise the project version first. Declaring
+`unvirtualizedResources` needs a justification in the submission (agents and tools started by the
+app use the user's real `AppData`).
 The Pro package carries the browser runtime with the pinned `node.exe`; its Node.js and npm
 licenses are in `share\licenses\faifocode\browser-runtime`. The runtime's `node.exe` and the
 `.exe`/`.dll` files in `node_modules` are signed with the others before publication.

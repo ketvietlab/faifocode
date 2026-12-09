@@ -465,6 +465,11 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(conversationContext(
                     "79461", {.role = "leader", .mergePolicy = "user", .integrationBranch = "i"})
                     .contains("The user merges reviewed tasks"));
+        QVERIFY(conversationContext("79461",
+                                    {.role = "leader", .integrationBranch = "i", .planning = true})
+                    .contains("team_task_create is refused until the user ends planning"));
+        QVERIFY(!conversationContext("79461", {.role = "leader", .integrationBranch = "i"})
+                     .contains("ends planning"));
         const QString developer = teamInstructions("developer");
         QVERIFY(conversationContext("79461", {.role = "developer", .lane = "Web"})
                     .contains("Your lane is \"Web\"."));
@@ -483,6 +488,8 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(reviewer.contains("Call team_get"));
         QVERIFY(reviewer.contains("Verdict: no findings"));
         QVERIFY(reviewer.contains("read-only"));
+        for (const auto& role : {leader, developer})
+            QVERIFY(role.contains("gh pr checks --watch"));
     }
 
     void memberIdentityDoesNotChangeHostPrefix_data() {

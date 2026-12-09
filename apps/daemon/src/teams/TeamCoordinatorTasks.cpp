@@ -79,6 +79,12 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
     const QString role = actorRole(*team, actor);
     if (!leaderOrUser(role))
         return {.error = forbidden(QStringLiteral("create tasks"), QStringLiteral("the leader"))};
+    if (role == role::leader && team->planning)
+        return {.error = TeamError{
+                    QStringLiteral("team_planning"),
+                    QStringLiteral("The user is still planning with you. Agree on the plan "
+                                   "in the conversation; you can create tasks once the "
+                                   "user ends planning.")}};
     if (auto invalid = validText(draft.title, QStringLiteral("The title"), 300))
         return {.error = invalid};
     if (draft.description.toUtf8().size() > 16 * 1024)

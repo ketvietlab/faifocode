@@ -50,3 +50,5 @@ decision, retain the old record and link both documents.
 - [Max review passes is the number of passes that run by themselves](2026-12-08-max-review-passes-run-automatically.md)
 - [A team task has steps; one task is one deliverable](2026-12-09-team-task-steps.md)
 - [The leader is woken at once; a reviewer keeps one context per pull request](2026-12-09-leader-woken-at-once-reviewer-context-per-pr.md)
+- [The Pro desktop reaches Windows users through the Microsoft Store as an MSIX](2026-12-08-windows-store-msix.md)
+- [A team can plan with the user before the leader creates tasks](2026-12-09-team-planning-first.md)

@@ -116,6 +116,8 @@ class TeamDialogsTest final : public QObject {
         QVERIFY(form.hint().isEmpty());
         QVERIFY(form.findChild<faifo::Radio*>("teamLeaderMerges")->isChecked());
         QVERIFY(form.findChild<faifo::Checkbox*>("teamLeaderWritesRequirements")->isChecked());
+        QVERIFY(!form.findChild<faifo::Checkbox*>("teamPlanningFirst")->isChecked());
+        QVERIFY(!form.payload().value("planning").toBool(true));
         QSignalSpy counted(&form, &NewTeamForm::memberCountChanged);
         form.developerCount()->setCurrentIndex(4);
         QCOMPARE(counted.last().first().toInt(), 7);
@@ -151,6 +153,7 @@ class TeamDialogsTest final : public QObject {
         form.goalField()->setText("Checkout in one page");
         form.findChild<faifo::TextField*>("teamIntegrationBranchField")->setText("team/shop");
         form.findChild<faifo::Radio*>("teamUserMerges")->setChecked(true);
+        form.findChild<faifo::Checkbox*>("teamPlanningFirst")->setChecked(true);
         // Workspace unless chosen; the help says what the choice means.
         auto* permissions = form.findChild<faifo::Select*>("teamPermissions");
         QCOMPARE(permissions->currentData().toString(), QStringLiteral("ask"));
@@ -175,6 +178,7 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(sent.value("execution_policy").toString(), QStringLiteral("full"));
         QVERIFY(sent.value("risk_acknowledged").toBool());
         QVERIFY(sent.value("leader_writes_requirements").toBool());
+        QVERIFY(sent.value("planning").toBool());
         const QJsonObject plan = sent.value("plan").toObject();
         QCOMPARE(plan.value("developers").toObject().value("count").toInt(), 3);
         QCOMPARE(plan.value("developers").toObject().value("effort").toString(),
@@ -612,6 +616,9 @@ class TeamDialogsTest final : public QObject {
         auto* requirements = form->findChild<faifo::Checkbox*>("teamLeaderWritesRequirements");
         requirements->setFocus();
         QTest::keyClick(requirements, Qt::Key_Tab);
+        auto* planning = form->findChild<faifo::Checkbox*>("teamPlanningFirst");
+        QTRY_VERIFY(planning->hasFocus());
+        QTest::keyClick(planning, Qt::Key_Tab);
         auto* branch = form->findChild<faifo::TextField*>("teamIntegrationBranchField");
         QTRY_VERIFY(branch->hasFocus());
         auto* permissions = form->findChild<faifo::Select*>("teamPermissions");

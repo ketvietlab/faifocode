@@ -387,6 +387,7 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
                        QStringLiteral("The requested permission was not authorized."));
     draft.leaderWritesRequirements =
         payload.value(QStringLiteral("leader_writes_requirements")).toBool(true);
+    draft.planning = payload.value(QStringLiteral("planning")).toBool();
     // Missing preference follows the prompt, including older clients; never consult OS locale.
     if (payload.contains(QStringLiteral("language"))) {
         draft.language = payload.value(QStringLiteral("language")).toString();

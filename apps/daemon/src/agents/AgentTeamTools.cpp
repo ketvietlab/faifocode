@@ -211,9 +211,10 @@ QJsonArray teamTools() {
                             "notify the leader by setting waiting_on to leader. This starts your "
                             "turn again after "
                             "`minutes` so you check. Call it, then end your turn; do not poll and "
-                            "do not end the turn without it. For a build or test, start it with "
-                            "background_task_start and end your turn instead: its result wakes "
-                            "you."),
+                            "do not end the turn without it. For a build, a test, CI or pull "
+                            "request checks, start a job with background_task_start (gh run "
+                            "watch --exit-status, gh pr checks --watch) and end your turn "
+                            "instead: its result wakes you."),
              {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
               {QStringLiteral("minutes"),
                QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},

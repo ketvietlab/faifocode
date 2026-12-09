@@ -25,6 +25,8 @@ struct TeamRoleContext final {
     QString mergePolicy;
     QString integrationBranch;
     bool leaderWritesRequirements{true};
+    // The user plans with the leader first; no task is created until the user ends planning.
+    bool planning{false};
     // Content fallback (auto/en/vi). Prompt instructions win; application chrome is English.
     QString language;
 };
