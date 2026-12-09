@@ -616,6 +616,9 @@ class TeamDialogsTest final : public QObject {
         auto* requirements = form->findChild<faifo::Checkbox*>("teamLeaderWritesRequirements");
         requirements->setFocus();
         QTest::keyClick(requirements, Qt::Key_Tab);
+        auto* planning = form->findChild<faifo::Checkbox*>("teamPlanningFirst");
+        QTRY_VERIFY(planning->hasFocus());
+        QTest::keyClick(planning, Qt::Key_Tab);
         auto* branch = form->findChild<faifo::TextField*>("teamIntegrationBranchField");
         QTRY_VERIFY(branch->hasFocus());
         auto* permissions = form->findChild<faifo::Select*>("teamPermissions");
