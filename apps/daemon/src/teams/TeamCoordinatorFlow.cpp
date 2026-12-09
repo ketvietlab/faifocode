@@ -12,14 +12,17 @@ namespace faifocode::daemon::teams {
 namespace {
 
 QJsonObject heldJson(const TeamMessage& message) {
-    return {{QStringLiteral("to"), message.toSession},
-            {QStringLiteral("from"), message.fromSession},
-            {QStringLiteral("kind"), message.kind},
-            {QStringLiteral("task_id"), message.taskId},
-            {QStringLiteral("body"), message.body},
-            {QStringLiteral("expect_reply"), message.expectReply},
-            {QStringLiteral("id"), message.id},
-            {QStringLiteral("point_at"), message.pointAt}};
+    QJsonObject result{{QStringLiteral("to"), message.toSession},
+                       {QStringLiteral("from"), message.fromSession},
+                       {QStringLiteral("kind"), message.kind},
+                       {QStringLiteral("task_id"), message.taskId},
+                       {QStringLiteral("body"), message.body},
+                       {QStringLiteral("expect_reply"), message.expectReply},
+                       {QStringLiteral("id"), message.id},
+                       {QStringLiteral("point_at"), message.pointAt}};
+    if (message.planningAssignment)
+        result.insert(QStringLiteral("planning_assignment"), true);
+    return result;
 }
 
 TeamMessage heldMessage(const Team& team, const QJsonObject& json) {
@@ -32,7 +35,8 @@ TeamMessage heldMessage(const Team& team, const QJsonObject& json) {
             .body = json.value(QStringLiteral("body")).toString(),
             .expectReply = json.value(QStringLiteral("expect_reply")).toBool(),
             .id = json.value(QStringLiteral("id")).toString(),
-            .pointAt = json.value(QStringLiteral("point_at")).toString()};
+            .pointAt = json.value(QStringLiteral("point_at")).toString(),
+            .planningAssignment = json.value(QStringLiteral("planning_assignment")).toBool()};
 }
 
 // T-9: what the leader's own session did needs nothing from it. The user's, a developer's, a
@@ -364,7 +368,8 @@ void TeamCoordinator::sendFromOutbox() {
             // The order of one member's messages is kept: nothing passes a held one.
             if (waiting.contains(session))
                 continue;
-            if (holdForQuiet(*team, entry)) {
+            if (outboxBackoff_.contains(entry.value("id").toString()) ||
+                holdForQuiet(*team, entry)) {
                 waiting.insert(session);
                 continue;
             }
@@ -434,7 +439,8 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
     }
     if (message.kind == "assignment") {
         const auto* task = current->task(message.taskId);
-        return task && !current->planningHolds(*task) && !current->planningRequiresRelease(*task);
+        return task && (!message.planningAssignment || task->owner == message.toSession) &&
+               !current->planningHolds(*task) && !current->planningRequiresRelease(*task);
     }
     return true;
 }
@@ -481,11 +487,23 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
                                         const bool deliver) {
     if (const Team* team = this->team(teamId); team && deliver) {
         const TeamMessage message = heldMessage(*team, entry);
-        if (const QString error = host_->postTeamMessage(message); !error.isEmpty())
+        if (const QString error = host_->postTeamMessage(message); !error.isEmpty()) {
             qWarning("Unable to send the team's %s to %s: %s", qUtf8Printable(message.kind),
                      qUtf8Printable(message.toSession), qUtf8Printable(error));
-        else
+            if (message.planningAssignment) {
+                // This is the only durable delivery intent until the broker acknowledges it.
+                // Back off for this recipient without blocking unrelated members or teams.
+                outboxBackoff_.insert(message.id);
+                QTimer::singleShot(5000, this, [this, id = message.id] {
+                    outboxBackoff_.remove(id);
+                    scheduleOutbox();
+                });
+                scheduleOutbox();
+                return;
+            }
+        } else {
             noteDelivered(teamId, message);
+        }
     }
     Team* current = mutableTeam(teamId);
     if (current) {
@@ -525,9 +543,20 @@ void TeamCoordinator::releaseHeld(const qint64 teamId) {
     const Team before = *team;
     const QJsonArray held = team->held;
     team->held = {};
+    bool queuedPlanning = false;
+    for (const auto& value : held) {
+        if (value.toObject().value("planning_assignment").toBool()) {
+            team->outbox.append(value);
+            queuedPlanning = true;
+        }
+    }
     if (commit(*team, before, QStringLiteral("daemon"), {}))
         return;
+    if (queuedPlanning)
+        scheduleOutbox();
     for (const auto& value : held) {
+        if (value.toObject().value("planning_assignment").toBool())
+            continue;
         const Team* current = this->team(teamId);
         if (!current)
             return;

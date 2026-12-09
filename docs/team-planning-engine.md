@@ -15,7 +15,9 @@ body is English Markdown at `docs/team-plans/<round-id>.md`. Atlas and decisions
 references, never approvals. Team storage holds metadata and history, not the Markdown body.
 
 The daemon registers a linked worktree for that exact branch and repository and verifies its
-ownership on reuse. Do not substitute the user's checkout, accept caller-supplied paths, or
+ownership on reuse. A local-only draft can continue without a hosted origin. Before review,
+a fresh leader turn can pin the first matching fetch and push origin whose Integration
+history contains the draft's pinned base. A later origin cannot replace an existing pin. Do not substitute the user's checkout, accept caller-supplied paths, or
 sync this branch as the coordination branch. An active turn keeps its checkout. A managed
 authoring command writes only the regular artifact file, with no traversal or symbolic links
 in its path. Planning does not grant a leader general write access to the repository.
@@ -106,7 +108,9 @@ bind `planning_round_id` and `planning_revision` to the new plan before changing
 task with an `apply` decision. Old tasks otherwise keep their previous plan references.
 `team.planning.release` takes the merged round ID, revision and one `task_id`. This is an
 owner start instruction, not an agent decision or a new assignment. When the task already
-has an owner, the release and its assignment delivery intent are saved together. A verified
+has an owner, the release and its assignment delivery intent are saved together. Direct
+assignment saves ownership, release and delivery in the same transaction. The durable
+assignment stays queued if the broker cannot record it. A verified
 Planning merge replaces the legacy first-plan gate without releasing any task. An owner can also
 assign the specific task directly once the round is merged. A later round holds every task
 that has not begun work, including previously queued deliveries.

@@ -83,6 +83,7 @@ struct TeamMessage final {
     QString id;
     // An assignment: the worktree its receiver is pointed at before the message is sent.
     QString pointAt;
+    bool planningAssignment{false};
 };
 
 // The session runtime as the coordinator sees it. SessionHost implements it; tests fake it.
@@ -822,6 +823,7 @@ class TeamCoordinator : public QObject {
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
+    void enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor);
     std::optional<TeamError> planningScopeEdit(const Team& team, const Task& task,
                                                const QString& requestedPlan = {}) const;
     std::optional<TeamError> changeContextReset(Team& team, const QJsonObject& changes,
@@ -1060,6 +1062,7 @@ class TeamCoordinator : public QObject {
     bool loaded_{false};
     bool deferSending_{false};
     bool outboxScheduled_{false};
+    QSet<QString> outboxBackoff_;
     // An outbox entry waits for git: the next one waits for it, so the order is kept.
     bool outboxSending_{false};
     // Conversations with a worktree switch running, and the switches waiting behind it.

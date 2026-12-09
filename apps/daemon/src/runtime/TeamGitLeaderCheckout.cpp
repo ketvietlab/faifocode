@@ -9,8 +9,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QTemporaryDir>
+#include <QUrl>
 
 #include <algorithm>
 #include <optional>
@@ -57,10 +59,41 @@ QJsonObject planningRegistration(const teams::Team& team, const teams::planning:
         return {};
     const auto fields = QJsonDocument::fromJson(file.readAll()).object();
     const auto base = fields.value("base").toString();
-    if (fields.value("round").toString() != round.id || base.isEmpty() ||
-        (!round.baseCommit.isEmpty() && round.baseCommit != base))
+    static const QRegularExpression objectId(QStringLiteral("\\A(?:[0-9a-f]{40}|[0-9a-f]{64})\\z"));
+    if (fields.value("round").toString() != round.id || !objectId.match(base).hasMatch() ||
+        (!round.baseCommit.isEmpty() && round.baseCommit != base) ||
+        (!round.repositoryId.isEmpty() && round.repositoryId != fields.value("repository_id")))
         return {};
     return fields;
+}
+
+QString planningOrigin(const teams::Team& team) {
+    const auto origin =
+        output(team.repository, {"remote", "get-url", "origin"}).value_or(QString{}).trimmed();
+    const auto push = output(team.repository, {"remote", "get-url", "--push", "--all", "origin"})
+                          .value_or(QString{})
+                          .trimmed();
+    const auto locatorId = [](QString url) {
+        if (url.startsWith("git@") && !url.contains("://"))
+            url = QStringLiteral("ssh://") + url.replace(u':', u'/');
+        const QUrl parsed(url);
+        if (url.contains(u'\n') || !parsed.password().isEmpty() ||
+            parsed.path().split(u'/', Qt::SkipEmptyParts).size() != 2)
+            return QString{};
+        return teams::completion::repositoryId(url);
+    };
+    const auto id = locatorId(origin);
+    return id == locatorId(push) ? id : QString{};
+}
+
+bool savePlanningRegistration(const QString& worktree, const QJsonObject& entry) {
+    const auto marker = planningMarker(worktree);
+    if (marker.isEmpty() || QFileInfo(marker).isSymLink())
+        return false;
+    QSaveFile file(marker);
+    file.setDirectWriteFallback(false);
+    const auto bytes = QJsonDocument(entry).toJson(QJsonDocument::Compact);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
 
 QString existingCheckout(const QString& repository, const QString& branchRef) {
@@ -242,10 +275,28 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
     }
     if (busyCheckouts.contains(path))
         return blocked(QStringLiteral("The Planning checkout is in use by another turn or job."));
-    if (const auto fields = planningRegistration(team, round, path); !fields.isEmpty())
-        return {.worktree = path,
-                .baseCommit = fields.value("base").toString(),
-                .repositoryId = fields.value("repository_id").toString()};
+    if (auto fields = planningRegistration(team, round, path); !fields.isEmpty()) {
+        auto repositoryId = fields.value("repository_id").toString();
+        const auto base = fields.value("base").toString();
+        if (repositoryId.isEmpty()) {
+            const auto candidate = planningOrigin(team);
+            if (!candidate.isEmpty()) {
+                const auto upstream =
+                    QStringLiteral("refs/remotes/origin/") + round.integrationBranch;
+                // A draft made offline keeps its base. Do not adopt an unrelated hosted repo
+                // or let a fetch failure take away access to an existing draft.
+                if (fetchIntegration(team) == IntegrationFetch::fetched &&
+                    planningOrigin(team) == candidate &&
+                    output(team.repository, {"--no-replace-objects", "merge-base", "--is-ancestor",
+                                             base, upstream})) {
+                    fields.insert("repository_id", candidate);
+                    if (savePlanningRegistration(path, fields))
+                        repositoryId = candidate;
+                }
+            }
+        }
+        return {.worktree = path, .baseCommit = base, .repositoryId = repositoryId};
+    }
     if (!round.worktree.isEmpty() || QFileInfo(path).exists() || QFileInfo(path).isSymLink() ||
         hasCommit(team.repository, QStringLiteral("refs/heads/") + round.branch(team.id)))
         return blocked(QStringLiteral("The Planning branch or worktree exists without its round "
@@ -262,8 +313,7 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
     if (!base)
         return blocked(QStringLiteral("Git could not resolve the Integration branch."));
     const auto commit = base->trimmed();
-    const auto origin = output(team.repository, {"remote", "get-url", "origin"});
-    const auto repoId = teams::completion::repositoryId(origin.value_or(QString{}).trimmed());
+    const auto repoId = fetched == IntegrationFetch::fetched ? planningOrigin(team) : QString{};
     if (!QDir().mkdir(path))
         return blocked(QStringLiteral("Could not reserve a distinct Planning checkout directory."));
     if (!output(team.repository, {"worktree", "add", "--no-track", "-b", round.branch(team.id),
@@ -271,14 +321,8 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
         (void)QDir().rmdir(path);
         return blocked(QStringLiteral("Git could not create the Planning branch and checkout."));
     }
-    const auto marker = planningMarker(path);
-    if (marker.isEmpty())
-        return blocked(QStringLiteral("Git did not register the new linked checkout."));
-    QSaveFile file(marker);
-    const auto bytes =
-        QJsonDocument(QJsonObject{{"round", round.id}, {"base", commit}, {"repository_id", repoId}})
-            .toJson(QJsonDocument::Compact);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+    if (!savePlanningRegistration(
+            path, QJsonObject{{"round", round.id}, {"base", commit}, {"repository_id", repoId}}))
         return blocked(QStringLiteral("Could not record Planning checkout ownership. "
                                       "The checkout was kept."));
     return {.worktree = path, .created = true, .baseCommit = commit, .repositoryId = repoId};

@@ -170,9 +170,11 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
              (prior && (prior->state == "failed" || prior->state == "expired" ||
                         (prior->state == "delivered" && conversation && conversation->idle))));
         if ((round.state != State::waitingOwner && !retry) || round.scopeCommit != round.commit ||
-            round.repositoryId.isEmpty() || round.author != actor)
-            return conflict(
-                "The current author needs an exact owner scope lock and hosted repository.");
+            round.author != actor)
+            return conflict("The current author needs an exact owner scope lock.");
+        if (round.repositoryId.isEmpty())
+            return conflict("Configure a matching hosted origin and start a new leader turn "
+                            "to register it before requesting review.");
         if (!retry && round.reviewPasses >= team->maxRounds)
             return refusal("review_limit", "The Planning round has reached Max review passes.");
         const auto* reviewer = team->member(round.reviewer);

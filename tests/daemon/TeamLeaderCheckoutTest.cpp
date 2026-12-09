@@ -336,6 +336,67 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(ref(repository, round.branch(team.id)), round.commit);
     }
 
+    void anOfflineDraftCanPinItsFirstCompatibleHostedOrigin() {
+#ifdef Q_OS_UNIX
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = root + "/repo";
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto offline = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(offline.error.isEmpty(), qPrintable(offline.error));
+        QVERIFY(offline.repositoryId.isEmpty());
+        round.worktree = offline.worktree;
+        round.baseCommit = offline.baseCommit;
+        const auto written = team_git::writePlanningArtifact(team, round, "# Plan offline\n");
+        QVERIFY2(written.error.isEmpty(), qPrintable(written.error));
+
+        // Report a hosted identity but fetch through a local origin. No network access.
+        const auto realGit = QStandardPaths::findExecutable("git");
+        QVERIFY(!realGit.isEmpty());
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+        QFile shim(root + "/git");
+        QVERIFY(shim.open(QIODevice::WriteOnly));
+        shim.write("#!/bin/sh\n"
+                   "case \"$2/$3\" in\n"
+                   "remote/get-url) printf '%s\\n' https://github.com/example/planning.git ;;\n"
+                   "*) exec \"$FAIFO_PLANNING_FIXTURE_GIT\" \"$@\" ;;\n"
+                   "esac\n");
+        shim.close();
+        QVERIFY(shim.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto restoreGit = qScopeGuard([] { qunsetenv("FAIFO_PLANNING_FIXTURE_GIT"); });
+        qputenv("FAIFO_PLANNING_FIXTURE_GIT", realGit.toUtf8());
+        qputenv("PATH", root.toUtf8() + ':' + path);
+
+        const auto unrelated = root + "/unrelated";
+        seedRepository(unrelated, false);
+        git(unrelated, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+                        "commit.gpgsign=false", "commit", "--amend", "-qm", "Unrelated root"});
+        git(repository, {"remote", "add", "origin", unrelated});
+        const auto rejected = team_git::preparePlanningCheckout(team, round, round.worktree);
+        QVERIFY2(rejected.error.isEmpty(), qPrintable(rejected.error));
+        QVERIFY(rejected.repositoryId.isEmpty());
+
+        const auto remote = root + "/remote.git";
+        git(repository, {"clone", "--bare", repository, remote});
+        git(repository, {"remote", "set-url", "origin", remote});
+        const auto pinned = team_git::preparePlanningCheckout(team, round, round.worktree);
+        QVERIFY2(pinned.error.isEmpty(), qPrintable(pinned.error));
+        QCOMPARE(pinned.repositoryId,
+                 teams::completion::repositoryId("https://github.com/example/planning.git"));
+        QCOMPARE(pinned.worktree, round.worktree);
+        QCOMPARE(pinned.baseCommit, round.baseCommit);
+        QCOMPARE(ref(round.worktree, "HEAD"), written.commit);
+        // The marker is durable even if the team journal has not recorded the pin yet.
+        QCOMPARE(team_git::preparePlanningCheckout(team, round, round.worktree).repositoryId,
+                 pinned.repositoryId);
+#endif
+    }
+
     void managedPlanningRefusesAPathSymlink() {
 #ifdef Q_OS_UNIX
         using namespace faifocode::daemon;

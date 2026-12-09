@@ -6,6 +6,21 @@
 
 namespace faifocode::daemon::teams {
 
+void TeamCoordinator::enqueuePlanningAssignment(Team& team, const Task& task,
+                                                const QString& actor) {
+    enqueuePlanningWake(team,
+                        {.teamId = team.id,
+                         .teamName = team.name,
+                         .toSession = task.owner,
+                         .fromSession = team.member(actor) ? actor : QString{},
+                         .kind = QStringLiteral("assignment"),
+                         .taskId = task.id,
+                         .body = assignmentText(team, task, actorName(team, actor), false, {}),
+                         .id = QUuid::createUuid().toString(QUuid::WithoutBraces),
+                         .pointAt = task.worktree,
+                         .planningAssignment = true});
+}
+
 TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJsonObject& payload,
                                                 const QString& actor) {
     auto* team = mutableTeam(teamId);
@@ -26,17 +41,8 @@ TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJson
         return {.teamId = teamId};
     task->planningRelease = merged->id;
     task->assignmentHeld = false;
-    if (!task->owner.isEmpty()) {
-        enqueuePlanningWake(
-            *team, {.teamId = teamId,
-                    .teamName = team->name,
-                    .toSession = task->owner,
-                    .kind = QStringLiteral("assignment"),
-                    .taskId = id,
-                    .body = assignmentText(*team, *task, actorName(*team, actor), false, {}),
-                    .id = QUuid::createUuid().toString(QUuid::WithoutBraces),
-                    .pointAt = task->worktree});
-    }
+    if (!task->owner.isEmpty())
+        enqueuePlanningAssignment(*team, *task, actor);
     if (const auto failed =
             commit(*team, before, actor,
                    {{.kind = "planning_task_released",
@@ -140,7 +146,10 @@ std::optional<TeamError> TeamCoordinator::recordPlanningCheckout(const qint64 te
     if (round->worktree == worktree && round->baseCommit == base &&
         round->repositoryId == repositoryId)
         return std::nullopt;
-    if (!round->worktree.isEmpty() || worktree.isEmpty() || base.isEmpty())
+    const bool lateOrigin = !round->worktree.isEmpty() && round->worktree == worktree &&
+                            round->baseCommit == base && round->repositoryId.isEmpty() &&
+                            !repositoryId.isEmpty();
+    if ((!round->worktree.isEmpty() && !lateOrigin) || worktree.isEmpty() || base.isEmpty())
         return TeamError{
             QStringLiteral("planning_conflict"),
             QStringLiteral("The Planning checkout no longer matches its registration.")};

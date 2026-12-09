@@ -53,6 +53,10 @@ class FakeHost final : public TeamHostPort {
     QString postTeamMessage(const TeamMessage& message) override {
         if (failPlanningReview && message.kind == "planning_review")
             return QStringLiteral("Simulated journal write failure.");
+        if (failPlanningAssignment && message.planningAssignment) {
+            ++failedPlanningAssignments;
+            return QStringLiteral("Simulated assignment journal failure.");
+        }
         messages.append(message);
         return {};
     }
@@ -74,6 +78,8 @@ class FakeHost final : public TeamHostPort {
     QHash<QString, QString> pointed;
     QString pointError;
     bool failPlanningReview{false};
+    bool failPlanningAssignment{false};
+    int failedPlanningAssignments{0};
     // Conversations that run a turn: they cannot change worktree until it ends.
     QSet<QString> busy;
     QSet<QString> dirty;
@@ -442,7 +448,7 @@ class TeamTaskTest final : public QObject {
         const QString merge(40, u'd');
         const QString url = "https://github.com/example/checkout/pull/29";
         const auto repositoryId = completion::repositoryId(url);
-        QVERIFY(!teams_->recordPlanningCheckout(team_, id, "/fixture-only", base, repositoryId));
+        QVERIFY(!teams_->recordPlanningCheckout(team_, id, "/fixture-only", base, {}));
         QVERIFY(!teams_->recordPlanningWrite(team_, "lead", id, 0, initial, {}));
         const auto action = [&](const QString& kind, const QString& actor, const QString& request,
                                 const QJsonObject& args = {},
@@ -458,6 +464,13 @@ class TeamTaskTest final : public QObject {
         QVERIFY(!action("scope", "lead", "scope-1", {{"approved", true}}).ok());
         QVERIFY(!action("review", "lead", "review-1").ok());
         QVERIFY(action("scope", "user", "scope-1", {{"approved", true}}).ok());
+        QVERIFY(!action("review", "lead", "missing-origin").ok());
+        QVERIFY(teams_->recordPlanningCheckout(team_, id, "/different", base, repositoryId));
+        QVERIFY(!teams_->recordPlanningCheckout(team_, id, "/fixture-only", base, repositoryId));
+        QVERIFY(
+            teams_->recordPlanningCheckout(team_, id, "/fixture-only", base, QString(64, u'9')));
+        QCOMPARE(teams_->team(team_)->activePlanningRound()->commit, initial);
+        QCOMPARE(teams_->team(team_)->activePlanningRound()->scopeCommit, initial);
         const auto branch = teams_->team(team_)->planningRounds.last().branch(team_);
         planning::PullRequest fact{.url = url,
                                    .repositoryId = repositoryId,
@@ -537,19 +550,29 @@ class TeamTaskTest final : public QObject {
 
         const QJsonObject releaseHeld{
             {"round_id", id}, {"expected_revision", 2}, {"task_id", held}};
+        host_.failPlanningAssignment = true;
         QVERIFY(teams_->releasePlanningTask(team_, releaseHeld, "user").ok());
-        // Restart synchronously, before the outbox gets a chance to deliver.
+        const auto direct = task("Owner assigns directly");
+        QVERIFY(!direct.isEmpty());
+        QVERIFY(teams_->assignTask(team_, direct, "dev1", "user").ok());
+        // Both delivery intents must be durable before the event loop can send anything.
+        reopen();
+        QTRY_COMPARE(host_.failedPlanningAssignments, 2);
+        QCOMPARE(teams_->team(team_)->outbox.size(), 2);
+        host_.failPlanningAssignment = false;
         reopen();
         QVERIFY(teams_->releasePlanningTask(team_, releaseHeld, "user").ok());
-        const auto assignments = [&] {
+        const auto assignments = [&](const QString& task, const QString& owner) {
             return std::count_if(
                 host_.messages.cbegin(), host_.messages.cend(), [&](const auto& m) {
-                    return m.kind == "assignment" && m.taskId == held && m.toSession == "dev2";
+                    return m.kind == "assignment" && m.taskId == task && m.toSession == owner;
                 });
         };
-        QTRY_COMPARE(assignments(), 1);
+        QTRY_COMPARE(assignments(held, "dev2"), 1);
+        QTRY_COMPARE(assignments(direct, "dev1"), 1);
         QTRY_VERIFY(teams_->team(team_)->outbox.isEmpty());
-        QCOMPARE(assignments(), 1);
+        QCOMPARE(assignments(held, "dev2"), 1);
+        QCOMPARE(assignments(direct, "dev1"), 1);
 
         const auto firstPlan = id;
         const auto running = task("Already running");

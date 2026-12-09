@@ -82,6 +82,9 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                    .arg(member->name, actorName(*team, actor)),
                {{QStringLiteral("from"), QString{}}, {QStringLiteral("to"), owner}});
     const QString name = member->name;
+    const bool planningAssignment = team->lastMergedPlan() != nullptr;
+    if (planningAssignment)
+        enqueuePlanningAssignment(*team, *task, actor);
     if (auto failed =
             commit(*team, before, actor,
                    {{.kind = QStringLiteral("task_assigned"),
@@ -90,7 +93,9 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                      .taskId = taskId,
                      .data = {{QStringLiteral("owner"), owner}}}}))
         return {.error = failed};
-    if (!holdForFirstPlan(teamId, taskId, actor))
+    if (planningAssignment)
+        scheduleOutbox();
+    else if (!holdForFirstPlan(teamId, taskId, actor))
         deliverAssignment(*team, *team->task(taskId), actor, false);
     return {.teamId = teamId};
 }
