@@ -1,7 +1,7 @@
 # Windows install tree: `cmake --install` copies the targets into <prefix>/bin, then each
-# executable is run through windeployqt (Qt DLLs, plugins, the MSVC runtime) and the OpenSSL DLLs
-# the daemon links are copied beside them, so the folder runs on a machine without Qt or
-# Visual Studio. Nothing is copied from the build tree by hand (AGENTS.md, "Replacement bundles").
+# executable is run through windeployqt (Qt DLLs, plugins, the desktop's QML imports, the MSVC
+# runtime) and the OpenSSL DLLs the daemon links are copied beside them, so the folder runs on a
+# machine without Qt or Visual Studio. Nothing is copied from the build tree by hand (AGENTS.md, "Replacement bundles").
 # Included from packaging/CMakeLists.txt, after every application target exists.
 #
 # Code signing is not done here: sign bin/*.exe and bin/*.dll of the staged tree before it is zipped
@@ -20,9 +20,16 @@ foreach(faifocode_deployed_target IN LISTS faifocode_windows_deployed_targets)
         set(faifocode_deploy_options DEPLOY_TOOL_OPTIONS
             --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
     endif()
+    # The desktop also needs the QML modules its Agent Workspace imports (scanned from the files
+    # apps/desktop/CMakeLists.txt lists); windeployqt alone deploys none, and the workspace stays
+    # empty. The headless programs load no QML.
+    set(faifocode_deploy_generator qt_generate_deploy_app_script)
+    if(faifocode_deployed_target STREQUAL "faifocode_pro")
+        set(faifocode_deploy_generator qt_generate_deploy_qml_app_script)
+    endif()
     # NO_COMPILER_RUNTIME: windeployqt would copy the vc_redist installer; the runtime DLLs are
     # installed app-local below instead, so the folder needs no installer step.
-    qt_generate_deploy_app_script(
+    cmake_language(CALL ${faifocode_deploy_generator}
         TARGET ${faifocode_deployed_target}
         OUTPUT_SCRIPT faifocode_deploy_script_${faifocode_deployed_target}
         NO_TRANSLATIONS
