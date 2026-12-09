@@ -13,7 +13,7 @@ execute_process(
 if(NOT install_result EQUAL 0)
     message(FATAL_ERROR "cmake --install into the MSIX staging folder failed")
 endif()
-foreach(required bin/FaifoCodePro.exe bin/faifoagent.exe bin/faifoctl.exe)
+foreach(required bin/FaifoCodePro.exe bin/faifoengine.exe bin/faifoctl.exe)
     if(NOT EXISTS "${STAGE}/${required}")
         message(FATAL_ERROR "The MSIX staging folder lacks ${required}")
     endif()
