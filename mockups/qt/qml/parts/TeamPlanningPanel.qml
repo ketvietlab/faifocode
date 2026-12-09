@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import Faifo
 import "TeamPlanning.js" as Planning
 
@@ -34,6 +35,54 @@ Item {
         return false
     }
 
+    readonly property int factColumns: content.width >= px(720) ? 3 : content.width >= px(420) ? 2 : 1
+    readonly property bool staleApproval: !!round && round.scopeRevision > 0
+        && (round.scopeRevision !== round.revision || (round.verdictRevision > 0 && round.verdictRevision !== round.revision))
+
+    // Match the task dialog's label-over-value facts without limiting long values to two lines.
+    component PlanningFact: Column {
+        required property var modelData
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.alignment: Qt.AlignTop
+        Layout.columnSpan: modelData.span || 1
+        spacing: panel.px(2)
+        Text {
+            width: parent.width
+            text: parent.modelData.label
+            color: FaifoTheme.t.textSecondary
+            font.family: FaifoTheme.fontFamily
+            font.pixelSize: panel.px(FaifoTheme.t.textSm)
+            wrapMode: Text.Wrap
+        }
+        Text {
+            width: parent.width
+            text: parent.modelData.value
+            textFormat: Text.PlainText
+            color: FaifoTheme.t.textMain
+            font.family: parent.modelData.mono ? FaifoTheme.monoFontFamily : FaifoTheme.fontFamily
+            font.pixelSize: panel.px(13)
+            wrapMode: Text.Wrap
+        }
+    }
+
+    function checkFactsLayout(expectedColumns) {
+        if (!round || factColumns !== expectedColumns || facts.count < 5)
+            return false
+        for (let i = 0; i < facts.count; ++i) {
+            const item = facts.itemAt(i)
+            if (!item || item.width <= 0 || item.x < 0 || item.x + item.width > factsGrid.width + 1)
+                return false
+            for (let previous = 0; previous < i; ++previous) {
+                const other = facts.itemAt(previous)
+                if (item.x < other.x + other.width - 1 && other.x < item.x + item.width - 1
+                    && item.y < other.y + other.height - 1 && other.y < item.y + item.height - 1)
+                    return false
+            }
+        }
+        return true
+    }
+
     signal reopenRequested()
     signal historyRequested(var plan)
     property bool editing: false
@@ -65,31 +114,37 @@ Item {
         width: panel.width - panel.px(32)
         spacing: panel.px(8)
 
-        FaifoBadge {
-            text: panel.round ? "Planning · Round " + panel.round.number : "Active team"
-            tone: FaifoTheme.BadgeTone.Info
-        }
-        Text {
-            id: stageHeading
-            objectName: "planningStageHeading"
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
+        RowLayout {
             width: parent.width
-            onActiveFocusChanged: if (activeFocus) panel.focusRequested(stageHeading)
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: -panel.px(2)
-                visible: stageHeading.activeFocus
-                color: "transparent"
-                border.color: FaifoTheme.t.focusBorder
-                radius: panel.px(4)
+            spacing: panel.px(12)
+            Text {
+                id: stageHeading
+                objectName: "planningStageHeading"
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+                Layout.fillWidth: true
+                onActiveFocusChanged: if (activeFocus) panel.focusRequested(stageHeading)
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -panel.px(2)
+                    visible: stageHeading.activeFocus
+                    color: "transparent"
+                    border.color: FaifoTheme.t.focusBorder
+                    radius: panel.px(4)
+                }
+                text: panel.round ? "Planning with the leader" : "Planning history"
+                color: FaifoTheme.t.textMain
+                font.family: FaifoTheme.fontFamily
+                font.pixelSize: panel.px(21)
+                font.bold: true
+                wrapMode: Text.Wrap
             }
-            text: panel.round ? "Planning with the leader" : "Planning history"
-            color: FaifoTheme.t.textMain
-            font.family: FaifoTheme.fontFamily
-            font.pixelSize: panel.px(21)
-            font.bold: true
-            wrapMode: Text.Wrap
+            FaifoBadge {
+                Layout.alignment: Qt.AlignTop
+                Layout.maximumWidth: Math.max(0, content.width / 2)
+                text: panel.round ? "Planning · Round " + panel.round.number : "Active team"
+                tone: FaifoTheme.BadgeTone.Info
+            }
         }
         Text {
             width: parent.width
@@ -110,34 +165,42 @@ Item {
             font.pixelSize: panel.px(13)
             wrapMode: Text.Wrap
         }
-        Repeater {
-            model: panel.round ? [
-                "Plan  " + panel.round.path,
-                "Revision  " + (panel.round.revision || "Not drafted"),
-                "Planning branch  " + panel.round.branch + " · Separate worktree (simulated)",
-                "Plan PR  #" + panel.round.pr + " → integration (fixture)",
-                "Reviewer  " + panel.reviewer
-            ] : []
-            Text {
-                required property string modelData
-                width: content.width
-                text: modelData
-                color: FaifoTheme.t.textSecondary
-                font.family: FaifoTheme.fontFamily
-                font.pixelSize: panel.px(13)
-                wrapMode: Text.Wrap
+        GridLayout {
+            id: factsGrid
+            visible: !!panel.round
+            width: parent.width
+            columns: panel.factColumns
+            uniformCellWidths: true
+            columnSpacing: panel.px(16)
+            rowSpacing: panel.px(8)
+            Repeater {
+                id: facts
+                model: {
+                    const round = panel.round
+                    if (!round) return []
+                    const items = [
+                        { label: "Plan file", value: round.path, mono: true, span: Math.min(2, panel.factColumns) },
+                        { label: "Revision", value: round.revision ? String(round.revision) : "Not drafted" },
+                        { label: "Planning branch", value: round.branch, mono: true },
+                        { label: "Plan PR · simulated", value: "#" + round.pr + " → integration" },
+                        { label: "Reviewer", value: panel.reviewer },
+                        { label: "Worktree", value: "Separate · simulated" }
+                    ]
+                    if (round.scopeRevision > 0) {
+                        items.push({ label: "Owner scope", value: "Revision " + round.scopeRevision })
+                        items.push({ label: "Reviewer approval", value: round.verdictRevision
+                            ? "Revision " + round.verdictRevision : "Not yet approved" })
+                    }
+                    return items
+                }
+                PlanningFact {}
             }
         }
         Text {
-            visible: !!panel.round && panel.round.scopeRevision > 0
+            visible: panel.staleApproval
             width: parent.width
-            text: !panel.round ? "" :
-                  "Owner scope: revision " + panel.round.scopeRevision
-                  + "  ·  Reviewer approval: " + (panel.round.verdictRevision || "Not yet approved")
-                  + (panel.round.scopeRevision !== panel.round.revision
-                     || (panel.round.verdictRevision > 0 && panel.round.verdictRevision !== panel.round.revision)
-                     ? "  ·  Outdated. Confirm and review the new revision." : "")
-            color: FaifoTheme.t.textSecondary
+            text: "Approval is outdated. Confirm and review the new revision."
+            color: FaifoTheme.t.warning
             font.family: FaifoTheme.fontFamily
             font.pixelSize: panel.px(13)
             wrapMode: Text.Wrap
@@ -163,6 +226,12 @@ Item {
             font.family: FaifoTheme.fontFamily
             font.pixelSize: panel.px(13)
             wrapMode: Text.Wrap
+        }
+        Rectangle {
+            visible: !!panel.round
+            width: parent.width
+            height: 1
+            color: FaifoTheme.t.panelBorder
         }
         FaifoTextArea {
             id: draft

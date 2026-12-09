@@ -319,6 +319,12 @@ Item {
             return !team.planning && team.mergedPlans.length === 1 && tasks.length === 2
         if (!team.planning || !planningPanel.visible || planningPanel.width <= 0)
             return false
+        if (screen.window.width === 1024 && [1, 1.25].includes(Mock.zoom)
+            && !planningPanel.checkFactsLayout(2))
+            return false
+        if (screen.window.width === 1440 && [1, 1.25].includes(Mock.zoom)
+            && !planningPanel.checkFactsLayout(3))
+            return false
         if (state === "planning-live") {
             const before = team.planning
             const zoom = Mock.zoom
