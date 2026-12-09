@@ -136,6 +136,41 @@ class TeamReviewTest final : public QObject {
         QCOMPARE(task(id).state, state::ready);
     }
 
+    void reloadRecoversAnInterruptedReviewAndPumpsTheQueue() {
+        const QString interrupted = inReview("Cart", "dev1");
+        const QString waiting = inReview("Checkout", "dev2");
+        QVERIFY(!interrupted.isEmpty());
+        QVERIFY(!waiting.isEmpty());
+        const QString bound = firstReviews(team()).message;
+        QVERIFY(journal_->insertAgentMessage({.id = bound,
+                                              .chainId = bound,
+                                              .toSession = "rev",
+                                              .toGeneration = 1,
+                                              .kind = "review",
+                                              .expectReply = true,
+                                              .state = "delivered",
+                                              .delivery = "auto",
+                                              .deliveredTurn = 10,
+                                              .createdAt = nowIso()}));
+
+        reload();
+
+        QCOMPARE(task(interrupted).state, state::blocked);
+        QCOMPARE(task(interrupted).round, 0);
+        QCOMPARE(task(interrupted).reviewBlock, "review_interrupted");
+        QCOMPARE(task(interrupted).resumeState, state::inProgress);
+        QCOMPARE(firstReviews(team()).reviewing, waiting);
+        const auto request = journal_->agentMessage(bound);
+        QVERIFY(request);
+        QCOMPARE(request->state, "failed");
+        QCOMPARE(request->error, "daemon_restart");
+
+        reload();
+        teams_->reviewFinished("rev", bound, "Verdict: no findings", true);
+        QCOMPARE(task(interrupted).state, state::blocked);
+        QCOMPARE(firstReviews(team()).reviewing, waiting);
+    }
+
     void aReviewThatCannotBeStoredWithItsRequestDoesNotStart() {
         // The journal refuses a team document that binds a review to a request.
         QVERIFY(sql("CREATE TRIGGER refuse_bound BEFORE UPDATE ON teams WHEN NEW.document LIKE "
