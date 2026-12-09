@@ -455,6 +455,22 @@ class TeamPageTest final : public QObject {
         QVERIFY(banner->message().contains("external event"));
     }
 
+    // The user ends planning from the team page; the leader then creates the tasks.
+    void planningBannerEndsPlanning() {
+        QJsonObject data = fixture(1, 1, false, false);
+        data.insert("planning", true);
+        start(data);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        auto* banner = page.findChild<faifo::Banner*>("teamPlanningBanner");
+        QVERIFY(banner);
+        QCOMPARE(banner->action()->objectName(), QStringLiteral("teamPlanningEnd"));
+        banner->action()->click();
+        QCOMPARE(daemon_.last("team.update").value("planning").toBool(true), false);
+        start(fixture(1, 1, false, false));
+        TeamPage planned(teams_.get(), "7", "/work/shop");
+        QVERIFY(!planned.findChild<faifo::Banner*>("teamPlanningBanner"));
+    }
+
     void pausedAndQueueBannersAndTheEmptyPage() {
         start(fixture(1, 4, true, false));
         TeamPage page(teams_.get(), "7", "/work/shop");

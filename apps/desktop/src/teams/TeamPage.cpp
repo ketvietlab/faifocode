@@ -589,6 +589,23 @@ void TeamPage::buildBanners(const QJsonObject& team) {
         });
         layout_->addWidget(banner);
     }
+    if (team.value(QStringLiteral("planning")).toBool()) {
+        auto* banner = new faifo::Banner(
+            faifo::BannerTone::Info, tr("Planning with the leader"),
+            tr("Agree on the plan in the leader's conversation. The leader creates tasks once "
+               "you end planning."),
+            column_);
+        banner->setObjectName(QStringLiteral("teamPlanningBanner"));
+        QAbstractButton* end = banner->setAction(tr("End planning"));
+        end->setObjectName(QStringLiteral("teamPlanningEnd"));
+        teams_->commands()->bind(end, commandKey(QStringLiteral("planning")),
+                                 QStringLiteral("banner"));
+        connect(end, &QAbstractButton::clicked, this, [this] {
+            send(QStringLiteral("planning"), QStringLiteral("banner"),
+                 QStringLiteral("team.update"), {{QStringLiteral("planning"), false}});
+        });
+        layout_->addWidget(banner);
+    }
     if (!team.value(QStringLiteral("paused")).toBool() &&
         team.value(QStringLiteral("quiesced")).toBool()) {
         const bool completed = team.value(QStringLiteral("quiesced_reason")).toString() ==

@@ -510,6 +510,14 @@ Lane nào cũng được: %2</translation>
             <translation>Lượt tự động cho %1</translation>
         </message>
         <message>
+            <source>Planning with the leader.</source>
+            <translation>Đang lên kế hoạch cùng leader.</translation>
+        </message>
+        <message>
+            <source>Planning ended.</source>
+            <translation>Đã chốt kế hoạch.</translation>
+        </message>
+        <message>
             <source>Automatic turns paused.</source>
             <translation>Đã tạm dừng lượt tự động.</translation>
         </message>

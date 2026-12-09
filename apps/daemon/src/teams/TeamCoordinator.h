@@ -504,7 +504,7 @@ class TeamCoordinator : public QObject {
     // The team_start runner's delivery. False when no turn was sent: already started,
     // no goal, no leader, or the journal refused the change.
     bool startLeader(qint64 teamId);
-    // name, goal, integration_branch, merge_policy, leader_writes_requirements, paused,
+    // name, goal, integration_branch, merge_policy, leader_writes_requirements, planning, paused,
     // max_rounds (1 to 5), review_place ("board" or "pull_request"),
     // turn_budget, and repository with an optional reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
@@ -802,6 +802,10 @@ class TeamCoordinator : public QObject {
                                               QList<Update>& updates);
     // Applies context_reset, context_reset_turns, context_reset_idle_minutes and
     // context_reset_tokens from team.update when present.
+    // TeamCoordinatorPlanning.cpp: only the user starts or ends planning.
+    std::optional<TeamError> changePlanning(Team& team, const QJsonObject& changes,
+                                            const QString& actor, QList<Update>& updates) const;
+    void planningEnded(qint64 teamId);
     std::optional<TeamError> changeContextReset(Team& team, const QJsonObject& changes,
                                                 QList<Update>& updates);
     // T-90 (ADR 0123), in TeamCoordinatorRepository.cpp: moves the team to another

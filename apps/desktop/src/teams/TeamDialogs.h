@@ -106,6 +106,8 @@ class NewTeamForm final : public QWidget {
     // T-23: one or two reviewers; two review two tasks at the same time.
     faifo::SegmentedControl* reviewers_;
     faifo::Checkbox* requirements_;
+    // The leader plans with the user and creates no task until the user ends planning.
+    faifo::Checkbox* planning_;
     QLabel* hint_;
     QLabel* error_;
     QHash<QString, TeamAgent> agents_;
