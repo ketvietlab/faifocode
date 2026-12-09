@@ -426,4 +426,12 @@ void removeUnusedLeaderCheckout(const QString& worktree) {
         (void)output(repository, {"worktree", "remove", "--", worktree});
 }
 
+void removeMergedPlanningCheckout(const teams::Team& team, const teams::planning::Round& round) {
+    if (round.state != teams::planning::State::merged ||
+        !isPlanningCheckout(team, round, round.worktree) || !leaveRefusal(round.worktree).isEmpty())
+        return;
+    // Keep the round branch and commits for history, including for squash merges.
+    (void)output(team.repository, {"worktree", "remove", "--", round.worktree});
+}
+
 } // namespace faifocode::daemon::team_git

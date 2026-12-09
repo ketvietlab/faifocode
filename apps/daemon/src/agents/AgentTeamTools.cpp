@@ -58,6 +58,7 @@ QJsonObject tool(const QString& name, const QString& description, const QJsonObj
 
 const QStringList& names() {
     static const QStringList value{QStringLiteral("team_get"),
+                                   QStringLiteral("team_planning_write"),
                                    QStringLiteral("team_tasks"),
                                    QStringLiteral("team_task_route_verify"),
                                    QStringLiteral("team_task_route_decide"),
@@ -138,6 +139,14 @@ QJsonArray teamTools() {
              QStringLiteral("Your team: its goal, settings, members with roles and lanes, and "
                             "your own role and lane."),
              {}),
+        tool(QStringLiteral("team_planning_write"),
+             QStringLiteral("Planning leader only: commit English Markdown to the registered "
+                            "round's plan path. No product changes or shell write access."),
+             {{"round_id", text("The active Planning round ID from team_get.")},
+              {"expected_revision", number("The current Planning revision from team_get.", 0)},
+              {"request_id", text("A replay-safe client request ID.")},
+              {"markdown", text("The complete plan Markdown, at most 64 KiB.")}},
+             {"round_id", "expected_revision", "request_id", "markdown"}),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(
                  "Without task_id: one short row per task (id, title, state, round, owner, "

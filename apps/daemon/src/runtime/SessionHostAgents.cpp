@@ -52,6 +52,17 @@ QJsonObject SessionHost::handleAgentCommand(const QString& token, const QString&
 
 void SessionHost::handleAgentCommandDeferred(const QString& token, const QString& type,
                                              const QJsonObject& payload, CommandCallback done) {
+    if (type == QStringLiteral("agents.team_planning_write")) {
+        const auto owner = agents_->sessionForToken(token);
+        if (!owner) {
+            done({{"ok", false},
+                  {"error_code", "forbidden"},
+                  {"error_message", "An authenticated Planning leader is required."}});
+            return;
+        }
+        writePlanningArtifact(owner->first, owner->second, payload, std::move(done));
+        return;
+    }
     if (isManagedTaskCommand(type)) {
         const auto owner = agents_->sessionForToken(token);
         const auto caller = owner ? agentConversation(owner->first) : std::nullopt;

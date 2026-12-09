@@ -179,7 +179,34 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                             notice =
                                 QStringLiteral("FaifoEngine could not save the checkout change.");
                         } else {
-                            guard->unusedLeaderCheckouts_.insert(previous);
+                            const auto historic = std::find_if(
+                                team->planningRounds.cbegin(), team->planningRounds.cend(),
+                                [&](const auto& past) {
+                                    return past.worktree == previous &&
+                                           past.state == teams::planning::State::merged;
+                                });
+                            if (historic != team->planningRounds.cend() &&
+                                guard->conversationsIn(previous).isEmpty() &&
+                                !guard->workspaceWorktreeRemovalPending(previous)) {
+                                const teams::Team scope{.id = teamId,
+                                                        .repository = repository,
+                                                        .integrationBranch = branch};
+                                guard->workspaceWorktreesBeingRemoved_.insert(previous);
+                                guard->teamGit_.start([guard, scope, past = *historic, previous] {
+                                    team_git::removeMergedPlanningCheckout(scope, past);
+                                    if (guard)
+                                        QMetaObject::invokeMethod(
+                                            guard,
+                                            [guard, previous] {
+                                                if (guard)
+                                                    guard->workspaceWorktreesBeingRemoved_.remove(
+                                                        previous);
+                                            },
+                                            Qt::QueuedConnection);
+                                });
+                            } else {
+                                guard->unusedLeaderCheckouts_.insert(previous);
+                            }
                         }
                     }
                 }

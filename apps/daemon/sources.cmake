@@ -297,6 +297,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamPullRequests.cpp
     src/runtime/TeamPullRequests.h
     src/runtime/SessionHostTeamAgents.cpp
+    src/runtime/SessionHostTeamPlanning.cpp
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
     src/runtime/SessionHostIdleCompaction.cpp

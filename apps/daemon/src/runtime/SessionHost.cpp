@@ -1411,6 +1411,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
+    const auto* leaderTeam = leaderIntegrationTeam(sessionId);
+    const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
+    if (planningAuthor && adapter != QStringLiteral("codex") && adapter != QStringLiteral("claude"))
+        return error(QStringLiteral("planning_provider_unsupported"),
+                     QStringLiteral("Planning authoring requires a guarded Codex or Claude turn."));
     it->leaderCheckoutReady = QDeadlineTimer(0);
     if (managedTasks_) {
         const auto failure = managedTasks_->prepareTurn({sessionId, it->stored.generation, {}});
@@ -1423,7 +1428,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // ADR 0030: no desktop control while a remote client's turn runs. Busy sessions were
     // rejected above, so no turn is active here. A later local turn lifts the marker, so a
     // crash or a missed turn end can only leave control off.
-    if (!computer_tools::setRemoteTurn(sessionId, !localClient) && !localClient &&
+    const bool noComputerControl = !localClient || planningAuthor;
+    if (!computer_tools::setRemoteTurn(sessionId, noComputerControl) && noComputerControl &&
         computer_tools::loadSettings().enabled)
         return error(
             QStringLiteral("computer_policy_error"),
@@ -1579,6 +1585,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     turnOptions.insert(QStringLiteral("model"), it->stored.model);
     turnOptions.insert(QStringLiteral("effort"), it->stored.effort);
     turnOptions.insert(QStringLiteral("execution_policy"), it->stored.executionPolicy);
+    turnOptions.remove(QStringLiteral("planning_guard"));
+    if (planningAuthor) {
+        turnOptions.insert(QStringLiteral("execution_policy"), QStringLiteral("read-only"));
+        turnOptions.insert(QStringLiteral("planning_guard"), true);
+    }
     turnOptions.insert(QStringLiteral("mode"), it->stored.mode);
     // Only the broker's review requests set this; clients cannot (ADR 0067).
     turnOptions.remove(QStringLiteral("review_guard"));

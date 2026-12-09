@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -33,6 +34,7 @@ struct Round final {
     QString worktree;
     QString startRequestId;
     qint64 startTeamRevision{-1};
+    QJsonArray writeReceipts;
 
     [[nodiscard]] QString branch(qint64 teamId) const;
     [[nodiscard]] QString path() const;
@@ -40,6 +42,7 @@ struct Round final {
 
 [[nodiscard]] Round create(qint64 number, const QString& integrationBranch);
 [[nodiscard]] QJsonObject toJson(const Round& round);
+[[nodiscard]] QJsonObject summary(const Round& round, qint64 teamId);
 [[nodiscard]] std::optional<Round> fromJson(const QJsonValue& value);
 
 } // namespace faifocode::daemon::teams::planning

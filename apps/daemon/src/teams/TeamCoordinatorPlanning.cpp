@@ -80,6 +80,41 @@ std::optional<TeamError> TeamCoordinator::recordPlanningCheckout(const qint64 te
     return commit(*team, before, QStringLiteral("daemon"), {});
 }
 
+std::optional<TeamError>
+TeamCoordinator::recordPlanningWrite(const qint64 teamId, const QString& actor,
+                                     const QString& roundId, const qint64 revision,
+                                     const QString& head, QJsonObject receipt) {
+    Team* team = mutableTeam(teamId);
+    if (!team || actorRole(*team, actor) != role::leader)
+        return TeamError{QStringLiteral("forbidden"), QStringLiteral("The leader changed.")};
+    const auto* active = team->activePlanningRound();
+    if (!active || active->id != roundId || active->revision != revision)
+        return TeamError{QStringLiteral("stale_revision"),
+                         QStringLiteral("The Planning round or revision changed.")};
+    if (head.isEmpty() || active->state == planning::State::merging)
+        return TeamError{QStringLiteral("planning_conflict"),
+                         QStringLiteral("The Planning artifact cannot be recorded now.")};
+    const Team before = *team;
+    auto& round = team->planningRounds.last();
+    QList<Update> updates;
+    if (round.commit != head) {
+        round.commit = head;
+        ++round.revision;
+        round.state = planning::State::draft;
+        updates.append(
+            {.kind = QStringLiteral("planning_draft"),
+             .text = QStringLiteral("Planning revision %1 drafted.").arg(round.revision),
+             .data = {{QStringLiteral("round_id"), roundId}, {QStringLiteral("commit"), head}}});
+    }
+    receipt.insert(QStringLiteral("commit"), head);
+    receipt.insert(QStringLiteral("revision"), round.revision);
+    round.writeReceipts.append(receipt);
+    constexpr qsizetype maximumReceipts = 64;
+    while (round.writeReceipts.size() > maximumReceipts)
+        round.writeReceipts.removeFirst();
+    return commit(*team, before, actor, updates, true);
+}
+
 // Planning is the user's: the leader proposes the plan in its conversation, and the user
 // decides when it is agreed. Only the user turns it on or off.
 std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJsonObject& changes,

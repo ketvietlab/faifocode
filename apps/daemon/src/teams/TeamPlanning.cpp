@@ -59,7 +59,20 @@ QJsonObject toJson(const Round& round) {
             {"commit", round.commit},
             {"worktree", round.worktree},
             {"start_request_id", round.startRequestId},
-            {"start_team_revision", round.startTeamRevision}};
+            {"start_team_revision", round.startTeamRevision},
+            {"write_receipts", round.writeReceipts}};
+}
+
+QJsonObject summary(const Round& round, const qint64 teamId) {
+    return {{"id", round.id},
+            {"number", round.number},
+            {"revision", round.revision},
+            {"state", stateName(round.state)},
+            {"path", round.path()},
+            {"commit", round.commit},
+            {"branch", round.branch(teamId)},
+            {"integration_branch", round.integrationBranch},
+            {"checkout_ready", !round.worktree.isEmpty()}};
 }
 
 std::optional<Round> fromJson(const QJsonValue& value) {
@@ -85,7 +98,8 @@ std::optional<Round> fromJson(const QJsonValue& value) {
                  .commit = json.value("commit").toString(),
                  .worktree = json.value("worktree").toString(),
                  .startRequestId = json.value("start_request_id").toString(),
-                 .startTeamRevision = json.value("start_team_revision").toInteger(-1)};
+                 .startTeamRevision = json.value("start_team_revision").toInteger(-1),
+                 .writeReceipts = json.value("write_receipts").toArray()};
 }
 
 } // namespace faifocode::daemon::teams::planning

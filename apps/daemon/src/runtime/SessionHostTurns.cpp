@@ -46,7 +46,7 @@ QString sandboxName(const QJsonObject& options) {
 
 QString approvalPolicy(const QJsonObject& options) {
     // Defence in depth: reviews reach only Claude or Codex with Full access (ReviewerPolicy.h).
-    if (reviewGuard(options))
+    if (reviewGuard(options) || options.value(QStringLiteral("planning_guard")).toBool())
         return QStringLiteral("never");
     return options.value(QStringLiteral("execution_policy")).toString() == QStringLiteral("full")
                ? QStringLiteral("never")
@@ -233,11 +233,12 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
                        {QStringLiteral("permission"), sandboxName(options)},
                        {QStringLiteral("images"), imagePaths(input)}};
-    if (reviewGuard(options)) {
+    if (reviewGuard(options) || options.value(QStringLiteral("planning_guard")).toBool()) {
         params.insert(QStringLiteral("reviewGuard"), true);
         // ADR 0114 §2: a team's review round verifies; anything else stays read-only.
         const QString scratch = reviewScratchDirectory(sessionId);
-        if (options.value(QStringLiteral("review_profile")).toString() ==
+        if (reviewGuard(options) &&
+            options.value(QStringLiteral("review_profile")).toString() ==
                 QStringLiteral("verify") &&
             QDir().mkpath(scratch)) {
             params.insert(QStringLiteral("reviewProfile"), QStringLiteral("verify"));

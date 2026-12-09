@@ -512,6 +512,9 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> recordPlanningCheckout(qint64 teamId, const QString& roundId,
                                                     const QString& worktree, const QString& base,
                                                     const QString& repositoryId);
+    std::optional<TeamError> recordPlanningWrite(qint64 teamId, const QString& actor,
+                                                 const QString& roundId, qint64 revision,
+                                                 const QString& commit, QJsonObject receipt);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
     // kept in the journal. Only `turn_budget` for now; changing it changes no team.

@@ -74,12 +74,15 @@ QString upstreamOf(const QString& path, const QString& branch) {
         .trimmed();
 }
 
-QJsonObject create(Fixture& fixture, const QString& path, const QString& goal = {}) {
+QJsonObject create(Fixture& fixture, const QString& path, const QString& goal = {},
+                   const bool planning = false) {
     return fixture.host->handleCommand(
         request("team.create",
                 {{"repository", path},
                  {"name", "Cart"},
                  {"goal", goal},
+                 {"planning", planning},
+                 {"planning_mode", "rounds"},
                  {"integration_branch", "release/team"},
                  {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
                                       {"developers", QJsonObject{{"provider", "codex"}}},
@@ -216,6 +219,103 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(!team_git::planningMarkdownError(QStringLiteral("# User transcript\n")).isEmpty());
         QVERIFY(!team_git::planningMarkdownError(QStringLiteral("Use `/Users/sample/project`.\n"))
                      .isEmpty());
+    }
+
+    void managedPlanningWritesOnlyTheRoundPathAndRecoversTheSameCommit() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository =
+            QDir(QFileInfo(scratch.path()).canonicalFilePath()).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        const QString draft = "# Planning\n\nVerify the change locally.\n";
+        const auto first = team_git::writePlanningArtifact(team, round, draft);
+        QVERIFY2(first.error.isEmpty(), qPrintable(first.error));
+        QVERIFY(!first.commit.isEmpty());
+        QCOMPARE(team_git::writePlanningArtifact(team, round, draft).commit, first.commit);
+        QVERIFY(
+            !team_git::writePlanningArtifact(team, round, draft + "Changed.\n").error.isEmpty());
+        round.commit = first.commit;
+        const auto next = team_git::writePlanningArtifact(team, round, draft + "Changed.\n");
+        QVERIFY2(next.error.isEmpty(), qPrintable(next.error));
+        QVERIFY(next.commit != first.commit);
+        QCOMPARE(ref(round.worktree, "HEAD^"), first.commit);
+        QCOMPARE(ref(repository, "HEAD"), ready.baseCommit);
+        QVERIFY(QFileInfo::exists(QDir(round.worktree).filePath(round.path())));
+    }
+
+    void managedPlanningRefusesAPathSymlink() {
+#ifdef Q_OS_UNIX
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = QDir(root).filePath("repo");
+        const auto outside = QDir(root).filePath("outside");
+        QVERIFY(QDir().mkdir(outside));
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        QVERIFY(QFile::link(outside, QDir(round.worktree).filePath("docs")));
+        QVERIFY(!team_git::writePlanningArtifact(team, round, "# Planning\n").error.isEmpty());
+        QVERIFY(QDir(outside).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+        QCOMPARE(ref(round.worktree, "HEAD"), ready.baseCommit);
+#endif
+    }
+
+    void planningAuthorToolBindsTheLeaderAndReplaysWithoutAnotherCommit() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const auto created = create(fixture, repo, {}, true);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto team = created.value("team").toObject();
+        const auto id = team.value("planning_round").toObject().value("id").toString();
+        const auto leader = leaderOf(created);
+        QVERIFY(!id.isEmpty());
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        const auto path = executionOf(fixture, leader).worktreePath;
+        QCOMPARE(branch(path), team.value("leader_branch").toString());
+        const auto call = [&](const QString& token, const QJsonObject& body) {
+            const auto reply = std::make_shared<std::optional<QJsonObject>>();
+            fixture.host->handleAgentCommandDeferred(
+                token, "agents.team_planning_write", body,
+                [reply](const auto& value) { *reply = value; });
+            return QTest::qWaitFor([reply] { return reply->has_value(); }, 10000) ? **reply
+                                                                                  : QJsonObject{};
+        };
+        const QJsonObject write{{"round_id", id},
+                                {"expected_revision", 0},
+                                {"request_id", "draft-1"},
+                                {"markdown", "# Planning\n"}};
+        QCOMPARE(call(QStringLiteral("not-an-agent"), write).value("error_code").toString(),
+                 QStringLiteral("forbidden"));
+        const auto token = fixture.host->agentToken(leader);
+        auto spoof = write;
+        spoof.insert("actor", "user");
+        QCOMPARE(call(token, spoof).value("error_code").toString(),
+                 QStringLiteral("invalid_payload"));
+        const auto drafted = call(token, write);
+        QVERIFY2(drafted.value("ok").toBool(), qPrintable(text(drafted)));
+        QCOMPARE(drafted.value("commit").toString(), ref(path, "HEAD"));
+        QCOMPARE(drafted.value("revision").toInteger(), 1);
+        QCOMPARE(call(token, write), drafted);
+        auto changed = write;
+        changed.insert("markdown", "# Different plan\n");
+        QCOMPARE(call(token, changed).value("error_code").toString(),
+                 QStringLiteral("planning_conflict"));
+        QCOMPARE(ref(path, "HEAD"), drafted.value("commit").toString());
     }
 
     void creationAndPollingFastForwardIntegrationWithoutMovingATask() {

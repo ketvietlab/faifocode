@@ -222,6 +222,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         return createTeam(payload);
     if (type == QStringLiteral("team.update"))
         return answer(teams_->update(teamId, payload, QStringLiteral("user")));
+    if (type == QStringLiteral("team.planning.start"))
+        return answer(teams_->startPlanning(teamId, payload, QStringLiteral("user")));
     if (type == QStringLiteral("team.start"))
         return answer(teams_->startNow(teamId, QStringLiteral("user")));
     if (type == QStringLiteral("team.startAt.update"))
@@ -387,7 +389,20 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
                        QStringLiteral("The requested permission was not authorized."));
     draft.leaderWritesRequirements =
         payload.value(QStringLiteral("leader_writes_requirements")).toBool(true);
-    draft.planning = payload.value(QStringLiteral("planning")).toBool();
+    const auto planning = payload.value(QStringLiteral("planning"));
+    const auto planningMode = payload.value(QStringLiteral("planning_mode"));
+    if ((!planning.isUndefined() && !planning.isBool()) ||
+        (!planningMode.isUndefined() && planningMode.toString() != QStringLiteral("rounds")))
+        return failure(QStringLiteral("invalid_payload"),
+                       QStringLiteral("Invalid Planning option."));
+    draft.planning = planning.toBool();
+    if (draft.planning && planningMode.toString() == QStringLiteral("rounds")) {
+        if (draft.repository.isEmpty() || draft.integrationBranch.isEmpty())
+            return failure(
+                QStringLiteral("planning_conflict"),
+                QStringLiteral("Planning requires a repository and an integration branch."));
+        draft.planningRounds.append(teams::planning::create(1, draft.integrationBranch));
+    }
     // Missing preference follows the prompt, including older clients; never consult OS locale.
     if (payload.contains(QStringLiteral("language"))) {
         draft.language = payload.value(QStringLiteral("language")).toString();

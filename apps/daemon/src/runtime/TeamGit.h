@@ -49,7 +49,11 @@ struct PlanningArtifact final {
 // Only the expected single regular Markdown blob may differ from the pinned base.
 [[nodiscard]] PlanningArtifact planningArtifact(const teams::Team& team,
                                                 const teams::planning::Round& round);
+[[nodiscard]] PlanningArtifact writePlanningArtifact(const teams::Team& team,
+                                                     const teams::planning::Round& round,
+                                                     const QString& markdown);
 void removeUnusedLeaderCheckout(const QString& worktree);
+void removeMergedPlanningCheckout(const teams::Team& team, const teams::planning::Round& round);
 
 // Fetch and, when safe, fast-forward the integration branch. An empty reason means ready.
 [[nodiscard]] QString syncIntegration(const teams::Team& team,

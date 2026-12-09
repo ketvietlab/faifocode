@@ -188,6 +188,10 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
     json.remove(QStringLiteral("planning_rounds"));
+    const auto* activeRound = team.activePlanningRound();
+    json.insert(QStringLiteral("planning_round"),
+                activeRound ? QJsonValue(planning::summary(*activeRound, team.id))
+                            : QJsonValue(QJsonValue::Null));
     // The daemon's own bookkeeping: clients see what was sent as the members' turns.
     json.remove(QStringLiteral("outbox"));
     QJsonArray members;
@@ -218,9 +222,9 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.insert(QStringLiteral("leader_integration_branch"), leaderIntegration);
     // The leader works on its own copy of that branch.
     if (!leaderIntegration.isEmpty()) {
-        const auto* round = team.activePlanningRound();
-        json.insert(QStringLiteral("leader_branch"),
-                    round ? round->branch(team.id) : branch_names::leaderBranch(team.id));
+        json.insert(QStringLiteral("leader_branch"), activeRound
+                                                         ? activeRound->branch(team.id)
+                                                         : branch_names::leaderBranch(team.id));
     }
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));

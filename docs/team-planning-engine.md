@@ -55,6 +55,11 @@ the old branch nor rewrites older task references.
 ## Local wire and agent tools
 
 Advertise `teams.planning/1` in `daemon.hello` only with the complete local contract.
+An aware client creating a team sends `planning_mode: "rounds"` alongside the `planning`
+checkbox. Clients omitting this marker retain the legacy flag behavior. A managed author
+turn is read-only in Codex or Claude, regardless of the conversation's general permission.
+The separately authorized plan tool commits only the round Markdown. Other providers do not
+start managed authoring turns until their protective execution profiles are supported.
 `team.get` and `team.changed` carry `planning_round` (current round or null) and
 `last_merged_plan` (bounded reference or null). A round summary includes `id`, `number`,
 `state`, `revision`, `path`, `commit`, `branch`, `integration_branch`, reviewer identity,

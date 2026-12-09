@@ -571,6 +571,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void prepareTeamTask(const QJsonObject& request, std::function<void()> then);
     void prepareTeamOperation(const QString& sessionId, const QString& operation,
                               const QJsonObject& payload, std::function<void()> then);
+    void writePlanningArtifact(const QString& sessionId, qint64 generation,
+                               const QJsonObject& payload, CommandCallback done);
+    QSet<qint64> planningWrites_;
     // The member a leader names by its conversation number; empty when it is not on the team.
     [[nodiscard]] QString teamMemberByNumber(const teams::Team& team, const QString& number) const;
     [[nodiscard]] QJsonObject createTeam(const QJsonObject& payload);
