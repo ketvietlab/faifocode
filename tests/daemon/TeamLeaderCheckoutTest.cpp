@@ -375,7 +375,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         const auto unrelated = root + "/unrelated";
         seedRepository(unrelated, false);
         git(unrelated, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
-                        "commit.gpgsign=false", "commit", "--amend", "-qm", "Unrelated root"});
+                        "commit.gpgsign=false", "commit", "--amend", "--allow-empty", "-qm",
+                        "Unrelated root"});
         git(repository, {"remote", "add", "origin", unrelated});
         const auto rejected = team_git::preparePlanningCheckout(team, round, round.worktree);
         QVERIFY2(rejected.error.isEmpty(), qPrintable(rejected.error));
