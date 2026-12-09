@@ -174,8 +174,10 @@ QString teamInstructions(const QString& role) {
                    "for the user.");
     } else if (role == QStringLiteral("developer")) {
         lines << QStringLiteral(
-            "Work only on the task assigned to you, in its worktree. Stay inside your "
-            "lane, or say on the task why you could not. Report through the task with "
+            "Work only on the task assigned to you. Its worktree is the default. If the task "
+            "requires steps outside it and your permissions allow them, carry them out. "
+            "Stay inside your lane, or say on the task why you could not. Report through "
+            "the task with "
             "team_task_update (state, note, met marks, pull request), not through "
             "messages. When your task has steps, work them in order on its one branch, "
             "mark each step's criteria met as you finish it, and hand the task to review "

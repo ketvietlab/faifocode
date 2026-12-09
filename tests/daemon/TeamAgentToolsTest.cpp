@@ -479,6 +479,9 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(!leader.contains("paths"));
         QVERIFY(developer.contains("Call team_get"));
         QVERIFY(developer.contains("Report through the task"));
+        QVERIFY(developer.contains("Its worktree is the default"));
+        QVERIFY(developer.contains("requires steps outside it and your permissions allow them"));
+        QVERIFY(!developer.contains("the task assigned to you, in its worktree"));
         QVERIFY(developer.contains("Do not merge."));
         QVERIFY(developer.contains("submit evidence once"));
         QVERIFY(developer.contains("chosen route requires review"));
