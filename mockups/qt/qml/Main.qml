@@ -47,6 +47,41 @@ Basic.ApplicationWindow {
     // The terminal below the editor (editor/terminal).
     property bool editorTerminal: false
     // A file the editor opens (editor/markdown), and whether Markdown shows its source.
+    readonly property var planningDocuments: teams.planningDocuments
+    readonly property var planningReferences: ({
+        "docs/decisions/onboarding-scope.md": "# Onboarding scope reference\n\nKeep existing customer data unchanged. This reference does not approve the plan."
+    })
+    function openPlanningDocument(path) {
+        editorFile = path
+        editorSource = false
+        editor.setMarkdownMode("preview")
+        screen = "editor"
+    }
+    function checkExistingPlanningTab(path, markdown) {
+        if (screen !== "editor" || editor.current === path || !editor.tabs.includes(path))
+            return false
+        editor.openFile(path)
+        return editor.source === markdown
+    }
+    function openPlanningReference(kind, round) {
+        if (kind === "decision" && planningReferences[round.decision] !== undefined) {
+            openPlanningDocument(round.decision)
+        } else if (kind === "atlas" && round.atlas && !round.missingAtlas) {
+            showScreen("atlas")
+        } else {
+            notify("Reference unavailable in this fixture. The Markdown plan is still available.")
+        }
+    }
+    function openPlanningLeader(repositoryName, leader, teamName, goal, round) {
+        openConversation(repositoryName, Object.assign({}, leader, {
+            title: "Planning round " + round.number + " · " + teamName,
+            worktree: round.branch,
+            transcript: "team-planning",
+            planningContext: { number: round.number, path: round.path, goal: goal, branch: round.branch, pr: round.pr },
+            hasPlan: false
+        }))
+        workspace.setViewMode("chat")
+    }
     property string editorFile: ""
     property bool editorSource: false
     property string settingsTab: "appearance"
@@ -364,7 +399,9 @@ Basic.ApplicationWindow {
         let valid = true
         if (Mock.initialScreen === "schedules") valid = schedules.evidenceChecks(Mock.initialState)
         if (Mock.initialScreen === "workspace" && ["schedule-new", "schedule-repeat", "schedule-ready", "schedule-more", "schedule-at", "schedule-weekly", "schedule-existing"].includes(Mock.initialState)) valid = workspace.scheduleEvidenceChecks(Mock.initialState)
-        if (Mock.initialScreen === "teams") valid = teams.scheduleEvidenceChecks(Mock.initialState, Mock.initialPanel)
+        if (Mock.initialScreen === "teams")
+            valid = Mock.initialState.startsWith("planning-") ? teams.planningEvidenceChecks(Mock.initialState)
+                                                            : teams.scheduleEvidenceChecks(Mock.initialState, Mock.initialPanel)
         if (Mock.initialScreen === "atlas" && app.width >= 1440 && app.height >= 900 && FaifoTheme.zoom === 1)
             valid = atlas.evidenceChecks()
         if (!valid) console.warn("QML evidence check failed: " + Mock.initialScreen + "/" + Mock.initialState + "/" + Mock.initialPanel)
@@ -511,7 +548,7 @@ Basic.ApplicationWindow {
             if (state === "sign-in")
                 Qt.callLater(connections.openSignIn)
         }
-        if (name === "teams")
+        if (name === "teams" && state)
             teams.showState(state)
         if (name === "atlas")
             atlas.selectFlow(state === "sync" ? 1 : 0)
@@ -722,7 +759,7 @@ Basic.ApplicationWindow {
                                "atlas", "mobile-picker", "teams", "brand"].indexOf(app.screen)
 
                 WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
-                EditorScreen { window: app }
+                EditorScreen { id: editor; window: app }
                 SourceControlScreen { window: app }
                 ConnectionsScreen { id: connections; window: app }
                 SettingsScreen { window: app }

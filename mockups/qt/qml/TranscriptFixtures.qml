@@ -70,6 +70,16 @@ QtObject {
         return blocks
     }
 
+    function teamPlanning(round) {
+        return [
+            { type: "day", text: "Team Planning · Round " + round.number },
+            { type: "user", text: round.goal },
+            { type: "commentary", text: "Planning in simulated worktree " + round.branch + "." },
+            { type: "answer", status: "", markdown:
+                "The round's scope lives in `" + round.path + "`. We can discuss it here, then review the exact revision on simulated PR #"
+                + round.pr + ". No implementation tasks are created before the plan merges." }
+        ]
+    }
     readonly property var teamAssignment: [
         { type: "day", text: "Today" },
         { type: "team", kind: "assignment", team: releaseTeam.name, task: "T-3",
