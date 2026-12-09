@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("faifoctl");
     QCommandLineParser parser;
-    parser.setApplicationDescription("Manage a running FaifoAgent without a Desktop UI.");
+    parser.setApplicationDescription("Manage a running FaifoEngine without a Desktop UI.");
     parser.addHelpOption();
     parser.addOptions({{"socket", "Local socket path.", "path"},
                        {"token-file", "Owner-only local token file.", "path"},
@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
     deadline.setSingleShot(true);
     QObject::connect(&deadline, &QTimer::timeout, &app, [&] {
         QTextStream(stderr)
-            << "FaifoAgent operation timed out. Check the service and socket paths.\n";
+            << "FaifoEngine operation timed out. Check the service and socket paths.\n";
         app.quit();
     });
     deadline.start(seconds * 1000);

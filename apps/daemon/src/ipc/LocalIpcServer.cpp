@@ -37,7 +37,7 @@ QString lockPathFor(const QString& serverName) {
     }
     const QString digest = QString::fromLatin1(
         QCryptographicHash::hash(serverName.toUtf8(), QCryptographicHash::Sha256).toHex());
-    return QDir(runtime).filePath(QStringLiteral("faifoagent-%1.lock").arg(digest));
+    return QDir(runtime).filePath(QStringLiteral("faifoengine-%1.lock").arg(digest));
 }
 
 // Past this many unsent bytes a client's next request is not read until it reads what it was
@@ -73,7 +73,7 @@ bool LocalIpcServer::listen() {
     }
     lock_ = std::make_unique<QLockFile>(lockPathFor(serverName_));
     if (!lock_->tryLock()) {
-        error_ = QStringLiteral("Another FaifoAgent owns the local endpoint.");
+        error_ = QStringLiteral("Another FaifoEngine owns the local endpoint.");
         lock_.reset();
         return false;
     }
@@ -139,7 +139,7 @@ void LocalIpcServer::acceptConnections() {
                 {QStringLiteral("message_type"), QStringLiteral("daemon.connection")}};
             const QByteArray frame = protocol::encodeFrame(
                 protocol::failure(synthetic, QStringLiteral("connection_limit"),
-                                  QStringLiteral("Too many local connections to FaifoAgent.")));
+                                  QStringLiteral("Too many local connections to FaifoEngine.")));
             connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
             socket->write(frame);
             socket->flush();
@@ -337,8 +337,9 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
         return;
     }
     if (shuttingDown_) {
-        send(socket, protocol::failure(request, QStringLiteral("daemon_restarting"),
-                                       QStringLiteral("FaifoAgent is restarting for an upgrade.")));
+        send(socket,
+             protocol::failure(request, QStringLiteral("daemon_restarting"),
+                               QStringLiteral("FaifoEngine is restarting for an upgrade.")));
         return;
     }
     if (!it->agentToken.isEmpty()) {
@@ -375,13 +376,13 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             send(socket,
                  protocol::failure(
                      request, QStringLiteral("invalid_replacement_version"),
-                     QStringLiteral("The replacement must be newer than this FaifoAgent.")));
+                     QStringLiteral("The replacement must be newer than this FaifoEngine.")));
             return;
         }
         if (host_->hasActiveSessions()) {
             send(socket, protocol::failure(
                              request, QStringLiteral("daemon_busy"),
-                             QStringLiteral("An active turn prevents FaifoAgent replacement.")));
+                             QStringLiteral("An active turn prevents FaifoEngine replacement.")));
             return;
         }
         shuttingDown_ = true;
@@ -397,7 +398,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                  protocol::failure(
                      request, QStringLiteral("unsupported"),
                      QStringLiteral(
-                         "Claude credential settings are unavailable on this FaifoAgent.")));
+                         "Claude credential settings are unavailable on this FaifoEngine.")));
             return;
         }
         const QPointer<QLocalSocket> guard(socket);

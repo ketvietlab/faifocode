@@ -50,7 +50,7 @@ void SettingsIdleCompaction::refresh() { request(QStringLiteral("agentOptions.re
 
 void SettingsIdleCompaction::request(const QString& operation, const QJsonObject& payload) {
     if (!requester_) {
-        status_->setText(tr("Connect to an updated FaifoAgent on this computer to change this."));
+        status_->setText(tr("Connect to an updated FaifoEngine on this computer to change this."));
         return;
     }
     const bool saving = operation.endsWith(QStringLiteral(".apply"));

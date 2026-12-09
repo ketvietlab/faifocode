@@ -734,7 +734,7 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         result = acknowledge(request, clientId);
     } else {
         result = error(QStringLiteral("unknown_operation"),
-                       QStringLiteral("The requested FaifoAgent operation is not supported."));
+                       QStringLiteral("The requested FaifoEngine operation is not supported."));
     }
 
     if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&

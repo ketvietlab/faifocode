@@ -69,13 +69,13 @@ void SshDaemonInstaller::review(const QString& action) {
     if (state_ != State::Idle)
         return;
     if (action != "install" && action != "start" && action != "uninstall") {
-        fail(tr("Unknown FaifoAgent operation."));
+        fail(tr("Unknown FaifoEngine operation."));
         return;
     }
     if (!work_->isValid() || !tunnel_ || tunnel_->hostKeyStatus() != HostKeyStatus::Verified ||
         (tunnel_->state() != SshTunnel::State::DaemonSocketMissing &&
          tunnel_->state() != SshTunnel::State::Connected)) {
-        fail(tr("Verify this SSH host before managing its FaifoAgent."));
+        fail(tr("Verify this SSH host before managing its FaifoEngine."));
         return;
     }
     if (action == "install" && !channel_.configured()) {
@@ -142,9 +142,9 @@ void SshDaemonInstaller::command(const QJsonObject& description, bool transactio
                 return;
             if (cancelled_) {
                 complete(false, rolledBack_ || !transaction
-                                    ? tr("FaifoAgent operation cancelled; no installation changes "
+                                    ? tr("FaifoEngine operation cancelled; no installation changes "
                                          "were retained.")
-                                    : tr("FaifoAgent operation cancelled. Rollback could not be "
+                                    : tr("FaifoEngine operation cancelled. Rollback could not be "
                                          "confirmed; check "
                                          "the host before retrying."));
                 return;
@@ -152,12 +152,12 @@ void SshDaemonInstaller::command(const QJsonObject& description, bool transactio
             if (transaction && code == 0 && exit == QProcess::NormalExit &&
                 process->property("committed").toBool()) {
                 complete(true, action_ == "uninstall"
-                                   ? tr("FaifoAgent uninstalled. User data was retained.")
-                                   : tr("FaifoAgent installed and connected over SSH."));
+                                   ? tr("FaifoEngine uninstalled. User data was retained.")
+                                   : tr("FaifoEngine installed and connected over SSH."));
                 return;
             }
             if (transaction || code != 0 || preflight_.isEmpty()) {
-                QString message = failureMessage_.isEmpty() ? tr("FaifoAgent operation failed.")
+                QString message = failureMessage_.isEmpty() ? tr("FaifoEngine operation failed.")
                                                             : failureMessage_;
                 if (transaction && process->property("committed").toBool())
                     message +=
@@ -190,7 +190,7 @@ void SshDaemonInstaller::command(const QJsonObject& description, bool transactio
                 });
             } else {
                 if (!preflight_.value("installed").toBool()) {
-                    fail(tr("There is no receipt for a FaifoAgent installed by FaifoCode. Nothing "
+                    fail(tr("There is no receipt for a FaifoEngine installed by FaifoCode. Nothing "
                             "was changed."));
                     return;
                 }
@@ -204,7 +204,7 @@ void SshDaemonInstaller::command(const QJsonObject& description, bool transactio
                            if (process->state() == QProcess::NotRunning)
                                return;
                            process->closeWriteChannel();
-                           fail(tr("FaifoAgent installation timed out."));
+                           fail(tr("FaifoEngine installation timed out."));
                        });
 }
 void SshDaemonInstaller::readProcess() {
@@ -238,7 +238,7 @@ void SshDaemonInstaller::readProcess() {
                 process_->write("commit\n");
                 process_->closeWriteChannel();
             } else {
-                setState(State::Connecting, tr("Verifying FaifoAgent connection…"));
+                setState(State::Connecting, tr("Verifying FaifoEngine connection…"));
                 if (!cancelled_ && !terminal_)
                     emit connectionRequested();
             }
@@ -251,7 +251,7 @@ void SshDaemonInstaller::readProcess() {
     }
 }
 void SshDaemonInstaller::describe() {
-    setState(State::Consent, tr("Review FaifoAgent operation."));
+    setState(State::Consent, tr("Review FaifoEngine operation."));
     if (terminal_ || cancelled_)
         return;
     const QString release = artifact_ ? artifact_->version : preflight_.value("version").toString();
@@ -265,12 +265,12 @@ void SshDaemonInstaller::describe() {
                                                 : tr("Uninstall");
     const QString behavior =
         action_ == "uninstall"
-            ? tr("Stops only an idle managed FaifoAgent and removes its active runtime. User data "
+            ? tr("Stops only an idle managed FaifoEngine and removes its active runtime. User data "
                  "and "
                  "credentials remain.")
             : tr("Starts a user process for SSH; no login service or sudo. An upgrade stops only "
-                 "an idle managed FaifoAgent. Rollback restores the previous runtime and data.");
-    emit consentRequested(tr("%1 FaifoAgent %2 on %3\nSSH host key: %4\nArchitecture: %5%6\n"
+                 "an idle managed FaifoEngine. Rollback restores the previous runtime and data.");
+    emit consentRequested(tr("%1 FaifoEngine %2 on %3\nSSH host key: %4\nArchitecture: %5%6\n"
                              "Location: ~/.local/opt/faifocode (this account only).\n%7")
                               .arg(verb, release, tunnel_ ? tunnel_->targetAlias() : QString(),
                                    fingerprint_, preflight_.value("arch").toString(), size,
@@ -335,7 +335,7 @@ void SshDaemonInstaller::connectionResult(bool connected) {
     if (state_ != State::Connecting || !process_ || cancelled_ || terminal_)
         return;
     if (!connected || !identityMatches(true)) {
-        fail(tr("FaifoAgent connection did not verify. Restoring the previous installation."));
+        fail(tr("FaifoEngine connection did not verify. Restoring the previous installation."));
         return;
     }
     commitSent_ = true;

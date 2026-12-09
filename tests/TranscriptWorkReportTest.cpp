@@ -61,7 +61,7 @@ QJsonObject mockReport() {
                     "The 4.45:1 label now reaches 4.6:1 · sweep regression added · merged"},
                    {"verified", QJsonArray{"code", "tests", "build", "capture"}}}),
              item("picker-daemon", "Repository picker · #164",
-                  "FaifoAgent lists another repository's worktrees", "done", 4, 4,
+                  "FaifoEngine lists another repository's worktrees", "done", 4, 4,
                   {{"evidence", "Lists them without switching or enrolling the repository · "
                                 "daemon_worktree_context 2/2 passed"},
                    {"verified", QJsonArray{"code", "tests"}}}),
@@ -72,7 +72,7 @@ QJsonObject mockReport() {
                    {"remaining", "Worktree counts, the window's call site and the dialog tests"},
                    {"next", next("Finish the dialog and run its tests", "agent")},
                    {"verified", QJsonArray{"code"}}}),
-             item("picker-adr", "Repository picker · #164", "ADR 0105 and FaifoAgent version",
+             item("picker-adr", "Repository picker · #164", "ADR 0105 and FaifoEngine version",
                   "waiting", 2, 2, {{"next", next("Write them once the dialog lands", "agent")}}),
              item("issue-402", "Decisions", "#402 Retire the compatibility stylesheet", "waiting",
                   4, 4,
@@ -479,7 +479,7 @@ void AgentWorkspaceViewTest::workReportPaneFollowsItsConversation() {
     }
     pane.acceptReport("first", ledger(1, "active"), {});
     QCOMPARE(pane.report().value("version").toInt(), 2);
-    pane.acceptReport("first", {}, "FaifoAgent is restarting.");
+    pane.acceptReport("first", {}, "FaifoEngine is restarting.");
     QCOMPARE(pane.report().value("version").toInt(), 2);
     QVERIFY(pane.message().isEmpty());
 
@@ -501,9 +501,9 @@ void AgentWorkspaceViewTest::workReportPaneFollowsItsConversation() {
     pane.acceptReport("second", {}, {});
     QTRY_VERIFY((empty = findVisibleItem(root, "workReportEmpty")) != nullptr);
     QVERIFY(empty->property("text").toString().startsWith("No work report yet"));
-    pane.acceptReport("second", {}, "Update FaifoAgent to see the work report.");
+    pane.acceptReport("second", {}, "Update FaifoEngine to see the work report.");
     QTRY_COMPARE(empty->property("text").toString(),
-                 QStringLiteral("Update FaifoAgent to see the work report."));
+                 QStringLiteral("Update FaifoEngine to see the work report."));
 }
 
 // The header's Changes opens this tab: the worktree's uncommitted files as the kit card, each

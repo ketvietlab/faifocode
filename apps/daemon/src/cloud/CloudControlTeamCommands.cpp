@@ -40,7 +40,7 @@ void CloudControlClient::executeTeamCommand(const QJsonObject& command, const QJ
     if (!SessionHost::isRemoteTeamCommand(kind)) {
         answer(scoped,
                refusal(QStringLiteral("unknown_operation"),
-                       QStringLiteral("The requested FaifoAgent operation is not supported.")));
+                       QStringLiteral("The requested FaifoEngine operation is not supported.")));
         return;
     }
     // §5: only for this Mac and the account that owns it, under the capability the kind

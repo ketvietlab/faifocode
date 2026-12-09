@@ -43,7 +43,7 @@ class Fixture {
     }
     QSqlDatabase connection() const {
         for (const auto& candidate : QSqlDatabase::connectionNames())
-            if (candidate.startsWith("faifoagent-") &&
+            if (candidate.startsWith("faifoengine-") &&
                 QSqlDatabase::database(candidate).databaseName() == path)
                 return QSqlDatabase::database(candidate);
         return {};

@@ -98,7 +98,7 @@ QString teamInstructions(const QString& role) {
                    "developer_leader; high risk, uncertainty or missing evidence uses "
                    "developer_reviewer. Request a reviewer only when policy requires it or "
                    "you give a concrete reason. Confidence above 90 is only supplementary; "
-                   "it never replaces FaifoAgent gates, evidence or user permission. A validated "
+                   "it never replaces FaifoEngine gates, evidence or user permission. A validated "
                    "developer_leader decision moves that exact committed head to Ready. "
                    "Unsupported proof goes directly to independent review; do not repeat a "
                    "leader pass. Completion still requires trusted merge facts.")

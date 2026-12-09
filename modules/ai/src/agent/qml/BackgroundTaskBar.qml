@@ -445,7 +445,7 @@ Rectangle {
             visible: bar.offline && !bar.collapsed
             Layout.fillWidth: true
             Layout.margins: FaifoTheme.px(4, FaifoTheme.zoom)
-            text: "FaifoAgent is unreachable. These tasks may have ended; Stop and live output return when it reconnects."
+            text: "FaifoEngine is unreachable. These tasks may have ended; Stop and live output return when it reconnects."
             color: FaifoTheme.t.textMuted
             font.family: FaifoTheme.fontFamily
             font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels

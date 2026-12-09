@@ -4,7 +4,7 @@
 
 namespace faifocode {
 
-// The data directory FaifoCode Pro shares with FaifoAgent and its helpers:
+// The data directory FaifoCode Pro shares with FaifoEngine and its helpers:
 // <GenericDataLocation>/Ketsuite/FaifoCode.
 [[nodiscard]] QString productDataDirectory();
 

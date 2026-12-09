@@ -200,7 +200,7 @@ QString remoteSocketProbe() {
         "fi; "
         "if [ -z \"$s\" ]; then r=\"${XDG_RUNTIME_DIR:-}\"; "
         "if [ -z \"$r\" ] && [ -d \"/run/user/$(id -u)\" ]; then r=\"/run/user/$(id -u)\"; fi; "
-        "if [ -z \"$r\" ]; then r=\"$d\"; fi; s=\"$r/faifoagent-v0\"; fi; "
+        "if [ -z \"$r\" ]; then r=\"$d\"; fi; s=\"$r/faifoengine-v0\"; fi; "
         "k=\"${FAIFOCODE_DAEMON_TOKEN_FILE:-}\"; "
         "if [ -z \"$k\" ]; then k=$(v FAIFOCODE_DAEMON_TOKEN_FILE); fi; "
         "if [ -z \"$k\" ]; then k=\"$d/daemon/local.token\"; fi; "

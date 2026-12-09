@@ -174,18 +174,18 @@ void DaemonClient::handleDisconnected() {
                     call.callback(
                         {},
                         QStringLiteral(
-                            "FaifoAgent disconnected. Reload storage settings before retrying."));
+                            "FaifoEngine disconnected. Reload storage settings before retrying."));
             } else if (call.type.startsWith(QStringLiteral("provider.claude.credentials."))) {
                 if (call.callback)
                     call.callback(
                         {},
-                        QStringLiteral("FaifoAgent disconnected. Check the saved credential state "
+                        QStringLiteral("FaifoEngine disconnected. Check the saved credential state "
                                        "before retrying."));
             } else if (replaysAfterDisconnect(call.type)) {
                 interrupted.append(std::move(call));
             } else if (call.type != QStringLiteral("daemon.hello") &&
                        call.type != QStringLiteral("daemon.prepare_upgrade") && call.callback) {
-                call.callback({}, QStringLiteral("FaifoAgent disconnected before confirming the "
+                call.callback({}, QStringLiteral("FaifoEngine disconnected before confirming the "
                                                  "request. Check its result before retrying."));
             }
         }
@@ -204,20 +204,21 @@ void DaemonClient::handleDisconnected() {
                     call.callback(
                         {},
                         QStringLiteral(
-                            "FaifoAgent disconnected. Reload storage settings before retrying."));
+                            "FaifoEngine disconnected. Reload storage settings before retrying."));
                 continue;
             }
             if (call.type.startsWith(QStringLiteral("provider.claude.credentials."))) {
                 if (call.callback)
-                    call.callback({}, QStringLiteral(
-                                          "FaifoAgent disconnected. Retry the credential operation "
-                                          "after reconnecting."));
+                    call.callback(
+                        {},
+                        QStringLiteral("FaifoEngine disconnected. Retry the credential operation "
+                                       "after reconnecting."));
                 continue;
             }
             enqueue(std::move(call));
         }
         if (wasReady) {
-            emit disconnected(QStringLiteral("FaifoAgent disconnected."));
+            emit disconnected(QStringLiteral("FaifoEngine disconnected."));
         }
         scheduleReconnect();
     }
@@ -608,7 +609,7 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
     const QJsonObject payload = envelope.value(QStringLiteral("payload")).toObject();
     if (!payload.value(QStringLiteral("ok")).toBool()) {
         call.callback(payload, payload.value(QStringLiteral("error_message"))
-                                   .toString(QStringLiteral("FaifoAgent rejected the request.")));
+                                   .toString(QStringLiteral("FaifoEngine rejected the request.")));
         return;
     }
     call.callback(payload, {});
@@ -655,15 +656,15 @@ QString DaemonClient::daemonExecutable() {
     const QDir applicationDirectory(QCoreApplication::applicationDirPath());
     // Windows only treats a file with an executable suffix as executable.
 #if defined(Q_OS_WIN)
-    const QString name = QStringLiteral("faifoagent.exe");
+    const QString name = QStringLiteral("faifoengine.exe");
 #else
-    const QString name = QStringLiteral("faifoagent");
+    const QString name = QStringLiteral("faifoengine");
 #endif
     const QStringList candidates{
         applicationDirectory.filePath(name),
         applicationDirectory.filePath(QStringLiteral("../Helpers/") + name),
         applicationDirectory.filePath(QStringLiteral("../../../") + name),
-        QStandardPaths::findExecutable(QStringLiteral("faifoagent"))};
+        QStandardPaths::findExecutable(QStringLiteral("faifoengine"))};
     for (const QString& candidate : candidates) {
         if (!candidate.isEmpty() && QFileInfo(candidate).isExecutable()) {
             return QFileInfo(candidate).absoluteFilePath();

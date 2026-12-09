@@ -1808,7 +1808,7 @@ class DaemonProtocolTest final : public QObject {
         const auto replayBefore = journal.compactedEventsAfter("s", 1, 0, 500).events;
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -1987,7 +1987,7 @@ class DaemonProtocolTest final : public QObject {
         QCOMPARE(journal.appendEvent("s", 1, "user.message", {{"text", "seed"}}), 1);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());
@@ -2262,7 +2262,7 @@ class DaemonProtocolTest final : public QObject {
                      qint64(2));
             QSqlDatabase db;
             for (const auto& name : QSqlDatabase::connectionNames())
-                if (name.startsWith("faifoagent-") &&
+                if (name.startsWith("faifoengine-") &&
                     QSqlDatabase::database(name).databaseName() == path)
                     db = QSqlDatabase::database(name);
             QVERIFY(db.isOpen());
@@ -2853,7 +2853,7 @@ class DaemonProtocolTest final : public QObject {
         QCOMPARE(aged, 2);
         DaemonService second(configuration);
         QVERIFY(!second.start());
-        QVERIFY2(second.errorString().contains("Another FaifoAgent"),
+        QVERIFY2(second.errorString().contains("Another FaifoEngine"),
                  qPrintable(second.errorString()));
         QLocalSocket client;
         client.connectToServer(configuration.socketName);
@@ -2958,7 +2958,7 @@ class DaemonProtocolTest final : public QObject {
             0);
         DaemonService second(configuration);
         QVERIFY(!second.start());
-        QVERIFY2(second.errorString().contains("Another FaifoAgent"),
+        QVERIFY2(second.errorString().contains("Another FaifoEngine"),
                  qPrintable(second.errorString()));
         QCOMPARE(readToken(), served);
 #else

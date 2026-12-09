@@ -77,7 +77,7 @@ verifyDaemonRelease(const DaemonReleaseChannel& channel, const QByteArray& manif
         return reject("The signed release manifest is not a JSON object.");
     const auto root = document.object();
     static const QRegularExpression revisionPattern("^[0-9a-f]{12,40}$");
-    if (root.value("schema").toInt() != 1 || root.value("product") != "faifoagent" ||
+    if (root.value("schema").toInt() != 1 || root.value("product") != "faifoengine" ||
         root.value("version").toString() != channel.version ||
         root.value("tag").toString() != "v" + channel.version ||
         !revisionPattern.match(root.value("revision").toString()).hasMatch() ||
@@ -106,6 +106,6 @@ verifyDaemonRelease(const DaemonReleaseChannel& channel, const QByteArray& manif
             return reject("The signed Linux artifact descriptor is invalid or ambiguous.");
         found = artifact;
     }
-    return found ? found : reject("No matching Linux FaifoAgent artifact is available.");
+    return found ? found : reject("No matching Linux FaifoEngine artifact is available.");
 }
 } // namespace faifocode::remote::ssh

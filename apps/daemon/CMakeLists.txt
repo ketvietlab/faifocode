@@ -135,15 +135,15 @@ add_custom_target(faifocode_build_identity
     COMMENT "Recording the daemon's source revision"
     VERBATIM
 )
-add_executable(faifoagent src/main.cpp)
-add_dependencies(faifoagent faifocode_build_identity)
-target_include_directories(faifoagent PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(faifoagent PRIVATE faifocode_daemon_core FaifoCodeCM::core)
-faifocode_enable_warnings(faifoagent)
+add_executable(faifoengine src/main.cpp)
+add_dependencies(faifoengine faifocode_build_identity)
+target_include_directories(faifoengine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(faifoengine PRIVATE faifocode_daemon_core FaifoCodeCM::core)
+faifocode_enable_warnings(faifoengine)
 
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_subdirectory(src/runtime/executor)
-    add_dependencies(faifoagent faifocode_job_executor)
+    add_dependencies(faifoengine faifocode_job_executor)
     if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
         install(TARGETS faifocode_job_executor RUNTIME DESTINATION bin COMPONENT Runtime)
     endif()
@@ -217,28 +217,28 @@ else()
 endif()
 add_custom_target(faifocode_stage_claude_sidecar ALL
     DEPENDS "${faifocode_claude_sidecar_stamp}")
-add_dependencies(faifoagent faifocode_stage_claude_sidecar)
+add_dependencies(faifoengine faifocode_stage_claude_sidecar)
 
 if(APPLE)
     set(faifocode_copy_claude_sidecar
         COMMAND /bin/cp -R "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}"
-            "$<TARGET_FILE_DIR:faifoagent>/claude-sidecar")
+            "$<TARGET_FILE_DIR:faifoengine>/claude-sidecar")
 else()
     set(faifocode_copy_claude_sidecar
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}"
-            "$<TARGET_FILE_DIR:faifoagent>/claude-sidecar")
+            "$<TARGET_FILE_DIR:faifoengine>/claude-sidecar")
 endif()
-add_custom_command(TARGET faifoagent POST_BUILD
+add_custom_command(TARGET faifoengine POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E rm -rf
-        "$<TARGET_FILE_DIR:faifoagent>/claude-sidecar"
+        "$<TARGET_FILE_DIR:faifoengine>/claude-sidecar"
     ${faifocode_copy_claude_sidecar}
-    COMMENT "Copying Claude sidecar next to faifoagent"
+    COMMENT "Copying Claude sidecar next to faifoengine"
     VERBATIM
 )
 
 if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
-    install(TARGETS faifoagent RUNTIME DESTINATION bin COMPONENT Runtime)
+    install(TARGETS faifoengine RUNTIME DESTINATION bin COMPONENT Runtime)
     install(DIRECTORY "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}/"
         DESTINATION lib/faifocode/claude-sidecar USE_SOURCE_PERMISSIONS COMPONENT Runtime)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/agent-skills"
@@ -253,7 +253,7 @@ install(TARGETS faifoctl RUNTIME DESTINATION bin COMPONENT Runtime)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include("${PROJECT_SOURCE_DIR}/packaging/linux/RuntimePlugins.cmake")
     # Qt 6.11 adds the default QPA plugins even when their type is excluded.
-    qt_generate_deploy_app_script(TARGET faifoagent OUTPUT_SCRIPT faifocode_daemon_deploy
+    qt_generate_deploy_app_script(TARGET faifoengine OUTPUT_SCRIPT faifocode_daemon_deploy
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
         EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
     install(SCRIPT "${faifocode_daemon_deploy}" COMPONENT Runtime)
@@ -265,6 +265,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         NO_TRANSLATIONS EXCLUDE_PLUGIN_TYPES platforms platformthemes styles
         EXCLUDE_PLUGINS qxcb qoffscreen ${faifocode_linux_excluded_runtime_plugins})
     install(SCRIPT "${faifocode_job_deploy}" COMPONENT Runtime)
-    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/faifoagent.service"
+    install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/faifoengine.service"
         DESTINATION share/systemd/user COMPONENT Runtime)
 endif()

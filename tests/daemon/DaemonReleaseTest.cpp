@@ -42,7 +42,7 @@ class DaemonReleaseTest final : public QObject {
     void cleanupTestCase() { EVP_PKEY_free(key_); }
     void init() {
         manifest_ = {{"schema", 1},
-                     {"product", "faifoagent"},
+                     {"product", "faifoengine"},
                      {"version", "1.2.3"},
                      {"tag", "v1.2.3"},
                      {"revision", QString(40, 'a')},

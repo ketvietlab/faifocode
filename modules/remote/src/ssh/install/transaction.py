@@ -144,7 +144,7 @@ def safe_extract(archive, destination):
         require(all(not any(str(PurePosixPath(n).parent).startswith(link + '/') or
                             str(PurePosixPath(n).parent) == link for link in links)
                     for n in names), 'Archive entry traverses a link.')
-        require('bin/faifoagent' in names and 'bin/faifoctl' in names,
+        require('bin/faifoengine' in names and 'bin/faifoctl' in names,
                 'The archive is not a complete daemon runtime.')
         for item in entries:
             target = destination / item.name
@@ -178,7 +178,7 @@ class Transaction:
         require(not (self.home / '.config/faifocode/daemon.env').exists(),
                 'Custom daemon.env is present. Manage this installation manually.')
         for config in {self.home / '.config', Path(os.environ.get('XDG_CONFIG_HOME') or self.home / '.config')}:
-            require(not (config / 'systemd/user/faifoagent.service').exists(),
+            require(not (config / 'systemd/user/faifoengine.service').exists(),
                     'An existing user service must be managed manually, not replaced by an SSH process.')
         self.socket = Path(description['socket'])
         self.token = Path(environment('DAEMON_TOKEN_FILE') or
@@ -264,7 +264,7 @@ class Transaction:
                     'The daemon socket is not owned by this account.')
             pid = peer_pid(self.socket)
             command = Path('/proc') / str(pid) / 'cmdline'
-            require(str(executable(self.previous, 'faifoagent')).encode() in
+            require(str(executable(self.previous, 'faifoengine')).encode() in
                     command.read_bytes().split(b'\0')[:2],
                     'The socket belongs to a different daemon. Nothing was changed.')
             self.old_pid = pid
@@ -323,7 +323,7 @@ class Transaction:
                 require(token.write(value) == len(value), 'Unable to initialise the private local credential.')
         # No service manager, shell, login, provider invocation or remote enrolment is involved.
         # Existing user data is kept in place; no credentials cross this SSH channel.
-        child = subprocess.Popen([str(executable(directory, 'faifoagent')), '--socket', str(self.socket),
+        child = subprocess.Popen([str(executable(directory, 'faifoengine')), '--socket', str(self.socket),
                      '--state', str(self.state), '--token-file', str(self.token)],
                      env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
@@ -374,20 +374,20 @@ class Transaction:
             runtime = self.stage / 'runtime'
             runtime.mkdir(mode=0o700)
             safe_extract(archive, runtime)
-            owned(runtime / 'bin/faifoagent')
+            owned(runtime / 'bin/faifoengine')
             owned(runtime / 'bin/faifoctl')
-            info = json.loads(run([str(runtime / 'bin/faifoagent'), '--build-info'], self.env))
+            info = json.loads(run([str(runtime / 'bin/faifoengine'), '--build-info'], self.env))
             require(info.get('product_version') == artifact['version'] and
                     info.get('build_revision') == artifact['revision'] and
                     info.get('control_url') == artifact['control_url'], 'The daemon build identity differs.')
-            run([str(runtime / 'bin/faifoagent'), '--check-runtime'], self.env)
+            run([str(runtime / 'bin/faifoengine'), '--check-runtime'], self.env)
             candidate = self.root / (artifact['version'] + '-' + artifact['revision'] + '-' + artifact['architecture'])
             require(not candidate.exists() and not candidate.is_symlink(),
                     'This runtime directory already exists; nothing was overwritten.')
             receipt = {'schema': 1, 'profile': self.profile, 'version': artifact['version'],
                        'inventory': inventory(runtime), 'directory': candidate.name,
                        'binaries': {name: file_hash(runtime / 'bin' / name)
-                                    for name in ('faifoagent', 'faifoctl')}}
+                                    for name in ('faifoengine', 'faifoctl')}}
             encoded_receipt = json.dumps(receipt)
             require(len(encoded_receipt.encode()) <= 16 * 1024 ** 2, 'The runtime inventory is too large.')
             self.stop_old(artifact['version'])

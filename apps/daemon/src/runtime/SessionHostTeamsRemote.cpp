@@ -241,7 +241,7 @@ void SessionHost::remoteTeamCommand(const QJsonObject& request, const teams::rem
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (!isRemoteTeamCommand(type)) {
         done(refusal(QStringLiteral("unknown_operation"),
-                     QStringLiteral("The requested FaifoAgent operation is not supported.")));
+                     QStringLiteral("The requested FaifoEngine operation is not supported.")));
         return;
     }
     if (const auto refused = payloadRefusal(type, payload)) {

@@ -206,8 +206,8 @@ build/dev/faifocode_agent_tests
 Build or inspect the headless local daemon with:
 
 ```sh
-cmake --build build/dev --target faifoagent
-build/dev/faifoagent --help
+cmake --build build/dev --target faifoengine
+build/dev/faifoengine --help
 ```
 
 Desktop normally starts this executable on demand. To connect Desktop and a
@@ -257,7 +257,7 @@ ships with the application notices. Porto Faifo Sans is the interface default an
 Faifo Mono the code default in every edition.
 
 The macOS package contains one `FaifoCode Pro.app`; its per-user daemon is embedded at
-`Contents/Helpers/faifoagent`. Codex CLI and Cursor CLI remain external
+`Contents/Helpers/faifoengine`. Codex CLI and Cursor CLI remain external
 integrations and are deliberately not copied into the application.
 
 Build an unsigned production DMG with the `release` preset. This preset enables

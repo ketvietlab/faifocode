@@ -311,7 +311,7 @@ class JournalAcknowledgementRetentionTest : public QObject {
         QVERIFY(f.rows(3));
         QSqlDatabase connection;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == f.path)
                 connection = QSqlDatabase::database(name);
         QSqlQuery q(connection);
@@ -331,7 +331,7 @@ class JournalAcknowledgementRetentionTest : public QObject {
         QVERIFY(f.queued(3));
         QSqlDatabase connection;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == f.path)
                 connection = QSqlDatabase::database(name);
         QSqlQuery q(connection);

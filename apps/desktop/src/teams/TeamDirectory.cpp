@@ -132,7 +132,7 @@ void TeamDirectory::removeTeam(const QString& id) {
 void TeamDirectory::request(const QString& type, const QJsonObject& payload, Reply reply) {
     if (!available_ || !transport_) {
         if (reply)
-            reply({}, tr("Teams need a FaifoAgent that supports them."));
+            reply({}, tr("Teams need a FaifoEngine that supports them."));
         return;
     }
     const QPointer<TeamDirectory> alive(this);

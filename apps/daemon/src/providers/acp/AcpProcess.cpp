@@ -170,8 +170,8 @@ void AcpAdapter::initialize() {
              {{QStringLiteral("protocolVersion"), 1},
               {QStringLiteral("clientCapabilities"), clientCapabilities()},
               {QStringLiteral("clientInfo"),
-               QJsonObject{{QStringLiteral("name"), QStringLiteral("faifoagent")},
-                           {QStringLiteral("title"), QStringLiteral("FaifoAgent")},
+               QJsonObject{{QStringLiteral("name"), QStringLiteral("faifoengine")},
+                           {QStringLiteral("title"), QStringLiteral("FaifoEngine")},
                            {QStringLiteral("version"), QStringLiteral("0.1.0")}}}},
              [this](const QJsonObject& result, const QString& error) {
                  starting_ = false;

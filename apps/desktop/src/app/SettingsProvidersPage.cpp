@@ -116,7 +116,7 @@ QString SettingsProvidersPage::statusText(const QString& status) {
 
 void SettingsProvidersPage::refresh(const bool recheck) {
     if (!fetcher_) {
-        apply({}, tr("FaifoAgent is not available."));
+        apply({}, tr("FaifoEngine is not available."));
         return;
     }
     const quint64 generation = ++generation_;

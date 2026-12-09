@@ -34,8 +34,8 @@ Desktop resolves its own product version, not `latest`, to tag `v<version>` and
 build-configured `FAIFOCODE_DAEMON_RELEASE_MANIFEST_URL` (default):
 
 ```text
-https://github.com/ketvietlab/faifocode/releases/download/v<version>/faifoagent-linux-manifest.json
-https://github.com/ketvietlab/faifocode/releases/download/v<version>/faifoagent-linux-manifest.json.sig
+https://github.com/ketvietlab/faifocode/releases/download/v<version>/faifoengine-linux-manifest.json
+https://github.com/ketvietlab/faifocode/releases/download/v<version>/faifoengine-linux-manifest.json.sig
 ```
 
 `FAIFOCODE_DAEMON_RELEASE_PUBLIC_KEY` is one CMake cache constant containing exactly
@@ -52,8 +52,8 @@ base64-encode the signature after signing. A publisher can use:
 
 ```sh
 openssl pkeyutl -sign -rawin -inkey "$RELEASE_KEY_FILE" \
-  -in faifoagent-linux-manifest.json \
-  -out faifoagent-linux-manifest.json.sig
+  -in faifoengine-linux-manifest.json \
+  -out faifoengine-linux-manifest.json.sig
 ```
 
 `RELEASE_KEY_FILE` is a permission-restricted temporary file populated by the
@@ -63,7 +63,7 @@ The future job must delete that temporary file. The manifest schema is:
 ```json
 {
   "schema": 1,
-  "product": "faifoagent",
+  "product": "faifoengine",
   "version": "1.2.3",
   "tag": "v1.2.3",
   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -72,7 +72,7 @@ The future job must delete that temporary file. The manifest schema is:
     "os": "linux",
     "arch": "x86_64",
     "layout": "faifocode-runtime-v1",
-    "url": "https://github.com/ketvietlab/faifocode/releases/download/v1.2.3/faifoagent-linux-x86_64.tar.gz",
+    "url": "https://github.com/ketvietlab/faifocode/releases/download/v1.2.3/faifoengine-linux-x86_64.tar.gz",
     "bytes": 123456,
     "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   }]
@@ -94,7 +94,7 @@ and its exact port; production never reads this setting from the environment.
 The package is the **entire `cmake --install` runtime**, including daemon, CLI,
 Qt libraries/plugins, sidecar and notices. `faifocode-runtime-v1` puts `bin/`,
 `lib/`, `plugins/`, etc. directly at the archive root, **without a CPack wrapper
-or `.` root member**. `bin/faifoagent` and `bin/faifoctl` are required.
+or `.` root member**. `bin/faifoengine` and `bin/faifoctl` are required.
 Reject traversal/absolute/duplicate names, hard links, special files, privileged
 mode bits and symbolic links escaping the runtime or used as entry ancestors.
 Safe internal runtime symlinks are preserved. The publisher must normalize CPack

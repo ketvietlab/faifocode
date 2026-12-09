@@ -222,8 +222,8 @@ void LinuxMachinesSection::render() {
         auto* layout = message(
             ssh ? tr("Connect over SSH with your own SSH keys; no account is needed. To pair "
                      "through the FaifoCode Relay, sign in with the KetSuite account the Linux "
-                     "FaifoAgent uses.")
-                : tr("Sign in with the KetSuite account FaifoAgent on Linux uses to pair it "
+                     "FaifoEngine uses.")
+                : tr("Sign in with the KetSuite account FaifoEngine on Linux uses to pair it "
                      "through "
                      "the FaifoCode Relay."));
         auto* actions = new QHBoxLayout;

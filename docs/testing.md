@@ -661,7 +661,7 @@ synthetic loopback hosted service) and `faifocode_remote_ssh_tunnel_tests` (loop
 keys: host-key accept, reject and mismatch, auth failure, missing daemon socket
 and reconnect), `faifocode_remote_ssh_backend_tests` (SSH machine backend states,
 identity fail-closed and re-trust, machine store) and
-`faifocode_remote_ssh_daemon_integration_tests` (a real `faifoagent` with
+`faifocode_remote_ssh_daemon_integration_tests` (a real `faifoengine` with
 FakeCodex behind the loopback `sshd`; see [`ssh-transport.md`](ssh-transport.md)). The normal full Desktop suite still covers the shared build/interface
 changes. Also run the standalone Release cloud-privacy characterization, then
 stage/install and check the runtime outside the Qt SDK; see
@@ -680,7 +680,7 @@ Connections wiring, starts a conversation in a remote
 worktree, answers an approval, sees the transcript update, survives a stopped
 daemon or hosted service with Reconnecting/Offline shown and automatic recovery, and
 returns to This Mac. The SSH case needs `sshd` (it skips without one) and uses a
-real `faifoagent` with FakeCodex; the hosted service case uses
+real `faifoengine` with FakeCodex; the hosted service case uses
 `tests/daemon/SyntheticRelay.h` and in-memory credentials. Set
 `FAIFOCODE_E2E_SCREENSHOTS=<folder>` to save the Connections page, the window and
 the open machine picker for each route (the PR evidence under

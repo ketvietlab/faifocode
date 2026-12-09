@@ -8,7 +8,7 @@ using remote::MachineBackend;
 bool LinuxSshMachines::installationBusy(const QString& key) {
     if (!installers_.value(key) && !pending_.value(key).offered)
         return false;
-    emit notice(tr("Finish or cancel FaifoAgent management in the open connection dialog first."),
+    emit notice(tr("Finish or cancel FaifoEngine management in the open connection dialog first."),
                 true);
     return true;
 }

@@ -35,8 +35,8 @@ cmake -S . -B build/daemon -G Ninja \
 cmake --build build/daemon --parallel 4
 ctest --test-dir build/daemon --output-on-failure --parallel 2
 cmake --install build/daemon --prefix "$PWD/build/daemon-stage"
-env -u LD_LIBRARY_PATH build/daemon-stage/bin/faifoagent --check-runtime
-build/daemon-stage/bin/faifoagent --build-info
+env -u LD_LIBRARY_PATH build/daemon-stage/bin/faifoengine --check-runtime
+build/daemon-stage/bin/faifoengine --build-info
 cpack --config build/daemon/CPackConfig.cmake -B build/packages
 ```
 
@@ -76,18 +76,18 @@ install or start a systemd service.
 Extract the entire staged package into a versioned directory under
 `~/.local/opt/faifocode/`, and point `current` at that directory. Verify the
 extracted daemon's `--build-info` URL and version before starting it. Install the
-user unit from `share/systemd/user/faifoagent.service` into
+user unit from `share/systemd/user/faifoengine.service` into
 `~/.config/systemd/user/`, then reload the user's systemd manager and start
-`faifoagent.service`. A system administrator can enable lingering for that
+`faifoengine.service`. A system administrator can enable lingering for that
 dedicated user when the server must run after SSH logout.
 
 The supplied unit uses:
 
 | Setting | Value |
 | --- | --- |
-| Executable | `%h/.local/opt/faifocode/current/bin/faifoagent` |
+| Executable | `%h/.local/opt/faifocode/current/bin/faifoengine` |
 | Data | `%h/.local/share/Ketsuite/FaifoCode` |
-| Socket | `%t/faifoagent-v0` |
+| Socket | `%t/faifoengine-v0` |
 | Optional environment | `%h/.config/faifocode/daemon.env` |
 | Secrets/files | owner-only, `UMask=0077` |
 | Restart | on failure, after five seconds |
@@ -95,7 +95,7 @@ The supplied unit uses:
 The CLI and daemon share `FAIFOCODE_DAEMON_DATA_DIR`, `FAIFOCODE_DAEMON_SOCKET`,
 `FAIFOCODE_DAEMON_STATE` and `FAIFOCODE_DAEMON_TOKEN_FILE`. Export the same settings
 in an administrative shell, especially the unit's socket path
-`$XDG_RUNTIME_DIR/faifoagent-v0`. Defaults are derived from the user data
+`$XDG_RUNTIME_DIR/faifoengine-v0`. Defaults are derived from the user data
 directory and runtime directory, with a shared data-directory fallback.
 Linux credentials use an unlocked default Secret Service collection on this user's
 local Unix session bus. Provision the service and unlock the collection using the
@@ -114,7 +114,7 @@ Provider login is distinct from FaifoCode account login.
 ## Enroll, register and pair
 
 ```sh
-export FAIFOCODE_DAEMON_SOCKET="$XDG_RUNTIME_DIR/faifoagent-v0"
+export FAIFOCODE_DAEMON_SOCKET="$XDG_RUNTIME_DIR/faifoengine-v0"
 ~/.local/opt/faifocode/current/bin/faifoctl doctor
 ~/.local/opt/faifocode/current/bin/faifoctl login
 ~/.local/opt/faifocode/current/bin/faifoctl workspace add /srv/repositories/project
@@ -195,7 +195,7 @@ Remaining follow-ups:
   (D-4). Granting it is work in the private auth service; until then the hosted service
   route is available only where that service grants it, and SSH needs no
   account.
-- **Remote daemon install over SSH.** A host without `faifoagent` is
+- **Remote daemon install over SSH.** A host without `faifoengine` is
   reported as "daemon not installed"; installing or upgrading the daemon over
   the SSH route is not implemented. Install it on the host as described above.
 
@@ -284,4 +284,4 @@ catalog scope in a `worktree.configuration.read` result (ADR 0119, decision C).
 Desktop composes it through ADR 0119's `MachineBackend` like the other routes;
 `tests/MachineEndToEndTest.cpp` drives that composition end to end against the
 loopback hosted service of `tests/daemon/SyntheticRelay.h`, and over SSH through a
-loopback sshd to a real `faifoagent` with a fake provider.
+loopback sshd to a real `faifoengine` with a fake provider.

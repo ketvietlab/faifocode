@@ -47,7 +47,7 @@ class InstallerTransactionTests(unittest.TestCase):
                 pid = int(pid_file.read_text())
                 command = (Path('/proc') / str(pid) / 'cmdline').read_bytes().split(b'\0')
                 if any(arg.startswith(str(self.root).encode() + b'/') and
-                       arg.endswith(b'/bin/faifoagent') for arg in command[:2]):
+                       arg.endswith(b'/bin/faifoengine') for arg in command[:2]):
                     os.kill(pid, signal.SIGTERM)
                     for _ in range(100):
                         if not pid_file.exists():
@@ -96,7 +96,7 @@ class InstallerTransactionTests(unittest.TestCase):
                "print(json.dumps({'ok':True}))\n").encode()
         output = io.BytesIO()
         with tarfile.open(fileobj=output, mode='w:gz') as archive:
-            for name, data in members or [('bin/faifoagent', daemon),
+            for name, data in members or [('bin/faifoengine', daemon),
                                           ('bin/faifoctl', cli)]:
                 item = tarfile.TarInfo(name)
                 item.size = len(data)
@@ -297,7 +297,7 @@ class InstallerTransactionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, rows)
         self.assertIn({'phase': 'rolled_back'}, rows)
         self.assertEqual((self.root / 'ssh-install.json').read_bytes(), before)
-        self.assertTrue((self.root / 'current/bin/faifoagent').exists())
+        self.assertTrue((self.root / 'current/bin/faifoengine').exists())
 
     def test_preexisting_version_directory_is_preserved_on_failure(self):
         archive = self.archive()
@@ -331,7 +331,7 @@ class InstallerTransactionTests(unittest.TestCase):
 
     def test_symlink_traversal_hardlinks_and_devices_are_rejected(self):
         for kind, target in [(tarfile.SYMTYPE, '../../escape'),
-                             (tarfile.LNKTYPE, 'bin/faifoagent'), (tarfile.FIFOTYPE, '')]:
+                             (tarfile.LNKTYPE, 'bin/faifoengine'), (tarfile.FIFOTYPE, '')]:
             archive = self.home / 'package.tar.gz'
             with tarfile.open(archive, 'w:gz') as package:
                 member = tarfile.TarInfo('lib/link')

@@ -104,7 +104,7 @@ class DaemonActivityGroupsTest : public QObject {
         QVERIFY(journal.appendEvent("session", 1, "item.started", command("running")) > 0);
         QSqlDatabase db;
         for (const auto& name : QSqlDatabase::connectionNames())
-            if (name.startsWith("faifoagent-") &&
+            if (name.startsWith("faifoengine-") &&
                 QSqlDatabase::database(name).databaseName() == path)
                 db = QSqlDatabase::database(name);
         QVERIFY(db.isOpen());

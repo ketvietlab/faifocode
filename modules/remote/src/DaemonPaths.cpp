@@ -28,7 +28,7 @@ QString defaultSocket(const QString& name) {
 }
 } // namespace
 QString DaemonPaths::socket() {
-    return configured("FAIFOCODE_DAEMON_SOCKET", defaultSocket(QStringLiteral("faifoagent-v0")));
+    return configured("FAIFOCODE_DAEMON_SOCKET", defaultSocket(QStringLiteral("faifoengine-v0")));
 }
 QString DaemonPaths::state() {
     return configured("FAIFOCODE_DAEMON_STATE",

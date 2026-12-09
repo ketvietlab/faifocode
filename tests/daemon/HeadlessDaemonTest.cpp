@@ -768,7 +768,7 @@ class HeadlessDaemonTest final : public QObject {
         // Clean stop: the console event ends the loop and the process exits normally.
         if (!::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(daemon.processId())) ||
             !daemon.waitForFinished(10000))
-            QSKIP("No console is shared with FaifoAgent, so CTRL_BREAK cannot be delivered.");
+            QSKIP("No console is shared with FaifoEngine, so CTRL_BREAK cannot be delivered.");
         QCOMPARE(daemon.exitStatus(), QProcess::NormalExit);
         QCOMPARE(daemon.exitCode(), 0);
 #else

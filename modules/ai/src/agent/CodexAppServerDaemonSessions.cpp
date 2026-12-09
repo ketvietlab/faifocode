@@ -46,7 +46,7 @@ QString normalizedLocalPath(const QString& path) {
 void CodexAppServer::setupDaemonTransport() {
     daemon_ = new remote::DaemonClient(this);
     daemon_->setActivityGroupsEnabled(true);
-    executable_ = daemon_->isAvailable() ? QStringLiteral("faifoagent") : QString{};
+    executable_ = daemon_->isAvailable() ? QStringLiteral("faifoengine") : QString{};
     connect(daemon_, &remote::DaemonClient::readyChanged, this, [this](const bool ready) {
         setReady(ready);
         if (ready) {
@@ -94,7 +94,7 @@ void CodexAppServer::executionWorktreeCommand(const QString& id, const QString& 
                                               ResponseCallback callback) {
     const auto found = daemonSessions_.constFind(id);
     if (!daemon_ || found == daemonSessions_.cend()) {
-        callback({}, "Conversation is not attached to FaifoAgent.");
+        callback({}, "Conversation is not attached to FaifoEngine.");
         return;
     }
     daemon_->call(
@@ -121,7 +121,7 @@ void CodexAppServer::executionWorktreeCommand(const QString& id, const QString& 
 void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params,
                                 ResponseCallback callback) {
     if (!isAvailable()) {
-        callback({}, QStringLiteral("FaifoAgent executable was not found."));
+        callback({}, QStringLiteral("FaifoEngine executable was not found."));
         return;
     }
     if (method.startsWith(QStringLiteral("daemon/storage"))) {
@@ -138,7 +138,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const QString capability = QStringLiteral("storage.%1.%2").arg(area.toLower(), operation);
         if (method.count('/') != 2 || !operations.value(area).contains(operation) ||
             !daemon_->isReady() || !daemon_->hasCapability(capability)) {
-            callback({}, QStringLiteral("Connect to an updated FaifoAgent on this computer, then "
+            callback({}, QStringLiteral("Connect to an updated FaifoEngine on this computer, then "
                                         "reload storage settings."));
             return;
         }
@@ -153,7 +153,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             (operation != QStringLiteral("read") && operation != QStringLiteral("apply")) ||
             !daemon_->isReady() || !daemon_->hasCapability(capability)) {
             callback({},
-                     QStringLiteral("Connect to an updated FaifoAgent on this computer to change "
+                     QStringLiteral("Connect to an updated FaifoEngine on this computer to change "
                                     "idle compaction."));
             return;
         }
@@ -173,7 +173,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
     if (method.startsWith(QStringLiteral("provider/claudeCredentials/"))) {
         if (!daemon_->isReady() ||
             !daemon_->hasFeature(QStringLiteral("provider.claude.credentials/1"))) {
-            callback({}, QStringLiteral("Connect to an updated FaifoAgent on this computer to "
+            callback({}, QStringLiteral("Connect to an updated FaifoEngine on this computer to "
                                         "configure Claude API keys."));
             return;
         }
@@ -185,7 +185,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
     if (method == QStringLiteral("provider/runtimeStatus")) {
         // Daemons before protocol minor 1 do not report provider runtimes.
         if (daemon_->isReady() && !daemon_->hasFeature(QStringLiteral("provider.runtime_status"))) {
-            callback({}, QStringLiteral("FaifoAgent does not support %1 yet.").arg(method));
+            callback({}, QStringLiteral("FaifoEngine does not support %1 yet.").arg(method));
             return;
         }
         daemon_->call(QStringLiteral("provider.runtime_status"), params, {}, -1,
@@ -231,7 +231,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const QString sessionId = params.value(QStringLiteral("threadId")).toString();
         auto found = daemonSessions_.find(sessionId);
         if (found == daemonSessions_.end()) {
-            callback({}, QStringLiteral("Unknown FaifoAgent session."));
+            callback({}, QStringLiteral("Unknown FaifoEngine session."));
             return;
         }
         daemon_->call(QStringLiteral("session.rename"),
@@ -243,7 +243,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const QString sessionId = params.value(QStringLiteral("threadId")).toString();
         auto found = daemonSessions_.find(sessionId);
         if (found == daemonSessions_.end()) {
-            callback({}, QStringLiteral("Unknown FaifoAgent session."));
+            callback({}, QStringLiteral("Unknown FaifoEngine session."));
             return;
         }
         const qint64 generation = found->generation;
@@ -260,11 +260,11 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const QString sessionId = params.value(QStringLiteral("threadId")).toString();
         auto found = daemonSessions_.find(sessionId);
         if (found == daemonSessions_.end()) {
-            callback({}, QStringLiteral("Unknown FaifoAgent session."));
+            callback({}, QStringLiteral("Unknown FaifoEngine session."));
             return;
         }
         if (daemon_->isReady() && !daemon_->hasFeature(QStringLiteral("session.fork"))) {
-            callback({}, QStringLiteral("FaifoAgent does not support %1 yet.").arg(method));
+            callback({}, QStringLiteral("FaifoEngine does not support %1 yet.").arg(method));
             return;
         }
         // The client names the fork so a retried request cannot fork twice.
@@ -304,7 +304,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const QString sessionId = params.value(QStringLiteral("threadId")).toString();
         auto found = daemonSessions_.find(sessionId);
         if (found == daemonSessions_.end() || found->cwd.isEmpty()) {
-            callback({}, QStringLiteral("FaifoAgent session has no worktree."));
+            callback({}, QStringLiteral("FaifoEngine session has no worktree."));
             return;
         }
         QString prompt;
@@ -366,7 +366,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                     return;
                 }
                 if (found == daemonSessions_.end()) {
-                    callback({}, QStringLiteral("FaifoAgent session disappeared."));
+                    callback({}, QStringLiteral("FaifoEngine session disappeared."));
                     return;
                 }
                 found->generation =
@@ -391,7 +391,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const QString sessionId = params.value(QStringLiteral("threadId")).toString();
         auto found = daemonSessions_.find(sessionId);
         if (found == daemonSessions_.end()) {
-            callback({}, QStringLiteral("Unknown FaifoAgent session."));
+            callback({}, QStringLiteral("Unknown FaifoEngine session."));
             return;
         }
         QString prompt;
@@ -413,7 +413,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const QString sessionId = params.value(QStringLiteral("threadId")).toString();
         auto found = daemonSessions_.find(sessionId);
         if (found == daemonSessions_.end()) {
-            callback({}, QStringLiteral("Unknown FaifoAgent session."));
+            callback({}, QStringLiteral("Unknown FaifoEngine session."));
             return;
         }
         if (found->turnStartInFlight) {
@@ -433,7 +433,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                                       : QStringLiteral("session.agent_messages.read");
         if (found == daemonSessions_.cend() || !daemon_->hasCapability(operation)) {
             callback({},
-                     QStringLiteral("Update FaifoAgent to receive held messages from Desktop."));
+                     QStringLiteral("Update FaifoEngine to receive held messages from Desktop."));
             return;
         }
         daemon_->call(operation, {{"message_ids", params.value("messageIds")}}, sessionId,
@@ -446,7 +446,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const auto found = daemonSessions_.constFind(sessionId);
         const QString operation = QStringLiteral("session.work_report.read");
         if (found == daemonSessions_.cend() || !daemon_->hasCapability(operation)) {
-            callback({}, QStringLiteral("Update FaifoAgent to see the work report."));
+            callback({}, QStringLiteral("Update FaifoEngine to see the work report."));
             return;
         }
         daemon_->call(operation, {}, sessionId, found->generation, std::move(callback));
@@ -456,7 +456,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         callDaemonBackgroundTask(method, params, std::move(callback));
         return;
     }
-    callback({}, QStringLiteral("FaifoAgent does not support %1 yet.").arg(method));
+    callback({}, QStringLiteral("FaifoEngine does not support %1 yet.").arg(method));
 }
 
 qint64 CodexAppServer::daemonSessionCursor(const QString& sessionId, qint64 generation) const {
@@ -467,12 +467,12 @@ qint64 CodexAppServer::daemonSessionCursor(const QString& sessionId, qint64 gene
 void CodexAppServer::markDaemonSessionSeen(const QString& sessionId, const qint64 cursor,
                                            ResponseCallback callback) {
     if (!daemon_ || sessionId.isEmpty()) {
-        callback({}, QStringLiteral("FaifoAgent session marking is unavailable."));
+        callback({}, QStringLiteral("FaifoEngine session marking is unavailable."));
         return;
     }
     auto found = daemonSessions_.find(sessionId);
     if (found == daemonSessions_.end()) {
-        callback({}, QStringLiteral("Unknown FaifoAgent session."));
+        callback({}, QStringLiteral("Unknown FaifoEngine session."));
         return;
     }
     QJsonObject payload;
@@ -485,12 +485,12 @@ void CodexAppServer::markDaemonSessionSeen(const QString& sessionId, const qint6
 void CodexAppServer::setDaemonSessionArchived(const QString& sessionId, const bool archived,
                                               ResponseCallback callback) {
     if (!hasArchiveSupport() || sessionId.isEmpty()) {
-        callback({}, QStringLiteral("FaifoAgent archiving is unavailable."));
+        callback({}, QStringLiteral("FaifoEngine archiving is unavailable."));
         return;
     }
     const auto found = daemonSessions_.constFind(sessionId);
     if (found == daemonSessions_.cend()) {
-        callback({}, QStringLiteral("Unknown FaifoAgent session."));
+        callback({}, QStringLiteral("Unknown FaifoEngine session."));
         return;
     }
     daemon_->call(QStringLiteral("session.set_archived"), {{QStringLiteral("archived"), archived}},
@@ -502,7 +502,7 @@ void CodexAppServer::markDaemonSessionDone(const QString& sessionId, ResponseCal
     if (!daemon_ || !daemon_->hasFeature(QStringLiteral("session.awaiting_reply/1")) ||
         found == daemonSessions_.cend()) {
         callback({},
-                 QStringLiteral("This FaifoAgent does not track conversations waiting for you."));
+                 QStringLiteral("This FaifoEngine does not track conversations waiting for you."));
         return;
     }
     daemon_->call(QStringLiteral("session.mark_done"), {}, sessionId, found->generation,

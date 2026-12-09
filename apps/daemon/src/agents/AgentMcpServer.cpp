@@ -300,7 +300,7 @@ class DaemonConnection final {
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error_code"), QStringLiteral("daemon_unavailable")},
                 {QStringLiteral("error_message"),
-                 QStringLiteral("FaifoAgent is not reachable: %1").arg(lastError_)}};
+                 QStringLiteral("FaifoEngine is not reachable: %1").arg(lastError_)}};
     }
 
   private:
