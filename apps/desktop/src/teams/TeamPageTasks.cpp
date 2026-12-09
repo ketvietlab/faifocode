@@ -13,6 +13,8 @@
 #include "teams/TeamTaskForms.h"
 #include "teams/TeamTaskSteps.h"
 
+#include <algorithm>
+
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QTableWidget>
@@ -79,7 +81,12 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     filter->setObjectName(QStringLiteral("teamTaskFilter"));
     filter->setAccessibleName(tr("Show tasks"));
     filter->setVisible(!tasks.isEmpty());
-    addSection(tr("Tasks"),
+    // ADR 2026-12-09, as mockups/qt's board: a team whose tasks carry steps plans epics, and
+    // the board counts their steps instead of their criteria.
+    const bool epics = std::any_of(tasks.begin(), tasks.end(), [](const QJsonValue& value) {
+        return TeamTaskSteps::hasSteps(value.toObject());
+    });
+    addSection(epics ? tr("Epics") : tr("Tasks"),
                tasks.isEmpty()
                    ? QString{}
                    : tr("%1 of %2 done").arg(counted(QStringLiteral("done"))).arg(tasks.size()),
@@ -92,10 +99,11 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     box->setSpacing(0);
     tasks_ = new QTableWidget(panel);
     tasks_->setObjectName(QStringLiteral("teamTasksTable"));
-    tasks_->setAccessibleName(tr("Tasks"));
+    tasks_->setAccessibleName(epics ? tr("Epics") : tr("Tasks"));
     tasks_->setColumnCount(7);
-    tasks_->setHorizontalHeaderLabels(
-        {tr("Task"), tr("Title"), tr("Criteria"), tr("Owner"), tr("Lane"), tr("State"), tr("PR")});
+    tasks_->setHorizontalHeaderLabels({epics ? tr("Epic") : tr("Task"), tr("Title"),
+                                       epics ? tr("Steps") : tr("Criteria"), tr("Owner"),
+                                       tr("Lane"), tr("State"), tr("PR")});
     tasks_->setFrameShape(QFrame::NoFrame);
     tasks_->setShowGrid(false);
     tasks_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -105,7 +113,8 @@ void TeamPage::buildTasks(const QJsonObject& team) {
     tasks_->setSelectionMode(QAbstractItemView::SingleSelection);
     tasks_->setTabKeyNavigation(false);
     tasks_->verticalHeader()->hide();
-    tasks_->verticalHeader()->setDefaultSectionSize(px(48));
+    // An epic's row has room for its current step under the title.
+    tasks_->verticalHeader()->setDefaultSectionSize(px(epics ? 60 : 48));
     QHeaderView* header = tasks_->horizontalHeader();
     header->setMinimumSectionSize(px(40));
     header->setSectionResizeMode(QHeaderView::Fixed);
@@ -131,6 +140,7 @@ void TeamPage::buildTasks(const QJsonObject& team) {
             .arg(px(8))
             .arg(px(18)));
     tasks_->setProperty("team", team);
+    tasks_->setProperty("epics", epics);
     taskRows_ = new team_page::TaskRows(tasks_);
     connect(taskRows_, &team_page::TaskRows::chosen, this,
             [this](const int row) { openTask(tasks_->item(row, 0)->text()); });
@@ -156,6 +166,7 @@ void TeamPage::fillTasks() {
         return;
     const QJsonObject team = tasks_->property("team").toJsonObject();
     const QJsonArray all = team.value(QStringLiteral("tasks")).toArray();
+    const bool epics = tasks_->property("epics").toBool();
     QList<QJsonObject> shown;
     for (const auto& value : all)
         if (filter_.isEmpty() ||
@@ -171,16 +182,20 @@ void TeamPage::fillTasks() {
         const QString stateId = task.value(QStringLiteral("state")).toString();
         const QString state = team_states::label(stateId);
         const QString pullRequest = task.value(QStringLiteral("pull_request")).toString();
-        // ADR 2026-12-09: the step in progress follows the title.
+        // ADR 2026-12-09: the step in progress shows under the title (TaskRows::kStepRole).
         const QString now = TeamTaskSteps::currentStepText(task);
         const QString title = task.value(QStringLiteral("title")).toString();
+        const int steps = static_cast<int>(task.value(QStringLiteral("steps")).toArray().size());
+        QString count = QStringLiteral("—");
+        if (epics && steps > 0)
+            count = QStringLiteral("%1/%2").arg(TeamTaskSteps::stepsDone(task)).arg(steps);
+        else if (!epics && criteria > 0)
+            count = QStringLiteral("%1/%2")
+                        .arg(task.value(QStringLiteral("criteria_met")).toInt())
+                        .arg(criteria);
         const QStringList cells{task.value(QStringLiteral("id")).toString(),
-                                now.isEmpty() ? title : QStringLiteral("%1 · %2").arg(title, now),
-                                criteria == 0
-                                    ? QStringLiteral("—")
-                                    : QStringLiteral("%1/%2")
-                                          .arg(task.value(QStringLiteral("criteria_met")).toInt())
-                                          .arg(criteria),
+                                title,
+                                count,
                                 memberName(team, task.value(QStringLiteral("owner")).toString()),
                                 task.value(QStringLiteral("lane")).toString(),
                                 state,
@@ -189,6 +204,10 @@ void TeamPage::fillTasks() {
             auto* item = new QTableWidgetItem(cells.at(column));
             // A cell elides; its whole value stays one hover away.
             item->setToolTip(cells.at(column));
+            if (column == 1 && !now.isEmpty()) {
+                item->setData(team_page::TaskRows::kStepRole, now);
+                item->setToolTip(QStringLiteral("%1\n%2").arg(title, now));
+            }
             tasks_->setItem(row, column, item);
         }
         // The state as the kit's badge, over the cell whose text the delegate leaves out.

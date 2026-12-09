@@ -8,6 +8,8 @@
 #include "FaifoTokens.h"
 #include "teams/TeamPageParts.h"
 
+#include <algorithm>
+
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QVBoxLayout>
@@ -69,6 +71,12 @@ QString TeamTaskSteps::currentStepText(const QJsonObject& task) {
     if (current < 0)
         return {};
     return tr("Step %1 of %2: %3").arg(current + 1).arg(steps.size()).arg(steps.at(current).title);
+}
+
+int TeamTaskSteps::stepsDone(const QJsonObject& task) {
+    const QList<StepView> steps = stepsOf(task);
+    return static_cast<int>(
+        std::count_if(steps.begin(), steps.end(), [](const StepView& step) { return step.done; }));
 }
 
 void TeamTaskSteps::addCriterion(QBoxLayout* column, const QJsonObject& criterion,

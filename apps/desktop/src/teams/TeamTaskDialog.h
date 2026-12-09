@@ -42,8 +42,9 @@ class TeamTaskDialog final : public QWidget {
     // The handover command's key: one handover of this task at a time (TeamCommands).
     [[nodiscard]] QString handoverKey() const;
 
-    // Wider than a form's dialog, for a description to read.
-    static constexpr int kCardWidth = 720;
+    // Wider than a form's dialog, for a description to read and three facts to a line, as
+    // mockups/qt's task dialog.
+    static constexpr int kCardWidth = 768;
 
     // How many times the details were built; the tests count rebuilds with it.
     [[nodiscard]] int buildsForTesting() const { return builds_; }

@@ -314,9 +314,28 @@ void TaskRows::paint(QPainter* painter, const QStyleOptionViewItem& option,
         painter->setPen(
             token(title ? QStringLiteral("text-main") : QStringLiteral("text-secondary")));
         const QRect inner = cell.adjusted(first ? px(18) : px(8), 0, last ? -px(18) : -px(8), 0);
-        painter->drawText(inner, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
-                          painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight,
-                                                            inner.width()));
+        const QString step = title ? index.data(kStepRole).toString() : QString{};
+        if (step.isEmpty()) {
+            painter->drawText(inner, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                              painter->fontMetrics().elidedText(index.data().toString(),
+                                                                Qt::ElideRight, inner.width()));
+        } else {
+            // An epic: its title, and under it the step its owner is on.
+            const QFont stepFont = typeFont(option.font, 12, QFont::Normal, false);
+            const int titleHeight = painter->fontMetrics().height();
+            const int stepHeight = QFontMetrics(stepFont).height();
+            const int top = inner.top() + (inner.height() - titleHeight - px(3) - stepHeight) / 2;
+            painter->drawText(QRect(inner.left(), top, inner.width(), titleHeight),
+                              Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                              painter->fontMetrics().elidedText(index.data().toString(),
+                                                                Qt::ElideRight, inner.width()));
+            painter->setFont(stepFont);
+            painter->setPen(token(QStringLiteral("text-muted")));
+            painter->drawText(
+                QRect(inner.left(), top + titleHeight + px(3), inner.width(), stepHeight),
+                Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                painter->fontMetrics().elidedText(step, Qt::ElideRight, inner.width()));
+        }
     }
     painter->restore();
 }
