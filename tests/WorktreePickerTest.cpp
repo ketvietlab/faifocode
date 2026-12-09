@@ -8,6 +8,7 @@
 #include "editor/EditorWidget.h"
 #include "git/GitService.h"
 #include "ui/Theme.h"
+#include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/SidebarRepositoryList.h"
 #include <QAbstractButton>
@@ -133,6 +134,85 @@ class WorktreePickerTest : public QObject {
             return false;
         };
         QTRY_VERIFY(owningGroupIsActive());
+    }
+
+    // A team member's conversation lives in its repository but runs in its own worktree.
+    // Coming back to it from another repository's thread shows that worktree again in Files
+    // and Source Control, not the repository's main checkout.
+    void returningToThreadRestoresItsExecutionWorktree() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-rt-XXXXXX");
+        QVERIFY(directory.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+        qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", directory.filePath("rt.sock").toUtf8());
+        qputenv("FAIFOCODE_CONVERSATION_WORKTREES", directory.filePath("rt.sqlite").toUtf8());
+        const auto a = directory.filePath("repo-a"), b = directory.filePath("repo-b");
+        for (const auto& root : {a, b}) {
+            QVERIFY(QDir().mkpath(root));
+            QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-q"}), 0);
+            QCOMPARE(QProcess::execute("git", {"-C", root, "-c", "user.name=Fixture", "-c",
+                                               "user.email=fixture@example.invalid", "-c",
+                                               "commit.gpgsign=false", "commit", "--allow-empty",
+                                               "-qm", "fixture"}),
+                     0);
+        }
+        const auto linked = directory.filePath("a-member");
+        QCOMPARE(
+            QProcess::execute("git", {"-C", a, "worktree", "add", "-q", "-b", "member", linked}),
+            0);
+        const auto canonicalA = QFileInfo(a).canonicalFilePath();
+        const auto canonicalB = QFileInfo(b).canonicalFilePath();
+        const auto member = QFileInfo(linked).canonicalFilePath();
+
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(a);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* server = manager->findChild<faifocode::CodexAppServer*>();
+        auto* service = window.findChild<faifocode::GitService*>();
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>("activityBar");
+        QVERIFY(agent && manager && server && service && sidebar);
+        const auto anchor = agent->activePath();
+        QCOMPARE(anchor, canonicalA);
+        emit server->daemonSessionDiscovered({{"session_id", "member-thread"},
+                                              {"session_generation", 1},
+                                              {"conversation_path", anchor},
+                                              {"worktree_path", anchor},
+                                              {"context_revision", 1},
+                                              {"adapter", "codex"},
+                                              {"state", "idle"},
+                                              {"title", "Developer"}});
+        emit server->daemonSessionDiscovered({{"session_id", "other-thread"},
+                                              {"session_generation", 1},
+                                              {"conversation_path", canonicalB},
+                                              {"worktree_path", canonicalB},
+                                              {"context_revision", 1},
+                                              {"adapter", "codex"},
+                                              {"state", "idle"},
+                                              {"title", "Other"}});
+        manager->selectConversation(anchor, "member-thread");
+        // The team assignment moves the member to its worktree.
+        emit server->executionContextChanged("member-thread", "member", member, 2);
+        auto* explorer = window.findChild<faifocode::ExplorerPanel*>();
+        QVERIFY(explorer);
+        QCOMPARE(explorer->rootPath(), member);
+        QTRY_COMPARE(service->snapshot().repositoryRoot, member);
+
+        emit sidebar->conversationRequested(canonicalB, "other-thread");
+        QCOMPARE(manager->activeConversationId(canonicalB), QString("other-thread"));
+        QTRY_COMPARE(service->snapshot().repositoryRoot, canonicalB);
+
+        emit sidebar->conversationRequested(anchor, "member-thread");
+        QCOMPARE(agent->activePath(), anchor);
+        QCOMPARE(manager->activeConversationId(anchor), QString("member-thread"));
+        QCOMPARE(agent->executionPath(), member);
+        QCOMPARE(explorer->rootPath(), member);
+        QTRY_COMPARE(service->snapshot().repositoryRoot, member);
+        QCOMPARE(service->snapshot().branch, QString("member"));
     }
 
     void transcriptFilesSwitchCheckoutInSameWindow() {
