@@ -483,6 +483,8 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(reviewer.contains("Call team_get"));
         QVERIFY(reviewer.contains("Verdict: no findings"));
         QVERIFY(reviewer.contains("read-only"));
+        for (const auto& role : {leader, developer})
+            QVERIFY(role.contains("gh pr checks --watch"));
     }
 
     void memberIdentityDoesNotChangeHostPrefix_data() {
