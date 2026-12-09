@@ -10,11 +10,12 @@ Item {
     property string eyebrow
     property string title
     property string description
+    property bool wrapTitle: false
     default property alias actions: actionRow.data
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 
-    implicitHeight: texts.implicitHeight
+    implicitHeight: Math.max(texts.implicitHeight, actionRow.y + actionRow.height)
 
     Column {
         id: texts
@@ -30,6 +31,8 @@ Item {
             font.letterSpacing: heading.px(1.6)
         }
         Text {
+            width: heading.wrapTitle ? parent.width : implicitWidth
+            wrapMode: heading.wrapTitle ? Text.Wrap : Text.NoWrap
             text: heading.title
             color: FaifoTheme.t.textMain
             font.family: FaifoTheme.fontFamily

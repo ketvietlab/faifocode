@@ -9,6 +9,12 @@ Item {
     property var mergedPlans: []
     property var runningTasks: []
     property int waitingCount: 0
+    signal focusRequested(Item control)
+    component PlanningButton: FaifoButton {
+        id: planningButton
+        onActiveFocusChanged: if (activeFocus && visible) panel.focusRequested(planningButton)
+    }
+
     signal reopenRequested()
     signal historyRequested(var plan)
     property bool editing: false
@@ -38,7 +44,7 @@ Item {
         x: panel.px(16)
         y: panel.px(16)
         width: panel.width - panel.px(32)
-        spacing: panel.px(10)
+        spacing: panel.px(8)
 
         FaifoBadge {
             text: panel.round ? "Planning · Round " + panel.round.number : "Active team"
@@ -137,7 +143,7 @@ Item {
         Flow {
             width: parent.width
             spacing: panel.px(8)
-            FaifoButton {
+            PlanningButton {
                 id: editButton
                 visible: !!panel.round && !panel.editing && panel.stage !== "merged" && panel.stage !== "merging"
                 text: panel.stage === "empty" ? "Leader: draft plan" : "Leader: revise Markdown"
@@ -145,16 +151,17 @@ Item {
                     draft.roundKey = panel.round.path
                     draft.text = panel.round.markdown || Planning.suggestedMarkdown()
                     panel.editing = true
-                    draft.input.forceActiveFocus()
+                    draft.focusInput()
+                panel.focusRequested(draft)
                 }
             }
-            FaifoButton {
+            PlanningButton {
                 visible: panel.editing
                 text: "Save draft revision"
                 enabled: !!panel.round && draft.text.trim() !== "" && draft.text !== panel.round.markdown
                 onClicked: { panel.markdownSaved(draft.text); panel.editing = false; editButton.forceActiveFocus() }
             }
-            FaifoButton { visible: panel.editing; text: "Cancel edit"; onClicked: { panel.editing = false; editButton.forceActiveFocus() } }
+            PlanningButton { visible: panel.editing; text: "Cancel edit"; onClicked: { panel.editing = false; editButton.forceActiveFocus() } }
             Repeater {
                 model: panel.editing ? [] : ({
                     draft: [["Leader: send to owner", "submit"]],
@@ -167,7 +174,7 @@ Item {
                     "merge-error": [["Retry simulated merge", "merge"]],
                     merged: [["Leader: publish implementation tasks", "publish"]]
                 })[panel.stage] || []
-                FaifoButton {
+                PlanningButton {
                     required property var modelData
                     text: modelData[0]
                     enabled: modelData[1] !== "lock" || !panel.round.impactTask || panel.round.impactRevision === panel.round.revision
@@ -178,14 +185,14 @@ Item {
         Flow {
             width: parent.width
             spacing: panel.px(8)
-            FaifoButton { visible: !!panel.round; text: "Open leader conversation"; onClicked: panel.leaderRequested() }
-            FaifoButton { visible: !!panel.round; text: "Open Markdown plan"; enabled: !!panel.round && panel.round.revision > 0; onClicked: panel.planRequested() }
-            FaifoButton { visible: !panel.round; text: "Reopen Planning"; onClicked: panel.reopenRequested() }
-            FaifoButton { text: "Decision"; visible: !!panel.round && !!panel.round.decision; onClicked: panel.referenceRequested("decision") }
-            FaifoButton { text: panel.round && panel.round.missingAtlas ? "Atlas unavailable" : "Open Atlas"; visible: !!panel.round && !!panel.round.atlas; onClicked: panel.referenceRequested("atlas") }
+            PlanningButton { visible: !!panel.round; text: "Open leader conversation"; onClicked: panel.leaderRequested() }
+            PlanningButton { visible: !!panel.round; text: "Open Markdown plan"; enabled: !!panel.round && panel.round.revision > 0; onClicked: panel.planRequested() }
+            PlanningButton { visible: !panel.round; text: "Reopen Planning"; onClicked: panel.reopenRequested() }
+            PlanningButton { text: "Decision"; visible: !!panel.round && !!panel.round.decision; onClicked: panel.referenceRequested("decision") }
+            PlanningButton { text: panel.round && panel.round.missingAtlas ? "Atlas unavailable" : "Open Atlas"; visible: !!panel.round && !!panel.round.atlas; onClicked: panel.referenceRequested("atlas") }
             Repeater {
                 model: panel.mergedPlans
-                FaifoButton {
+                PlanningButton {
                     required property var modelData
                     text: "Merged round " + modelData.number + " · v" + modelData.revision
                     onClicked: panel.historyRequested(modelData)

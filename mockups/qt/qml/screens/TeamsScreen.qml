@@ -170,21 +170,27 @@ Item {
             })
         if (vietnamese) change({ language: "vi" })
         filter = ""
+        if (state.startsWith("planning-") && !state.startsWith("planning-create")) {
+            change({ id: "onboarding-planning", branch: "integration",
+                name: state === "planning-missing-reference"
+                    ? "Customer onboarding and workspace discovery across the cross-functional enablement program"
+                    : "Customer onboarding",
+                goal: "Make the first workspace easier to find without changing existing customer data.",
+                planningDemo: true, automaticTurns: 0, tasks: [], decisions: [], updates: [],
+                storage: null })
+        }
         if (state === "planning-active" || state === "planning-reopened" || state === "planning-impact") {
             const prior = Planning.fixture("merged")
             const running = Object.assign(Planning.task("T-1", prior), { state: "doing", owner: members.find(m => m.role === "developer").number })
             const queued = Object.assign(Planning.task("T-2", prior), { title: "Review the onboarding checklist" })
-            change({ name: "Customer onboarding", planningDemo: true, mergedPlans: [prior], tasks: [running, queued], decisions: [], updates: [] })
+            change({ mergedPlans: [prior], tasks: [running, queued] })
             if (state !== "planning-active") reopenPlanning()
             if (state === "planning-impact") {
                 const next = Planning.draft(team.planning, Planning.suggestedMarkdown() + "\n- Replace the current workspace entry route.")
                 change({ planning: Planning.act(next, "submit") })
             }
         } else if (state.startsWith("planning-") && !state.startsWith("planning-create")) {
-            change({ name: state === "planning-missing-reference"
-                            ? "Customer onboarding and workspace discovery across the cross-functional enablement program"
-                            : "Customer onboarding",
-                planningDemo: true, planning: Planning.fixture(state.slice(9)), tasks: [], decisions: [], updates: [] })
+            change({ planning: Planning.fixture(state.slice(9)) })
         }
         if (state === "planning-create" || state === "planning-create-off")
             Qt.callLater(() => screen.openDialog(state))
@@ -319,7 +325,31 @@ Item {
             const stable = team.planning === before && planningPanel.visible
             Mock.setFollowSystem(true)
             Mock.setZoom(zoom)
-            return stable && team.planning === before && planningPanel.visible
+            if (!stable || team.planning !== before || !planningPanel.visible)
+                return false
+            planningPanel.planRequested()
+            if (screen.window.screen !== "editor" || screen.window.editorFile !== before.path
+                || screen.window.planningDocuments[before.path] !== before.markdown)
+                return false
+            screen.window.showScreen("teams")
+            planningPanel.leaderRequested()
+            if (screen.window.screen !== "workspace")
+                return false
+            screen.window.showScreen("teams")
+            for (const action of ["submit", "lock", "pass", "merge", "finish", "publish"])
+                planningPanel.actionRequested(action)
+            if (team.planning || team.mergedPlans.length !== 1 || tasks.length !== 1 || tasks[0].owner)
+                return false
+            planningPanel.reopenRequested()
+            if (!team.planning || team.planning.number !== 2 || tasks[0].state !== "todo")
+                return false
+            for (const enabled of [false, true]) {
+                openDialog(enabled ? "planning-create" : "planning-create-off")
+                createButton.clicked()
+                if (!!team.planning !== enabled || tasks.length || !members.some(m => m.role === "leader"))
+                    return false
+            }
+            return true
         }
         return true
     }
@@ -966,13 +996,14 @@ Item {
         Column {
             id: content
             x: Math.max(screen.px(42), (scroll.availableWidth - width) / 2)
-            y: screen.px(screen.releaseBoard ? 16 : 38)
+            y: screen.px(screen.releaseBoard ? 16 : screen.team && screen.team.planningDemo ? 24 : 38)
             width: Math.min(scroll.availableWidth - screen.px(84), screen.px(1120))
             spacing: screen.px(screen.releaseBoard ? 6 : 18)
             bottomPadding: screen.px(screen.releaseBoard ? 8 : 40)
 
             PageHeading {
                 width: parent.width
+                wrapTitle: !!(screen.team && screen.team.planningDemo)
                 eyebrow: screen.team && screen.team.paused ? screen.copy("TEAM · PAUSED") : screen.copy("TEAM")
                 title: screen.team ? screen.team.name : ""
                 FaifoButton {
@@ -998,6 +1029,15 @@ Item {
                 mergedPlans: screen.team && screen.team.mergedPlans ? screen.team.mergedPlans : []
                 runningTasks: screen.tasks.filter(t => t.state === "doing").map(t => t.id)
                 waitingCount: screen.tasks.filter(t => t.state === "todo").length
+                onFocusRequested: control => {
+                    const flick = scroll.contentItem
+                    const top = control.mapToItem(content, 0, 0).y + content.y
+                    if (top < flick.contentY)
+                        flick.contentY = Math.max(0, top - screen.px(12))
+                    else if (top + control.height > flick.contentY + flick.height)
+                        flick.contentY = Math.min(flick.contentHeight - flick.height,
+                            top + control.height - flick.height + screen.px(12))
+                }
                 onReopenRequested: screen.reopenPlanning()
                 onHistoryRequested: plan => screen.window.openPlanningDocument(Planning.document(plan))
                 round: screen.team && screen.team.planning ? screen.team.planning : null
@@ -1015,7 +1055,7 @@ Item {
                 onReferenceRequested: kind => screen.window.openPlanningReference(kind, round)
             }
 
-            TeamSchedules { visible: !screen.releaseBoard; width: parent.width; window: screen.window; team: screen.team; language: screen.teamLanguage }
+            TeamSchedules { visible: !screen.releaseBoard && !(screen.team && screen.team.planning); width: parent.width; window: screen.window; team: screen.team; language: screen.teamLanguage }
 
             // The goal whole, folded after three lines (ADR 0114); a mention opens its
             // conversation. Everywhere else the goal keeps one line.
