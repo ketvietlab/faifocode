@@ -50,7 +50,8 @@ QString toolInstructions() {
                "on, call request_user_decision with a one-line summary just before that answer; "
                "FaifoCode then shows the conversation as Waiting for you.\n"
                "To run later in this conversation, call schedule_create with a prompt and either "
-               "at or inMinutes. Do not poll or sleep until a time. schedule_list and "
+               "at or inMinutes. Do not poll or sleep until a time. Do not schedule a check of "
+               "work a command can wait on, such as CI: see background tasks. schedule_list and "
                "schedule_cancel see only the schedules this conversation created.\n"
                "[/FaifoCode agent messaging]") +
            QStringLiteral("\n\n") + agent_mcp::background_tools::instructions() +
@@ -161,7 +162,9 @@ QString teamInstructions(const QString& role) {
                    "blocked with what it waits for, or wait on a decision you raised. Run a "
                    "long build or test as a managed job with background_task_start and end "
                    "your turn: you are woken when it ends, needs attention or stays queued, so "
-                   "do not guess minutes for it. To wait for something FaifoCode does not track "
+                   "do not guess minutes for it. Wait for CI or pull request checks the same "
+                   "way, with a job that runs gh run watch --exit-status or gh pr checks "
+                   "--watch. To wait for something FaifoCode does not track "
                    "(a deployment, another conversation), call team_wait with what you wait "
                    "for: you are woken to check again. Do not end a turn to wait without "
                    "one of them.")
@@ -183,6 +186,8 @@ QString teamInstructions(const QString& role) {
             "resume when external work finishes. Start a long build or test with "
             "background_task_start (kind process) and end your turn: you are woken when "
             "it ends, needs attention or stays queued, so do not guess minutes for it. "
+            "Wait for CI or pull request checks the same way, with a job that runs gh run "
+            "watch --exit-status or gh pr checks --watch. "
             "For something FaifoCode does not track, such as a deployment, call team_wait "
             "with waiting_on=external so you are woken to check again. When waiting for "
             "the leader to merge or decide, set waiting_on=leader and include task_id. "

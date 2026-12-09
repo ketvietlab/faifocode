@@ -205,7 +205,11 @@ QJsonArray tools() {
             {QStringLiteral("name"), QStringLiteral("schedule_create")},
             {QStringLiteral("description"),
              QStringLiteral("Schedule one follow-up in this conversation, at least 1 minute and "
-                            "at most 7 days ahead. Use this instead of polling or sleeping.")},
+                            "at most 7 days ahead. Use this instead of polling or sleeping, "
+                            "only for a time the user chose or for something no command can "
+                            "wait on. Not for CI or pull request checks: run a command that "
+                            "waits for them (gh run watch --exit-status, gh pr checks "
+                            "--watch) with background_task_start instead.")},
             {QStringLiteral("inputSchema"),
              schema(
                  {{QStringLiteral("prompt"),
