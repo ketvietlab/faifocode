@@ -631,6 +631,11 @@ void AgentBroker::deliverTo(const QString& sessionId) {
         sessionId, receiver->generation, QDateTime::currentDateTimeUtc().addSecs(-3600));
     QList<AgentMessageRecord> deliverable;
     for (AgentMessageRecord& message : queued) {
+        if (!host_->teamDeliveryAllowed(message)) {
+            markState(message, QStringLiteral("failed"), QStringLiteral("stale_team_work"));
+            notice(message, QStringLiteral("failed"), QStringLiteral("stale_team_work"));
+            continue;
+        }
         // The receiver may have switched provider or lowered its policy since the request.
         if (reviewRequest(message) && !canReview(*receiver)) {
             markState(message, QStringLiteral("failed"), QStringLiteral("reviewer_unsupported"));

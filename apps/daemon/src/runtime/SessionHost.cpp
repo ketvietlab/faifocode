@@ -1500,7 +1500,23 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // T-1: only a turn its team starts, never one the user types; a busy session was refused
     // above, so no turn is running. A handoff in progress already starts a fresh context.
     // The hint belongs to the messages this turn delivers (T-1 review f1).
-    const QString wakeTask = takeTeamWakeTask(sessionId, agentOrigin);
+    QString wakeTask = takeTeamWakeTask(sessionId, agentOrigin);
+    if (planningReview) {
+        const auto* reviewerTeam = teams_ ? teams_->teamOf(sessionId) : nullptr;
+        const auto* plan = reviewerTeam ? reviewerTeam->activePlanningRound() : nullptr;
+        const auto messages = agentOrigin.value(QStringLiteral("agent_messages")).toArray();
+        const bool current = plan && plan->reviewer == sessionId &&
+                             plan->state == teams::planning::State::waitingReview &&
+                             std::any_of(messages.cbegin(), messages.cend(), [&](const auto& item) {
+                                 const auto message = item.toObject();
+                                 return message.value("kind") == "planning_review" &&
+                                        message.value("message_id") == plan->reviewRequest;
+                             });
+        if (!current)
+            return error(QStringLiteral("stale_revision"),
+                         QStringLiteral("The Planning review was replaced."));
+        wakeTask = QStringLiteral("planning/") + plan->id;
+    }
     if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
         resetTeamContext(*it, wakeTask);
     if (!it->contextResetNote.isEmpty() && it->handoffFrom.isEmpty())

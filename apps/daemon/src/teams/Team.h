@@ -269,6 +269,15 @@ struct Task final {
     QList<Step> steps;
     QString owner;
     QString state{state::todo};
+    bool beganWork{false};
+    QString planningRound;
+    qint64 planningRevision{0};
+    QString planningRelease;
+    [[nodiscard]] bool hasStarted() const {
+        return beganWork || state == state::inProgress || state == state::inReview ||
+               state == state::ready ||
+               (state == state::blocked && resumeState == state::inProgress);
+    }
     // The state a blocked task returns to when its question is answered.
     QString resumeState;
     QString externalWaitQuestion;
@@ -402,6 +411,21 @@ struct Team final {
         if (planningRounds.isEmpty() || planningRounds.last().state == planning::State::merged)
             return nullptr;
         return &planningRounds.last();
+    }
+    [[nodiscard]] const planning::Round* lastMergedPlan() const {
+        for (auto it = planningRounds.crbegin(); it != planningRounds.crend(); ++it)
+            if (it->state == planning::State::merged)
+                return &*it;
+        return nullptr;
+    }
+    [[nodiscard]] bool planningHolds(const Task& task) const {
+        if (const auto* round = activePlanningRound())
+            return !round->continuingTasks.contains(task.id);
+        return hasManagedPlanning() && planning;
+    }
+    [[nodiscard]] bool planningRequiresRelease(const Task& task) const {
+        const auto* merged = lastMergedPlan();
+        return merged && !task.hasStarted() && task.planningRelease != merged->id;
     }
     bool paused{false};
     QString pausedReason;

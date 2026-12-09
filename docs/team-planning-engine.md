@@ -83,6 +83,7 @@ open from the recorded commit, not whichever branch is checked out today.
 | `team.planning.start` | — | Owner starts or reopens a round. |
 | `team.planning.scope` | — | Owner locks the presented revision. |
 | `team.planning.impact` | — | Owner records the decision for an affected running task. |
+| `team.planning.release` | — | Owner releases one unstarted task against the latest merged round. |
 | — | `team_planning_prepare` | Leader resumes or retries registration of the round checkout. |
 | — | `team_planning_write` | Leader writes the Markdown artifact through the managed path. |
 | — | `team_planning_present` | Leader presents the committed artifact for owner scope. |
@@ -92,6 +93,15 @@ open from the recorded commit, not whichever branch is checked out today.
 | `team.planning.merge` | `team_planning_merge` | Owner, or leader under merge policy, requests merge or retries host verification. |
 
 There is no force-end command for a managed round. Merge confirmation performs completion.
+`team_planning_present` optionally names `affected_tasks`. For each one the owner sends
+`task_id` and `decision` (`keep` or `apply`) to `team.planning.impact` before locking scope.
+The operation does not edit the task. After the plan merges, an authorized task update can
+bind `planning_round_id` and `planning_revision` to the new plan before changing an affected
+task with an `apply` decision. Old tasks otherwise keep their previous plan references.
+`team.planning.release` takes the merged round ID, revision and one `task_id`. This is an
+owner start instruction, not an agent decision or a new assignment. An owner can also
+assign the specific task directly once the round is merged. A later round holds every task
+that has not begun work, including previously queued deliveries.
 The existing `team.changed` revision and Team Updates announce transitions; no separate
 event is needed to observe recovery, findings activity, or completion. A successful
 mutation returns the updated summary. With no advertised capability, desktop keeps using

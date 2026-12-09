@@ -132,6 +132,13 @@ void TeamCoordinator::checkStall(const qint64 teamId) {
         return;
 
     team = this->team(teamId);
+    if (team && team->hasManagedPlanning() &&
+        (team->planning ||
+         (team->lastMergedPlan() &&
+          std::none_of(team->tasks.cbegin(), team->tasks.cend(), [&](const Task& task) {
+              return task.state != state::done && !team->planningRequiresRelease(task);
+          }))))
+        return; // A plan or an owner start decision is a valid wait, not a stall.
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
     if (!leader)
         return;

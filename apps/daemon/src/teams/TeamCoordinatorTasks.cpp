@@ -79,6 +79,10 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
     const QString role = actorRole(*team, actor);
     if (!leaderOrUser(role))
         return {.error = forbidden(QStringLiteral("create tasks"), QStringLiteral("the leader"))};
+    if (team->planning && team->hasManagedPlanning())
+        return {.error = refusal(
+                    QStringLiteral("team_planning"),
+                    QStringLiteral("Implementation tasks wait for the verified plan merge."))};
     if (role == role::leader && team->planning)
         return {.error = TeamError{
                     QStringLiteral("team_planning"),
@@ -110,6 +114,10 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
         if (!team->task(dependency))
             return {.error = taskNotFound(dependency)};
     Task task;
+    if (const auto* plan = team->lastMergedPlan()) {
+        task.planningRound = plan->id;
+        task.planningRevision = plan->revision;
+    }
     task.id = QStringLiteral("T-%1").arg(team->nextTask++);
     task.title = draft.title.trimmed();
     task.description = draft.description.trimmed();
@@ -175,6 +183,25 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
         *team = before;
         return TeamResult{.error = error};
     };
+    const bool relink =
+        changes.contains("planning_round_id") || changes.contains("planning_revision");
+    const bool scope = relink || changes.contains("title") || changes.contains("description") ||
+                       changes.contains("lane") || changes.contains("depends_on") ||
+                       changes.contains("branch_type") || changes.contains("branch_slug");
+    if (scope) {
+        const auto requested = changes.value("planning_round_id").toString();
+        if (const auto invalid = planningScopeEdit(*team, *task, requested))
+            return restore(*invalid);
+        if (relink) {
+            const auto* plan = team->lastMergedPlan();
+            if (!leaderOrUser(role) || !plan || requested != plan->id ||
+                changes.value("planning_revision").toInteger(-1) != plan->revision)
+                return restore(
+                    refusal("stale_revision", "Use the current verified merged plan reference."));
+            task->planningRound = plan->id;
+            task->planningRevision = plan->revision;
+        }
+    }
     for (const QString& key : {QStringLiteral("title"), QStringLiteral("description"),
                                QStringLiteral("lane"), QStringLiteral("depends_on")}) {
         if (!changes.contains(key))
@@ -317,6 +344,8 @@ TeamResult TeamCoordinator::setCriteria(const qint64 teamId, const QString& task
     Task* task = team->task(taskId);
     if (!task)
         return {.error = taskNotFound(taskId)};
+    if (const auto invalid = planningScopeEdit(*team, *task))
+        return {.error = invalid};
     const QString role = actorRole(*team, actor);
     if (!leaderOrUser(role))
         return {.error = forbidden(QStringLiteral("change the text of the criteria"),
@@ -398,6 +427,8 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
                                 const QString& reason, QList<Update>& updates) {
     const QString from = task.state;
     task.state = to;
+    if (to == state::inProgress)
+        task.beganWork = true;
     if (to != state::blocked) {
         // A review pass the user was asked for belongs to the block it was asked at: once the
         // task leaves it, an answer must not grant a pass for whatever is blocked later.
@@ -522,6 +553,11 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
             return {.error =
                         refusal(QStringLiteral("not_owner"),
                                 QStringLiteral("Only the owner of %1 starts it.").arg(taskId))};
+        if (team->planningHolds(*task) || team->planningRequiresRelease(*task))
+            return {
+                .error = refusal(
+                    QStringLiteral("team_planning"),
+                    QStringLiteral("This task waits for the owner to release it after Planning."))};
         if (from != state::todo && from != state::blocked && !(daemon && from == state::inReview) &&
             from != state::ready)
             return invalid(QStringLiteral("only a task in To do or Blocked starts."));
@@ -657,6 +693,8 @@ void TeamCoordinator::deliverAssignment(const Team& storedTeam, const Task& stor
     // into, and the old ones are freed with `before`.
     const Team team = storedTeam;
     const Task task = storedTask;
+    if (team.planningHolds(task) || team.planningRequiresRelease(task))
+        return;
     const Member* sender = team.member(from);
     TeamMessage message{.teamId = team.id,
                         .teamName = team.name,

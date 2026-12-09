@@ -152,7 +152,7 @@ for line in sys.stdin:
         elif 'big-context' in params.get('prompt', ''):
             finish(session_id, turn_id, thread_id, context=250000,
                    cache_ttl='5m' if 'short-cache' in params.get('prompt', '') else '1h')
-        elif params.get('prompt') == 'needs-approval':
+        elif params.get('prompt', '').split('\n', 1)[0] == 'needs-approval':
             waiting['perm-' + str(turns)] = (session_id, turn_id, thread_id)
             emit({'id': 'perm-' + str(turns), 'method': 'permission.request', 'params': {
                 'sessionId': session_id, 'tool': 'Bash', 'input': {'command': 'ls -la'}}})

@@ -63,6 +63,10 @@ Task taskFromJson(const QJsonObject& json) {
     steps::normalize(task);
     task.owner = json.value(QStringLiteral("owner")).toString();
     task.state = json.value(QStringLiteral("state")).toString(state::todo);
+    task.beganWork = json.value(QStringLiteral("began_work")).toBool();
+    task.planningRound = json.value(QStringLiteral("planning_round_id")).toString();
+    task.planningRevision = json.value(QStringLiteral("planning_revision")).toInteger();
+    task.planningRelease = json.value(QStringLiteral("planning_release")).toString();
     task.externalWaitQuestion = json.value(QStringLiteral("external_wait_question")).toString();
     task.resumeState = json.value(QStringLiteral("resume_state")).toString();
     task.question = json.value(QStringLiteral("question")).toString();
@@ -403,6 +407,14 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
             history.append(toJson(entry));
         json.insert(QStringLiteral("history"), history);
     }
+    if (task.beganWork)
+        json.insert(QStringLiteral("began_work"), true);
+    if (!task.planningRound.isEmpty()) {
+        json.insert(QStringLiteral("planning_round_id"), task.planningRound);
+        json.insert(QStringLiteral("planning_revision"), task.planningRevision);
+    }
+    if (!task.planningRelease.isEmpty())
+        json.insert(QStringLiteral("planning_release"), task.planningRelease);
     return json;
 }
 

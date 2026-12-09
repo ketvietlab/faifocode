@@ -192,6 +192,10 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.insert(QStringLiteral("planning_round"),
                 activeRound ? QJsonValue(planning::summary(*activeRound, team.id))
                             : QJsonValue(QJsonValue::Null));
+    const auto* merged = team.lastMergedPlan();
+    json.insert(QStringLiteral("last_merged_plan"),
+                merged ? QJsonValue(planning::summary(*merged, team.id))
+                       : QJsonValue(QJsonValue::Null));
     // The daemon's own bookkeeping: clients see what was sent as the members' turns.
     json.remove(QStringLiteral("outbox"));
     QJsonArray members;

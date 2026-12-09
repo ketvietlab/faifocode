@@ -224,13 +224,16 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         return answer(teams_->update(teamId, payload, QStringLiteral("user")));
     if (type == QStringLiteral("team.planning.start"))
         return answer(teams_->startPlanning(teamId, payload, QStringLiteral("user")));
-    if (type == QStringLiteral("team.planning.scope")) {
+    if (type == QStringLiteral("team.planning.scope") ||
+        type == QStringLiteral("team.planning.impact")) {
         if (planningOperations_.contains(teamId))
             return failure(QStringLiteral("planning_conflict"),
                            QStringLiteral("Wait for the pending Planning operation."));
-        return answer(teams_->planningAction(teamId, QStringLiteral("scope"), payload,
-                                             QStringLiteral("user")));
+        return answer(
+            teams_->planningAction(teamId, type.mid(14), payload, QStringLiteral("user")));
     }
+    if (type == QStringLiteral("team.planning.release"))
+        return answer(teams_->releasePlanningTask(teamId, payload, QStringLiteral("user")));
     if (type == QStringLiteral("team.start"))
         return answer(teams_->startNow(teamId, QStringLiteral("user")));
     if (type == QStringLiteral("team.startAt.update"))

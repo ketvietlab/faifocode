@@ -72,6 +72,8 @@ TeamResult TeamCoordinator::addStep(const qint64 teamId, const QString& taskId,
     Task* task = team->task(taskId);
     if (!task)
         return {.error = taskNotFound(taskId)};
+    if (const auto invalid = planningScopeEdit(*team, *task))
+        return {.error = invalid};
     if (task->state == state::done)
         return {.error = refusal(QStringLiteral("invalid_transition"),
                                  QStringLiteral("%1 is done already.").arg(taskId))};
@@ -117,6 +119,10 @@ TeamResult TeamCoordinator::foldTask(const qint64 teamId, const QString& taskId,
     const Task* target = std::as_const(*team).task(intoId);
     if (!target)
         return {.error = taskNotFound(intoId)};
+    if (const auto invalid = planningScopeEdit(*team, *source))
+        return {.error = invalid};
+    if (const auto invalid = planningScopeEdit(*team, *target))
+        return {.error = invalid};
     if (source->id == target->id)
         return {.error = refusal(QStringLiteral("invalid_payload"),
                                  QStringLiteral("A task cannot be folded into itself."))};

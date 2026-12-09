@@ -4,6 +4,56 @@
 
 namespace faifocode::daemon::teams {
 
+TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJsonObject& payload,
+                                                const QString& actor) {
+    auto* team = mutableTeam(teamId);
+    if (!team || actorRole(*team, actor) != QStringLiteral("user"))
+        return {.error = TeamError{"forbidden",
+                                   "Only the authenticated owner releases a Planning task."}};
+    const auto* merged = team->lastMergedPlan();
+    if (!merged || team->planning || merged->id != payload.value("round_id").toString() ||
+        merged->revision != payload.value("expected_revision").toInteger(-1))
+        return {.error =
+                    TeamError{"stale_revision", "Release a task against the latest merged plan."}};
+    const auto id = payload.value("task_id").toString();
+    const Team before = *team;
+    auto* task = team->task(id);
+    if (!task || task->state != state::todo || task->hasStarted())
+        return {.error = TeamError{"planning_conflict", "Release one unstarted To do task."}};
+    if (task->planningRelease == merged->id)
+        return {.teamId = teamId};
+    task->planningRelease = merged->id;
+    task->assignmentHeld = false;
+    if (const auto failed =
+            commit(*team, before, actor,
+                   {{.kind = "planning_task_released",
+                     .taskId = id,
+                     .text = "The owner released this task for the merged plan.",
+                     .data = {{"round_id", merged->id}, {"revision", merged->revision}}}},
+                   true))
+        return {.error = failed};
+    if (const auto* updated = team->task(id); updated && !updated->owner.isEmpty())
+        deliverAssignment(*team, *updated, actor, false);
+    return {.teamId = teamId};
+}
+
+std::optional<TeamError> TeamCoordinator::planningScopeEdit(const Team& team, const Task& task,
+                                                            const QString& requestedPlan) const {
+    if (!team.hasManagedPlanning())
+        return std::nullopt;
+    if (team.planning)
+        return TeamError{"team_planning",
+                         "Task scope is fixed during Planning. Propose changes in the plan."};
+    const auto* merged = team.lastMergedPlan();
+    if (!merged || !task.hasStarted() || task.planningRound == merged->id)
+        return std::nullopt;
+    if (requestedPlan == merged->id && merged->impacts.value(task.id) == QStringLiteral("apply"))
+        return std::nullopt;
+    return TeamError{"planning_impact_required",
+                     "Changing running work requires the owner's recorded "
+                     "impact decision and the new merged plan reference."};
+}
+
 TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject& input,
                                           const QString& actor) {
     Team* team = mutableTeam(teamId);
@@ -39,6 +89,15 @@ TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject
                     QStringLiteral("Planning requires a repository and an integration branch.")}};
     const Team before = *team;
     auto round = planning::create(team->planningRounds.size() + 1, team->integrationBranch);
+    for (const Task& task : team->tasks) {
+        if (task.state == state::done)
+            continue;
+        const auto owner =
+            task.owner.isEmpty() ? std::nullopt : host_->teamConversation(task.owner);
+        if (task.hasStarted() ||
+            (owner && !owner->idle && !task.worktree.isEmpty() && owner->worktree == task.worktree))
+            round.continuingTasks.append(task.id);
+    }
     round.startRequestId = requestId;
     round.startTeamRevision = expected;
     team->planningRounds.append(round);

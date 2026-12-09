@@ -425,7 +425,7 @@ class TeamTaskTest final : public QObject {
                         {{"expected_team_revision", revision}, {"request_id", "start-review"}},
                         "user")
                     .ok());
-        const auto id = teams_->team(team_)->activePlanningRound()->id;
+        auto id = teams_->team(team_)->activePlanningRound()->id;
         const QString base(40, u'a');
         const QString initial(40, u'b');
         const QString amended(40, u'c');
@@ -511,6 +511,49 @@ class TeamTaskTest final : public QObject {
         QCOMPARE(teams_->team(team_)->planningRounds.last().mergeCommit, merge);
         QVERIFY(teams_->team(team_)->tasks.isEmpty());
         QVERIFY(!teams_->planningMergeResult(team_, id, 2, fact).ok());
+
+        const auto firstPlan = id;
+        const auto running = task("Already running");
+        const auto waiting = task("Waiting for owner");
+        QVERIFY(!running.isEmpty());
+        QVERIFY(!waiting.isEmpty());
+        QCOMPARE(get(running).planningRound, firstPlan);
+        QVERIFY(!teams_->assignTask(team_, running, "dev1", "lead").ok());
+        const QJsonObject release{{"round_id", id}, {"expected_revision", 2}, {"task_id", running}};
+        QVERIFY(!teams_->releasePlanningTask(team_, release, "lead").ok());
+        QVERIFY(teams_->releasePlanningTask(team_, release, "user").ok());
+        QVERIFY(teams_->assignTask(team_, running, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, running, state::inProgress, "dev1").ok());
+        QVERIFY(teams_
+                    ->startPlanning(team_,
+                                    {{"expected_team_revision", teams_->team(team_)->revision},
+                                     {"request_id", "round-2"}},
+                                    "user")
+                    .ok());
+        id = teams_->team(team_)->activePlanningRound()->id;
+        QVERIFY(id != firstPlan);
+        QCOMPARE(get(running).state, state::inProgress);
+        QVERIFY(!teams_->assignTask(team_, waiting, "dev2", "user").ok());
+        QVERIFY(!teams_->createTask(team_, {.title = "Too early"}, "lead").ok());
+        QVERIFY(!teams_->updateTask(team_, running, {{"description", "New scope"}}, "lead").ok());
+        QVERIFY(teams_->updateTask(team_, running, {{"note", "Still working"}}, "dev1").ok());
+        QVERIFY(!teams_->recordPlanningCheckout(team_, id, "/fixture-only-round-2", base,
+                                                repositoryId));
+        QVERIFY(!teams_->recordPlanningWrite(team_, "lead", id, 0, initial, {}));
+        QVERIFY(
+            action("present", "lead", "present-round-2", {{"affected_tasks", QJsonArray{running}}})
+                .ok());
+        QVERIFY(!action("scope", "user", "scope-round-2", {{"approved", true}}).ok());
+        QVERIFY(!action("impact", "lead", "impact-round-2",
+                        {{"task_id", running}, {"decision", "apply"}})
+                     .ok());
+        QVERIFY(action("impact", "user", "impact-round-2",
+                       {{"task_id", running}, {"decision", "apply"}})
+                    .ok());
+        QVERIFY(action("scope", "user", "scope-round-2", {{"approved", true}}).ok());
+        QCOMPARE(get(running).planningRound,
+                 firstPlan); // The decision does not silently change scope.
+        QCOMPARE(teams_->team(team_)->lastMergedPlan()->id, firstPlan);
     }
 
     void handoverMovesTheWorktreeAndKeepsOneOwner() {

@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -47,6 +48,8 @@ struct Round final {
     QString mergeCommit;
     QString mergeError;
     QJsonArray actionReceipts;
+    QStringList continuingTasks;
+    QJsonObject impacts;
 
     [[nodiscard]] QString branch(qint64 teamId) const;
     [[nodiscard]] QString path() const;

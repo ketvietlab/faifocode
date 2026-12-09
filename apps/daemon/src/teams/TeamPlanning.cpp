@@ -73,6 +73,7 @@ void invalidateReview(Round& round) {
     round.reviewedCommit.clear();
     round.findings = {};
     round.mergeError.clear();
+    round.impacts = {};
 }
 
 QJsonObject toJson(const Round& round) {
@@ -98,7 +99,9 @@ QJsonObject toJson(const Round& round) {
             {"findings", round.findings},
             {"merge_commit", round.mergeCommit},
             {"merge_error", round.mergeError},
-            {"action_receipts", round.actionReceipts}};
+            {"action_receipts", round.actionReceipts},
+            {"continuing_tasks", QJsonArray::fromStringList(round.continuingTasks)},
+            {"impacts", round.impacts}};
 }
 
 QJsonObject summary(const Round& round, const qint64 teamId) {
@@ -119,7 +122,8 @@ QJsonObject summary(const Round& round, const qint64 teamId) {
             {"review_approved", approved(round)},
             {"findings_count", round.findings.size()},
             {"merge_commit", round.mergeCommit},
-            {"merge_error", round.mergeError}};
+            {"merge_error", round.mergeError},
+            {"impacts", round.impacts}};
 }
 
 std::optional<Round> fromJson(const QJsonValue& value) {
@@ -135,6 +139,10 @@ std::optional<Round> fromJson(const QJsonValue& value) {
     if (uuid.isNull() || uuid.toString(QUuid::WithoutBraces) != id || number <= 0 || revision < 0 ||
         !state || target.isEmpty())
         return std::nullopt;
+    QStringList continuing;
+    for (const auto& value : json.value("continuing_tasks").toArray())
+        if (value.isString())
+            continuing.append(value.toString());
     return Round{.id = id,
                  .number = number,
                  .revision = revision,
@@ -157,7 +165,9 @@ std::optional<Round> fromJson(const QJsonValue& value) {
                  .findings = json.value("findings").toArray(),
                  .mergeCommit = json.value("merge_commit").toString(),
                  .mergeError = json.value("merge_error").toString(),
-                 .actionReceipts = json.value("action_receipts").toArray()};
+                 .actionReceipts = json.value("action_receipts").toArray(),
+                 .continuingTasks = continuing,
+                 .impacts = json.value("impacts").toObject()};
 }
 
 } // namespace faifocode::daemon::teams::planning

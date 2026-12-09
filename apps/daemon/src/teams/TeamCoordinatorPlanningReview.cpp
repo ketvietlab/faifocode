@@ -5,6 +5,8 @@
 #include <QRegularExpression>
 #include <QUuid>
 
+#include <utility>
+
 namespace faifocode::daemon::teams {
 namespace {
 
@@ -44,7 +46,8 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     const bool owner = role == QStringLiteral("user");
     const bool leader = role == role::leader;
     const bool allowed =
-        (action == "scope" && owner) || ((action == "present" || action == "review") && leader) ||
+        ((action == "scope" || action == "impact") && owner) ||
+        ((action == "present" || action == "review") && leader) ||
         (action == "verdict" && role == role::reviewer) ||
         (action == "merge" && (owner || (leader && team->mergePolicy == "leader")));
     if (!allowed)
@@ -88,9 +91,24 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     if (action == "present") {
         if (round.state != State::draft && round.state != State::changesRequested)
             return conflict("Only a current draft can be presented for owner scope.");
+        const auto affected = payload.value("affected_tasks");
+        const auto list = affected.toArray();
+        if ((!affected.isUndefined() && !affected.isArray()) || list.size() > 32)
+            return refusal("invalid_payload", "List at most 32 affected running tasks.");
+        QJsonObject impacts;
+        for (const auto& value : list) {
+            const auto id = value.toString();
+            if (!round.continuingTasks.contains(id) || impacts.contains(id))
+                return refusal("invalid_payload",
+                               "Affected tasks must be distinct running tasks from this round.");
+            impacts.insert(id, QStringLiteral("pending"));
+        }
+        planning::invalidateReview(round);
+        round.impacts = impacts;
         round.state = State::waitingOwner;
         event = QStringLiteral("planning_presented");
         message = QStringLiteral("Plan revision presented for owner scope.");
+        audit.insert("impacts", impacts);
     } else if (action == "scope") {
         const auto approved = payload.value("approved");
         if (!approved.isBool())
@@ -101,9 +119,15 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
         if (approved.toBool() && round.state != State::waitingOwner)
             return conflict("The current revision is not waiting for owner scope.");
         if (!approved.toBool()) {
+            const auto priorImpacts = round.impacts;
             planning::invalidateReview(round);
+            for (auto it = priorImpacts.constBegin(); it != priorImpacts.constEnd(); ++it)
+                round.impacts.insert(it.key(), QStringLiteral("pending"));
             round.state = State::waitingOwner;
         } else {
+            for (const auto& impact : std::as_const(round.impacts))
+                if (impact == QStringLiteral("pending"))
+                    return conflict("Decide the impact on each running task before locking scope.");
             round.scopeCommit = round.commit;
         }
         event = QStringLiteral("planning_scope");
@@ -111,6 +135,20 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
         message = approved.toBool()
                       ? QStringLiteral("The owner locked scope for this plan revision.")
                       : QStringLiteral("The owner withdrew scope for this plan revision.");
+    } else if (action == "impact") {
+        const auto id = payload.value("task_id").toString();
+        const auto decision = payload.value("decision").toString();
+        if (id.isEmpty() || (decision != "keep" && decision != "apply"))
+            return refusal("invalid_payload",
+                           "Supply the impacted task and a keep or apply decision.");
+        if (round.state != State::waitingOwner || !round.impacts.contains(id))
+            return conflict("This revision does not await that running task's impact decision.");
+        round.impacts.insert(id, decision);
+        round.scopeCommit.clear();
+        audit.insert("task_id", id);
+        audit.insert("decision", decision);
+        event = QStringLiteral("planning_impact");
+        message = QStringLiteral("The owner recorded a running task scope decision.");
     } else if (action == "review") {
         if (round.state != State::waitingOwner || round.scopeCommit != round.commit ||
             round.repositoryId.isEmpty() || round.author != actor)

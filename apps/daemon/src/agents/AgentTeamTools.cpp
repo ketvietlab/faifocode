@@ -94,6 +94,11 @@ QJsonArray teamTools() {
                                 {"expected_revision", number("The exact Planning revision.", 0)},
                                 {"request_id", text("A replay-safe client request ID.")}};
     const QStringList planRequired{"round_id", "expected_revision", "request_id"};
+    auto presentProperties = planFence;
+    presentProperties.insert(
+        "affected_tasks", QJsonObject{{"type", "array"},
+                                      {"maxItems", 32},
+                                      {"items", text("A running task whose scope would change.")}});
     auto verdictProperties = planFence;
     verdictProperties.insert("review_request", text("The daemon-issued review request ID."));
     verdictProperties.insert("commit", text("The exact commit read for this review request."));
@@ -167,7 +172,7 @@ QJsonArray teamTools() {
         tool(QStringLiteral("team_planning_present"),
              QStringLiteral(
                  "Leader: present the exact drafted plan for the owner's scope decision."),
-             planFence, planRequired),
+             presentProperties, planRequired),
         tool(QStringLiteral("team_planning_review"),
              QStringLiteral(
                  "Leader: publish the scoped revision and request independent Planning review."),

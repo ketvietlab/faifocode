@@ -135,6 +135,7 @@ class AgentHostPort {
     // ADR 0114 §2: whether the receiver's team limits the turns this message starts, in place
     // of the loop guard of ADR 0027: it comes from the team itself or from a member of the
     // same team.
+    [[nodiscard]] virtual bool teamDeliveryAllowed(const AgentMessageRecord&) const { return true; }
     [[nodiscard]] virtual bool teamLimitsMessage(const AgentMessageRecord& message) const {
         (void)message;
         return false;

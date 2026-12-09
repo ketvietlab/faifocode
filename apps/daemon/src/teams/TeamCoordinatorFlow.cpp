@@ -420,7 +420,18 @@ void TeamCoordinator::sendFromOutbox() {
 
 bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& message) const {
     const Team* current = team(teamId);
-    return current && current->member(message.toSession) && !host_->teamMessagePosted(message.id);
+    if (!current || !current->member(message.toSession) || host_->teamMessagePosted(message.id))
+        return false;
+    if (message.kind == "planning_review") {
+        const auto* plan = current->activePlanningRound();
+        return plan && plan->state == planning::State::waitingReview &&
+               plan->reviewRequest == message.id && plan->reviewer == message.toSession;
+    }
+    if (message.kind == "assignment") {
+        const auto* task = current->task(message.taskId);
+        return task && !current->planningHolds(*task) && !current->planningRequiresRelease(*task);
+    }
+    return true;
 }
 
 // ADR 0114 §2: a member that is not the leader, idle, with more than one message waiting in the

@@ -460,6 +460,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QString conversationRepository(const QString& sessionId) const override;
     [[nodiscard]] bool onTeam(const QString& sessionId) const override;
     [[nodiscard]] bool teamLimitsMessage(const AgentMessageRecord& message) const override;
+    [[nodiscard]] bool teamDeliveryAllowed(const AgentMessageRecord& message) const override;
     QString takeTeamTurn(const QString& sessionId) override;
     QStringList teamMessagesForTurn(const QString& sessionId) override;
     std::optional<teams::TaskWorktree>

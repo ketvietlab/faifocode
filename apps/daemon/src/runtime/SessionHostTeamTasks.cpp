@@ -357,6 +357,31 @@ bool SessionHost::teamLimitsMessage(const AgentMessageRecord& message) const {
     return team && (message.fromSession.isEmpty() || team->member(message.fromSession));
 }
 
+bool SessionHost::teamDeliveryAllowed(const AgentMessageRecord& message) const {
+    const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
+    if (message.kind == "planning_review") {
+        const auto* plan = team ? team->activePlanningRound() : nullptr;
+        return plan && plan->state == teams::planning::State::waitingReview &&
+               plan->reviewer == message.toSession && plan->reviewRequest == message.id;
+    }
+    if (message.kind != "assignment" || !team || !team->hasManagedPlanning())
+        return true;
+    if (const auto hint = teamWakeTasks_.constFind(message.id); hint != teamWakeTasks_.cend()) {
+        const auto* task = team->task(hint->taskId);
+        return task && !team->planningHolds(*task) && !team->planningRequiresRelease(*task);
+    }
+    // A journaled assignment can outlive its in-memory hint. It was posted after the
+    // owner moved to the task's worktree. Do not deliver it to an unverified task.
+    const auto session = sessions_.constFind(message.toSession);
+    if (session == sessions_.cend())
+        return false;
+    for (const auto& task : team->tasks)
+        if (task.owner == message.toSession && !task.worktree.isEmpty() &&
+            task.worktree == session->stored.worktreePath)
+            return !team->planningHolds(task) && !team->planningRequiresRelease(task);
+    return false;
+}
+
 QString SessionHost::takeTeamTurn(const QString& sessionId) {
     return teams_ ? teams_->takeMemberTurn(sessionId) : QString{};
 }
