@@ -28,7 +28,7 @@ Item {
 
     readonly property var sources: Object.assign({
         "licensing.md": Mock.resourceText(":/docs/licensing.md")
-    }, Fixtures.sources, window.planningDocuments || {})
+    }, Fixtures.sources, window.planningReferences || {}, window.planningDocuments || {})
     readonly property string source: sources[current] || ""
     // Markdown opens in Preview; each file keeps its own Preview or Source choice.
     property var markdownModes: ({})
@@ -126,7 +126,7 @@ Item {
                                 iconName: modelData.endsWith(".md") ? "file-text" : "file-code"
                                 closable: true
                                 width: implicitWidth
-                                onClicked: screen.current = modelData
+                                onClicked: screen.openFile(modelData)
                                 onCloseRequested: {
                                     screen.tabs = screen.tabs.filter(t => t !== modelData)
                                     if (screen.current === modelData)

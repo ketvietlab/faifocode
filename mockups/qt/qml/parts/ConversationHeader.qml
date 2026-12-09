@@ -188,8 +188,10 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             controlSize: FaifoTheme.ControlSize.Small
             iconName: "branch"
-            readonly property string fullText: header.conversation.worktree + "  ▾"
-            text: header.fullWorktree ? fullText : "▾"
+            readonly property bool planning: !!header.conversation.planningContext
+            readonly property string fullText: header.conversation.worktree + (planning ? "" : "  ▾")
+            text: header.fullWorktree ? fullText : planning ? "" : "▾"
+            enabled: !planning
             onClicked: header.window.picker.open()
             FaifoToolTip {
                 visible: worktreeButton.hovered && !header.fullWorktree

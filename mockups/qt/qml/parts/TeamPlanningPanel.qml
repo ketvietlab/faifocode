@@ -15,6 +15,25 @@ Item {
         onActiveFocusChanged: if (activeFocus && visible) panel.focusRequested(planningButton)
     }
 
+    function runStageAction(action) {
+        // Stage buttons are delegates that disappear on transition. Move focus
+        // to the persistent heading before replacing the action row.
+        stageHeading.forceActiveFocus()
+        panel.actionRequested(action)
+    }
+
+    function checkFocusedStageAction(action) {
+        for (let index = 0; index < roleActions.count; ++index) {
+            const button = roleActions.itemAt(index)
+            if (!button || button.objectName !== "planningAction-" + action) continue
+            button.forceActiveFocus()
+            if (!button.activeFocus) return false
+            button.clicked()
+            return stageHeading.activeFocus
+        }
+        return false
+    }
+
     signal reopenRequested()
     signal historyRequested(var plan)
     property bool editing: false
@@ -51,7 +70,20 @@ Item {
             tone: FaifoTheme.BadgeTone.Info
         }
         Text {
+            id: stageHeading
+            objectName: "planningStageHeading"
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
             width: parent.width
+            onActiveFocusChanged: if (activeFocus) panel.focusRequested(stageHeading)
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -panel.px(2)
+                visible: stageHeading.activeFocus
+                color: "transparent"
+                border.color: FaifoTheme.t.focusBorder
+                radius: panel.px(4)
+            }
             text: panel.round ? "Planning with the leader" : "Planning history"
             color: FaifoTheme.t.textMain
             font.family: FaifoTheme.fontFamily
@@ -152,7 +184,7 @@ Item {
                     draft.text = panel.round.markdown || Planning.suggestedMarkdown()
                     panel.editing = true
                     draft.focusInput()
-                panel.focusRequested(draft)
+                    panel.focusRequested(draft)
                 }
             }
             PlanningButton {
@@ -163,6 +195,7 @@ Item {
             }
             PlanningButton { visible: panel.editing; text: "Cancel edit"; onClicked: { panel.editing = false; editButton.forceActiveFocus() } }
             Repeater {
+                id: roleActions
                 model: panel.editing ? [] : ({
                     draft: [["Leader: send to owner", "submit"]],
                     owner: panel.round && panel.round.impactTask
@@ -178,7 +211,8 @@ Item {
                     required property var modelData
                     text: modelData[0]
                     enabled: modelData[1] !== "lock" || !panel.round.impactTask || panel.round.impactRevision === panel.round.revision
-                    onClicked: panel.actionRequested(modelData[1])
+                    objectName: "planningAction-" + modelData[1]
+                    onClicked: panel.runStageAction(modelData[1])
                 }
             }
         }

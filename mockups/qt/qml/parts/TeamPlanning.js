@@ -1,11 +1,12 @@
 .pragma library
 
-function round(number) {
+function round(teamId, number, pullRequest) {
+    const artifact = (teamId === "onboarding-planning" ? "customer-onboarding" : teamId) + "-" + number
     return {
         number: number,
-        path: "docs/plans/customer-onboarding-" + number + ".md",
-        branch: "planning/customer-onboarding-" + number,
-        pr: 240 + number,
+        path: "docs/plans/" + artifact + ".md",
+        branch: "planning/" + artifact,
+        pr: pullRequest,
         revision: 0,
         state: "empty",
         scopeRevision: 0,
@@ -19,11 +20,15 @@ function round(number) {
     }
 }
 
-function document(round) {
-    return {
-        path: round.path,
-        markdown: round.markdown
+function documents(teams) {
+    const result = {}
+    for (const team of teams) {
+        for (const plan of team.mergedPlans || [])
+            result[plan.path] = plan.markdown
+        if (team.planning && team.planning.revision > 0)
+            result[team.planning.path] = team.planning.markdown
     }
+    return result
 }
 
 function suggestedMarkdown() {
@@ -66,7 +71,7 @@ function act(round, action) {
 }
 
 function fixture(state) {
-    let plan = round(1)
+    let plan = round("onboarding-planning", 1, 241)
     const actions = {
         owner: ["submit"], review: ["submit", "lock"],
         changes: ["submit", "lock", "revise"],
@@ -111,8 +116,8 @@ function publish(round, tasks) {
     return linked.concat([next])
 }
 
-function reopen(previous, tasks) {
-    const plan = round(previous ? previous.number + 1 : 1)
+function reopen(teamId, previous, tasks, pullRequest) {
+    const plan = round(teamId, previous ? previous.number + 1 : 1, pullRequest)
     const running = tasks.find(t => t.state === "doing")
     return Object.assign({}, plan, { impactTask: running ? running.id : "" })
 }

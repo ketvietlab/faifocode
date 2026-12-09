@@ -47,22 +47,40 @@ Basic.ApplicationWindow {
     // The terminal below the editor (editor/terminal).
     property bool editorTerminal: false
     // A file the editor opens (editor/markdown), and whether Markdown shows its source.
-    property var planningDocuments: ({})
-    function openPlanningDocument(document) {
-        planningDocuments = Object.assign({}, planningDocuments, { [document.path]: document.markdown })
+    readonly property var planningDocuments: teams.planningDocuments
+    readonly property var planningReferences: ({
+        "docs/decisions/onboarding-scope.md": "# Onboarding scope reference\n\nKeep existing customer data unchanged. This reference does not approve the plan."
+    })
+    function openPlanningDocument(path) {
+        editorFile = path
         editorSource = false
-        editorFile = document.path
+        editor.setMarkdownMode("preview")
         screen = "editor"
     }
+    function checkExistingPlanningTab(path, markdown) {
+        if (screen !== "editor" || editor.current === path || !editor.tabs.includes(path))
+            return false
+        editor.openFile(path)
+        return editor.source === markdown
+    }
     function openPlanningReference(kind, round) {
-        if (kind === "decision" && round.decision) {
-            openPlanningDocument({ path: round.decision,
-                markdown: "# Onboarding scope reference\n\nKeep existing customer data unchanged. This reference does not approve the plan." })
+        if (kind === "decision" && planningReferences[round.decision] !== undefined) {
+            openPlanningDocument(round.decision)
         } else if (kind === "atlas" && round.atlas && !round.missingAtlas) {
             showScreen("atlas")
         } else {
             notify("Reference unavailable in this fixture. The Markdown plan is still available.")
         }
+    }
+    function openPlanningLeader(repositoryName, leader, teamName, goal, round) {
+        openConversation(repositoryName, Object.assign({}, leader, {
+            title: "Planning round " + round.number + " · " + teamName,
+            worktree: round.branch,
+            transcript: "team-planning",
+            planningContext: { number: round.number, path: round.path, goal: goal, branch: round.branch, pr: round.pr },
+            hasPlan: false
+        }))
+        workspace.setViewMode("chat")
     }
     property string editorFile: ""
     property bool editorSource: false
@@ -741,7 +759,7 @@ Basic.ApplicationWindow {
                                "atlas", "mobile-picker", "teams", "brand"].indexOf(app.screen)
 
                 WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
-                EditorScreen { window: app }
+                EditorScreen { id: editor; window: app }
                 SourceControlScreen { window: app }
                 ConnectionsScreen { id: connections; window: app }
                 SettingsScreen { window: app }

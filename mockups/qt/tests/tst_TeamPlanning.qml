@@ -30,12 +30,22 @@ TestCase {
         compare(tasks[0].plan.revision, stale.revision)
     }
 
+    function test_isolatedArtifactSources() {
+        const first = Planning.draft(Planning.round("team-1", 1, 301), "# First team")
+        const second = Planning.draft(Planning.round("team-2", 1, 302), "# Second team")
+        verify(first.path !== second.path && first.branch !== second.branch && first.pr !== second.pr)
+        const revised = Planning.draft(first, "# First team v2")
+        const sources = Planning.documents([{ planning: revised }, { planning: second }])
+        compare(sources[first.path], revised.markdown)
+        compare(sources[second.path], second.markdown)
+    }
+
     function test_reopenPreservesWorkAndRequiresOwnerDecision() {
         const first = Planning.fixture("merged")
         const running = Object.assign(Planning.task("T-1", first), { state: "doing", owner: "dev" })
         const waiting = Planning.task("T-2", first)
         const oldTasks = [running, waiting]
-        let next = Planning.reopen(first, oldTasks)
+        let next = Planning.reopen("onboarding-planning", first, oldTasks, 302)
         verify(next.branch !== first.branch && next.pr !== first.pr && next.path !== first.path)
         compare(next.impactTask, "T-1")
         next = Planning.act(Planning.draft(next, "# Updated workspace route"), "submit")

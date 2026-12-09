@@ -21,6 +21,8 @@ Item {
     property var teams: Fixtures.teams.concat([ScheduleSamples.waitingTeam(Fixtures.teams[0])])
     property int teamIndex: 0
     readonly property var team: teams[teamIndex] || null
+    readonly property var planningDocuments: Planning.documents(teams)
+    property int nextPlanningPullRequest: 300
     // The Tasks filter: a task state, or "" for every task.
     property string filter: ""
     property var openTask: null
@@ -130,7 +132,7 @@ Item {
     function reopenPlanning() {
         if (!team || team.planning) return
         const history = team.mergedPlans || []
-        change({ planning: Planning.reopen(history[history.length - 1], tasks), planningDemo: true })
+        change({ planning: Planning.reopen(team.id, history[history.length - 1], tasks, ++nextPlanningPullRequest), planningDemo: true })
     }
     function planningAction(action) {
         const round = team.planning
@@ -332,23 +334,51 @@ Item {
                 || screen.window.planningDocuments[before.path] !== before.markdown)
                 return false
             screen.window.showScreen("teams")
-            planningPanel.leaderRequested()
-            if (screen.window.screen !== "workspace")
+            const revisedMarkdown = before.markdown + "\n\nRevision two includes the keyboard path."
+            planningPanel.markdownSaved(revisedMarkdown)
+            planningPanel.referenceRequested("decision")
+            if (!screen.window.checkExistingPlanningTab(before.path, revisedMarkdown))
                 return false
             screen.window.showScreen("teams")
-            for (const action of ["submit", "lock", "pass", "merge", "finish", "publish"])
+            planningPanel.leaderRequested()
+            const conversation = screen.window.conversation
+            if (screen.window.screen !== "workspace" || conversation.transcript !== "team-planning"
+                || conversation.number !== members.find(m => m.role === "leader").number
+                || conversation.worktree !== before.branch || conversation.planningContext.number !== before.number
+                || conversation.planningContext.path !== before.path)
+                return false
+            screen.window.showScreen("teams")
+            if (!planningPanel.checkFocusedStageAction("submit") || team.planning.state !== "owner")
+                return false
+            for (const action of ["lock", "pass", "merge", "finish", "publish"])
                 planningPanel.actionRequested(action)
             if (team.planning || team.mergedPlans.length !== 1 || tasks.length !== 1 || tasks[0].owner)
                 return false
             planningPanel.reopenRequested()
             if (!team.planning || team.planning.number !== 2 || tasks[0].state !== "todo")
                 return false
+            planningPanel.leaderRequested()
+            if (screen.window.conversation.planningContext.number !== 2
+                || screen.window.conversation.worktree !== team.planning.branch)
+                return false
+            screen.window.showScreen("teams")
             for (const enabled of [false, true]) {
                 openDialog(enabled ? "planning-create" : "planning-create-off")
                 createButton.clicked()
                 if (!!team.planning !== enabled || tasks.length || !members.some(m => m.role === "leader"))
                     return false
             }
+            const firstRepository = team.repository
+            planningPanel.markdownSaved("# First team's plan")
+            const first = team.planning
+            openDialog("planning-create")
+            createButton.clicked()
+            planningPanel.markdownSaved("# Second team's plan")
+            const second = team.planning
+            if (team.repository !== firstRepository || first.path === second.path || first.branch === second.branch
+                || first.pr === second.pr || planningDocuments[first.path] !== first.markdown
+                || planningDocuments[second.path] !== second.markdown)
+                return false
             return true
         }
         return true
@@ -626,7 +656,11 @@ Item {
 
     function openConversation(number) {
         const found = window.findConversation(number)
-        if (found)
+        if (!found) return
+        const leader = members.find(m => m.role === "leader")
+        if (team && team.planning && leader && number === leader.number)
+            window.openPlanningLeader(found.repository, found.conversation, team.name, team.goal, team.planning)
+        else
             window.openConversation(found.repository, found.conversation)
     }
 
@@ -671,7 +705,7 @@ Item {
             reviewRounds: review && review.rounds >= 1 && review.rounds <= 5 ? review.rounds : 2,
             reviewPlace: review && review.place === "pull_request" ? "pull_request" : "board",
             leaderWrites: leaderWrites, members: members,
-            planningDemo: !!planning, planning: planning ? Planning.round(1) : null,
+            planningDemo: !!planning, planning: planning ? Planning.round(id, 1, ++nextPlanningPullRequest) : null,
             tasks: [], decisions: [], updates: [] }])
         teamIndex = teams.length - 1
         filter = ""
@@ -1039,7 +1073,7 @@ Item {
                             top + control.height - flick.height + screen.px(12))
                 }
                 onReopenRequested: screen.reopenPlanning()
-                onHistoryRequested: plan => screen.window.openPlanningDocument(Planning.document(plan))
+                onHistoryRequested: plan => screen.window.openPlanningDocument(plan.path)
                 round: screen.team && screen.team.planning ? screen.team.planning : null
                 reviewer: {
                     const member = screen.members.find(m => m.role === "reviewer")
@@ -1051,7 +1085,7 @@ Item {
                 }
                 onMarkdownSaved: markdown => screen.change({ planning: Planning.draft(round, markdown) })
                 onActionRequested: action => screen.planningAction(action)
-                onPlanRequested: screen.window.openPlanningDocument(Planning.document(round))
+                onPlanRequested: screen.window.openPlanningDocument(round.path)
                 onReferenceRequested: kind => screen.window.openPlanningReference(kind, round)
             }
 
@@ -2263,7 +2297,7 @@ Item {
                     const plan = (screen.team.mergedPlans || []).find(p => p.path === link.path && p.revision === link.revision)
                     if (plan) {
                         taskDialog.accept()
-                        screen.window.openPlanningDocument(Planning.document(plan))
+                        screen.window.openPlanningDocument(plan.path)
                     } else {
                         screen.window.notify("This plan revision is unavailable in the fixture.")
                     }

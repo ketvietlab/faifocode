@@ -20,7 +20,9 @@ Item {
     property bool datasetAnswered: false
     onConversationChanged: datasetAnswered = false
     property int questionStep: 0
-    readonly property var blocks: ({ claude: TranscriptFixtures.claude, codex: TranscriptFixtures.codex,
+    readonly property var blocks: kind === "team-planning" && conversation.planningContext
+        ? TranscriptFixtures.teamPlanning(conversation.planningContext)
+        : ({ claude: TranscriptFixtures.claude, codex: TranscriptFixtures.codex,
                                      cursor: TranscriptFixtures.cursor,
                                      "turn-report": TranscriptFixtures.turnReport,
                                      "team-assignment": TranscriptFixtures.teamAssignment,
