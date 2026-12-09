@@ -110,8 +110,31 @@ void TeamCoordinator::load() {
             teamBySession_.insert(member.sessionId, team.id);
         teams_.insert(team.id, std::move(team));
     }
-    // Resume queued work and rebalance teams saved before idle slots took queued reviews.
     const QList<qint64> ids = teams_.keys();
+    // The broker's in-memory turn origins are gone after restart. A delivered request
+    // cannot finish, so release its slot through the normal interrupted-review path.
+    for (const qint64 id : ids) {
+        const auto savedReviews = this->team(id)->reviews;
+        for (const ReviewSlot& slot : savedReviews) {
+            if (slot.reviewing.isEmpty() || slot.message.isEmpty())
+                continue;
+            auto request = journal_->agentMessage(slot.message);
+            if (!request || request->kind != QStringLiteral("review") ||
+                !request->fromSession.isEmpty() || request->toSession != slot.reviewer ||
+                request->state != QStringLiteral("delivered"))
+                continue;
+            const QString reason = QStringLiteral("daemon_restart");
+            reviewFinished(slot.reviewer, slot.message, {}, false, reason);
+            const ReviewSlot* current = this->team(id)->reviewSlot(slot.reviewer);
+            if (current && current->message == slot.message)
+                continue; // The journal refused the board change; retry on the next load.
+            request->state = QStringLiteral("failed");
+            request->error = reason;
+            if (!journal_->updateAgentMessage(*request))
+                qWarning("Unable to mark the interrupted team review request as failed.");
+        }
+    }
+    // Resume queued work and rebalance teams saved before idle slots took queued reviews.
     for (const qint64 id : ids) {
         Team* team = mutableTeam(id);
         if (!team || !team->reviewsWaiting())

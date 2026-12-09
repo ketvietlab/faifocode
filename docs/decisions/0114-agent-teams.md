@@ -232,9 +232,12 @@ follows it as it follows a review on the board:
 
 A comment that cannot be posted (no `gh`, not signed in, offline) does not lose the
 review: the verdict is recorded on the board with the findings' text, `comment_error`
-and the reason in words. A reply without a verdict is never posted. A restart while a
-comment is posted leaves the review bound with no answer coming; the leader voids or
-accepts it as any stalled review.
+and the reason in words. A reply without a verdict is never posted. On daemon startup,
+a board review bound to a delivered, unanswered request is handled as an interruption.
+Its round does not count, the owner can submit the task again, and the reviewer takes
+the next queued task. Queued requests still deliver normally. A restart while a comment
+is posted leaves the review bound with no answer coming; the leader voids or accepts it
+as any stalled review.
 
 ### 3. Decisions live on the team page (decided)
 
