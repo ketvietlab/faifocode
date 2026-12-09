@@ -1,8 +1,10 @@
+#include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/ConversationViewLayout.h"
 #include "app/MainWindow.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
+#include "git/GitService.h"
 #include "ui/Theme.h"
 #include "workspace/ExplorerPanel.h"
 
@@ -25,6 +27,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QtTest>
 
 #include <algorithm>
@@ -145,6 +148,55 @@ class ConversationViewsTest final : public QObject {
         QVERIFY(writeFile(repository_.filePath("trail.txt"), "first\nchanged\n"));
     }
     void init() { QSettings().clear(); }
+
+    void gitShowsTheFirstLiveEditInTheExecutionWorktree() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString linked = directory.filePath("execution");
+        const QString root = QFileInfo(repository_.path()).canonicalFilePath();
+        QVERIFY(run(root, {"worktree", "add", "-qb", "agent-live-edit", linked}));
+        const auto removeWorktree =
+            qScopeGuard([&] { run(root, {"worktree", "remove", "--force", linked}); });
+        const QString checkout = QFileInfo(linked).canonicalFilePath();
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.resize(1440, 900);
+        window.openFolder(root);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* manager = window.findChild<AgentSessionManager*>();
+        auto* workspace = window.findChild<AgentWorkspaceView*>();
+        auto* git = window.findChild<GitService*>();
+        QVERIFY(manager && workspace && git);
+        QCOMPARE(workspace->activePath(), root);
+        // A turn retained under its original conversation path can execute in another checkout.
+        emit manager->executionContextChanged(root, manager->activeConversationId(root),
+                                              QStringLiteral("agent-live-edit"), checkout, 2);
+        QCOMPARE(workspace->executionPath(), checkout);
+        QTRY_COMPARE(git->snapshot().repositoryRoot, checkout);
+
+        auto* action = window.findChild<QAction*>(QStringLiteral("gitViewAction"));
+        QVERIFY(action);
+        QSignalSpy snapshots(git, &GitService::snapshotChanged);
+        action->trigger();
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+        QVERIFY(tree);
+        QTRY_VERIFY(!snapshots.isEmpty());
+        QCOMPARE(tree->topLevelItemCount(), 0);
+
+        emit manager->sessionStateChanged(root, QStringLiteral("Agent"), QStringLiteral("Working…"),
+                                          true);
+        QVERIFY(writeFile(QDir(checkout).filePath("trail.txt"), "edited by the agent\n"));
+        // A completed tool can arrive via an appended daemon group and never be updated.
+        emit manager->messageAppended(root, 0, {{"kind", "tool"}, {"subtype", "daemonGroup"}});
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !tree->findItems(QStringLiteral("trail.txt"), Qt::MatchExactly | Qt::MatchRecursive)
+                 .isEmpty(),
+            3000);
+        QCOMPARE(git->snapshot().repositoryRoot, checkout);
+        QCOMPARE(git->snapshot().files.size(), 1);
+        QVERIFY(git->snapshot().files.constFirst().hasUnstagedChange());
+    }
 
     // WorkspaceScreen.preferredChat: below 1600 points the explorer and the change list give up
     // 15%; from 1600 the conversation beside them takes 20% more. A narrow window drops the

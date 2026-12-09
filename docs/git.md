@@ -68,6 +68,8 @@ directory (index and `HEAD` replacements) and its `logs/HEAD` reflog, and
 debounces changes into one refresh. Its own `git status` runs with optional
 locks disabled, so it doesn't write the index and trigger itself. The Source
 Control list keeps the selected file and the scroll position across refreshes.
+Desktop also refreshes the displayed execution checkout on new or updated agent
+tool activity, so an edit can appear during a turn without staging or committing.
 
 Only the newest diff request is answered. Replies to an older request, or to a
 request made before a workspace switch, are dropped, so a slow diff can't
