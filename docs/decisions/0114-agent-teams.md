@@ -864,7 +864,9 @@ conversation never reaches that point.
    them (`<repository>-team-<team-id>-t-<n>`; since ADR 0123 §9 a new task's are
    `<type>/<slug>-t<n>` and `<repository>-<type>-<slug>-t<n>`), and
    re-points the owner's conversation at it with the worktree switch of ADR 0111 before
-   the assignment turn starts. A handover re-points the new owner. The previous owner leaves
+   the assignment turn starts. The task's worktree is the default checkout, not a
+   prompt prohibition on required steps outside it. Existing permissions still apply.
+   A handover re-points the new owner. The previous owner leaves
    the task's worktree only when its conversation stands in it: it goes to the task it
    works on, else to another task of its own, else back to the repository; a conversation
    that stands elsewhere is left alone. The move is stored with the handover
