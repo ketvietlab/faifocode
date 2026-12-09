@@ -6,6 +6,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 void ManagedTaskBridge::poll() {
     const auto records = ledger_.nonterminal();
@@ -70,6 +72,27 @@ QString wakeHeadline(const QJsonObject& turn) {
     return "Background task " + id + ": " + turn.value("state").toString();
 }
 } // namespace
+
+bool ManagedTaskBridge::wakeCheckoutReady(const QString& sessionId) {
+    const auto retry = checkoutRetries_.constFind(sessionId);
+    if (retry != checkoutRetries_.cend() && !retry->at.hasExpired())
+        return false;
+    if (!host_->prepareAgentTurnCheckout(sessionId)) {
+        retryWakeCheckout(sessionId);
+        return false;
+    }
+    checkoutRetries_.remove(sessionId);
+    return true;
+}
+
+void ManagedTaskBridge::retryWakeCheckout(const QString& sessionId) {
+    constexpr int initialDelayMs = 2'000;
+    constexpr int maximumDelayMs = 60'000;
+    auto& retry = checkoutRetries_[sessionId];
+    retry.delayMs =
+        retry.delayMs == 0 ? initialDelayMs : std::min(retry.delayMs * 2, maximumDelayMs);
+    retry.at = QDeadlineTimer(retry.delayMs);
+}
 
 void ManagedTaskBridge::dispatchWakes() {
     deliveryPending_ = false;
@@ -172,6 +195,10 @@ void ManagedTaskBridge::dispatchWakes() {
                     changed(ledger_.runtimeTask(turn.value("task_id").toString()));
                 continue;
             }
+            // A leader's turn starts in its integration checkout, which FaifoCode may still be
+            // preparing. The wake waits for it, as the agent broker's messages do.
+            if (!wakeCheckoutReady(owner.sessionId))
+                continue;
             if (parent.value("parked").toBool()) {
                 const auto id = parent.value("task_id").toString();
                 if (!runtime_->resumeChild(id).value("ok").toBool())
@@ -199,9 +226,16 @@ void ManagedTaskBridge::dispatchWakes() {
                 {"background_task_event_id", eventId},
                 {"background_task_id", id},
                 {"agent_messages", messages}};
-            const auto error =
-                host_->startAgentTurn(owner.sessionId, owner.generation, prompt, origin);
+            QString errorCode;
+            const auto error = host_->startAgentTurn(owner.sessionId, owner.generation, prompt,
+                                                     origin, &errorCode);
             const auto accepted = host_->sessions_.constFind(owner.sessionId);
+            if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked") {
+                // The checkout changed after it was ready. Neither refusal journals input.
+                (void)ledger_.deferWake(eventId);
+                retryWakeCheckout(owner.sessionId);
+                continue;
+            }
             if (!error.isEmpty() || accepted == host_->sessions_.cend()) {
                 (void)ledger_.finishWake(eventId, "interrupted");
                 host_->appendAgentNotice(
