@@ -1,6 +1,7 @@
 #include "runtime/SessionHost.h"
 
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPlanningPullRequest.h"
 
 #include <QCryptographicHash>
 #include <QPointer>
@@ -14,6 +15,13 @@ QJsonObject refused(const QString& code, const QString& message) {
 
 QJsonObject written(const QString& round, const QString& commit, const qint64 revision) {
     return {{"ok", true}, {"round_id", round}, {"commit", commit}, {"revision", revision}};
+}
+
+QJsonObject result(const teams::TeamCoordinator& coordinator, const teams::TeamResult& applied) {
+    if (!applied.ok())
+        return refused(applied.error->code, applied.error->message);
+    const auto* team = coordinator.team(applied.teamId);
+    return {{"ok", true}, {"team", team ? coordinator.teamJson(*team) : QJsonObject{}}};
 }
 
 } // namespace
@@ -69,7 +77,7 @@ void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 g
     }
     if (round->state == teams::planning::State::merging || round->worktree.isEmpty() ||
         conversation->stored.worktreePath != round->worktree ||
-        planningWrites_.contains(team->id)) {
+        planningOperations_.contains(team->id)) {
         done(refused("planning_conflict",
                      "Wait for the registered Planning checkout or pending write."));
         return;
@@ -87,7 +95,7 @@ void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 g
                               {"request_id", request},
                               {"fingerprint", fingerprint},
                               {"expected_revision", revision}};
-    planningWrites_.insert(scope.id);
+    planningOperations_.insert(scope.id);
     teamGit_.start([guard = QPointer<SessionHost>(this), scope, round = *round, markdown, sessionId,
                     generation, receipt, done = std::move(done)] {
         const auto artifact = team_git::writePlanningArtifact(scope, round, markdown);
@@ -96,7 +104,7 @@ void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 g
             [guard, teamId = scope.id, round, artifact, sessionId, generation, receipt, done] {
                 if (!guard)
                     return;
-                guard->planningWrites_.remove(teamId);
+                guard->planningOperations_.remove(teamId);
                 const auto caller = guard->sessions_.constFind(sessionId);
                 if (caller == guard->sessions_.cend() || caller->stored.generation != generation) {
                     done(refused("forbidden", "The authoring session expired."));
@@ -113,6 +121,135 @@ void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 g
                 }
                 done(written(round.id, artifact.commit,
                              round.revision + (round.commit != artifact.commit ? 1 : 0)));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void SessionHost::planningTool(const QString& sessionId, const qint64 generation,
+                               const QString& action, const QJsonObject& payload,
+                               CommandCallback done) {
+    const auto conversation = sessions_.constFind(sessionId);
+    const auto* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
+    if (conversation == sessions_.cend() || conversation->stored.generation != generation ||
+        !team) {
+        done(refused("forbidden", "The Planning member session expired."));
+        return;
+    }
+    if (action == "write") {
+        writePlanningArtifact(sessionId, generation, payload, std::move(done));
+        return;
+    }
+    if (action == "review" || action == "merge") {
+        planningHostAction(team->id, action, sessionId, payload, std::move(done));
+        return;
+    }
+    if (action == "present" || action == "verdict") {
+        if (planningOperations_.contains(team->id))
+            done(refused("planning_conflict", "Wait for the pending Planning operation."));
+        else
+            done(result(*teams_, teams_->planningAction(team->id, action, payload, sessionId)));
+        return;
+    }
+    if (action != "read") {
+        done(refused("invalid_payload", "Unknown Planning agent operation."));
+        return;
+    }
+    const auto* round = team->activePlanningRound();
+    const QString role = team->member(sessionId)->role;
+    const auto mayRead = [&](const teams::planning::Round& plan) {
+        return role == teams::role::leader ||
+               (plan.state == teams::planning::State::waitingReview && plan.reviewer == sessionId &&
+                plan.reviewRequest == payload.value("review_request").toString());
+    };
+    if (!round || !mayRead(*round) || round->id != payload.value("round_id").toString() ||
+        round->revision != payload.value("expected_revision").toInteger(-1) ||
+        round->commit.isEmpty()) {
+        done(refused("stale_revision", "Use the current Planning or assigned review revision."));
+        return;
+    }
+    const teams::Team scope{.id = team->id,
+                            .repository = team->repository,
+                            .integrationBranch = team->integrationBranch};
+    teamGit_.start([guard = QPointer<SessionHost>(this), scope, snapshot = *round, sessionId,
+                    generation, done = std::move(done)] {
+        std::optional<QString> markdown;
+        if (team_git::planningArtifact(scope, snapshot).commit == snapshot.commit)
+            markdown =
+                team_git::output(scope.repository, {"--no-replace-objects", "cat-file", "blob",
+                                                    snapshot.commit + ':' + snapshot.path()});
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, scope, snapshot, markdown, sessionId, generation, done] {
+                if (!guard)
+                    return;
+                const auto caller = guard->sessions_.constFind(sessionId);
+                const auto* team = guard->teams_->teamOf(sessionId);
+                const auto* round = team ? team->activePlanningRound() : nullptr;
+                if (!markdown || caller == guard->sessions_.cend() ||
+                    caller->stored.generation != generation || !round || team->id != scope.id ||
+                    round->id != snapshot.id || round->revision != snapshot.revision ||
+                    round->reviewRequest != snapshot.reviewRequest) {
+                    done(refused("stale_revision",
+                                 "The exact Planning artifact could not be read."));
+                    return;
+                }
+                done({{"ok", true},
+                      {"commit", round->commit},
+                      {"path", round->path()},
+                      {"markdown", *markdown}});
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
+                                     const QString& actor, const QJsonObject& payload,
+                                     CommandCallback done) {
+    if (!teams_ || planningOperations_.contains(teamId)) {
+        done(refused("planning_conflict", "Wait for the pending Planning operation."));
+        return;
+    }
+    bool replayed = false;
+    const auto preflight =
+        teams_->planningAction(teamId, action, payload, actor, std::nullopt, &replayed);
+    if (!preflight.ok()) {
+        done(result(*teams_, preflight));
+        return;
+    }
+    const auto* team = teams_->team(teamId);
+    const auto* round = team ? team->activePlanningRound() : nullptr;
+    const bool publishing = action == "review";
+    if ((replayed && publishing) || !round || round->id != payload.value("round_id").toString() ||
+        round->revision != payload.value("expected_revision").toInteger(-1) ||
+        round->state !=
+            (publishing ? teams::planning::State::waitingOwner : teams::planning::State::merging)) {
+        done(result(*teams_, preflight));
+        return;
+    }
+    const teams::Team scope{
+        .id = teamId, .repository = team->repository, .integrationBranch = team->integrationBranch};
+    planningOperations_.insert(teamId);
+    teamGit_.start([guard = QPointer<SessionHost>(this), scope, snapshot = *round, publishing,
+                    payload, actor, done = std::move(done)] {
+        const auto fact = publishing ? team_git::publishPlanningPullRequest(scope, snapshot)
+                                     : team_git::mergePlanningPullRequest(scope, snapshot);
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, scope, snapshot, publishing, payload, actor, fact, done] {
+                if (!guard)
+                    return;
+                guard->planningOperations_.remove(scope.id);
+                if (publishing && !fact.error.isEmpty()) {
+                    done(refused("planning_host_unavailable", fact.error));
+                    return;
+                }
+                const auto applied =
+                    publishing
+                        ? guard->teams_->planningAction(scope.id, "review", payload, actor, fact)
+                        : guard->teams_->planningMergeResult(scope.id, snapshot.id,
+                                                             snapshot.revision, fact);
+                done(result(*guard->teams_, applied));
             },
             Qt::QueuedConnection);
     });

@@ -241,6 +241,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinator.cpp
     src/teams/TeamCoordinator.h
     src/teams/TeamCoordinatorPlanning.cpp
+    src/teams/TeamCoordinatorPlanningReview.cpp
     src/teams/TeamPlanning.cpp
     src/teams/TeamPlanning.h
     src/teams/TeamCoordinatorStart.cpp
@@ -291,6 +292,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/TeamGitPlanning.cpp
+    src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h

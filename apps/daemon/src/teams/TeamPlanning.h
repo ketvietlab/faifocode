@@ -35,10 +35,38 @@ struct Round final {
     QString startRequestId;
     qint64 startTeamRevision{-1};
     QJsonArray writeReceipts;
+    // A scope grant is revision-specific and independent of the review verdict.
+    QString scopeCommit;
+    QString author;
+    QString reviewer;
+    QString pullRequest;
+    QString reviewRequest;
+    int reviewPasses{0};
+    QString reviewedCommit;
+    QJsonArray findings;
+    QString mergeCommit;
+    QString mergeError;
+    QJsonArray actionReceipts;
 
     [[nodiscard]] QString branch(qint64 teamId) const;
     [[nodiscard]] QString path() const;
 };
+
+struct PullRequest final {
+    QString url;
+    QString repositoryId;
+    QString headRepositoryId;
+    QString baseBranch;
+    QString headBranch;
+    QString head;
+    QString state;
+    QString mergeCommit;
+    QString error;
+};
+
+[[nodiscard]] bool matches(const Round& round, qint64 teamId, const PullRequest& fact);
+[[nodiscard]] bool approved(const Round& round);
+void invalidateReview(Round& round);
 
 [[nodiscard]] Round create(qint64 number, const QString& integrationBranch);
 [[nodiscard]] QJsonObject toJson(const Round& round);

@@ -4,6 +4,7 @@
 #include "AgentTestFixture.h"
 #include "TestPaths.h"
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
 #include <QProcess>
@@ -414,6 +415,102 @@ class TeamTaskTest final : public QObject {
         QVERIFY(unreadable.hasManagedPlanning());
         QVERIFY(!unreadable.activePlanningRound());
         QCOMPARE(toJson(unreadable).value("planning_rounds").toArray(), unknown);
+    }
+
+    void planningReviewAndMergeNeedIndependentDecisionsAndExactHostFacts() {
+        const auto revision = teams_->team(team_)->revision;
+        QVERIFY(teams_
+                    ->startPlanning(
+                        team_,
+                        {{"expected_team_revision", revision}, {"request_id", "start-review"}},
+                        "user")
+                    .ok());
+        const auto id = teams_->team(team_)->activePlanningRound()->id;
+        const QString base(40, u'a');
+        const QString initial(40, u'b');
+        const QString amended(40, u'c');
+        const QString merge(40, u'd');
+        const QString url = "https://github.com/example/checkout/pull/29";
+        const auto repositoryId = completion::repositoryId(url);
+        QVERIFY(!teams_->recordPlanningCheckout(team_, id, "/fixture-only", base, repositoryId));
+        QVERIFY(!teams_->recordPlanningWrite(team_, "lead", id, 0, initial, {}));
+        const auto action = [&](const QString& kind, const QString& actor, const QString& request,
+                                const QJsonObject& args = {},
+                                const std::optional<planning::PullRequest>& fact = std::nullopt) {
+            auto payload = args;
+            payload.insert("round_id", id);
+            payload.insert("expected_revision",
+                           teams_->team(team_)->planningRounds.last().revision);
+            payload.insert("request_id", request);
+            return teams_->planningAction(team_, kind, payload, actor, fact);
+        };
+        QVERIFY(action("present", "lead", "present-1").ok());
+        QVERIFY(!action("scope", "lead", "scope-1", {{"approved", true}}).ok());
+        QVERIFY(!action("review", "lead", "review-1").ok());
+        QVERIFY(action("scope", "user", "scope-1", {{"approved", true}}).ok());
+        const auto branch = teams_->team(team_)->planningRounds.last().branch(team_);
+        planning::PullRequest fact{.url = url,
+                                   .repositoryId = repositoryId,
+                                   .headRepositoryId = repositoryId,
+                                   .baseBranch = "integration",
+                                   .headBranch = branch,
+                                   .head = initial,
+                                   .state = "open"};
+        auto fork = fact;
+        fork.headRepositoryId = QString(64, u'1');
+        QVERIFY(!action("review", "lead", "review-1", {}, fork).ok());
+        QVERIFY(action("review", "lead", "review-1", {}, fact).ok());
+        const auto firstRequest = teams_->team(team_)->planningRounds.last().reviewRequest;
+        const QJsonObject changes{{"review_request", firstRequest},
+                                  {"commit", initial},
+                                  {"passed", false},
+                                  {"findings", QJsonArray{"Clarify scope."}}};
+        QVERIFY(!action("verdict", "lead", "verdict-1", changes).ok());
+        QVERIFY(action("verdict", "rev", "verdict-1", changes).ok());
+        QVERIFY(action("verdict", "rev", "verdict-1", changes).ok());
+        QVERIFY(!action("merge", "user", "merge-1").ok());
+
+        QVERIFY(!teams_->recordPlanningWrite(team_, "lead", id, 1, amended, {}));
+        QCOMPARE(teams_->team(team_)->planningRounds.last().state, planning::State::draft);
+        QVERIFY(teams_->team(team_)->planningRounds.last().scopeCommit.isEmpty());
+        QVERIFY(action("present", "lead", "present-2").ok());
+        QVERIFY(action("scope", "user", "scope-2", {{"approved", true}}).ok());
+        QVERIFY(!action("review", "lead", "review-2", {}, fact).ok());
+        fact.head = amended;
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        QCOMPARE(action("review", "lead", "review-2", {}, fact).error.value_or(TeamError{}).code,
+                 QStringLiteral("review_limit"));
+        QVERIFY(teams_->update(team_, {{"max_rounds", 2}}, "user").ok());
+        QVERIFY(action("review", "lead", "review-2", {}, fact).ok());
+        const auto secondRequest = teams_->team(team_)->planningRounds.last().reviewRequest;
+        QVERIFY(secondRequest != firstRequest);
+        const QJsonObject pass{{"review_request", secondRequest},
+                               {"commit", amended},
+                               {"passed", true},
+                               {"findings", QJsonArray{}}};
+        QVERIFY(!action("verdict", "rev", "stale-verdict", changes).ok());
+        QVERIFY(action("verdict", "rev", "verdict-2", pass).ok());
+        QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        QVERIFY(!action("merge", "lead", "merge-1").ok());
+        QVERIFY(action("merge", "user", "merge-1").ok());
+        reopen();
+        QCOMPARE(teams_->team(team_)->planningRounds.last().state, planning::State::merging);
+        QVERIFY(teams_->planningMergeResult(team_, id, 2, {.error = "offline"}).ok());
+        QCOMPARE(teams_->team(team_)->planningRounds.last().state, planning::State::mergeFailed);
+        QVERIFY(teams_->team(team_)->planning);
+        QVERIFY(action("merge", "user", "merge-2").ok());
+        fact.state = "merged";
+        fact.mergeCommit = merge;
+        auto wrongBase = fact;
+        wrongBase.baseBranch = "main";
+        QVERIFY(teams_->planningMergeResult(team_, id, 2, wrongBase).ok());
+        QVERIFY(teams_->team(team_)->planning);
+        QVERIFY(action("merge", "user", "merge-3").ok());
+        QVERIFY(teams_->planningMergeResult(team_, id, 2, fact).ok());
+        QVERIFY(!teams_->team(team_)->planning);
+        QCOMPARE(teams_->team(team_)->planningRounds.last().mergeCommit, merge);
+        QVERIFY(teams_->team(team_)->tasks.isEmpty());
+        QVERIFY(!teams_->planningMergeResult(team_, id, 2, fact).ok());
     }
 
     void handoverMovesTheWorktreeAndKeepsOneOwner() {

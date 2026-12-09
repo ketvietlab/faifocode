@@ -8,6 +8,7 @@
 #include "teams/TeamRules.h"
 
 #include <QProcess>
+#include <QFileInfo>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTest>
@@ -591,10 +592,11 @@ class TeamAgentToolsTest final : public QObject {
         QCOMPARE(firstIdentity.value("team").toObject().value("name").toString(), "Shop");
         QCOMPARE(secondIdentity.value("team").toObject().value("name").toString(), "Warehouse");
         // Each leader works in its own copy of the integration branch beside the repository.
+        const QDir root(QFileInfo(fixture.directory.path()).canonicalFilePath());
         QCOMPARE(firstIdentity.value("worktree").toString(),
-                 fixture.directory.filePath("shop-team-" + first.id + "-leader"));
+                 root.filePath("shop-team-" + first.id + "-leader"));
         QCOMPARE(secondIdentity.value("worktree").toString(),
-                 fixture.directory.filePath("warehouse-team-" + second.id + "-leader"));
+                 root.filePath("warehouse-team-" + second.id + "-leader"));
         const QByteArray tools = listedTools(first.leader);
         QVERIFY(tools.contains("team_get"));
         QCOMPARE(tools, listedTools(second.leader));

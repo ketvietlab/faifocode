@@ -1,5 +1,8 @@
 #include "teams/TeamPlanning.h"
 
+#include "teams/TeamCompletionPolicy.h"
+
+#include <QRegularExpression>
 #include <QUuid>
 
 #include <array>
@@ -48,6 +51,30 @@ Round create(const qint64 number, const QString& integrationBranch) {
             .integrationBranch = integrationBranch};
 }
 
+bool matches(const Round& round, const qint64 teamId, const PullRequest& fact) {
+    return fact.error.isEmpty() && !round.repositoryId.isEmpty() && !round.commit.isEmpty() &&
+           !fact.url.isEmpty() && completion::repositoryId(fact.url) == round.repositoryId &&
+           fact.repositoryId == round.repositoryId && fact.headRepositoryId == round.repositoryId &&
+           fact.baseBranch == round.integrationBranch && fact.headBranch == round.branch(teamId) &&
+           fact.head == round.commit &&
+           (round.pullRequest.isEmpty() || round.pullRequest == fact.url);
+}
+
+bool approved(const Round& round) {
+    return !round.commit.isEmpty() && round.scopeCommit == round.commit &&
+           round.reviewedCommit == round.commit && !round.reviewRequest.isEmpty() &&
+           !round.pullRequest.isEmpty() && !round.author.isEmpty() && !round.reviewer.isEmpty() &&
+           round.author != round.reviewer;
+}
+
+void invalidateReview(Round& round) {
+    round.scopeCommit.clear();
+    round.reviewRequest.clear();
+    round.reviewedCommit.clear();
+    round.findings = {};
+    round.mergeError.clear();
+}
+
 QJsonObject toJson(const Round& round) {
     return {{"id", round.id},
             {"number", round.number},
@@ -60,7 +87,18 @@ QJsonObject toJson(const Round& round) {
             {"worktree", round.worktree},
             {"start_request_id", round.startRequestId},
             {"start_team_revision", round.startTeamRevision},
-            {"write_receipts", round.writeReceipts}};
+            {"write_receipts", round.writeReceipts},
+            {"scope_commit", round.scopeCommit},
+            {"author", round.author},
+            {"reviewer", round.reviewer},
+            {"pull_request", round.pullRequest},
+            {"review_request", round.reviewRequest},
+            {"review_passes", round.reviewPasses},
+            {"reviewed_commit", round.reviewedCommit},
+            {"findings", round.findings},
+            {"merge_commit", round.mergeCommit},
+            {"merge_error", round.mergeError},
+            {"action_receipts", round.actionReceipts}};
 }
 
 QJsonObject summary(const Round& round, const qint64 teamId) {
@@ -72,7 +110,16 @@ QJsonObject summary(const Round& round, const qint64 teamId) {
             {"commit", round.commit},
             {"branch", round.branch(teamId)},
             {"integration_branch", round.integrationBranch},
-            {"checkout_ready", !round.worktree.isEmpty()}};
+            {"checkout_ready", !round.worktree.isEmpty()},
+            {"scope_locked", !round.commit.isEmpty() && round.scopeCommit == round.commit},
+            {"reviewer", round.reviewer},
+            {"pull_request", round.pullRequest},
+            {"review_request", round.reviewRequest},
+            {"review_passes", round.reviewPasses},
+            {"review_approved", approved(round)},
+            {"findings_count", round.findings.size()},
+            {"merge_commit", round.mergeCommit},
+            {"merge_error", round.mergeError}};
 }
 
 std::optional<Round> fromJson(const QJsonValue& value) {
@@ -99,7 +146,18 @@ std::optional<Round> fromJson(const QJsonValue& value) {
                  .worktree = json.value("worktree").toString(),
                  .startRequestId = json.value("start_request_id").toString(),
                  .startTeamRevision = json.value("start_team_revision").toInteger(-1),
-                 .writeReceipts = json.value("write_receipts").toArray()};
+                 .writeReceipts = json.value("write_receipts").toArray(),
+                 .scopeCommit = json.value("scope_commit").toString(),
+                 .author = json.value("author").toString(),
+                 .reviewer = json.value("reviewer").toString(),
+                 .pullRequest = json.value("pull_request").toString(),
+                 .reviewRequest = json.value("review_request").toString(),
+                 .reviewPasses = json.value("review_passes").toInt(),
+                 .reviewedCommit = json.value("reviewed_commit").toString(),
+                 .findings = json.value("findings").toArray(),
+                 .mergeCommit = json.value("merge_commit").toString(),
+                 .mergeError = json.value("merge_error").toString(),
+                 .actionReceipts = json.value("action_receipts").toArray()};
 }
 
 } // namespace faifocode::daemon::teams::planning

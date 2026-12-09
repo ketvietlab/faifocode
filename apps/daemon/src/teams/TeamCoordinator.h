@@ -515,6 +515,12 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> recordPlanningWrite(qint64 teamId, const QString& actor,
                                                  const QString& roundId, qint64 revision,
                                                  const QString& commit, QJsonObject receipt);
+    TeamResult planningAction(qint64 teamId, const QString& action, const QJsonObject& payload,
+                              const QString& actor,
+                              const std::optional<planning::PullRequest>& fact = std::nullopt,
+                              bool* replayed = nullptr);
+    TeamResult planningMergeResult(qint64 teamId, const QString& roundId, qint64 revision,
+                                   const planning::PullRequest& fact);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
     // kept in the journal. Only `turn_budget` for now; changing it changes no team.
@@ -813,6 +819,7 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> changePlanning(Team& team, const QJsonObject& changes,
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
+    void enqueuePlanningWake(Team& team, const TeamMessage& message);
     std::optional<TeamError> changeContextReset(Team& team, const QJsonObject& changes,
                                                 QList<Update>& updates);
     // T-90 (ADR 0123), in TeamCoordinatorRepository.cpp: moves the team to another

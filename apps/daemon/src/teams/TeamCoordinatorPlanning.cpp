@@ -98,7 +98,9 @@ TeamCoordinator::recordPlanningWrite(const qint64 teamId, const QString& actor,
     auto& round = team->planningRounds.last();
     QList<Update> updates;
     if (round.commit != head) {
+        planning::invalidateReview(round);
         round.commit = head;
+        round.author = actor;
         ++round.revision;
         round.state = planning::State::draft;
         updates.append(

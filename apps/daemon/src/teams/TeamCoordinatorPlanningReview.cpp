@@ -1,0 +1,256 @@
+#include "teams/TeamCoordinator.h"
+
+#include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <QUuid>
+
+namespace faifocode::daemon::teams {
+namespace {
+
+using planning::State;
+
+TeamResult refusal(const QString& code, const QString& message) {
+    return {.error = TeamError{code, message}};
+}
+
+TeamResult conflict(const QString& message) { return refusal("planning_conflict", message); }
+
+QString fingerprint(QJsonObject input) {
+    input.remove("team_id");
+    return QString::fromLatin1(
+        QCryptographicHash::hash(QJsonDocument(input).toJson(QJsonDocument::Compact),
+                                 QCryptographicHash::Sha256)
+            .toHex());
+}
+
+bool fullObjectId(const QString& value) {
+    static const QRegularExpression pattern(QStringLiteral("\\A(?:[0-9a-f]{40}|[0-9a-f]{64})\\z"));
+    return pattern.match(value).hasMatch();
+}
+
+} // namespace
+
+TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& action,
+                                           const QJsonObject& payload, const QString& actor,
+                                           const std::optional<planning::PullRequest>& fact,
+                                           bool* replayed) {
+    if (replayed)
+        *replayed = false;
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return refusal("team_not_found", "The team no longer exists.");
+    const auto role = actorRole(*team, actor);
+    const bool owner = role == QStringLiteral("user");
+    const bool leader = role == role::leader;
+    const bool allowed =
+        (action == "scope" && owner) || ((action == "present" || action == "review") && leader) ||
+        (action == "verdict" && role == role::reviewer) ||
+        (action == "merge" && (owner || (leader && team->mergePolicy == "leader")));
+    if (!allowed)
+        return refusal("forbidden", "This actor cannot take that Planning action.");
+
+    const auto roundId = payload.value("round_id").toString();
+    const auto expected = payload.value("expected_revision").toInteger(-1);
+    const auto request = payload.value("request_id").toString();
+    if (roundId.isEmpty() || expected < 0 || request.isEmpty() || request.size() > 128 ||
+        request != request.trimmed() || payload.contains("actor"))
+        return refusal("invalid_payload", "Supply the round ID, exact revision and request ID.");
+    const auto hash = fingerprint(payload);
+    for (const auto& round : team->planningRounds) {
+        if (round.id != roundId)
+            continue;
+        for (const auto& record : round.actionReceipts) {
+            const auto item = record.toObject();
+            if (item.value("actor") != actor || item.value("action") != action ||
+                item.value("request_id") != request)
+                continue;
+            if (item.value("fingerprint") != hash)
+                return conflict("The request ID was already used.");
+            if (replayed)
+                *replayed = true;
+            return {.teamId = teamId};
+        }
+        break;
+    }
+    const auto* active = team->activePlanningRound();
+    if (!active || active->id != roundId || active->revision != expected)
+        return refusal("stale_revision", "The Planning round or revision changed.");
+    if (active->commit.isEmpty())
+        return conflict("The leader has not committed the plan for this revision.");
+    // Role and payload are validated before doing anything. The review worker calls this
+    // once without and once with its independently obtained PR evidence.
+    const Team before = *team;
+    auto& round = team->planningRounds.last();
+    QString event;
+    QString message;
+    QJsonObject audit{{"round_id", round.id}, {"revision", round.revision}, {"head", round.commit}};
+    if (action == "present") {
+        if (round.state != State::draft && round.state != State::changesRequested)
+            return conflict("Only a current draft can be presented for owner scope.");
+        round.state = State::waitingOwner;
+        event = QStringLiteral("planning_presented");
+        message = QStringLiteral("Plan revision presented for owner scope.");
+    } else if (action == "scope") {
+        const auto approved = payload.value("approved");
+        if (!approved.isBool())
+            return refusal("invalid_payload", "Approved must be a boolean.");
+        if (round.state == State::merging || round.state == State::draft ||
+            round.state == State::empty)
+            return conflict("The plan is not available for an owner scope decision.");
+        if (approved.toBool() && round.state != State::waitingOwner)
+            return conflict("The current revision is not waiting for owner scope.");
+        if (!approved.toBool()) {
+            planning::invalidateReview(round);
+            round.state = State::waitingOwner;
+        } else {
+            round.scopeCommit = round.commit;
+        }
+        event = QStringLiteral("planning_scope");
+        audit.insert("approved", approved);
+        message = approved.toBool()
+                      ? QStringLiteral("The owner locked scope for this plan revision.")
+                      : QStringLiteral("The owner withdrew scope for this plan revision.");
+    } else if (action == "review") {
+        if (round.state != State::waitingOwner || round.scopeCommit != round.commit ||
+            round.repositoryId.isEmpty() || round.author != actor)
+            return conflict(
+                "The current author needs an exact owner scope lock and hosted repository.");
+        if (round.reviewPasses >= team->maxRounds)
+            return refusal("review_limit", "The Planning round has reached Max review passes.");
+        const auto* reviewer = team->member(round.reviewer);
+        if (!reviewer || reviewer->role != role::reviewer)
+            reviewer = team->memberWithRole(role::reviewer);
+        if (!reviewer || reviewer->sessionId == actor)
+            return conflict("An independent team reviewer is required.");
+        if (!fact)
+            return {.teamId = teamId};
+        if (fact->state != "open" || !planning::matches(round, teamId, *fact))
+            return conflict("The host did not confirm an open plan PR for the exact revision.");
+        round.pullRequest = fact->url;
+        round.reviewer = reviewer->sessionId;
+        round.reviewRequest = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        ++round.reviewPasses;
+        round.state = State::waitingReview;
+        event = QStringLiteral("planning_review_requested");
+        message = QStringLiteral("Independent Planning review requested.");
+        audit.insert("pull_request", round.pullRequest);
+        audit.insert("review_request", round.reviewRequest);
+        audit.insert("review_pass", round.reviewPasses);
+        enqueuePlanningWake(*team,
+                            {.teamId = team->id,
+                             .teamName = team->name,
+                             .toSession = round.reviewer,
+                             .kind = QStringLiteral("planning_review"),
+                             .body = QStringLiteral("Review the Planning artifact recorded at %1, "
+                                                    "revision %2 and commit %3. Read it with "
+                                                    "team_planning_read. Submit the verdict with "
+                                                    "team_planning_verdict using round %4 and "
+                                                    "review request %5. This is not a task review.")
+                                         .arg(round.pullRequest)
+                                         .arg(round.revision)
+                                         .arg(round.commit, round.id, round.reviewRequest),
+                             .id = round.reviewRequest});
+    } else if (action == "verdict") {
+        const auto passed = payload.value("passed");
+        const auto findings = payload.value("findings");
+        if (!passed.isBool() || !findings.isArray() || findings.toArray().size() > 12 ||
+            (passed.toBool() != findings.toArray().isEmpty()))
+            return refusal("invalid_payload",
+                           "Use an empty findings list for a pass or 1–12 findings for changes.");
+        if (round.state != State::waitingReview || round.reviewer != actor ||
+            round.author == actor || round.scopeCommit != round.commit ||
+            payload.value("review_request").toString() != round.reviewRequest ||
+            payload.value("commit").toString() != round.commit)
+            return conflict("Use the assigned review request for exactly this scoped revision.");
+        for (const auto& finding : findings.toArray())
+            if (!finding.isString() || finding.toString().trimmed().isEmpty() ||
+                finding.toString().toUtf8().size() > 512)
+                return refusal("invalid_payload", "Each finding is text of at most 512 bytes.");
+        round.findings = findings.toArray();
+        round.reviewedCommit = passed.toBool() ? round.commit : QString{};
+        round.state = passed.toBool() ? State::approved : State::changesRequested;
+        event = QStringLiteral("planning_verdict");
+        audit.insert("review_request", round.reviewRequest);
+        audit.insert("passed", passed);
+        audit.insert("findings", round.findings);
+        message = passed.toBool()
+                      ? QStringLiteral("Independent Planning review passed.")
+                      : QStringLiteral("Independent Planning review requested changes.");
+    } else if (action == "merge") {
+        const auto* reviewer = team->member(round.reviewer);
+        if ((round.state != State::approved && round.state != State::mergeFailed &&
+             round.state != State::merging) ||
+            !planning::approved(round) || !reviewer || reviewer->role != role::reviewer)
+            return conflict(
+                "Merge requires the current owner scope and independent reviewer pass.");
+        round.state = State::merging;
+        round.mergeError.clear();
+        event = QStringLiteral("planning_merge_requested");
+        message = QStringLiteral("Checking merge for the approved plan pull request.");
+    }
+
+    round.actionReceipts.append(QJsonObject{
+        {"action", action}, {"actor", actor}, {"request_id", request}, {"fingerprint", hash}});
+    while (round.actionReceipts.size() > 64)
+        round.actionReceipts.removeFirst();
+    if (const auto failed =
+            commit(*team, before, actor, {{.kind = event, .text = message, .data = audit}}, true))
+        return {.error = failed};
+    scheduleOutbox();
+    return {.teamId = teamId};
+}
+
+TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QString& roundId,
+                                                const qint64 revision,
+                                                const planning::PullRequest& fact) {
+    auto* team = mutableTeam(teamId);
+    const auto* active = team ? team->activePlanningRound() : nullptr;
+    if (!active || active->id != roundId || active->revision != revision ||
+        active->state != State::merging || !planning::approved(*active))
+        return refusal("stale_revision", "The Planning merge no longer applies.");
+    const Team before = *team;
+    auto& round = team->planningRounds.last();
+    const bool merged = planning::matches(round, teamId, fact) && fact.state == "merged" &&
+                        fullObjectId(fact.mergeCommit);
+    const auto message =
+        merged ? QStringLiteral("The host confirmed the approved Planning PR merge.")
+               : QStringLiteral("The approved Planning PR merge is not verified. Retry.");
+    round.state = merged ? State::merged : State::mergeFailed;
+    round.mergeCommit = merged ? fact.mergeCommit : QString{};
+    round.mergeError = merged ? QString{} : message;
+    if (merged) {
+        team->planning = false;
+        if (const auto* leader = team->memberWithRole(role::leader))
+            enqueuePlanningWake(*team,
+                                {.teamId = teamId,
+                                 .teamName = team->name,
+                                 .toSession = leader->sessionId,
+                                 .kind = QStringLiteral("team"),
+                                 .body = QStringLiteral("Planning round %1, revision %2 merged. "
+                                                        "Create or update the agreed tasks with "
+                                                        "this plan reference. Wait for the owner "
+                                                        "to name the tasks to run. Do not assign "
+                                                        "or start them now.")
+                                             .arg(round.id)
+                                             .arg(round.revision),
+                                 .id = round.id});
+    }
+    const auto event =
+        merged ? QStringLiteral("planning_merged") : QStringLiteral("planning_merge_failed");
+    if (const auto failed =
+            commit(*team, before, QStringLiteral("daemon"),
+                   {{.kind = event,
+                     .text = message,
+                     .data = {{"round_id", roundId}, {"merge_commit", round.mergeCommit}}}},
+                   true))
+        return {.error = failed};
+    if (merged) {
+        if (const auto* leader = team->memberWithRole(role::leader))
+            emit leaderIntegrationChanged(leader->sessionId);
+        scheduleOutbox();
+    }
+    return {.teamId = teamId};
+}
+
+} // namespace faifocode::daemon::teams

@@ -71,7 +71,8 @@ QJsonObject originEntry(const AgentMessageRecord& message) {
 // back to a task's owner are also of kind "review" (ADR 0114) but expect no reply: they start
 // an ordinary turn, in which the owner fixes them.
 bool reviewRequest(const AgentMessageRecord& message) {
-    return message.kind == QStringLiteral("review") && message.expectReply;
+    return (message.kind == QStringLiteral("review") && message.expectReply) ||
+           (message.kind == QStringLiteral("planning_review") && message.fromSession.isEmpty());
 }
 
 // What a conversation sends with agents_send, or a turn's answer to a request: anything else
@@ -85,7 +86,8 @@ bool sentByAgent(const AgentMessageRecord& message) {
 // A team's review round (ADR 0114 §2): sent by the team itself, which has no conversation.
 // Conversations always send with their own session id, so none can ask for this profile.
 bool teamReviewRequest(const AgentMessageRecord& message) {
-    return reviewRequest(message) && message.fromSession.isEmpty();
+    return message.kind == QStringLiteral("review") && reviewRequest(message) &&
+           message.fromSession.isEmpty();
 }
 
 QJsonObject originJson(const QList<AgentMessageRecord>& messages) {
@@ -106,6 +108,11 @@ QJsonObject originJson(const QList<AgentMessageRecord>& messages) {
         origin.insert(QStringLiteral("review_profile"),
                       verify ? QStringLiteral("verify") : QStringLiteral("read"));
     }
+    if (std::any_of(messages.cbegin(), messages.cend(), [](const AgentMessageRecord& message) {
+            return message.kind == QStringLiteral("planning_review") &&
+                   message.fromSession.isEmpty();
+        }))
+        origin.insert(QStringLiteral("planning_review"), true);
     if (!messages.isEmpty() && messages.first().delivery.startsWith("user_authorized:"))
         origin.insert(QStringLiteral("user_release_id"),
                       messages.first().delivery.mid(QStringLiteral("user_authorized:").size()));

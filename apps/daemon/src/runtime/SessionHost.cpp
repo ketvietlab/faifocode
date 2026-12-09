@@ -1413,6 +1413,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         return refused;
     const auto* leaderTeam = leaderIntegrationTeam(sessionId);
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
+    const bool planningReview = agentOrigin.value(QStringLiteral("planning_review")).toBool();
     if (planningAuthor && adapter != QStringLiteral("codex") && adapter != QStringLiteral("claude"))
         return error(QStringLiteral("planning_provider_unsupported"),
                      QStringLiteral("Planning authoring requires a guarded Codex or Claude turn."));
@@ -1428,7 +1429,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // ADR 0030: no desktop control while a remote client's turn runs. Busy sessions were
     // rejected above, so no turn is active here. A later local turn lifts the marker, so a
     // crash or a missed turn end can only leave control off.
-    const bool noComputerControl = !localClient || planningAuthor;
+    const bool noComputerControl = !localClient || planningAuthor || planningReview;
     if (!computer_tools::setRemoteTurn(sessionId, noComputerControl) && noComputerControl &&
         computer_tools::loadSettings().enabled)
         return error(
@@ -1586,7 +1587,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     turnOptions.insert(QStringLiteral("effort"), it->stored.effort);
     turnOptions.insert(QStringLiteral("execution_policy"), it->stored.executionPolicy);
     turnOptions.remove(QStringLiteral("planning_guard"));
-    if (planningAuthor) {
+    if (planningAuthor || planningReview) {
         turnOptions.insert(QStringLiteral("execution_policy"), QStringLiteral("read-only"));
         turnOptions.insert(QStringLiteral("planning_guard"), true);
     }
@@ -2026,6 +2027,13 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        if (type == QStringLiteral("team.planning.merge")) {
+            const auto payload = request.value(QStringLiteral("payload")).toObject();
+            planningHostAction(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
+                               QStringLiteral("merge"), QStringLiteral("user"), payload,
+                               std::move(done));
+            return;
+        }
         // T-10: a team deleted with its done tasks' worktrees answers once they are removed.
         const bool withWorktrees =
             type == QStringLiteral("team.delete") && request.value(QStringLiteral("payload"))

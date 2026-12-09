@@ -153,6 +153,13 @@ QString digestText(const Team& team, const QList<TeamUpdateRecord>& updates,
 
 } // namespace
 
+void TeamCoordinator::enqueuePlanningWake(Team& team, const TeamMessage& message) {
+    // Persist a phase change and its one wake in the same journal transaction.
+    auto& queue =
+        team.paused || (team.startWaiting && !team.leaderStarted) ? team.held : team.outbox;
+    queue.append(heldJson(message));
+}
+
 void TeamCoordinator::wake(const Team& snapshot, const TeamMessage& sent) {
     const qint64 teamId = snapshot.id;
     // T-90: a turn a developer starts on its task in progress (a review's findings, an

@@ -44,6 +44,15 @@ path, while agent calls derive the caller from the invoking session. A review pa
 act as owner scope or waive the merge policy, and a PR link or local ancestry alone is not
 proof of a host-verified merge.
 
+The host adapter publishes only the validated Planning commit, with no force push, to the
+pinned origin and opens or reuses the PR for that round's branch. Both the PR base and head
+repositories must match the pinned origin. For a merge, the adapter checks the current PR
+and uses the host's exact-head precondition. It reads the PR again after the attempt and
+only records completion when the host still confirms its identity and Integration target.
+If the host refuses the squash method, an authorized user can merge the exact PR on the
+host and use the same command to recheck it. Offline, changed, closed, and unknown PRs leave
+the round in a recoverable non-complete state.
+
 An opened round records which tasks have already started. Their existing work, review/fix
 and merge can finish in the old scope. Unstarted work cannot be assigned or started during
 Planning. Proposed changes affecting running work require a separate owner decision bound
@@ -78,6 +87,7 @@ open from the recorded commit, not whichever branch is checked out today.
 | — | `team_planning_write` | Leader writes the Markdown artifact through the managed path. |
 | — | `team_planning_present` | Leader presents the committed artifact for owner scope. |
 | — | `team_planning_review` | Leader requests independent review of the verified plan PR. |
+| — | `team_planning_read` | Leader or assigned reviewer reads the exact commit without storing the Markdown in the Team journal. |
 | — | `team_planning_verdict` | Assigned reviewer records a verdict and findings for the daemon-issued review request. |
 | `team.planning.merge` | `team_planning_merge` | Owner, or leader under merge policy, requests merge or retries host verification. |
 
