@@ -12,6 +12,34 @@ class BackgroundTaskOutputTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void tailReadsTheNewestPageWithoutCrossingGaps() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskOutput output(db);
+            QString error;
+            QVERIFY(output.initialize(&error));
+            const auto final = QByteArray(8191, 'y');
+            const auto prefix = QByteArray(8190, 'x') + QStringLiteral("😌").toUtf8();
+            QVERIFY(output.append("job", prefix + final, &error));
+            const auto tail = output.tail("job");
+            QCOMPARE(tail.bytes, final);
+            QCOMPARE(tail.totalBytes, prefix.size() + final.size());
+            QVERIFY(tail.truncated);
+            QVERIFY(output.append("job", "later", &error));
+            QCOMPARE(output.read("job", tail.nextCursor).bytes, "later");
+            QVERIFY(output.markGap("job", tail.totalBytes + 5, tail.totalBytes + 50, &error));
+            QVERIFY(output.append("job", "after gap", &error));
+            const auto gapped = output.tail("job");
+            QCOMPARE(gapped.bytes, "after gap");
+            QVERIFY(gapped.truncated);
+            QVERIFY(output.tail("empty").bytes.isEmpty());
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
     void textPagesPreserveUtf8AndKeepRawByteCursors() {
         const auto name = QUuid::createUuid().toString();
         {

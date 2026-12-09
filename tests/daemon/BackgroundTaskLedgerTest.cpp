@@ -776,6 +776,44 @@ class BackgroundTaskLedgerTest final : public QObject {
         QSqlDatabase::removeDatabase(name);
     }
 
+    void completionBatchClaimsAllOrNoneAndCanBeDeferred() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY(ledger.initialize(&error));
+            QVERIFY(seedOwner(db));
+            const auto owner = intent().owner;
+            QStringList events;
+            for (const QString& key : {QString("first"), QString("second")}) {
+                auto request = intent();
+                request.clientRequestId = key;
+                const auto row =
+                    failed(ledger, taskId(ledger.create(request))).value("task").toObject();
+                const auto event = row.value("completion_event_id").toString();
+                QVERIFY(ledger.acceptCompletion(event, owner).value("ok").toBool());
+                events.append(event);
+            }
+            QCOMPARE(ledger.claimWakes({events.first(), "not-present"}, owner).value("error_code"),
+                     "wake_not_dispatchable");
+            QCOMPARE(wakeState(db, events.first()), "accepted");
+            QVERIFY(ledger.claimWakes(events, owner).value("ok").toBool());
+            for (const auto& event : events)
+                QCOMPARE(wakeState(db, event), "dispatching");
+            QVERIFY(ledger.deferWakes(events).value("ok").toBool());
+            for (const auto& event : events)
+                QCOMPARE(wakeState(db, event), "accepted");
+            QVERIFY(ledger.claimWakes(events, owner).value("ok").toBool());
+            QVERIFY(ledger.recoverDispatchingWakes().value("ok").toBool());
+            for (const auto& event : events)
+                QCOMPARE(wakeState(db, event), "interrupted");
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
     void wakeAcceptanceRollbackDedupAndDispatchClaimSurviveRestart() {
         QTemporaryDir directory;
         const auto name = QUuid::createUuid().toString();

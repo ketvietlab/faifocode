@@ -44,6 +44,8 @@ class BackgroundTaskOutput final {
     [[nodiscard]] BackgroundOutputPage read(const QString& taskId, const QString& cursor = {},
                                             int limit = maximumPageBytes, bool textBoundary = false,
                                             bool flushTrailing = false) const;
+    // Reads the newest retained contiguous segment, capped to one page.
+    [[nodiscard]] BackgroundOutputPage tail(const QString& taskId) const;
 
   private:
     bool write(const QString& taskId, const QByteArray& bytes, std::optional<qint64> expected,

@@ -105,12 +105,18 @@ QJsonObject BackgroundTaskLedger::suppressCompletion(const QString& eventId,
 }
 
 QJsonObject BackgroundTaskLedger::finishWake(const QString& eventId, const QString& state) {
+    return finishWakes(QStringList{eventId}, state);
+}
+
+QJsonObject BackgroundTaskLedger::finishWakes(const QStringList& eventIds, const QString& state) {
     if (state != "finished" && state != "interrupted")
         return failure("invalid_request", "Unknown completed wake state.");
     QSqlQuery query(database_);
-    query.prepare("UPDATE managed_job_wakes SET state=? WHERE event_id=? AND state='dispatching'");
+    query.prepare("UPDATE managed_job_wakes SET state=? WHERE state='dispatching' "
+                  "AND event_id IN (SELECT value FROM json_each(?))");
     query.addBindValue(state);
-    query.addBindValue(eventId);
+    query.addBindValue(QString::fromUtf8(
+        QJsonDocument(QJsonArray::fromStringList(eventIds)).toJson(QJsonDocument::Compact)));
     if (!query.exec())
         return failure("storage_error", query.lastError().text());
     return {{"ok", true}};
@@ -123,12 +129,17 @@ QJsonObject BackgroundTaskLedger::recoverDispatchingWakes() {
     return {{"ok", true}};
 }
 QJsonObject BackgroundTaskLedger::deferWake(const QString& eventId) {
+    return deferWakes(QStringList{eventId});
+}
+
+QJsonObject BackgroundTaskLedger::deferWakes(const QStringList& eventIds) {
     // Only the live dispatcher calls this before invoking any provider method.
     // Recovery never reclaims an uncertain dispatching inference through this path.
     QSqlQuery query(database_);
-    query.prepare(
-        "UPDATE managed_job_wakes SET state='accepted' WHERE event_id=? AND state='dispatching'");
-    query.addBindValue(eventId);
+    query.prepare("UPDATE managed_job_wakes SET state='accepted' WHERE state='dispatching' "
+                  "AND event_id IN (SELECT value FROM json_each(?))");
+    query.addBindValue(QString::fromUtf8(
+        QJsonDocument(QJsonArray::fromStringList(eventIds)).toJson(QJsonDocument::Compact)));
     if (!query.exec())
         return failure("storage_error", query.lastError().text());
     return {{"ok", true}};

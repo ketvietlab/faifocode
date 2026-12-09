@@ -75,6 +75,7 @@ QJsonObject BackgroundTaskLedger::noticeQueued(const QString& id, const qint64 n
     // A permission request is the user's to answer and shown to them; the clock that matters
     // to the owner is the queue's, once the job may run.
     if (record.value("state") != queuedEvent || !record.value("permission_approved").toBool() ||
+        record.value("on_completion") == "notify" ||
         nowMs < createdAt + queuedNoticeAfterMs(record.value("timeout_ms").toInteger()))
         return done(false);
     const QString eventId = id + ":queued";

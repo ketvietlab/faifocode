@@ -34,7 +34,8 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
         return result;
     };
     if (!keysAllowed(runner::entry::withoutRunsOn(payload),
-                     {"client_request_id", "kind", "title", "execution_spec", "timeout_ms"}) ||
+                     {"client_request_id", "kind", "title", "execution_spec", "timeout_ms",
+                      "on_completion"}) ||
         !text(payload.value("client_request_id"), 128) || !text(payload.value("title"), 256) ||
         !payload.value("execution_spec").isObject() || context.owner.sessionId.isEmpty() ||
         context.owner.generation <= 0)
@@ -42,6 +43,12 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
     const auto kind = payload.value("kind").toString();
     if (kind != "process" && kind != "agent")
         return fail("invalid_request", "The task kind must be process or agent.");
+    if (payload.contains("on_completion")) {
+        const auto policy = payload.value("on_completion");
+        if (policy != "resume" && policy != "notify" && policy != "resume_on_failure")
+            return fail("invalid_request",
+                        "on_completion must be resume, notify or resume_on_failure.");
+    }
     const auto runsOn = runner::entry::readRunsOn(payload);
     if (!runsOn.ok())
         return fail(runsOn.errorCode, runsOn.error);

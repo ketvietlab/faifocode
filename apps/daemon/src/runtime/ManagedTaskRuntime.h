@@ -41,8 +41,8 @@ class ManagedTaskRuntime final : public QObject {
     void permissionResolved(const QString& taskId, bool granted);
     void cancelOwner(const BackgroundTaskOwner& owner, const QString& reason);
     [[nodiscard]] QJsonObject output(const QString& taskId, const BackgroundTaskOwner& owner,
-                                     const QString& cursor = {},
-                                     bool localAdministration = false) const;
+                                     const QString& cursor = {}, bool localAdministration = false,
+                                     bool tail = false) const;
     // Managed children report only after inference, approvals and descendants settle.
     void childChanged(const QString& taskId, const BackgroundTaskChange& change);
     QJsonObject reserveChild(const QString& taskId);

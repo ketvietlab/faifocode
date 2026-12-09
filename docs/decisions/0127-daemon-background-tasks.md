@@ -428,8 +428,9 @@ change applies to new jobs only. An accepted job's cwd/spec remains immutable.
 
 Commit the terminal record and its outbox event in the same transaction.
 The event identity is derived from `(task_id, terminal_revision)`; its payload
-contains `task_id`, terminal `state`, a summary and an output reference. The
-notation `task_id + terminal_revision` means a stable, unambiguous compound
+contains `task_id`, terminal `state`, a bounded summary and an output reference.
+It can also include the job title, exit code, error, reason, duration and output size.
+The notification contains metadata only. The notation `task_id + terminal_revision` means a stable, unambiguous compound
 identity, not an invitation to concatenate ambiguous strings.
 
 Only terminal transitions create completion wakes; progress creates none. The owner
@@ -451,6 +452,21 @@ outcome is unknown. The provider/agent integration lane consumes this boundary;
 message-only routing cannot replace it.
 
 ### 7. Owner wake policy
+
+A start request may set top-level `on_completion`. The default `resume` preserves
+delivery for existing callers and persisted jobs. `resume_on_failure` resumes
+only for a failure, timeout or interruption. `notify` projects the result in
+the task registry and UI without an owner turn, and it never sends a queued-job
+wake. A terminal result shown only in the UI has completion status `suppressed`
+with reason `notify_only`. Existing stop and permission rules apply first.
+
+When several terminal results are already accepted for the same owner and
+generation in the dispatch page, one turn can carry up to eight. The first is
+sent as soon as the owner is eligible. Each result retains its event identity,
+and all events in a batch are claimed atomically before invoking the provider.
+The journal keeps the first event and task in the existing singular fields,
+plus `background_task_event_ids` and `background_task_ids` for a batch. Queue
+notices have their own lifecycle and are dispatched separately.
 
 | Owner condition | Completion handling |
 | --- | --- |
@@ -548,7 +564,10 @@ An event gap or reconnect requires refetch, rather than reconstructing membershi
 from a partial event stream.
 
 Output uses an opaque cursor representing a byte position, returns at most 8 KiB
-per call and returns `{output, next_cursor, total_bytes, truncated}`. Clients
+per call and returns `{output, next_cursor, total_bytes, truncated}`.
+With `tail: true` and no cursor, the managed output tool reads the newest
+retained contiguous segment, capped to one page. The returned cursor can
+continue from that segment; it uses the same raw-byte positions. Clients
 must pass cursors back unchanged, not parse or increment them. The spool is
 bounded to 10 MiB per job with a tail
 ring; draining child output never blocks because the spool is full. Readers must

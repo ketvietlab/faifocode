@@ -1486,8 +1486,11 @@ The daemon build adds `faifocode_managed_task_host_tests` and
 `faifocode_managed_task_ipc_tests` on macOS and Linux. Both use the scripted FakeCodex provider
 and temporary journals; they consume no account quota. They cover independent
 child sessions/output/approval, foreground Stop fencing without cancelling process
-jobs, busy-owner durable enqueue without steering, and delivery of failed and
-completed jobs in a burst even while frequent team events are arriving. The host
+jobs, busy-owner durable enqueue without steering, and one turn for a burst of
+accepted failed and completed jobs even while frequent team events are arriving.
+They also verify UI-only completion, resume on failure, and authorized tail reads.
+The isolated ledger and output tests check atomic batch claim and crash recovery,
+plus bounded tail reads across UTF-8 boundaries and output gaps. The host
 tests check the visible hold reason and its removal after Resume, and the QML
 test checks hold text and timing for new and older receipts. Other checks include
 duplicate completion/start requests, actual IPC token authentication, owner forgery, retired-generation

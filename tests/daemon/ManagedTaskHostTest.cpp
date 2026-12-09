@@ -156,7 +156,7 @@ class ManagedTaskHostTest final : public QObject {
         QCOMPARE(listed(), (QJsonObject{{"live_jobs", 0}}));
     }
 
-    void idleOwnerReceivesAllCompletionsDuringFrequentEvents() {
+    void ownerReceivesReadyCompletionsInOneTurnDuringFrequentEvents() {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -169,6 +169,8 @@ class ManagedTaskHostTest final : public QObject {
         QTimer events;
         connect(&events, &QTimer::timeout, &host, [&] { emit host.teamEvent("team.changed", {}); });
         events.start(40);
+        QVERIFY(command(host, "session.start_turn", {{"prompt", "hang"}}).value("ok").toBool());
+        QTRY_COMPARE(turns(log), 1);
 
         QHash<QString, QString> expected;
         for (const int code : {0, 1, 0}) {
@@ -181,18 +183,83 @@ class ManagedTaskHostTest final : public QObject {
             expected.insert(id, code == 0 ? "completed" : "failed");
         }
 
-        QTRY_COMPARE_WITH_TIMEOUT(turns(log), 3, 6000);
+        for (auto it = expected.cbegin(); it != expected.cend(); ++it)
+            QTRY_COMPARE_WITH_TIMEOUT(
+                task(host, it.key()).value("completion").toObject().value("status"), "delivered",
+                6000);
+        QCOMPARE(turns(log), 1);
+        for (const auto& current : journal.sessions())
+            if (current.id == "owner")
+                emit adapter.notificationReceived(
+                    "turn/completed",
+                    {{"threadId", current.threadId},
+                     {"turn", QJsonObject{{"id", current.turnId}, {"status", "completed"}}}});
+        QTRY_COMPARE_WITH_TIMEOUT(turns(log), 2, 6000);
         QHash<QString, int> dispatched;
+        int completionTurns = 0;
         for (const auto& row : journal.eventsAfter("owner", 1, 0)) {
             const auto payload = row.toObject().value("payload").toObject();
-            if (payload.value("kind") == "background_task_completion")
-                ++dispatched[payload.value("background_task_id").toString()];
+            if (payload.value("kind") != "background_task_completion")
+                continue;
+            ++completionTurns;
+            QCOMPARE(payload.value("background_task_event_ids").toArray().size(), 3);
+            for (const auto& id : payload.value("background_task_ids").toArray())
+                ++dispatched[id.toString()];
         }
+        QCOMPARE(completionTurns, 1);
         for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
             const auto actual = task(host, it.key());
             QCOMPARE(actual.value("state"), it.value());
             QCOMPARE(actual.value("completion").toObject().value("status"), "delivered");
             QCOMPARE(dispatched.value(it.key()), 1);
+        }
+    }
+
+    void explicitCompletionPolicyControlsInference_data() {
+        QTest::addColumn<QString>("policy");
+        QTest::addColumn<int>("exitCode");
+        QTest::addColumn<bool>("wakes");
+        QTest::newRow("notify-success") << QString("notify") << 0 << false;
+        QTest::newRow("notify-failure") << QString("notify") << 7 << false;
+        QTest::newRow("conditional-success") << QString("resume_on_failure") << 0 << false;
+        QTest::newRow("conditional-failure") << QString("resume_on_failure") << 7 << true;
+    }
+
+    void explicitCompletionPolicyControlsInference() {
+        QFETCH(QString, policy);
+        QFETCH(int, exitCode);
+        QFETCH(bool, wakes);
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto log = directory.filePath("provider.log");
+        const auto fake = directory.filePath(fixtureName("fake-codex"));
+        QVERIFY(writeFakeCodex(fake, log));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        QVERIFY(seed(journal, cwd));
+        CodexAdapter adapter(fake);
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        auto input = process(cwd, {"/bin/sh", "-c", QString("printf done; exit %1").arg(exitCode)});
+        input.insert("on_completion", policy);
+        const auto started = command(host, "session.task.start", input);
+        QVERIFY2(started.value("ok").toBool(),
+                 qPrintable(started.value("error_message").toString()));
+        const auto id = started.value("task").toObject().value("task_id").toString();
+        const QString status = wakes ? "delivered" : "suppressed";
+        QTRY_COMPARE_WITH_TIMEOUT(task(host, id).value("completion").toObject().value("status"),
+                                  status, 6000);
+        QCOMPARE(task(host, id).value("on_completion"), policy);
+        QCOMPARE(task(host, id).value("state"), exitCode == 0 ? "completed" : "failed");
+        QCOMPARE(
+            command(host, "session.task.output", {{"task_id", id}, {"tail", true}}).value("output"),
+            "done");
+        if (wakes)
+            QTRY_COMPARE_WITH_TIMEOUT(turns(log), 1, 6000);
+        else {
+            QCOMPARE(task(host, id).value("completion").toObject().value("reason"), "notify_only");
+            QVERIFY(
+                journal.backgroundTasks().deliveryPage(true).value("events").toArray().isEmpty());
+            QCOMPARE(turns(log), 0);
         }
     }
 
