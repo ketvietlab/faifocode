@@ -2565,14 +2565,12 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         if (params.value("item").toObject().value("type") == "userMessage")
             return;
         // Inline MCP media never reaches the journal (or, from there, cloud and clients).
-        auto item = mediaStore_.externalizeItem(params.value(QStringLiteral("item")).toObject(),
-                                                session->stored.id, session->stored.worktreePath);
-        if (item.value("type") == "fileChange" && eventContext > 0) {
-            item = withWorktreeChangePaths(
-                item, journal_->transcriptCheckoutRoot(session->stored, eventContext,
-                                                       session->stored.lastCursor, eventTurnId));
-        }
-        item = withCommandDescription(item);
+        // worktreePath on a change is a display hint. Verified resource refs below
+        // are derived independently from the checkout receipt and the raw path.
+        const QJsonObject item = withCommandDescription(withWorktreeChangePaths(
+            mediaStore_.externalizeItem(params.value(QStringLiteral("item")).toObject(),
+                                        session->stored.id, session->stored.worktreePath),
+            session->stored.worktreePath));
         QJsonObject payload{
             {QStringLiteral("item_id"), item.value(QStringLiteral("id")).toString()},
             {QStringLiteral("item_type"), item.value(QStringLiteral("type")).toString()},
