@@ -638,16 +638,23 @@ class TeamPageTest final : public QObject {
         page.show();
         QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningMerge"));
-        const auto change = [&](const QString& state, QJsonObject block = {}) {
-            round.insert("state", state);
-            round.insert("merge_block", block);
+        const auto publish = [&] {
             data.insert("planning_round", round);
             data.insert("revision", data.value("revision").toInt() + 1);
             daemon_.answers.insert("team.get", {{"ok", true}, {"team", data}});
             teams_->applyEvent("team.changed", {{"team", data}});
         };
+        const auto change = [&](const QString& state, QJsonObject block = {}) {
+            round.insert("state", state);
+            round.insert("merge_block", block);
+            publish();
+        };
+        const auto phase = [&] {
+            return page.findChild<faifo::Badge*>("teamPlanningState")->text();
+        };
         change("merging");
-        QCoreApplication::processEvents();
+        QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
+        QCOMPARE(phase(), "Merging and verifying");
         QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
         QJsonObject block{{"code", "target_changed"},       {"pull_request", pr},
                           {"expected_base", "integration"}, {"actual_base", "other"},
@@ -682,6 +689,19 @@ class TeamPageTest final : public QObject {
         QVERIFY(review->isVisible());
         QCOMPARE(QApplication::focusWidget(), review);
         QCOMPARE(daemon_.count("team.planning.merge"), 0);
+        auto tasks = data.value("tasks").toArray();
+        QVERIFY(!tasks.isEmpty());
+        auto task = tasks.first().toObject();
+        task.insert("state", "done");
+        tasks.replace(0, task);
+        data.insert("tasks", tasks);
+        const QPointer<QAbstractButton> oldReview(review);
+        publish();
+        QTRY_VERIFY(oldReview.isNull());
+        review = page.findChild<QAbstractButton*>("teamPlanningReviewTarget");
+        QVERIFY(review->isVisible());
+        QCOMPARE(QApplication::focusWidget(), review);
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget")->isVisible());
         QTest::keyClick(review, Qt::Key_Space);
         auto* retry = page.findChild<QAbstractButton*>("teamPlanningRetryTarget");
         QVERIFY(retry->isVisible());
@@ -705,11 +725,15 @@ class TeamPageTest final : public QObject {
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
         round.insert("scope_locked", true);
         change("waiting_review", block);
-        QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningWithdrawScope"));
+        QTRY_COMPARE(phase(), "In independent review");
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
+        change("changes_requested", block);
+        QTRY_COMPARE(phase(), "Changes requested");
+        QVERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
         round.insert("review_approved", true);
         change("approved", block);
-        QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
+        QTRY_COMPARE(phase(), "Approved");
+        QVERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningMerge"));
 
         const int previousMerges = daemon_.count("team.planning.merge");
@@ -736,11 +760,33 @@ class TeamPageTest final : public QObject {
         QCOMPARE(page.findChild<faifo::Badge*>("teamPlanningState")->text(),
                  "Merging and verifying");
 
+        teams_->setDisconnected();
+        QTRY_VERIFY(page.findChild<QWidget*>("teamPlanningOffline"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
+        daemon_.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{data}}});
+        teams_->setAvailable(true);
+        QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
+        QCOMPARE(phase(), "Merging and verifying");
+        auto* checkAgain = page.findChild<QAbstractButton*>("teamPlanningRetryVerification");
+        const auto firstRequest = daemon_.last("team.planning.merge").value("request_id");
+        daemon_.hold = true;
+        checkAgain->click();
+        checkAgain->click();
+        QCOMPARE(daemon_.count("team.planning.merge"), previousMerges + 2);
+        const auto restarted = daemon_.last("team.planning.merge");
+        QCOMPARE(restarted.value("expected_revision").toInt(), 5);
+        QCOMPARE(restarted.value("round_id").toString(), "round");
+        QVERIFY(restarted.value("request_id") != firstRequest);
+        daemon_.hold = false;
+        while (!daemon_.late.isEmpty())
+            daemon_.late.takeFirst()();
+
         block.insert("host_state", "merged");
         block.insert("merge_requested", true);
         change("merge_failed", block);
         QTRY_VERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
         QCOMPARE(daemon_.count("team.start"), 0);
         QCOMPARE(daemon_.count("team.planning.release"), 0);
     }

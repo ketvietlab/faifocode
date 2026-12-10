@@ -188,6 +188,7 @@ class TeamPage final : public QWidget {
     QString repository_;
     QString filter_;
     QJsonObject planningStartFence_;
+    QJsonObject deferredPlanningTarget_;
     PlanningAtlasOpener planningAtlasOpener_;
     // The newest page of Updates from team.get, then the older pages the user asked for.
     QJsonArray updates_;

@@ -262,7 +262,7 @@ void TeamPage::restoreFocus(const FocusPlace& place) {
         if (place.part < parts.size() && parts.at(place.part)->focusPolicy() != Qt::NoFocus)
             target = parts.at(place.part);
     }
-    target->setFocus(Qt::OtherFocusReason);
+    (target->isVisible() && target->isEnabled() ? target : scroll_)->setFocus(Qt::OtherFocusReason);
 }
 
 // A word the input method is still composing in a written answer lives only in its field: a

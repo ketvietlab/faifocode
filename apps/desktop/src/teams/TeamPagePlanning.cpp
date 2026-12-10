@@ -142,6 +142,10 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     const QString revisionLabel = tr("Revision %1").arg(revision);
     const bool locked = round.value("scope_locked").toBool();
     const bool approved = round.value("review_approved").toBool();
+    const auto hostState = mergeBlock.value("host_state").toString();
+    const QJsonObject targetPrompt{{"id", roundId}, {"revision", revision}, {"block", mergeBlock}};
+    if (!showTargetHold || deferredPlanningTarget_ != targetPrompt)
+        deferredPlanningTarget_ = {};
     auto* panel = new team_page::Panel(column_);
     panel->setObjectName(QStringLiteral("teamPlanningRound"));
     auto* body = new QVBoxLayout(panel);
@@ -151,9 +155,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     title->setObjectName(QStringLiteral("teamPlanningTitle"));
     title->setType(17, QFont::DemiBold);
     body->addWidget(title);
-    auto* badge = new faifo::Badge(
-        showTargetHold ? tr("PR target changed") : stateLabel(state),
-        showTargetHold ? faifo::BadgeTone::Warning : faifo::BadgeTone::Info, panel);
+    auto* badge = new faifo::Badge(stateLabel(state), faifo::BadgeTone::Info, panel);
     badge->setObjectName(QStringLiteral("teamPlanningState"));
     body->addWidget(badge, 0, Qt::AlignLeft);
 
@@ -248,6 +250,11 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
             if (state == "merge_failed")
                 ownerAction(tr("Retry merge"), "teamPlanningMerge", "merge");
         }
+        // A persisted merging state may outlive the daemon's host operation. The daemon
+        // deduplicates in-flight work and checks verified merge facts before any mutation.
+        if (state == "merging" && approved && locked &&
+            (mergeBlock.isEmpty() || (targetChanged && hostState != "merged")))
+            ownerAction(tr("Check merge again"), "teamPlanningRetryVerification", "merge");
     }
     QStringList continuing;
     QStringList held;
@@ -307,15 +314,14 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     teams_->commands()->bindStatus(status, command);
     if (showTargetHold) {
         const auto reportedPr = mergeBlock.value("pull_request").toString();
-        const auto hostState = mergeBlock.value("host_state").toString();
         const auto hostCommit = mergeBlock.value("host_merge_commit").toString();
         const bool mergedElsewhere = hostState == "merged";
         const bool open = hostState == "open";
         const bool requested = mergeBlock.value("merge_requested").toBool();
-        auto* details =
-            new Text(tr("Pull request: %1\nExpected target: %2\nHost reported target: %3")
-                         .arg(reportedPr, expected, actual),
-                     panel);
+        auto* details = new Text(tr("PR target changed\nPull request: %1\nExpected target: %2\n"
+                                    "Host reported target: %3")
+                                     .arg(reportedPr, expected, actual),
+                                 panel);
         details->setObjectName(QStringLiteral("teamPlanningTargetChanged"));
         body->addWidget(details);
         auto* outcome = new Text(
@@ -362,13 +368,17 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         auto* resume =
             new faifo::Button(tr("Review target change"), faifo::ButtonVariant::Secondary, panel);
         resume->setObjectName(QStringLiteral("teamPlanningReviewTarget"));
-        resume->hide();
-        connect(wait, &QAbstractButton::clicked, resume, [recovery, resume] {
+        const bool deferred = deferredPlanningTarget_ == targetPrompt;
+        recovery->setVisible(!deferred);
+        resume->setVisible(deferred);
+        connect(wait, &QAbstractButton::clicked, resume, [this, recovery, resume, targetPrompt] {
+            deferredPlanningTarget_ = targetPrompt;
             recovery->hide();
             resume->show();
             resume->setFocus(Qt::OtherFocusReason);
         });
-        connect(resume, &QAbstractButton::clicked, wait, [recovery, resume, wait] {
+        connect(resume, &QAbstractButton::clicked, wait, [this, recovery, resume, wait] {
+            deferredPlanningTarget_ = {};
             resume->hide();
             recovery->show();
             wait->setFocus(Qt::OtherFocusReason);
