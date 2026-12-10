@@ -447,7 +447,9 @@ void TeamCoordinator::sendFromOutbox() {
 
 bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& message) const {
     const Team* current = team(teamId);
-    if (!current || !current->member(message.toSession) || host_->teamMessagePosted(message.id))
+    if (!current || !current->member(message.toSession) ||
+        (host_->teamMessagePosted(message.id) &&
+         (!message.planningAssignment || !host_->teamMessagePending(message.id))))
         return false;
     if (message.kind == "planning_review") {
         const auto* plan = current->activePlanningRound();
@@ -456,7 +458,9 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
     }
     if (message.kind == "assignment") {
         const auto* task = current->task(message.taskId);
-        return task && (!message.planningAssignment || task->owner == message.toSession) &&
+        return task &&
+               (!message.planningAssignment ||
+                (task->owner == message.toSession && task->worktree == message.pointAt)) &&
                !current->planningHolds(*task) && !current->planningRequiresRelease(*task);
     }
     return true;
@@ -469,6 +473,11 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
 bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
     const TeamMessage message = heldMessage(team, entry);
     const QString& session = message.toSession;
+    if (message.planningAssignment) {
+        if (outboxQuiet_.remove(session))
+            host_->holdTeamDelivery(session, false);
+        return false;
+    }
     const auto member = team.member(session);
     if (!member || member->role == role::leader)
         return false;
@@ -513,7 +522,9 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
                                         const bool deliver) {
     if (const Team* team = this->team(teamId); team && deliver) {
         const TeamMessage message = heldMessage(*team, entry);
-        if (const QString error = host_->postTeamMessage(message); !error.isEmpty()) {
+        const bool posted = message.planningAssignment && host_->teamMessagePosted(message.id);
+        if (const QString error = posted ? QString{} : host_->postTeamMessage(message);
+            !error.isEmpty()) {
             qWarning("Unable to send the team's %s to %s: %s", qUtf8Printable(message.kind),
                      qUtf8Printable(message.toSession), qUtf8Printable(error));
             if (message.planningAssignment) {
@@ -522,8 +533,16 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
                 retryOutboxEntry(message.id);
                 return;
             }
-        } else {
+        } else if (!posted) {
             noteDelivered(teamId, message);
+        }
+        if (message.planningAssignment && host_->teamMessagePending(message.id)) {
+            // Retain the exact message-to-task binding and the per-recipient barrier across
+            // restart, even after the broker has journaled the message.
+            if (posted)
+                host_->retryPendingTeamDelivery(message.toSession);
+            retryOutboxEntry(message.id);
+            return;
         }
     }
     Team* current = mutableTeam(teamId);

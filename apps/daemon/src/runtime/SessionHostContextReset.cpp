@@ -84,10 +84,14 @@ void SessionHost::undoFreshContext(Session& session, const FreshContextUndo& und
 QString SessionHost::takeTeamWakeTask(const QString& sessionId, const QJsonObject& agentOrigin) {
     QString task;
     for (const QJsonValue& entry : agentOrigin.value(QStringLiteral("agent_messages")).toArray()) {
-        const auto hint = teamWakeTasks_.constFind(
-            entry.toObject().value(QStringLiteral("message_id")).toString());
-        if (hint == teamWakeTasks_.cend() || hint->sessionId != sessionId)
+        const auto id = entry.toObject().value(QStringLiteral("message_id")).toString();
+        const auto hint = teamWakeTasks_.constFind(id);
+        if (hint == teamWakeTasks_.cend() || hint->sessionId != sessionId) {
+            if (const auto pending = teams_->planningAssignmentTask(sessionId, id);
+                !pending.isEmpty())
+                task = pending;
             continue;
+        }
         task = hint->taskId;
         teamWakeTasks_.erase(hint);
     }

@@ -606,7 +606,9 @@ and during the request and a head change rejected at the request. Coordinator te
 the persisted owner prompt, retry and restart/replay, and refusal to release work after an
 observed wrong-target merge. They also cover revoked authorization after host preflight,
 the target hold across a revised and re-approved draft, and assignment retry after an
-unsuccessful or unconfirmed checkout switch. A narrow-fetch clone leaves a verified merged checkout
+unsuccessful or unconfirmed checkout switch. Protocol fixtures block reviewer conversation
+deletion during fake-host submission and confirm that two releases for one developer
+start different turns in their respective worktrees. A narrow-fetch clone leaves a verified merged checkout
 without discarding dirty or unpublished work. Task coordinator fixtures also cover a
 missing review journal record, the retired legacy gate, and restart before the broker
 records a released or directly assigned task. Git fixtures also cover late origin

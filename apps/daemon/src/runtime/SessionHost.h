@@ -461,6 +461,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool onTeam(const QString& sessionId) const override;
     [[nodiscard]] bool teamLimitsMessage(const AgentMessageRecord& message) const override;
     [[nodiscard]] bool teamDeliveryAllowed(const AgentMessageRecord& message) const override;
+    [[nodiscard]] bool managedPlanningAssignment(const AgentMessageRecord& message) const override;
+    [[nodiscard]] bool
+    teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const override;
+    [[nodiscard]] const teams::Task* planningDeliveryTask(const AgentMessageRecord& message) const;
     QString takeTeamTurn(const QString& sessionId) override;
     QStringList teamMessagesForTurn(const QString& sessionId) override;
     std::optional<teams::TaskWorktree>
@@ -520,6 +524,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void agentMessageFailed(const AgentMessageRecord& message, const QString& reason) override;
     QString postTeamMessage(const teams::TeamMessage& message) override;
     [[nodiscard]] bool teamMessagePosted(const QString& id) const override;
+    [[nodiscard]] bool teamMessagePending(const QString& id) const override;
+    void retryPendingTeamDelivery(const QString& sessionId) override;
     [[nodiscard]] QJsonObject teamMembership(const QString& sessionId) const override;
     [[nodiscard]] QString memberNumber(const QString& sessionId) const;
     [[nodiscard]] QString teamRoleNumber(const QString& sessionId,

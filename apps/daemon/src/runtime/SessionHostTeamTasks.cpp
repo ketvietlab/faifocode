@@ -343,7 +343,8 @@ QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {
     QString id;
     const QString error = agents_->postTeamMessage(
         message.fromSession, QStringLiteral("Team %1").arg(message.teamName), message.toSession,
-        message.kind, message.body, message.expectReply, &id, message.id);
+        message.planningAssignment ? QStringLiteral("planning_assignment") : message.kind,
+        message.body, message.expectReply, &id, message.id);
     // T-1: the turn that delivers the message reads which task it is about. Delivery waits
     // for the broker's timer, so the hint is kept before any turn can take the message.
     if (error.isEmpty() && !message.taskId.isEmpty())
@@ -364,22 +365,38 @@ bool SessionHost::teamDeliveryAllowed(const AgentMessageRecord& message) const {
         return plan && plan->state == teams::planning::State::waitingReview &&
                plan->reviewer == message.toSession && plan->reviewRequest == message.id;
     }
-    if (message.kind != "assignment" || !team || !team->hasManagedPlanning())
-        return true;
-    if (const auto hint = teamWakeTasks_.constFind(message.id); hint != teamWakeTasks_.cend()) {
-        const auto* task = team->task(hint->taskId);
-        return task && !team->planningHolds(*task) && !team->planningRequiresRelease(*task);
-    }
-    // A journaled assignment can outlive its in-memory hint. It was posted after the
-    // owner moved to the task's worktree. Do not deliver it to an unverified task.
-    const auto session = sessions_.constFind(message.toSession);
-    if (session == sessions_.cend())
+    return !managedPlanningAssignment(message) ||
+           (planningDeliveryTask(message) && !teamAssignmentWaitsForCheckout(message));
+}
+
+bool SessionHost::managedPlanningAssignment(const AgentMessageRecord& message) const {
+    const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
+    return message.kind == "planning_assignment" ||
+           (message.kind == "assignment" && team && team->hasManagedPlanning());
+}
+
+const teams::Task* SessionHost::planningDeliveryTask(const AgentMessageRecord& message) const {
+    const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
+    if (!team)
+        return nullptr;
+    auto id = teams_->planningAssignmentTask(message.toSession, message.id);
+    const auto hint = teamWakeTasks_.constFind(message.id);
+    if (id.isEmpty() && hint != teamWakeTasks_.cend() && hint->sessionId == message.toSession)
+        id = hint->taskId;
+    const auto* task = team->task(id);
+    if (!task || task->owner != message.toSession || team->planningHolds(*task) ||
+        team->planningRequiresRelease(*task))
+        return nullptr;
+    return task;
+}
+
+bool SessionHost::teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const {
+    if (!managedPlanningAssignment(message))
         return false;
-    for (const auto& task : team->tasks)
-        if (task.owner == message.toSession && !task.worktree.isEmpty() &&
-            task.worktree == session->stored.worktreePath)
-            return !team->planningHolds(task) && !team->planningRequiresRelease(task);
-    return false;
+    const auto* task = planningDeliveryTask(message);
+    const auto session = sessions_.constFind(message.toSession);
+    return task && session != sessions_.cend() && !task->worktree.isEmpty() &&
+           QDir::cleanPath(task->worktree) != QDir::cleanPath(session->stored.worktreePath);
 }
 
 QString SessionHost::takeTeamTurn(const QString& sessionId) {
@@ -401,6 +418,16 @@ void SessionHost::holdTeamDelivery(const QString& sessionId, const bool hold) {
 
 bool SessionHost::teamMessagePosted(const QString& id) const {
     return !id.isEmpty() && journal_->agentMessage(id).has_value();
+}
+
+bool SessionHost::teamMessagePending(const QString& id) const {
+    const auto message = journal_->agentMessage(id);
+    return message && (message->state == "queued" || message->state == "held" ||
+                       message->state == "releasing");
+}
+
+void SessionHost::retryPendingTeamDelivery(const QString& sessionId) {
+    agents_->checkoutReady(sessionId);
 }
 
 void SessionHost::noteInConversation(const QString& sessionId, const QJsonObject& note) {

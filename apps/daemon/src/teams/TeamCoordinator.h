@@ -334,6 +334,10 @@ class TeamHostPort {
         (void)id;
         return false;
     }
+    // A Planning assignment owns the recipient's checkout until the broker claims or
+    // discards it. Hosts without a broker acknowledge posting synchronously.
+    [[nodiscard]] virtual bool teamMessagePending(const QString&) const { return false; }
+    virtual void retryPendingTeamDelivery(const QString&) {}
     // The coordinator that reads this host, once it exists. A host that runs no broker of its
     // own may count the turns its posted messages start (takeMemberTurn).
     virtual void coordinatorCreated(TeamCoordinator* coordinator) { (void)coordinator; }
@@ -522,10 +526,14 @@ class TeamCoordinator : public QObject {
                               const std::optional<planning::PullRequest>& fact = std::nullopt,
                               bool* replayed = nullptr);
     TeamResult planningMergeResult(qint64 teamId, const QString& roundId, qint64 revision,
-                                   const planning::PullRequest& fact);
+                                   const planning::PullRequest& fact, bool authorized = true);
     std::optional<TeamError> beginPlanningMergeSubmission(qint64 teamId, const QString& roundId,
                                                           qint64 revision, const QString& actor);
     void endPlanningMergeSubmission(qint64 teamId);
+    [[nodiscard]] std::optional<TeamError>
+    planningMergeReviewerRemovalRefusal(const QString& sessionId) const;
+    [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
+                                                 const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,

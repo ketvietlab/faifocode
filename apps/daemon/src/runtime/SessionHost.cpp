@@ -1772,6 +1772,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                      QStringLiteral("Stop the active turn before deleting this conversation."));
     }
     const QString threadId = session->stored.threadId;
+    if (const auto refused = teams_->planningMergeReviewerRemovalRefusal(sessionId))
+        return error(refused->code, refused->message);
     if (hasLiveBackgroundTasks(*session))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Stop background tasks before deleting this conversation."));

@@ -294,24 +294,39 @@ void TeamCoordinator::endPlanningMergeSubmission(const qint64 teamId) {
     planningMergeSubmissions_.remove(teamId);
 }
 
+std::optional<TeamError>
+TeamCoordinator::planningMergeReviewerRemovalRefusal(const QString& sessionId) const {
+    const auto* current = teamOf(sessionId);
+    const auto* round = current ? current->activePlanningRound() : nullptr;
+    if (round && round->reviewer == sessionId && planningMergeSubmissions_.contains(current->id))
+        return TeamError{"planning_conflict", "Wait for the Planning merge to finish."};
+    return std::nullopt;
+}
+
 TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QString& roundId,
                                                 const qint64 revision,
-                                                const planning::PullRequest& fact) {
+                                                const planning::PullRequest& fact,
+                                                const bool authorized) {
     auto* team = mutableTeam(teamId);
     const auto* active = team ? team->activePlanningRound() : nullptr;
-    if (!active || active->id != roundId || active->revision != revision ||
-        active->state != State::merging || !planning::approved(*active))
+    if (!active || active->id != roundId || active->revision != revision)
         return refusal("stale_revision", "The Planning merge no longer applies.");
+    const bool targetChanged =
+        fact.url == active->pullRequest && fact.repositoryId == active->repositoryId &&
+        !fact.baseBranch.isEmpty() && fact.baseBranch != active->integrationBranch;
+    const bool pending = active->state == State::merging;
     const auto* reviewer = team->member(active->reviewer);
-    if (!reviewer || reviewer->role != role::reviewer)
-        return conflict("The approved Planning reviewer changed.");
+    const bool currentApproval =
+        planning::approved(*active) && reviewer && reviewer->role == role::reviewer;
+    // A read can reveal a retarget even when local authorization was revoked while awaiting it.
+    // Preserve that observation, but never accept a merge without the live grant.
+    if ((!pending || (authorized && !currentApproval)) && !targetChanged)
+        return refusal("stale_revision", "The Planning merge no longer applies.");
     const Team before = *team;
     auto& round = team->planningRounds.last();
-    const bool merged = planning::matches(round, teamId, fact) && fact.state == "merged" &&
+    const bool merged = authorized && pending && currentApproval &&
+                        planning::matches(round, teamId, fact) && fact.state == "merged" &&
                         fullObjectId(fact.mergeCommit);
-    const bool targetChanged =
-        fact.url == round.pullRequest && fact.repositoryId == round.repositoryId &&
-        !fact.baseBranch.isEmpty() && fact.baseBranch != round.integrationBranch;
     auto message = merged
                        ? QStringLiteral("The host confirmed the approved Planning PR merge.")
                        : QStringLiteral("The approved Planning PR merge is not verified. Retry.");
@@ -355,7 +370,8 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
     } else {
         message = round.mergeError;
     }
-    round.state = merged ? State::merged : State::mergeFailed;
+    if (pending)
+        round.state = merged ? State::merged : State::mergeFailed;
     round.mergeCommit = merged ? fact.mergeCommit : QString{};
     audit.insert("merge_commit", round.mergeCommit);
     if (merged) {

@@ -55,6 +55,8 @@ passing the accepted SHA as the head precondition. GitHub still applies its merg
 After the initial host read, live local approval, reviewer membership and actor permissions
 are checked again. The daemon holds those permissions stable during submission and reads
 the host once more just before attempting the mutation.
+Reviewer removal or conversation deletion is refused during that submission. If permission
+changed during the first read, a confirmed target change is still recorded without a mutation.
 The daemon reads the PR again after the request, even when the request fails or times out.
 Only matching merged host facts (including a merge commit) complete the round. A retry
 that already sees those facts does not send a second mutation.
@@ -183,7 +185,10 @@ head even when the local clone does not track the remote Planning ref. Cleanup u
 removal of dirty, busy, unpublished or unowned worktrees. Treat repository and integration
 changes as conflicts while an active round pins them.
 An assignment released after Planning stays in the durable outbox if the task's worktree
-switch fails or cannot be confirmed. A retry verifies the checkout again before posting.
+switch fails or cannot be confirmed. The outbox keeps the exact message-to-task binding
+until the broker consumes or rejects it, including across restart. The broker checks that
+checkout and delivers the assignment in its own automatic turn, never bundled into a
+manual turn or a turn for another released task.
 
 A stored legacy `planning:true` without a round stays in the legacy workflow and does not
 invent a review, PR or approval. Opting into the new contract creates an empty round and

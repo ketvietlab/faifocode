@@ -282,9 +282,14 @@ void SessionHost::applyPlanningMergePreflight(const teams::Team& scope,
     if (const auto error =
             teams_->beginPlanningMergeSubmission(scope.id, snapshot.id, snapshot.revision, actor)) {
         planningOperations_.remove(scope.id);
-        teams_->planningMergeResult(scope.id, snapshot.id, snapshot.revision,
-                                    {.error = error->message});
-        done(refused(error->code, error->message));
+        auto observed = fact;
+        observed.error = error->message;
+        const auto recorded =
+            teams_->planningMergeResult(scope.id, snapshot.id, snapshot.revision, observed, false);
+        auto reply = refused(error->code, error->message);
+        if (recorded.ok())
+            reply.insert("team", result(*teams_, recorded).value("team"));
+        done(reply);
         return;
     }
     const auto finish = [guard = QPointer<SessionHost>(this), scope, snapshot,

@@ -136,6 +136,12 @@ class AgentHostPort {
     // of the loop guard of ADR 0027: it comes from the team itself or from a member of the
     // same team.
     [[nodiscard]] virtual bool teamDeliveryAllowed(const AgentMessageRecord&) const { return true; }
+    [[nodiscard]] virtual bool managedPlanningAssignment(const AgentMessageRecord&) const {
+        return false;
+    }
+    [[nodiscard]] virtual bool teamAssignmentWaitsForCheckout(const AgentMessageRecord&) const {
+        return false;
+    }
     [[nodiscard]] virtual bool teamLimitsMessage(const AgentMessageRecord& message) const {
         (void)message;
         return false;

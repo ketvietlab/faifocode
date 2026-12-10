@@ -632,13 +632,19 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     QList<AgentMessageRecord> deliverable;
     for (AgentMessageRecord& message : queued) {
         if (!host_->teamDeliveryAllowed(message)) {
+            if (host_->teamAssignmentWaitsForCheckout(message)) {
+                retryCheckoutDelivery(sessionId);
+                break;
+            }
             markState(message, QStringLiteral("failed"), QStringLiteral("stale_team_work"));
             notice(message, QStringLiteral("failed"), QStringLiteral("stale_team_work"));
             continue;
         }
-        if (!deliverable.isEmpty() &&
-            (deliverable.first().kind == "planning_review") != (message.kind == "planning_review"))
-            break; // A plan PR has its own reviewer context and read-only turn.
+        if (!deliverable.isEmpty() && ((deliverable.first().kind == "planning_review") !=
+                                           (message.kind == "planning_review") ||
+                                       host_->managedPlanningAssignment(deliverable.first()) ||
+                                       host_->managedPlanningAssignment(message)))
+            break; // Planning reviews and assignments each have their own turn context.
         // The receiver may have switched provider or lowered its policy since the request.
         if (reviewRequest(message) && !canReview(*receiver)) {
             markState(message, QStringLiteral("failed"), QStringLiteral("reviewer_unsupported"));
@@ -686,6 +692,12 @@ void AgentBroker::deliverTo(const QString& sessionId) {
     if (const auto* timer = checkoutRetries_.value(sessionId); timer && timer->isActive())
         return;
     if (!host_->prepareAgentTurnCheckout(sessionId)) {
+        retryCheckoutDelivery(sessionId);
+        return;
+    }
+    if (std::any_of(deliverable.cbegin(), deliverable.cend(), [this](const auto& message) {
+            return host_->teamAssignmentWaitsForCheckout(message);
+        })) {
         retryCheckoutDelivery(sessionId);
         return;
     }
@@ -817,8 +829,10 @@ QString AgentBroker::takeForUserTurn(const QString& sessionId, const qint64 gene
     turns_.insert(sessionId, origin);
     QList<AgentMessageRecord> pending = journal_->agentMessagesTo(
         sessionId, generation, {QStringLiteral("queued"), QStringLiteral("held")});
-    // A review request runs only in its own read-only turn (ADR 0067), never in the user's.
-    pending.removeIf(reviewRequest);
+    // Planning assignments need their bound checkout, and reviews need a read-only turn.
+    pending.removeIf([this](const AgentMessageRecord& message) {
+        return reviewRequest(message) || host_->managedPlanningAssignment(message);
+    });
     if (pending.isEmpty())
         return {};
     // Messages left over are delivered when this turn ends.

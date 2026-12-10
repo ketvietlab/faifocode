@@ -1007,9 +1007,8 @@ TeamResult TeamCoordinator::removeMember(const qint64 teamId, const QString& ses
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
-    if (const auto* round = team->activePlanningRound();
-        round && round->reviewer == sessionId && planningMergeSubmissions_.contains(teamId))
-        return {.error = TeamError{"planning_conflict", "Wait for the Planning merge to finish."}};
+    if (const auto refused = planningMergeReviewerRemovalRefusal(sessionId))
+        return {.error = refused};
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     if (auto refused = rules::canRemoveMember(*team, sessionId))
