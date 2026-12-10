@@ -62,6 +62,11 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     if (roundId.isEmpty() || expected < 0 || request.isEmpty() || request.size() > 128 ||
         request != request.trimmed() || payload.contains("actor"))
         return refusal("invalid_payload", "Supply the round ID, exact revision and request ID.");
+    if (const auto* active = team->activePlanningRound();
+        action == "merge" && active && active->id == roundId && !active->mergeBlock.isEmpty()) {
+        if (active->mergeBlock.value("host_state") == "merged" || !owner)
+            return refusal("planning_merge_target_changed", active->mergeError);
+    }
     const auto hash = fingerprint(payload);
     for (const auto& round : team->planningRounds) {
         if (round.id != roundId)
@@ -246,7 +251,8 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
             return conflict(
                 "Merge requires the current owner scope and independent reviewer pass.");
         round.state = State::merging;
-        round.mergeError.clear();
+        if (round.mergeBlock.isEmpty())
+            round.mergeError.clear();
         event = QStringLiteral("planning_merge_requested");
         message = QStringLiteral("Checking merge for the approved plan pull request.");
     }
@@ -274,12 +280,55 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
     auto& round = team->planningRounds.last();
     const bool merged = planning::matches(round, teamId, fact) && fact.state == "merged" &&
                         fullObjectId(fact.mergeCommit);
-    const auto message =
-        merged ? QStringLiteral("The host confirmed the approved Planning PR merge.")
-               : QStringLiteral("The approved Planning PR merge is not verified. Retry.");
+    const bool targetChanged =
+        fact.url == round.pullRequest && fact.repositoryId == round.repositoryId &&
+        !fact.baseBranch.isEmpty() && fact.baseBranch != round.integrationBranch;
+    auto message = merged
+                       ? QStringLiteral("The host confirmed the approved Planning PR merge.")
+                       : QStringLiteral("The approved Planning PR merge is not verified. Retry.");
+    QJsonObject audit{{"round_id", roundId},
+                      {"pull_request", round.pullRequest},
+                      {"expected_base", round.integrationBranch},
+                      {"actual_base", fact.baseBranch.left(1024)},
+                      {"actual_pull_request", fact.url.left(1024)},
+                      {"expected_head", round.commit},
+                      {"actual_head", fact.head.left(64)},
+                      {"host_state", fact.state.left(32)},
+                      {"host_merge_commit", fact.mergeCommit.left(64)},
+                      {"merge_requested", fact.mergeRequested}};
+    if (targetChanged) {
+        const bool mergedElsewhere = fact.state == "merged";
+        round.mergeBlock = {{"code", "target_changed"},
+                            {"expected_base", round.integrationBranch},
+                            {"actual_base", fact.baseBranch.left(1024)},
+                            {"pull_request", round.pullRequest},
+                            {"host_state", fact.state.left(32)},
+                            {"host_merge_commit", fact.mergeCommit.left(64)},
+                            {"merge_requested", fact.mergeRequested}};
+        message = QStringLiteral("Planning PR target changed from %1 to %2. ")
+                      .arg(round.integrationBranch, fact.baseBranch.left(1024));
+        message +=
+            mergedElsewhere
+                ? QStringLiteral("The host reports a merge into the wrong branch. Keep Planning "
+                                 "on hold and investigate the pull request on the host.")
+            : fact.mergeRequested
+                ? QStringLiteral(
+                      "A merge request was sent. Check the pull request on the host, "
+                      "restore its target if still open, then retry as owner or keep waiting.")
+                : QStringLiteral("No merge request was sent. Restore the target on the host and "
+                                 "retry as owner, or keep waiting.");
+        round.mergeError = message;
+    } else if (merged) {
+        round.mergeBlock = {};
+        round.mergeError.clear();
+    } else if (round.mergeBlock.isEmpty()) {
+        round.mergeError = fact.error.isEmpty() ? message : fact.error;
+    } else {
+        message = round.mergeError;
+    }
     round.state = merged ? State::merged : State::mergeFailed;
     round.mergeCommit = merged ? fact.mergeCommit : QString{};
-    round.mergeError = merged ? QString{} : fact.error.isEmpty() ? message : fact.error;
+    audit.insert("merge_commit", round.mergeCommit);
     if (merged) {
         team->planning = false;
         team->planApproved = true;
@@ -305,14 +354,11 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
                                              .arg(round.revision),
                                  .id = round.id});
     }
-    const auto event =
-        merged ? QStringLiteral("planning_merged") : QStringLiteral("planning_merge_failed");
-    if (const auto failed =
-            commit(*team, before, QStringLiteral("daemon"),
-                   {{.kind = event,
-                     .text = message,
-                     .data = {{"round_id", roundId}, {"merge_commit", round.mergeCommit}}}},
-                   true))
+    const auto event = merged          ? QStringLiteral("planning_merged")
+                       : targetChanged ? QStringLiteral("planning_merge_target_changed")
+                                       : QStringLiteral("planning_merge_failed");
+    if (const auto failed = commit(*team, before, QStringLiteral("daemon"),
+                                   {{.kind = event, .text = message, .data = audit}}, true))
         return {.error = failed};
     if (merged) {
         if (const auto* leader = team->memberWithRole(role::leader))

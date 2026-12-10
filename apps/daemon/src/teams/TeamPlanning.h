@@ -47,6 +47,7 @@ struct Round final {
     QJsonArray findings;
     QString mergeCommit;
     QString mergeError;
+    QJsonObject mergeBlock;
     QJsonArray actionReceipts;
     QStringList continuingTasks;
     QJsonObject impacts;
@@ -66,6 +67,7 @@ struct PullRequest final {
     QString state;
     QString mergeCommit;
     QString error;
+    bool mergeRequested{false};
 };
 
 [[nodiscard]] bool matches(const Round& round, qint64 teamId, const PullRequest& fact);

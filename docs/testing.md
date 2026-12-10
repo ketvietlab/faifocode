@@ -600,8 +600,11 @@ The Planning fixture matrix also includes Team store, flow, review, protocol, re
 reply, task Git, checkout, context reset, wait and agent-tools. The leader checkout fixture
 uses local Git and a fake `gh` to verify registered worktrees, symlink refusal, single-file
 authoring, recovery that rejects second parents and hidden intermediate changes, exact
-content reads, and confirmation of an already merged PR at the exact host, base and head
-without issuing a merge mutation. A narrow-fetch clone leaves a verified merged checkout
+content reads, fresh PR preflight, SHA-fenced merge, follow-up host confirmation, and
+idempotent verification of an already merged PR. The fake host simulates changed base before
+and during the request and a head change rejected at the request. Coordinator tests cover
+the persisted owner prompt, retry and restart/replay, and refusal to release work after an
+observed wrong-target merge. A narrow-fetch clone leaves a verified merged checkout
 without discarding dirty or unpublished work. Task coordinator fixtures also cover a
 missing review journal record, the retired legacy gate, and restart before the broker
 records a released or directly assigned task. Git fixtures also cover late origin

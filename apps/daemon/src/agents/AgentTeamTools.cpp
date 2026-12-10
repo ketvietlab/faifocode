@@ -195,7 +195,8 @@ QJsonArray teamTools() {
              planRequired + QStringList{"review_request", "commit", "passed", "findings"}),
         tool(QStringLiteral("team_planning_merge"),
              QStringLiteral(
-                 "Leader only when merge policy allows it: verify and merge the approved plan PR."),
+                 "Leader only when merge policy allows it: request a head-fenced merge of the "
+                 "approved plan PR. A changed destination requires owner action."),
              planFence, planRequired),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(

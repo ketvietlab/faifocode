@@ -72,7 +72,10 @@ void invalidateReview(Round& round) {
     round.reviewRequest.clear();
     round.reviewedCommit.clear();
     round.findings = {};
-    round.mergeError.clear();
+    if (round.mergeBlock.value("host_state") != "merged") {
+        round.mergeError.clear();
+        round.mergeBlock = {};
+    }
     round.impacts = {};
 }
 
@@ -99,6 +102,7 @@ QJsonObject toJson(const Round& round) {
             {"findings", round.findings},
             {"merge_commit", round.mergeCommit},
             {"merge_error", round.mergeError},
+            {"merge_block", round.mergeBlock},
             {"action_receipts", round.actionReceipts},
             {"continuing_tasks", QJsonArray::fromStringList(round.continuingTasks)},
             {"impacts", round.impacts},
@@ -124,6 +128,7 @@ QJsonObject summary(const Round& round, const qint64 teamId) {
             {"findings_count", round.findings.size()},
             {"merge_commit", round.mergeCommit},
             {"merge_error", round.mergeError},
+            {"merge_block", round.mergeBlock},
             {"impacts", round.impacts}};
 }
 
@@ -166,6 +171,7 @@ std::optional<Round> fromJson(const QJsonValue& value) {
                  .findings = json.value("findings").toArray(),
                  .mergeCommit = json.value("merge_commit").toString(),
                  .mergeError = json.value("merge_error").toString(),
+                 .mergeBlock = json.value("merge_block").toObject(),
                  .actionReceipts = json.value("action_receipts").toArray(),
                  .continuingTasks = continuing,
                  .impacts = json.value("impacts").toObject(),

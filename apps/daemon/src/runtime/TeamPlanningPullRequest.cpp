@@ -160,10 +160,22 @@ PullRequest mergePlanningPullRequest(const teams::Team& team, const teams::plann
     const auto verified = read(*repo, round.pullRequest);
     if (!teams::planning::matches(round, team.id, verified) || verified.state != "open")
         return verified;
-    // The host API can fence the head SHA, but not the destination branch. Do not mutate a
-    // retargetable PR after a separate read. An authorized operator can check both in the host UI.
-    return failure(QStringLiteral("Merge the approved PR into its Integration branch on the host, "
-                                  "then retry verification."));
+    // GitHub fences the head, not the base. The second read detects a visible target change,
+    // but neither read prevents a retarget between them or undoes an incorrect host merge.
+    const auto id = number(*repo, round.pullRequest);
+    const auto receipt =
+        api(*repo, "PUT", repo->path() + '/' + id + "/merge", {"-f", "sha=" + round.commit});
+    auto after = read(*repo, round.pullRequest);
+    after.mergeRequested = true;
+    if (after.state != "merged") {
+        after.error =
+            receipt && receipt->object().value("merged").toBool()
+                ? QStringLiteral("The host reported a merge, but the fresh PR read did not confirm "
+                                 "it. Check the PR before retrying.")
+                : QStringLiteral("The merge request did not produce a verified merge. Check the "
+                                 "PR and retry.");
+    }
+    return after;
 }
 
 } // namespace faifocode::daemon::team_git

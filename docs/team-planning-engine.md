@@ -48,13 +48,21 @@ proof of a host-verified merge.
 
 The host adapter publishes only the validated Planning commit, with no force push, to the
 pinned origin and opens or reuses the PR for that round's branch. Both the PR base and head
-repositories must match the pinned origin. The GitHub merge API can fence the head SHA but
-does not fence the destination branch. A read before or after a merge call does not close
-that race. The adapter must not request a merge on a retargetable PR through that API.
-An authorized operator checks the approved head and Integration target and merges on the
-host. The same Planning command then verifies completion, subject to the team's merge
-policy. Offline, changed, closed, and unknown PRs leave the round in a recoverable
-non-complete state.
+repositories must match the pinned origin. Each authorized merge or retry reads the exact
+PR from the host. If it is open and its repository, source branch, accepted head and
+pinned integration target still match, the daemon requests the normal GitHub PR merge,
+passing the accepted SHA as the head precondition. GitHub still applies its merge rules.
+The daemon reads the PR again after the request, even when the request fails or times out.
+Only matching merged host facts (including a merge commit) complete the round. A retry
+that already sees those facts does not send a second mutation.
+
+GitHub's [PR merge API](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request)
+does not provide an atomic base-branch precondition. The fresh reads detect visible changes
+but cannot rule out a retarget during the request or undo a wrong-target merge. If the
+preflight finds a different target, the daemon sends no mutation. If the follow-up reads
+a different target, it records that a request was attempted and what the host returned.
+Neither case completes the round or releases tasks. The daemon never retargets a PR,
+accepts the changed destination, or falls back to an operation that bypasses PR rules.
 
 An opened round records which tasks have already started. Their existing work, review/fix
 and merge can finish in the old scope. Unstarted work cannot be assigned or started during
@@ -98,7 +106,7 @@ Pages default to 10 items and accept a limit of 1–20.
 | — | `team_planning_review` | Leader requests independent review of the verified plan PR. |
 | — | `team_planning_read` | Leader or assigned reviewer reads the exact commit without storing the Markdown in the Team journal. |
 | — | `team_planning_verdict` | Assigned reviewer records a verdict and findings for the daemon-issued review request. |
-| `team.planning.merge` | `team_planning_merge` | Owner, or leader under merge policy, requests merge or retries host verification. |
+| `team.planning.merge` | `team_planning_merge` | Owner, or leader under merge policy, requests or retries the head-fenced merge. Only the owner may retry after a target change. |
 
 There is no force-end command for a managed round. Merge confirmation performs completion.
 `team_planning_present` optionally names `affected_tasks`. For each one the owner sends
@@ -145,13 +153,21 @@ The round identifier and revisions here are fixture values. Read fresh values fr
 {"message_type":"team.planning.scope","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1,"request_id":"scope-1","approved":true}}
 {"message_type":"team.planning.get","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","limit":10}}
 {"message_type":"team.planning.artifact.get","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1}}
+{"message_type":"team.planning.merge","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1,"request_id":"owner-merge-retry-2"}}
 {"message_type":"team.planning.release","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1,"task_id":"T-4"}}
 ```
 
 An owner scope lock is not a merge grant for an agent when the merge policy is `user`.
-Desktop can display `merge_failed` with the retry command, and use read-only history after
-the checkout is removed. Paired-device screens do not show this new capability. The
-shipping native desktop Planning screen is outside this backend change.
+Desktop can display `merge_failed` with the retry command and use read-only history after
+the checkout is removed. A nonempty `merge_block` with `code: "target_changed"` calls for
+an owner prompt. It includes `pull_request`, `expected_base`, `actual_base`, `host_state`,
+`host_merge_commit` and `merge_requested`. For an open PR, offer **Open PR to restore
+the target, then retry** and **Keep waiting** (no mutation). Retry uses a fresh request ID
+after a completed failure and runs fresh preflight checks. If the PR was reported merged
+into the wrong branch, show the observed merge and offer **Open PR to investigate** or
+**Keep waiting**. There is no retry or automatic reconciliation of that recorded wrong
+merge. Paired-device screens do not show this capability. The shipping native desktop
+Planning screen is outside this backend change.
 
 ## Persistence and recovery
 

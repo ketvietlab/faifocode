@@ -426,7 +426,14 @@ class TeamTaskTest final : public QObject {
         QCOMPARE(toJson(unreadable).value("planning_rounds").toArray(), unknown);
     }
 
+    void planningReviewAndMergeNeedIndependentDecisionsAndExactHostFacts_data() {
+        QTest::addColumn<bool>("mergedElsewhere");
+        QTest::newRow("repair-open-target") << false;
+        QTest::newRow("wrong-target-merge") << true;
+    }
+
     void planningReviewAndMergeNeedIndependentDecisionsAndExactHostFacts() {
+        QFETCH(bool, mergedElsewhere);
         Team fresh = *teams_->team(team_);
         fresh.planApproved = false;
         QVERIFY(journal_->saveTeam(team_, fresh.revision, toJson(fresh), fresh.memberSessions()));
@@ -529,16 +536,48 @@ class TeamTaskTest final : public QObject {
         QVERIFY(teams_->planningMergeResult(team_, id, 2, {.error = "offline"}).ok());
         QCOMPARE(teams_->team(team_)->planningRounds.last().state, planning::State::mergeFailed);
         QVERIFY(teams_->team(team_)->planning);
-        QVERIFY(action("merge", "user", "merge-2").ok());
-        fact.state = "merged";
-        fact.mergeCommit = merge;
+        QVERIFY(teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
+        QVERIFY(action("merge", "lead", "merge-2").ok());
         auto wrongBase = fact;
         wrongBase.baseBranch = "main";
+        if (mergedElsewhere) {
+            wrongBase.state = "merged";
+            wrongBase.mergeCommit = merge;
+            wrongBase.mergeRequested = true;
+        }
         QVERIFY(teams_->planningMergeResult(team_, id, 2, wrongBase).ok());
+        reopen();
         QVERIFY(teams_->team(team_)->planning);
+        QVERIFY(!teams_->team(team_)->planApproved);
+        const auto& blocked = teams_->team(team_)->planningRounds.last();
+        QCOMPARE(blocked.state, planning::State::mergeFailed);
+        QCOMPARE(blocked.mergeBlock.value("expected_base").toString(),
+                 QStringLiteral("integration"));
+        QCOMPARE(blocked.mergeBlock.value("actual_base").toString(), QStringLiteral("main"));
+        QCOMPARE(blocked.mergeBlock.value("pull_request").toString(), url);
+        QCOMPARE(blocked.mergeBlock.value("merge_requested").toBool(), mergedElsewhere);
+        QCOMPARE(action("merge", "lead", "merge-2").error.value_or(TeamError{}).code,
+                 QStringLiteral("planning_merge_target_changed"));
+        fact.state = "merged";
+        fact.mergeCommit = merge;
+        if (mergedElsewhere) {
+            QCOMPARE(blocked.mergeBlock.value("host_merge_commit").toString(), merge);
+            QVERIFY(!action("merge", "user", "merge-3").ok());
+            QVERIFY(!teams_->planningMergeResult(team_, id, 2, fact).ok());
+            QCOMPARE(teams_->team(team_)->tasks.size(), 1);
+            QVERIFY(get(held).assignmentHeld);
+            return;
+        }
         QVERIFY(action("merge", "user", "merge-3").ok());
+        reopen();
+        QVERIFY(!action("merge", "lead", "merge-2").ok());
+        QVERIFY(action("merge", "user", "merge-3").ok());
+        QVERIFY(teams_->planningMergeResult(team_, id, 2, {.error = "offline"}).ok());
+        QVERIFY(!teams_->team(team_)->planningRounds.last().mergeBlock.isEmpty());
+        QVERIFY(action("merge", "user", "merge-4").ok());
         QVERIFY(teams_->planningMergeResult(team_, id, 2, fact).ok());
         QVERIFY(!teams_->team(team_)->planning);
+        QVERIFY(teams_->team(team_)->planningRounds.last().mergeBlock.isEmpty());
         QCOMPARE(teams_->team(team_)->planningRounds.last().mergeCommit, merge);
         QCOMPARE(teams_->team(team_)->tasks.size(), 1);
         QVERIFY(teams_->team(team_)->planApproved);

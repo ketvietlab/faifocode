@@ -491,7 +491,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(artifact->value().value("read_only").toBool());
     }
 
-    void planningMergeAdapterOnlyVerifiesExactHostBaseAndHead() {
+    void planningMergeAdapterFencesHeadAndRechecksHostTarget() {
 #ifdef Q_OS_UNIX
         using namespace faifocode::daemon;
         QTemporaryDir scratch;
@@ -517,7 +517,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         git(repository, {"remote", "add", "origin", "https://github.com/example/planning.git"});
         round.repositoryId = teams::completion::repositoryId(round.pullRequest);
 
-        const auto answer = [&](const QString& headRepo, const QString& target, bool merged) {
+        const auto answer = [&](const QString& headRepo, const QString& target, bool merged,
+                                const QString& sha = {}) {
             return QJsonDocument(QJsonObject{{"html_url", round.pullRequest},
                                              {"state", merged ? "closed" : "open"},
                                              {"merged", merged},
@@ -533,7 +534,7 @@ class TeamLeaderCheckoutTest final : public QObject {
                                              { "head",
                                                QJsonObject {
                                                    {"ref", round.branch(team.id)},
-                                                   {"sha", round.commit},
+                                                   {"sha", sha.isEmpty() ? round.commit : sha},
                                                    { "repo",
                                                      QJsonObject {
                                                          { "full_name",
@@ -549,14 +550,20 @@ class TeamLeaderCheckoutTest final : public QObject {
                    file.write(value) == value.size();
         };
         QVERIFY(save("open.json", answer("fork/planning", "main", false)));
-        QVERIFY(save("gh", "#!/bin/sh\n"
-                           "root=$(dirname \"$0\")\n"
-                           "[ \"$1/$2/$3/$4\" = api/--hostname/github.com/--method ] || exit 1\n"
-                           "case \"$5\" in\n"
-                           "PUT) printf '%s\\n' \"$*\" > \"$root/put\"; printf '{}\\n' ;;\n"
-                           "GET) cat \"$root/open.json\" ;;\n"
-                           "*) exit 1 ;;\n"
-                           "esac\n"));
+        QVERIFY(save("gh",
+                     "#!/bin/sh\n"
+                     "root=$(dirname \"$0\")\n"
+                     "[ \"$1/$2/$3/$4\" = api/--hostname/github.com/--method ] || exit 1\n"
+                     "case \"$5\" in\n"
+                     "PUT) [ \"$6/$7/$8\" = \"repos/example/planning/pulls/4/merge/-f/sha=$(cat "
+                     "\"$root/sha\")\" ] || exit 3\n"
+                     "     printf '%s\\n' \"$*\" > \"$root/put\"\n"
+                     "     cp \"$root/after.json\" \"$root/open.json\" || exit 4\n"
+                     "     [ ! -f \"$root/reject\" ] || exit 1\n"
+                     "     printf '{\"merged\":true}\\n' ;;\n"
+                     "GET) cat \"$root/open.json\" ;;\n"
+                     "*) exit 1 ;;\n"
+                     "esac\n"));
         QVERIFY(
             QFile::setPermissions(localFile("gh"), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
         const auto path = qgetenv("PATH");
@@ -569,14 +576,42 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(!teams::planning::matches(round, team.id,
                                           team_git::mergePlanningPullRequest(team, round)));
         QVERIFY(!QFileInfo::exists(localFile("put")));
-        QVERIFY(save("open.json", answer("example/planning", "main", false)));
-        const auto waiting = team_git::mergePlanningPullRequest(team, round);
-        QVERIFY(waiting.error.contains("on the host"));
+        QVERIFY(save("sha", round.commit.toUtf8()));
+        const QString movedHead(40, u'e');
+        QVERIFY(save("open.json", answer("example/planning", "main", false, movedHead)));
+        QVERIFY(!teams::planning::matches(round, team.id,
+                                          team_git::mergePlanningPullRequest(team, round)));
         QVERIFY(!QFileInfo::exists(localFile("put")));
-        QVERIFY(save("open.json", answer("example/planning", "main", true)));
+
+        QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        QVERIFY(save("after.json", answer("example/planning", "main", false, movedHead)));
+        QVERIFY(save("reject", {}));
+        const auto rejected = team_git::mergePlanningPullRequest(team, round);
+        QVERIFY(rejected.mergeRequested);
+        QCOMPARE(rejected.head, movedHead);
+        QVERIFY(!rejected.error.isEmpty());
+        QVERIFY(QFile::remove(localFile("put")));
+        QVERIFY(QFile::remove(localFile("reject")));
+
+        QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        QVERIFY(save("after.json", answer("example/planning", "other", true)));
+        const auto retargeted = team_git::mergePlanningPullRequest(team, round);
+        QVERIFY(retargeted.mergeRequested);
+        QCOMPARE(retargeted.baseBranch, QStringLiteral("other"));
+        QCOMPARE(retargeted.state, QStringLiteral("merged"));
+        QVERIFY(!teams::planning::matches(round, team.id, retargeted));
+        QVERIFY(QFile::remove(localFile("put")));
+
+        QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        QVERIFY(save("after.json", answer("example/planning", "main", true)));
         const auto merged = team_git::mergePlanningPullRequest(team, round);
         QVERIFY2(teams::planning::matches(round, team.id, merged), qPrintable(merged.error));
         QCOMPARE(merged.state, QStringLiteral("merged"));
+        QVERIFY(merged.mergeRequested);
+        QVERIFY(QFile::remove(localFile("put")));
+        const auto replayed = team_git::mergePlanningPullRequest(team, round);
+        QCOMPARE(replayed.state, QStringLiteral("merged"));
+        QVERIFY(!replayed.mergeRequested);
         QVERIFY(!QFileInfo::exists(localFile("put")));
 #endif
     }
