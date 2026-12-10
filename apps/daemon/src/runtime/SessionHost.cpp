@@ -2176,6 +2176,13 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     }
     const QString sessionId = session->stored.id;
     const qint64 generation = session->stored.generation;
+    // A queued decision must not be recovered after an acknowledged Stop. Keep its
+    // in-memory dispatch guard armed until the queued provider call observes Stop.
+    if (session->decisionLaunchPending && !session->stopRequested &&
+        !journal_->claimDecisionLaunch(session->stored)) {
+        return error(QStringLiteral("journal_error"),
+                     QStringLiteral("Could not persist Stop for the queued decision reply."));
+    }
     session->stopRequested = session->startingTurn || !session->stored.turnId.isEmpty() ||
                              session->stored.state == QStringLiteral("running");
     // ADR 0114 §11: the leader's stop leaves the member's background jobs and their wakes alone.

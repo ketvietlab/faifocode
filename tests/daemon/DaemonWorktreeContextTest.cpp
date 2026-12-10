@@ -1,4 +1,5 @@
 #include "FakeCodex.h"
+#include "LocalOwnerRequest.h"
 #include "TestPaths.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
@@ -1278,6 +1279,39 @@ class DaemonWorktreeContextTest final : public QObject {
         const auto turnId = f.journal->sessions().first().turnId;
         QVERIFY(!turnId.isEmpty());
         QCOMPARE(f.journal->turnContextRevision("conversation", 1, turnId), 1);
+        const auto stored = f.journal->sessions().first();
+        const auto receipt = f.host->handleAgentCommand(
+            f.host->agentToken(stored.id), "agents.request_user_decision",
+            {{"summary", "Proceed in the original checkout?"},
+             {"choices",
+              QJsonArray{
+                  QJsonObject{{"id", "yes"}, {"label", "Proceed"}, {"reply", "Proceed in A."}},
+                  QJsonObject{{"id", "no"}, {"label", "Decline"}, {"reply", "Do not proceed."}}}}});
+        QVERIFY(receipt.value("ok").toBool());
+        f.provider->notificationReceived(
+            "turn/completed", {{"threadId", stored.threadId},
+                               {"turn", QJsonObject{{"id", turnId}, {"status", "completed"}}}});
+        const auto decision =
+            f.journal->decisionTurnEvent(stored.id, 1, stored.currentTurnSequence, "turn.completed")
+                .value("payload")
+                .toObject()
+                .value("decision_request")
+                .toObject();
+        QCOMPARE(decision.value("request_id"), receipt.value("request_id"));
+        QCOMPARE(decision.value("context_revision").toInteger(), 1);
+        QVERIFY(
+            !f.call("session.transcript_window", "window").contains("active_decision_request_id"));
+        for (int revision : {1, 2}) {
+            const auto answer = agent_test::localOwnerRequest(
+                f.host.get(), request("session.decision.answer", QUuid::createUuid().toString(),
+                                      {{"request_id", receipt.value("request_id")},
+                                       {"revision", receipt.value("revision")},
+                                       {"turn_sequence", stored.currentTurnSequence},
+                                       {"expected_context_revision", revision},
+                                       {"choice_id", "yes"}}));
+            QCOMPARE(answer.value("error_code").toString(), "stale_decision");
+        }
+        QCOMPARE(f.journal->sessions().first().currentTurnSequence, stored.currentTurnSequence);
     }
 
     void startingAndPendingApprovalCannotSwitch() {

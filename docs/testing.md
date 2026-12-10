@@ -10,6 +10,12 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
+Structured decision replies (ADR 0112) run `faifocode_awaiting_reply_tests` and
+`faifocode_daemon_worktree_context_tests` against fake providers. Cover a request
+made after switching the next Codex turn's checkout, and a Stop while the decision
+reply is queued behind provider initialization, including a journal failure and
+restart after a successful Stop.
+
 Team provider switch (T-2, `team.provider.set`): run `faifocode_team_provider_switch_tests`
 with the team protocol, remote, flow and agent-tools fixtures and the provider handoff
 tests (`faifocode_daemon_claude_adapter_tests`, `faifocode_turn_acceptance_tests`). It runs

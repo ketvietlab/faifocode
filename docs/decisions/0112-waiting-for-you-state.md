@@ -50,7 +50,9 @@ rejected before altering the request.
 A structured request is published in the successful turn's
 `turn.completed.decision_request`, after the agent's answer. The daemon supplies
 `request_id`, its revision, the conversation and generation, the local turn
-sequence, and the execution context revision. An identical registration retry
+sequence, and the execution context revision pinned at turn submission. A request
+from a still-running turn cannot offer actionable choices in a different checkout
+selected for the next turn. An identical registration retry
 in the same turn returns the same receipt. A different structured registration
 supersedes it. A later summary-only registration also supersedes it, without
 offering actions. An interrupted or unsuccessful turn does not offer actions.
@@ -83,8 +85,9 @@ available. A leader must still be on the recorded team's integration checkout
 branch or the exact Planning checkout and round. The intent survives provider
 initialization and session preparation queues. The adapter consumes it at the
 outgoing prompt write boundary, after rechecking the host's execution scope.
-Once dispatch may have reached the provider, an interrupted turn is
-never replayed automatically. Recovery does not create a second owner message.
+Stop removes an undispatched intent durably before acknowledging the command.
+Once stopped or once dispatch may have reached the provider, the reply is never
+replayed automatically. Recovery does not create a second owner message.
 
 A later turn, generation or execution context makes old choices read-only.
 Mark as done journals `decision.dismissed` and sends no owner response. Neither

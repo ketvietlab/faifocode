@@ -185,6 +185,7 @@ class AwaitingReplyTest final : public QObject {
         QTest::newRow("no-repository-fallback") << "replaced";
         QTest::newRow("restart-before-dispatch") << "recover";
         QTest::newRow("restart-during-claude-initialize") << "queued";
+        QTest::newRow("stop-during-claude-initialize-then-restart") << "stop-queued";
         QTest::newRow("restart-after-dispatch") << "claimed";
     }
 
@@ -334,7 +335,7 @@ class AwaitingReplyTest final : public QObject {
             QCOMPARE(fixture.count(id, "user.message"), 2);
             return;
         }
-        if (flow == "queued") {
+        if (flow == "queued" || flow == "stop-queued") {
             fixture.claude->stop(); // The next turn must wait for a fresh initialization.
             const auto executable = fixture.directory.filePath(fixtureName("fake-claude"));
             QFile script(scriptSourcePath(executable));
@@ -359,6 +360,21 @@ class AwaitingReplyTest final : public QObject {
             QVERIFY(!logText(fixture.claudeLog).contains(reply.toUtf8()));
             const auto stored = fixture.journal->sessions().first();
             QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+            if (flow == "stop-queued") {
+                const auto stop = [&] {
+                    return localOwnerRequest(fixture.host.get(),
+                                             request("session.interrupt", {}, id, 1));
+                };
+                QVERIFY(sql(fixture,
+                            "CREATE TRIGGER reject_stop BEFORE DELETE ON decision_launches "
+                            "BEGIN SELECT RAISE(ABORT, 'test fault'); END"));
+                QCOMPARE(stop().value("error_code").toString(), "journal_error");
+                QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+                QVERIFY(sql(fixture, "DROP TRIGGER reject_stop"));
+                QVERIFY(stop().value("accepted").toBool());
+                QVERIFY(stop().value("accepted").toBool());
+                QVERIFY(fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+            }
             fixture.host.reset();
             fixture.claude.reset(); // Drop the in-memory queue without invoking callbacks.
             QVERIFY(write(original));
@@ -366,8 +382,16 @@ class AwaitingReplyTest final : public QObject {
             fixture.restart();
             QVERIFY(answerIpc().value("duplicate").toBool());
             QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
-            QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 1);
             QCOMPARE(fixture.count(id, "user.message"), 2);
+            if (flow == "stop-queued") {
+                QCOMPARE(fixture.payloads(id, "turn.completed").last().value("status").toString(),
+                         "interrupted");
+                QCOMPARE(fixture.start("claude", "An unrelated follow-up.", id, path), id);
+                QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 3, 5000);
+                QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 0);
+            } else {
+                QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 1);
+            }
             return;
         }
         if (flow == "claimed") {

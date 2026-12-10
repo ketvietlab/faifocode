@@ -150,7 +150,7 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
         {QStringLiteral("note"),
          QStringLiteral("This turn will end as Waiting for you. Ask the question in your "
                         "final answer.")}};
-    if (choices.isEmpty()) {
+    if (choices.isEmpty() || it->submittedContextRevision <= 0) {
         it->turnDecision = {};
         return result;
     }
@@ -164,7 +164,8 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
                     {"session_id", sessionId},
                     {"session_generation", generation},
                     {"turn_sequence", it->stored.currentTurnSequence},
-                    {"context_revision", it->stored.contextRevision},
+                    // A running Codex turn can outlive a switch of the next turn's checkout.
+                    {"context_revision", it->submittedContextRevision},
                     {"summary", summary},
                     {"choices", choices}};
     }
