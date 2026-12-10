@@ -30,6 +30,8 @@
 #include <QUrl>
 #include <QtTest>
 
+#include <algorithm>
+
 class TranscriptFileOpeningTest final : public QObject {
     Q_OBJECT
 
@@ -281,7 +283,20 @@ class TranscriptFileOpeningTest final : public QObject {
 
         // The boundary is the checkout the agent ran in, not the conversation's path.
         agent->setActivePath(root.path());
+        QVERIFY(write("plan.md", "plan\nreview\n"));
+        agent->openRelativeFile("plan.md:2");
+        const auto editors = window.findChildren<faifocode::EditorWidget*>();
+        const auto planOpened =
+            std::any_of(editors.cbegin(), editors.cend(), [&root](const auto* editor) {
+                return editor->document().filePath() == root.filePath("plan.md");
+            });
+        QVERIFY(planOpened);
         agent->setExecutionBranch("linked", QFileInfo(outside.path()).canonicalFilePath(), 2);
+        QSignalSpy refused(agent, &faifocode::AgentWorkspaceView::composerErrorOccurred);
+        agent->openRelativeFile("plan.md:2");
+        agent->openRelativeFile("notes.txt:3");
+        QCOMPARE(refused.size(), 2);
+        QCOMPARE(textEditor->currentLine(), 2);
         const qsizetype beforeLinked = opened_.size();
         agent->openRelativeFile(outsideImage);
         QCOMPARE(opened_.size(), beforeLinked + 1);
