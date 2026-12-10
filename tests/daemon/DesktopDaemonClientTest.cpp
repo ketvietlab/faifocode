@@ -22,6 +22,8 @@
 #include "FakeCodex.h"
 #include "FakeCursor.h"
 
+#include <QCryptographicHash>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalServer>
@@ -1841,7 +1843,19 @@ class DesktopDaemonClientTest final : public QObject {
         QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
+    void composerRetriesAnUnjournaledAcpMessageWithoutChangingNewDrafts_data() {
+        QTest::addColumn<QString>("imageChange");
+        QTest::newRow("original") << QString("none");
+        QTest::newRow("overwrite") << QString("overwrite");
+        QTest::newRow("delete") << QString("delete");
+        QTest::newRow("replace") << QString("replace");
+#ifdef Q_OS_UNIX
+        QTest::newRow("symlink") << QString("symlink");
+#endif
+    }
+
     void composerRetriesAnUnjournaledAcpMessageWithoutChangingNewDrafts() {
+        QFETCH(QString, imageChange);
         using agent_test::localOwnerRequest;
         using agent_test::request;
         agent_test::Fixture fixture;
@@ -1866,6 +1880,21 @@ class DesktopDaemonClientTest final : public QObject {
                                   "            open(log_path + '.held', 'w').close()\n"
                                   "            while not os.path.exists(log_path + '.release'):\n"
                                   "                threading.Event().wait(0.02)");
+        const QByteArray mode = "    elif method == 'session/set_mode':";
+        QVERIFY(source.contains(mode));
+        source.replace(mode,
+                       mode + "\n        if os.path.exists(log_path + '.mode-hold'):\n"
+                              "            open(log_path + '.mode-held', 'w').close()\n"
+                              "            while not os.path.exists(log_path + '.mode-release'):\n"
+                              "                threading.Event().wait(0.02)");
+        const QByteArray promptLog = "        log('prompt:' + session_id + ':' + prompt)";
+        QVERIFY(source.contains(promptLog));
+        source.replace(promptLog, "        for block in blocks:\n"
+                                  "            if block.get('type') == 'image':\n"
+                                  "                import base64, hashlib\n"
+                                  "                log('fixture-image:' + hashlib.sha256("
+                                  "base64.b64decode(block['data'])).hexdigest())\n" +
+                                      promptLog);
         QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(script.write(source), source.size());
         script.close();
@@ -1948,6 +1977,19 @@ class DesktopDaemonClientTest final : public QObject {
         QTRY_VERIFY(!manager.historyState(path).value("loading").toBool());
         QTRY_COMPARE(manager.activeConversationId(path), id);
         view.setAgentAvailable(true);
+        const auto policy = [&] {
+            return localOwnerRequest(fixture.host.get(),
+                                     request("session.configuration.read", {}, id, 1));
+        };
+        const auto setPolicy = [&](const QString& value) {
+            return localOwnerRequest(fixture.host.get(),
+                                     request("session.execution_policy.apply",
+                                             {{"expected_revision", policy().value("revision")},
+                                              {"execution_policy", value},
+                                              {"risk_acknowledged", value == "full"}},
+                                             id, 1));
+        };
+        QVERIFY(setPolicy("full").value("ok").toBool());
 
         QVERIFY(mark(".hold"));
         QVERIFY(localOwnerRequest(fixture.host.get(),
@@ -1977,8 +2019,22 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(attachment.open(QIODevice::WriteOnly));
         QCOMPARE(attachment.write("original reference marker"), 25);
         attachment.close();
-        view.addAttachments({attachment.fileName()});
-        QCOMPARE(view.attachments().size(), 1);
+        const auto imagePath = fixture.directory.filePath("original.png");
+        const auto alternatePath = fixture.directory.filePath("alternate.png");
+        QImage originalImage(8, 8, QImage::Format_RGB32);
+        originalImage.fill(Qt::red);
+        QVERIFY(originalImage.save(imagePath));
+        QImage alternateImage(8, 8, QImage::Format_RGB32);
+        alternateImage.fill(Qt::blue);
+        QVERIFY(alternateImage.save(alternatePath));
+        const QByteArray originalDigest =
+            QCryptographicHash::hash(readFile(imagePath), QCryptographicHash::Sha256).toHex();
+        const QByteArray alternateDigest =
+            QCryptographicHash::hash(readFile(alternatePath), QCryptographicHash::Sha256).toHex();
+        view.addAttachments({attachment.fileName(), imagePath});
+        QCOMPARE(view.attachments().size(), 2);
+        view.setConversationConfiguration(
+            {{"provider", "cursor"}, {"model", "auto"}, {"permission", "danger-full-access"}});
         QVERIFY(prompt->setProperty("text", original));
         QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
         QVERIFY(prompt->property("text").toString().isEmpty());
@@ -1989,7 +2045,9 @@ class DesktopDaemonClientTest final : public QObject {
         // Give the first request time to be refused while the second conversation is visible.
         QTRY_COMPARE(manager.unsentTurn(path).value("text").toString(), original);
         QVERIFY(view.unsentTurn().isEmpty());
+        QVERIFY(manager.unsentTurn(path).value("error").toString().contains("still settling"));
         QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
+        QVERIFY(setPolicy("read-only").value("ok").toBool());
 
         select(path, id);
         QTRY_VERIFY(banner->isVisible());
@@ -2022,7 +2080,45 @@ class DesktopDaemonClientTest final : public QObject {
         QTRY_VERIFY(!fixture.cursor->turnPreparationPending(id));
         QCOMPARE(fixture.count(id, "user.message"), 2);
         // Draining the old provider reply does not auto-send the refused message.
+        if (imageChange == "overwrite") {
+            QFile originalFile(imagePath);
+            QVERIFY(originalFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            const auto replacement = readFile(alternatePath);
+            QCOMPARE(originalFile.write(replacement), replacement.size());
+        } else if (imageChange != "none") {
+            QVERIFY(QFile::remove(imagePath));
+            if (imageChange == "replace")
+                QVERIFY(QFile::rename(alternatePath, imagePath));
+            else if (imageChange == "symlink")
+                QVERIFY(QFile::link(alternatePath, imagePath));
+        }
+        if (imageChange == "none")
+            QVERIFY(mark(".mode-hold"));
         QVERIFY(QMetaObject::invokeMethod(banner, "actionTriggered"));
+        if (imageChange != "none") {
+            QTRY_VERIFY(manager.unsentTurn(path).value("error").toString().contains("reattach"));
+            QCOMPARE(view.unsentTurn().value("id").toString(), commandId);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            QCOMPARE(fixture.count(id, "turn.completed"), 2);
+            QCOMPARE(transcriptCopies(), 0);
+            QCOMPARE(prompt->property("text").toString(),
+                     "A newer draft in the original conversation.");
+            QCOMPARE(view.attachments().size(), 1);
+            QVERIFY(!readFile(fixture.cursorLog).contains("fixture-image:"));
+            QVERIFY(!readFile(fixture.cursorLog).contains(original.toUtf8()));
+            select(otherPath, otherId);
+            QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
+            return;
+        }
+        QTRY_VERIFY(QFile::exists(fixture.cursorLog + ".mode-held"));
+        // Settings cannot change behind the authorized turn while provider setup is in flight.
+        QCOMPARE(setPolicy("full").value("error_code").toString(), "session_busy");
+        QCOMPARE(policy().value("effective").toObject().value("execution_policy").toString(),
+                 "read-only");
+        // The admitted bytes are already private to the turn when provider setup is suspended.
+        QVERIFY(QFile::remove(imagePath));
+        QVERIFY(QFile::rename(alternatePath, imagePath));
+        QVERIFY(mark(".mode-release"));
         QTRY_COMPARE(fixture.count(id, "turn.completed"), 3);
         QTRY_VERIFY(view.unsentTurn().isEmpty());
         QCOMPARE(fixture.count(id, "user.message"), 3);
@@ -2033,6 +2129,9 @@ class DesktopDaemonClientTest final : public QObject {
                  "A newer draft in the original conversation.");
         QCOMPARE(view.attachments().size(), 1);
         const auto log = readFile(fixture.cursorLog);
+        QVERIFY(log.contains("set_mode:ask"));
+        QCOMPARE(log.count("fixture-image:" + originalDigest), 1);
+        QVERIFY(!log.contains("fixture-image:" + alternateDigest));
         const auto records = log.split('\n');
         QCOMPARE(std::count_if(records.cbegin(), records.cend(),
                                [&](const QByteArray& line) {

@@ -91,7 +91,20 @@ stopped turn or affect a newer turn. The host retires that turn's dedicated
 provider transport. If a shared ACP transport is still settling native session
 setup, the next message receives a retryable `provider_preparation_pending`
 refusal before journaling. Retrying the same command after setup drains does
-not duplicate the message.
+not duplicate the message. A Desktop retry uses the current daemon execution
+policy, not the refused submission's permission. A previously read-only message
+cannot gain write access through Retry. The daemon rejects a stale session,
+provider or checkout and checks the admitted policy again at prompt dispatch.
+Permission changes cannot overtake a turn once preparation has started.
+
+The Desktop records an image's SHA-256 with the unsent input, scoped to that
+conversation and discarded with the unsent message. Retry verifies up to five
+PNG or JPEG images, each at most 4 MiB. Only bytes matching the original digest
+enter a private, turn-owned temporary file for the provider. A missing, changed,
+unsupported or unreadable image refuses Retry before journaling, so the owner can
+discard the unsent message and reattach it explicitly. No provider gets the
+original path on Retry. An older daemon that does not return the retry provider
+binding cannot receive a Desktop retry.
 Once stopped or once dispatch may have reached the provider, the reply is never
 replayed automatically. Recovery does not create a second owner message.
 

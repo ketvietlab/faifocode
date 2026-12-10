@@ -29,7 +29,9 @@
 #include <QJsonValue>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSet>
+#include <QTemporaryFile>
 #include <QTimer>
 #include <QUuid>
 
@@ -38,6 +40,12 @@
 #include <limits>
 #include <memory>
 #include <utility>
+
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace faifocode::daemon {
 namespace {
@@ -979,7 +987,8 @@ QJsonObject SessionHost::applyConfiguration(const QJsonObject& request, bool loc
                      QStringLiteral("The conversation settings changed."));
     // Defaults apply to the next submission; the active turn already owns its options.
     if (payload.contains("execution_policy") &&
-        (session->startingTurn || session->stored.state == QStringLiteral("running")))
+        (session->startingTurn || session->stored.state == "starting" ||
+         session->stored.state == "running"))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Wait for the active turn before changing permissions."));
     const QJsonArray mergedCatalog = payload.value(QStringLiteral("provider_catalog")).toArray();
@@ -1046,7 +1055,8 @@ QJsonObject SessionHost::applyExecutionPolicy(const QJsonObject& request) {
     const QJsonObject failure = checkedSession(request, &session);
     if (!failure.isEmpty())
         return failure;
-    if (session->startingTurn || session->stored.state == QStringLiteral("running"))
+    if (session->startingTurn || session->stored.state == "starting" ||
+        session->stored.state == "running")
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Wait for the active turn to finish."));
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
@@ -1297,6 +1307,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
 
     auto it = sessions_.find(sessionId);
+    const bool desktopRetry = localClient && payload.value("desktop_retry").toBool();
+    if (desktopRetry &&
+        (it == sessions_.end() || payload.value("desktop_retry_adapter") != it->stored.adapter))
+        return error("stale_context", "The unsent message's conversation or provider changed. "
+                                      "Discard it and submit it again.");
     const auto preparation =
         it == sessions_.end() ? journal_->sessionPreparation(sessionId) : std::nullopt;
     if (preparation) {
@@ -1355,6 +1370,10 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                 it->stored.state != QStringLiteral("running")
             ? takeTeamProviderSwitch(*it, options)
             : TeamProviderSwitch{};
+    if (desktopRetry && (teamSwitch.applies || !teamSwitch.policy.isEmpty()))
+        return error("retry_scope_changed",
+                     "A provider or permission change is pending. Discard the unsent message "
+                     "and submit it again to apply the new settings.");
     const QString adapter = requestedAdapter(
         options, it == sessions_.end() ? QStringLiteral("codex") : it->stored.adapter);
     // A handoff starts a fresh native context, so it needs only a provider that runs in a
@@ -1433,9 +1452,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         }
         if (const auto* target = provider(adapter);
             target && target->turnPreparationPending(sessionId)) {
-            return error(QStringLiteral("provider_preparation_pending"),
-                         QStringLiteral("The provider is still settling the stopped turn. "
-                                        "Retry this message when it is ready."));
+            auto refused = error("provider_preparation_pending",
+                                 "The provider is still settling the stopped turn. "
+                                 "Retry this message when it is ready.");
+            if (localClient)
+                refused.insert("desktop_retry_adapter", it->stored.adapter);
+            return refused;
         }
         if (it->stored.title.isEmpty() && agentOrigin.isEmpty()) {
             it->stored.title = conversation_title::suggest(displayText);
@@ -1443,6 +1465,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
+    if (desktopRetry && adapter == "copilot" &&
+        (it->stored.executionPolicy == "read-only" ||
+         payload.value("desktop_retry_read_only").toBool()))
+        return error("retry_scope_changed",
+                     "GitHub Copilot cannot retry this message in read-only mode. "
+                     "Discard it and choose a provider with read-only support.");
     const auto* leaderTeam = leaderIntegrationTeam(sessionId);
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
     const bool planningReview = agentOrigin.value(QStringLiteral("planning_review")).toBool();
@@ -1471,6 +1499,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const bool worktreeMissing = turnDirectory != it->stored.worktreePath;
     if (!ownerDecision.isEmpty() && worktreeMissing)
         return error("stale_decision", "The decision's original checkout is no longer available.");
+    if (desktopRetry && worktreeMissing)
+        return error("stale_context", "The unsent message's original checkout is unavailable.");
     // Persist repository identity before a checkout is removed; git runs off this thread.
     rememberRepositoryIdentity(it->stored.worktreePath);
     noteWorktreesBeforeTurn(*it);
@@ -1523,8 +1553,10 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                 provider_handoff::renderTranscript(
                     provider_handoff::journalEvents(*journal_, sessionId, it->stored.generation)),
                 &writeError);
-            if (handoffTranscript.isEmpty())
+            if (handoffTranscript.isEmpty()) {
+                releaseTurnAttachments(*it);
                 return error(QStringLiteral("handoff_failed"), writeError);
+            }
         }
         input.prepend(
             QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
@@ -1557,7 +1589,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                   {QStringLiteral("text"), it->contextResetNote}});
     const StoredSession previous = it->stored;
-    if (localClient && options.contains("permission")) {
+    if (localClient && !desktopRetry && options.contains("permission")) {
         const auto permission = options.value("permission").toString();
         it->stored.executionPolicy = permission == "danger-full-access" ? "full"
                                      : permission == "read-only"        ? "read-only"
@@ -1613,6 +1645,13 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     turnOptions.insert(QStringLiteral("effort"), it->stored.effort);
     turnOptions.insert(QStringLiteral("execution_policy"), it->stored.executionPolicy);
     turnOptions.remove(QStringLiteral("planning_guard"));
+    turnOptions.remove("desktop_retry_policy");
+    if (desktopRetry) {
+        turnOptions.remove("permission");
+        turnOptions.insert("desktop_retry_policy", it->stored.executionPolicy);
+        if (payload.value("desktop_retry_read_only").toBool())
+            turnOptions.insert("execution_policy", "read-only");
+    }
     if (planningAuthor || planningReview) {
         turnOptions.insert(QStringLiteral("execution_policy"), QStringLiteral("read-only"));
         turnOptions.insert(QStringLiteral("planning_guard"), true);
@@ -2776,6 +2815,31 @@ void SessionHost::declineProviderRequest(Session& session, const QJsonValue& req
     appendEvent(session, QStringLiteral("provider.request_declined"), payload);
 }
 
+// A Retry may use only the bytes the Desktop selected. Nonblocking open plus fstat on
+// Unix avoids following a substituted symlink or blocking on a substituted FIFO.
+static QByteArray readRetryImage(const QString& path, qsizetype maximumBytes) {
+    QFile file(path);
+#ifdef Q_OS_UNIX
+    const int fd =
+        ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        return {};
+    struct stat status{};
+    if (::fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) ||
+        !file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        ::close(fd);
+        return {};
+    }
+#else
+    const QFileInfo info(path);
+    if (info.isSymLink() || !info.isFile() || !file.open(QIODevice::ReadOnly))
+        return {};
+#endif
+    const auto bytes = file.read(maximumBytes + 1);
+    return bytes.size() <= maximumBytes && file.error() == QFileDevice::NoError ? bytes
+                                                                                : QByteArray{};
+}
+
 QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject& payload,
                                             bool localClient, QJsonArray& input,
                                             QJsonArray& messageImages) {
@@ -2786,29 +2850,65 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
     // show what was sent. Each image is kept in the media store and the message records its
     // reference, never its path, so every client can draw it.
     QJsonArray providerInput;
+    const bool retry = localClient && payload.value("desktop_retry").toBool();
+    constexpr qsizetype maximumRetryImageBytes = 4 * 1024 * 1024;
+    QStringList copies;
+    const auto removeCopies = qScopeGuard([&] {
+        for (const auto& path : std::as_const(copies))
+            QFile::remove(path);
+    });
     for (const QJsonValue& value : std::as_const(input)) {
         const QJsonObject block = value.toObject();
-        if (block.value(QStringLiteral("type")).toString() != QStringLiteral("localImage")) {
+        if (block.value("type") != "localImage") {
+            if (retry && block.value("type") == "image")
+                return error("retry_attachment_changed",
+                             "Discard the message and reattach its images.");
             providerInput.append(value);
             continue;
         }
-        // A remote client never saw the Mac's files: a path it names would hand the agent, and
-        // back through the media store the phone, a file nobody chose to send.
+        // A remote client cannot name a local file to send to the agent.
         if (!localClient)
             continue;
-        providerInput.append(value);
-        if (messageImages.size() >= 5)
-            continue;
-        QFile file(block.value(QStringLiteral("path")).toString());
-        if (!file.open(QIODevice::ReadOnly) || file.size() > McpMediaStore::maximumImageBytes)
-            continue;
-        const QByteArray bytes = file.readAll();
+        const auto path = block.value("path").toString();
+        QByteArray bytes;
+        if (retry) {
+            if (copies.size() >= 5)
+                return error("attachment_limit", "No more than five images may be retried.");
+            bytes = readRetryImage(path, maximumRetryImageBytes);
+            if (bytes.isEmpty() ||
+                QString::fromLatin1(
+                    QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()) !=
+                    block.value("desktop_image_sha256").toString() ||
+                (!bytes.startsWith("\x89PNG") && !bytes.startsWith("\xff\xd8"))) {
+                return error("retry_attachment_changed",
+                             "An original image is unavailable, changed, or cannot be retried. "
+                             "Discard the unsent message and reattach the image.");
+            }
+            const auto suffix = bytes.startsWith("\x89PNG") ? ".png" : ".jpg";
+            QTemporaryFile copy(attachmentDirectory_.filePath("retry-XXXXXX" + QString(suffix)));
+            if (!attachmentDirectory_.isValid() || !copy.open() ||
+                copy.write(bytes) != bytes.size() || !copy.flush())
+                return error("attachment_materialization_failed",
+                             "The original image could not be prepared for Retry.");
+            copy.close();
+            copy.setAutoRemove(false);
+            copies.append(copy.fileName());
+            providerInput.append(QJsonObject{{"type", "localImage"}, {"path", copy.fileName()}});
+        } else {
+            providerInput.append(value);
+            if (messageImages.size() >= 5)
+                continue;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly) || file.size() > McpMediaStore::maximumImageBytes)
+                continue;
+            bytes = file.readAll();
+        }
         const QString mimeType = bytes.startsWith("\x89PNG") ? QStringLiteral("image/png")
                                                              : QStringLiteral("image/jpeg");
         QJsonObject stored = mediaStore_.storeImage(bytes, mimeType, sessionId);
         if (stored.isEmpty())
             continue;
-        stored.insert(QStringLiteral("name"), QFileInfo(file.fileName()).fileName().left(255));
+        stored.insert("name", QFileInfo(path).fileName().left(255));
         messageImages.append(stored);
     }
     input = providerInput;
@@ -2843,10 +2943,7 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
     // A steer adds to a turn that already holds its own message's attachments: a failure here
     // must leave those alone.
     QStringList claimed;
-    QStringList copies;
     const auto drop = [&](bool cancel) {
-        for (const QString& path : std::as_const(copies))
-            QFile::remove(path);
         if (cancel)
             for (const QString& id : std::as_const(claimed))
                 (void)journal_->cancelAttachment(sessionId, generation, id, 1);
@@ -2902,7 +2999,7 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
                                  {QStringLiteral("path"), path}});
     }
     session.stagedAttachmentIds.append(claimed);
-    session.materializedAttachments.append(copies);
+    session.materializedAttachments.append(std::exchange(copies, {}));
     return {};
 }
 

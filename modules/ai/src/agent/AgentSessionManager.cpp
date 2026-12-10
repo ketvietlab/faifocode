@@ -854,7 +854,8 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     }
     QJsonArray input;
     QStringList imageSources;
-    if (const QString refused = attachmentInput(attachments, value, input, imageSources);
+    if (const QString refused =
+            attachmentInput(attachments, value, input, imageSources, server_->usesDaemon());
         !refused.isEmpty()) {
         emit errorOccurred(refused);
         return;
@@ -917,18 +918,34 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
 }
 
 QString AgentSessionManager::attachmentInput(const QVariantList& attachments, const QString& text,
-                                             QJsonArray& input, QStringList& imageSources) {
+                                             QJsonArray& input, QStringList& imageSources,
+                                             bool pinImages) {
     QString attachmentText;
     for (const QVariant& entry : attachments) {
         const QString path = entry.toMap().value(QStringLiteral("path")).toString();
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly) || file.size() > 20 * 1024 * 1024)
             return QStringLiteral("Cannot attach file (unreadable or over 20 MB): %1").arg(path);
-        if (QImageReader(path).canRead()) {
+        if (QImageReader(&file).canRead()) {
             imageSources.append(QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString());
-            input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("localImage")},
-                                     {QStringLiteral("path"), QFileInfo(path).absoluteFilePath()}});
+            QJsonObject image{{"type", "localImage"}, {"path", QFileInfo(path).absoluteFilePath()}};
+            if (pinImages) {
+                constexpr qsizetype maximumBytes = 20 * 1024 * 1024;
+                if (!file.seek(0))
+                    return QStringLiteral("Cannot attach image: %1").arg(path);
+                const auto bytes = file.read(maximumBytes + 1);
+                if (bytes.isEmpty() || bytes.size() > maximumBytes ||
+                    file.error() != QFileDevice::NoError)
+                    return QStringLiteral("Cannot attach image: %1").arg(path);
+                image.insert(
+                    "desktop_image_sha256",
+                    QString::fromLatin1(
+                        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
+            }
+            input.append(image);
         } else {
+            if (!file.seek(0))
+                return QStringLiteral("Cannot attach file: %1").arg(path);
             const QByteArray bytes = file.read(512 * 1024 + 1);
             if (bytes.size() > 512 * 1024 || bytes.contains('\0'))
                 return QStringLiteral("Attach an image or a text file up to 512 KB: %1").arg(path);

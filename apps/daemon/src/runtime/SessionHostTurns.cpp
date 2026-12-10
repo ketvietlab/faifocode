@@ -109,6 +109,31 @@ void SessionHost::addCodexAgentTools(Session& session, QJsonObject& params, QJso
         params.insert(QStringLiteral("config"), config);
 }
 
+ProviderAdapter::DispatchGuard SessionHost::turnDispatchGuard(const Session& session,
+                                                              const QString& directory,
+                                                              const QJsonObject& options) {
+    if (!options.contains("desktop_retry_policy"))
+        return decisionDispatchGuard(session, directory);
+
+    const auto& stored = session.stored;
+    return [host = QPointer<SessionHost>(this), id = stored.id, generation = stored.generation,
+            turn = stored.currentTurnSequence, directory, context = stored.contextRevision,
+            policy = options.value("desktop_retry_policy")] {
+        const auto stale = QStringLiteral("The unsent message's execution scope changed.");
+        if (!host)
+            return stale;
+        const auto current = host->sessions_.constFind(id);
+        if (current == host->sessions_.cend() || !current->startingTurn || current->stopRequested ||
+            current->stored.generation != generation ||
+            current->stored.currentTurnSequence != turn ||
+            current->stored.contextRevision != context ||
+            current->stored.executionPolicy != policy.toString() ||
+            host->executionDirectory(*current) != directory)
+            return stale;
+        return QString{};
+    };
+}
+
 void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                               const QJsonArray& originalInput, const QJsonObject& options) {
     auto it = sessions_.find(sessionId);
@@ -246,6 +271,8 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
                        {QStringLiteral("permission"), sandboxName(options)},
                        {QStringLiteral("images"), imagePaths(input)}};
+    if (options.contains("desktop_retry_policy"))
+        params.insert("desktopRetry", true);
     if (reviewGuard(options) || options.value(QStringLiteral("planning_guard")).toBool()) {
         params.insert(QStringLiteral("reviewGuard"), true);
         // ADR 0114 §2: a team's review round verifies; anything else stays read-only.
@@ -330,7 +357,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
         },
-        decisionDispatchGuard(*it, params.value("cwd").toString()));
+        turnDispatchGuard(*it, params.value("cwd").toString(), options));
 }
 
 void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation,
@@ -354,6 +381,8 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
                        {QStringLiteral("permission"), sandboxName(options)},
                        {QStringLiteral("images"), imagePaths(input)}};
+    if (options.contains("desktop_retry_policy"))
+        params.insert("desktopRetry", true);
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
         const QString value = options.value(key).toString();
         if (!value.isEmpty())
@@ -411,7 +440,7 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
         },
-        decisionDispatchGuard(*it, params.value("cwd").toString()));
+        turnDispatchGuard(*it, params.value("cwd").toString(), options));
 }
 
 void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
@@ -476,7 +505,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
         },
-        decisionDispatchGuard(*it, params.value("cwd").toString()));
+        turnDispatchGuard(*it, params.value("cwd").toString(), options));
 }
 
 void SessionHost::abandonTurnApprovals(const QString& sessionId) {

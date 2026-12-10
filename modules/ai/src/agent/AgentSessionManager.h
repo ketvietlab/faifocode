@@ -215,7 +215,7 @@ class AgentSessionManager final : public QObject {
     // URLs for the transcript), text files folded into the text. Returns why one cannot be sent.
     [[nodiscard]] static QString attachmentInput(const QVariantList& attachments,
                                                  const QString& text, QJsonArray& input,
-                                                 QStringList& imageSources);
+                                                 QStringList& imageSources, bool pinImages = false);
     [[nodiscard]] SessionPtr sessionForThread(const QString& threadId) const;
     [[nodiscard]] bool isForkable(const SessionPtr& session) const;
     void ensureThread(const SessionPtr& session);

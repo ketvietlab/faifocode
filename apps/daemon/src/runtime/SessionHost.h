@@ -741,6 +741,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void recoverDecisionLaunches();
     [[nodiscard]] bool decisionLaunchScopeMatches(const Session& session,
                                                   const QJsonObject& launch) const;
+    ProviderAdapter::DispatchGuard
+    turnDispatchGuard(const Session& session, const QString& directory, const QJsonObject& options);
     ProviderAdapter::DispatchGuard decisionDispatchGuard(const Session& session,
                                                          const QString& directory);
     bool journalEvent(Session& session, const QString& type, const QJsonObject& payload,

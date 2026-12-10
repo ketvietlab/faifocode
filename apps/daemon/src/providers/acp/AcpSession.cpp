@@ -7,7 +7,8 @@
 namespace faifocode::daemon {
 
 void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
-                                  const QString& resume, const QString& model, Callback callback) {
+                                  const QString& resume, const QString& model, bool strictMode,
+                                  Callback callback) {
     auto launch =
         browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
     QString turnEndFile;
@@ -30,7 +31,7 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
     if (!agentServer.isEmpty())
         servers.append(agentServer);
     servers = sessionMcpServers(servers);
-    const auto bind = [this, faifocodeSessionId, callback = std::move(callback), model,
+    const auto bind = [this, faifocodeSessionId, callback = std::move(callback), model, strictMode,
                        browserInjected, agentsInjected = !agentServer.isEmpty(),
                        computerInjected = computer.has_value(),
                        turnEndFile](const QJsonObject& result, const QString& error) {
@@ -71,8 +72,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         faifocodeByAcp_.insert(acpId, faifocodeSessionId);
         prepareSessionModel(
             acpId, model, result,
-            [this, callback, acpId, faifocodeSessionId, turnEndFile](const QJsonObject&,
-                                                                     const QString& error) {
+            [this, callback, acpId, faifocodeSessionId, turnEndFile,
+             strictMode](const QJsonObject&, const QString& error) {
                 if (cancelledPreparations_.contains(faifocodeSessionId)) {
                     browserSessions_.remove(faifocodeSessionId);
                     if (!turnEndFile.isEmpty())
@@ -100,7 +101,15 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                 }
                 sendCall(QStringLiteral("session/set_mode"),
                          {{QStringLiteral("sessionId"), acpId}, {QStringLiteral("modeId"), mode}},
-                         [callback, acpId](const QJsonObject&, const QString&) {
+                         [this, callback, acpId, faifocodeSessionId, turnEndFile,
+                          strictMode](const QJsonObject&, const QString& error) {
+                             if (strictMode && !error.isEmpty()) {
+                                 browserSessions_.remove(faifocodeSessionId);
+                                 if (!turnEndFile.isEmpty())
+                                     browser_tools::signalTurnEnd(turnEndFile);
+                                 callback({}, "The provider did not apply the current permission.");
+                                 return;
+                             }
                              callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
                          });
             });

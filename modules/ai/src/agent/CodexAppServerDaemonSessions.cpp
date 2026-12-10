@@ -353,15 +353,41 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
         const auto retry = params.value("retryStart").toObject();
         const auto generation =
             retry.isEmpty() ? found->generation : retry.value("generation").toInteger();
-        const auto payload =
-            retry.isEmpty() ? QJsonObject{{"worktree_path", found->cwd},
-                                          {"expected_context_revision", found->contextRevision},
-                                          {"prompt", prompt},
-                                          {"display_text", params.value("displayText")},
-                                          {"client_message_id", params.value("clientMessageId")},
-                                          {"input", params.value("input")},
-                                          {"options", options}}
-                            : retry.value("payload").toObject();
+        auto payload = retry.isEmpty()
+                           ? QJsonObject{{"worktree_path", found->cwd},
+                                         {"expected_context_revision", found->contextRevision},
+                                         {"prompt", prompt},
+                                         {"display_text", params.value("displayText")},
+                                         {"client_message_id", params.value("clientMessageId")},
+                                         {"input", params.value("input")},
+                                         {"options", options}}
+                           : retry.value("payload").toObject();
+        const auto capturedInput = params.value("input").toArray();
+        if (!retry.isEmpty()) {
+            const auto retryAdapter = retry.value("adapter").toString();
+            if (retryAdapter.isEmpty()) {
+                callback({}, QStringLiteral("This FaifoEngine cannot safely retry the message. "
+                                            "Discard it and submit it again."));
+                return;
+            }
+            auto retryOptions = payload.value("options").toObject();
+            retryOptions.remove("permission");
+            payload.insert("options", retryOptions);
+            payload.insert("desktop_retry", true);
+            payload.insert("desktop_retry_adapter", retryAdapter);
+            // Preserve explicit read-only intent as a restriction, never as authority.
+            if (params.value("sandboxPolicy").toObject().value("type") == "readOnly")
+                payload.insert("desktop_retry_read_only", true);
+            payload.insert("input", capturedInput);
+        } else {
+            QJsonArray input;
+            for (const auto& item : capturedInput) {
+                auto block = item.toObject();
+                block.remove("desktop_image_sha256");
+                input.append(block);
+            }
+            payload.insert("input", input);
+        }
         const auto commandId = payload.value("client_message_id").toString();
         found->turnStartInFlight = true;
         daemon_->call(
@@ -380,8 +406,11 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                 if (!error.isEmpty()) {
                     auto refusal = result;
                     if (result.value("error_code") == "provider_preparation_pending")
-                        refusal.insert("retryStart", QJsonObject{{"generation", generation},
-                                                                 {"payload", payload}});
+                        refusal.insert(
+                            "retryStart",
+                            QJsonObject{{"generation", generation},
+                                        {"payload", payload},
+                                        {"adapter", result.value("desktop_retry_adapter")}});
                     callback(refusal, error);
                     return;
                 }

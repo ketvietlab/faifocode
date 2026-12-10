@@ -94,7 +94,7 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback,
     }
     ensureAcpSession(
         sessionId, cwd, params.value(QStringLiteral("resume")).toString(),
-        params.value(QStringLiteral("model")).toString(),
+        params.value(QStringLiteral("model")).toString(), params.value("desktopRetry").toBool(),
         [this, params, callback = std::move(callback), sessionId,
          beforeDispatch = std::move(beforeDispatch)](const QJsonObject& result,
                                                      const QString& error) {

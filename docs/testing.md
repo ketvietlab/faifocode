@@ -562,8 +562,12 @@ For Desktop retry after a stopped provider's setup, run
 `faifocode_desktop_daemon_client_tests`, `faifocode_desktop_transcript_window_tests`,
 `faifocode_agent_tests` and `faifocode_awaiting_reply_tests`. The Qt composer fixture uses authenticated
 local IPC and shared fake ACP. It checks a refused message is absent from the
-transcript and journal, retry preserves command identity and the original
-attachment input, and late completion does not alter a separate draft.
+transcript and journal, Retry preserves command identity and uses the current
+read-only policy, and permission changes are refused during admitted provider
+setup. It checks original image bytes after a post-admission path replacement
+and refusal before journaling for an overwrite, deletion, replacement, or
+symlink before Retry. The newer draft and the draft in another conversation
+remain independent.
 Shared Desktop and IPC headers require the full Pro build and unfiltered suite.
 
 Staged inventory/review-gate changes run
