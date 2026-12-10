@@ -31,7 +31,10 @@
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QTextEdit>
+#include <QTextLayout>
 #include <QTimer>
 #include <QUrl>
 #include <QtTest>
@@ -530,7 +533,8 @@ class TranscriptFileOpeningTest final : public QObject {
                     return text;
             return nullptr;
         };
-        const auto checkOpen = [&readingItem](faifocode::MainWindow& desktop, auto* workspace,
+        const auto checkOpen = [&readingItem](faifocode::MainWindow& desktop,
+                                              faifocode::AgentWorkspaceView* workspace,
                                               const QString& link, const QString& source, int line,
                                               bool clickRendered = false) {
             QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
@@ -546,12 +550,13 @@ class TranscriptFileOpeningTest final : public QObject {
                 const auto position = [&] { return document->toPlainText().indexOf(link); };
                 QTRY_VERIFY(position() >= 0);
                 const auto block = document->findBlock(position());
-                const auto line =
+                const auto textLine =
                     block.layout()->lineForTextPosition(position() - block.position());
-                QVERIFY(line.isValid());
+                QVERIFY(textLine.isValid());
                 const auto rect = document->documentLayout()->blockBoundingRect(block);
-                const QPointF point(rect.left() + line.cursorToX(position() - block.position() + 1),
-                                    rect.top() + line.y() + line.height() / 2);
+                const QPointF point(rect.left() +
+                                        textLine.cursorToX(position() - block.position() + 1),
+                                    rect.top() + textLine.y() + textLine.height() / 2);
                 QTest::mouseClick(workspace->quickView(), Qt::LeftButton, Qt::NoModifier,
                                   item->mapToScene(point).toPoint());
             } else {
