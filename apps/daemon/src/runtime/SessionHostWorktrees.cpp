@@ -168,7 +168,8 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
             QVariant loadResource(int, const QUrl&) override { return {}; }
         } document;
         document.setMarkdown(markdown,
-                             QTextDocument::MarkdownDialectGitHub | QTextDocument::MarkdownNoHTML);
+                             QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) |
+                                 QTextDocument::MarkdownNoHTML);
         static const QRegularExpression position(QStringLiteral(R"((:\d+){1,2}$)"));
         for (auto block = document.begin(); block.isValid(); block = block.next()) {
             for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
