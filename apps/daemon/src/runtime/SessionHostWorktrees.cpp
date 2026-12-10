@@ -197,10 +197,12 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                 reported.append(input.value(key).toString());
     }
     for (const auto& candidate : reported) {
-        if (!candidate.startsWith(recordedRoot + u'/') || QDir::cleanPath(candidate) != candidate)
+        if (!QDir::isAbsolutePath(candidate) || QDir::cleanPath(candidate) != candidate)
             continue;
+        // The recorded root is canonical, but a link may spell it through a system
+        // alias such as /var on macOS. Check containment on the actual destination.
         const auto canonical = QFileInfo(candidate).canonicalFilePath();
-        if (canonical.isEmpty() &&
+        if (canonical.isEmpty() && candidate.startsWith(recordedRoot + u'/') &&
             (path == candidate || path == QDir(recordedRoot).relativeFilePath(candidate)))
             return failure("resource_not_found", "The file is missing from its source worktree.");
         if (!canonical.startsWith(recordedRoot + u'/'))
