@@ -2033,7 +2033,13 @@ class DesktopDaemonClientTest final : public QObject {
                  "A newer draft in the original conversation.");
         QCOMPARE(view.attachments().size(), 1);
         const auto log = readFile(fixture.cursorLog);
-        QCOMPARE(log.count(original.toUtf8()), 1);
+        const auto records = log.split('\n');
+        QCOMPARE(std::count_if(records.cbegin(), records.cend(),
+                               [&](const QByteArray& line) {
+                                   return line.startsWith("prompt:") &&
+                                          line.endsWith(original.toUtf8());
+                               }),
+                 1);
         QVERIFY(log.contains("original reference marker"));
         QVERIFY(!log.contains("replacement reference marker"));
         QVERIFY(!log.contains("The stopped decision prompt."));
