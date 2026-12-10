@@ -1,7 +1,7 @@
 # Desktop Team Planning verification
 
-Product and test sources: `4edc63cb0573c826c22ecacd18e829f2fe9821e0`.
-The evidence commit adds only documentation and synthetic fixture captures.
+Initial product and test sources: `4edc63cb0573c826c22ecacd18e829f2fe9821e0`.
+The target-change image was recaptured for the review follow-up below.
 The macmini ran arm64 macOS 27.2.1, Qt 6.12.0, and the Debug Pro preset.
 The captures render the production Qt Widgets Team Page against a fake local
 daemon with the offscreen platform plugin. They do not show a live GitHub
@@ -52,3 +52,29 @@ vertical size policy and passed the complete geometry matrix.
 
 The changes do not add or remove legacy theme selectors or palette fields.
 There was no bundle install, deployment, provider-quota test, or live PR merge.
+
+## Review follow-up
+
+Product and test sources: `059ece267`. The refreshed target-change capture is
+922 × 398 pt rather than 922 × 584 pt at the same window size. The PR fact
+identifies the last reported target, and the recovery prompt distinguishes it
+from the pinned target. The native fixture checks the gaps between the title
+and status and between the outcome and recovery controls.
+
+The fake-daemon tests exercise revision 4's target hold persisting through
+revision 5's fresh scope lock and review approval. Retry sends revision 5 as
+the owner, does not release tasks, and shows the in-progress status after the
+daemon accepts it. The hold still hides retry when the host reports an
+already-merged PR. The same fixture verifies offline and reconnect behavior.
+A separate history fixture changes the active revision before opening its
+listed round and checks that the request and read-only source use revision 5.
+
+- Full Pro build passed with `cmake --build --preset dev --parallel 6`.
+- All six focused targets passed in offscreen CTest: Team Dialogs, Goal Form,
+  Team Page (including the theme, zoom and width matrix), Team Page Refresh,
+  Team Page Language and Agent Workspace (`faifocode_agent_tests`).
+- Unfiltered `ctest --preset dev --parallel 3 --output-on-failure`: 320 passed,
+  four failed and one skipped out of 325. The two established baseline failures
+  above remain. Team Protocol passed when rerun alone. Desktop Session Discovery
+  failed an isolated run, then passed a paired isolated run on both unchanged
+  integration and the PR branch. No Lite suite was run because `core/` was unchanged.
