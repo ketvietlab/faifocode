@@ -23,6 +23,7 @@ class ManagedTaskBridge final : public QObject {
                  std::optional<AgentMutationGrant> origin = std::nullopt);
     bool permission(const QJsonValue& requestId, const QJsonObject& result);
     void hold(const BackgroundTaskOwner& owner, const QString& reason);
+    void releaseStartReplies(const BackgroundTaskOwner& owner);
     void resume(const BackgroundTaskOwner& owner);
     QJsonObject prepareTurn(const BackgroundTaskOwner& owner);
     [[nodiscard]] bool hasExecutions() const;

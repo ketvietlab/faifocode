@@ -1077,7 +1077,9 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
     };
     QCOMPARE(meta({{"status", "completed"}, {"duration_ms", 48000}}), QString("Completed in 48s"));
     QCOMPARE(meta({{"status", "failed"}, {"duration_ms", 10000}, {"result", "2 tests failed"}}),
-             QString("2 tests failed"));
+             QString("2 tests failed · 10s"));
+    QCOMPARE(meta({{"state", "interrupted"}, {"reason", "worker_restart"}, {"duration_ms", 78000}}),
+             QString("FaifoCode restarted while it ran · 1m 18s"));
     QCOMPARE(meta({{"status", "stopped"}, {"duration_ms", 75000}}),
              QString("Stopped after 1m 15s"));
     QCOMPARE(meta({{"state", "completed"}, {"started_at", 1000}, {"ended_at", 1400}}),

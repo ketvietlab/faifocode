@@ -132,8 +132,9 @@ before its deadline. It persists an outbox receipt suppressed as
 `inline_start_reply` in the same transaction as the result. That receipt
 chooses the reply route. It does not assert that a socket write reached the
 provider and must never enqueue a completion wake. At the deadline or after
-the foreground waiter is fenced by Stop, the existing background policy
-applies. On restart, uncommitted reservations disappear and surviving jobs
+the foreground waiter is fenced by turn closure or Stop, the existing background
+policy applies. A leader interrupt releases the reply reservation without
+holding the job's wake. On restart, uncommitted reservations disappear and surviving jobs
 use background delivery. A committed inline receipt remains authoritative
 through restart, even if the response was lost.
 

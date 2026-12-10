@@ -2135,8 +2135,12 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     const bool byLeader =
         request.value(QStringLiteral("stopped_by")).toString() == QStringLiteral("leader");
     session->stoppedBy = byLeader ? QStringLiteral("leader") : QString{};
-    if (!byLeader)
+    if (byLeader && managedTasks_) {
+        // The accepted interrupt fences the waiter, not the job or its future wake.
+        managedTasks_->releaseStartReplies({sessionId, generation, {}});
+    } else if (!byLeader) {
         holdManagedTaskWake(sessionId, generation, "user_stopped");
+    }
     QTimer::singleShot(0, approvals_, [this, sessionId, generation] {
         approvals_->cancelPending(sessionId, generation, false);
     });
@@ -2504,6 +2508,9 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         if (!params.value(QStringLiteral("willRetry")).toBool() &&
             (turnId.isEmpty() || turnId == session->stored.turnId)) {
             session->mutationOrigin.revoke();
+            if (managedTasks_)
+                managedTasks_->releaseStartReplies(
+                    {session->stored.id, session->stored.generation, {}});
             session->failedTurnId = session->stored.turnId;
             abandonTurnApprovals(session->stored.id);
         }

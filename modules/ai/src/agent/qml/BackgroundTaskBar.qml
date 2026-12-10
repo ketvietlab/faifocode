@@ -13,7 +13,8 @@ Rectangle {
     function taskKey(task) {
         return taskScope + ":" + String(task.task_id) + ":" + String(task.started_at || "") + ":" + String(task.ended_at || "");
     }
-    readonly property var tasks: (agentHost.backgroundTasks || []).filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
+    readonly property var registryTasks: agentHost.backgroundTasks || []
+    readonly property var tasks: registryTasks.filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
     readonly property var barRecipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
     readonly property var pane: agentHost.backgroundTaskOutput || ({})
     readonly property bool offline: registry.connected === false || agentHost.presentationState.connection === "unavailable"
@@ -119,11 +120,10 @@ Rectangle {
         if (state(task) === "starting")
             return "Starting…";
         if (!live(task)) {
-            // As the mock words a finished task: what it reported, else how long it took.
             const reported = task.reason === "worker_restart" ? "FaifoCode restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.error || task.result || "";
-            if (reported.length > 0)
-                return reported;
             const duration = elapsed(task);
+            if (reported.length > 0)
+                return duration ? reported + " · " + duration : reported;
             const status = ({
                     completed: "Completed",
                     failed: "Failed",
@@ -176,7 +176,7 @@ Rectangle {
             .join(" · ");
     }
     readonly property string headline: {
-        const total = plural(tasks.length, "background task");
+        const total = plural(registryTasks.length, "background task");
         if (offline)
             return "Offline · " + total + " last known";
         if (registry.error)
@@ -193,17 +193,17 @@ Rectangle {
             return "Stopped or cancelled jobs · " + total;
         if (registry.loading)
             return "Loading background tasks…";
-        if (tasks.some(task => state(task) !== "completed"))
+        if (registryTasks.some(task => state(task) !== "completed"))
             return "Status unknown · " + total;
         return total;
     }
-    // Only a nonempty, entirely successful list with no unseen page gets a check.
+    // Dismiss only hides a row. It cannot turn the registry's result into success.
     readonly property string headerStatus: offline || registry.error ? "unknown"
         : hasLiveTasks ? (tasks.some(task => live(task) && state(task) !== "queued") ? "live" : "queued")
-        : tasks.some(task => ["failed", "timed_out"].includes(state(task))) ? "failed"
-        : tasks.some(task => state(task) === "interrupted") ? "interrupted"
-        : tasks.some(task => ["stopped", "cancelled"].includes(state(task))) ? "stopped"
-        : !registry.loading && !registry.nextCursor && tasks.length > 0 && tasks.every(task => state(task) === "completed") ? "completed" : "unknown"
+        : registryTasks.some(task => ["failed", "timed_out"].includes(state(task))) ? "failed"
+        : registryTasks.some(task => state(task) === "interrupted") ? "interrupted"
+        : registryTasks.some(task => ["stopped", "cancelled"].includes(state(task))) ? "stopped"
+        : !registry.loading && !registry.nextCursor && registryTasks.length > 0 && registryTasks.every(task => state(task) === "completed") ? "completed" : "unknown"
 
     objectName: "backgroundTaskBar"
     visible: tasks.length > 0 || !!registry.error || !!registry.loading

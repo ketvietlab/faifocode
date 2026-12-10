@@ -69,6 +69,19 @@ void AgentWorkspaceViewTest::managedTaskHeaderTracksStatus() {
         records.prepend(task("job", state));
         return records;
     };
+    auto dismissedFailure = task("dismissed-failure", "failed");
+    dismissedFailure.insert("on_completion", "notify");
+    dismissedFailure.insert("error", "Test process failed");
+    dismissedFailure.insert("duration_ms", 78000);
+    view.setBackgroundTasks({dismissedFailure, task("done", "completed")});
+    QQuickItem* failedCard = nullptr;
+    QTRY_VERIFY((failedCard = findVisualItem(bar, "backgroundTaskCard_dismissed-failure")));
+    QCOMPARE(failedCard->property("meta").toString(),
+             QStringLiteral("Test process failed · 1m 18s"));
+    QVERIFY(QMetaObject::invokeMethod(failedCard, "dismissRequested"));
+    QTRY_VERIFY(!findVisualItem(bar, "backgroundTaskCard_dismissed-failure"));
+    QTRY_COMPARE(headline(), QStringLiteral("Failed jobs · 2 background tasks"));
+    QCOMPARE(color(), faifo::Tokens::color(u"danger", appearance.theme()));
     const auto capture = qEnvironmentVariable("FAIFOCODE_BACKGROUND_CAPTURE_DIR");
     if (!capture.isEmpty())
         QVERIFY(QDir().mkpath(capture));

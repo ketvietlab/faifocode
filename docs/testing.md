@@ -1569,7 +1569,10 @@ For the start grace contract, run the managed-task IPC, ledger, host and agent
 background tool tests together. The IPC fixture invokes the bundled MCP bridge
 over stdio and local IPC, with fake agent turns and test-owned process commands.
 It checks inline success/failure, shorter test grace for queued replies, duplicate
-requests, disconnect replay, Stop and the completion policies. The ledger fixture
+requests, disconnect replay, user Stop, leader interrupt and the completion
+policies. Restart cases reconstruct the Engine host, journal, provider and
+authenticated IPC server before route selection, after the background reply,
+and after the inline commit. Reopening again checks wake deduplication. The ledger fixture
 checks deadline arbitration, rollback and reopening the database on both sides of
 route selection. The shared host changes also require the full Pro suite.
 

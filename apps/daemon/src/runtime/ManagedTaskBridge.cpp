@@ -263,6 +263,18 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             callback(reply);
     };
     auto acceptedId = std::make_shared<QString>();
+    const auto canReplyToOrigin = [this, owner, origin] {
+        if (!origin)
+            return true;
+        const auto current = host_->sessions_.constFind(owner.sessionId);
+        return current != host_->sessions_.cend() &&
+               current->stored.generation == owner.generation &&
+               current->mutationOrigin.authorize(origin->credential, owner.sessionId,
+                                                 owner.generation) &&
+               current->stored.state == "running" && !current->startingTurn &&
+               !current->stopRequested && !current->interruptPending &&
+               current->stored.currentTurnSequence == origin->snapshot.turn;
+    };
     if (deadline) {
         QTimer::singleShot(
             static_cast<int>(deadline->remainingTime()), Qt::PreciseTimer, this,
@@ -276,7 +288,7 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                 }
             });
     }
-    auto submit = [this, owner, payload, context, answer, origin, deadline, reusedReply,
+    auto submit = [this, owner, payload, context, answer, canReplyToOrigin, deadline, reusedReply,
                    acceptedId](const QJsonArray& catalog) mutable {
         if (deadline && deadline->hasExpired()) {
             answer(
@@ -290,11 +302,7 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         }
         // Catalog lookup may finish after completion/review/new-turn/Stop. A queued
         // request must still prove its original credential immediately before admission.
-        if (origin && (!current->mutationOrigin.authorize(origin->credential, owner.sessionId,
-                                                          owner.generation) ||
-                       current->stored.state != "running" || current->startingTurn ||
-                       current->stopRequested || current->interruptPending ||
-                       current->stored.currentTurnSequence != origin->snapshot.turn)) {
+        if (!canReplyToOrigin()) {
             answer(failure("stale_origin", "The originating turn ended before task acceptance."));
             return;
         }
@@ -325,21 +333,22 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             answer(refused);
         else {
             admitted.intent.startReplyDeadline = deadline;
-            runtime_->start(
-                admitted.intent, admitted.execution,
-                [this, owner, answer, deadline, reusedReply, acceptedId](QJsonObject reply) {
-                    if (!reply.value("ok").toBool() || reply.value("reused").toBool()) {
-                        answer(reusedReply(reply));
-                        return;
-                    }
-                    if (!deadline || deadline->hasExpired()) {
-                        answer(startReply(reply, deadline.has_value()));
-                        return;
-                    }
-                    *acceptedId = reply.value("task").toObject().value("task_id").toString();
-                    ledger_.reserveStartReply(*acceptedId, *deadline);
-                    startReplies_.insert(*acceptedId, {owner, *deadline, answer});
-                });
+            runtime_->start(admitted.intent, admitted.execution,
+                            [this, owner, answer, canReplyToOrigin, deadline, reusedReply,
+                             acceptedId](QJsonObject reply) {
+                                if (!reply.value("ok").toBool() || reply.value("reused").toBool()) {
+                                    answer(reusedReply(reply));
+                                    return;
+                                }
+                                if (!deadline || deadline->hasExpired() || !canReplyToOrigin()) {
+                                    answer(startReply(reply, deadline.has_value()));
+                                    return;
+                                }
+                                *acceptedId =
+                                    reply.value("task").toObject().value("task_id").toString();
+                                ledger_.reserveStartReply(*acceptedId, *deadline);
+                                startReplies_.insert(*acceptedId, {owner, *deadline, answer});
+                            });
         }
     };
     if (payload.value("kind") != "agent") {

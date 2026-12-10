@@ -80,6 +80,10 @@ void ManagedTaskBridge::hold(const BackgroundTaskOwner& owner, const QString& re
     QString error;
     if (!ledger_.holdOwner(owner, reason, &error))
         qWarning("Unable to fence managed task wakes: %s", qUtf8Printable(error));
+    releaseStartReplies(owner);
+}
+
+void ManagedTaskBridge::releaseStartReplies(const BackgroundTaskOwner& owner) {
     const auto waiters = startReplies_.keys();
     for (const auto& id : waiters) {
         const auto waiter = startReplies_.constFind(id);

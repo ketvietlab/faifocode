@@ -35,9 +35,12 @@ QJsonObject request(const QString& type, const QJsonObject& payload, const QStri
 class Client final {
   public:
     QLocalSocket socket;
-    QJsonObject call(const QJsonObject& request) {
+    void send(const QJsonObject& request) {
         socket.write(protocol::encodeFrame(request));
         socket.flush();
+    }
+    QJsonObject call(const QJsonObject& request) {
+        send(request);
         QElapsedTimer timer;
         timer.start();
         while (timer.elapsed() < 6000) {
@@ -76,6 +79,7 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("queued-resume-on-failure") << "queued" << "resume_on_failure";
         QTest::newRow("disconnect-and-retry") << "disconnect" << "resume";
         QTest::newRow("stop-fence") << "stop" << "resume";
+        QTest::newRow("leader-interrupt-preserves-wake") << "leader-stop" << "resume";
 #ifdef Q_OS_MACOS
         QTest::newRow("process-success") << "process" << "resume";
         QTest::newRow("process-failure") << "process-failure" << "resume";
@@ -97,7 +101,8 @@ class ManagedTaskIpcTest final : public QObject {
         stored.worktreePath = cwd;
         stored.adapter = "codex";
         stored.state = "ready";
-        const bool queued = scenario == "queued" || scenario == "disconnect" || scenario == "stop";
+        const bool queued = scenario == "queued" || scenario == "disconnect" ||
+                            scenario == "stop" || scenario == "leader-stop";
         stored.executionPolicy = queued ? "ask" : "full";
         QVERIFY(journal.upsertSession(stored));
         CodexAdapter adapter(executable);
@@ -226,6 +231,12 @@ class ManagedTaskIpcTest final : public QObject {
         }
         if (scenario == "stop")
             host.managedTasks_->hold(taskOwner, "user_stopped");
+        if (scenario == "leader-stop") {
+            host.sessions_["owner"].stored.threadId = "fixture-thread";
+            const auto reply = host.interrupt(
+                {{"session_id", "owner"}, {"session_generation", 1}, {"stopped_by", "leader"}});
+            QVERIFY(reply.value("ok").toBool());
+        }
         QTRY_VERIFY_WITH_TIMEOUT(mcp.canReadLine(), 12000);
         const auto result = receive(mcp);
         QVERIFY(!result.value("isError").toBool());
@@ -233,7 +244,8 @@ class ManagedTaskIpcTest final : public QObject {
         QVERIFY(reply.value("accepted").toBool());
         const auto record = reply.value("task").toObject();
         QCOMPARE(record.value("task_id"), id);
-        const bool background = scenario == "queued" || scenario == "stop" || running;
+        const bool background =
+            scenario == "queued" || scenario == "stop" || scenario == "leader-stop" || running;
         QCOMPARE(reply.value("delivery"), background ? "background" : "inline");
         QCOMPARE(record.value("state"), running      ? "running"
                                         : background ? "queued"
@@ -250,12 +262,22 @@ class ManagedTaskIpcTest final : public QObject {
             QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "completed", 7000);
             const auto completion = ledger.runtimeTask(id).value("completion").toObject();
             QVERIFY(completion.value("reason") != "inline_start_reply");
+            if (scenario == "leader-stop") {
+                QCOMPARE(completion.value("status"), "pending");
+                QVERIFY(completion.value("reason") != "user_stopped");
+            }
             if (policy != "resume")
                 QCOMPARE(completion.value("reason"), "notify_only");
         } else {
             QCOMPARE(reply.value("output_reference"), id);
             QCOMPARE(record.value("completion").toObject().value("reason"), "inline_start_reply");
             QCOMPARE(record.value("completion").toObject().value("status"), "suppressed");
+        }
+        // Once the leader has fenced the origin, a new authenticated turn would
+        // be needed to retry. This case only exercises the interrupted waiter.
+        if (scenario == "leader-stop") {
+            QCOMPARE(tasks().size(), 1);
+            return;
         }
         QVERIFY(callStart(mcp, 3));
         QTRY_VERIFY(mcp.canReadLine());
@@ -265,6 +287,120 @@ class ManagedTaskIpcTest final : public QObject {
         QCOMPARE(replay.value("task").toObject().value("task_id"), id);
         QCOMPARE(tasks().size(), 1);
         QCOMPARE(host.sessions_.value("owner").stored.turnId, "mcp-fixture-turn");
+    }
+
+    void engineRestartPreservesChosenDelivery_data() {
+        QTest::addColumn<QString>("routeBeforeRestart");
+        QTest::newRow("before-election") << "waiting";
+        QTest::newRow("after-background-reply") << "background";
+        QTest::newRow("after-inline-commit") << "inline";
+    }
+
+    void engineRestartPreservesChosenDelivery() {
+        QFETCH(QString, routeBeforeRestart);
+        const bool inlined = routeBeforeRestart == "inline";
+        QTemporaryDir directory(QDir::tempPath() + "/kp-grst-XXXXXX");
+        QVERIFY(directory.isValid());
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto db = directory.filePath("journal.sqlite");
+        const auto codex = directory.filePath("fake-codex");
+        QVERIFY(writeFakeCodex(codex, directory.filePath("provider.log")));
+        const QJsonObject spec{{"client_request_id", "restart-stable-key"},
+                               {"kind", "agent"},
+                               {"title", "Restart fixture"},
+                               {"timeout_ms", 30000},
+                               {"on_completion", "resume"},
+                               {"_faifocode_start_reply", "grace_v1"},
+                               {"execution_spec", QJsonObject{{"prompt", "fixture"}}}};
+        const auto connectClient = [](Client& client, const LocalIpcServer& server) {
+            client.socket.connectToServer(server.fullServerName());
+            QTRY_COMPARE(client.socket.state(), QLocalSocket::ConnectedState);
+            QVERIFY(client.call(request("daemon.hello", {{"token", "user-token"}}))
+                        .value("ok")
+                        .toBool());
+        };
+        QString id;
+        {
+            LocalJournal journal(db);
+            StoredSession owner;
+            owner.id = "owner";
+            owner.worktreePath = cwd;
+            owner.adapter = "codex";
+            owner.state = "ready";
+            owner.executionPolicy = inlined ? "full" : "ask";
+            QVERIFY(journal.upsertSession(owner));
+            CodexAdapter adapter(codex);
+            SessionHost engine(&journal, &adapter);
+            const auto stop = qScopeGuard([&] { adapter.stop(); });
+            QVERIFY(engine.managedTasks_);
+            if (routeBeforeRestart == "background")
+                engine.managedTasks_->startReplyGraceMs_ = 600;
+            LocalIpcServer server(&engine, directory.filePath("first.sock"), "user-token");
+            QVERIFY2(server.listen(), qPrintable(server.errorString()));
+            Client client;
+            connectClient(client, server);
+            if (routeBeforeRestart == "waiting") {
+                client.send(request("session.task.start", spec, "owner"));
+                Client inspector;
+                connectClient(inspector, server);
+                const auto list = [&] {
+                    return inspector.call(request("session.task.list", {}, "owner"))
+                        .value("tasks")
+                        .toArray();
+                };
+                QTRY_COMPARE(list().size(), 1);
+                id = list().first().toObject().value("task_id").toString();
+                QCOMPARE(inspector.call(request("session.task.start", spec, "owner"))
+                             .value("error_code"),
+                         "start_in_progress");
+            } else {
+                const auto accepted = client.call(request("session.task.start", spec, "owner"));
+                QCOMPARE(accepted.value("delivery"), routeBeforeRestart);
+                id = accepted.value("task").toObject().value("task_id").toString();
+            }
+            QVERIFY(!id.isEmpty());
+        }
+        // New DB connection, SessionHost, provider adapter and authenticated IPC
+        // endpoint. Reopen twice to verify no second wake for the same receipt.
+        for (const auto* endpoint : {"second.sock", "third.sock"}) {
+            LocalJournal journal(db);
+            CodexAdapter adapter(codex);
+            SessionHost engine(&journal, &adapter);
+            const auto stop = qScopeGuard([&] { adapter.stop(); });
+            LocalIpcServer server(&engine, directory.filePath(endpoint), "user-token");
+            QVERIFY2(server.listen(), qPrintable(server.errorString()));
+            Client client;
+            connectClient(client, server);
+            const auto retained = [&] {
+                return client.call(request("session.task.get", {{"task_id", id}}, "owner"))
+                    .value("task")
+                    .toObject();
+            };
+            QTRY_COMPARE(retained().value("state"), inlined ? "completed" : "interrupted");
+            const auto retry = client.call(request("session.task.start", spec, "owner"));
+            QVERIFY(retry.value("reused").toBool());
+            QCOMPARE(retry.value("delivery"), inlined ? "inline" : "background");
+            QCOMPARE(retry.value("task").toObject().value("task_id"), id);
+            const auto list = client.call(request("session.task.list", {}, "owner"));
+            QCOMPARE(list.value("tasks").toArray().size(), 1);
+            const auto event = retained().value("completion_event_id");
+            QVERIFY(event.isString());
+            const auto wakeCount = [&] {
+                int matching = 0;
+                for (const auto& value : journal.eventsAfter("owner", 1, 0))
+                    matching += value.toObject().value("payload").toObject().value(
+                                    "background_task_event_id") == event;
+                return matching;
+            };
+            if (inlined) {
+                QCOMPARE(retained().value("completion").toObject().value("reason"),
+                         "inline_start_reply");
+            } else {
+                QTRY_COMPARE_WITH_TIMEOUT(retained().value("completion").toObject().value("status"),
+                                          "delivered", 12000);
+            }
+            QCOMPARE(wakeCount(), inlined ? 0 : 1);
+        }
     }
 
     void authenticatedAgentUsesBoundOwnerAndCompleteRegistry() {
