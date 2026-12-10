@@ -17,7 +17,6 @@ Rectangle {
     readonly property var barRecipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
     readonly property var pane: agentHost.backgroundTaskOutput || ({})
     readonly property bool offline: registry.connected === false || agentHost.presentationState.connection === "unavailable"
-    readonly property int liveCount: tasks.filter(task => bar.live(task)).length
     property bool collapsed: false
     property string confirmingStop: ""
     property real now: Date.now()
@@ -35,7 +34,7 @@ Rectangle {
     }
     readonly property bool canRead: registry.canRead !== false
     readonly property bool canControl: registry.canControl !== false
-    readonly property int tickingCount: tasks.filter(task => live(task)).length
+    readonly property bool hasLiveTasks: tasks.some(task => live(task))
     function state(task) {
         return task.state || task.status || "unknown";
     }
@@ -132,7 +131,7 @@ Rectangle {
                     cancelled: "Cancelled",
                     timed_out: "Timed out",
                     interrupted: "Interrupted"
-                })[state(task)];
+                })[state(task)] || "Status unknown";
             if (!duration)
                 return status;
             return status + (state(task) === "completed" ? " in " : " after ") + duration;
@@ -164,14 +163,47 @@ Rectangle {
             agentHost.requestBackgroundTaskOutput(task.task_id);
     }
     readonly property var openedTask: tasks.find(task => task.task_id === pane.taskId)
-    // The kit's toggle (`.bg-toggle`) counts every task; the rows show which still run.
-    readonly property string headline: offline ? plural(liveCount, "background task") + " · last known" : liveCount > 0 ? (agentHost.sessionRunning ? "" : "Turn finished · ") + plural(tasks.length, "background task") : "Background tasks finished"
-    // Live work takes precedence. Only a nonempty, entirely successful list gets a check.
+    // The list can include history and may be paged. Its counts are not turn state.
+    readonly property string activeSummary: {
+        const counts = {running: 0, queued: 0, starting: 0, stopping: 0};
+        for (const task of tasks) {
+            if (live(task))
+                ++counts[state(task)];
+        }
+        return ["running", "starting", "stopping", "queued"]
+            .filter(status => counts[status] > 0)
+            .map(status => counts[status] + " " + status)
+            .join(" · ");
+    }
+    readonly property string headline: {
+        const total = plural(tasks.length, "background task");
+        if (offline)
+            return "Offline · " + total + " last known";
+        if (registry.error)
+            return "Task list unavailable · " + total + " last known";
+        if (activeSummary)
+            return activeSummary + " · " + total;
+        if (headerStatus === "completed")
+            return "Completed · " + total;
+        if (headerStatus === "failed")
+            return "Failed jobs · " + total;
+        if (headerStatus === "interrupted")
+            return "Interrupted jobs · " + total;
+        if (headerStatus === "stopped")
+            return "Stopped or cancelled jobs · " + total;
+        if (registry.loading)
+            return "Loading background tasks…";
+        if (tasks.some(task => state(task) !== "completed"))
+            return "Status unknown · " + total;
+        return total;
+    }
+    // Only a nonempty, entirely successful list with no unseen page gets a check.
     readonly property string headerStatus: offline || registry.error ? "unknown"
-        : liveCount > 0 ? "live"
+        : hasLiveTasks ? (tasks.some(task => live(task) && state(task) !== "queued") ? "live" : "queued")
         : tasks.some(task => ["failed", "timed_out"].includes(state(task))) ? "failed"
         : tasks.some(task => state(task) === "interrupted") ? "interrupted"
-        : tasks.length > 0 && tasks.every(task => state(task) === "completed") ? "completed" : "unknown"
+        : tasks.some(task => ["stopped", "cancelled"].includes(state(task))) ? "stopped"
+        : !registry.loading && !registry.nextCursor && tasks.length > 0 && tasks.every(task => state(task) === "completed") ? "completed" : "unknown"
 
     objectName: "backgroundTaskBar"
     visible: tasks.length > 0 || !!registry.error || !!registry.loading
@@ -205,7 +237,7 @@ Rectangle {
     Timer {
         // Elapsed time ticks locally; the daemon reports progress only every few seconds.
         objectName: "backgroundTaskElapsedTimer"
-        running: bar.windowVisible && bar.tickingCount > 0 && !bar.offline
+        running: bar.windowVisible && bar.hasLiveTasks && !bar.offline
         interval: 1000
         repeat: true
         onTriggered: bar.now = Date.now()
@@ -250,7 +282,8 @@ Rectangle {
                     name: bar.headerStatus === "live" ? "loading" : FaifoTheme.iconForLucide(
                         bar.headerStatus === "completed" ? "circle-check"
                         : bar.headerStatus === "failed" ? "circle-x"
-                        : bar.headerStatus === "interrupted" ? "circle-stop" : "info")
+                        : bar.headerStatus === "queued" ? "clock"
+                        : ["interrupted", "stopped"].includes(bar.headerStatus) ? "circle-stop" : "info")
                     box: toggle.recipe.iconSize
                     color: bar.headerStatus === "live" ? FaifoTheme.t.accentText
                         : bar.headerStatus === "completed" ? FaifoTheme.t.positive

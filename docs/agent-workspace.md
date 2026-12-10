@@ -1116,8 +1116,10 @@ Legacy Claude snapshots remain readable through the drain-only compatibility rou
 
 The bar above the composer shows queued, starting, running, stopping and terminal
 jobs, elapsed time, result/error metadata, and completion delivery as pending,
-delivered or suppressed. It combines the event projection with paged
-`session.task.list` reads. The 16-row event projection is not a membership or Stop
+delivered or suppressed. Its header reports active job states separately from
+the number of jobs shown, regardless of the foreground turn. Only a complete,
+connected list of successful jobs gets the success check. The bar combines the
+event projection with paged `session.task.list` reads. The 16-row event projection is not a membership or Stop
 limit: Load more tasks follows opaque registry cursors. Task rows scroll inside a
 bounded region so large queues leave the composer reachable; keyboard focus reveals
 the focused action. A stale cursor refetches

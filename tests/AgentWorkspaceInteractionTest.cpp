@@ -1065,7 +1065,7 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
     view.setBackgroundTasks({shell, agent});
     QTRY_VERIFY(bar->isVisible());
     QTRY_COMPARE(bar->property("headline").toString(),
-                 QStringLiteral("Turn finished · 2 background tasks"));
+                 QStringLiteral("2 running · 2 background tasks"));
     QTRY_VERIFY(findVisualItem(bar, QStringLiteral("backgroundTask_build")));
     QVERIFY(findVisualItem(bar, QStringLiteral("backgroundTask_review")));
     // A finished task reads as the mock words it: what it reported, else how long it took.
