@@ -88,7 +88,8 @@ start managed authoring turns until their protective execution profiles are supp
 `team.get` and `team.changed` carry `planning_round` (current round or null) and
 `last_merged_plan` (bounded reference or null). A round summary includes `id`, `number`,
 `state`, `revision`, `path`, `commit`, `branch`, `integration_branch`, reviewer identity,
-PR reference, scope lock and reviewer status, impact status, and recovery status. It never
+PR reference, scope lock and reviewer status, the task IDs that retain their prior
+scope, impact status, and recovery status. It never
 contains plan Markdown, Git command output, unbounded findings, or an internal auth token.
 `team.planning.list` pages summaries newest first using an exclusive `before_number`.
 `team.planning.get` reads a round and its bounded latest audit page. Historical artifacts

@@ -50,8 +50,9 @@ void MainWindow::setupTeams() {
         if (!daemon->isReady()) {
             teams_->setDisconnected();
         } else {
-            teams_->setAvailable(daemon->hasFeature(QStringLiteral("teams/1")));
+            teams_->setPlanningSupported(daemon->hasFeature(QStringLiteral("teams.planning/1")));
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
+            teams_->setAvailable(daemon->hasFeature(QStringLiteral("teams/1")));
         }
         list->setTeamsAvailable(teams_->isAvailable());
         scheduleSidebarRefresh();

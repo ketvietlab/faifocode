@@ -471,6 +471,232 @@ class TeamPageTest final : public QObject {
         QVERIFY(!planned.findChild<faifo::Banner*>("teamPlanningBanner"));
     }
 
+    void reopeningPlanningUsesDaemonRevisionAndDoesNotSendTwice() {
+        const auto data = fixture(7, 1, false, false);
+        start(data);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningStart"));
+        teams_->setPlanningSupported(true);
+        auto* button = page.findChild<QAbstractButton*>("teamPlanningStart");
+        QVERIFY(button);
+        QCoreApplication::processEvents();
+        daemon_.hold = true;
+        daemon_.answers.insert("team.planning.start",
+                               {{"ok", false}, {"error_message", "Refresh and retry."}});
+        button->click();
+        button->click();
+        QCOMPARE(daemon_.count("team.planning.start"), 1);
+        const auto command = daemon_.last("team.planning.start");
+        QCOMPARE(command.value("team_id").toString(), "7");
+        QCOMPARE(command.value("expected_team_revision").toInt(), 7);
+        QVERIFY(!command.value("request_id").toString().isEmpty());
+        QVERIFY(!command.contains("actor"));
+        daemon_.hold = false;
+        daemon_.late.takeFirst()();
+        QVERIFY(button->isEnabled());
+        QCOMPARE(page.findChild<QLabel*>("teamPlanningStartStatus")->text(), "Refresh and retry.");
+        auto managed = data;
+        managed.insert("revision", 8);
+        managed.insert("planning", true);
+        managed.insert("planning_round", QJsonObject{{"id", "round"}, {"state", "empty"}});
+        daemon_.answers.insert("team.planning.start", {{"ok", true}, {"team", managed}});
+        button->click();
+        QCOMPARE(daemon_.last("team.planning.start"), command);
+        QTRY_VERIFY(!page.findChild<QAbstractButton*>("teamPlanningStart"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningEnd"));
+    }
+
+    void managedPlanningUsesCurrentGatesAndCommittedArtifact() {
+        auto data = fixture(7, 1, false, false);
+        const QString path = "docs/team-plans/test-round.md";
+        QJsonObject round{{"id", "round"},
+                          {"number", 1},
+                          {"state", "waiting_owner"},
+                          {"revision", 4},
+                          {"path", path},
+                          {"commit", "commit-4"},
+                          {"branch", "team/7/planning/round"},
+                          {"integration_branch", "integration"},
+                          {"continuing_tasks", QJsonArray{"T-1"}},
+                          {"impacts", QJsonObject{{"T-1", "pending"}}}};
+        data.insert("planning", true);
+        data.insert("planning_round", round);
+        start(data);
+        teams_->setPlanningSupported(true);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningEnd"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningLockScope"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningMerge"));
+        auto* impact = page.findChild<QAbstractButton*>("teamPlanningKeep_T-1");
+        QVERIFY(impact);
+        impact->click();
+        QCOMPARE(daemon_.last("team.planning.impact").value("decision").toString(), "keep");
+        QCOMPARE(daemon_.last("team.planning.impact").value("expected_revision").toInt(), 4);
+        QCOMPARE(daemon_.count("team.start"), 0);
+
+        daemon_.answers.insert("team.planning.artifact.get", {{"ok", true},
+                                                              {"read_only", true},
+                                                              {"path", path},
+                                                              {"commit", "commit-4"},
+                                                              {"markdown", "# Revision four"}});
+        page.findChild<QAbstractButton*>("teamPlanningOpenArtifact")->click();
+        auto* dialog = page.findChild<faifo::Dialog*>("teamPlanningArtifactDialog");
+        QVERIFY(dialog);
+        auto* editor = dialog->findChild<faifo::TextArea*>("teamPlanningMarkdown")->editor();
+        QVERIFY(editor->isReadOnly());
+        QCOMPARE(editor->toPlainText(), "# Revision four");
+        QCOMPARE(daemon_.last("team.planning.artifact.get").value("expected_revision").toInt(), 4);
+
+        round.insert("impacts", QJsonObject{{"T-1", "keep"}});
+        round.insert("revision", 5);
+        round.insert("commit", "commit-5");
+        data.insert("planning_round", round);
+        data.insert("revision", 8);
+        daemon_.answers.insert("team.planning.artifact.get", {{"ok", true},
+                                                              {"read_only", true},
+                                                              {"path", path},
+                                                              {"commit", "commit-5"},
+                                                              {"markdown", "# Revision five"}});
+        teams_->applyEvent("team.changed", {{"team", data}});
+        QTRY_COMPARE(editor->toPlainText(), "# Revision five");
+        QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningLockScope"));
+        page.findChild<QAbstractButton*>("teamPlanningLockScope")->click();
+        QCOMPARE(daemon_.last("team.planning.scope").value("expected_revision").toInt(), 5);
+        QCOMPARE(daemon_.count("team.start"), 0);
+    }
+
+    void changedPlanningTargetWaitsForTheOwner() {
+        auto data = fixture(7, 1, false, false);
+        const QString pr = "https://github.com/example/shop/pull/12";
+        QJsonObject round{{"id", "round"},
+                          {"number", 1},
+                          {"state", "approved"},
+                          {"revision", 4},
+                          {"scope_locked", true},
+                          {"review_approved", true},
+                          {"integration_branch", "integration"},
+                          {"pull_request", pr}};
+        data.insert("planning", true);
+        data.insert("planning_round", round);
+        start(data);
+        teams_->setPlanningSupported(true);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(1024, 800);
+        page.show();
+        QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningMerge"));
+        const auto change = [&](const QString& state, QJsonObject block = {}) {
+            round.insert("state", state);
+            round.insert("merge_block", block);
+            data.insert("planning_round", round);
+            data.insert("revision", data.value("revision").toInt() + 1);
+            daemon_.answers.insert("team.get", {{"ok", true}, {"team", data}});
+            teams_->applyEvent("team.changed", {{"team", data}});
+        };
+        change("merging");
+        QCoreApplication::processEvents();
+        QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
+        QJsonObject block{{"code", "target_changed"},       {"pull_request", pr},
+                          {"expected_base", "integration"}, {"actual_base", "other"},
+                          {"host_state", "open"},           {"merge_requested", false}};
+        change("merge_failed", block);
+        QTRY_VERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
+        const auto details = page.findChild<QLabel*>("teamPlanningTargetChanged")->text();
+        QVERIFY(details.contains(pr) && details.contains("integration") &&
+                details.contains("other"));
+        QVERIFY(page.findChild<QAbstractButton*>("teamPlanningRestoreTarget"));
+        auto* wait = page.findChild<QAbstractButton*>("teamPlanningWaitForTarget");
+        QVERIFY(wait);
+        const auto directory = qEnvironmentVariable("FAIFOCODE_PLANNING_GRABS");
+        if (!directory.isEmpty())
+            QVERIFY(page.findChild<QWidget*>("teamPlanningRound")
+                        ->grab()
+                        .save(directory + "/planning-target-changed.png"));
+        wait->setFocus();
+        QTest::keyClick(wait, Qt::Key_Space);
+        auto* review = page.findChild<QAbstractButton*>("teamPlanningReviewTarget");
+        QVERIFY(review->isVisible());
+        QCOMPARE(QApplication::focusWidget(), review);
+        QCOMPARE(daemon_.count("team.planning.merge"), 0);
+        QTest::keyClick(review, Qt::Key_Space);
+        auto* retry = page.findChild<QAbstractButton*>("teamPlanningRetryTarget");
+        QVERIFY(retry->isVisible());
+        daemon_.answers.insert("team.planning.merge",
+                               {{"ok", false}, {"error_message", "Still on other."}});
+        retry->click();
+        const auto payload = daemon_.last("team.planning.merge");
+        QCOMPARE(payload.value("expected_revision").toInt(), 4);
+        QVERIFY(!payload.contains("force"));
+        QCOMPARE(page.findChild<QLabel*>("teamPlanningActionStatus")->text(), "Still on other.");
+        QVERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
+        retry->click();
+        QVERIFY(daemon_.last("team.planning.merge").value("request_id") !=
+                payload.value("request_id"));
+        block.insert("host_state", "merged");
+        block.insert("merge_requested", true);
+        change("merge_failed", block);
+        QTRY_VERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
+        QVERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
+        QCOMPARE(daemon_.count("team.start"), 0);
+        QCOMPARE(daemon_.count("team.planning.release"), 0);
+    }
+
+    void planningFactsReflowAtEveryThemeAndZoom() {
+        const auto directory = qEnvironmentVariable("FAIFOCODE_PLANNING_GRABS");
+        auto& appearance = faifo::Appearance::instance();
+        const auto oldMode = appearance.mode();
+        const auto oldZoom = appearance.zoom();
+        const auto restore = qScopeGuard([&] {
+            appearance.setMode(oldMode);
+            appearance.setZoom(oldZoom);
+        });
+        auto data = fixture(7, 1, false, false);
+        data.insert("planning", true);
+        data.insert("planning_round",
+                    QJsonObject{{"id", "round"},
+                                {"number", 1},
+                                {"state", "waiting_owner"},
+                                {"revision", 4},
+                                {"path", "docs/team-plans/" + QString(155, 'x') + ".md"},
+                                {"branch", "team/7/planning/round"},
+                                {"checkout_ready", true},
+                                {"integration_branch", "integration"}});
+        start(data);
+        teams_->setPlanningSupported(true);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.show();
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
+                                faifo::Appearance::Mode::System}) {
+            appearance.setMode(mode);
+            for (const int zoom : InterfaceZoomMetrics::steps()) {
+                appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
+                for (const auto [width, columns] : {std::pair{380, 1}, {640, 2}, {1050, 3}}) {
+                    page.resize(team_page::px(width), team_page::px(940));
+                    QTRY_COMPARE(page.findChild<QWidget*>("teamPlanningFacts")
+                                     ->property("factColumns")
+                                     .toInt(),
+                                 columns);
+                    auto* facts = page.findChild<QWidget*>("teamPlanningFacts");
+                    const auto labels = facts->findChildren<team_page::Text*>();
+                    QCOMPARE(labels.size(), 16);
+                    for (auto* item : labels) {
+                        const auto rect = QRect(item->mapTo(facts, QPoint()), item->size());
+                        QVERIFY(facts->rect().contains(rect));
+                        QVERIFY(item->height() >= item->heightForWidth(item->width()));
+                    }
+                    if (!directory.isEmpty()) {
+                        auto* panel = page.findChild<QWidget*>("teamPlanningRound");
+                        QVERIFY(panel->grab().save(QStringLiteral("%1/planning-%2-%3-%4.png")
+                                                       .arg(directory)
+                                                       .arg(int(mode))
+                                                       .arg(zoom)
+                                                       .arg(columns)));
+                    }
+                }
+            }
+        }
+    }
+
     void pausedAndQueueBannersAndTheEmptyPage() {
         start(fixture(1, 4, true, false));
         TeamPage page(teams_.get(), "7", "/work/shop");

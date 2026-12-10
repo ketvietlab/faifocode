@@ -617,6 +617,15 @@ records a released or directly assigned task. Git fixtures also cover late origi
 registration without changing a draft's branch, base or content. No provider quota or hosted API is used. The shared daemon and
 Team contract change retains the full Pro build and unfiltered CTest suite.
 
+The native desktop Planning fixtures in the Team Dialogs and Team Page suites
+use fake daemon replies. They cover capability negotiation, reopening, current
+revision gates, live read-only Markdown, and the changed-target owner prompt.
+Set `FAIFOCODE_PLANNING_GRABS` to a local directory while running
+`faifocode_team_page_tests` offscreen to save the production Qt panel in three
+widths across Light, Dark and System modes and each zoom step. The target-change
+capture uses a fake-daemon host receipt. The daemon fixtures independently
+verify host requests, accepted-head fencing and post-merge host facts.
+
 Team wait changes run `faifocode_team_wait_tests`, `faifocode_team_agent_tools_tests`,
 and `faifocode_team_protocol_tests`.
 The coordinator fixture uses a local journal and fake host to check validation,
