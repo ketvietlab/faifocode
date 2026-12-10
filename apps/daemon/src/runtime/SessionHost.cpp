@@ -552,8 +552,9 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     // Owner decision retries use the durable user.message receipt, not a caller-supplied
     // command ID or the ordinary command-result cache.
     if (type == "session.decision.answer")
-        return localClient(clientId) ? answerUserDecision(request)
-                                     : error("forbidden", "Decision replies require local owner IPC.");
+        return localClient(clientId)
+                   ? answerUserDecision(request)
+                   : error("forbidden", "Decision replies require local owner IPC.");
     if (isManagedTaskCommand(type)) {
         if (type == "session.task.start")
             return error("async_required", "Managed task admission uses handleCommandDeferred.");
@@ -1643,9 +1644,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         input.append(QJsonObject{
             {"type", "text"},
             {"text",
-             QStringLiteral("FaifoCode execution context for this turn: %1. "
-                            "Earlier messages may reference other worktrees. Re-read the "
-                            "target worktree's instructions and files before editing.")
+             QStringLiteral("FaifoCode execution context for this turn: %1")
                  .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
     }
     if (worktreeMissing)

@@ -881,8 +881,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   ledger edits; failed or stopped terminal cards retain that status even if all items are done.
   Steered questions or added tasks resume the prior
   unfinished objective afterward unless the user cancels, pauses or replaces it.
-  After compaction, agents are instructed to verify and announce repository,
-  absolute worktree path, branch and next task before resuming mutations.
+  Resumed turns use the host-provided execution context without a mandatory
+  repository, worktree or branch verification and announcement loop.
   After opening, reviewing or merging a pull request, agents remove that pull
   request's linked worktree when it is clean, pushed and unused, and never the
   repository's main checkout; after a merge they also delete the local branch

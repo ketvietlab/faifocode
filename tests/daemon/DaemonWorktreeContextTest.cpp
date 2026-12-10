@@ -310,9 +310,17 @@ class DaemonWorktreeContextTest final : public QObject {
 
     // The guidance travels once in the thread's developer instructions. Repeating it in every
     // user message would add another copy to the provider history on each turn.
+    void responseGuidanceIsProviderOnly_data() {
+        QTest::addColumn<bool>("switched");
+        QTest::newRow("original-context") << false;
+        QTest::newRow("switched-context") << true;
+    }
     void responseGuidanceIsProviderOnly() {
+        QFETCH(bool, switched);
         Fixture f;
         QVERIFY(f.initialize());
+        if (switched)
+            QVERIFY(f.move(f.b, 1, "move-before-guidance")["ok"].toBool());
         QFile executable(scriptSourcePath(f.directory.filePath(fixtureName("fake-codex"))));
         QVERIFY(executable.open(QIODevice::ReadOnly));
         auto source = executable.readAll();
@@ -327,18 +335,30 @@ class DaemonWorktreeContextTest final : public QObject {
         QVERIFY(executable.open(QIODevice::WriteOnly | QIODevice::Truncate));
         executable.write(source);
         executable.close();
-        QVERIFY(
-            f.call("session.start_turn", "start-guidance", {{"prompt", "hang"}})["ok"].toBool());
+        const int revision = switched ? 2 : 1;
+        QVERIFY(f.call("session.start_turn", "start-guidance",
+                       {{"prompt", "hang"}, {"expected_context_revision", revision}})["ok"]
+                    .toBool());
         QTRY_COMPARE(f.journal->sessions().first().state, QString("running"));
-        QVERIFY(f.call("session.steer", "steer-guidance", {{"prompt", "continue"}})["ok"].toBool());
+        QVERIFY(f.call("session.steer", "steer-guidance",
+                       {{"prompt", "continue"}, {"expected_context_revision", revision}})["ok"]
+                    .toBool());
         QTRY_COMPARE(f.output().count("provider-input:"), 2);
         int setups = 0;
         for (const auto& line : f.output().split('\n')) {
             if (line.startsWith("provider-input:")) {
                 const auto input = QJsonDocument::fromJson(line.mid(15)).array();
-                QCOMPARE(input.size(), 1);
+                const bool hasContext = switched && input.first()["text"] == "hang";
+                QCOMPARE(input.size(), hasContext ? 2 : 1);
                 QVERIFY(
                     !input.first()["text"].toString().contains("faifocode_response_preferences"));
+                if (hasContext) {
+                    const auto context = QJsonDocument(
+                        QJsonObject{{"context_revision", revision}, {"worktree_path", f.b}});
+                    QCOMPARE(input.last()["text"].toString(),
+                             QStringLiteral("FaifoCode execution context for this turn: ") +
+                                 QString::fromUtf8(context.toJson(QJsonDocument::Compact)));
+                }
                 continue;
             }
             if (!line.startsWith("setup:"))
@@ -364,15 +384,15 @@ class DaemonWorktreeContextTest final : public QObject {
             QVERIFY(
                 suffix.contains("automatically resume the unfinished work from before the steer"));
             QVERIFY(suffix.contains("explicitly cancels, pauses or replaces it"));
-            QVERIFY(suffix.contains("After context compaction"));
-            QVERIFY(suffix.contains("absolute worktree path and current branch"));
-            QVERIFY(suffix.contains("do not silently fall back to another checkout"));
+            QVERIFY(!suffix.contains("After context compaction"));
+            QVERIFY(!suffix.contains("absolute worktree path and current branch"));
             QVERIFY(!suffix.contains("flirt-comedy"));
         }
         QVERIFY(setups > 0);
         const auto events =
             QJsonDocument(f.journal->eventsAfter("conversation", 1, 0, 100)).toJson();
         QVERIFY(!events.contains("faifocode_response_preferences"));
+        QVERIFY(!events.contains("FaifoCode execution context for this turn"));
         QVERIFY(!events.contains("flirt-comedy"));
         f.provider->stop();
     }

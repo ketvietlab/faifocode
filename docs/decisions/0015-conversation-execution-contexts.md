@@ -29,7 +29,9 @@ The local authenticated IPC advertises `worktree_context_version: 1` in
   captured before a switch cannot silently execute in the new directory.
 - The existing Codex thread is resumed with the selected cwd. Resume errors fail
   the turn, without silently creating a new thread. Each switched turn also gets
-  an execution-context note; the visible user message is preserved.
+  an execution-context note with the host's worktree path and revision. The
+  note does not instruct the agent to re-verify or announce the checkout. The
+  visible user message is preserved and project instructions still apply.
 
 SQLite adds `sessions.context_revision` and immutable `session_contexts`, keyed
 by conversation, generation and context revision. There is no history backfill.

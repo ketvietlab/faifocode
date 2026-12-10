@@ -1167,7 +1167,9 @@ synthetic no-response frames, prompt UUID matching, explicit startup errors, and
 visible failure on EOF or a bounded wait without an answer. These use a fake SDK
 and consume no provider quota. `faifocode_daemon_worktree_context_tests` verifies that the response
 preferences reach the Codex developer instructions once, stay out of start and
-steer input, and stay out of the journal; `faifocode_browser_provider_integration_tests`
+steer input, and stay out of the journal. Switched turns retain the provider-only
+path and revision note without requiring another checkout check or announcement.
+`faifocode_browser_provider_integration_tests`
 checks that Claude, Codex and Cursor host instructions contain them exactly once. Claude/Cursor adapter fixtures retain the full provider prompt in
 their logs and strip the suffix only when dispatching test commands.
 
