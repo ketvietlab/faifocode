@@ -2,10 +2,10 @@
 #include "FaifoAppearance.h"
 #include "FaifoDialog.h"
 #include "SidebarDestinations.h"
-#include "agent/AgentMessageModel.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "agent/DaemonTranscriptProjection.h"
 #include "agent/FileReveal.h"
 #include "agent/TranscriptFileLocation.h"
 #include "app/MainWindow.h"
@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QProcess>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickTextDocument>
 #include <QQuickView>
@@ -42,6 +43,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <memory>
 
 class TranscriptFileOpeningTest final : public QObject {
     Q_OBJECT
@@ -432,11 +434,23 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY(client.isReady());
         const QString conversation = "recorded-conversation";
         bool completed = false;
+        QJsonArray liveResourceEvents;
         connect(&client, &faifocode::remote::DaemonClient::eventReceived, this,
-                [&](const QJsonObject& event) {
-                    completed |=
-                        event.value("session_id") == conversation &&
-                        event.value("payload").toObject().value("event_type") == "turn.completed";
+                [&](const QJsonObject& envelope) {
+                    if (envelope.value("session_id") != conversation)
+                        return;
+                    const auto payload = envelope.value("payload").toObject();
+                    const auto type = payload.value("event_type");
+                    const auto data = payload.value("data");
+                    completed |= type == "turn.completed";
+                    if (type == "item.completed" &&
+                        data.toObject().value("item").toObject().value("id").toString().startsWith(
+                            "resource-")) {
+                        auto event = envelope;
+                        event.insert("event_type", type);
+                        event.insert("payload", data);
+                        liveResourceEvents.append(event);
+                    }
                 });
         bool acknowledged = false;
         QString startError;
@@ -621,41 +635,40 @@ class TranscriptFileOpeningTest final : public QObject {
             return nullptr;
         };
         const auto checkResourceButtons = [&](faifocode::MainWindow& desktop,
-                                              faifocode::AgentWorkspaceView* workspace) {
+                                              faifocode::AgentWorkspaceView* workspace,
+                                              const QJsonArray& events) {
+            // Use the same projection and QML group as the transcript, but mount the
+            // small fixture explicitly so it does not depend on a viewport or scroll state.
+            const auto rows = faifocode::agent_message::daemonWindowMessages({{"events", events}});
+            QCOMPARE(rows.size(), resourceNames.size());
             auto* root = workspace->quickView()->rootObject();
-            auto* model = workspace->messageModel();
-            QVERIFY(model);
-            QQuickItem* transcript = nullptr;
-            QTRY_VERIFY((transcript = root->property("transcript").value<QQuickItem*>()));
-            QString groupKey;
-            int groupIndex = -1;
-            const auto findReadGroup = [&] {
-                for (int index = 0; index < model->count(); ++index) {
-                    const auto row = model->get(index);
-                    const auto summary = row.value("groupSummary").toString();
-                    if (summary.contains("read", Qt::CaseInsensitive) &&
-                        summary.contains("edit", Qt::CaseInsensitive)) {
-                        groupKey = row.value("groupKey").toString();
-                        groupIndex = index;
-                        return !groupKey.isEmpty();
-                    }
-                }
-                return false;
-            };
-            QTRY_VERIFY(findReadGroup());
-            model->setGroupExpanded(groupKey, true);
-            // The transcript instantiates only the delegates near its scroll position.
-            QVERIFY(QMetaObject::invokeMethod(transcript, "positionViewAtIndex",
-                                              Q_ARG(int, groupIndex), Q_ARG(int, 1)));
+            QObject* stateStore = nullptr;
+            QTRY_VERIFY((stateStore = root->property("transcript").value<QObject*>()));
+            QQmlComponent component(workspace->quickView()->engine(),
+                                    QUrl("qrc:/agent/TranscriptRemoteGroup.qml"));
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            const auto details = QJsonObject::fromVariantMap({{"groupItems", rows}});
+            std::unique_ptr<QQuickItem> group(
+                qobject_cast<QQuickItem*>(component.createWithInitialProperties({
+                    {"host", QVariant::fromValue<QObject*>(workspace)},
+                    {"view", QVariant::fromValue(stateStore)},
+                    {"groupKey", QStringLiteral("resource-test")},
+                    {"detailsData", QString::fromUtf8(QJsonDocument(details).toJson())},
+                    {"detailsRef", QString{}},
+                    {"preview", QVariant::fromValue<QObject*>(root)},
+                    {"width", 600},
+                })));
+            QVERIFY2(group, qPrintable(component.errorString()));
+            group->setParentItem(root);
             for (const auto& name : resourceNames) {
                 const auto path = QDir(worktree).filePath(name);
                 const auto matches = [&](QQuickItem* item) {
                     return item->objectName() == "transcriptActivityRow" &&
-                           item->property("target").toString().endsWith(u'/' + name) &&
-                           item->isVisible();
+                           item->property("target").toString() == path;
                 };
                 QQuickItem* row = nullptr;
-                QTRY_VERIFY2((row = findVisual(transcript, matches, findVisual)), qPrintable(name));
+                QTRY_VERIFY2((row = findVisual(group.get(), matches, findVisual)),
+                             qPrintable(name));
                 QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, true)));
                 auto* button = row->findChild<QQuickItem*>("openActivityResource");
                 QVERIFY(button && button->isVisible() && button->isEnabled());
@@ -706,7 +719,10 @@ class TranscriptFileOpeningTest final : public QObject {
         agent->openTranscriptFileLink("unverified.pdf", cursor);
         QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified source"));
 
-        checkResourceButtons(window, agent);
+        QCOMPARE(liveResourceEvents.size(), resourceNames.size());
+        checkResourceButtons(window, agent, liveResourceEvents);
+        if (QTest::currentTestFailed())
+            return;
 
         faifocode::MainWindow restored(theme);
         restored.openFolder(worktree);
@@ -761,7 +777,26 @@ class TranscriptFileOpeningTest final : public QObject {
             return editor ? editor->document().filePath() : QString{};
         };
         QTRY_COMPARE(currentFile(), QFileInfo(planPath).canonicalFilePath());
-        checkResourceButtons(restored, restoredAgent);
+        QJsonObject replay;
+        client.call("session.events_after", {{"after_cursor", 0}, {"compact_completed", true}},
+                    conversation, 1,
+                    [&](const QJsonObject& reply, const QString&) { replay = reply; });
+        QTRY_VERIFY(!replay.isEmpty());
+        QVERIFY(replay.value("ok").toBool());
+        QJsonArray replayResourceEvents;
+        for (const auto& value : replay.value("events").toArray()) {
+            const auto event = value.toObject();
+            if (event.value("event_type") == "item.completed" && event.value("payload")
+                                                                     .toObject()
+                                                                     .value("item")
+                                                                     .toObject()
+                                                                     .value("id")
+                                                                     .toString()
+                                                                     .startsWith("resource-")) {
+                replayResourceEvents.append(event);
+            }
+        }
+        checkResourceButtons(restored, restoredAgent, replayResourceEvents);
         if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
             !captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
