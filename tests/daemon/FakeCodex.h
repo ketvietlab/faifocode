@@ -189,7 +189,7 @@ for line in sys.stdin:
                 emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                     'turnId': turn_id, 'item': {'id': 'resource-' + str(index) + '-' + turn_id,
                     'type': 'dynamicToolCall', 'tool': 'Read', 'status': 'completed',
-                    'arguments': {'file_path': path}}}})
+                    'arguments': {'file_path': path, 'offset': 2, 'limit': 2}}}})
             emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                 'turnId': turn_id, 'item': {'id': 'change-' + turn_id, 'type': 'fileChange',
                 'changes': [{'path': os.environ['FAIFOCODE_FAKE_CODEX_CHANGED_FILE'],

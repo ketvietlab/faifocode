@@ -37,12 +37,7 @@ Basic.Menu {
     Basic.MenuItem {
         objectName: "openChangedFileAction"
         text: "Open File"
-        enabled: !fileMenu.missing || fileMenu.resourceEventCursor > 0
-        onTriggered: {
-            if (fileMenu.resourceEventCursor > 0)
-                fileMenu.host.openTranscriptFileLink(encodeURIComponent(fileMenu.targetPath), fileMenu.resourceEventCursor);
-            else
-                fileMenu.host.openRelativeFile(fileMenu.targetPath);
-        }
+        enabled: fileMenu.resourceEventCursor > 0
+        onTriggered: fileMenu.host.openActivityFileLink(encodeURIComponent(fileMenu.targetPath), fileMenu.resourceEventCursor)
     }
 }

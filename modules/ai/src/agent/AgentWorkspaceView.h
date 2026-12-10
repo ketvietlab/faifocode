@@ -511,6 +511,7 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void selectWorktree(const QString& path);
     Q_INVOKABLE void openRelativeFile(const QString& path);
     Q_INVOKABLE void openTranscriptFileLink(const QString& path, qint64 cursor);
+    Q_INVOKABLE void openActivityFileLink(const QString& path, qint64 cursor);
     Q_INVOKABLE void requestTerminal();
     // ADR 0106: opens the details pane's Report tab for the active conversation.
     Q_INVOKABLE void requestWorkReport() {

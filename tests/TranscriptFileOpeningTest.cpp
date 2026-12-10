@@ -634,9 +634,9 @@ class TranscriptFileOpeningTest final : public QObject {
                     return found;
             return nullptr;
         };
-        const auto checkResourceButtons = [&](faifocode::MainWindow& desktop,
-                                              faifocode::AgentWorkspaceView* workspace,
-                                              const QJsonArray& events) {
+        const auto checkActivityLinks = [&](faifocode::MainWindow& desktop,
+                                            faifocode::AgentWorkspaceView* workspace,
+                                            const QJsonArray& events, bool replaced = false) {
             // Use the same projection and QML group as the transcript, but mount the
             // small fixture explicitly so it does not depend on a viewport or scroll state.
             const auto rows = faifocode::agent_message::daemonWindowMessages({{"events", events}});
@@ -659,7 +659,9 @@ class TranscriptFileOpeningTest final : public QObject {
                     {"width", 600},
                 })));
             QVERIFY2(group, qPrintable(component.errorString()));
+            auto* view = workspace->quickView();
             group->setParentItem(root);
+            group->setZ(100);
             for (const auto& name : resourceNames) {
                 const auto path = QDir(worktree).filePath(name);
                 const auto matches = [&](QQuickItem* item) {
@@ -669,25 +671,73 @@ class TranscriptFileOpeningTest final : public QObject {
                 QQuickItem* row = nullptr;
                 QTRY_VERIFY2((row = findVisual(group.get(), matches, findVisual)),
                              qPrintable(name));
+                auto* title = row->findChild<QQuickItem*>("transcriptActivityTitle");
+                QVERIFY(title && title->isVisible());
+                const auto clickTitle = [&] {
+                    const auto point = title->mapToScene(QPointF(8, title->height() / 2)).toPoint();
+                    QVERIFY(QRect(QPoint(), view->size()).contains(point));
+                    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, point);
+                };
+                QSignalSpy requests(workspace,
+                                    &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
+                QSignalSpy rawRequests(workspace,
+                                       &faifocode::AgentWorkspaceView::fileOpenRequested);
+                const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
+                QVERIFY(tabs);
+                const auto currentEditor = [&] {
+                    return qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
+                };
+                const auto previousTab = tabs->currentWidget();
+                const auto tabCount = tabs->count();
+                const auto urlCount = opened_.size();
+                const auto recordedCursor = row->property("resourceEventCursor").toLongLong();
+                QVERIFY(recordedCursor > 0);
+                clickTitle();
+                QCOMPARE(requests.size(), 1);
+                QCOMPARE(requests.first().at(0).toString(),
+                         faifocode::agent_message::fileLocation(path, 2, {}, {}));
+                QCOMPARE(requests.first().at(1).toLongLong(), recordedCursor);
+                QVERIFY(rawRequests.isEmpty());
+                if (replaced) {
+                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("no verified"));
+                    QCOMPARE(tabs->currentWidget(), previousTab);
+                    QCOMPARE(tabs->count(), tabCount);
+                    QCOMPARE(opened_.size(), urlCount);
+                    desktop.statusBar()->clearMessage();
+                    continue;
+                }
+                const auto inSourceEditor = [&] {
+                    const auto* editor = currentEditor();
+                    return editor &&
+                           editor->document().filePath() == QFileInfo(path).canonicalFilePath();
+                };
+                QTRY_VERIFY(inSourceEditor());
+                QCOMPARE(currentEditor()->currentLine(), 2);
+                currentEditor()->goToLine(1);
+                row->forceActiveFocus(Qt::TabFocusReason);
+                QTRY_VERIFY(row->hasActiveFocus());
+                QTest::keyClick(view, Qt::Key_Return);
+                QCOMPARE(requests.size(), 2);
+                QTRY_VERIFY(inSourceEditor() && currentEditor()->currentLine() == 2);
+
+                QVERIFY(row->setProperty("resourceEventCursor", 0));
+                clickTitle();
+                QCOMPARE(requests.size(), 2);
+                QVERIFY(rawRequests.isEmpty());
+                QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("no verified source"));
+                QVERIFY(row->setProperty("resourceEventCursor", recordedCursor));
                 QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, true)));
                 auto* button = row->findChild<QQuickItem*>("openActivityResource");
                 QVERIFY(button && button->isVisible() && button->isEnabled());
-                QSignalSpy requests(workspace,
-                                    &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
+                requests.clear();
                 QVERIFY(QMetaObject::invokeMethod(button, "click"));
                 QCOMPARE(requests.size(), 1);
                 QCOMPARE(requests.first().at(0).toString(),
                          QString::fromLatin1(
                              QUrl::toPercentEncoding(row->property("target").toString())));
                 QVERIFY(requests.first().at(1).toLongLong() > 0);
-                const auto currentFile = [&] {
-                    const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
-                    const auto* editor =
-                        tabs ? qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget())
-                             : nullptr;
-                    return editor ? editor->document().filePath() : QString{};
-                };
-                QTRY_COMPARE(currentFile(), QFileInfo(path).canonicalFilePath());
+                QTRY_VERIFY(inSourceEditor());
+                QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, false)));
             }
         };
 
@@ -720,7 +770,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified source"));
 
         QCOMPARE(liveResourceEvents.size(), resourceNames.size());
-        checkResourceButtons(window, agent, liveResourceEvents);
+        checkActivityLinks(window, agent, liveResourceEvents);
         if (QTest::currentTestFailed())
             return;
 
@@ -796,7 +846,9 @@ class TranscriptFileOpeningTest final : public QObject {
                 replayResourceEvents.append(event);
             }
         }
-        checkResourceButtons(restored, restoredAgent, replayResourceEvents);
+        checkActivityLinks(restored, restoredAgent, replayResourceEvents);
+        if (QTest::currentTestFailed())
+            return;
         if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
             !captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
@@ -816,6 +868,19 @@ class TranscriptFileOpeningTest final : public QObject {
                 QVERIFY(tabs->grab().save(QDir(captures).filePath("editor-" + name + ".png")));
             }
         }
+
+        // Reusing the recorded path must not grant access to the new checkout's files.
+        QVERIFY(QDir().rename(worktree, directory.filePath("parked")));
+        QVERIFY(QDir().mkpath(worktree));
+        QVERIFY(git(worktree, {"init", "-b", "replacement"}));
+        for (const auto& name : resourceNames) {
+            QFile file(QDir(worktree).filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write("replacement checkout\n") > 0);
+        }
+        checkActivityLinks(window, agent, liveResourceEvents, true);
+        if (!QTest::currentTestFailed())
+            checkActivityLinks(restored, restoredAgent, replayResourceEvents, true);
     }
 
   private:

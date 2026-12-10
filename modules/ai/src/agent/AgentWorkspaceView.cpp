@@ -726,8 +726,17 @@ void AgentWorkspaceView::openTranscriptFileLink(const QString& path, qint64 curs
         openRelativeFile(path);
         return;
     }
-    if (!localActionRefused())
-        emit recordedFileOpenRequested(path, cursor);
+    openActivityFileLink(path, cursor);
+}
+
+void AgentWorkspaceView::openActivityFileLink(const QString& path, qint64 cursor) {
+    if (localActionRefused())
+        return;
+    if (cursor <= 0) {
+        emit composerErrorOccurred(tr("The file has no verified source."));
+        return;
+    }
+    emit recordedFileOpenRequested(path, cursor);
 }
 
 void AgentWorkspaceView::requestTerminal() { emit terminalRequested(); }

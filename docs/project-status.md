@@ -769,9 +769,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   folders, application bundles, executables and other types are revealed in the file
   manager, never launched. Web and mail links open; other schemes ask with the full
   URL, and network file locations (UNC, `file://host`) are refused.
-  Completed assistant Markdown links carry their journal event identity in live
-  and restored transcripts. FaifoEngine resolves them against the recorded
-  checkout, so switching execution does not retarget a same-named file.
+  Completed assistant Markdown links and file activity actions carry their
+  journal event identity in live and restored transcripts. FaifoEngine resolves
+  them against the recorded checkout, so switching execution does not retarget a
+  same-named file. The Read title and Open resource use that same file route.
+  Activity file actions do not fall back to a raw path without a source event.
   MIME and bounded content checks keep binary data out of transcript-opened editors.
 
 - Claude BYOK on macOS: Settings → Providers saves a host-scoped key in Keychain,
