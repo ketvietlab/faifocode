@@ -546,6 +546,20 @@ class TeamPageTest final : public QObject {
         QVERIFY(editor->isReadOnly());
         QCOMPARE(editor->toPlainText(), "# Revision four");
         QCOMPARE(daemon_.last("team.planning.artifact.get").value("expected_revision").toInt(), 4);
+        auto* preview = dialog->findChild<faifo::MarkdownView*>("teamPlanningPreview");
+        QVERIFY(preview);
+        daemon_.answers.insert(
+            "team.decision.list",
+            {{"ok", true},
+             {"decisions", QJsonArray{QJsonObject{
+                               {"id", "D-1"}, {"question", "Which scope?"}, {"answer", "Keep"}}}}});
+        emit preview->linkActivated(QUrl("decision:D-1"));
+        QCOMPARE(daemon_.last("team.decision.list").value("decision_id").toString(), "D-1");
+        QVERIFY(
+            dialog->findChild<QLabel*>("teamPlanningReference")->text().contains("Which scope?"));
+        emit preview->linkActivated(QUrl("atlas:atlas.json"));
+        QVERIFY(
+            dialog->findChild<QLabel*>("teamPlanningReference")->text().contains("unavailable"));
 
         round.insert("impacts", QJsonObject{{"T-1", "keep"}});
         round.insert("revision", 5);

@@ -346,6 +346,7 @@ void SessionHost::readDesktopPlan(const qint64 teamId, const QJsonObject& payloa
                 done({{"ok", true},
                       {"commit", snapshot.commit},
                       {"path", snapshot.path()},
+                      {"repository", snapshot.repository},
                       {"markdown", *markdown},
                       {"read_only", true}});
             },

@@ -10,6 +10,7 @@
 #include <QDesktopServices>
 #include <QJsonArray>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedWidget>
@@ -34,14 +35,20 @@ faifo::Dialog* planDialog(QWidget* parent, const QString& title, const QString& 
 
 class ArtifactView final : public QWidget {
   public:
-    ArtifactView(TeamDirectory* teams, QString teamId, QJsonObject round)
+    ArtifactView(TeamDirectory* teams, QString teamId, QJsonObject round,
+                 TeamPage::PlanningAtlasOpener openAtlas, std::function<void()> dismiss)
         : teams_(teams), teamId_(std::move(teamId)), round_(std::move(round)),
-          status_(new Text({}, this)), pages_(new QStackedWidget(this)),
-          source_(new faifo::TextArea), scroll_(new QScrollArea), preview_(new faifo::MarkdownView),
+          openAtlas_(std::move(openAtlas)), dismiss_(std::move(dismiss)),
+          status_(new Text({}, this)), reference_(new Text({}, this)),
+          pages_(new QStackedWidget(this)), source_(new faifo::TextArea), scroll_(new QScrollArea),
+          preview_(new faifo::MarkdownView),
           retry_(new faifo::Button(TeamPage::tr("Retry"), faifo::ButtonVariant::Secondary, this)) {
         auto* column = new QVBoxLayout(this);
         column->setContentsMargins(0, 0, 0, 0);
         column->addWidget(status_);
+        reference_->setObjectName(QStringLiteral("teamPlanningReference"));
+        reference_->hide();
+        column->addWidget(reference_);
         auto* modes = new QWidget(this);
         auto* flow = new team_page::Flow(modes, px(8), px(6));
         auto* preview =
@@ -61,13 +68,9 @@ class ArtifactView final : public QWidget {
         scroll_->setFrameShape(QFrame::NoFrame);
         scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll_->setWidget(preview_);
-        connect(preview_, &faifo::MarkdownView::linkActivated, this, [this](const QUrl& url) {
-            if (url.scheme() == "https" && !url.host().isEmpty() && url.userInfo().isEmpty() &&
-                QDesktopServices::openUrl(url))
-                return;
-            status_->setText(TeamPage::tr(
-                "This link could not be opened. See Markdown source for its destination."));
-        });
+        preview_->setObjectName(QStringLiteral("teamPlanningPreview"));
+        connect(preview_, &faifo::MarkdownView::linkActivated, this,
+                [this](const QUrl& url) { openReference(url); });
         pages_->addWidget(scroll_);
         pages_->addWidget(source_);
         connect(preview, &QAbstractButton::clicked, this, [this] { pages_->setCurrentIndex(0); });
@@ -78,6 +81,58 @@ class ArtifactView final : public QWidget {
     }
 
   private:
+    void openReference(const QUrl& url) {
+        const int link = ++link_;
+        reference_->hide();
+        if (url.scheme() == "https" && !url.host().isEmpty() && url.userInfo().isEmpty() &&
+            QDesktopServices::openUrl(url))
+            return;
+        const auto target = url.path(QUrl::FullyDecoded);
+        const bool local = url.authority().isEmpty() && !url.hasQuery() && !url.hasFragment();
+        if (url.scheme() == "atlas" && local) {
+            if (openAtlas_ && !repository_.isEmpty() && openAtlas_(repository_, target)) {
+                dismiss_();
+                return;
+            }
+            reference_->setText(
+                TeamPage::tr("Atlas is unavailable in the recorded plan repository."));
+            reference_->show();
+            return;
+        }
+        static const QRegularExpression decisionId(QStringLiteral("^D-[1-9][0-9]{0,17}$"));
+        if (url.scheme() == "decision" && local && decisionId.match(target).hasMatch()) {
+            reference_->setText(TeamPage::tr("Loading %1…").arg(target));
+            reference_->show();
+            const QPointer<ArtifactView> alive(this);
+            teams_->request(
+                "team.decision.list", {{"team_id", teamId_}, {"decision_id", target}},
+                [alive, link, target](const QJsonObject& result, const QString& error) {
+                    if (!alive || link != alive->link_)
+                        return;
+                    const auto rows = result.value("decisions").toArray();
+                    const auto decision = rows.isEmpty() ? QJsonObject{} : rows.first().toObject();
+                    if (!error.isEmpty() || decision.value("id").toString() != target) {
+                        alive->reference_->setText(
+                            error.isEmpty()
+                                ? TeamPage::tr("%1 is unavailable on this team.").arg(target)
+                                : error);
+                        return;
+                    }
+                    const auto answer = decision.value("answer").toString();
+                    auto summary = QStringLiteral("%1 · %2\n%3")
+                                       .arg(target, decision.value("question").toString(),
+                                            decision.value("context").toString());
+                    summary += QStringLiteral("\n") +
+                               (answer.isEmpty() ? TeamPage::tr("No recorded answer") : answer);
+                    alive->reference_->setText(summary);
+                });
+            return;
+        }
+        reference_->setText(TeamPage::tr(
+            "This link could not be opened. See Markdown source for its destination."));
+        reference_->show();
+    }
+
     void follow() {
         const auto team = teams_->team(teamId_).value_or(QJsonObject{});
         for (const QByteArray key : {"planning_round", "last_merged_plan"}) {
@@ -94,6 +149,9 @@ class ArtifactView final : public QWidget {
 
     void load() {
         const int request = ++request_;
+        ++link_;
+        reference_->hide();
+        repository_.clear();
         const auto commit = round_.value("commit").toString();
         const auto path = round_.value("path").toString();
         const auto revision = round_.value("revision").toInteger(-1);
@@ -121,6 +179,7 @@ class ArtifactView final : public QWidget {
                     return;
                 }
                 const auto markdown = response.value("markdown").toString();
+                alive->repository_ = response.value("repository").toString();
                 alive->source_->editor()->setPlainText(markdown);
                 alive->preview_->setMarkdown(markdown);
                 alive->status_->setText(TeamPage::tr("%1 · Revision %2 · %3 · Read only")
@@ -135,13 +194,18 @@ class ArtifactView final : public QWidget {
     TeamDirectory* teams_;
     QString teamId_;
     QJsonObject round_;
+    TeamPage::PlanningAtlasOpener openAtlas_;
+    std::function<void()> dismiss_;
+    QString repository_;
     Text* status_;
+    Text* reference_;
     QStackedWidget* pages_;
     faifo::TextArea* source_;
     QScrollArea* scroll_;
     faifo::MarkdownView* preview_;
     faifo::Button* retry_;
     int request_{0};
+    int link_{0};
 };
 
 class HistoryView final : public QWidget {
@@ -215,7 +279,8 @@ class HistoryView final : public QWidget {
 
 void TeamPage::openPlanningArtifact(const QJsonObject& round) {
     auto* dialog = planDialog(this, tr("Repository plan"), "teamPlanningArtifactDialog");
-    dialog->setBody(new ArtifactView(teams_, teamId_, round));
+    dialog->setBody(new ArtifactView(teams_, teamId_, round, planningAtlasOpener_,
+                                     [dialog] { dialog->accept(); }));
     dialog->open();
 }
 

@@ -58,6 +58,10 @@ class TeamPage final : public QWidget {
     void setTaskFilter(const QString& state);
     // Names the goal's mentions and marks the numbers not on this computer.
     void setConversationDirectory(team_goal::ConversationDirectory directory);
+    using PlanningAtlasOpener = std::function<bool(const QString& repository, const QString& path)>;
+    void setPlanningAtlasOpener(PlanningAtlasOpener open) {
+        planningAtlasOpener_ = std::move(open);
+    }
     // Opens the task dialog (description, criteria, dependencies, history, Hand over…).
     faifo::Dialog* openTask(const QString& taskId);
 
@@ -184,6 +188,7 @@ class TeamPage final : public QWidget {
     QString repository_;
     QString filter_;
     QJsonObject planningStartFence_;
+    PlanningAtlasOpener planningAtlasOpener_;
     // The newest page of Updates from team.get, then the older pages the user asked for.
     QJsonArray updates_;
     QJsonArray olderUpdates_;

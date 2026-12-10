@@ -141,6 +141,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     const bool locked = round.value("scope_locked").toBool();
     const bool approved = round.value("review_approved").toBool();
     auto* panel = new team_page::Panel(column_);
+    panel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     panel->setObjectName(QStringLiteral("teamPlanningRound"));
     auto* body = new QVBoxLayout(panel);
     body->setContentsMargins(px(16), px(14), px(16), px(14));

@@ -15,10 +15,13 @@
 #include "teams/TeamProviderDialog.h"
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/AtlasIndex.h"
 #include "workspace/ExplorerPanel.h"
 
 #include <QAction>
 #include <QCursor>
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QMenu>
 #include <QPointer>
@@ -256,6 +259,20 @@ void MainWindow::showTeamPage(const QString& teamId, const QString& repository) 
     workspaceSplit_->addWidget(teamPage_);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(teamPage_), 1);
     connect(teamPage_, &TeamPage::conversationRequested, this, &MainWindow::openTeamMember);
+    teamPage_->setPlanningAtlasOpener(
+        [this](const QString& repository, const QString& relativePath) {
+            const auto root = QFileInfo(repository).canonicalFilePath();
+            if (root.isEmpty() || relativePath.isEmpty() || QDir::isAbsolutePath(relativePath))
+                return false;
+            const auto target = QFileInfo(QDir(root).filePath(relativePath)).canonicalFilePath();
+            if (!target.startsWith(root + QLatin1Char('/')))
+                return false;
+            const auto atlas = AtlasIndex::readManifest(target, root);
+            if (atlas.path.isEmpty())
+                return false;
+            openAtlas(atlas);
+            return true;
+        });
     if (agentManager_ != nullptr)
         teamPage_->setConversationDirectory(
             [this] { return agentManager_->numberedConversations(); });
