@@ -132,8 +132,6 @@ class TeamPage final : public QWidget {
     void buildPlanning(const QJsonObject& team);
     void buildPlanningEntry(const QJsonObject& team);
     void buildPlanningRound(const QJsonObject& team, const QJsonObject& round);
-    void openPlanningArtifact(const QJsonObject& round);
-    void openPlanningHistory();
     void startPlanning();
     void sendPlanning(const QJsonObject& round, const QString& action, const QString& source,
                       QJsonObject payload = {});

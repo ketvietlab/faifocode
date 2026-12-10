@@ -720,6 +720,16 @@ void AgentWorkspaceView::openRelativeFile(const QString& path) {
     emit fileOpenRequested(path);
 }
 
+void AgentWorkspaceView::openTranscriptFileLink(const QString& path, qint64 cursor) {
+    const auto scheme = QUrl(path).scheme();
+    if (cursor <= 0 || scheme == "https" || scheme == "http") {
+        openRelativeFile(path);
+        return;
+    }
+    if (!localActionRefused())
+        emit recordedFileOpenRequested(path, cursor);
+}
+
 void AgentWorkspaceView::requestTerminal() { emit terminalRequested(); }
 
 void AgentWorkspaceView::requestAddWorktree() { emit addWorktreeRequested(); }

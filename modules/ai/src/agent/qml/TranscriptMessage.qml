@@ -1045,7 +1045,9 @@ Item {
                         return;
                     lastActivatedLink = value;
                     lastLinkActivationTime = now;
-                    host.openRelativeFile(value);
+                    const row = view.messageModel ? view.messageModel.get(index) : null;
+                    const cursor = row && row.messageKey === messageKey ? row.resourceEventCursor : 0;
+                    host.openTranscriptFileLink(value, cursor || 0);
                 }
                 onContentHeightChanged: shell.traceTranscript("text-height", {
                     messageIndex: index,

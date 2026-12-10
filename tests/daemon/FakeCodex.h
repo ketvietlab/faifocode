@@ -184,6 +184,13 @@ for line in sys.stdin:
                                'modelContextWindow': 1000000}}})
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
             continue
+        if text == 'transcript-link-evidence':
+            emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                'turnId': turn_id, 'item': {'id': 'links-' + turn_id,
+                'type': 'agentMessage', 'phase': 'final_answer',
+                'text': os.environ['FAIFOCODE_FAKE_CODEX_LINKS']}}})
+            finish(thread_id, turn_id)
+            continue
         if text == 'outside-file-evidence':
             paths = json.loads(os.environ.get('FAIFOCODE_FAKE_CODEX_FILE_READS', '[]'))
             for index, path in enumerate(paths):

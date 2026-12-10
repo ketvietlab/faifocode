@@ -95,6 +95,7 @@ struct AgentSessionManager::Session final {
     QHash<QString, int> loadedIndexByItem;
     QHash<QString, QString> agentMessagePhaseByItem;
     QHash<QString, QString> deferredAgentTextByItem;
+    QHash<QString, qint64> deferredAgentCursorByItem;
     QStringList deferredAgentOrder;
     QHash<QString, QString> pendingFinalDeltas;
     QSet<QString> scheduledFinalDeltaFlushes;

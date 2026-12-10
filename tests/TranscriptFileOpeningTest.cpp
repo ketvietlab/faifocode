@@ -312,6 +312,32 @@ class TranscriptFileOpeningTest final : public QObject {
         QVERIFY(directory.isValid());
         const auto worktree = directory.filePath("worktree");
         QVERIFY(QDir().mkpath(worktree));
+        const auto git = [](const QString& cwd, const QStringList& args) {
+            QProcess process;
+            process.setWorkingDirectory(cwd);
+            process.start("git", args);
+            return process.waitForFinished(5000) && process.exitCode() == 0;
+        };
+        const auto linked = directory.filePath("linked");
+        QVERIFY(git(worktree, {"init", "-b", "main"}));
+        QVERIFY(git(worktree, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                               "commit", "--allow-empty", "-m", "Fixture"}));
+        QVERIFY(git(worktree, {"worktree", "add", "-b", "linked", linked}));
+        const QString planName = QStringLiteral("Kế hoạch #1.md");
+        const QString fileName = "example.txt";
+        const auto planPath = QDir(worktree).filePath(planName);
+        const auto sourcePath = QDir(worktree).filePath(fileName);
+        for (const auto& root : {worktree, linked}) {
+            for (const auto& name : {planName, fileName}) {
+                QFile file(QDir(root).filePath(name));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                const auto content = root == worktree ? QByteArray("source\nsecond\nthird\n")
+                                                      : QByteArray("same name, wrong checkout\n");
+                QCOMPARE(file.write(content), content.size());
+            }
+        }
+        const auto planLink = QUrl::fromLocalFile(planPath).toString(QUrl::FullyEncoded) + ":2";
+        const auto absoluteLink = QUrl::fromLocalFile(sourcePath).path(QUrl::FullyEncoded) + ":3";
         const auto notesPath = directory.filePath("notes.md");
         const auto reportPath = directory.filePath("report.pdf");
         const auto imagePath = directory.filePath("chart.png");
@@ -338,6 +364,10 @@ class TranscriptFileOpeningTest final : public QObject {
         environment.insert(
             "FAIFOCODE_FAKE_CODEX_FILE_READS",
             QString::fromUtf8(QJsonDocument(recordedFiles).toJson(QJsonDocument::Compact)));
+        environment.insert("FAIFOCODE_FAKE_CODEX_LINKS",
+                           QStringLiteral("[Plan](<%1>) [Relative file](example.txt:2) "
+                                          "[Absolute file](<%2>) [Missing](missing.md)")
+                               .arg(planLink, absoluteLink));
         QProcess daemon;
         daemon.setProcessEnvironment(environment);
         daemon.start(QStringLiteral(FAIFOCODE_TEST_DAEMON),
@@ -440,6 +470,78 @@ class TranscriptFileOpeningTest final : public QObject {
             QVERIFY(copy.open(QIODevice::ReadOnly));
             QCOMPARE(copy.readAll(), expected);
         }
+
+        completed = false;
+        acknowledged = false;
+        startError.clear();
+        client.call("session.start_turn",
+                    {{"prompt", "transcript-link-evidence"}, {"worktree_path", worktree}},
+                    conversation, 1, [&](const QJsonObject& reply, const QString& error) {
+                        acknowledged = reply.value("ok").toBool();
+                        startError = error;
+                    });
+        QTRY_VERIFY(acknowledged || !startError.isEmpty());
+        QVERIFY2(acknowledged, qPrintable(startError));
+        QTRY_VERIFY(completed);
+        const auto eventCursor = [](auto* sessionManager, auto* workspace) -> qint64 {
+            for (const auto& row : sessionManager->messages(workspace->activePath())) {
+                const auto message = row.toMap();
+                if (message.value("body").toString().contains("[Relative file]"))
+                    return message.value("resourceEventCursor").toLongLong();
+            }
+            return 0;
+        };
+        QTRY_VERIFY(eventCursor(manager, agent) > 0);
+        const qint64 cursor = eventCursor(manager, agent);
+        const auto checkOpen = [cursor](auto& desktop, auto* workspace, const QString& link,
+                                        const QString& source, int line) {
+            workspace->openTranscriptFileLink(link, cursor);
+            const auto opened = [&] {
+                const auto* editor = desktop.currentEditor();
+                return editor &&
+                       editor->document().filePath() == QFileInfo(source).canonicalFilePath() &&
+                       editor->currentLine() == line;
+            };
+            QTRY_VERIFY(opened());
+        };
+        checkOpen(window, agent, planLink, planPath, 2);
+
+        bool switched = false;
+        QString switchError;
+        manager->executionWorktreeCommand(
+            agent->activePath(), "session.worktree.switch",
+            {{"worktree_path", linked}, {"expected_context_revision", 1}},
+            [&](const QJsonObject& reply, const QString& error) {
+                switched = reply.value("ok").toBool();
+                switchError = error.isEmpty() ? reply.value("error_message").toString() : error;
+            });
+        QTRY_VERIFY(switched || !switchError.isEmpty());
+        QVERIFY2(switched, qPrintable(switchError));
+        QTRY_COMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
+        checkOpen(window, agent, "example.txt:2", sourcePath, 2);
+        checkOpen(window, agent, absoluteLink, sourcePath, 3);
+        checkOpen(window, agent, planLink, planPath, 2);
+        QCOMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
+
+        agent->openTranscriptFileLink("missing.md", cursor);
+        QTRY_VERIFY(window.statusBar()->currentMessage().contains("missing from its source"));
+        agent->openTranscriptFileLink("unverified.pdf", cursor);
+        QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified source"));
+
+        faifocode::MainWindow restored(theme);
+        restored.openFolder(worktree);
+        restored.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(restored));
+        auto* restoredAgent = restored.findChild<faifocode::AgentWorkspaceView*>();
+        auto* restoredManager = restored.findChild<faifocode::AgentSessionManager*>();
+        QVERIFY(restoredAgent && restoredManager);
+        const auto* restoredServer = restoredManager->findChild<faifocode::CodexAppServer*>();
+        QVERIFY(restoredServer);
+        QTRY_VERIFY(restoredServer->hasDaemonSession(conversation));
+        restoredManager->selectConversation(restoredAgent->activePath(), conversation);
+        QTRY_COMPARE(eventCursor(restoredManager, restoredAgent), cursor);
+        checkOpen(restored, restoredAgent, planLink, planPath, 2);
+        checkOpen(restored, restoredAgent, "example.txt:2", sourcePath, 2);
     }
 
   private:

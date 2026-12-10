@@ -101,16 +101,13 @@ Clients that do not receive this flag cannot infer recovery from `merging`.
 `team.planning.get` reads a round and its bounded latest audit page. Historical artifacts
 open from the recorded commit, not whichever branch is checked out today.
 `team.planning.artifact.get` takes the round ID and expected revision and returns
-`path`, `commit`, `repository`, `markdown` and `read_only: true` for the desktop
-source and preview. The repository is the round's recorded repository, not the
-current team setting. Desktop references can use `decision:D-1` for a named
-decision in the same team and `atlas:relative/path/atlas.json` for an existing
-Atlas in the recorded repository. These are navigation links, not pinned review
-or approval evidence. The optional `decision_id` filter on `team.decision.list`
-reads just the named record within the team.
-Both list commands return `has_more`. Use the last `number` as `before_number` for
-the next round page, or the last update `id` as `before_update_id` for the next audit page.
-Pages default to 10 items and accept a limit of 1–20.
+`path`, `commit`, `repository`, `markdown` and `read_only: true`. The repository is
+the round's recorded repository, not the current team setting. The desktop Planning
+panel retains workflow actions and the plan PR link. To read the working document,
+the owner follows the Markdown `plan_link` supplied by the leader in chat, using the
+same editor flow as other transcript file links. The link points to the registered
+checkout and is not pinned review or approval evidence. The optional `decision_id`
+filter on `team.decision.list` reads just the named record within the team.
 
 | Local command | Agent tool | Action |
 | --- | --- | --- |

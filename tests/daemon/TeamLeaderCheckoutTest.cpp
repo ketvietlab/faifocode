@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QUrl>
 #include <QtEndian>
 #include <QtTest>
 
@@ -459,6 +460,13 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(drafted.value("ok").toBool(), qPrintable(text(drafted)));
         QCOMPARE(drafted.value("commit").toString(), ref(path, "HEAD"));
         QCOMPARE(drafted.value("revision").toInteger(), 1);
+        const auto planLink = drafted.value("plan_link").toString();
+        QVERIFY(planLink.startsWith("[Plan](<file:") && planLink.endsWith(">)"));
+        const auto destination = QUrl(planLink.mid(8, planLink.size() - 10)).toLocalFile();
+        QVERIFY(QFileInfo(destination).isFile());
+        QCOMPARE(
+            QFileInfo(destination).canonicalFilePath(),
+            QFileInfo(QDir(path).filePath("docs/team-plans/" + id + ".md")).canonicalFilePath());
         QCOMPARE(call(token, write), drafted);
         auto changed = write;
         changed.insert("markdown", "# Different plan\n");

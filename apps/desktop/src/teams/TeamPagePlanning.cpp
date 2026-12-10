@@ -208,24 +208,6 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         flow->addWidget(button);
         return button;
     };
-    if (state != "merged") {
-        for (const auto& value : team.value("members").toArray()) {
-            const auto member = value.toObject();
-            if (member.value("role").toString() != "leader")
-                continue;
-            const auto session = member.value("session_id").toString();
-            if (!session.isEmpty())
-                addAction(tr("Open leader"), "teamPlanningOpenLeader",
-                          [this, session] { emit conversationRequested(session); });
-            break;
-        }
-    }
-    if (canRequest) {
-        if (!round.value("commit").toString().isEmpty())
-            addAction(tr("Open plan"), "teamPlanningOpenArtifact",
-                      [this, round] { openPlanningArtifact(round); });
-        addAction(tr("Planning history"), "teamPlanningHistory", [this] { openPlanningHistory(); });
-    }
     const QUrl prUrl(pr, QUrl::StrictMode);
     if (!targetChanged && prUrl.isValid() && prUrl.scheme() == "https" && !prUrl.host().isEmpty() &&
         prUrl.userInfo().isEmpty())

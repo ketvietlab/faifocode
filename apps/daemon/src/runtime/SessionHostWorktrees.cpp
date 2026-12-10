@@ -171,8 +171,7 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
             if (!url.isValid() || (!url.scheme().isEmpty() && url.scheme() != "file") ||
                 !url.host().isEmpty())
                 continue;
-            auto linkedPath = url.path(QUrl::FullyDecoded);
-            linkedPath.remove(QRegularExpression(QStringLiteral(R"((:\d+){1,2}$)")));
+            const auto linkedPath = url.path(QUrl::FullyDecoded);
             if (QDir::isAbsolutePath(linkedPath)) {
                 reported.append(linkedPath);
             } else if (!linkedPath.isEmpty() && !QDir::cleanPath(linkedPath).startsWith("../") &&
@@ -201,6 +200,9 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         if (!candidate.startsWith(recordedRoot + u'/') || QDir::cleanPath(candidate) != candidate)
             continue;
         const auto canonical = QFileInfo(candidate).canonicalFilePath();
+        if (canonical.isEmpty() &&
+            (path == candidate || path == QDir(recordedRoot).relativeFilePath(candidate)))
+            return failure("resource_not_found", "The file is missing from its source worktree.");
         if (!canonical.startsWith(recordedRoot + u'/'))
             continue;
         const auto relative = QDir(recordedRoot).relativeFilePath(canonical);

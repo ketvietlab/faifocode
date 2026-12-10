@@ -1675,7 +1675,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                       {"context_revision", it->stored.contextRevision}};
             input.append(
                 QJsonObject{{"type", "text"},
-                            {"text", QStringLiteral("FaifoCode execution context for this turn: %1")
+                            {"text", QStringLiteral("FaifoCode execution context for this turn: %1. "
+                                           "Earlier messages may reference other worktrees. Re-read the "
+                                           "target worktree's instructions and files before editing.")
                                          .arg(QString::fromUtf8(QJsonDocument(context).toJson(
                                              QJsonDocument::Compact)))}});
         }
@@ -1698,7 +1700,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                      QStringLiteral(
                          "Managed Planning round %1, revision %2. "
                          "Your checkout is %3. Use team_planning_write "
-                         "for %4. Use team_get for current scope and PR state. "
+                         "for %4. Include the returned plan_link in your chat reply after presenting. "
+                         "Use team_get for current scope and PR state. "
                          "Do not create or assign implementation tasks before "
                          "the verified merge. This turn is read-only outside the plan tool.")
                          .arg(round->id)
