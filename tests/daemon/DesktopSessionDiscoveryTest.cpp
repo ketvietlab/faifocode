@@ -111,6 +111,7 @@ class DesktopSessionDiscoveryTest final : public QObject {
              env.directory.filePath("daemon.sock"), executable,
              env.directory.filePath("missing-claude"), env.directory.filePath("missing-cursor")});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
+        bool secondCompletionDelivered = false;
         CodexAppServer server;
         AgentSessionManager desktop(&server);
         int deletions = 0;
@@ -146,15 +147,36 @@ class DesktopSessionDiscoveryTest final : public QObject {
             }
             return QVariantMap{};
         };
+        const auto phoneReadInJournal = [&]() {
+            const auto name = "discovery-read-probe";
+            bool read = false;
+            {
+                auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+                db.setDatabaseName(env.directory.filePath("journal.sqlite3"));
+                if (db.open()) {
+                    QSqlQuery query(db);
+                    read = query.exec("SELECT last_seen_cursor >= last_cursor FROM sessions "
+                                      "WHERE id='phone-created' AND last_cursor > 0") &&
+                           query.next() && query.value(0).toBool();
+                }
+            }
+            QSqlDatabase::removeDatabase(name);
+            return read;
+        };
         QVERIFY(!phoneRow().isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(!phoneRow().value("running").toBool(), 5000);
         QVERIFY(!phoneRow().value("seen").toBool());
         desktop.selectConversation(path, "phone-created");
-        QTest::qWait(150);
+        QTRY_VERIFY_WITH_TIMEOUT(phoneReadInJournal(), 5000);
         desktop.selectConversation(path, selected);
-        QTest::qWait(150);
         QTRY_VERIFY_WITH_TIMEOUT(phoneRow().value("seen").toBool(), 5000);
         // Reading one completion must not hide a subsequent background completion.
+        connect(&server, &CodexAppServer::notificationReceived, &desktop,
+                [&](const QString& method, const QJsonObject& params) {
+                    if (method == QStringLiteral("turn/completed") &&
+                        params.value("threadId") == QStringLiteral("phone-created"))
+                        secondCompletionDelivered = true;
+                });
         finished = false;
         phone.call("session.start_turn", {{"worktree_path", path}, {"prompt", "again"}},
                    "phone-created", 1, [&](const QJsonObject&, const QString& error) {
@@ -163,12 +185,13 @@ class DesktopSessionDiscoveryTest final : public QObject {
                    });
         QTRY_VERIFY_WITH_TIMEOUT(finished, 5000);
         QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        // A start reply or an optimistic catalog state does not prove Desktop saw this turn end.
+        QTRY_VERIFY_WITH_TIMEOUT(secondCompletionDelivered, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!phoneRow().value("seen").toBool(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!phoneRow().value("running").toBool(), 5000);
         desktop.selectConversation(path, "phone-created");
-        QTest::qWait(150);
+        QTRY_VERIFY_WITH_TIMEOUT(phoneReadInJournal(), 5000);
         desktop.selectConversation(path, selected);
-        QTest::qWait(150);
         QTRY_VERIFY_WITH_TIMEOUT(phoneRow().value("seen").toBool(), 5000);
     }
 

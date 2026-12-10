@@ -58,6 +58,13 @@ QJsonObject tool(const QString& name, const QString& description, const QJsonObj
 
 const QStringList& names() {
     static const QStringList value{QStringLiteral("team_get"),
+                                   QStringLiteral("team_planning_prepare"),
+                                   QStringLiteral("team_planning_write"),
+                                   QStringLiteral("team_planning_present"),
+                                   QStringLiteral("team_planning_review"),
+                                   QStringLiteral("team_planning_read"),
+                                   QStringLiteral("team_planning_verdict"),
+                                   QStringLiteral("team_planning_merge"),
                                    QStringLiteral("team_tasks"),
                                    QStringLiteral("team_task_route_verify"),
                                    QStringLiteral("team_task_route_decide"),
@@ -84,6 +91,23 @@ const QStringList& names() {
 
 QJsonArray teamTools() {
     const QJsonObject taskId = text(QStringLiteral("The task id, such as T-3."));
+    const QJsonObject planFence{{"round_id", text("The active Planning round ID from team_get.")},
+                                {"expected_revision", number("The exact Planning revision.", 0)},
+                                {"request_id", text("A replay-safe client request ID.")}};
+    const QStringList planRequired{"round_id", "expected_revision", "request_id"};
+    auto presentProperties = planFence;
+    presentProperties.insert(
+        "affected_tasks", QJsonObject{{"type", "array"},
+                                      {"maxItems", 32},
+                                      {"items", text("A running task whose scope would change.")}});
+    auto verdictProperties = planFence;
+    verdictProperties.insert("review_request", text("The daemon-issued review request ID."));
+    verdictProperties.insert("commit", text("The exact commit read for this review request."));
+    verdictProperties.insert("passed", flag("True only for a review with no findings."));
+    verdictProperties.insert("findings",
+                             QJsonObject{{"type", "array"},
+                                         {"maxItems", 12},
+                                         {"items", text("A bounded finding on the Markdown.")}});
     // T-93 (ADR 0123 §9): the branch `<type>/<slug>-t<n>` a task's worktree gets.
     const QJsonObject branchType{
         {QStringLiteral("type"), QStringLiteral("string")},
@@ -138,6 +162,42 @@ QJsonArray teamTools() {
              QStringLiteral("Your team: its goal, settings, members with roles and lanes, and "
                             "your own role and lane."),
              {}),
+        tool(QStringLiteral("team_planning_write"),
+             QStringLiteral("Planning leader only: commit English Markdown to the registered "
+                            "round's plan path. No product changes or shell write access."),
+             {{"round_id", text("The active Planning round ID from team_get.")},
+              {"expected_revision", number("The current Planning revision from team_get.", 0)},
+              {"request_id", text("A replay-safe client request ID.")},
+              {"markdown", text("The complete plan Markdown, at most 64 KiB.")}},
+             {"round_id", "expected_revision", "request_id", "markdown"}),
+        tool(QStringLiteral("team_planning_prepare"),
+             QStringLiteral("Planning leader: check or retry registration of the active checkout."),
+             {{"round_id", text("The active Planning round ID.")}}, {"round_id"}),
+        tool(QStringLiteral("team_planning_present"),
+             QStringLiteral(
+                 "Leader: present the exact drafted plan for the owner's scope decision."),
+             presentProperties, planRequired),
+        tool(QStringLiteral("team_planning_review"),
+             QStringLiteral(
+                 "Leader: publish the scoped revision and request independent Planning review."),
+             planFence, planRequired),
+        tool(QStringLiteral("team_planning_read"),
+             QStringLiteral(
+                 "Read the exact current Markdown as the leader or assigned Planning reviewer."),
+             {{"round_id", text("The active Planning round ID.")},
+              {"expected_revision", number("The exact Planning revision.", 0)},
+              {"review_request", text("Required for the independently assigned reviewer.")}},
+             {"round_id", "expected_revision"}),
+        tool(QStringLiteral("team_planning_verdict"),
+             QStringLiteral(
+                 "Assigned Planning reviewer: record findings or a pass for the exact request."),
+             verdictProperties,
+             planRequired + QStringList{"review_request", "commit", "passed", "findings"}),
+        tool(QStringLiteral("team_planning_merge"),
+             QStringLiteral(
+                 "Leader only when merge policy allows it: request a head-fenced merge of the "
+                 "approved plan PR. A changed destination requires owner action."),
+             planFence, planRequired),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(
                  "Without task_id: one short row per task (id, title, state, round, owner, "
@@ -170,6 +230,9 @@ QJsonArray teamTools() {
                            {QStringLiteral("enum"),
                             QJsonArray{QStringLiteral("in_progress"), QStringLiteral("in_review"),
                                        QStringLiteral("blocked")}}}},
+              {"planning_round_id", text("Leader: bind scope to the latest verified merged plan.")},
+              {"planning_revision",
+               number("Use with planning_round_id, the exact merged revision.", 0)},
               {QStringLiteral("question"),
                text(QStringLiteral("For blocked: what you need answered."))},
               {QStringLiteral("note"),

@@ -343,7 +343,8 @@ QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {
     QString id;
     const QString error = agents_->postTeamMessage(
         message.fromSession, QStringLiteral("Team %1").arg(message.teamName), message.toSession,
-        message.kind, message.body, message.expectReply, &id, message.id);
+        message.planningAssignment ? QStringLiteral("planning_assignment") : message.kind,
+        message.body, message.expectReply, &id, message.id);
     // T-1: the turn that delivers the message reads which task it is about. Delivery waits
     // for the broker's timer, so the hint is kept before any turn can take the message.
     if (error.isEmpty() && !message.taskId.isEmpty())
@@ -355,6 +356,81 @@ bool SessionHost::teamLimitsMessage(const AgentMessageRecord& message) const {
     const teams::Team* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
     // An empty sender is the team itself; a conversation always sends with its session id.
     return team && (message.fromSession.isEmpty() || team->member(message.fromSession));
+}
+
+bool SessionHost::teamDeliveryAllowed(const AgentMessageRecord& message) const {
+    const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
+    if (message.kind == "planning_review") {
+        const auto* plan = team ? team->activePlanningRound() : nullptr;
+        return plan && plan->state == teams::planning::State::waitingReview &&
+               plan->reviewer == message.toSession && plan->reviewRequest == message.id;
+    }
+    return !managedPlanningAssignment(message) ||
+           (planningDeliveryTask(message) && !teamAssignmentWaitsForCheckout(message));
+}
+
+bool SessionHost::managedPlanningAssignment(const AgentMessageRecord& message) const {
+    const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
+    return message.kind == "planning_assignment" ||
+           (message.kind == "assignment" && team && team->hasManagedPlanning());
+}
+
+const teams::Task* SessionHost::planningDeliveryTask(const AgentMessageRecord& message) const {
+    const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
+    if (!team)
+        return nullptr;
+    auto id = teams_->planningAssignmentTask(message.toSession, message.id);
+    const auto hint = teamWakeTasks_.constFind(message.id);
+    if (id.isEmpty() && hint != teamWakeTasks_.cend() && hint->sessionId == message.toSession)
+        id = hint->taskId;
+    const auto* task = team->task(id);
+    if (!task || task->owner != message.toSession || team->planningHolds(*task) ||
+        team->planningRequiresRelease(*task))
+        return nullptr;
+    return task;
+}
+
+bool SessionHost::teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const {
+    if (!managedPlanningAssignment(message))
+        return false;
+    const auto* task = planningDeliveryTask(message);
+    const auto session = sessions_.constFind(message.toSession);
+    return task && session != sessions_.cend() && !task->worktree.isEmpty() &&
+           QDir::cleanPath(task->worktree) != QDir::cleanPath(session->stored.worktreePath);
+}
+
+void SessionHost::checkTeamAssignmentBranch(const AgentMessageRecord& message,
+                                            std::function<void(bool)> done) {
+    const auto* task = planningDeliveryTask(message);
+    const auto session = sessions_.constFind(message.toSession);
+    if (!task || session == sessions_.cend() ||
+        session->stored.generation != message.toGeneration || task->worktree.isEmpty() ||
+        task->branch.isEmpty() || teamAssignmentWaitsForCheckout(message)) {
+        done(false);
+        return;
+    }
+    teamGit_.start([guard = QPointer<SessionHost>(this), message, id = task->id,
+                    path = task->worktree, branch = task->branch,
+                    generation = session->stored.generation,
+                    revision = session->stored.contextRevision, done = std::move(done)] {
+        const auto facts = worktreeFacts(path);
+        const bool matches = facts.registered && facts.branch == branch;
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, message, id, path, branch, generation, revision, matches, done] {
+                if (!guard)
+                    return;
+                const auto* current = guard->planningDeliveryTask(message);
+                const auto session = guard->sessions_.constFind(message.toSession);
+                // A receipt is for this delivery attempt only, never a cached branch answer.
+                done(matches && current && current->id == id && current->worktree == path &&
+                     current->branch == branch && session != guard->sessions_.cend() &&
+                     session->stored.generation == generation &&
+                     session->stored.contextRevision == revision &&
+                     !guard->teamAssignmentWaitsForCheckout(message));
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 QString SessionHost::takeTeamTurn(const QString& sessionId) {
@@ -376,6 +452,16 @@ void SessionHost::holdTeamDelivery(const QString& sessionId, const bool hold) {
 
 bool SessionHost::teamMessagePosted(const QString& id) const {
     return !id.isEmpty() && journal_->agentMessage(id).has_value();
+}
+
+bool SessionHost::teamMessagePending(const QString& id) const {
+    const auto message = journal_->agentMessage(id);
+    return message && (message->state == "queued" || message->state == "held" ||
+                       message->state == "releasing");
+}
+
+void SessionHost::retryPendingTeamDelivery(const QString& sessionId) {
+    agents_->checkoutReady(sessionId);
 }
 
 void SessionHost::noteInConversation(const QString& sessionId, const QJsonObject& note) {

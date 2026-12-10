@@ -15,6 +15,8 @@ struct LeaderCheckout {
     QString error;
     QString notice;
     bool created{false};
+    QString baseCommit;
+    QString repositoryId;
 };
 
 // The branch the team leader works on: its own copy of the integration branch, so the leader
@@ -31,7 +33,30 @@ struct LeaderCheckout {
 // The caller owns turn admission.
 [[nodiscard]] LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& current,
                                                    const QSet<QString>& busyCheckouts = {});
+// A managed round follows its own ref, not the current integration tip. The expected path is
+// derived locally and verified against Git's linked-checkout metadata and the round marker.
+[[nodiscard]] LeaderCheckout preparePlanningCheckout(const teams::Team& team,
+                                                     const teams::planning::Round& round,
+                                                     const QString& current,
+                                                     const QSet<QString>& busyCheckouts = {});
+[[nodiscard]] bool isPlanningCheckout(const teams::Team& team, const teams::planning::Round& round,
+                                      const QString& worktree);
+struct PlanningArtifact final {
+    QString commit;
+    QString error;
+};
+[[nodiscard]] QString planningMarkdownError(const QString& markdown);
+[[nodiscard]] std::optional<QString> readPlanningMarkdown(const QString& repository,
+                                                          const teams::planning::Round& round,
+                                                          const QString& commit);
+// Only the expected single regular Markdown blob may differ from the pinned base.
+[[nodiscard]] PlanningArtifact planningArtifact(const teams::Team& team,
+                                                const teams::planning::Round& round);
+[[nodiscard]] PlanningArtifact writePlanningArtifact(const teams::Team& team,
+                                                     const teams::planning::Round& round,
+                                                     const QString& markdown);
 void removeUnusedLeaderCheckout(const QString& worktree);
+void removeMergedPlanningCheckout(const teams::Team& team, const teams::planning::Round& round);
 
 // Fetch and, when safe, fast-forward the integration branch. An empty reason means ready.
 [[nodiscard]] QString syncIntegration(const teams::Team& team,

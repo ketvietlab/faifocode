@@ -218,7 +218,7 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
             // ADR 0114 §5: the user allows exactly this merge.
             if (Task* ready = team->task(taskId); ready && chose(1))
                 ready->leaderMayMerge = true;
-        } else if (kind == firstPlan && chose(0)) {
+        } else if (kind == firstPlan && !team->hasManagedPlanning() && chose(0)) {
             team->planApproved = true;
             for (Task& task : team->tasks)
                 if (task.assignmentHeld) {
@@ -345,7 +345,7 @@ void TeamCoordinator::askFirstPlan(Team& team) {
 // would stay held with no question open.
 void TeamCoordinator::askFirstPlanAgain(const qint64 teamId) {
     const Team* current = team(teamId);
-    if (!current || current->planApproved)
+    if (!current || current->hasManagedPlanning() || current->planApproved)
         return;
     const bool held = std::any_of(current->tasks.cbegin(), current->tasks.cend(),
                                   [](const Task& task) { return task.assignmentHeld; });
@@ -362,7 +362,8 @@ void TeamCoordinator::askFirstPlanAgain(const qint64 teamId) {
 bool TeamCoordinator::holdForFirstPlan(const qint64 teamId, const QString& taskId,
                                        const QString& actor) {
     Team* team = mutableTeam(teamId);
-    if (!team || team->planApproved || actorRole(*team, actor) != role::leader)
+    if (!team || team->hasManagedPlanning() || team->planApproved ||
+        actorRole(*team, actor) != role::leader)
         return false;
     const Team before = *team;
     Task* task = team->task(taskId);

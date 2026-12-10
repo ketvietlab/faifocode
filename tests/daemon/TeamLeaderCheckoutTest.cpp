@@ -1,11 +1,14 @@
 #include "AgentTestFixture.h"
 #include "ipc/LocalIpcServer.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPlanningPullRequest.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QLocalSocket>
 #include <QScopeGuard>
 #include <QStandardPaths>
@@ -74,12 +77,15 @@ QString upstreamOf(const QString& path, const QString& branch) {
         .trimmed();
 }
 
-QJsonObject create(Fixture& fixture, const QString& path, const QString& goal = {}) {
+QJsonObject create(Fixture& fixture, const QString& path, const QString& goal = {},
+                   const bool planning = false) {
     return fixture.host->handleCommand(
         request("team.create",
                 {{"repository", path},
                  {"name", "Cart"},
                  {"goal", goal},
+                 {"planning", planning},
+                 {"planning_mode", "rounds"},
                  {"integration_branch", "release/team"},
                  {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
                                       {"developers", QJsonObject{{"provider", "codex"}}},
@@ -132,6 +138,485 @@ class TeamLeaderCheckoutTest final : public QObject {
 
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void planningCheckoutsAreDistinctAndDoNotFollowIntegration() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = QDir(root).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, team.integrationBranch);
+        const auto initial = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(initial.error.isEmpty(), qPrintable(initial.error));
+        QVERIFY(initial.created);
+        QCOMPARE(branch(initial.worktree), round.branch(team.id));
+        QCOMPARE(initial.baseCommit, ref(repository, "HEAD"));
+        round.worktree = initial.worktree;
+        round.baseCommit = initial.baseCommit;
+        round.repositoryId = initial.repositoryId;
+        QVERIFY(team_git::isPlanningCheckout(team, round, initial.worktree));
+
+        const teams::Team other{.id = 2, .repository = repository, .integrationBranch = "main"};
+        const auto otherRound = teams::planning::create(1, other.integrationBranch);
+        const auto second = team_git::preparePlanningCheckout(other, otherRound, repository);
+        QVERIFY2(second.error.isEmpty(), qPrintable(second.error));
+        QVERIFY(second.worktree != initial.worktree);
+        QVERIFY(!team_git::isPlanningCheckout(team, round, second.worktree));
+        QVERIFY(!team_git::preparePlanningCheckout(team, round, repository, {initial.worktree})
+                     .error.isEmpty());
+
+        commitFile(repository, "advance.txt", "integration");
+        QFile draft(QDir(initial.worktree).filePath("draft.md"));
+        QVERIFY(draft.open(QIODevice::WriteOnly));
+        QCOMPARE(draft.write("# draft\n"), 8);
+        draft.close();
+        const auto reused = team_git::preparePlanningCheckout(team, round, initial.worktree);
+        QVERIFY2(reused.error.isEmpty(), qPrintable(reused.error));
+        QVERIFY(!reused.created);
+        QCOMPARE(reused.worktree, initial.worktree);
+        QCOMPARE(ref(reused.worktree, "HEAD"), initial.baseCommit);
+        QVERIFY(draft.exists());
+        QVERIFY(!team_git::preparePlanningCheckout(other, otherRound, initial.worktree)
+                     .error.isEmpty());
+    }
+
+    void planningNeverAdoptsAnUnregisteredCheckout() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository =
+            QDir(QFileInfo(scratch.path()).canonicalFilePath()).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        const auto round = teams::planning::create(1, team.integrationBranch);
+        const auto occupied = repository + "-planning-" + round.id;
+        git(repository, {"worktree", "add", "-b", round.branch(team.id), "--", occupied, "main"});
+        QVERIFY(!team_git::isPlanningCheckout(team, round, occupied));
+        const auto refused = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY(!refused.error.isEmpty());
+        QCOMPARE(branch(occupied), round.branch(team.id));
+    }
+
+    void planningArtifactChecksTheWholeTreeAndMarkdown() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository =
+            QDir(QFileInfo(scratch.path()).canonicalFilePath()).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        QVERIFY(QDir(round.worktree).mkpath("docs/team-plans"));
+        commitFile(round.worktree, round.path(), "# Planning\n\nBuild and test the change.\n");
+        const auto plan = team_git::planningArtifact(team, round);
+        QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+        QCOMPARE(plan.commit, ref(round.worktree, "HEAD"));
+        commitFile(round.worktree, "product.cpp", "// unrelated change\n");
+        QVERIFY(!team_git::planningArtifact(team, round).error.isEmpty());
+        QVERIFY(!team_git::planningMarkdownError(QStringLiteral("# User transcript\n")).isEmpty());
+        QVERIFY(!team_git::planningMarkdownError(QStringLiteral("Use `/Users/sample/project`.\n"))
+                     .isEmpty());
+    }
+
+    void managedPlanningWritesOnlyTheRoundPathAndRecoversTheSameCommit() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository =
+            QDir(QFileInfo(scratch.path()).canonicalFilePath()).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        const QString draft = "# Planning\n\nVerify the change locally.\n";
+        const auto first = team_git::writePlanningArtifact(team, round, draft);
+        QVERIFY2(first.error.isEmpty(), qPrintable(first.error));
+        QVERIFY(!first.commit.isEmpty());
+        QCOMPARE(team_git::writePlanningArtifact(team, round, draft).commit, first.commit);
+        QVERIFY(
+            !team_git::writePlanningArtifact(team, round, draft + "Changed.\n").error.isEmpty());
+        round.commit = first.commit;
+        const auto next = team_git::writePlanningArtifact(team, round, draft + "Changed.\n");
+        QVERIFY2(next.error.isEmpty(), qPrintable(next.error));
+        QVERIFY(next.commit != first.commit);
+        QCOMPARE(ref(round.worktree, "HEAD^"), first.commit);
+        QCOMPARE(ref(repository, "HEAD"), ready.baseCommit);
+        QVERIFY(QFileInfo::exists(QDir(round.worktree).filePath(round.path())));
+    }
+
+    void recoveryRejectsASecondParentAndPublicationChecksIntermediateTrees() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository = QFileInfo(scratch.path()).canonicalFilePath() + "/repo";
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        commitFile(repository, "product.cpp", "// unrelated change\n");
+        const auto side = ref(repository, "HEAD");
+        const QString draft = "# Plan\n";
+        const auto written = team_git::writePlanningArtifact(team, round, draft);
+        QVERIFY2(written.error.isEmpty(), qPrintable(written.error));
+        const auto merge = output(
+            round.worktree, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                             "commit-tree", written.commit + "^{tree}", "-p", round.baseCommit,
+                             "-p", side, "-m", "Unexpected merge"});
+        QVERIFY(merge.has_value());
+        git(round.worktree, {"reset", "--hard", merge->trimmed()});
+        QVERIFY(!team_git::writePlanningArtifact(team, round, draft).error.isEmpty());
+        QVERIFY(!team_git::planningArtifact(team, round).error.isEmpty());
+        QCOMPARE(ref(round.worktree, "HEAD"), merge->trimmed());
+
+        // A linear history may also hide unrelated changes by reverting them at the tip.
+        git(round.worktree, {"reset", "--hard", written.commit});
+        commitFile(round.worktree, "product.cpp", "// temporary change\n");
+        git(round.worktree, {"rm", "--", "product.cpp"});
+        git(round.worktree, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                             "-c", "commit.gpgsign=false", "commit", "-qm", "Hide the change"});
+        QVERIFY(!team_git::planningArtifact(team, round).error.isEmpty());
+    }
+
+    void verifiedPlanningMergeAllowsLeavingWithNarrowFetchButKeepsLocalChanges() {
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto repository = QFileInfo(scratch.path()).canonicalFilePath() + "/repo";
+        seedRepository(repository);
+        git(repository,
+            {"config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"});
+        teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        const auto written = team_git::writePlanningArtifact(team, round, "# Planning\n");
+        QVERIFY2(written.error.isEmpty(), qPrintable(written.error));
+        round.commit = written.commit;
+        git(round.worktree, {"push", "origin", "HEAD:refs/heads/" + round.branch(team.id)});
+        QVERIFY(ref(repository, "refs/remotes/origin/" + round.branch(team.id)).isEmpty());
+        QVERIFY(!team_git::prepareLeaderCheckout(team, round.worktree).error.isEmpty());
+
+        // Simulate the host's verified squash merge. Its hash differs from the Planning head.
+        commitFile(repository, "squashed.md", "# Planning\n");
+        git(repository, {"push", "origin", "main"});
+        round.mergeCommit = ref(repository, "HEAD");
+        round.state = teams::planning::State::merged;
+        team.planningRounds.append(round);
+
+        commitFile(round.worktree, round.path(), "# Unpublished extension\n");
+        QVERIFY(!team_git::prepareLeaderCheckout(team, round.worktree).error.isEmpty());
+        team_git::removeMergedPlanningCheckout(team, round);
+        QVERIFY(QFileInfo::exists(round.worktree));
+        git(round.worktree, {"reset", "--hard", round.commit});
+        QFile dirty(QDir(round.worktree).filePath("draft.md"));
+        QVERIFY(dirty.open(QIODevice::WriteOnly));
+        dirty.close();
+        QVERIFY(!team_git::prepareLeaderCheckout(team, round.worktree).error.isEmpty());
+        QVERIFY(dirty.remove());
+
+        const auto switched = team_git::prepareLeaderCheckout(team, round.worktree);
+        QVERIFY2(switched.error.isEmpty(), qPrintable(switched.error));
+        QCOMPARE(branch(switched.worktree), team_git::leaderBranch(team.id));
+        team_git::removeMergedPlanningCheckout(team, round);
+        QVERIFY(!QFileInfo::exists(round.worktree));
+        QCOMPARE(ref(repository, round.branch(team.id)), round.commit);
+    }
+
+    void anOfflineDraftCanPinItsFirstCompatibleHostedOrigin() {
+#ifdef Q_OS_UNIX
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = root + "/repo";
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto offline = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(offline.error.isEmpty(), qPrintable(offline.error));
+        QVERIFY(offline.repositoryId.isEmpty());
+        round.worktree = offline.worktree;
+        round.baseCommit = offline.baseCommit;
+        const auto written = team_git::writePlanningArtifact(team, round, "# Plan offline\n");
+        QVERIFY2(written.error.isEmpty(), qPrintable(written.error));
+
+        // Report a hosted identity but fetch through a local origin. No network access.
+        const auto realGit = QStandardPaths::findExecutable("git");
+        QVERIFY(!realGit.isEmpty());
+        const auto path = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+        QFile shim(root + "/git");
+        QVERIFY(shim.open(QIODevice::WriteOnly));
+        shim.write("#!/bin/sh\n"
+                   "case \"$2/$3\" in\n"
+                   "remote/get-url) printf '%s\\n' https://github.com/example/planning.git ;;\n"
+                   "*) exec \"$FAIFO_PLANNING_FIXTURE_GIT\" \"$@\" ;;\n"
+                   "esac\n");
+        shim.close();
+        QVERIFY(shim.setPermissions(QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto restoreGit = qScopeGuard([] { qunsetenv("FAIFO_PLANNING_FIXTURE_GIT"); });
+        qputenv("FAIFO_PLANNING_FIXTURE_GIT", realGit.toUtf8());
+        qputenv("PATH", root.toUtf8() + ':' + path);
+
+        const auto unrelated = root + "/unrelated";
+        seedRepository(unrelated, false);
+        git(unrelated, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+                        "commit.gpgsign=false", "commit", "--amend", "--allow-empty", "-qm",
+                        "Unrelated root"});
+        git(repository, {"remote", "add", "origin", unrelated});
+        const auto rejected = team_git::preparePlanningCheckout(team, round, round.worktree);
+        QVERIFY2(rejected.error.isEmpty(), qPrintable(rejected.error));
+        QVERIFY(rejected.repositoryId.isEmpty());
+
+        const auto remote = root + "/remote.git";
+        git(repository, {"clone", "--bare", repository, remote});
+        git(repository, {"remote", "set-url", "origin", remote});
+        const auto pinned = team_git::preparePlanningCheckout(team, round, round.worktree);
+        QVERIFY2(pinned.error.isEmpty(), qPrintable(pinned.error));
+        QCOMPARE(pinned.repositoryId,
+                 teams::completion::repositoryId("https://github.com/example/planning.git"));
+        QCOMPARE(pinned.worktree, round.worktree);
+        QCOMPARE(pinned.baseCommit, round.baseCommit);
+        QCOMPARE(ref(round.worktree, "HEAD"), written.commit);
+        // The marker is durable even if the team journal has not recorded the pin yet.
+        QCOMPARE(team_git::preparePlanningCheckout(team, round, round.worktree).repositoryId,
+                 pinned.repositoryId);
+#endif
+    }
+
+    void managedPlanningRefusesAPathSymlink() {
+#ifdef Q_OS_UNIX
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = QDir(root).filePath("repo");
+        const auto outside = QDir(root).filePath("outside");
+        QVERIFY(QDir().mkdir(outside));
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        QVERIFY(QFile::link(outside, QDir(round.worktree).filePath("docs")));
+        QVERIFY(!team_git::writePlanningArtifact(team, round, "# Planning\n").error.isEmpty());
+        QVERIFY(QDir(outside).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+        QCOMPARE(ref(round.worktree, "HEAD"), ready.baseCommit);
+#endif
+    }
+
+    void planningAuthorToolBindsTheLeaderAndReplaysWithoutAnotherCommit() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const auto created = create(fixture, repo, {}, true);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto team = created.value("team").toObject();
+        const auto id = team.value("planning_round").toObject().value("id").toString();
+        const auto leader = leaderOf(created);
+        QVERIFY(!id.isEmpty());
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        const auto path = executionOf(fixture, leader).worktreePath;
+        QCOMPARE(branch(path), team.value("leader_branch").toString());
+        const auto call = [&](const QString& token, const QJsonObject& body) {
+            const auto reply = std::make_shared<std::optional<QJsonObject>>();
+            fixture.host->handleAgentCommandDeferred(
+                token, "agents.team_planning_write", body,
+                [reply](const auto& value) { *reply = value; });
+            return QTest::qWaitFor([reply] { return reply->has_value(); }, 10000) ? **reply
+                                                                                  : QJsonObject{};
+        };
+        const QJsonObject write{{"round_id", id},
+                                {"expected_revision", 0},
+                                {"request_id", "draft-1"},
+                                {"markdown", "# Planning\n"}};
+        QCOMPARE(call(QStringLiteral("not-an-agent"), write).value("error_code").toString(),
+                 QStringLiteral("forbidden"));
+        const auto token = fixture.host->agentToken(leader);
+        auto spoof = write;
+        spoof.insert("actor", "user");
+        QCOMPARE(call(token, spoof).value("error_code").toString(),
+                 QStringLiteral("invalid_payload"));
+        const auto drafted = call(token, write);
+        QVERIFY2(drafted.value("ok").toBool(), qPrintable(text(drafted)));
+        QCOMPARE(drafted.value("commit").toString(), ref(path, "HEAD"));
+        QCOMPARE(drafted.value("revision").toInteger(), 1);
+        QCOMPARE(call(token, write), drafted);
+        auto changed = write;
+        changed.insert("markdown", "# Different plan\n");
+        QCOMPARE(call(token, changed).value("error_code").toString(),
+                 QStringLiteral("planning_conflict"));
+        QCOMPARE(ref(path, "HEAD"), drafted.value("commit").toString());
+        const auto teamId = team.value("id");
+        const auto desktop = [&](const QString& op, const QJsonObject& args,
+                                 const QString& client = "desktop-test") {
+            auto payload = args;
+            payload.insert("team_id", teamId);
+            return fixture.host->handleCommand(request(op, payload), client);
+        };
+        const auto list = desktop("team.planning.list", {{"limit", 1}});
+        QCOMPARE(list.value("rounds").toArray().size(), 1);
+        QVERIFY(!list.value("has_more").toBool());
+        const auto audit = desktop("team.planning.get", {{"round_id", id}, {"limit", 1}});
+        QVERIFY(audit.value("ok").toBool());
+        QCOMPARE(audit.value("updates").toArray().first().toObject().value("kind").toString(),
+                 QStringLiteral("planning_draft"));
+        QVERIFY(!audit.value("round").toObject().contains("repository"));
+        QVERIFY(!desktop("team.planning.list", {}, "cloud-control-v2").value("ok").toBool());
+        const auto artifact = std::make_shared<std::optional<QJsonObject>>();
+        fixture.host->handleCommandDeferred(
+            request("team.planning.artifact.get",
+                    {{"team_id", teamId}, {"round_id", id}, {"expected_revision", 1}}),
+            "desktop-test", [artifact](const auto& value) { *artifact = value; });
+        QTRY_VERIFY(artifact->has_value());
+        QVERIFY2(artifact->value().value("ok").toBool(), qPrintable(text(artifact->value())));
+        QCOMPARE(artifact->value().value("markdown").toString(), QStringLiteral("# Planning\n"));
+        QVERIFY(artifact->value().value("read_only").toBool());
+    }
+
+    void planningMergeAdapterFencesHeadAndRechecksHostTarget() {
+#ifdef Q_OS_UNIX
+        using namespace faifocode::daemon;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto root = QFileInfo(scratch.path()).canonicalFilePath();
+        const auto repository = QDir(root).filePath("repo");
+        seedRepository(repository, false);
+        const teams::Team team{.id = 1, .repository = repository, .integrationBranch = "main"};
+        auto round = teams::planning::create(1, "main");
+        const auto ready = team_git::preparePlanningCheckout(team, round, repository);
+        QVERIFY2(ready.error.isEmpty(), qPrintable(ready.error));
+        round.worktree = ready.worktree;
+        round.baseCommit = ready.baseCommit;
+        const auto artifact = team_git::writePlanningArtifact(team, round, "# Planning\n");
+        QVERIFY2(artifact.error.isEmpty(), qPrintable(artifact.error));
+        round.commit = artifact.commit;
+        round.scopeCommit = round.commit;
+        round.reviewedCommit = round.commit;
+        round.author = "leader";
+        round.reviewer = "reviewer";
+        round.reviewRequest = "review-request";
+        round.pullRequest = "https://github.com/example/planning/pull/4";
+        git(repository, {"remote", "add", "origin", "https://github.com/example/planning.git"});
+        round.repositoryId = teams::completion::repositoryId(round.pullRequest);
+
+        const auto answer = [&](const QString& headRepo, const QString& target, bool merged,
+                                const QString& sha = {}) {
+            return QJsonDocument(QJsonObject{{"html_url", round.pullRequest},
+                                             {"state", merged ? "closed" : "open"},
+                                             {"merged", merged},
+                                             {"merge_commit_sha", QString(40, u'f')},
+                                             {"base",
+                                              QJsonObject {
+                                                  {"ref", target},
+                                                  { "repo",
+                                                    QJsonObject {
+                                                        {"full_name", "example/planning"}
+                                                    } }
+                                              }},
+                                             { "head",
+                                               QJsonObject {
+                                                   {"ref", round.branch(team.id)},
+                                                   {"sha", sha.isEmpty() ? round.commit : sha},
+                                                   { "repo",
+                                                     QJsonObject {
+                                                         { "full_name",
+                                                           headRepo }
+                                                     } }
+                                               } }})
+                .toJson();
+        };
+        const auto localFile = [&](const QString& name) { return QDir(root).filePath(name); };
+        const auto save = [&](const QString& name, const QByteArray& value) {
+            QFile file(localFile(name));
+            return file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                   file.write(value) == value.size();
+        };
+        QVERIFY(save("open.json", answer("fork/planning", "main", false)));
+        QVERIFY(save("gh",
+                     "#!/bin/sh\n"
+                     "root=$(dirname \"$0\")\n"
+                     "[ \"$1/$2/$3/$4\" = api/--hostname/github.com/--method ] || exit 1\n"
+                     "case \"$5\" in\n"
+                     "PUT) [ \"$6/$7/$8\" = \"repos/example/planning/pulls/4/merge/-f/sha=$(cat "
+                     "\"$root/sha\")\" ] || exit 3\n"
+                     "     printf '%s\\n' \"$*\" > \"$root/put\"\n"
+                     "     cp \"$root/after.json\" \"$root/open.json\" || exit 4\n"
+                     "     [ ! -f \"$root/reject\" ] || exit 1\n"
+                     "     printf '{\"merged\":true}\\n' ;;\n"
+                     "GET) cat \"$root/open.json\" ;;\n"
+                     "*) exit 1 ;;\n"
+                     "esac\n"));
+        QVERIFY(
+            QFile::setPermissions(localFile("gh"), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto path = qgetenv("PATH");
+        const auto restorePath = qScopeGuard([&] { qputenv("PATH", path); });
+        qputenv("PATH", root.toUtf8() + ':' + path);
+        const auto mergePlan = [&] {
+            return team_git::submitPlanningMerge(team, round,
+                                                 team_git::readPlanningMergePreflight(team, round));
+        };
+        const auto fork = mergePlan();
+        QVERIFY(!teams::planning::matches(round, team.id, fork));
+        QVERIFY(!QFileInfo::exists(localFile("put")));
+        QVERIFY(save("open.json", answer("example/planning", "other", false)));
+        QVERIFY(!teams::planning::matches(round, team.id, mergePlan()));
+        QVERIFY(!QFileInfo::exists(localFile("put")));
+        QVERIFY(save("sha", round.commit.toUtf8()));
+        const QString movedHead(40, u'e');
+        QVERIFY(save("open.json", answer("example/planning", "main", false, movedHead)));
+        QVERIFY(!teams::planning::matches(round, team.id, mergePlan()));
+        QVERIFY(!QFileInfo::exists(localFile("put")));
+
+        QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        QVERIFY(save("after.json", answer("example/planning", "main", false, movedHead)));
+        QVERIFY(save("reject", {}));
+        const auto rejected = mergePlan();
+        QVERIFY(rejected.mergeRequested);
+        QCOMPARE(rejected.head, movedHead);
+        QVERIFY(!rejected.error.isEmpty());
+        QVERIFY(QFile::remove(localFile("put")));
+        QVERIFY(QFile::remove(localFile("reject")));
+
+        QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        QVERIFY(save("after.json", answer("example/planning", "other", true)));
+        const auto retargeted = mergePlan();
+        QVERIFY(retargeted.mergeRequested);
+        QCOMPARE(retargeted.baseBranch, QStringLiteral("other"));
+        QCOMPARE(retargeted.state, QStringLiteral("merged"));
+        QVERIFY(!teams::planning::matches(round, team.id, retargeted));
+        QVERIFY(QFile::remove(localFile("put")));
+
+        QVERIFY(save("open.json", answer("example/planning", "main", false)));
+        QVERIFY(save("after.json", answer("example/planning", "main", true)));
+        const auto merged = mergePlan();
+        QVERIFY2(teams::planning::matches(round, team.id, merged), qPrintable(merged.error));
+        QCOMPARE(merged.state, QStringLiteral("merged"));
+        QVERIFY(merged.mergeRequested);
+        QVERIFY(QFile::remove(localFile("put")));
+        const auto replayed = mergePlan();
+        QCOMPARE(replayed.state, QStringLiteral("merged"));
+        QVERIFY(!replayed.mergeRequested);
+        QVERIFY(!QFileInfo::exists(localFile("put")));
+#endif
+    }
 
     void creationAndPollingFastForwardIntegrationWithoutMovingATask() {
         Fixture fixture;

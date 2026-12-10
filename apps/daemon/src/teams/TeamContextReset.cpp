@@ -104,6 +104,10 @@ QString memberTask(const Team& team, const Member& member, const QString& hint) 
         return {};
     if (!hint.isEmpty() && team.task(hint))
         return hint;
+    const auto* plan = team.activePlanningRound();
+    if (member.role == role::reviewer && plan && plan->reviewer == member.sessionId &&
+        !plan->pullRequest.isEmpty() && hint == QStringLiteral("planning/") + plan->id)
+        return hint;
     if (member.role == role::reviewer) {
         const ReviewSlot* slot = team.reviewSlot(member.sessionId);
         return slot ? slot->reviewing : QString{};
@@ -127,16 +131,26 @@ QString decide(const Team& team, const Member& member, std::optional<ContextMark
                const ThreadActivity& activity) {
     // The leader works across tasks and is never reset (ADR 0114 §11 as amended): no reason, and
     // no mark is kept for it.
-    if (team.contextReset == never || member.role == role::leader)
+    const auto isPlan = [](const QString& key) {
+        return key.startsWith(QStringLiteral("planning/"));
+    };
+    const bool planBoundary = isPlan(task) || (mark && isPlan(mark->task));
+    if ((team.contextReset == never && !planBoundary) || member.role == role::leader)
         return {};
     // A context the team has not seen: a member's first, or one a provider handoff began.
     if (!mark || thread.isEmpty() || (!mark->thread.isEmpty() && mark->thread != thread)) {
+        if (isPlan(task) && !thread.isEmpty()) {
+            mark = ContextMark{.thread = thread, .since = turnSequence};
+            return taskChanged;
+        }
         mark = ContextMark{.task = task, .thread = thread, .since = turnSequence};
         return {};
     }
     // The fresh thread of the last reset, now that the provider has named it.
     if (mark->thread.isEmpty())
         mark->thread = thread;
+    if (planBoundary && mark->task != task)
+        return taskChanged;
     if ((team.contextReset == taskAndThreshold || contextPerTask(member)) && !task.isEmpty()) {
         if (mark->task.isEmpty())
             mark->task = task;
@@ -187,6 +201,14 @@ QString briefing(const Team& team, const Member& member, const QString& taskId) 
                     "Read the full task with team_tasks task_id=%1, the team with team_get.")
                     .arg(task->id);
         text << lastHistory(team, *task);
+    } else if (const auto* plan = team.activePlanningRound();
+               plan && taskId == QStringLiteral("planning/") + plan->id) {
+        text << QStringLiteral(
+                    "Review %1, plan round %2 and revision %3 at %4. Read the exact "
+                    "Markdown using team_planning_read. The context belongs to this plan PR.")
+                    .arg(plan->pullRequest, plan->id)
+                    .arg(plan->revision)
+                    .arg(plan->commit);
     } else {
         text << QString{}
              << QStringLiteral("Read your tasks with team_tasks mine=true, the team with "
@@ -214,6 +236,10 @@ bool resumable(const Team& team, const Member& member, const ParkedContext& park
 
 void keepParked(const Team& team, const Member& member, QHash<QString, ParkedContext>& parked) {
     parked.removeIf([&](const auto& entry) {
+        if (const auto* plan = team.activePlanningRound();
+            plan && entry.key() == QStringLiteral("planning/") + plan->id &&
+            plan->reviewer == member.sessionId)
+            return false;
         const Task* task = team.task(entry.key());
         return !task || task->state == state::done;
     });
@@ -231,7 +257,8 @@ void keepParked(const Team& team, const Member& member, QHash<QString, ParkedCon
 QString resumeNote(const Team& team, const Member& member, const QString& taskId) {
     const Task* task = taskId.isEmpty() ? nullptr : team.task(taskId);
     if (!task)
-        return {};
+        return taskId.startsWith(QStringLiteral("planning/")) ? briefing(team, member, taskId)
+                                                              : QString{};
     QStringList text{
         QStringLiteral("[FaifoCode context resumed] You worked on other tasks since; this is the "
                        "context you had for task %1 \"%2\", which continues here.")

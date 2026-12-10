@@ -1,5 +1,6 @@
 #include "storage/LocalJournal.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -65,8 +66,11 @@ bool LocalJournal::claimAgentRelease(const QList<AgentMessageRecord>& messages, 
     }
     for (auto message : messages) {
         const auto current = agentMessage(message.id);
-        if (!current || current->state != "queued" ||
-            !current->delivery.startsWith("user_authorized:") ||
+        if (!current || current->state != "queued" || current->toSession != message.toSession ||
+            current->toGeneration != message.toGeneration ||
+            (!current->delivery.startsWith("user_authorized:") &&
+             !(messages.size() == 1 && current->kind == "planning_assignment" &&
+               message.kind == current->kind)) ||
             current->delivery != message.delivery) {
             database_.rollback();
             if (error)
@@ -90,7 +94,8 @@ bool LocalJournal::claimAgentRelease(const QList<AgentMessageRecord>& messages, 
 }
 
 std::optional<bool> LocalJournal::agentReleaseJournaled(const AgentMessageRecord& message) const {
-    if (!message.delivery.startsWith("user_authorized:") || message.deliveredTurn < 1)
+    const bool authorized = message.delivery.startsWith("user_authorized:");
+    if ((!authorized && message.kind != "planning_assignment") || message.deliveredTurn < 1)
         return false;
     QSqlQuery query(database_);
     // The compacted transcript retains user.message after raw-event pruning.
@@ -112,8 +117,12 @@ std::optional<bool> LocalJournal::agentReleaseJournaled(const AgentMessageRecord
         if (error.error != QJsonParseError::NoError || !document.isObject())
             return std::nullopt;
         const auto payload = document.object();
-        if (payload.value("user_release_id").toString() == authorizationId)
+        if (authorized && payload.value("user_release_id").toString() == authorizationId)
             return true;
+        if (!authorized)
+            for (const auto& entry : payload.value("agent_messages").toArray())
+                if (entry.toObject().value("message_id").toString() == message.id)
+                    return true;
     }
     return false;
 }

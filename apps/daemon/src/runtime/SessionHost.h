@@ -460,6 +460,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QString conversationRepository(const QString& sessionId) const override;
     [[nodiscard]] bool onTeam(const QString& sessionId) const override;
     [[nodiscard]] bool teamLimitsMessage(const AgentMessageRecord& message) const override;
+    [[nodiscard]] bool teamDeliveryAllowed(const AgentMessageRecord& message) const override;
+    [[nodiscard]] bool managedPlanningAssignment(const AgentMessageRecord& message) const override;
+    [[nodiscard]] bool
+    teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const override;
+    void checkTeamAssignmentBranch(const AgentMessageRecord& message,
+                                   std::function<void(bool)> done) override;
+    [[nodiscard]] const teams::Task* planningDeliveryTask(const AgentMessageRecord& message) const;
     QString takeTeamTurn(const QString& sessionId) override;
     QStringList teamMessagesForTurn(const QString& sessionId) override;
     std::optional<teams::TaskWorktree>
@@ -519,6 +526,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void agentMessageFailed(const AgentMessageRecord& message, const QString& reason) override;
     QString postTeamMessage(const teams::TeamMessage& message) override;
     [[nodiscard]] bool teamMessagePosted(const QString& id) const override;
+    [[nodiscard]] bool teamMessagePending(const QString& id) const override;
+    void retryPendingTeamDelivery(const QString& sessionId) override;
     [[nodiscard]] QJsonObject teamMembership(const QString& sessionId) const override;
     [[nodiscard]] QString memberNumber(const QString& sessionId) const;
     [[nodiscard]] QString teamRoleNumber(const QString& sessionId,
@@ -571,6 +580,18 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void prepareTeamTask(const QJsonObject& request, std::function<void()> then);
     void prepareTeamOperation(const QString& sessionId, const QString& operation,
                               const QJsonObject& payload, std::function<void()> then);
+    void writePlanningArtifact(const QString& sessionId, qint64 generation,
+                               const QJsonObject& payload, CommandCallback done);
+    void planningTool(const QString& sessionId, qint64 generation, const QString& action,
+                      const QJsonObject& payload, CommandCallback done);
+    void planningHostAction(qint64 teamId, const QString& action, const QString& actor,
+                            const QJsonObject& payload, CommandCallback done);
+    void applyPlanningMergePreflight(const teams::Team& scope,
+                                     const teams::planning::Round& snapshot, const QString& actor,
+                                     const teams::planning::PullRequest& fact,
+                                     CommandCallback done);
+    void readDesktopPlan(qint64 teamId, const QJsonObject& payload, CommandCallback done);
+    QSet<qint64> planningOperations_;
     // The member a leader names by its conversation number; empty when it is not on the team.
     [[nodiscard]] QString teamMemberByNumber(const teams::Team& team, const QString& number) const;
     [[nodiscard]] QJsonObject createTeam(const QJsonObject& payload);

@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QUuid>
@@ -71,7 +72,8 @@ QJsonObject originEntry(const AgentMessageRecord& message) {
 // back to a task's owner are also of kind "review" (ADR 0114) but expect no reply: they start
 // an ordinary turn, in which the owner fixes them.
 bool reviewRequest(const AgentMessageRecord& message) {
-    return message.kind == QStringLiteral("review") && message.expectReply;
+    return (message.kind == QStringLiteral("review") && message.expectReply) ||
+           (message.kind == QStringLiteral("planning_review") && message.fromSession.isEmpty());
 }
 
 // What a conversation sends with agents_send, or a turn's answer to a request: anything else
@@ -85,7 +87,8 @@ bool sentByAgent(const AgentMessageRecord& message) {
 // A team's review round (ADR 0114 §2): sent by the team itself, which has no conversation.
 // Conversations always send with their own session id, so none can ask for this profile.
 bool teamReviewRequest(const AgentMessageRecord& message) {
-    return reviewRequest(message) && message.fromSession.isEmpty();
+    return message.kind == QStringLiteral("review") && reviewRequest(message) &&
+           message.fromSession.isEmpty();
 }
 
 QJsonObject originJson(const QList<AgentMessageRecord>& messages) {
@@ -106,6 +109,11 @@ QJsonObject originJson(const QList<AgentMessageRecord>& messages) {
         origin.insert(QStringLiteral("review_profile"),
                       verify ? QStringLiteral("verify") : QStringLiteral("read"));
     }
+    if (std::any_of(messages.cbegin(), messages.cend(), [](const AgentMessageRecord& message) {
+            return message.kind == QStringLiteral("planning_review") &&
+                   message.fromSession.isEmpty();
+        }))
+        origin.insert(QStringLiteral("planning_review"), true);
     if (!messages.isEmpty() && messages.first().delivery.startsWith("user_authorized:"))
         origin.insert(QStringLiteral("user_release_id"),
                       messages.first().delivery.mid(QStringLiteral("user_authorized:").size()));
@@ -547,7 +555,7 @@ void AgentBroker::processDeliveries() {
         deliverTo(sessionId);
 }
 
-void AgentBroker::deliverTo(const QString& sessionId) {
+void AgentBroker::deliverTo(const QString& sessionId, const QString& checkedAssignment) {
     const auto receiver = host_->agentConversation(sessionId);
     if (!receiver)
         return;
@@ -558,6 +566,11 @@ void AgentBroker::deliverTo(const QString& sessionId) {
         const auto journaled = journal_->agentReleaseJournaled(message);
         if (!journaled.has_value())
             return;
+        if (!*journaled && message.kind == "planning_assignment") {
+            message.deliveredTurn = 0;
+            markState(message, QStringLiteral("queued"));
+            continue;
+        }
         markState(
             message, *journaled ? QStringLiteral("delivered") : QStringLiteral("failed"),
             *journaled
@@ -624,6 +637,20 @@ void AgentBroker::deliverTo(const QString& sessionId) {
         sessionId, receiver->generation, QDateTime::currentDateTimeUtc().addSecs(-3600));
     QList<AgentMessageRecord> deliverable;
     for (AgentMessageRecord& message : queued) {
+        if (!host_->teamDeliveryAllowed(message)) {
+            if (host_->teamAssignmentWaitsForCheckout(message)) {
+                retryCheckoutDelivery(sessionId);
+                break;
+            }
+            markState(message, QStringLiteral("failed"), QStringLiteral("stale_team_work"));
+            notice(message, QStringLiteral("failed"), QStringLiteral("stale_team_work"));
+            continue;
+        }
+        if (!deliverable.isEmpty() && ((deliverable.first().kind == "planning_review") !=
+                                           (message.kind == "planning_review") ||
+                                       host_->managedPlanningAssignment(deliverable.first()) ||
+                                       host_->managedPlanningAssignment(message)))
+            break; // Planning reviews and assignments each have their own turn context.
         // The receiver may have switched provider or lowered its policy since the request.
         if (reviewRequest(message) && !canReview(*receiver)) {
             markState(message, QStringLiteral("failed"), QStringLiteral("reviewer_unsupported"));
@@ -674,9 +701,33 @@ void AgentBroker::deliverTo(const QString& sessionId) {
         retryCheckoutDelivery(sessionId);
         return;
     }
-    delete checkoutRetries_.take(sessionId);
+    if (std::any_of(deliverable.cbegin(), deliverable.cend(), [this](const auto& message) {
+            return host_->teamAssignmentWaitsForCheckout(message);
+        })) {
+        retryCheckoutDelivery(sessionId);
+        return;
+    }
     if (!branchesRecorded(sessionId, *receiver, deliverable))
         return;
+    if (host_->managedPlanningAssignment(deliverable.first()) &&
+        deliverable.first().id != checkedAssignment) {
+        if (assignmentBranchChecks_.contains(sessionId))
+            return;
+        assignmentBranchChecks_.insert(sessionId);
+        const auto message = deliverable.first();
+        host_->checkTeamAssignmentBranch(message, [guard = QPointer<AgentBroker>(this), sessionId,
+                                                   id = message.id](bool matches) {
+            if (!guard)
+                return;
+            guard->assignmentBranchChecks_.remove(sessionId);
+            if (matches)
+                guard->deliverTo(sessionId, id);
+            else
+                guard->retryCheckoutDelivery(sessionId);
+        });
+        return;
+    }
+    delete checkoutRetries_.take(sessionId);
     const auto teammate = [this](const AgentMessageRecord& message) {
         return host_->teamLimitsMessage(message);
     };
@@ -704,10 +755,16 @@ void AgentBroker::deliverTo(const QString& sessionId) {
                 return;
         }
     }
-    if (!authorizedBatch.isEmpty()) {
+    const bool durableAssignment = deliverable.first().kind == "planning_assignment";
+    const bool claimDelivery = !authorizedBatch.isEmpty() || durableAssignment;
+    if (claimDelivery) {
         const qint64 turn = host_->agentTurnSequence(sessionId) + 1;
         QString claimError;
         if (!journal_->claimAgentRelease(deliverable, turn, &claimError)) {
+            if (durableAssignment) {
+                retryCheckoutDelivery(sessionId);
+                return;
+            }
             for (auto message : deliverable) {
                 const auto current = journal_->agentMessage(message.id);
                 if (current && current->state == "queued" && current->delivery == authorizedBatch) {
@@ -760,7 +817,7 @@ void AgentBroker::deliverTo(const QString& sessionId) {
         if (errorCode == "team_checkout_preparing" || errorCode == "team_checkout_blocked") {
             // The checkout could change even between preflight and admission. Neither
             // refusal journals input, so a release claim can safely return to the queue.
-            if (!authorizedBatch.isEmpty())
+            if (claimDelivery)
                 for (AgentMessageRecord& message : deliverable) {
                     message.deliveredTurn = 0;
                     markState(message, QStringLiteral("queued"));
@@ -772,9 +829,8 @@ void AgentBroker::deliverTo(const QString& sessionId) {
         for (AgentMessageRecord& message : deliverable) {
             // startAgentTurn can fail after journaling the input. Never make that
             // already-opened turn eligible for a second provider invocation.
-            const auto journaled = authorizedBatch.isEmpty()
-                                       ? std::optional<bool>(false)
-                                       : journal_->agentReleaseJournaled(message);
+            const auto journaled = claimDelivery ? journal_->agentReleaseJournaled(message)
+                                                 : std::optional<bool>(false);
             if (!journaled.has_value())
                 continue;
             markState(message, *journaled ? QStringLiteral("delivered") : QStringLiteral("failed"),
@@ -802,8 +858,10 @@ QString AgentBroker::takeForUserTurn(const QString& sessionId, const qint64 gene
     turns_.insert(sessionId, origin);
     QList<AgentMessageRecord> pending = journal_->agentMessagesTo(
         sessionId, generation, {QStringLiteral("queued"), QStringLiteral("held")});
-    // A review request runs only in its own read-only turn (ADR 0067), never in the user's.
-    pending.removeIf(reviewRequest);
+    // Planning assignments need their bound checkout, and reviews need a read-only turn.
+    pending.removeIf([this](const AgentMessageRecord& message) {
+        return reviewRequest(message) || host_->managedPlanningAssignment(message);
+    });
     if (pending.isEmpty())
         return {};
     // Messages left over are delivered when this turn ends.

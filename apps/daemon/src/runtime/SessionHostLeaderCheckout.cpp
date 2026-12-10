@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QPointer>
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode::daemon {
@@ -81,11 +82,21 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
         noteLeaderCheckoutResult(session, {});
         return {};
     }
-    // The IPC replay or broker retry may take the worker's answer for this checkout.
-    if (!session.leaderCheckoutReady.hasExpired() &&
-        onLeaderBranch(session.stored.worktreePath, team->repository,
-                       team_git::leaderBranch(team->id)))
-        return {};
+    const auto* round = team->activePlanningRound();
+    if (!team->unreadablePlanningRounds.isUndefined())
+        return refusal("planning_conflict",
+                       QStringLiteral("The Planning round could not be read."));
+    const auto roundId = round ? round->id : QString{};
+    const auto checkoutBranchName =
+        round ? round->branch(team->id) : team_git::leaderBranch(team->id);
+    // The IPC replay or broker retry may use the worker's answer. These checks read only
+    // checkout metadata files, never launch Git on the daemon thread.
+    if (!session.leaderCheckoutReady.hasExpired()) {
+        const auto& path = session.stored.worktreePath;
+        if (round ? team_git::isPlanningCheckout(*team, *round, path)
+                  : onLeaderBranch(path, team->repository, checkoutBranchName))
+            return {};
+    }
     const QString branch = team->integrationBranch;
     if (session.startingTurn || session.interruptPending || turnActive(session.stored.state) ||
         hasLiveBackgroundTasks(session)) {
@@ -102,28 +113,49 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
         return pending;
     leaderCheckoutWaiters_.insert(sessionId, {});
 
-    const teams::Team integration{
+    teams::Team integration{
         .id = team->id, .repository = team->repository, .integrationBranch = branch};
+    const auto historical = std::find_if(team->planningRounds.cbegin(), team->planningRounds.cend(),
+                                         [&](const auto& past) {
+                                             return past.worktree == session.stored.worktreePath &&
+                                                    past.state == teams::planning::State::merged;
+                                         });
+    if (historical != team->planningRounds.cend())
+        integration.planningRounds.append(*historical);
     const auto repository = integration.repository;
     const auto teamId = team->id;
     const auto generation = session.stored.generation;
     const auto revision = session.stored.contextRevision;
     const auto previous = session.stored.worktreePath;
+    const auto planning = round ? std::optional(*round) : std::nullopt;
     teamGit_.start([guard = QPointer<SessionHost>(this), sessionId, teamId, generation, revision,
-                    previous, repository, branch, integration, busy = busyIntegrationCheckouts()] {
-        const auto ready = team_git::prepareLeaderCheckout(integration, previous, busy);
+                    previous, repository, branch, integration, planning, roundId,
+                    checkoutBranchName, busy = busyIntegrationCheckouts()] {
+        auto ready = planning
+                         ? team_git::preparePlanningCheckout(integration, *planning, previous, busy)
+                         : team_git::prepareLeaderCheckout(integration, previous, busy);
+        if (ready.error.isEmpty() &&
+            (planning ? !team_git::isPlanningCheckout(integration, *planning, ready.worktree)
+                      : !onLeaderBranch(ready.worktree, repository, checkoutBranchName))) {
+            ready.error = QStringLiteral("The checkout changed while Git was preparing it.");
+            ready.notice = ready.error;
+        }
         QMetaObject::invokeMethod(
             guard,
-            [guard, sessionId, teamId, generation, revision, previous, repository, branch, ready] {
+            [guard, sessionId, teamId, generation, revision, previous, repository, branch, ready,
+             roundId, checkoutBranchName] {
                 const auto current = guard->sessions_.find(sessionId);
                 const auto* team = guard->leaderIntegrationTeam(sessionId);
+                const auto* round = team ? team->activePlanningRound() : nullptr;
                 QJsonObject result;
                 QString notice;
                 const bool scopeChanged =
                     !team || team->id != teamId || team->repository != repository ||
                     team->integrationBranch != branch || current == guard->sessions_.end() ||
                     current->stored.generation != generation ||
-                    current->stored.contextRevision != revision;
+                    current->stored.contextRevision != revision ||
+                    current->stored.worktreePath != previous ||
+                    (round ? round->id : QString{}) != roundId;
                 if (scopeChanged) {
                     result = refusal("stale_context",
                                      QStringLiteral("The leader's execution context changed."));
@@ -133,18 +165,59 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                 } else if (!ready.error.isEmpty()) {
                     result = checkoutBlocked(branch, ready.error);
                     notice = ready.notice;
-                } else if (!onLeaderBranch(ready.worktree, repository,
-                                           team_git::leaderBranch(teamId))) {
-                    notice = QStringLiteral("The checkout changed while Git was preparing it.");
-                    result = checkoutBlocked(branch, notice);
-                } else if (previous != ready.worktree) {
-                    const auto moved = guard->moveSessionWorktree(*current, ready.worktree, {},
-                                                                  team_git::leaderBranch(teamId));
-                    if (!moved.value("ok").toBool()) {
-                        result = moved;
-                        notice = QStringLiteral("FaifoEngine could not save the checkout change.");
-                    } else {
-                        guard->unusedLeaderCheckouts_.insert(previous);
+                } else {
+                    if (round) {
+                        const auto sessions = guard->conversationsIn(ready.worktree);
+                        if (std::any_of(sessions.cbegin(), sessions.cend(), [&](const auto& entry) {
+                                return entry.sessionId != sessionId;
+                            })) {
+                            notice =
+                                QStringLiteral("Another conversation uses the Planning checkout.");
+                        } else if (const auto failed = guard->teams_->recordPlanningCheckout(
+                                       teamId, roundId, ready.worktree, ready.baseCommit,
+                                       ready.repositoryId)) {
+                            notice = failed->message;
+                        }
+                        if (!notice.isEmpty())
+                            result = checkoutBlocked(branch, notice);
+                    }
+                    if (result.isEmpty() && previous != ready.worktree) {
+                        const auto moved = guard->moveSessionWorktree(*current, ready.worktree, {},
+                                                                      checkoutBranchName);
+                        if (!moved.value("ok").toBool()) {
+                            result = moved;
+                            notice =
+                                QStringLiteral("FaifoEngine could not save the checkout change.");
+                        } else {
+                            const auto historic = std::find_if(
+                                team->planningRounds.cbegin(), team->planningRounds.cend(),
+                                [&](const auto& past) {
+                                    return past.worktree == previous &&
+                                           past.state == teams::planning::State::merged;
+                                });
+                            if (historic != team->planningRounds.cend() &&
+                                guard->conversationsIn(previous).isEmpty() &&
+                                !guard->workspaceWorktreeRemovalPending(previous)) {
+                                const teams::Team scope{.id = teamId,
+                                                        .repository = repository,
+                                                        .integrationBranch = branch};
+                                guard->workspaceWorktreesBeingRemoved_.insert(previous);
+                                guard->teamGit_.start([guard, scope, past = *historic, previous] {
+                                    team_git::removeMergedPlanningCheckout(scope, past);
+                                    if (guard)
+                                        QMetaObject::invokeMethod(
+                                            guard,
+                                            [guard, previous] {
+                                                if (guard)
+                                                    guard->workspaceWorktreesBeingRemoved_.remove(
+                                                        previous);
+                                            },
+                                            Qt::QueuedConnection);
+                                });
+                            } else {
+                                guard->unusedLeaderCheckouts_.insert(previous);
+                            }
+                        }
                     }
                 }
                 if (!scopeChanged && result.value("error_code") != "session_busy") {
@@ -152,7 +225,7 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                         current->leaderCheckoutReady = QDeadlineTimer(10000);
                     guard->noteLeaderCheckoutResult(*current, notice);
                 }
-                if (ready.created)
+                if (ready.created && roundId.isEmpty())
                     guard->unusedLeaderCheckouts_.insert(ready.worktree);
                 const auto waiters = guard->leaderCheckoutWaiters_.take(sessionId);
                 for (const auto& done : waiters)

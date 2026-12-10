@@ -83,6 +83,7 @@ struct TeamMessage final {
     QString id;
     // An assignment: the worktree its receiver is pointed at before the message is sent.
     QString pointAt;
+    bool planningAssignment{false};
 };
 
 // The session runtime as the coordinator sees it. SessionHost implements it; tests fake it.
@@ -333,6 +334,10 @@ class TeamHostPort {
         (void)id;
         return false;
     }
+    // A Planning assignment owns the recipient's checkout until the broker claims or
+    // discards it. Hosts without a broker acknowledge posting synchronously.
+    [[nodiscard]] virtual bool teamMessagePending(const QString&) const { return false; }
+    virtual void retryPendingTeamDelivery(const QString&) {}
     // The coordinator that reads this host, once it exists. A host that runs no broker of its
     // own may count the turns its posted messages start (takeMemberTurn).
     virtual void coordinatorCreated(TeamCoordinator* coordinator) { (void)coordinator; }
@@ -481,7 +486,8 @@ class TeamCoordinator : public QObject {
     // receives every team; a page reads the rest with team.get.
     [[nodiscard]] QJsonObject directoryJson(const Team& team) const;
     [[nodiscard]] QJsonArray updatesJson(qint64 teamId, int limit = defaultPage,
-                                         qint64 beforeId = 0) const;
+                                         qint64 beforeId = 0,
+                                         const QString& planningRound = {}) const;
     // T-36: the whole text of a task's history entry whose text in the document was cut;
     // nothing when it was not cut or the journal has no copy.
     [[nodiscard]] std::optional<QString> wholeHistoryText(qint64 teamId, const QString& taskId,
@@ -508,6 +514,27 @@ class TeamCoordinator : public QObject {
     // max_rounds (1 to 5), review_place ("board" or "pull_request"),
     // turn_budget, and repository with an optional reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
+    std::optional<TeamError> recordPlanningCheckout(qint64 teamId, const QString& roundId,
+                                                    const QString& worktree, const QString& base,
+                                                    const QString& repositoryId);
+    std::optional<TeamError> recordPlanningWrite(qint64 teamId, const QString& actor,
+                                                 const QString& roundId, qint64 revision,
+                                                 const QString& commit, QJsonObject receipt);
+    TeamResult planningAction(qint64 teamId, const QString& action, const QJsonObject& payload,
+                              const QString& actor,
+                              const std::optional<planning::PullRequest>& fact = std::nullopt,
+                              bool* replayed = nullptr);
+    TeamResult planningMergeResult(qint64 teamId, const QString& roundId, qint64 revision,
+                                   const planning::PullRequest& fact, bool authorized = true);
+    std::optional<TeamError> beginPlanningMergeSubmission(qint64 teamId, const QString& roundId,
+                                                          qint64 revision, const QString& actor);
+    void endPlanningMergeSubmission(qint64 teamId);
+    [[nodiscard]] std::optional<TeamError>
+    planningMergeReviewerRemovalRefusal(const QString& sessionId) const;
+    [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
+                                                 const QString& messageId) const;
+    TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
     // kept in the journal. Only `turn_budget` for now; changing it changes no team.
@@ -806,6 +833,11 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> changePlanning(Team& team, const QJsonObject& changes,
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
+    void enqueuePlanningWake(Team& team, const TeamMessage& message);
+    void enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor,
+                                   bool handover = false, const QString& reason = {});
+    std::optional<TeamError> planningScopeEdit(const Team& team, const Task& task,
+                                               const QString& requestedPlan = {}) const;
     std::optional<TeamError> changeContextReset(Team& team, const QJsonObject& changes,
                                                 QList<Update>& updates);
     // T-90 (ADR 0123), in TeamCoordinatorRepository.cpp: moves the team to another
@@ -869,6 +901,7 @@ class TeamCoordinator : public QObject {
     // The rest of one outbox entry once its conversation stands where it should: posts it
     // when `deliver`, then forgets it.
     void finishOutboxEntry(qint64 teamId, const QJsonObject& entry, bool deliver);
+    void retryOutboxEntry(const QString& id);
     // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
     [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
     // Whether an outbox entry is still for a member that has not received it.
@@ -1042,6 +1075,8 @@ class TeamCoordinator : public QObject {
     bool loaded_{false};
     bool deferSending_{false};
     bool outboxScheduled_{false};
+    QSet<QString> outboxBackoff_;
+    QSet<qint64> planningMergeSubmissions_;
     // An outbox entry waits for git: the next one waits for it, so the order is kept.
     bool outboxSending_{false};
     // Conversations with a worktree switch running, and the switches waiting behind it.

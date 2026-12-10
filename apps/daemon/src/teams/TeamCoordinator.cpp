@@ -187,6 +187,15 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
+    json.remove(QStringLiteral("planning_rounds"));
+    const auto* activeRound = team.activePlanningRound();
+    json.insert(QStringLiteral("planning_round"),
+                activeRound ? QJsonValue(planning::summary(*activeRound, team.id))
+                            : QJsonValue(QJsonValue::Null));
+    const auto* merged = team.lastMergedPlan();
+    json.insert(QStringLiteral("last_merged_plan"),
+                merged ? QJsonValue(planning::summary(*merged, team.id))
+                       : QJsonValue(QJsonValue::Null));
     // The daemon's own bookkeeping: clients see what was sent as the members' turns.
     json.remove(QStringLiteral("outbox"));
     QJsonArray members;
@@ -216,8 +225,11 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     const QString leaderIntegration = host_->leaderIntegrationBranch(team);
     json.insert(QStringLiteral("leader_integration_branch"), leaderIntegration);
     // The leader works on its own copy of that branch.
-    if (!leaderIntegration.isEmpty())
-        json.insert(QStringLiteral("leader_branch"), branch_names::leaderBranch(team.id));
+    if (!leaderIntegration.isEmpty()) {
+        json.insert(QStringLiteral("leader_branch"), activeRound
+                                                         ? activeRound->branch(team.id)
+                                                         : branch_names::leaderBranch(team.id));
+    }
     json.remove(QStringLiteral("next_task"));
     json.remove(QStringLiteral("next_decision"));
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients
@@ -264,18 +276,18 @@ QList<TeamUpdateRecord> TeamCoordinator::updateRecords(const qint64 teamId,
     return updates;
 }
 
-QJsonArray TeamCoordinator::updatesJson(const qint64 teamId, const int limit,
-                                        const qint64 beforeId) const {
+QJsonArray TeamCoordinator::updatesJson(const qint64 teamId, const int limit, const qint64 beforeId,
+                                        const QString& planningRound) const {
     QJsonArray updates;
-    for (const TeamUpdateRecord& update :
-         updateRecords(teamId, false, std::clamp(limit, 1, maximumPage), beforeId))
+    for (const TeamUpdateRecord& update : journal_->teamUpdates(
+             teamId, false, std::clamp(limit, 1, maximumPage), beforeId, planningRound))
         updates.append(QJsonObject{{QStringLiteral("id"), update.id},
                                    {QStringLiteral("at"), update.at},
                                    {QStringLiteral("actor"), update.actor},
                                    {QStringLiteral("kind"), update.kind},
                                    {QStringLiteral("task_id"), update.taskId},
-                                   {QStringLiteral("text"), update.text},
-                                   {QStringLiteral("data"), update.data},
+                                   {QStringLiteral("text"), boundedText(update.text)},
+                                   {QStringLiteral("data"), boundedData(update.data)},
                                    {QStringLiteral("actionable"), update.actionable}});
     return updates;
 }
@@ -540,6 +552,16 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     QList<Update> updates;
+    if (planningMergeSubmissions_.contains(teamId) &&
+        changes.contains(QStringLiteral("merge_policy")) &&
+        changes.value(QStringLiteral("merge_policy")) != team->mergePolicy)
+        return {.error = TeamError{"planning_conflict", "Wait for the Planning merge to finish."}};
+    if (team->hasManagedPlanning() && team->planning &&
+        (changes.contains(QStringLiteral("repository")) ||
+         changes.contains(QStringLiteral("integration_branch"))))
+        return {.error = TeamError{QStringLiteral("planning_conflict"),
+                                   QStringLiteral("The active Planning round pins the repository "
+                                                  "and integration branch.")}};
     if (changes.contains(QStringLiteral("name"))) {
         const QString name = changes.value(QStringLiteral("name")).toString().trimmed();
         if (auto invalid = rules::validName(name, QStringLiteral("The team")))
@@ -790,7 +812,14 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                                "(agents_send). Creating the team sent them nothing.");
     }
     body << QString{}
-         << (team->planning
+         << (team->activePlanningRound()
+                 ? QStringLiteral(
+                       "The owner opened managed Planning. Discuss scope, write the "
+                       "English Markdown artifact with team_planning_write, and present it "
+                       "with team_planning_present. Then wait for owner scope and request "
+                       "independent review. Do not create or assign implementation tasks "
+                       "before the verified plan PR merge.")
+             : team->planning
                  ? QStringLiteral("The user plans the work with you first. Discuss the goal: "
                                   "ask what you need, then propose the tasks and their steps. "
                                   "Create no task until the user ends planning.")
@@ -813,6 +842,8 @@ std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
     const Team* team = this->team(teamId);
     if (!team)
         return notFound();
+    if (planningMergeSubmissions_.contains(teamId))
+        return TeamError{"planning_conflict", "Wait for the Planning merge to finish."};
     QList<ScheduleRecord> removedSchedules;
     if (const auto rows = journal_->schedules(ScheduleFilter{.teamId = QString::number(teamId)})) {
         for (const ScheduleRecord& row : *rows)
@@ -976,6 +1007,8 @@ TeamResult TeamCoordinator::removeMember(const qint64 teamId, const QString& ses
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
+    if (const auto refused = planningMergeReviewerRemovalRefusal(sessionId))
+        return {.error = refused};
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     if (auto refused = rules::canRemoveMember(*team, sessionId))

@@ -2,6 +2,14 @@
 
 Status: accepted. Amends [ADR 0114](0114-agent-teams.md) (how the leader starts).
 
+This describes the legacy Planning flag. The repository-backed round contract is
+defined in [Team Planning engine](../team-planning-engine.md).
+
+For a repository-backed round, the daemon uses the normal PR merge with the accepted
+head as a precondition and checks the pinned destination before and after. A changed
+destination keeps Planning open for the owner. These checks are not an atomic
+destination fence.
+
 ## Problem
 
 A new team's leader is told to plan the work and create tasks at once. A user who wants to

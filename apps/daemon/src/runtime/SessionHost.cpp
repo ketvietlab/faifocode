@@ -1411,6 +1411,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
+    const auto* leaderTeam = leaderIntegrationTeam(sessionId);
+    const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
+    const bool planningReview = agentOrigin.value(QStringLiteral("planning_review")).toBool();
+    if (planningAuthor && adapter != QStringLiteral("codex") && adapter != QStringLiteral("claude"))
+        return error(QStringLiteral("planning_provider_unsupported"),
+                     QStringLiteral("Planning authoring requires a guarded Codex or Claude turn."));
     it->leaderCheckoutReady = QDeadlineTimer(0);
     if (managedTasks_) {
         const auto failure = managedTasks_->prepareTurn({sessionId, it->stored.generation, {}});
@@ -1423,7 +1429,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // ADR 0030: no desktop control while a remote client's turn runs. Busy sessions were
     // rejected above, so no turn is active here. A later local turn lifts the marker, so a
     // crash or a missed turn end can only leave control off.
-    if (!computer_tools::setRemoteTurn(sessionId, !localClient) && !localClient &&
+    const bool noComputerControl = !localClient || planningAuthor || planningReview;
+    if (!computer_tools::setRemoteTurn(sessionId, noComputerControl) && noComputerControl &&
         computer_tools::loadSettings().enabled)
         return error(
             QStringLiteral("computer_policy_error"),
@@ -1493,7 +1500,23 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // T-1: only a turn its team starts, never one the user types; a busy session was refused
     // above, so no turn is running. A handoff in progress already starts a fresh context.
     // The hint belongs to the messages this turn delivers (T-1 review f1).
-    const QString wakeTask = takeTeamWakeTask(sessionId, agentOrigin);
+    QString wakeTask = takeTeamWakeTask(sessionId, agentOrigin);
+    if (planningReview) {
+        const auto* reviewerTeam = teams_ ? teams_->teamOf(sessionId) : nullptr;
+        const auto* plan = reviewerTeam ? reviewerTeam->activePlanningRound() : nullptr;
+        const auto messages = agentOrigin.value(QStringLiteral("agent_messages")).toArray();
+        const bool current = plan && plan->reviewer == sessionId &&
+                             plan->state == teams::planning::State::waitingReview &&
+                             std::any_of(messages.cbegin(), messages.cend(), [&](const auto& item) {
+                                 const auto message = item.toObject();
+                                 return message.value("kind") == "planning_review" &&
+                                        message.value("message_id") == plan->reviewRequest;
+                             });
+        if (!current)
+            return error(QStringLiteral("stale_revision"),
+                         QStringLiteral("The Planning review was replaced."));
+        wakeTask = QStringLiteral("planning/") + plan->id;
+    }
     if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
         resetTeamContext(*it, wakeTask);
     if (!it->contextResetNote.isEmpty() && it->handoffFrom.isEmpty())
@@ -1579,6 +1602,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     turnOptions.insert(QStringLiteral("model"), it->stored.model);
     turnOptions.insert(QStringLiteral("effort"), it->stored.effort);
     turnOptions.insert(QStringLiteral("execution_policy"), it->stored.executionPolicy);
+    turnOptions.remove(QStringLiteral("planning_guard"));
+    if (planningAuthor || planningReview) {
+        turnOptions.insert(QStringLiteral("execution_policy"), QStringLiteral("read-only"));
+        turnOptions.insert(QStringLiteral("planning_guard"), true);
+    }
     turnOptions.insert(QStringLiteral("mode"), it->stored.mode);
     // Only the broker's review requests set this; clients cannot (ADR 0067).
     turnOptions.remove(QStringLiteral("review_guard"));
@@ -1620,6 +1648,22 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                     "recreate a worktree for this work, FaifoCode moves the "
                                     "conversation to it after the turn.")
                          .arg(it->stored.worktreePath, turnDirectory)}});
+    if (planningAuthor) {
+        const auto* planTeam = leaderIntegrationTeam(sessionId);
+        const auto* round = planTeam ? planTeam->activePlanningRound() : nullptr;
+        if (round)
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral("Managed Planning round %1, revision %2. "
+                                "Your checkout is %3. Use team_planning_write "
+                                "for %4. Use team_get for current scope and PR state. "
+                                "Do not create or assign implementation tasks before "
+                                "the verified merge. This turn is read-only outside the plan tool.")
+                     .arg(round->id)
+                     .arg(round->revision)
+                     .arg(round->branch(planTeam->id), round->path())}});
+    }
     if (agentOrigin.isEmpty()) {
         if (teams_ && !payload.contains(QStringLiteral("schedule_id")))
             teams_->userMessageReceived(sessionId);
@@ -1728,6 +1772,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                      QStringLiteral("Stop the active turn before deleting this conversation."));
     }
     const QString threadId = session->stored.threadId;
+    if (const auto refused = teams_->planningMergeReviewerRemovalRefusal(sessionId))
+        return error(refused->code, refused->message);
     if (hasLiveBackgroundTasks(*session))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Stop background tasks before deleting this conversation."));
@@ -2015,6 +2061,19 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        if (type == QStringLiteral("team.planning.artifact.get")) {
+            const auto payload = request.value(QStringLiteral("payload")).toObject();
+            readDesktopPlan(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
+                            payload, std::move(done));
+            return;
+        }
+        if (type == QStringLiteral("team.planning.merge")) {
+            const auto payload = request.value(QStringLiteral("payload")).toObject();
+            planningHostAction(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
+                               QStringLiteral("merge"), QStringLiteral("user"), payload,
+                               std::move(done));
+            return;
+        }
         // T-10: a team deleted with its done tasks' worktrees answers once they are removed.
         const bool withWorktrees =
             type == QStringLiteral("team.delete") && request.value(QStringLiteral("payload"))

@@ -222,6 +222,62 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         return createTeam(payload);
     if (type == QStringLiteral("team.update"))
         return answer(teams_->update(teamId, payload, QStringLiteral("user")));
+    if (type == QStringLiteral("team.planning.start"))
+        return answer(teams_->startPlanning(teamId, payload, QStringLiteral("user")));
+    if (type == QStringLiteral("team.planning.scope") ||
+        type == QStringLiteral("team.planning.impact")) {
+        if (planningOperations_.contains(teamId))
+            return failure(QStringLiteral("planning_conflict"),
+                           QStringLiteral("Wait for the pending Planning operation."));
+        return answer(
+            teams_->planningAction(teamId, type.mid(14), payload, QStringLiteral("user")));
+    }
+    if (type == QStringLiteral("team.planning.release"))
+        return answer(teams_->releasePlanningTask(teamId, payload, QStringLiteral("user")));
+    if (type == QStringLiteral("team.planning.list") ||
+        type == QStringLiteral("team.planning.get")) {
+        const auto* team = teams_->team(teamId);
+        if (!team)
+            return failure(QStringLiteral("team_not_found"),
+                           QStringLiteral("The team no longer exists."));
+        const bool list = type.endsWith(QStringLiteral(".list"));
+        const auto cursor = payload.value(list ? "before_number" : "before_update_id");
+        const auto limitValue = payload.value("limit");
+        const auto before = cursor.isUndefined() ? 0 : cursor.toInteger(-1);
+        const auto limit = limitValue.isUndefined() ? 10 : limitValue.toInteger(-1);
+        if (before < 0 || limit < 1 || limit > 20)
+            return failure(
+                QStringLiteral("invalid_payload"),
+                QStringLiteral("Use a positive page size of at most 20 and a nonnegative cursor."));
+        if (list) {
+            QJsonArray rounds;
+            bool more = false;
+            for (auto it = team->planningRounds.crbegin(); it != team->planningRounds.crend();
+                 ++it) {
+                if (before > 0 && it->number >= before)
+                    continue;
+                if (rounds.size() == limit) {
+                    more = true;
+                    break;
+                }
+                rounds.append(teams::planning::summary(*it, teamId));
+            }
+            return {{"ok", true}, {"rounds", rounds}, {"has_more", more}};
+        }
+        const auto* round = team->planningRoundById(payload.value("round_id").toString());
+        if (!round)
+            return failure(QStringLiteral("planning_not_found"),
+                           QStringLiteral("The Planning round was not found."));
+        auto updates = teams_->updatesJson(teamId, static_cast<int>(limit + 1), before, round->id);
+        const bool more = updates.size() > limit;
+        if (more)
+            updates.removeLast();
+        return {{"ok", true},
+                {"round", teams::planning::summary(*round, teamId)},
+                {"findings", round->findings},
+                {"updates", updates},
+                {"has_more", more}};
+    }
     if (type == QStringLiteral("team.start"))
         return answer(teams_->startNow(teamId, QStringLiteral("user")));
     if (type == QStringLiteral("team.startAt.update"))
@@ -387,7 +443,22 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
                        QStringLiteral("The requested permission was not authorized."));
     draft.leaderWritesRequirements =
         payload.value(QStringLiteral("leader_writes_requirements")).toBool(true);
-    draft.planning = payload.value(QStringLiteral("planning")).toBool();
+    const auto planning = payload.value(QStringLiteral("planning"));
+    const auto planningMode = payload.value(QStringLiteral("planning_mode"));
+    if ((!planning.isUndefined() && !planning.isBool()) ||
+        (!planningMode.isUndefined() && planningMode.toString() != QStringLiteral("rounds")))
+        return failure(QStringLiteral("invalid_payload"),
+                       QStringLiteral("Invalid Planning option."));
+    draft.planning = planning.toBool();
+    if (draft.planning && planningMode.toString() == QStringLiteral("rounds")) {
+        if (draft.repository.isEmpty() || draft.integrationBranch.isEmpty())
+            return failure(
+                QStringLiteral("planning_conflict"),
+                QStringLiteral("Planning requires a repository and an integration branch."));
+        auto round = teams::planning::create(1, draft.integrationBranch);
+        round.repository = draft.repository;
+        draft.planningRounds.append(round);
+    }
     // Missing preference follows the prompt, including older clients; never consult OS locale.
     if (payload.contains(QStringLiteral("language"))) {
         draft.language = payload.value(QStringLiteral("language")).toString();

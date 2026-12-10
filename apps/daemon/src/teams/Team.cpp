@@ -3,6 +3,7 @@
 #include "teams/TeamSteps.h"
 
 #include <QDateTime>
+#include <QSet>
 
 #include <algorithm>
 
@@ -62,6 +63,10 @@ Task taskFromJson(const QJsonObject& json) {
     steps::normalize(task);
     task.owner = json.value(QStringLiteral("owner")).toString();
     task.state = json.value(QStringLiteral("state")).toString(state::todo);
+    task.beganWork = json.value(QStringLiteral("began_work")).toBool();
+    task.planningRound = json.value(QStringLiteral("planning_round_id")).toString();
+    task.planningRevision = json.value(QStringLiteral("planning_revision")).toInteger();
+    task.planningRelease = json.value(QStringLiteral("planning_release")).toString();
     task.externalWaitQuestion = json.value(QStringLiteral("external_wait_question")).toString();
     task.resumeState = json.value(QStringLiteral("resume_state")).toString();
     task.question = json.value(QStringLiteral("question")).toString();
@@ -402,6 +407,14 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
             history.append(toJson(entry));
         json.insert(QStringLiteral("history"), history);
     }
+    if (task.beganWork)
+        json.insert(QStringLiteral("began_work"), true);
+    if (!task.planningRound.isEmpty()) {
+        json.insert(QStringLiteral("planning_round_id"), task.planningRound);
+        json.insert(QStringLiteral("planning_revision"), task.planningRevision);
+    }
+    if (!task.planningRelease.isEmpty())
+        json.insert(QStringLiteral("planning_release"), task.planningRelease);
     return json;
 }
 
@@ -535,6 +548,14 @@ QJsonObject toJson(const Team& team) {
     }
     if (team.sidebarRepository)
         json.insert(QStringLiteral("sidebar_repository"), *team.sidebarRepository);
+    if (!team.unreadablePlanningRounds.isUndefined()) {
+        json.insert(QStringLiteral("planning_rounds"), team.unreadablePlanningRounds);
+    } else if (!team.planningRounds.isEmpty()) {
+        QJsonArray rounds;
+        for (const planning::Round& round : team.planningRounds)
+            rounds.append(planning::toJson(round));
+        json.insert(QStringLiteral("planning_rounds"), rounds);
+    }
     return json;
 }
 
@@ -561,6 +582,27 @@ Team teamFromJson(const QJsonObject& json) {
     team.leaderWritesRequirements =
         json.value(QStringLiteral("leader_writes_requirements")).toBool(true);
     team.planning = json.value(QStringLiteral("planning")).toBool();
+    const auto planningRounds = json.value(QStringLiteral("planning_rounds"));
+    if (!planningRounds.isUndefined()) {
+        QSet<QString> ids;
+        const auto items = planningRounds.toArray();
+        bool valid = planningRounds.isArray() && !items.isEmpty();
+        for (const auto& item : items) {
+            const auto round = planning::fromJson(item);
+            if (!round || ids.contains(round->id) || round->number != ids.size() + 1 ||
+                team.activePlanningRound()) {
+                valid = false;
+                break;
+            }
+            ids.insert(round->id);
+            team.planningRounds.append(*round);
+        }
+        if (!valid) {
+            team.planningRounds.clear();
+            team.unreadablePlanningRounds = planningRounds;
+        }
+        team.planning = !valid || team.activePlanningRound();
+    }
     team.paused = json.value(QStringLiteral("paused")).toBool();
     team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();

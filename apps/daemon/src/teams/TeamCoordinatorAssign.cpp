@@ -35,6 +35,9 @@ std::optional<TeamError> TeamCoordinator::assignRefusal(const Team& team, const 
                                                         const QString& actor) const {
     if (!leaderOrUser(actorRole(team, actor)))
         return forbidden(QStringLiteral("assign tasks"), QStringLiteral("the leader"));
+    if (team.planningHolds(task) || (actor != "user" && team.planningRequiresRelease(task)))
+        return refusal(QStringLiteral("team_planning"),
+                       QStringLiteral("The owner must release this task after the plan merge."));
     const Member* member = team.member(owner);
     if (!member || member->role != role::developer)
         return refusal(QStringLiteral("invalid_payload"),
@@ -71,11 +74,17 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
         takeWorktree(*team, *task, *made.worktree);
     }
     task->owner = owner;
+    if (actor == "user")
+        if (const auto* plan = team->lastMergedPlan())
+            task->planningRelease = plan->id;
     addHistory(*task, actor, QStringLiteral("owner"),
                say(team->language, QT_TRANSLATE_NOOP("Team", "Assigned to %1 by %2."))
                    .arg(member->name, actorName(*team, actor)),
                {{QStringLiteral("from"), QString{}}, {QStringLiteral("to"), owner}});
     const QString name = member->name;
+    const bool planningAssignment = team->lastMergedPlan() != nullptr;
+    if (planningAssignment)
+        enqueuePlanningAssignment(*team, *task, actor);
     if (auto failed =
             commit(*team, before, actor,
                    {{.kind = QStringLiteral("task_assigned"),
@@ -84,7 +93,9 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                      .taskId = taskId,
                      .data = {{QStringLiteral("owner"), owner}}}}))
         return {.error = failed};
-    if (!holdForFirstPlan(teamId, taskId, actor))
+    if (planningAssignment)
+        scheduleOutbox();
+    else if (!holdForFirstPlan(teamId, taskId, actor))
         deliverAssignment(*team, *team->task(taskId), actor, false);
     return {.teamId = teamId};
 }
@@ -95,6 +106,10 @@ std::optional<TeamError> TeamCoordinator::handoverRefusal(const Team& team, cons
                                                           const QString& actor) const {
     if (!leaderOrUser(actorRole(team, actor)))
         return forbidden(QStringLiteral("hand tasks over"), QStringLiteral("the leader"));
+    if (team.planningHolds(task) || team.planningRequiresRelease(task))
+        return refusal(
+            QStringLiteral("team_planning"),
+            QStringLiteral("This task is waiting for the owner's release after Planning."));
     if (reason.trimmed().isEmpty())
         return refusal(QStringLiteral("invalid_payload"),
                        QStringLiteral("A handover needs a reason."));
@@ -161,6 +176,10 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
                {{QStringLiteral("from"), previous},
                 {QStringLiteral("to"), owner},
                 {QStringLiteral("reason"), reason.trimmed()}});
+    // Persist the next owner's delivery binding in the same transaction as ownership.
+    const bool planningAssignment = team->hasManagedPlanning() && !task->assignmentHeld;
+    if (planningAssignment)
+        enqueuePlanningAssignment(*team, *task, actor, true, reason.trimmed());
     if (auto failed = commit(
             *team, before, actor,
             {{.kind = QStringLiteral("task_handover"),
@@ -199,7 +218,9 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
         team = mutableTeam(teamId);
     }
     // A task held for the first plan stays held with its new owner.
-    if (!team->task(taskId)->assignmentHeld)
+    if (planningAssignment)
+        scheduleOutbox();
+    else if (!team->task(taskId)->assignmentHeld)
         deliverAssignment(*team, *team->task(taskId), actor, true, reason.trimmed());
     return {.teamId = teamId};
 }

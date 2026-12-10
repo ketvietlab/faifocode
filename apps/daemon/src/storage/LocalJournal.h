@@ -500,6 +500,8 @@ class LocalJournal final {
     // Local UI authorization of exactly these held messages. All-or-nothing, generation fenced.
     bool authorizeAgentMessages(const QString& sessionId, qint64 generation, const QStringList& ids,
                                 const QString& authorizationId, QString* error = nullptr);
+    // Claim either an authorized batch or a single durable Planning assignment before opening
+    // its turn. The journal lets recovery distinguish a pending turn from an already opened one.
     bool claimAgentRelease(const QList<AgentMessageRecord>& messages, qint64 turnSequence,
                            QString* error = nullptr);
     [[nodiscard]] std::optional<bool>
@@ -561,7 +563,8 @@ class LocalJournal final {
     // Newest first, or with `undigestedOnly` the waiting ones oldest first; with `beforeId`,
     // only those older than it.
     [[nodiscard]] QList<TeamUpdateRecord> teamUpdates(qint64 teamId, bool undigestedOnly, int limit,
-                                                      qint64 beforeId = 0) const;
+                                                      qint64 beforeId = 0,
+                                                      const QString& planningRound = {}) const;
     [[nodiscard]] bool teamQuestionWasDigested(qint64 teamId, const QString& taskId,
                                                const QString& leader, const QString& key) const;
     bool markTeamUpdatesDigested(qint64 teamId, qint64 throughId);

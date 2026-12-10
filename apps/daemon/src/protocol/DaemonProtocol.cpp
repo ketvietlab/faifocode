@@ -114,7 +114,7 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.tasks/1"), QStringLiteral("teams.summary/1"),
             QStringLiteral("teams.settings/1"), QStringLiteral("teams.storage/1"),
             QStringLiteral("teams.cleanup/1"), QStringLiteral("schedules/1"),
-            QStringLiteral("workspace.repository_remove/1"),
+            QStringLiteral("teams.planning/1"), QStringLiteral("workspace.repository_remove/1"),
             QStringLiteral("transport.oversized/1")};
 }
 

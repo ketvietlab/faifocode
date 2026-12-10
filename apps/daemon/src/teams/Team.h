@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TeamLanguage.h"
+#include "teams/TeamPlanning.h"
 #include "teams/TeamReviewPolicy.h"
 #include "teams/TeamRiskPolicy.h"
 
@@ -268,6 +269,15 @@ struct Task final {
     QList<Step> steps;
     QString owner;
     QString state{state::todo};
+    bool beganWork{false};
+    QString planningRound;
+    qint64 planningRevision{0};
+    QString planningRelease;
+    [[nodiscard]] bool hasStarted() const {
+        return beganWork || state == state::inProgress || state == state::inReview ||
+               state == state::ready ||
+               (state == state::blocked && resumeState == state::inProgress);
+    }
     // The state a blocked task returns to when its question is answered.
     QString resumeState;
     QString externalWaitQuestion;
@@ -390,6 +400,39 @@ struct Team final {
     // The user plans the work with the leader first: until the user ends planning, the
     // leader discusses and creates no task.
     bool planning{false};
+    // Preserve a managed journal entry even if a newer or damaged record cannot be decoded.
+    // It must never fall through to the legacy "end planning" path.
+    QList<planning::Round> planningRounds;
+    QJsonValue unreadablePlanningRounds{QJsonValue::Undefined};
+    [[nodiscard]] bool hasManagedPlanning() const {
+        return !planningRounds.isEmpty() || !unreadablePlanningRounds.isUndefined();
+    }
+    [[nodiscard]] const planning::Round* activePlanningRound() const {
+        if (planningRounds.isEmpty() || planningRounds.last().state == planning::State::merged)
+            return nullptr;
+        return &planningRounds.last();
+    }
+    [[nodiscard]] const planning::Round* lastMergedPlan() const {
+        for (auto it = planningRounds.crbegin(); it != planningRounds.crend(); ++it)
+            if (it->state == planning::State::merged)
+                return &*it;
+        return nullptr;
+    }
+    [[nodiscard]] const planning::Round* planningRoundById(const QString& id) const {
+        for (const auto& round : planningRounds)
+            if (round.id == id)
+                return &round;
+        return nullptr;
+    }
+    [[nodiscard]] bool planningHolds(const Task& task) const {
+        if (const auto* round = activePlanningRound())
+            return !round->continuingTasks.contains(task.id);
+        return hasManagedPlanning() && planning;
+    }
+    [[nodiscard]] bool planningRequiresRelease(const Task& task) const {
+        const auto* merged = lastMergedPlan();
+        return merged && !task.hasStarted() && task.planningRelease != merged->id;
+    }
     bool paused{false};
     QString pausedReason;
     QString quiescedReason;

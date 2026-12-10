@@ -215,7 +215,11 @@ class TeamProtocolTest final : public QObject {
 
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
-    void featureIsAdvertised() { QVERIFY(protocol::features(1).contains("teams/1")); }
+    void featureIsAdvertised() {
+        QVERIFY(protocol::features(1).contains("teams/1"));
+        QVERIFY(protocol::features(1).contains("teams.planning/1"));
+        QVERIFY(!protocol::features(0).contains("teams.planning/1"));
+    }
 
     // A path that was no repository when it was first asked about is asked again (#473): its
     // teams are found once it is one.
