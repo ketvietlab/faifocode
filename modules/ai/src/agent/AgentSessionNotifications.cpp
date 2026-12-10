@@ -933,6 +933,8 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
                     : session->messages.size(),
          1});
     QVariantMap entry = event.toVariantMap();
+    if (const auto cursor = item.value("resourceEventCursor").toInteger(); cursor > 0)
+        entry.insert("resourceEventCursor", cursor);
     // A thought's duration runs from when its start arrived to its completion.
     if (type == QStringLiteral("reasoning")) {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();

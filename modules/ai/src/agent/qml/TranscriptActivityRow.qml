@@ -28,6 +28,7 @@ Column {
     // The file a read row names, absolute with an optional `:line`; clicking the
     // title opens it in the editor there.
     property string fileLocation: ""
+    property var resourceEventCursor: 0
     required property var exitCode
     required property var durationMs
     required property string body
@@ -228,6 +229,7 @@ Column {
         id: singleFileMenu
         host: root.host
         targetPath: root.singleFilePath
+        resourceEventCursor: root.resourceEventCursor
         missing: {
             root.host.pathStateRevision;
             return root.host.pathMissing(root.singleFilePath);
@@ -244,6 +246,7 @@ Column {
             spacing: root.spacing
             TranscriptFileStep {
                 file: fileEntry.modelData
+                resourceEventCursor: root.resourceEventCursor
                 host: root.host
                 width: parent.width
                 open: fileEntry.open

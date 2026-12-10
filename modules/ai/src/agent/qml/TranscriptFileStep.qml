@@ -10,6 +10,7 @@ Kit.FaifoActivityRow {
     required property var file
     required property var host
     property bool open: false
+    property var resourceEventCursor: 0
     readonly property bool hasDiff: file.hasDiff === true
     // Not `toggled`, which the button already declares.
     signal diffToggled
@@ -101,6 +102,7 @@ Kit.FaifoActivityRow {
         id: fileMenu
         host: step.host
         targetPath: step.targetPath
+        resourceEventCursor: step.resourceEventCursor
         missing: step.missing
     }
     FaifoToolTip {

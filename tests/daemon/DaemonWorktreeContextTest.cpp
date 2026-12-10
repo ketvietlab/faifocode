@@ -1,8 +1,12 @@
+#include "FakeClaude.h"
 #include "FakeCodex.h"
+#include "FakeCursor.h"
 #include "LocalOwnerRequest.h"
 #include "TestPaths.h"
 #include "protocol/DaemonProtocol.h"
+#include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
+#include "providers/CursorAdapter.h"
 #include "runtime/ResponseGuidance.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -762,6 +766,67 @@ class DaemonWorktreeContextTest final : public QObject {
         QVERIFY(!f.journal->recordsCompletedFileAccess(fork.id, 1, path));
         QVERIFY(f.journal->appendEvent(fork.id, 1, "item.completed", read) > 0);
         QVERIFY(f.journal->recordsCompletedFileAccess(fork.id, 1, path));
+    }
+
+    void canonicalProviderLinksUseAcceptedContext_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::newRow("Claude") << QString("claude");
+        QTest::newRow("Cursor") << QString("cursor");
+    }
+
+    void canonicalProviderLinksUseAcceptedContext() {
+        QFETCH(QString, provider);
+        Fixture f;
+        QVERIFY(f.initialize());
+        f.host.reset();
+        auto session = f.journal->sessions().first();
+        session.adapter = provider;
+        QVERIFY(f.journal->upsertSession(session));
+        QFile file(QDir(f.a).filePath("README.md"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("source"), 6);
+        file.close();
+        const auto executable = f.directory.filePath(fixtureName("canonical-provider"));
+        const bool claude = provider == "claude";
+        QVERIFY(claude ? writeFakeClaude(executable, f.log) : writeFakeCursor(executable, f.log));
+        ClaudeAdapter claudeAdapter(executable);
+        CursorAdapter cursorAdapter(executable);
+        const auto restartHost = [&] {
+            f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get(),
+                                                   claude ? &claudeAdapter : nullptr,
+                                                   claude ? nullptr : &cursorAdapter);
+        };
+        restartHost();
+        QSignalSpy events(f.host.get(), &SessionHost::eventReady);
+        QVERIFY(
+            f.call("session.start_turn", "canonical-link-turn", {{"prompt", "fixture-file-link"}})
+                .value("ok")
+                .toBool());
+        const auto completed = [&]() -> QJsonObject {
+            for (const auto& arguments : events) {
+                const auto event = arguments.first().toJsonObject();
+                if (event.value("event_type") == "item.completed" &&
+                    event.value("payload").toObject().value("item").toObject().value("text") ==
+                        "[File](./README.md:2)")
+                    return event;
+            }
+            return {};
+        };
+        QTRY_VERIFY(!completed().isEmpty());
+        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
+        const auto event = completed();
+        QCOMPARE(event.value("payload").toObject().value("context_revision").toInteger(), 1);
+        const QJsonObject input{{"event_cursor", event.value("cursor")}, {"path", "README.md"}};
+        const auto resolved = f.call("session.resource.resolve", "canonical-link-live", input);
+        QVERIFY2(resolved.value("ok").toBool(),
+                 qPrintable(resolved.value("error_message").toString()));
+        QCOMPARE(resolved.value("worktree_path").toString(), f.a);
+        if (claude)
+            QVERIFY(f.move(f.b, 1, "canonical-link-switch").value("ok").toBool());
+        f.host.reset();
+        restartHost();
+        QCOMPARE(f.call("session.resource.resolve", "canonical-link-replay", input), resolved);
+        f.host.reset();
     }
 
     void markdownLinksResolveRecordedCheckoutAfterSwitch() {

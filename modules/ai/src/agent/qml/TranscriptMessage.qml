@@ -18,6 +18,13 @@ Item {
     // The row in the message model. Named index because every caller already
     // reads it under that name.
     readonly property int index: rowIndex
+    readonly property var resourceEventCursor: {
+        if (!view.messageModel)
+            return 0;
+        view.messageModel.sourceRevision;
+        const row = view.messageModel.get(index);
+        return row && row.messageKey === messageKey ? (row.resourceEventCursor || 0) : 0;
+    }
     required property string kind
     required property string messageKey
     required property string body
@@ -628,6 +635,7 @@ Item {
                         cwd: messageDelegate.cwd
                         commandDescription: messageDelegate.commandDescription
                         fileLocation: messageDelegate.fileLocation
+                        resourceEventCursor: messageDelegate.resourceEventCursor
                         exitCode: messageDelegate.exitCode
                         durationMs: messageDelegate.durationMs
                         body: messageDelegate.body
@@ -1045,9 +1053,7 @@ Item {
                         return;
                     lastActivatedLink = value;
                     lastLinkActivationTime = now;
-                    const row = view.messageModel ? view.messageModel.get(index) : null;
-                    const cursor = row && row.messageKey === messageKey ? row.resourceEventCursor : 0;
-                    host.openTranscriptFileLink(value, cursor || 0);
+                    host.openTranscriptFileLink(value, messageDelegate.resourceEventCursor);
                 }
                 onContentHeightChanged: shell.traceTranscript("text-height", {
                     messageIndex: index,

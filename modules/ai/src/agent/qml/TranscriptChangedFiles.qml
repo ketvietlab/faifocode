@@ -110,6 +110,7 @@ Rectangle {
                     id: fileContextMenu
                     host: activity.host
                     targetPath: fileRow.targetPath
+                    resourceEventCursor: activity.resourceEventCursor
                     missing: fileRow.missing
                 }
                 FaifoToolTip {

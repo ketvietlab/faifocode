@@ -14,6 +14,7 @@
 #include "daemon/FakeCodex.h"
 
 #include <QAbstractButton>
+#include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QApplication>
 #include <QDesktopServices>
@@ -23,6 +24,7 @@
 #include <QMessageBox>
 #include <QProcess>
 #include <QQuickItem>
+#include <QQuickTextDocument>
 #include <QQuickView>
 #include <QScopeGuard>
 #include <QSettings>
@@ -329,10 +331,12 @@ class TranscriptFileOpeningTest final : public QObject {
         QVERIFY(git(worktree, {"worktree", "add", "-b", "linked", linked}));
         const QString planName = QStringLiteral("Kế hoạch #1.md");
         const QString fileName = "example.txt";
+        const QString parenName = "guide(v2).txt";
+        const auto parenPath = QDir(worktree).filePath(parenName);
         const auto planPath = QDir(worktree).filePath(planName);
         const auto sourcePath = QDir(worktree).filePath(fileName);
         for (const auto& root : {worktree, linked}) {
-            for (const auto& name : {planName, fileName}) {
+            for (const auto& name : {planName, fileName, parenName}) {
                 QFile file(QDir(root).filePath(name));
                 QVERIFY(file.open(QIODevice::WriteOnly));
                 const auto content = root == worktree ? QByteArray("source\nsecond\nthird\n")
@@ -368,9 +372,12 @@ class TranscriptFileOpeningTest final : public QObject {
         environment.insert(
             "FAIFOCODE_FAKE_CODEX_FILE_READS",
             QString::fromUtf8(QJsonDocument(recordedFiles).toJson(QJsonDocument::Compact)));
+        environment.insert("FAIFOCODE_FAKE_CODEX_CHANGED_FILE", planPath);
         environment.insert("FAIFOCODE_FAKE_CODEX_LINKS",
-                           QStringLiteral("[Plan](<%1>) [Relative file](example.txt:2) "
-                                          "[Absolute file](<%2>) [Missing](missing.md)")
+                           QStringLiteral("[Plan](<%1>) [Relative file][notes] "
+                                          "[Absolute file](<%2>) [Parentheses](guide(v2).txt) "
+                                          "[Missing](missing.md)\n\n"
+                                          "[notes]: ./example.txt:2 \"Reference title\"")
                                .arg(planLink, absoluteLink));
         QProcess daemon;
         daemon.setProcessEnvironment(environment);
@@ -524,13 +531,32 @@ class TranscriptFileOpeningTest final : public QObject {
             return nullptr;
         };
         const auto checkOpen = [&readingItem](faifocode::MainWindow& desktop, auto* workspace,
-                                              const QString& link, const QString& source,
-                                              int line) {
+                                              const QString& link, const QString& source, int line,
+                                              bool clickRendered = false) {
             QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
             QSignalSpy refusals(workspace, &faifocode::AgentWorkspaceView::composerErrorOccurred);
             QObject* body = nullptr;
             QTRY_VERIFY((body = readingItem(workspace->quickView()->rootObject(), readingItem)));
-            QVERIFY(QMetaObject::invokeMethod(body, "activateLink", Q_ARG(QVariant, link)));
+            if (clickRendered) {
+                auto* item = qobject_cast<QQuickItem*>(body);
+                QVERIFY(item);
+                auto* quickDocument = body->property("textDocument").value<QQuickTextDocument*>();
+                QVERIFY(quickDocument);
+                auto* document = quickDocument->textDocument();
+                const auto position = [&] { return document->toPlainText().indexOf(link); };
+                QTRY_VERIFY(position() >= 0);
+                const auto block = document->findBlock(position());
+                const auto line =
+                    block.layout()->lineForTextPosition(position() - block.position());
+                QVERIFY(line.isValid());
+                const auto rect = document->documentLayout()->blockBoundingRect(block);
+                const QPointF point(rect.left() + line.cursorToX(position() - block.position() + 1),
+                                    rect.top() + line.y() + line.height() / 2);
+                QTest::mouseClick(workspace->quickView(), Qt::LeftButton, Qt::NoModifier,
+                                  item->mapToScene(point).toPoint());
+            } else {
+                QVERIFY(QMetaObject::invokeMethod(body, "activateLink", Q_ARG(QVariant, link)));
+            }
             const auto opened = [&] {
                 const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
                 const auto* editor =
@@ -571,7 +597,8 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY(switchAnswered);
         QVERIFY2(switched, qPrintable(switchError));
         QTRY_COMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
-        checkOpen(window, agent, "example.txt:2", sourcePath, 2);
+        checkOpen(window, agent, "Relative file", sourcePath, 2, true);
+        checkOpen(window, agent, "Parentheses", parenPath, 1, true);
         checkOpen(window, agent, absoluteLink, sourcePath, 3);
         checkOpen(window, agent, planLink, planPath, 2);
         QCOMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
@@ -594,7 +621,25 @@ class TranscriptFileOpeningTest final : public QObject {
         restoredManager->selectConversation(restoredAgent->activePath(), conversation);
         QTRY_COMPARE(eventCursor(restoredManager, restoredAgent), cursor);
         checkOpen(restored, restoredAgent, planLink, planPath, 2);
-        checkOpen(restored, restoredAgent, "example.txt:2", sourcePath, 2);
+        checkOpen(restored, restoredAgent, "Relative file", sourcePath, 2, true);
+        const auto menuAction = [&]() -> QObject* {
+            for (auto* menu : restoredAgent->quickView()->rootObject()->findChildren<QObject*>(
+                     "changedFileContextMenu")) {
+                if (menu->property("targetPath").toString() == planPath)
+                    return menu->findChild<QObject*>("openChangedFileAction");
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(menuAction());
+        QVERIFY(menuAction()->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menuAction(), "triggered"));
+        auto* openedTabs = restored.findChild<QTabWidget*>("agentDetailTabs");
+        QVERIFY(openedTabs);
+        const auto currentFile = [&]() -> QString {
+            auto* editor = qobject_cast<faifocode::EditorWidget*>(openedTabs->currentWidget());
+            return editor ? editor->document().filePath() : QString{};
+        };
+        QTRY_COMPARE(currentFile(), QFileInfo(planPath).canonicalFilePath());
         if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
             !captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));

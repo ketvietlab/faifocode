@@ -643,6 +643,13 @@ records a released or directly assigned task. Git fixtures also cover late origi
 registration without changing a draft's branch, base or content. No provider quota or hosted API is used. The shared daemon and
 Team contract change retains the full Pro build and unfiltered CTest suite.
 
+Transcript file-opening regressions click rendered Markdown reference links and
+links containing parentheses, and open a changed-file card's source in the
+editor after a checkout switch and replay. The daemon worktree-context suite
+uses fake Claude and Cursor providers to verify that canonical assistant items
+keep the revision of the accepted turn context across journal replay. Cursor's
+existing worktree-switch restrictions still apply.
+
 The native desktop Planning fixtures in the Team Dialogs and Team Page suites
 use fake daemon replies. They cover capability negotiation, reopening, current
 revision gates, live read-only Markdown, and the changed-target owner prompt.

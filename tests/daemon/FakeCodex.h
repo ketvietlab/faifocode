@@ -186,6 +186,10 @@ for line in sys.stdin:
             continue
         if text == 'transcript-link-evidence':
             emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                'turnId': turn_id, 'item': {'id': 'change-' + turn_id, 'type': 'fileChange',
+                'changes': [{'path': os.environ['FAIFOCODE_FAKE_CODEX_CHANGED_FILE'],
+                             'kind': {'type': 'update'}, 'diff': ''}]}}})
+            emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                 'turnId': turn_id, 'item': {'id': 'links-' + turn_id,
                 'type': 'agentMessage', 'phase': 'final_answer',
                 'text': os.environ['FAIFOCODE_FAKE_CODEX_LINKS']}}})

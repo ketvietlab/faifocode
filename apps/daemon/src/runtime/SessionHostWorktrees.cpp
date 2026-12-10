@@ -13,6 +13,8 @@
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QThreadPool>
 #include <QUrl>
 #include <algorithm>
@@ -158,25 +160,39 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
     for (const auto& value : item.value("changes").toArray())
         reported.append(value.toObject().value("path").toString());
     const auto type = item.value("type").toString();
-    if (type == "agentMessage") {
-        // Preserve links inside the recorded worktree that occur in this exact message.
-        static const QRegularExpression links(
-            QStringLiteral(R"(\]\(\s*(?:<([^<>\r\n]+)>|([^\s()<>]+))\s*\))"));
-        auto matches = links.globalMatch(item.value("text").toString());
-        while (matches.hasNext()) {
-            const auto match = matches.next();
-            auto destination = match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
-            destination.remove(QRegularExpression(QStringLiteral(R"((:\d+){1,2}$)")));
-            const QUrl url(destination);
-            if (!url.isValid() || (!url.scheme().isEmpty() && url.scheme() != "file") ||
-                !url.host().isEmpty())
-                continue;
-            const auto linkedPath = url.path(QUrl::FullyDecoded);
-            if (QDir::isAbsolutePath(linkedPath)) {
-                reported.append(linkedPath);
-            } else if (!linkedPath.isEmpty() && !QDir::cleanPath(linkedPath).startsWith("../") &&
-                       QDir::cleanPath(linkedPath) != "..") {
-                reported.append(QDir(recordedRoot).filePath(linkedPath));
+    const auto markdown = item.value("text").toString();
+    if (type == "agentMessage" && markdown.size() <= 128 * 1024) {
+        // Use Qt's Markdown parser, as the transcript does, rather than guessing
+        // which parenthesized strings are links. Never load document resources.
+        class LinkDocument final : public QTextDocument {
+            QVariant loadResource(int, const QUrl&) override { return {}; }
+        } document;
+        document.setMarkdown(markdown,
+                             QTextDocument::MarkdownDialectGitHub | QTextDocument::MarkdownNoHTML);
+        static const QRegularExpression position(QStringLiteral(R"((:\d+){1,2}$)"));
+        for (auto block = document.begin(); block.isValid(); block = block.next()) {
+            for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
+                const auto format = fragment.fragment().charFormat();
+                if (!format.isAnchor() || format.isImageFormat())
+                    continue;
+                auto destination = format.anchorHref();
+                destination.remove(position);
+                const QUrl url(destination);
+                if (!url.isValid() || !url.host().isEmpty() ||
+                    (!url.scheme().isEmpty() && !url.isLocalFile() &&
+                     !QDir::isAbsolutePath(destination)))
+                    continue;
+                const auto linkedPath = url.isLocalFile() ? url.toLocalFile()
+                                        : !url.scheme().isEmpty()
+                                            ? QUrl::fromPercentEncoding(destination.toUtf8())
+                                            : url.path(QUrl::FullyDecoded);
+                if (linkedPath.isEmpty())
+                    continue;
+                const auto clean = QDir::cleanPath(linkedPath);
+                if (QDir::isAbsolutePath(clean))
+                    reported.append(clean);
+                else if (clean != ".." && !clean.startsWith("../"))
+                    reported.append(QDir(recordedRoot).filePath(clean));
             }
         }
     }

@@ -3257,13 +3257,26 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         return;
     }
     if (type == QStringLiteral("turn.started")) {
-        it->stored.turnId = payload.value(QStringLiteral("turn_id")).toString();
+        const auto turnId = payload.value("turn_id").toString();
+        // Claude can acknowledge the exact turn before sending turn.started.
+        const bool accepted =
+            it->startingTurn || (it->stored.state == "running" && it->stored.turnId == turnId);
+        it->stored.turnId = turnId;
+        // Canonical adapters send item events within a started turn. Pin the
+        // accepted context now, not the checkout selected when an item arrives.
+        if (accepted && !turnId.isEmpty() && it->submittedContextRevision > 0) {
+            it->turnContexts.insert(it->stored.turnId, it->submittedContextRevision);
+            payload.insert("context_revision", it->submittedContextRevision);
+            payload.insert("provenance", "turn_context");
+        }
         it->stored.state = QStringLiteral("running");
         it->startingTurn = false;
         it->attachedToProvider = true;
         journal_->upsertSession(it->stored);
-        appendEvent(*it, QStringLiteral("turn.started"),
-                    {{QStringLiteral("turn_id"), it->stored.turnId}});
+        appendEvent(*it, type,
+                    {{"turn_id", turnId},
+                     {"context_revision", payload.value("context_revision")},
+                     {"provenance", payload.value("provenance")}});
         if (std::exchange(it->interruptPending, false)) {
             const qint64 generation = it->stored.generation;
             // Cursor emits turn.started immediately before it writes session/prompt. Queue the
@@ -3309,6 +3322,15 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         for (const QString& id : std::exchange(it->stagedAttachmentIds, {}))
             (void)journal_->cancelAttachment(it->stored.id, it->stored.generation, id, 1);
         return;
+    }
+    if ((type == "item.started" || type == "item.completed") && !it->stored.turnId.isEmpty()) {
+        const auto explicitTurn = payload.value("turn_id").toString();
+        const auto revision = it->turnContexts.value(it->stored.turnId);
+        if (revision > 0 && (explicitTurn.isEmpty() || explicitTurn == it->stored.turnId)) {
+            payload.insert("turn_id", it->stored.turnId);
+            payload.insert("context_revision", revision);
+            payload.insert("provenance", "turn_context");
+        }
     }
     appendEvent(*it, type, payload);
 }

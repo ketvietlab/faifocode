@@ -262,6 +262,12 @@ for line in sys.stdin:
                 'ActionRequiredError: Your team has reached its usage limit Please reach out to '
                 'an admin to enable on-demand usage, or return on 11/15/2026 when your limit '
                 'resets.'}})
+        elif prompt == 'fixture-file-link':
+            emit({'jsonrpc': '2.0', 'method': 'session/update', 'params': {
+                'sessionId': session_id,
+                'update': {'sessionUpdate': 'agent_message_chunk',
+                           'content': {'type': 'text', 'text': '[File](./README.md:2)'}}}})
+            emit({'jsonrpc': '2.0', 'id': message_id, 'result': {'stopReason': 'end_turn'}})
         elif prompt == 'explain-plan-quote':
             emit({'jsonrpc': '2.0', 'method': 'session/update', 'params': {
                 'sessionId': session_id,
