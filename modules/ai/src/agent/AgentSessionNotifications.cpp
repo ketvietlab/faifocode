@@ -598,6 +598,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
             handleItem(session,
                        {{QStringLiteral("id"), itemId},
                         {QStringLiteral("type"), QStringLiteral("daemonUserMessage")},
+                        {QStringLiteral("clientMessageId"), clientMessageId},
                         {QStringLiteral("timestamp"), params.value("timestamp")},
                         {QStringLiteral("eventType"), params.value("eventType")},
                         {QStringLiteral("text"), text},
@@ -830,7 +831,10 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
                 ActivityNormalizer::normalize(item, TranscriptPhase::Completed,
                                               {session->id, session->transcriptGeneration,
                                                session->turnId, session->messages.size(), 1});
-            index = appendMessage(session, event.toVariantMap());
+            auto row = event.toVariantMap();
+            if (const auto id = item.value("clientMessageId").toString(); !id.isEmpty())
+                row.insert("clientMessageId", id);
+            index = appendMessage(session, row);
             session->messageIndexByItem.insert(itemId, index);
         }
         return;

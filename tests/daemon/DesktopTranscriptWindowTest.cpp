@@ -1973,7 +1973,8 @@ class DesktopTranscriptWindowTest final : public QObject {
         QCOMPARE(replayed.first().toMap().value("messageKey").toString(),
                  daemonMessageKey(3, daemonUserItemId(8)));
 
-        // T6: an id-less echo (another client) never claims a local prompt with the same text.
+        // An id-less echo (another client) does not acknowledge this local submission.
+        const auto sizeBeforeSend = desktop.messages(path).size();
         desktop.submitPrompt(
             path, "same text",
             {{"provider", "codex"}, {"model", "gpt-5.6-luna"}, {"effort", "medium"}});
@@ -1984,13 +1985,14 @@ class DesktopTranscriptWindowTest final : public QObject {
                 clientMessageId =
                     envelope.value("payload").toObject().value("client_message_id").toString();
         QVERIFY(!clientMessageId.isEmpty());
-        const auto sizeWithLocal = desktop.messages(path).size();
+        // A Desktop send has no user row until the daemon journals it.
+        QCOMPARE(desktop.messages(path).size(), sizeBeforeSend);
         daemon.push(liveEvent(id, "user.message", {{"text", "same text"}}, 9, 4));
-        QTRY_COMPARE(desktop.messages(path).size(), sizeWithLocal + 1);
+        QTRY_COMPARE(desktop.messages(path).size(), sizeBeforeSend + 1);
         const auto remote = desktop.messages(path).last().toMap();
         QCOMPARE(remote.value("itemId").toString(), daemonUserItemId(9));
         QVERIFY(remote.value("clientMessageId").toString().isEmpty());
-        // The echo carrying the local id acknowledges the local row in place.
+        // The journal echo adds exactly one local row, even with the same text.
         daemon.push(liveEvent(id, "user.message",
                               {{"text", "same text"}, {"client_message_id", clientMessageId}}, 10,
                               5));
@@ -2002,7 +2004,7 @@ class DesktopTranscriptWindowTest final : public QObject {
             }
             return false;
         }());
-        QCOMPARE(desktop.messages(path).size(), sizeWithLocal + 1);
+        QCOMPARE(desktop.messages(path).size(), sizeBeforeSend + 2);
         QCOMPARE(reset.size(), 0);
     }
 

@@ -559,8 +559,8 @@ already read changes nothing. Run it with `faifocode_team_page_tests` after chan
 ## Minimum verification
 
 For Desktop retry after a stopped provider's setup, run
-`faifocode_desktop_daemon_client_tests`, `faifocode_agent_tests` and
-`faifocode_awaiting_reply_tests`. The Qt composer fixture uses authenticated
+`faifocode_desktop_daemon_client_tests`, `faifocode_desktop_transcript_window_tests`,
+`faifocode_agent_tests` and `faifocode_awaiting_reply_tests`. The Qt composer fixture uses authenticated
 local IPC and shared fake ACP. It checks a refused message is absent from the
 transcript and journal, retry preserves command identity and the original
 attachment input, and late completion does not alter a separate draft.
