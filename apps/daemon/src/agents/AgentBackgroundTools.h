@@ -158,7 +158,7 @@ inline QString instructions() {
         "delivery=inline, continue this turn using the terminal result, even on failure. With "
         "delivery=background (or no delivery field on an older Engine), end the turn when "
         "waiting for the job and let its completion policy apply. Read only what you need. "
-        "Do not sleep, poll or "
+        "Do not poll, sleep or "
         "ask a watchdog to infer completion. A job that can wake you can also send one notice "
         "when it is still queued well before its timeout. Start long builds and tests as jobs. "
         "For CI runs and pull request checks, run a command that waits for "

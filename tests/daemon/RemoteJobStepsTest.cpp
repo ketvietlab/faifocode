@@ -386,8 +386,16 @@ class RemoteJobStepsTest final : public QObject {
             payloads.insert(query.value(0).toString(),
                             QJsonDocument::fromJson(query.value(1).toByteArray()).object());
         QCOMPARE(payloads.size(), 2);
-        QCOMPARE(payloads.value(s.id).keys(), payloads.value(local).keys());
-        QCOMPARE(payloads.value(s.id).value("summary").toString(), QString());
+        // The remote job ran and exited. The local fixture failed before launch.
+        auto remotePayload = payloads.value(s.id);
+        const auto localPayload = payloads.value(local);
+        QCOMPARE(remotePayload.take("exit_code").toInt(-1), 1);
+        const auto duration = remotePayload.take("duration_ms").toInteger(-1);
+        QVERIFY(duration >= 0);
+        QCOMPARE(s.f.task(s.id).value("duration_ms").toInteger(-1), duration);
+        QVERIFY(!localPayload.contains("duration_ms"));
+        QCOMPARE(remotePayload.keys(), localPayload.keys());
+        QCOMPARE(remotePayload.value("summary").toString(), QString());
         QCOMPARE(s.f.task(s.id).value("exit_code").toInt(), 1);
     }
 
