@@ -494,8 +494,24 @@ class TranscriptFileOpeningTest final : public QObject {
         };
         QTRY_VERIFY(eventCursor(manager, agent) > 0);
         const qint64 cursor = eventCursor(manager, agent);
+        bool resolved = false;
+        QString resolveError;
+        QJsonObject resolution;
+        client.call("session.resource.resolve", {{"event_cursor", cursor}, {"path", planPath}},
+                    conversation, 1, [&](const QJsonObject& reply, const QString& error) {
+                        resolved = true;
+                        resolveError = error;
+                        resolution = reply;
+                    });
+        QTRY_VERIFY(resolved);
+        QVERIFY2(resolution.value("ok").toBool(),
+                 qPrintable(
+                     resolveError + " " +
+                     QString::fromUtf8(QJsonDocument(resolution).toJson(QJsonDocument::Compact))));
         const auto checkOpen = [cursor](faifocode::MainWindow& desktop, auto* workspace,
                                         const QString& link, const QString& source, int line) {
+            QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
+            QSignalSpy refusals(workspace, &faifocode::AgentWorkspaceView::composerErrorOccurred);
             workspace->openTranscriptFileLink(link, cursor);
             const auto opened = [&] {
                 const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
@@ -505,20 +521,36 @@ class TranscriptFileOpeningTest final : public QObject {
                        editor->document().filePath() == QFileInfo(source).canonicalFilePath() &&
                        editor->currentLine() == line;
             };
-            QTRY_VERIFY(opened());
+            if (!QTest::qWaitFor(opened, 5000)) {
+                const auto status =
+                    messages.isEmpty() ? QString{} : messages.first().first().toString();
+                const auto refusal =
+                    refusals.isEmpty() ? QString{} : refusals.first().first().toString();
+                const auto detail =
+                    QStringLiteral("Link %1 did not open at line %2. Status: %3. Refusal: %4")
+                        .arg(link)
+                        .arg(line)
+                        .arg(status, refusal);
+                QFAIL(qPrintable(detail));
+            }
         };
         checkOpen(window, agent, planLink, planPath, 2);
 
         bool switched = false;
+        bool switchAnswered = false;
         QString switchError;
         manager->executionWorktreeCommand(
             agent->activePath(), "session.worktree.switch",
             {{"worktree_path", linked}, {"expected_context_revision", 1}},
             [&](const QJsonObject& reply, const QString& error) {
+                switchAnswered = true;
                 switched = reply.value("ok").toBool();
-                switchError = error.isEmpty() ? reply.value("error_message").toString() : error;
+                switchError =
+                    error.isEmpty()
+                        ? QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact))
+                        : error;
             });
-        QTRY_VERIFY(switched || !switchError.isEmpty());
+        QTRY_VERIFY(switchAnswered);
         QVERIFY2(switched, qPrintable(switchError));
         QTRY_COMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
         checkOpen(window, agent, "example.txt:2", sourcePath, 2);
