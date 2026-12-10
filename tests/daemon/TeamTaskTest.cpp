@@ -545,13 +545,12 @@ class TeamTaskTest final : public QObject {
         QVERIFY(teams_->beginPlanningMergeSubmission(team_, id, 2, "lead"));
         QVERIFY(!teams_->beginPlanningMergeSubmission(team_, id, 2, "user"));
         QVERIFY(!teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
-        host_.add("rev2");
-        QVERIFY(teams_
-                    ->addMember(
-                        team_,
-                        {.sessionId = "rev2", .name = "Second reviewer", .role = role::reviewer},
-                        "user")
-                    .ok());
+        host_.add("rev2", "claude");
+        const auto secondReviewer = teams_->addMember(
+            team_, {.sessionId = "rev2", .name = "Second reviewer", .role = role::reviewer},
+            "user");
+        QVERIFY2(secondReviewer.ok(),
+                 qPrintable(secondReviewer.error.value_or(TeamError{}).message));
         QVERIFY(!teams_->removeMember(team_, "rev", "user").ok());
         teams_->endPlanningMergeSubmission(team_);
         if (removeReviewer) {
