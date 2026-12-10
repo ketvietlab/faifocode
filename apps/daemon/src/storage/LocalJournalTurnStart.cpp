@@ -28,7 +28,8 @@ QJsonObject LocalJournal::decisionTurnEvent(const QString& sessionId, qint64 gen
 }
 
 QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJsonObject& prompt,
-                                         const QJsonObject& configuration, QString* error) {
+                                         const QJsonObject& configuration, QString* error,
+                                         const QJsonObject& decisionLaunch) {
     const qint64 count = configuration.isEmpty() ? 2 : 3;
     if (session.lastCursor < 0 || session.lastCursor > std::numeric_limits<qint64>::max() - count) {
         if (error)
@@ -63,6 +64,16 @@ QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJs
                                 {{QStringLiteral("context_revision"), session.contextRevision}},
                                 &appendError, {}, false) < 0)
         return fail(appendError);
+    if (!decisionLaunch.isEmpty()) {
+        QSqlQuery launch(database_);
+        launch.prepare("INSERT OR REPLACE INTO decision_launches VALUES (?, ?, ?, ?)");
+        launch.addBindValue(session.id);
+        launch.addBindValue(session.generation);
+        launch.addBindValue(session.currentTurnSequence + 1);
+        launch.addBindValue(QJsonDocument(decisionLaunch).toJson(QJsonDocument::Compact));
+        if (!launch.exec())
+            return fail(launch.lastError().text());
+    }
     if (!configuration.isEmpty() &&
         appendEventWithMutation(session.id, session.generation,
                                 QStringLiteral("session.configuration_changed"), configuration,
@@ -76,6 +87,28 @@ QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJs
     if (!database_.commit())
         return fail(database_.lastError().text());
     return events;
+}
+
+QJsonObject LocalJournal::pendingDecisionLaunch(const StoredSession& session) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT launch FROM decision_launches WHERE session_id = ? "
+                  "AND generation = ? AND turn_sequence = ?");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(session.currentTurnSequence);
+    if (!query.exec() || !query.next())
+        return {};
+    return QJsonDocument::fromJson(query.value(0).toByteArray()).object();
+}
+
+bool LocalJournal::claimDecisionLaunch(const StoredSession& session) {
+    QSqlQuery query(database_);
+    query.prepare("DELETE FROM decision_launches WHERE session_id = ? "
+                  "AND generation = ? AND turn_sequence = ?");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(session.currentTurnSequence);
+    return query.exec() && query.numRowsAffected() == 1;
 }
 
 } // namespace faifocode::daemon

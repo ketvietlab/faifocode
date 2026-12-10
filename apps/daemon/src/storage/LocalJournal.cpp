@@ -164,6 +164,10 @@ bool LocalJournal::initialize() {
                        "mode TEXT NOT NULL DEFAULT 'default', "
                        "provider_threads TEXT NOT NULL DEFAULT '{}', "
                        "last_turn_started_at TEXT NOT NULL DEFAULT '')"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS decision_launches ("
+                       "session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, "
+                       "generation INTEGER NOT NULL, turn_sequence INTEGER NOT NULL, "
+                       "launch TEXT NOT NULL)"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS worktree_catalog ("
                        "path TEXT PRIMARY KEY, catalog_revision INTEGER NOT NULL DEFAULT 0, "
                        "lifecycle_revision INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, "

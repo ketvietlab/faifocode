@@ -6,7 +6,8 @@
 namespace faifocode::daemon {
 
 bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
-                                   const QJsonObject& configuration, QString* error) {
+                                   const QJsonObject& configuration, QString* error,
+                                   const QJsonObject& decisionLaunch) {
     const QString id = session.stored.id;
     const qint64 generation = session.stored.generation;
     const QPointer<SessionHost> alive(this);
@@ -20,7 +21,8 @@ bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
     auto current = sessions_.find(id);
     if (current == sessions_.end() || current->stored.generation != generation)
         return false;
-    const auto events = journal_->appendTurnStart(current->stored, prompt, configuration, error);
+    const auto events =
+        journal_->appendTurnStart(current->stored, prompt, configuration, error, decisionLaunch);
     if (events.isEmpty())
         return false;
     current->lastJournalError.clear();

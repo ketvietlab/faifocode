@@ -194,6 +194,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString lastAnswerText;
         bool decisionRequested{false};
         QJsonObject turnDecision;
+        bool decisionLaunchPending{false};
         // The provider turn that last completed in the current provider process. A repeated
         // completion for it, or a late turn/started, must not end or restart the turn that runs
         // now. Cleared when the process stops or reloads, since the next one may reuse ids.
@@ -733,7 +734,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     bool appendEvent(Session& session, const QString& type, const QJsonObject& payload,
                      QString* error = nullptr);
     bool journalTurnStart(Session& session, const QJsonObject& prompt,
-                          const QJsonObject& configuration, QString* error);
+                          const QJsonObject& configuration, QString* error,
+                          const QJsonObject& decisionLaunch = {});
+    void recoverDecisionLaunches();
+    bool claimDecisionDispatch(Session& session, const QString& directory);
     bool journalEvent(Session& session, const QString& type, const QJsonObject& payload,
                       QString* error = nullptr);
     bool flushDelta(Session& session, QString* error = nullptr);

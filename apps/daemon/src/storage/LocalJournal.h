@@ -330,7 +330,10 @@ class LocalJournal final {
     [[nodiscard]] QJsonArray appendTurnStart(const StoredSession& session,
                                              const QJsonObject& prompt,
                                              const QJsonObject& configuration,
-                                             QString* error = nullptr);
+                                             QString* error = nullptr,
+                                             const QJsonObject& decisionLaunch = {});
+    [[nodiscard]] QJsonObject pendingDecisionLaunch(const StoredSession& session) const;
+    [[nodiscard]] bool claimDecisionLaunch(const StoredSession& session);
     [[nodiscard]] QJsonObject decisionTurnEvent(const QString& sessionId, qint64 generation,
                                                 qint64 turn, const QString& type) const;
     [[nodiscard]] std::optional<bool> hasBackgroundWakeHoldNotice(const QString& sessionId,

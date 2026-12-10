@@ -149,8 +149,10 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
         {QStringLiteral("note"),
          QStringLiteral("This turn will end as Waiting for you. Ask the question in your "
                         "final answer.")}};
-    if (choices.isEmpty())
+    if (choices.isEmpty()) {
+        it->turnDecision = {};
         return result;
+    }
 
     const auto summary = payload.value("summary").toString().trimmed();
     auto& decision = it->turnDecision;
@@ -249,6 +251,8 @@ QJsonObject SessionHost::answerUserDecision(const QJsonObject& request) {
     }
     if (reply.isEmpty())
         return failure("invalid_choice", "Choose one of this request's replies.");
+    if (executionDirectory(*session) != stored.worktreePath)
+        return stale();
     // Do not copy client options, text, an actor or approval fields. Only the authenticated
     // owner command can supply this metadata to the existing user-message transaction.
     const QJsonObject turnRequest{
@@ -263,6 +267,55 @@ QJsonObject SessionHost::answerUserDecision(const QJsonObject& request) {
                       {"choice_id", choiceId},
                       {"label", label},
                       {"source", "owner"}});
+}
+
+void SessionHost::recoverDecisionLaunches() {
+    for (const QString& id : sessions_.keys()) {
+        auto session = sessions_.find(id);
+        if (session == sessions_.end() || !session->decisionLaunchPending)
+            continue;
+        const auto& stored = session->stored;
+        const auto launch = journal_->pendingDecisionLaunch(stored);
+        const auto event = journal_->decisionTurnEvent(id, stored.generation,
+                                                       stored.currentTurnSequence, "user.message");
+        const auto prompt = event.value("payload").toObject();
+        const auto* team = leaderIntegrationTeam(id);
+        const auto* round = team ? team->activePlanningRound() : nullptr;
+        auto input = launch.value("input").toArray();
+        const auto options = launch.value("options").toObject();
+        if (launch.value("worktree") != stored.worktreePath ||
+            launch.value("context_revision") != stored.contextRevision ||
+            launch.value("planning_round").toString() != (round ? round->id : QString{}) ||
+            launch.value("planning_revision").toInteger() != (round ? round->revision : 0) ||
+            executionDirectory(*session) != stored.worktreePath ||
+            options.value("provider") != stored.adapter || input.isEmpty() ||
+            prompt.value("decision_reply").toObject().value("source") != "owner") {
+            failTurnStart(*session,
+                          QStringLiteral("The decision's original scope is no longer available."));
+            continue;
+        }
+        session->submittedContextRevision = stored.contextRevision;
+        noteWorktreesBeforeTurn(*session);
+        if (teams_)
+            teams_->userMessageReceived(id);
+        addAgentContext(*session, prompt.value("text").toString(), input, true);
+        prepareTurn(id, stored.generation, input, options);
+    }
+}
+
+bool SessionHost::claimDecisionDispatch(Session& session, const QString& directory) {
+    if (!session.decisionLaunchPending)
+        return true;
+    if (directory != session.stored.worktreePath ||
+        !journal_->claimDecisionLaunch(session.stored)) {
+        failTurnStart(
+            session,
+            QStringLiteral("The decision could not be dispatched to its original checkout."));
+        return false;
+    }
+    // Once launch may have reached a provider, a restart must not replay authority.
+    session.decisionLaunchPending = false;
+    return true;
 }
 
 // "Mark as done": the user saw the question and needs nothing more from this turn.

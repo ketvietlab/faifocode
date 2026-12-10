@@ -115,6 +115,11 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     if (it == sessions_.end() || it->stored.generation != generation) {
         return;
     }
+    if (it->decisionLaunchPending && executionDirectory(*it) != it->stored.worktreePath) {
+        failTurnStart(*it,
+                      QStringLiteral("The decision's original checkout is no longer available."));
+        return;
+    }
     noteProviderRuntime(sessionId, generation);
     prepareManagedTaskOrigin(*it, options);
     const qint64 compactWindow = options.value(QStringLiteral("compactWindow")).toInteger();
@@ -275,6 +280,8 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
     }
     if (!teamRole.isEmpty())
         params.insert(QStringLiteral("teamRole"), teamRole);
+    if (!claimDecisionDispatch(*it, params.value("cwd").toString()))
+        return;
     claude->call(
         QStringLiteral("turn/start"), params,
         [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString()](
@@ -353,6 +360,8 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
     const QString teamRole = teamMembership(sessionId).value(QStringLiteral("role")).toString();
     if (!teamRole.isEmpty())
         params.insert(QStringLiteral("teamRole"), teamRole);
+    if (!claimDecisionDispatch(*it, params.value("cwd").toString()))
+        return;
     target->call(
         QStringLiteral("turn/start"), params,
         [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString()](
@@ -427,6 +436,8 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             params.insert(key, value);
         }
     }
+    if (!claimDecisionDispatch(*it, params.value("cwd").toString()))
+        return;
     adapter_->call(
         QStringLiteral("turn/start"), params,
         [this, sessionId, generation](const QJsonObject& result, const QString& providerError) {
@@ -464,6 +475,8 @@ void SessionHost::abandonTurnApprovals(const QString& sessionId) {
 }
 
 void SessionHost::failTurnStart(Session& session, const QString& message) {
+    if (std::exchange(session.decisionLaunchPending, false))
+        (void)journal_->claimDecisionLaunch(session.stored);
     session.mutationOrigin.revoke();
     session.startingTurn = false;
     // A Stop pressed while this turn was starting belongs to it; kept, it would interrupt the

@@ -402,13 +402,16 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                     qWarning("Unable to clear the stale thread of %s", qUtf8Printable(stored.id));
             }
         }
-        // A restarted daemon has no provider process for turns that were in flight, and
-        // nothing ever resumes them. Record them as interrupted instead of an open-ended
-        // "recovering" state that clients render as running forever.
-        if (session.stored.state == QStringLiteral("running") ||
-            session.stored.state == QStringLiteral("starting") ||
-            session.stored.state == QStringLiteral("recovering") ||
-            session.stored.state == QStringLiteral("offline")) {
+        // Only an accepted decision that has not reached the dispatch boundary can resume.
+        // Record turns that might have reached a provider as interrupted.
+        session.decisionLaunchPending = stored.state == QStringLiteral("starting") &&
+                                        !journal_->pendingDecisionLaunch(stored).isEmpty();
+        session.startingTurn = session.decisionLaunchPending;
+        if (!session.decisionLaunchPending &&
+            (session.stored.state == QStringLiteral("running") ||
+             session.stored.state == QStringLiteral("starting") ||
+             session.stored.state == QStringLiteral("recovering") ||
+             session.stored.state == QStringLiteral("offline"))) {
             session.stored.state = QStringLiteral("interrupted");
             session.stored.turnId.clear();
             if (!journal_->upsertSession(session.stored))
@@ -419,8 +422,22 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         // Clients read a turn as running until its turn.completed arrives, so an interrupted
         // turn without one kept the phone's composer locked.
         auto inserted = sessions_.insert(stored.id, session);
+        const bool interruptedDecision =
+            inserted->stored.state == QStringLiteral("interrupted") &&
+            !journal_
+                 ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
+                                     "user.message")
+                 .value("payload")
+                 .toObject()
+                 .value("decision_reply")
+                 .toObject()
+                 .isEmpty() &&
+            journal_
+                ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
+                                    "turn.completed")
+                .isEmpty();
         if (inserted->stored.state == QStringLiteral("interrupted") &&
-            journal_->hasOpenTurn(stored.id, stored.generation))
+            (interruptedDecision || journal_->hasOpenTurn(stored.id, stored.generation)))
             (void)appendEvent(*inserted, QStringLiteral("turn.completed"),
                               turnCompletion(*inserted, QStringLiteral("interrupted")));
         // Older builds could persist an entire pasted handoff as a provider title.
@@ -458,6 +475,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
             qWarning("Unable to number conversation %s: %s", qUtf8Printable(session.stored.id),
                      qUtf8Printable(numberError));
     }
+    QTimer::singleShot(0, this, &SessionHost::recoverDecisionLaunches);
     QTimer::singleShot(0, agents_, &AgentBroker::resume);
 
     connect(adapter_, &CodexAdapter::notificationReceived, this,
@@ -1442,10 +1460,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         return error(
             QStringLiteral("computer_policy_error"),
             QStringLiteral("FaifoCode could not turn off computer use for this remote turn."));
-    // Persist repository identity before a checkout is removed; git runs off this thread.
-    rememberRepositoryIdentity(it->stored.worktreePath);
     const QString turnDirectory = executionDirectory(*it);
     const bool worktreeMissing = turnDirectory != it->stored.worktreePath;
+    if (!ownerDecision.isEmpty() && worktreeMissing)
+        return error("stale_decision", "The decision's original checkout is no longer available.");
+    // Persist repository identity before a checkout is removed; git runs off this thread.
+    rememberRepositoryIdentity(it->stored.worktreePath);
     noteWorktreesBeforeTurn(*it);
     QJsonArray input = payload.value(QStringLiteral("input")).toArray();
     if (input.isEmpty()) {
@@ -1580,32 +1600,6 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                              {"adapter", it->stored.adapter}};
         }
     }
-    const QPointer<SessionHost> acceptingHost(this);
-    const bool accepted =
-        appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration, &appendError);
-    if (acceptingHost.isNull())
-        return error("session_unavailable", "The session host closed during turn acceptance.");
-    it = sessions_.find(sessionId);
-    if (it == sessions_.end() || it->stored.generation != previous.generation)
-        return error("session_unavailable", "The session changed during turn acceptance.");
-    if (!accepted) {
-        // Prior stream flushes can advance counters; restore only the draft
-        // configuration/state, leaving those already accepted stream events intact.
-        it->stored.state = previous.state;
-        it->stored.model = previous.model;
-        it->stored.effort = previous.effort;
-        it->stored.executionPolicy = previous.executionPolicy;
-        it->stored.compactWindow = previous.compactWindow;
-        it->stored.configurationRevision = previous.configurationRevision;
-        releaseTurnAttachments(*it);
-        return error("journal_error", appendError);
-    }
-    finishTeamProviderSwitch(*it, teamSwitch);
-    if (agentOrigin.isEmpty() && !payload.contains("schedule_id"))
-        resumeManagedTaskWake(sessionId, it->stored.generation);
-    it->startingTurn = true;
-    it->stopRequested = false;
-    it->stoppedBy.clear();
     QJsonObject turnOptions = options;
     turnOptions.insert(QStringLiteral("provider"), it->stored.adapter);
     turnOptions.insert(QStringLiteral("model"), it->stored.model);
@@ -1629,6 +1623,81 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                        context_harness::compactWindowJson(it->stored.compactWindow));
     // ADR 0139: the provider's own compaction command, with nothing FaifoCode adds to a turn.
     const bool compaction = agentOrigin.value(QStringLiteral("compaction")).isString();
+    if (!compaction) {
+        if (it->stored.contextRevision > 1) {
+            const QJsonObject context{{"worktree_path", turnDirectory},
+                                      {"context_revision", it->stored.contextRevision}};
+            input.append(
+                QJsonObject{{"type", "text"},
+                            {"text", QStringLiteral("FaifoCode execution context for this turn: %1")
+                                         .arg(QString::fromUtf8(QJsonDocument(context).toJson(
+                                             QJsonDocument::Compact)))}});
+        }
+        if (worktreeMissing)
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral("FaifoCode: this conversation's worktree %1 is missing or now "
+                                "holds another repository, so this turn runs in %2. If you "
+                                "recreate a worktree for this work, FaifoCode moves the "
+                                "conversation to it after the turn.")
+                     .arg(it->stored.worktreePath, turnDirectory)}});
+        if (planningAuthor) {
+            const auto* planTeam = leaderIntegrationTeam(sessionId);
+            const auto* round = planTeam ? planTeam->activePlanningRound() : nullptr;
+            if (round)
+                input.append(QJsonObject{
+                    {"type", "text"},
+                    {"text",
+                     QStringLiteral(
+                         "Managed Planning round %1, revision %2. "
+                         "Your checkout is %3. Use team_planning_write "
+                         "for %4. Use team_get for current scope and PR state. "
+                         "Do not create or assign implementation tasks before "
+                         "the verified merge. This turn is read-only outside the plan tool.")
+                         .arg(round->id)
+                         .arg(round->revision)
+                         .arg(round->branch(planTeam->id), round->path())}});
+        }
+    }
+
+    const auto* decisionRound = planningAuthor ? leaderTeam->activePlanningRound() : nullptr;
+    const auto decisionLaunch =
+        ownerDecision.isEmpty()
+            ? QJsonObject{}
+            : QJsonObject{{"input", input},
+                          {"options", turnOptions},
+                          {"worktree", turnDirectory},
+                          {"context_revision", it->stored.contextRevision},
+                          {"planning_round", decisionRound ? decisionRound->id : QString{}},
+                          {"planning_revision", decisionRound ? decisionRound->revision : 0}};
+    const QPointer<SessionHost> acceptingHost(this);
+    const bool accepted = appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration,
+                                                                    &appendError, decisionLaunch);
+    if (acceptingHost.isNull())
+        return error("session_unavailable", "The session host closed during turn acceptance.");
+    it = sessions_.find(sessionId);
+    if (it == sessions_.end() || it->stored.generation != previous.generation)
+        return error("session_unavailable", "The session changed during turn acceptance.");
+    if (!accepted) {
+        // Prior stream flushes can advance counters; restore only the draft
+        // configuration/state, leaving those already accepted stream events intact.
+        it->stored.state = previous.state;
+        it->stored.model = previous.model;
+        it->stored.effort = previous.effort;
+        it->stored.executionPolicy = previous.executionPolicy;
+        it->stored.compactWindow = previous.compactWindow;
+        it->stored.configurationRevision = previous.configurationRevision;
+        releaseTurnAttachments(*it);
+        return error("journal_error", appendError);
+    }
+    it->decisionLaunchPending = !decisionLaunch.isEmpty();
+    finishTeamProviderSwitch(*it, teamSwitch);
+    if (agentOrigin.isEmpty() && !payload.contains("schedule_id"))
+        resumeManagedTaskWake(sessionId, it->stored.generation);
+    it->startingTurn = true;
+    it->stopRequested = false;
+    it->stoppedBy.clear();
     if (compaction) {
         it->compactingIdle = true;
         turnOptions.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
@@ -1637,39 +1706,6 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                    {QStringLiteral("session_id"), sessionId},
                    {QStringLiteral("session_generation"), it->stored.generation},
                    {QStringLiteral("last_event_cursor"), it->stored.lastCursor}});
-    }
-    if (it->stored.contextRevision > 1) {
-        const QJsonObject context{{"worktree_path", turnDirectory},
-                                  {"context_revision", it->stored.contextRevision}};
-        input.append(QJsonObject{
-            {"type", "text"},
-            {"text",
-             QStringLiteral("FaifoCode execution context for this turn: %1")
-                 .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
-    }
-    if (worktreeMissing)
-        input.append(QJsonObject{
-            {"type", "text"},
-            {"text", QStringLiteral("FaifoCode: this conversation's worktree %1 is missing or now "
-                                    "holds another repository, so this turn runs in %2. If you "
-                                    "recreate a worktree for this work, FaifoCode moves the "
-                                    "conversation to it after the turn.")
-                         .arg(it->stored.worktreePath, turnDirectory)}});
-    if (planningAuthor) {
-        const auto* planTeam = leaderIntegrationTeam(sessionId);
-        const auto* round = planTeam ? planTeam->activePlanningRound() : nullptr;
-        if (round)
-            input.append(QJsonObject{
-                {"type", "text"},
-                {"text",
-                 QStringLiteral("Managed Planning round %1, revision %2. "
-                                "Your checkout is %3. Use team_planning_write "
-                                "for %4. Use team_get for current scope and PR state. "
-                                "Do not create or assign implementation tasks before "
-                                "the verified merge. This turn is read-only outside the plan tool.")
-                     .arg(round->id)
-                     .arg(round->revision)
-                     .arg(round->branch(planTeam->id), round->path())}});
     }
     if (agentOrigin.isEmpty()) {
         if (teams_ && !payload.contains(QStringLiteral("schedule_id")))

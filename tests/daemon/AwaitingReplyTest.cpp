@@ -9,8 +9,10 @@
 #include "storage/LocalJournal.h"
 
 #include "AgentTestFixture.h"
+#include "LocalOwnerRequest.h"
 
 #include <QJsonArray>
+#include <QProcess>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -178,13 +180,20 @@ class AwaitingReplyTest final : public QObject {
         QTest::newRow("decline") << "decline";
         QTest::newRow("composer") << "custom";
         QTest::newRow("mark-done") << "dismiss";
+        QTest::newRow("summary-only-supersedes") << "summary";
+        QTest::newRow("no-checkout-fallback") << "missing";
+        QTest::newRow("no-repository-fallback") << "replaced";
+        QTest::newRow("restart-before-dispatch") << "recover";
+        QTest::newRow("restart-after-dispatch") << "claimed";
     }
 
     void structuredChoicesAreValidatedAndScopedToTheCompletedTurn() {
         QFETCH(QString, flow);
         Fixture fixture;
         QVERIFY(fixture.open());
-        const QString id = fixture.start("claude", "needs-approval");
+        QVERIFY(QDir(fixture.directory.path()).mkdir("checkout"));
+        const QString path = fixture.directory.filePath("checkout");
+        const QString id = fixture.start("claude", "needs-approval", {}, path);
         QVERIFY(!id.isEmpty());
         const auto pending = [&] {
             return fixture.host
@@ -199,7 +208,9 @@ class AwaitingReplyTest final : public QObject {
         constexpr auto summary = "Merge #41 and #42 into integration?";
         const QJsonObject allow{{"id", "allow"},
                                 {"label", "Allow both merges"},
-                                {"reply", "Merge #41 and #42 into integration."}};
+                                {"reply", flow == "claimed"
+                                              ? "please hang after this fixture"
+                                              : "Merge #41 and #42 into integration."}};
         const QJsonObject decline{
             {"id", "decline"}, {"label", "Decline"}, {"reply", "Do not merge #41 or #42."}};
         QVERIFY(!record({{"summary", 42}}).value("ok").toBool());
@@ -222,6 +233,8 @@ class AwaitingReplyTest final : public QObject {
         QVERIFY2(receipt.value("ok").toBool(), qPrintable(text(receipt)));
         QVERIFY(!receipt.value("request_id").toString().isEmpty());
         QCOMPARE(record(submitted), receipt); // Lost MCP response can be retried.
+        if (flow == "summary")
+            QVERIFY(record({{"summary", "Different question without choices?"}})["ok"].toBool());
         const QJsonObject resolved = fixture.host->handleCommand(
             request("approval.resolve",
                     {{"approval_id", pending().first().toObject().value("approval_id")},
@@ -232,6 +245,21 @@ class AwaitingReplyTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 5000);
         const auto decision =
             fixture.payloads(id, "turn.completed").first().value("decision_request").toObject();
+        if (flow == "summary") {
+            QVERIFY(awaiting(fixture, id));
+            QVERIFY(decision.isEmpty());
+            const auto staleChoice = localOwnerRequest(
+                fixture.host.get(), request("session.decision.answer",
+                                            {{"request_id", receipt.value("request_id")},
+                                             {"revision", receipt.value("revision")},
+                                             {"turn_sequence", 1},
+                                             {"expected_context_revision", 1},
+                                             {"choice_id", "allow"}},
+                                            id, 1));
+            QCOMPARE(staleChoice.value("error_code").toString(), "stale_decision");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            return;
+        }
         QCOMPARE(decision.value("session_id").toString(), id);
         QCOMPARE(decision.value("session_generation").toInteger(), 1);
         QCOMPARE(decision.value("turn_sequence").toInteger(), 1);
@@ -248,6 +276,9 @@ class AwaitingReplyTest final : public QObject {
             {"choice_id", flow == "decline" ? "decline" : "allow"}};
         const auto answer = [&](const QString& client) {
             return fixture.host->handleCommand(request(operation, identity, id, 1), client);
+        };
+        const auto answerIpc = [&] {
+            return localOwnerRequest(fixture.host.get(), request(operation, identity, id, 1));
         };
         const auto window = [&] {
             return fixture.host->handleCommand(request("session.transcript_window", {}, id, 1),
@@ -268,6 +299,51 @@ class AwaitingReplyTest final : public QObject {
                  "stale_decision");
         QCOMPARE(fixture.count(id, "user.message"), 1);
 
+        if (flow == "missing" || flow == "replaced") {
+            if (flow == "missing")
+                QVERIFY(QDir().rmdir(path));
+            else {
+                const auto original = fixture.directory.filePath("original-repository");
+                QCOMPARE(QProcess::execute("git", {"init", "-q", original}), 0);
+                QVERIFY(fixture.journal->rememberWorktreeRepository(
+                    QFileInfo(path).canonicalFilePath(), QFileInfo(original).canonicalFilePath()));
+                QCOMPARE(QProcess::execute("git", {"init", "-q", path}), 0);
+            }
+            QCOMPARE(answerIpc().value("error_code").toString(), "stale_decision");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            return;
+        }
+        if (flow == "recover") {
+            connect(fixture.host.get(), &SessionHost::eventReady, this,
+                    [&](const QJsonObject& event) {
+                        if (event.value("event_type") == "user.message" &&
+                            event.value("payload").toObject().contains("decision_reply"))
+                            fixture.host
+                                .reset(); // Acceptance committed, provider dispatch has not run.
+                    });
+            (void)answerIpc();
+            QVERIFY(!fixture.host);
+            const auto first = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
+            QVERIFY(!logText(fixture.claudeLog).contains(first.toUtf8()));
+            QTRY_COMPARE(fixture.count(id, "user.message"), 2);
+            fixture.restart();
+            QVERIFY(answerIpc().value("duplicate").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+            QCOMPARE(logText(fixture.claudeLog).count(first.toUtf8()), 1);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            return;
+        }
+        if (flow == "claimed") {
+            QVERIFY(answerIpc().value("ok").toBool());
+            const auto first = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
+            QTRY_VERIFY(logText(fixture.claudeLog).contains(first.toUtf8()));
+            fixture.claude->stop();
+            fixture.restart();
+            QVERIFY(answerIpc().value("duplicate").toBool());
+            QCOMPARE(logText(fixture.claudeLog).count(first.toUtf8()), 1);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            return;
+        }
         if (flow == "dismiss") {
             QVERIFY(
                 fixture.host->handleCommand(request("session.mark_done", {}, id, 1), "desktop-test")
@@ -300,7 +376,7 @@ class AwaitingReplyTest final : public QObject {
             QCOMPARE(window().value("active_decision_request_id"), receipt.value("request_id"));
             QVERIFY(sql(fixture, "DROP TRIGGER reject_decision"));
         }
-        const auto submittedReply = answer("desktop-test");
+        const auto submittedReply = answerIpc();
         QVERIFY2(submittedReply.value("ok").toBool(), qPrintable(text(submittedReply)));
         QVERIFY(answer("second-window").value("duplicate").toBool());
         auto other = identity;

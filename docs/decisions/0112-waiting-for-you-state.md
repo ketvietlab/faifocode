@@ -52,7 +52,8 @@ A structured request is published in the successful turn's
 `request_id`, its revision, the conversation and generation, the local turn
 sequence, and the execution context revision. An identical registration retry
 in the same turn returns the same receipt. A different structured registration
-supersedes it. An interrupted or unsuccessful turn does not offer actions.
+supersedes it. A later summary-only registration also supersedes it, without
+offering actions. An interrupted or unsuccessful turn does not offer actions.
 
 Scope belongs in both the question and the suggested reply. The client should
 make the exact reply available when presenting the action. A choice represents
@@ -67,14 +68,20 @@ and `request_id`, `revision`, `turn_sequence`, `expected_context_revision`
 and `choice_id` in the payload. Agent and relay connections cannot invoke
 this operation. The host resolves the reply from the stored request, never from
 input supplied by the caller. No provider permission or execution option changes.
+A reply waits for deferred leader checkout preparation when needed, but cannot
+follow a move or fall back to a different directory if its checkout is missing
+or points at a different repository.
 
 The existing turn-acceptance transaction stores the reply as a single
 `user.message`, including host-attributed `decision_reply` metadata. It then
-starts the next turn normally. An exact retry returns the existing receipt
-without starting a turn. A competing choice cannot replace it. If the journal
-rejects the turn, no ghost message is queued and the owner can try again. If the
-daemon stops after acceptance, ordinary interruption recovery applies. It never
-replays an accepted owner reply as a fresh command.
+records a private launch intent in the same transaction. An exact retry returns
+the existing receipt without scheduling a second turn. A competing choice
+cannot replace it. If the journal rejects the turn, no ghost message is queued
+and the owner can try again. On restart, a previously accepted but undispatched
+turn resumes from its intent only if the original execution scope is still
+available. The host consumes the intent before handing the owner reply to a
+provider. Once dispatch may have reached the provider, an interrupted turn is
+never replayed automatically. Recovery does not create a second owner message.
 
 A later turn, generation or execution context makes old choices read-only.
 Mark as done journals `decision.dismissed` and sends no owner response. Neither
