@@ -801,6 +801,11 @@ and `faifocode_daemon_session_fork_tests`. Verify a completed tool read/edit
 in a plain directory and through macOS temporary-directory aliases, denial of
 forged paths or sibling access, cross-conversation and fork isolation, symlink
 and traversal refusal, and rejection of an authenticated relay write attempt.
+For transcript source changes, verify that the actual Open resource button
+preserves literal percent escapes and special characters in live and restored
+rows after switching checkouts. Fork and reopen the journal to check inherited
+turn receipts, rejection without a receipt or with a replacement checkout, and
+separate source receipts for new fork turns.
 
 - Documentation-only: `git diff --check`; validate any edited YAML/JSON.
 - Multirow journal append changes: the daemon protocol fault fixture verifies

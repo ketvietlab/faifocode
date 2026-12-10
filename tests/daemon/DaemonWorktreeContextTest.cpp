@@ -1483,23 +1483,33 @@ class DaemonWorktreeContextTest final : public QObject {
                       {{"prompt", "hello"}, {"expected_context_revision", 2}})["ok"]
                 .toBool();
         };
-        const auto recordLink = [&](const QString& turn) {
-            const auto session = f.journal->sessions().first();
+        const auto stored = [&](const QString& id) {
+            for (const auto& session : f.journal->sessions())
+                if (session.id == id)
+                    return session;
+            return StoredSession{};
+        };
+        const auto recordLink = [&](const QString& turn,
+                                    const QString& sessionId = "conversation") {
+            const auto session = stored(sessionId);
             f.provider->notificationReceived(
                 "item/completed", {{"threadId", session.threadId},
                                    {"turnId", turn},
                                    {"item", QJsonObject{{"id", "note-" + turn},
                                                         {"type", "agentMessage"},
                                                         {"text", "[Note](README.md)"}}}});
-            return f.journal->compactedEventsAfter("conversation", 1, session.lastCursor, 1)
-                .events.first()
+            return f.journal->compactedEventsAfter(sessionId, 1, session.lastCursor, 1)
+                .events.at(0)
                 .toObject()
                 .value("cursor")
                 .toInteger();
         };
-        const auto resolve = [&](qint64 cursor, const QString& label) {
-            return f.call("session.resource.resolve", label,
-                          {{"event_cursor", cursor}, {"path", "README.md"}});
+        const auto resolve = [&](qint64 cursor, const QString& label,
+                                 const QString& sessionId = "conversation") {
+            auto command = request("session.resource.resolve", label,
+                                   {{"event_cursor", cursor}, {"path", "README.md"}});
+            command.insert("session_id", sessionId);
+            return f.host->handleCommand(command, "isolated-context-test");
         };
         QVERIFY(start("start-original"));
         QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
@@ -1520,25 +1530,59 @@ class DaemonWorktreeContextTest final : public QObject {
         QCOMPARE(resolve(fallback, "fallback-after-restore")["worktree_path"].toString(), f.a);
         QCOMPARE(resolve(original, "original-after-restore")["worktree_path"].toString(), f.b);
 
+        const auto noReceipt = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"resource_refs",
+              QJsonArray{QJsonObject{{"context_revision", 2}, {"path", "README.md"}}}}});
+        QVERIFY(noReceipt > fallback);
+        QJsonObject forkReply;
+        f.host->forkSession(request("session.fork", "fork-links", {{"fork_session_id", "fork"}}),
+                            [&](const QJsonObject& reply) { forkReply = reply; });
+        QTRY_VERIFY(!forkReply.isEmpty());
+        QVERIFY2(forkReply["ok"].toBool(), qPrintable(QString(QJsonDocument(forkReply).toJson())));
+        const auto forkResolve = [&](qint64 cursor, const QString& label) {
+            return resolve(cursor, label, "fork");
+        };
+        const auto restart = [&] {
+            f.host.reset();
+            f.journal.reset();
+            f.journal = std::make_unique<LocalJournal>(f.directory.filePath("journal.sqlite"));
+            f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        };
+        restart();
+        QVERIFY(f.journal->isOpen());
+        QCOMPARE(forkResolve(original, "fork-original")["worktree_path"].toString(), f.b);
+        QCOMPARE(forkResolve(fallback, "fork-fallback")["worktree_path"].toString(), f.a);
+        QCOMPARE(forkResolve(noReceipt, "fork-no-receipt")["error_code"].toString(),
+                 "resource_context_unknown");
+
         // A newly created linked worktree at the same path runs at the same revision,
         // but must never inherit the old turn's identity.
         QVERIFY(git(f.a, {"worktree", "move", f.b, parked}));
         QVERIFY(git(f.a, {"worktree", "add", "-b", "recreated", f.b}));
         QVERIFY(writeNote(f.b, "recreated"));
         QVERIFY(start("start-recreated"));
-        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
-        QCOMPARE(f.journal->sessions().first().contextRevision, 2);
+        QTRY_COMPARE(stored("conversation").state, QString("ready"));
+        QCOMPARE(stored("conversation").contextRevision, 2);
         const auto recreated = recordLink("turn-3");
         QVERIFY(recreated > fallback);
-        f.host.reset();
-        f.journal.reset();
-        f.journal = std::make_unique<LocalJournal>(f.directory.filePath("journal.sqlite"));
+        auto newForkTurn = request("session.start_turn", "start-fork-turn",
+                                   {{"prompt", "hello"}, {"expected_context_revision", 2}});
+        newForkTurn.insert("session_id", "fork");
+        QVERIFY(f.host->handleCommand(newForkTurn, "isolated-context-test")["ok"].toBool());
+        QTRY_COMPARE(stored("fork").state, QString("ready"));
+        const auto forkCursor = recordLink("turn-4", "fork");
+        QVERIFY(forkCursor > noReceipt);
+        restart();
         QVERIFY(f.journal->isOpen());
-        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
         QCOMPARE(resolve(original, "original-replayed")["error_code"].toString(),
                  "resource_context_unknown");
         QCOMPARE(resolve(fallback, "fallback-replayed")["worktree_path"].toString(), f.a);
         QCOMPARE(resolve(recreated, "recreated-replayed")["worktree_path"].toString(), f.b);
+        QCOMPARE(forkResolve(original, "fork-replaced")["error_code"].toString(),
+                 "resource_context_unknown");
+        QCOMPARE(forkResolve(fallback, "fork-fallback-restarted")["worktree_path"].toString(), f.a);
+        QCOMPARE(forkResolve(forkCursor, "fork-own-turn")["worktree_path"].toString(), f.b);
     }
 
     void movedWorktreeLeftBehindALinkKeepsItsConversation() {

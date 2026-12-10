@@ -297,8 +297,12 @@ QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint6
     QSqlQuery query(database_);
     qint64 turnStart = 0;
     if (!turnId.isEmpty()) {
-        query.prepare("SELECT cursor, json_extract(payload, '$.source_turn_cursor') "
-                      "FROM replay_events WHERE session_id = ? AND generation = ? "
+        query.prepare("SELECT r.cursor, json_extract(payload, '$.source_turn_cursor'), "
+                      "s.inherited_resource_cursor FROM replay_events r JOIN sessions s "
+                      "ON s.id=r.session_id AND s.generation=r.generation "
+                      "WHERE r.session_id = ? AND r.generation = ? "
+                      "AND (r.cursor <= s.inherited_resource_cursor) = "
+                      "(? <= s.inherited_resource_cursor) "
                       "AND event_type = 'turn.started' "
                       "AND json_extract(payload, '$.turn_id') = ? "
                       "AND json_extract(payload, '$.context_revision') = ? "
@@ -306,6 +310,7 @@ QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint6
                       "ORDER BY cursor LIMIT 1");
         query.addBindValue(session.id);
         query.addBindValue(session.generation);
+        query.addBindValue(cursor);
         query.addBindValue(turnId);
         query.addBindValue(revision);
         if (!query.exec())
@@ -316,7 +321,9 @@ QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint6
                 return {};
             if (!query.value(1).isNull()) {
                 const auto accepted = query.value(1).toLongLong();
-                if (accepted < 1 || accepted >= turnStart)
+                const auto inherited = query.value(2).toLongLong();
+                if (accepted < 1 || accepted >= turnStart ||
+                    (accepted <= inherited) != (cursor <= inherited))
                     return {};
                 query.prepare("SELECT path, checkout_identity FROM transcript_turn_checkouts "
                               "WHERE session_id=? AND generation=? AND cursor=? "
@@ -335,12 +342,16 @@ QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint6
             }
         }
     }
-    query.prepare("SELECT worktree_path, checkout_identity, first_cursor, identity_from_cursor "
-                  "FROM session_contexts WHERE session_id = ? AND generation = ? "
-                  "AND context_revision = ?");
+    // The fork's current context belongs to the fork, not to any of the copied events.
+    query.prepare("SELECT c.worktree_path, c.checkout_identity, c.first_cursor, "
+                  "c.identity_from_cursor FROM session_contexts c JOIN sessions s "
+                  "ON s.id=c.session_id AND s.generation=c.generation "
+                  "WHERE c.session_id = ? AND c.generation = ? "
+                  "AND c.context_revision = ? AND ? > s.inherited_resource_cursor");
     query.addBindValue(session.id);
     query.addBindValue(session.generation);
     query.addBindValue(revision);
+    query.addBindValue(cursor);
     if (!query.exec() || !query.next())
         return {};
     const auto recorded = query.value(0).toString();

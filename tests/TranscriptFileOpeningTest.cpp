@@ -351,11 +351,12 @@ class TranscriptFileOpeningTest final : public QObject {
         const QString planName = QStringLiteral("Kế hoạch #1.md");
         const QString fileName = "example.txt";
         const QString parenName = "guide(v2).txt";
+        const QStringList resourceNames{"100 .md", "100%20.md", planName};
         const auto parenPath = QDir(worktree).filePath(parenName);
         const auto planPath = QDir(worktree).filePath(planName);
         const auto sourcePath = QDir(worktree).filePath(fileName);
         for (const auto& root : {worktree, linked}) {
-            for (const auto& name : {planName, fileName, parenName}) {
+            for (const auto& name : resourceNames + QStringList{fileName, parenName}) {
                 QFile file(QDir(root).filePath(name));
                 QVERIFY(file.open(QIODevice::WriteOnly));
                 const auto content = root == worktree ? QByteArray("source\nsecond\nthird\n")
@@ -392,6 +393,12 @@ class TranscriptFileOpeningTest final : public QObject {
             "FAIFOCODE_FAKE_CODEX_FILE_READS",
             QString::fromUtf8(QJsonDocument(recordedFiles).toJson(QJsonDocument::Compact)));
         environment.insert("FAIFOCODE_FAKE_CODEX_CHANGED_FILE", planPath);
+        QJsonArray resourceFiles;
+        for (const auto& name : resourceNames)
+            resourceFiles.append(QDir(worktree).filePath(name));
+        environment.insert(
+            "FAIFOCODE_FAKE_CODEX_RESOURCE_READS",
+            QString::fromUtf8(QJsonDocument(resourceFiles).toJson(QJsonDocument::Compact)));
         environment.insert("FAIFOCODE_FAKE_CODEX_LINKS",
                            QStringLiteral("[Plan](<%1>) [Relative file][notes] "
                                           "[Absolute file](<%2>) [Parentheses](guide(v2).txt) "
@@ -601,6 +608,67 @@ class TranscriptFileOpeningTest final : public QObject {
         };
         checkOpen(window, agent, planLink, planPath, 2);
 
+        const auto findVisual = [](QQuickItem* item, const auto& match,
+                                   const auto& find) -> QQuickItem* {
+            if (!item)
+                return nullptr;
+            if (match(item))
+                return item;
+            for (auto* child : item->childItems())
+                if (auto* found = find(child, match, find))
+                    return found;
+            return nullptr;
+        };
+        const auto checkResourceButtons = [&](faifocode::MainWindow& desktop,
+                                              faifocode::AgentWorkspaceView* workspace) {
+            auto* root = workspace->quickView()->rootObject();
+            for (const auto& name : resourceNames) {
+                const auto path = QDir(worktree).filePath(name);
+                const auto matches = [&](QQuickItem* item) {
+                    return item->objectName() == "transcriptActivityRow" &&
+                           item->property("target").toString() == path && item->isVisible();
+                };
+                // Restored history can deliver reads through a collapsed activity group.
+                if (!findVisual(root, matches, findVisual)) {
+                    const auto collapsed = [](QQuickItem* item) {
+                        return item->property("groupLeader").toBool() &&
+                               !item->property("groupExpanded").toBool() &&
+                               item->property("groupSummary")
+                                   .toString()
+                                   .contains("read", Qt::CaseInsensitive);
+                    };
+                    const auto header = [](QQuickItem* item) {
+                        return item->objectName() == "transcriptGroupHeader";
+                    };
+                    if (auto* group = findVisual(root, collapsed, findVisual)) {
+                        auto* toggle = findVisual(group, header, findVisual);
+                        QVERIFY(toggle);
+                        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+                    }
+                }
+                QQuickItem* row = nullptr;
+                QTRY_VERIFY2((row = findVisual(root, matches, findVisual)), qPrintable(name));
+                QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, true)));
+                auto* button = row->findChild<QQuickItem*>("openActivityResource");
+                QVERIFY(button && button->isVisible() && button->isEnabled());
+                QSignalSpy requests(workspace,
+                                    &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
+                QVERIFY(QMetaObject::invokeMethod(button, "click"));
+                QCOMPARE(requests.size(), 1);
+                QCOMPARE(requests.first().at(0).toString(),
+                         QString::fromLatin1(QUrl::toPercentEncoding(path)));
+                QVERIFY(requests.first().at(1).toLongLong() > 0);
+                const auto currentFile = [&] {
+                    const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
+                    const auto* editor =
+                        tabs ? qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget())
+                             : nullptr;
+                    return editor ? editor->document().filePath() : QString{};
+                };
+                QTRY_COMPARE(currentFile(), QFileInfo(path).canonicalFilePath());
+            }
+        };
+
         bool switched = false;
         bool switchAnswered = false;
         QString switchError;
@@ -623,6 +691,7 @@ class TranscriptFileOpeningTest final : public QObject {
         checkOpen(window, agent, absoluteLink, sourcePath, 3);
         checkOpen(window, agent, planLink, planPath, 2);
         QCOMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
+        checkResourceButtons(window, agent);
 
         agent->openTranscriptFileLink("missing.md", cursor);
         QTRY_VERIFY(window.statusBar()->currentMessage().contains("missing from its source"));
@@ -643,17 +712,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_COMPARE(eventCursor(restoredManager, restoredAgent), cursor);
         checkOpen(restored, restoredAgent, planLink, planPath, 2);
         checkOpen(restored, restoredAgent, "Relative file", sourcePath, 2, true);
-        const auto findVisual = [](QQuickItem* item, const auto& match,
-                                   const auto& find) -> QQuickItem* {
-            if (!item)
-                return nullptr;
-            if (match(item))
-                return item;
-            for (auto* child : item->childItems())
-                if (auto* found = find(child, match, find))
-                    return found;
-            return nullptr;
-        };
+        checkResourceButtons(restored, restoredAgent);
         auto* transcriptRoot = restoredAgent->quickView()->rootObject();
         const auto isFileActivity = [&planPath](QQuickItem* item) {
             return item->objectName() == "transcriptActivityRow" &&

@@ -185,6 +185,11 @@ for line in sys.stdin:
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
             continue
         if text == 'transcript-link-evidence':
+            for index, path in enumerate(json.loads(os.environ.get('FAIFOCODE_FAKE_CODEX_RESOURCE_READS', '[]'))):
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': {'id': 'resource-' + str(index) + '-' + turn_id,
+                    'type': 'dynamicToolCall', 'tool': 'Read', 'status': 'completed',
+                    'arguments': {'file_path': path}}}})
             emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                 'turnId': turn_id, 'item': {'id': 'change-' + turn_id, 'type': 'fileChange',
                 'changes': [{'path': os.environ['FAIFOCODE_FAKE_CODEX_CHANGED_FILE'],

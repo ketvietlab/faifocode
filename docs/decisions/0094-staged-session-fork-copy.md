@@ -19,6 +19,10 @@ payloads before their chunks, so orphan GC never meets a staged payload or
 chunk without its parent. TEXT travels as its stored bytes and is cast back, so
 malformed UTF-8 is copied exactly as `INSERT ... SELECT` did. Each insert must
 affect one row and each finished table must match the snapshot's row count.
+Private transcript checkout receipts are copied after their replay rows and
+follow the same replay-row deletion cascade. Copied events can use those
+receipts, but never the fork's current context or its later turns. The fork's
+new turns record their own receipts. Outside-file access grants are not copied.
 (Amended in #308: the row counts read both sessions' whole history in one pass. `beginFork`
 instead refuses an identity that already has rows in any copied table, so one stored row per
 snapshot row already makes the copy complete.)

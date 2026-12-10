@@ -589,11 +589,18 @@ Column {
             id: openResource
             objectName: "openActivityResource"
             readonly property string resource: Renderers.resource(root)
+            readonly property bool webLink: /^https?:\/\//i.test(resource)
             visible: resource.length > 0
+            enabled: webLink || root.resourceEventCursor > 0
             text: "Open resource"
             Accessible.name: text + ": " + resource
             padding: FaifoTheme.px(6, FaifoTheme.zoom)
-            onClicked: root.host.openRelativeFile(resource)
+            onClicked: {
+                if (enabled) {
+                    const link = webLink || /^file:\/\//i.test(resource) ? resource : encodeURIComponent(resource);
+                    root.host.openTranscriptFileLink(link, root.resourceEventCursor);
+                }
+            }
             HoverHandler {
                 cursorShape: Qt.PointingHandCursor
             }
