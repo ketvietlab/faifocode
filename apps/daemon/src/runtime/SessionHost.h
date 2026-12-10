@@ -319,7 +319,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // as attachments first, since it cannot see the Mac's files and must not name them.
     // `agentOrigin` (ADR 0027) marks a turn an agent message started.
     [[nodiscard]] QJsonObject startTurn(const QJsonObject& request, bool localClient = true,
-                                        const QJsonObject& agentOrigin = {});
+                                        const QJsonObject& agentOrigin = {},
+                                        const QJsonObject& ownerDecision = {});
     void recordWorktreeActivity(Session& session, const QString& type, const QJsonObject& payload,
                                 qint64 cursor);
     void processDeletionWork();
@@ -423,6 +424,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // #125 "Waiting for you", in SessionHostAwaiting.cpp: Mark as done, and the turn's
     // events that set or clear it.
     [[nodiscard]] QJsonObject markSessionDone(const QJsonObject& request);
+    [[nodiscard]] QJsonObject answerUserDecision(const QJsonObject& request);
+    [[nodiscard]] QJsonObject activeUserDecision(const Session& session) const;
     void noteAwaitingReply(Session& session, const QString& type, const QJsonObject& payload);
     void setAwaitingReply(Session& session, bool awaiting);
     [[nodiscard]] static bool endsWaitingForUser(const Session& session);

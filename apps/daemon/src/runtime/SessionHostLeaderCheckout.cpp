@@ -298,6 +298,11 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
             }
             // startTurn validated the original scope before asking Git. Follow the move it
             // just made, keeping the incoming generation and idempotency key.
+            if (request.value("message_type") == "session.decision.answer") {
+                // An approval is not transferable to a checkout that preparation moved.
+                done(handleCommand(request, clientId));
+                return;
+            }
             auto payload = request.value("payload").toObject();
             payload.insert("worktree_path", session->stored.worktreePath);
             payload.insert("expected_context_revision", session->stored.contextRevision);

@@ -25,7 +25,8 @@ bool isStreamDelta(const QString& type) {
 bool requiresDurableAcceptance(const QString& type) {
     return type == QStringLiteral("user.message") || type == QStringLiteral("turn.queued") ||
            type == QStringLiteral("session.created") ||
-           type == QStringLiteral("session.provider_changed");
+           type == QStringLiteral("session.provider_changed") ||
+           type == QStringLiteral("decision.dismissed");
 }
 
 bool continuesDelta(QJsonObject held, QJsonObject next) {

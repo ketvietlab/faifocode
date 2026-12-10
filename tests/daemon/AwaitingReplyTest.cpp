@@ -11,6 +11,8 @@
 #include "AgentTestFixture.h"
 
 #include <QJsonArray>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QtTest>
 
@@ -25,6 +27,18 @@ bool awaiting(Fixture& fixture, const QString& id) {
         if (value.toObject().value("session_id").toString() == id)
             return value.toObject().value("awaiting_reply").toBool();
     return false;
+}
+
+bool sql(Fixture& fixture, const QString& statement) {
+    const QString name = QStringLiteral("decision-test-mutation");
+    bool success = false;
+    {
+        auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        database.setDatabaseName(fixture.directory.filePath("journal.sqlite3"));
+        success = database.open() && QSqlQuery(database).exec(statement);
+    }
+    QSqlDatabase::removeDatabase(name);
+    return success;
 }
 
 } // namespace
@@ -158,7 +172,16 @@ class AwaitingReplyTest final : public QObject {
         QVERIFY(AgentBroker::isOperation("agents.request_user_decision"));
     }
 
+    void structuredChoicesAreValidatedAndScopedToTheCompletedTurn_data() {
+        QTest::addColumn<QString>("flow");
+        QTest::newRow("approval-with-retry") << "allow";
+        QTest::newRow("decline") << "decline";
+        QTest::newRow("composer") << "custom";
+        QTest::newRow("mark-done") << "dismiss";
+    }
+
     void structuredChoicesAreValidatedAndScopedToTheCompletedTurn() {
+        QFETCH(QString, flow);
         Fixture fixture;
         QVERIFY(fixture.open());
         const QString id = fixture.start("claude", "needs-approval");
@@ -214,6 +237,86 @@ class AwaitingReplyTest final : public QObject {
         QCOMPARE(decision.value("turn_sequence").toInteger(), 1);
         QCOMPARE(decision.value("request_id"), receipt.value("request_id"));
         QCOMPARE(decision.value("choices").toArray(), choices);
+
+        fixture.restart();
+        const QString operation = "session.decision.answer";
+        const QJsonObject identity{
+            {"request_id", decision.value("request_id")},
+            {"revision", decision.value("revision")},
+            {"turn_sequence", decision.value("turn_sequence")},
+            {"expected_context_revision", decision.value("context_revision")},
+            {"choice_id", flow == "decline" ? "decline" : "allow"}};
+        const auto answer = [&](const QString& client) {
+            return fixture.host->handleCommand(request(operation, identity, id, 1), client);
+        };
+        const auto window = [&] {
+            return fixture.host->handleCommand(request("session.transcript_window", {}, id, 1),
+                                               "desktop-test");
+        };
+        QCOMPARE(window().value("active_decision_request_id"), receipt.value("request_id"));
+        QCOMPARE(answer("cloud-control-v2").value("error_code").toString(), "forbidden");
+        QVERIFY(!fixture.agents(id, operation, identity).value("ok").toBool());
+        QCOMPARE(fixture.host->handleCommand(request(operation, identity, id, 2), "desktop-test")
+                     .value("error_code")
+                     .toString(),
+                 "stale_generation");
+        auto stale = identity;
+        stale.insert("revision", 2);
+        QCOMPARE(fixture.host->handleCommand(request(operation, stale, id, 1), "desktop-test")
+                     .value("error_code")
+                     .toString(),
+                 "stale_decision");
+        QCOMPARE(fixture.count(id, "user.message"), 1);
+
+        if (flow == "dismiss") {
+            QVERIFY(
+                fixture.host->handleCommand(request("session.mark_done", {}, id, 1), "desktop-test")
+                    .value("ok")
+                    .toBool());
+            fixture.restart();
+            QVERIFY(!window().contains("active_decision_request_id"));
+            QCOMPARE(answer("desktop-test").value("error_code").toString(), "stale_decision");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            QCOMPARE(fixture.count(id, "decision.dismissed"), 1);
+            return;
+        }
+        if (flow == "custom") {
+            const auto message = QStringLiteral("Merge #41 only. Keep #42 open.");
+            QVERIFY(!fixture.start("claude", message, id).isEmpty());
+            QCOMPARE(answer("second-window").value("error_code").toString(), "stale_decision");
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            const auto prompt = fixture.payloads(id, "user.message").last();
+            QCOMPARE(prompt.value("text").toString(), message);
+            QVERIFY(!prompt.contains("decision_reply"));
+            return;
+        }
+        if (flow == "allow") {
+            QVERIFY(sql(fixture, "CREATE TRIGGER reject_decision BEFORE INSERT ON events WHEN "
+                                 "NEW.event_type = 'user.message' BEGIN "
+                                 "SELECT RAISE(ABORT, 'test fault'); END"));
+            QCOMPARE(answer("desktop-test").value("error_code").toString(), "journal_error");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            QCOMPARE(window().value("active_decision_request_id"), receipt.value("request_id"));
+            QVERIFY(sql(fixture, "DROP TRIGGER reject_decision"));
+        }
+        const auto submittedReply = answer("desktop-test");
+        QVERIFY2(submittedReply.value("ok").toBool(), qPrintable(text(submittedReply)));
+        QVERIFY(answer("second-window").value("duplicate").toBool());
+        auto other = identity;
+        other.insert("choice_id", flow == "allow" ? "decline" : "allow");
+        QCOMPARE(fixture.host->handleCommand(request(operation, other, id, 1), "second-window")
+                     .value("error_code")
+                     .toString(),
+                 "decision_already_answered");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+        fixture.restart();
+        QVERIFY(answer("desktop-test").value("duplicate").toBool());
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        const auto prompt = fixture.payloads(id, "user.message").last();
+        QCOMPARE(prompt.value("text"), (flow == "allow" ? allow : decline).value("reply"));
+        QCOMPARE(prompt.value("decision_reply").toObject().value("source").toString(), "owner");
+        QVERIFY(!window().contains("active_decision_request_id"));
     }
 };
 

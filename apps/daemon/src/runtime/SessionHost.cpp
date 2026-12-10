@@ -549,6 +549,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return cancelPreparedSession(request);
     if (const auto failure = authorizePreparation(request); !failure.isEmpty())
         return failure;
+    // Owner decision retries use the durable user.message receipt, not a caller-supplied
+    // command ID or the ordinary command-result cache.
+    if (type == "session.decision.answer")
+        return localClient(clientId) ? answerUserDecision(request)
+                                     : error("forbidden", "Decision replies require local owner IPC.");
     if (isManagedTaskCommand(type)) {
         if (type == "session.task.start")
             return error("async_required", "Managed task admission uses handleCommandDeferred.");
@@ -1245,7 +1250,8 @@ QJsonObject SessionHost::transcriptPage(const QJsonObject& request) const {
 }
 
 QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
-                                   const QJsonObject& agentOrigin) {
+                                   const QJsonObject& agentOrigin,
+                                   const QJsonObject& ownerDecision) {
     QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const QJsonArray submittedInput = payload.value(QStringLiteral("input")).toArray();
@@ -1535,6 +1541,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     it->stored.state = QStringLiteral("starting");
     QJsonObject userMessage{{QStringLiteral("text"), displayText},
                             {QStringLiteral("command_id"), request.value("message_id")}};
+    if (!ownerDecision.isEmpty())
+        userMessage.insert(QStringLiteral("decision_reply"), ownerDecision);
     if (!messageImages.isEmpty())
         userMessage.insert(QStringLiteral("images"), messageImages);
     // ADR 0027: an agent message opens this turn; clients show it instead of user text.
@@ -2031,7 +2039,8 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         readClaudeAccountUsage(request, clientId, std::move(done));
         return;
     }
-    if (request.value("message_type") == "session.start_turn" &&
+    if ((type == "session.start_turn" ||
+         (type == "session.decision.answer" && localClient(clientId))) &&
         leaderIntegrationTeam(request.value("session_id").toString())) {
         startLeaderTurnDeferred(request, clientId, std::move(done));
         return;

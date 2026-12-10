@@ -331,6 +331,8 @@ class LocalJournal final {
                                              const QJsonObject& prompt,
                                              const QJsonObject& configuration,
                                              QString* error = nullptr);
+    [[nodiscard]] QJsonObject decisionTurnEvent(const QString& sessionId, qint64 generation,
+                                                qint64 turn, const QString& type) const;
     [[nodiscard]] std::optional<bool> hasBackgroundWakeHoldNotice(const QString& sessionId,
                                                                   qint64 generation,
                                                                   const QString& eventId) const;

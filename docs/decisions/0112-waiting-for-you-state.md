@@ -60,6 +60,26 @@ an owner chat reply only, never a provider or tool approval or a Team Decision.
 No action is selected automatically and a question detected by the heuristic
 cannot produce choices. The composer is still available for a different answer.
 
+The local daemon advertises `session.decision_reply/1` and reports the active
+request ID in the transcript-window snapshot. Local owner IPC can send
+`session.decision.answer` with the session ID and generation in the envelope
+and `request_id`, `revision`, `turn_sequence`, `expected_context_revision`
+and `choice_id` in the payload. Agent and relay connections cannot invoke
+this operation. The host resolves the reply from the stored request, never from
+input supplied by the caller. No provider permission or execution option changes.
+
+The existing turn-acceptance transaction stores the reply as a single
+`user.message`, including host-attributed `decision_reply` metadata. It then
+starts the next turn normally. An exact retry returns the existing receipt
+without starting a turn. A competing choice cannot replace it. If the journal
+rejects the turn, no ghost message is queued and the owner can try again. If the
+daemon stops after acceptance, ordinary interruption recovery applies. It never
+replays an accepted owner reply as a fresh command.
+
+A later turn, generation or execution context makes old choices read-only.
+Mark as done journals `decision.dismissed` and sends no owner response. Neither
+composer text nor a new automatic turn becomes a structured decision reply.
+
 ## Consequences
 
 - Turns of every provider are covered by the heuristic; agents that call the

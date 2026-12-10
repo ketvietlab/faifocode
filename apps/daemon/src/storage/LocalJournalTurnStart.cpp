@@ -1,9 +1,30 @@
 #include "storage/LocalJournal.h"
 
+#include <QJsonDocument>
 #include <QSqlError>
 #include <limits>
 
 namespace faifocode::daemon {
+
+QJsonObject LocalJournal::decisionTurnEvent(const QString& sessionId, qint64 generation,
+                                            qint64 turn, const QString& type) const {
+    QSqlQuery query(database_);
+    query.prepare(
+        QStringLiteral("SELECT payload, sent_at, cursor FROM replay_events WHERE session_id = ? "
+                       "AND generation = ? AND turn_sequence = ? AND event_type = ? "
+                       "AND (event_type != 'turn.completed' OR COALESCE(json_extract(payload, "
+                       "'$.compaction'), '') "
+                       "!= 'idle') ORDER BY cursor DESC LIMIT 1"));
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    query.addBindValue(turn);
+    query.addBindValue(type);
+    if (!query.exec() || !query.next())
+        return {};
+    return {{"payload", QJsonDocument::fromJson(query.value(0).toByteArray()).object()},
+            {"sent_at", query.value(1).toString()},
+            {"cursor", query.value(2).toLongLong()}};
+}
 
 QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJsonObject& prompt,
                                          const QJsonObject& configuration, QString* error) {

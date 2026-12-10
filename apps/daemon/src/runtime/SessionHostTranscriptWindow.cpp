@@ -112,6 +112,8 @@ QJsonObject SessionHost::transcriptWindow(const QJsonObject& request,
         {QStringLiteral("state"), session->stored.state},
         {QStringLiteral("current_turn_sequence"), session->stored.currentTurnSequence},
         {QStringLiteral("active_turn_id"), session->stored.turnId}};
+    if (const auto decision = activeUserDecision(*session); !decision.isEmpty())
+        result.insert(QStringLiteral("active_decision_request_id"), decision.value("request_id"));
     // Approval state is current, not an instruction to replay historical requests.
     const auto approvals = approvals_->pendingPage(session->stored.id, session->stored.generation);
     if (approvals.contains(QStringLiteral("error_code"))) {

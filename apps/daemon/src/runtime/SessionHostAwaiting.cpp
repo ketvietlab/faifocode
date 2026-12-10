@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUuid>
+#include <limits>
 
 namespace faifocode::daemon {
 namespace {
@@ -169,11 +170,115 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
     return result;
 }
 
+QJsonObject SessionHost::activeUserDecision(const Session& session) const {
+    const auto& stored = session.stored;
+    if (!stored.awaitingReply || session.startingTurn || stored.state == "running" ||
+        stored.state == "starting")
+        return {};
+    const auto event = journal_->decisionTurnEvent(stored.id, stored.generation,
+                                                   stored.currentTurnSequence, "turn.completed");
+    const auto decision = event.value("payload").toObject().value("decision_request").toObject();
+    if (decision.isEmpty() || decision.value("session_id") != stored.id ||
+        decision.value("session_generation") != stored.generation ||
+        decision.value("context_revision") != stored.contextRevision ||
+        decision.value("turn_sequence") != stored.currentTurnSequence ||
+        !journal_
+             ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
+                                 "decision.dismissed")
+             .isEmpty())
+        return {};
+    return decision;
+}
+
+QJsonObject SessionHost::answerUserDecision(const QJsonObject& request) {
+    Session* session = nullptr;
+    if (const auto failed = checkedSession(request, &session); !failed.isEmpty())
+        return failed;
+    const auto payload = request.value("payload").toObject();
+    const auto requestId = payload.value("request_id").toString();
+    const auto choiceId = payload.value("choice_id").toString();
+    const auto revision = payload.value("revision").toInteger(-1);
+    const auto turn = payload.value("turn_sequence").toInteger(-1);
+    const auto context = payload.value("expected_context_revision").toInteger(-1);
+    if (payload.size() != 5 || QUuid(requestId).isNull() || choiceId.isEmpty() ||
+        choiceId.size() > 32 || revision < 1 || turn < 1 ||
+        turn == std::numeric_limits<qint64>::max() || context < 1)
+        return failure("invalid_payload", "An exact decision and choice identity are required.");
+    const auto stale = [] {
+        return failure("stale_decision", "This request is no longer active.");
+    };
+    const auto& stored = session->stored;
+    if (context != stored.contextRevision || turn > stored.currentTurnSequence)
+        return stale();
+    const auto event = [this, &stored](qint64 sequence, const QString& type) {
+        return journal_->decisionTurnEvent(stored.id, stored.generation, sequence, type);
+    };
+    const bool currentTurn = turn == stored.currentTurnSequence;
+    const auto decision = currentTurn ? activeUserDecision(*session)
+                                      : event(turn, "turn.completed")
+                                            .value("payload")
+                                            .toObject()
+                                            .value("decision_request")
+                                            .toObject();
+    if (decision.value("request_id") != requestId || decision.value("revision") != revision ||
+        decision.value("context_revision") != context || decision.value("turn_sequence") != turn ||
+        decision.value("session_id") != stored.id ||
+        decision.value("session_generation") != stored.generation)
+        return stale();
+    if (!currentTurn) {
+        const auto next = event(turn + 1, "user.message");
+        const auto previous = next.value("payload").toObject().value("decision_reply").toObject();
+        if (previous.value("request_id") != requestId || previous.value("revision") != revision)
+            return stale();
+        if (previous.value("choice_id") != choiceId)
+            return failure("decision_already_answered", "The owner already chose another reply.");
+        return {{"ok", true},
+                {"accepted", true},
+                {"duplicate", true},
+                {"last_event_cursor", next.value("cursor")}};
+    }
+    QString reply;
+    QString label;
+    for (const auto& value : decision.value("choices").toArray()) {
+        const auto choice = value.toObject();
+        if (choice.value("id") == choiceId) {
+            reply = choice.value("reply").toString();
+            label = choice.value("label").toString();
+            break;
+        }
+    }
+    if (reply.isEmpty())
+        return failure("invalid_choice", "Choose one of this request's replies.");
+    // Do not copy client options, text, an actor or approval fields. Only the authenticated
+    // owner command can supply this metadata to the existing user-message transaction.
+    const QJsonObject turnRequest{
+        {"session_id", stored.id},
+        {"session_generation", stored.generation},
+        {"message_id", request.value("message_id")},
+        {"payload", QJsonObject{{"prompt", reply}, {"expected_context_revision", context}}}};
+    return startTurn(turnRequest, true, {},
+                     {{"request_id", requestId},
+                      {"revision", revision},
+                      {"turn_sequence", turn},
+                      {"choice_id", choiceId},
+                      {"label", label},
+                      {"source", "owner"}});
+}
+
 // "Mark as done": the user saw the question and needs nothing more from this turn.
 QJsonObject SessionHost::markSessionDone(const QJsonObject& request) {
     Session* session = nullptr;
     if (const QJsonObject failed = checkedSession(request, &session); !failed.isEmpty())
         return failed;
+    if (const auto decision = activeUserDecision(*session); !decision.isEmpty()) {
+        const auto payload = QJsonObject{{"request_id", decision.value("request_id")},
+                                         {"revision", decision.value("revision")}};
+        QString error;
+        if (!appendEvent(*session, "decision.dismissed", payload, &error))
+            return failure("journal_error", error);
+        if (const auto failed = checkedSession(request, &session); !failed.isEmpty())
+            return failed;
+    }
     setAwaitingReply(*session, false);
     return {{QStringLiteral("ok"), true},
             {QStringLiteral("accepted"), true},
