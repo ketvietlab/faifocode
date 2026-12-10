@@ -639,20 +639,28 @@ class TranscriptFileOpeningTest final : public QObject {
             return nullptr;
         };
         auto* transcriptRoot = restoredAgent->quickView()->rootObject();
-        const auto isChangedRow = [](QQuickItem* item) {
-            return item->property("subtype").toString() == "fileChange" &&
-                   item->findChild<QObject*>("transcriptGroupHeader");
-        };
-        QQuickItem* changedRow = nullptr;
-        QTRY_VERIFY((changedRow = findVisual(transcriptRoot, isChangedRow, findVisual)));
-        if (!changedRow->property("groupExpanded").toBool()) {
-            auto* header = changedRow->findChild<QObject*>("transcriptGroupHeader");
-            QVERIFY(QMetaObject::invokeMethod(header, "clicked"));
-        }
         const auto isFileActivity = [&planPath](QQuickItem* item) {
             return item->objectName() == "transcriptActivityRow" &&
                    item->property("singleFilePath").toString() == planPath;
         };
+        const auto isChangedGroup = [](QQuickItem* item) {
+            const auto subtype = item->property("subtype").toString();
+            return item->property("groupLeader").toBool() &&
+                   (subtype == "fileChange" ||
+                    (subtype == "daemonGroup" &&
+                     item->property("groupSummary").toString().contains("edited")));
+        };
+        QTRY_VERIFY(findVisual(transcriptRoot, isFileActivity, findVisual) ||
+                    findVisual(transcriptRoot, isChangedGroup, findVisual));
+        if (auto* group = findVisual(transcriptRoot, isChangedGroup, findVisual);
+            group && !group->property("groupExpanded").toBool()) {
+            const auto isGroupHeader = [](QQuickItem* item) {
+                return item->objectName() == "transcriptGroupHeader";
+            };
+            auto* header = findVisual(group, isGroupHeader, findVisual);
+            QVERIFY(header);
+            QVERIFY(QMetaObject::invokeMethod(header, "clicked"));
+        }
         QQuickItem* activity = nullptr;
         QTRY_VERIFY((activity = findVisual(transcriptRoot, isFileActivity, findVisual)));
         auto* fileMenu = activity->findChild<QObject*>("changedFileContextMenu");

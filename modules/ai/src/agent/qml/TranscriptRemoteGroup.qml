@@ -69,7 +69,9 @@ Column {
             host: root.host
             stateStore: root.view
             stateKey: JSON.stringify([root.view.cacheScope, modelData.messageKey])
+            objectName: "transcriptActivityRow"
             messageKey: modelData.messageKey || ""
+            resourceEventCursor: modelData.resourceEventCursor || 0
             subtype: modelData.subtype || "generic"
             eventType: modelData.eventType || ""
             title: modelData.title || ""
