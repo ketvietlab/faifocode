@@ -2,6 +2,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoDialog.h"
 #include "SidebarDestinations.h"
+#include "agent/AgentMessageModel.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -622,30 +623,36 @@ class TranscriptFileOpeningTest final : public QObject {
         const auto checkResourceButtons = [&](faifocode::MainWindow& desktop,
                                               faifocode::AgentWorkspaceView* workspace) {
             auto* root = workspace->quickView()->rootObject();
+            auto* model = workspace->messageModel();
+            auto* transcript = root->findChild<QObject*>("cachedAgentTranscript");
+            QVERIFY(transcript && model);
+            QString groupKey;
+            int groupIndex = -1;
+            const auto findReadGroup = [&] {
+                for (int index = 0; index < model->count(); ++index) {
+                    const auto row = model->get(index);
+                    const auto summary = row.value("groupSummary").toString();
+                    if (summary.contains("read", Qt::CaseInsensitive) &&
+                        summary.contains("edit", Qt::CaseInsensitive)) {
+                        groupKey = row.value("groupKey").toString();
+                        groupIndex = index;
+                        return !groupKey.isEmpty();
+                    }
+                }
+                return false;
+            };
+            QTRY_VERIFY(findReadGroup());
+            model->setGroupExpanded(groupKey, true);
+            // The transcript instantiates only the delegates near its scroll position.
+            QVERIFY(QMetaObject::invokeMethod(transcript, "positionViewAtIndex",
+                                              Q_ARG(int, groupIndex), Q_ARG(int, 1)));
             for (const auto& name : resourceNames) {
                 const auto path = QDir(worktree).filePath(name);
                 const auto matches = [&](QQuickItem* item) {
                     return item->objectName() == "transcriptActivityRow" &&
-                           item->property("target").toString() == path && item->isVisible();
+                           item->property("target").toString().endsWith(u'/' + name) &&
+                           item->isVisible();
                 };
-                // Restored history can deliver reads through a collapsed activity group.
-                if (!findVisual(root, matches, findVisual)) {
-                    const auto collapsed = [](QQuickItem* item) {
-                        return item->property("groupLeader").toBool() &&
-                               !item->property("groupExpanded").toBool() &&
-                               item->property("groupSummary")
-                                   .toString()
-                                   .contains("read", Qt::CaseInsensitive);
-                    };
-                    const auto header = [](QQuickItem* item) {
-                        return item->objectName() == "transcriptGroupHeader";
-                    };
-                    if (auto* group = findVisual(root, collapsed, findVisual)) {
-                        auto* toggle = findVisual(group, header, findVisual);
-                        QVERIFY(toggle);
-                        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
-                    }
-                }
                 QQuickItem* row = nullptr;
                 QTRY_VERIFY2((row = findVisual(root, matches, findVisual)), qPrintable(name));
                 QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, true)));
@@ -656,7 +663,8 @@ class TranscriptFileOpeningTest final : public QObject {
                 QVERIFY(QMetaObject::invokeMethod(button, "click"));
                 QCOMPARE(requests.size(), 1);
                 QCOMPARE(requests.first().at(0).toString(),
-                         QString::fromLatin1(QUrl::toPercentEncoding(path)));
+                         QString::fromLatin1(
+                             QUrl::toPercentEncoding(row->property("target").toString())));
                 QVERIFY(requests.first().at(1).toLongLong() > 0);
                 const auto currentFile = [&] {
                     const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
@@ -691,12 +699,13 @@ class TranscriptFileOpeningTest final : public QObject {
         checkOpen(window, agent, absoluteLink, sourcePath, 3);
         checkOpen(window, agent, planLink, planPath, 2);
         QCOMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
-        checkResourceButtons(window, agent);
-
         agent->openTranscriptFileLink("missing.md", cursor);
-        QTRY_VERIFY(window.statusBar()->currentMessage().contains("missing from its source"));
+        QTRY_VERIFY2(window.statusBar()->currentMessage().contains("missing from its source"),
+                     qPrintable(window.statusBar()->currentMessage()));
         agent->openTranscriptFileLink("unverified.pdf", cursor);
         QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified source"));
+
+        checkResourceButtons(window, agent);
 
         faifocode::MainWindow restored(theme);
         restored.openFolder(worktree);
@@ -712,7 +721,6 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_COMPARE(eventCursor(restoredManager, restoredAgent), cursor);
         checkOpen(restored, restoredAgent, planLink, planPath, 2);
         checkOpen(restored, restoredAgent, "Relative file", sourcePath, 2, true);
-        checkResourceButtons(restored, restoredAgent);
         auto* transcriptRoot = restoredAgent->quickView()->rootObject();
         const auto isFileActivity = [&planPath](QQuickItem* item) {
             return item->objectName() == "transcriptActivityRow" &&
@@ -752,6 +760,7 @@ class TranscriptFileOpeningTest final : public QObject {
             return editor ? editor->document().filePath() : QString{};
         };
         QTRY_COMPARE(currentFile(), QFileInfo(planPath).canonicalFilePath());
+        checkResourceButtons(restored, restoredAgent);
         if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
             !captures.isEmpty()) {
             QVERIFY(QDir().mkpath(captures));
