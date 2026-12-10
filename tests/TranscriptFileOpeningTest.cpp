@@ -647,8 +647,9 @@ class TranscriptFileOpeningTest final : public QObject {
             const auto subtype = item->property("subtype").toString();
             return item->property("groupLeader").toBool() &&
                    (subtype == "fileChange" ||
-                    (subtype == "daemonGroup" &&
-                     item->property("groupSummary").toString().contains("edited")));
+                    (subtype == "daemonGroup" && item->property("groupSummary")
+                                                     .toString()
+                                                     .contains("edited", Qt::CaseInsensitive)));
         };
         QTRY_VERIFY(findVisual(transcriptRoot, isFileActivity, findVisual) ||
                     findVisual(transcriptRoot, isChangedGroup, findVisual));
