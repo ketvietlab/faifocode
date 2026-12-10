@@ -1,5 +1,6 @@
 #include "AgentWorkspaceViewTest.h"
 #include "FaifoAppearance.h"
+#include "FaifoTokens.h"
 #include "agent/AgentWorkspaceView.h"
 
 #include <QDateTime>
@@ -7,6 +8,7 @@
 #include <QFont>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -29,6 +31,92 @@ QVariantMap access(const QString& scope = "owner:1") {
     return {{"scope", scope}, {"canRead", true}, {"canControl", true}};
 }
 } // namespace
+
+void AgentWorkspaceViewTest::managedTaskHeaderTracksStatus() {
+    auto& appearance = faifo::Appearance::instance();
+    const auto oldMode = appearance.mode();
+    const auto oldZoom = appearance.zoom();
+    const auto restoreAppearance = qScopeGuard([&] {
+        appearance.setMode(oldMode);
+        appearance.setZoom(oldZoom);
+    });
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.setBackgroundTaskState(access());
+    view.setBackgroundTasks({task("job", "running")});
+    view.setProductSidebarVisible(false);
+    view.resize(390, 720);
+    view.show();
+    auto* window = view.quickView();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto* bar = findVisualItem(window->rootObject(), "backgroundTaskBar");
+    QVERIFY(bar);
+    auto* header = findVisualItem(bar, "backgroundTaskBarHeader");
+    auto* icon = findVisualItem(bar, "backgroundTaskBarStatusIcon");
+    auto* label = findVisualItem(bar, "backgroundTaskBarLabel");
+    QVERIFY(header && icon && label);
+    const auto color = [icon] { return icon->property("color").value<QColor>(); };
+    const auto capture = qEnvironmentVariable("FAIFOCODE_BACKGROUND_CAPTURE_DIR");
+    if (!capture.isEmpty())
+        QVERIFY(QDir().mkpath(capture));
+    for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
+                            faifo::Appearance::Mode::System}) {
+        appearance.setMode(mode);
+        int lastFontSize = 0;
+        for (const qreal zoom : {0.9, 1.0, 1.1, 1.25}) {
+            appearance.setZoom(zoom);
+            const auto fontSize = [label] {
+                return label->property("font").value<QFont>().pixelSize();
+            };
+            QTRY_VERIFY(fontSize() > lastFontSize);
+            lastFontSize = fontSize();
+            QVERIFY(lastFontSize > header->property("recipe").toMap().value("fontPixels").toInt());
+            QTRY_VERIFY(header->width() <= bar->width() + 1);
+            QTRY_VERIFY(label->height() <= header->height());
+            QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
+            for (const bool collapsed : {false, true}) {
+                if (bar->property("collapsed").toBool() != collapsed) {
+                    header->forceActiveFocus(Qt::TabFocusReason);
+                    QTRY_VERIFY(header->hasActiveFocus());
+                    QTest::keyClick(window, Qt::Key_Space);
+                    QTRY_COMPARE(bar->property("collapsed").toBool(), collapsed);
+                }
+                view.setBackgroundTasks({task("job", "running"), task("other", "failed")});
+                QTRY_COMPARE(icon->property("name").toString(), QStringLiteral("loading"));
+                QTRY_COMPARE(color(), faifo::Tokens::color(u"accent-text", appearance.theme()));
+                const auto save = [&](const QString& state) {
+                    const auto modeName = mode == faifo::Appearance::Mode::Light  ? "light"
+                                          : mode == faifo::Appearance::Mode::Dark ? "dark"
+                                                                                  : "system";
+                    return window->grabWindow().save(
+                        capture + QString("/header-%1-%2-%3.png")
+                                      .arg(modeName, state, collapsed ? "closed" : "open"));
+                };
+                if (!capture.isEmpty() && zoom == 1.25)
+                    QVERIFY(save("running"));
+                view.setBackgroundTasks({task("job", "completed"), task("other", "failed")});
+                QTRY_COMPARE(color(), faifo::Tokens::color(u"danger", appearance.theme()));
+                for (const auto state : {"timed_out", "interrupted", "unknown"}) {
+                    view.setBackgroundTasks({task("job", "completed"), task("other", state)});
+                    QTRY_VERIFY(color() != faifo::Tokens::color(u"positive", appearance.theme()));
+                }
+                view.setBackgroundTasks({task("job", "completed"), task("other", "completed")});
+                QTRY_COMPARE(color(), faifo::Tokens::color(u"positive", appearance.theme()));
+                QVERIFY(icon->property("name").toString() != "loading");
+                if (!capture.isEmpty() && zoom == 1.25)
+                    QVERIFY(save("completed"));
+                auto offline = access();
+                offline.insert("connected", false);
+                view.setBackgroundTaskState(offline);
+                QTRY_VERIFY(color() != faifo::Tokens::color(u"positive", appearance.theme()));
+                view.setBackgroundTaskState(access());
+            }
+        }
+    }
+}
 
 // The daemon settles cleanup itself: whatever state a task is in, the user is shown no cleanup
 // warning, no acknowledgement control and no assurance line.

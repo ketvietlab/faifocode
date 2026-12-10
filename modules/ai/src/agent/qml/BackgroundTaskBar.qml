@@ -166,6 +166,12 @@ Rectangle {
     readonly property var openedTask: tasks.find(task => task.task_id === pane.taskId)
     // The kit's toggle (`.bg-toggle`) counts every task; the rows show which still run.
     readonly property string headline: offline ? plural(liveCount, "background task") + " · last known" : liveCount > 0 ? (agentHost.sessionRunning ? "" : "Turn finished · ") + plural(tasks.length, "background task") : "Background tasks finished"
+    // Live work takes precedence. Only a nonempty, entirely successful list gets a check.
+    readonly property string headerStatus: offline || registry.error ? "unknown"
+        : liveCount > 0 ? "live"
+        : tasks.some(task => ["failed", "timed_out"].includes(state(task))) ? "failed"
+        : tasks.some(task => state(task) === "interrupted") ? "interrupted"
+        : tasks.length > 0 && tasks.every(task => state(task) === "completed") ? "completed" : "unknown"
 
     objectName: "backgroundTaskBar"
     visible: tasks.length > 0 || !!registry.error || !!registry.loading
@@ -225,31 +231,42 @@ Rectangle {
             id: toggle
             objectName: "backgroundTaskBarHeader"
             readonly property var recipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, hovered, down, enabled, visualFocus)
+            readonly property real bodyPixels: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
             Layout.maximumWidth: parent.width
             hoverEnabled: true
             opacity: recipe.opacity
             leftPadding: recipe.paddingInline
             rightPadding: recipe.paddingInline
             implicitWidth: leftPadding + rightPadding + toggleContent.implicitWidth
-            implicitHeight: recipe.height
+            implicitHeight: Math.max(recipe.height, headerLabel.implicitHeight + 2 * recipe.spacing)
             Accessible.name: bar.headline + (bar.collapsed ? ", collapsed" : ", expanded")
             onClicked: bar.collapsed = !bar.collapsed
             contentItem: Row {
                 id: toggleContent
                 spacing: toggle.recipe.spacing
                 FaifoIcon {
+                    objectName: "backgroundTaskBarStatusIcon"
                     anchors.verticalCenter: parent.verticalCenter
-                    name: bar.liveCount > 0 ? "loading" : FaifoTheme.iconForLucide("circle-check")
+                    name: bar.headerStatus === "live" ? "loading" : FaifoTheme.iconForLucide(
+                        bar.headerStatus === "completed" ? "circle-check"
+                        : bar.headerStatus === "failed" ? "circle-x"
+                        : bar.headerStatus === "interrupted" ? "circle-stop" : "info")
                     box: toggle.recipe.iconSize
-                    color: toggle.recipe.text
+                    color: bar.headerStatus === "live" ? FaifoTheme.t.accentText
+                        : bar.headerStatus === "completed" ? FaifoTheme.t.positive
+                        : bar.headerStatus === "failed" ? FaifoTheme.t.danger
+                        : bar.headerStatus === "interrupted" ? FaifoTheme.t.warning : toggle.recipe.text
                 }
                 Text {
+                    id: headerLabel
+                    objectName: "backgroundTaskBarLabel"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, toggle.Layout.maximumWidth - toggle.leftPadding - toggle.rightPadding - 2 * toggle.recipe.spacing - toggle.recipe.iconSize - toggle.recipe.chevronSize)
+                    width: Math.max(0, Math.min(implicitWidth, toggle.Layout.maximumWidth - toggle.leftPadding - toggle.rightPadding - 2 * toggle.recipe.spacing - toggle.recipe.iconSize - toggle.recipe.chevronSize))
                     text: bar.headline
+                    textFormat: Text.PlainText
                     color: toggle.recipe.text
                     font.family: FaifoTheme.fontFamily
-                    font.pixelSize: toggle.recipe.fontPixels
+                    font.pixelSize: toggle.bodyPixels
                     elide: Text.ElideRight
                 }
                 FaifoIcon {
