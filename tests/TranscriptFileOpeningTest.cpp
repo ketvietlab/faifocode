@@ -714,6 +714,10 @@ class TranscriptFileOpeningTest final : public QObject {
                 QTRY_VERIFY(inSourceEditor());
                 QCOMPARE(currentEditor()->currentLine(), 2);
                 currentEditor()->goToLine(1);
+                // Opening the editor moves keyboard focus out of the embedded QML window.
+                desktop.activateWindow();
+                view->requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(view));
                 row->forceActiveFocus(Qt::TabFocusReason);
                 QTRY_VERIFY(row->hasActiveFocus());
                 QTest::keyClick(view, Qt::Key_Return);
