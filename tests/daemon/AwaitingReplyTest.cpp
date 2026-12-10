@@ -212,6 +212,13 @@ class AwaitingReplyTest final : public QObject {
         QVERIFY(source.contains(promptLine));
         source.replace(promptLine, promptLine + "\n        log('fixture-prompt:' + " +
                                        QByteArray(codex ? "text" : "prompt") + ".split('\\n')[0])");
+        if (!codex) {
+            // The isolated provider receives the host's initial conversation context
+            // as another text block. Only the fixture prompt selects this permission case.
+            const QByteArray condition = "elif prompt in ('needs-approval'";
+            QVERIFY(source.contains(condition));
+            source.replace(condition, "elif prompt.split('\\n')[0] in ('needs-approval'");
+        }
         QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(script.write(source), source.size());
         script.close();
