@@ -297,6 +297,13 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     contextLayout->addWidget(requirements_);
     planning_->setObjectName(QStringLiteral("teamPlanningFirst"));
     planning_->setWordWrap(true);
+    const auto updatePlanningCopy = [this] {
+        planning_->setText(teams_->planningSupported()
+                               ? tr("Plan with the leader first")
+                               : tr("Plan with the leader first (legacy: end Planning manually)"));
+    };
+    connect(teams_, &TeamDirectory::planningSupportChanged, this, updatePlanningCopy);
+    updatePlanningCopy();
     contextLayout->addWidget(planning_);
     if (defaults.singleProvider)
         showNote(hint_, tr("Everything runs on one provider. A second provider gives a more "
@@ -404,6 +411,8 @@ QJsonObject NewTeamForm::payload() const {
                        {QStringLiteral("plan"),
                         QJsonObject{{QStringLiteral("leader"), agents_.value(leader).json()},
                                     {QStringLiteral("developers"), developers}}}};
+    if (teams_->planningSupported())
+        result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
     // T-23: two reviewers go as "reviewers", both on the reviewer's agent; one stays "reviewer".
     QJsonObject plan = result.value(QStringLiteral("plan")).toObject();
     if (reviewers_->currentIndex() == 1) {

@@ -1102,7 +1102,8 @@ class TeamTaskProtocolTest final : public QObject {
         QVERIFY(team.id > 0);
         const auto reviewer = team.memberWithRole(role::reviewer)->sessionId;
         auto plan = planning::create(1, "integration");
-        plan.state = planning::State::approved;
+        // The previous daemon saved the merge intent, but its worker is gone.
+        plan.state = planning::State::merging;
         plan.commit = QString(40, u'a');
         plan.scopeCommit = plan.commit;
         plan.reviewedCommit = plan.commit;
@@ -1152,6 +1153,27 @@ class TeamTaskProtocolTest final : public QObject {
             qputenv("PATH", path);
         });
         qputenv("PATH", fixture.directory.path().toUtf8() + ':' + path);
+        const auto currentPlan = [&] {
+            const auto request =
+                agent_test::request("team.get", {{"team_id", QString::number(team.id)}});
+            return fixture.host->handleCommand(request, "desktop-test")
+                .value("team")
+                .toObject()
+                .value("planning_round")
+                .toObject();
+        };
+        QCOMPARE(currentPlan().value("state"), QJsonValue("merging"));
+        QCOMPARE(currentPlan().value("merge_recovery_available"), QJsonValue(true));
+        QJsonObject livePlan;
+        const auto connection =
+            connect(fixture.host.get(), &SessionHost::teamEvent, this,
+                    [&livePlan](const QString& type, const QJsonObject& payload) {
+                        const auto round =
+                            payload.value("team").toObject().value("planning_round").toObject();
+                        if (type == "team.changed" && round.value("state") == "merging")
+                            livePlan = round;
+                    });
+        const auto disconnectEvent = qScopeGuard([&] { disconnect(connection); });
         auto response = std::make_shared<QJsonObject>();
         fixture.host->handleCommandDeferred(
             agent_test::request("team.planning.merge", {{"team_id", QString::number(team.id)},
@@ -1159,7 +1181,9 @@ class TeamTaskProtocolTest final : public QObject {
                                                         {"expected_revision", plan.revision},
                                                         {"request_id", "merge"}}),
             "desktop-test", [response](const QJsonObject& reply) { *response = reply; });
+        QCOMPARE(livePlan.value("merge_recovery_available"), QJsonValue(false));
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(fixture.directory.filePath("submitting")), 6000);
+        QCOMPARE(currentPlan().value("merge_recovery_available"), QJsonValue(false));
         const auto remove = [&] {
             return fixture.host->handleCommand(
                 agent_test::request("session.delete", {}, reviewer, 1), "desktop-test");

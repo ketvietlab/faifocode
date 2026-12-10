@@ -615,6 +615,8 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
             }
             if (!wanted.isEmpty() && it->state != wanted)
                 continue;
+            if (!decisionId.isEmpty() && it->id != decisionId)
+                continue;
             if (decisions.size() == limit) {
                 more = true;
                 break;

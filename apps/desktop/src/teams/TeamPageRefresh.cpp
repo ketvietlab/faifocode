@@ -21,9 +21,9 @@ namespace {
 
 // Without a '_': focusPlace() takes a name with one for a row that scopes the focus.
 constexpr std::array<const char*, TeamPage::kSections> kBoxNames{
-    "teamSectionHeading",       "teamSectionBanners", "teamSectionDecisions",
-    "teamSectionDecisionTrail", "teamSectionTasks",   "teamSectionDoneWorktrees",
-    "teamSectionMembers",       "teamSectionUpdates"};
+    "teamSectionHeading",       "teamSectionBanners",       "teamSectionPlanning",
+    "teamSectionDecisions",     "teamSectionDecisionTrail", "teamSectionTasks",
+    "teamSectionDoneWorktrees", "teamSectionMembers",       "teamSectionUpdates"};
 
 // The fields `keys` of each object in `rows`.
 QJsonArray pick(const QJsonArray& rows, const std::initializer_list<QLatin1StringView> keys) {
@@ -55,7 +55,7 @@ QJsonArray names(const QJsonObject& team) {
 
 } // namespace
 
-QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team) {
+QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team) const {
     using L = QLatin1StringView;
     switch (section) {
     case Section::Heading: {
@@ -84,6 +84,8 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                             L("changed_at"),
                             L("last_routing_decision"),
                             L("directory"),
+                            L("planning_round"),
+                            L("last_merged_plan"),
                             L("tasks_total"),
                             L("shared_paths")})
             heading.remove(key);
@@ -95,7 +97,20 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
     case Section::Banners:
         return QJsonObject{{L("paused"), team.value(L("paused"))},
                            {L("paused_reason"), team.value(L("paused_reason"))},
+                           {L("quiesced"), team.value(L("quiesced"))},
+                           {L("quiesced_reason"), team.value(L("quiesced_reason"))},
                            {L("members"), members(team, {L("role")})}};
+    case Section::Planning:
+        return QJsonObject{{L("planning"), team.value(L("planning"))},
+                           {L("online"), teams_->isAvailable()},
+                           {L("planning_round"), team.value(L("planning_round"))},
+                           {L("last_merged_plan"), team.value(L("last_merged_plan"))},
+                           {L("merge_policy"), team.value(L("merge_policy"))},
+                           {L("repository"), team.value(L("repository"))},
+                           {L("integration_branch"), team.value(L("integration_branch"))},
+                           {L("tasks"), tasks(team, {L("id"), L("state"), L("planning_round_id"),
+                                                     L("planning_revision")})},
+                           {L("members"), members(team, {L("role"), L("session_id"), L("name")})}};
     case Section::Decisions: {
         QJsonArray open;
         for (const auto& value : team.value(L("decisions")).toArray())
@@ -147,6 +162,9 @@ void TeamPage::buildSection(const Section section, const QJsonObject& team, cons
     case Section::Banners:
         buildBanners(team);
         break;
+    case Section::Planning:
+        buildPlanning(team);
+        break;
     case Section::Decisions:
         buildDecisions(team);
         break;
@@ -184,7 +202,8 @@ void TeamPage::followTeam() {
     // team.get answers with the Updates; only a change of this team can add one.
     if (now != readFor_)
         readUpdates();
-    if (now == shown_ && content_)
+    if (now == shown_ && content_ &&
+        sectionInput(Section::Planning, now) == inputs_.at(static_cast<int>(Section::Planning)))
         return;
     // The page without a team, a team appearing or going, or another language: all of it.
     if (!team || !sections_.front() ||

@@ -30,6 +30,7 @@
 #include <QTextEdit>
 #include <QTextLayout>
 #include <QTimer>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -88,6 +89,8 @@ TeamPage::TeamPage(TeamDirectory* teams, const QString& teamId, const QString& r
             followTeam();
         });
     });
+    connect(teams_, &TeamDirectory::planningSupportChanged, this,
+            [this] { rebuildSections({Section::Planning}); });
     // Sizes follow the zoom and the task table's colours the theme.
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             [this] { rebuild(); });
@@ -259,7 +262,7 @@ void TeamPage::restoreFocus(const FocusPlace& place) {
         if (place.part < parts.size() && parts.at(place.part)->focusPolicy() != Qt::NoFocus)
             target = parts.at(place.part);
     }
-    target->setFocus(Qt::OtherFocusReason);
+    (target->isVisible() && target->isEnabled() ? target : scroll_)->setFocus(Qt::OtherFocusReason);
 }
 
 // A word the input method is still composing in a written answer lives only in its field: a
@@ -573,6 +576,95 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
              {{QStringLiteral("language"), chosen->data().toString()}});
 }
 
+void TeamPage::startPlanning() {
+    const auto team = teams_->team(teamId_);
+    if (!team || team->value("planning").toBool() || team->value("planning_round").isObject() ||
+        !teams_->isAvailable() || !teams_->planningSupported())
+        return;
+    const auto revision = team->value("revision").toInteger(-1);
+    if (revision < 0)
+        return;
+    // Reuse the fence if the reply was lost, but never apply an old click to a new revision.
+    if (planningStartFence_.value("expected_team_revision").toInteger(-1) != revision)
+        planningStartFence_ = {{"expected_team_revision", revision},
+                               {"request_id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                               {"team_id", teamId_}};
+    const QPointer<TeamPage> alive(this);
+    teams_->commands()->send(commandKey(QStringLiteral("planning-start")), QStringLiteral("banner"),
+                             QStringLiteral("team.planning.start"), planningStartFence_,
+                             [alive](const QJsonObject&, const QString& error) {
+                                 if (alive && !error.isEmpty())
+                                     alive->readUpdates();
+                             });
+}
+
+void TeamPage::buildPlanningEntry(const QJsonObject& team) {
+    if (team.value("planning").toBool() || team.value("planning_round").isObject() ||
+        team.value("repository").toString().isEmpty() ||
+        team.value("integration_branch").toString().isEmpty())
+        return;
+    // TeamPage is backed by the authenticated local owner path. Agent roles use a
+    // separate daemon entry point; no UI control supplies its own actor.
+    if (!teams_->isAvailable() || !teams_->planningSupported())
+        return;
+    auto* banner =
+        new faifo::Banner(faifo::BannerTone::Info, tr("Planning"),
+                          tr("Open a new plan revision without changing running work."), column_);
+    banner->setObjectName(QStringLiteral("teamPlanningEntry"));
+    auto* start = banner->setAction(tr("Reopen Planning"));
+    start->setObjectName(QStringLiteral("teamPlanningStart"));
+    const auto key = commandKey(QStringLiteral("planning-start"));
+    teams_->commands()->bind(start, key, QStringLiteral("banner"));
+    connect(start, &QAbstractButton::clicked, this, &TeamPage::startPlanning);
+    auto* status = new Text({}, column_);
+    status->setObjectName(QStringLiteral("teamPlanningStartStatus"));
+    status->setVisible(false);
+    teams_->commands()->bindStatus(status, key);
+    layout_->addWidget(banner);
+    layout_->addWidget(status);
+}
+
+void TeamPage::buildPlanning(const QJsonObject& team) {
+    if (!teams_->isAvailable() &&
+        (team.value("planning").toBool() || team.value("planning_round").isObject() ||
+         team.value("last_merged_plan").isObject() || teams_->planningSupported())) {
+        auto* offline = new faifo::Banner(
+            faifo::BannerTone::Warning, tr("Planning is offline"),
+            tr("Showing last known information. Reconnect to FaifoEngine to use Planning actions."),
+            column_);
+        offline->setObjectName(QStringLiteral("teamPlanningOffline"));
+        layout_->addWidget(offline);
+    }
+    if (team.value(QStringLiteral("planning")).toBool() &&
+        !team.value(QStringLiteral("planning_round")).isObject()) {
+        auto* banner = new faifo::Banner(
+            faifo::BannerTone::Info, tr("Planning with the leader"),
+            tr("Agree on the plan in the leader's conversation. The leader creates tasks once "
+               "you end planning."),
+            column_);
+        banner->setObjectName(QStringLiteral("teamPlanningBanner"));
+        layout_->addWidget(banner);
+        if (teams_->isAvailable()) {
+            QAbstractButton* end = banner->setAction(tr("End planning"));
+            end->setObjectName(QStringLiteral("teamPlanningEnd"));
+            teams_->commands()->bind(end, commandKey(QStringLiteral("planning")),
+                                     QStringLiteral("banner"));
+            connect(end, &QAbstractButton::clicked, this, [this] {
+                if (teams_->isAvailable())
+                    send(QStringLiteral("planning"), QStringLiteral("banner"),
+                         QStringLiteral("team.update"), {{QStringLiteral("planning"), false}});
+            });
+        }
+    }
+    buildPlanningEntry(team);
+    const auto activeRound = team.value("planning_round").toObject();
+    const auto lastMerged = team.value("last_merged_plan").toObject();
+    if (!activeRound.isEmpty())
+        buildPlanningRound(team, activeRound);
+    else if (!lastMerged.isEmpty())
+        buildPlanningRound(team, lastMerged);
+}
+
 void TeamPage::buildBanners(const QJsonObject& team) {
     if (team.value(QStringLiteral("paused")).toBool()) {
         auto* banner = new faifo::Banner(
@@ -586,23 +678,6 @@ void TeamPage::buildBanners(const QJsonObject& team) {
         connect(resume, &QAbstractButton::clicked, this, [this] {
             send(QStringLiteral("paused"), QStringLiteral("banner"), QStringLiteral("team.update"),
                  {{QStringLiteral("paused"), false}});
-        });
-        layout_->addWidget(banner);
-    }
-    if (team.value(QStringLiteral("planning")).toBool()) {
-        auto* banner = new faifo::Banner(
-            faifo::BannerTone::Info, tr("Planning with the leader"),
-            tr("Agree on the plan in the leader's conversation. The leader creates tasks once "
-               "you end planning."),
-            column_);
-        banner->setObjectName(QStringLiteral("teamPlanningBanner"));
-        QAbstractButton* end = banner->setAction(tr("End planning"));
-        end->setObjectName(QStringLiteral("teamPlanningEnd"));
-        teams_->commands()->bind(end, commandKey(QStringLiteral("planning")),
-                                 QStringLiteral("banner"));
-        connect(end, &QAbstractButton::clicked, this, [this] {
-            send(QStringLiteral("planning"), QStringLiteral("banner"),
-                 QStringLiteral("team.update"), {{QStringLiteral("planning"), false}});
         });
         layout_->addWidget(banner);
     }

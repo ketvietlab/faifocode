@@ -128,6 +128,7 @@ QJsonObject summary(const Round& round, const qint64 teamId) {
             {"merge_commit", round.mergeCommit},
             {"merge_error", round.mergeError},
             {"merge_block", round.mergeBlock},
+            {"continuing_tasks", QJsonArray::fromStringList(round.continuingTasks)},
             {"impacts", round.impacts}};
 }
 

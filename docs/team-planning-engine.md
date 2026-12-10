@@ -88,13 +88,26 @@ start managed authoring turns until their protective execution profiles are supp
 `team.get` and `team.changed` carry `planning_round` (current round or null) and
 `last_merged_plan` (bounded reference or null). A round summary includes `id`, `number`,
 `state`, `revision`, `path`, `commit`, `branch`, `integration_branch`, reviewer identity,
-PR reference, scope lock and reviewer status, impact status, and recovery status. It never
+PR reference, scope lock and reviewer status, the task IDs that retain their prior
+scope, impact status, and recovery status. It never
 contains plan Markdown, Git command output, unbounded findings, or an internal auth token.
+In active team snapshots (`team.get`, `team.list`, and `team.changed`), a
+`merging` round also reports `merge_recovery_available`. This runtime flag is
+true only when there is no live Planning host operation, as after a daemon
+restart with a persisted merge intent. It is not a permission or a merge
+result. The owner retry still requires live approval and fresh host checks.
+Clients that do not receive this flag cannot infer recovery from `merging`.
 `team.planning.list` pages summaries newest first using an exclusive `before_number`.
 `team.planning.get` reads a round and its bounded latest audit page. Historical artifacts
 open from the recorded commit, not whichever branch is checked out today.
 `team.planning.artifact.get` takes the round ID and expected revision and returns
-`path`, `commit`, `markdown` and `read_only: true` for the existing editor/preview.
+`path`, `commit`, `repository`, `markdown` and `read_only: true` for the desktop
+source and preview. The repository is the round's recorded repository, not the
+current team setting. Desktop references can use `decision:D-1` for a named
+decision in the same team and `atlas:relative/path/atlas.json` for an existing
+Atlas in the recorded repository. These are navigation links, not pinned review
+or approval evidence. The optional `decision_id` filter on `team.decision.list`
+reads just the named record within the team.
 Both list commands return `has_more`. Use the last `number` as `before_number` for
 the next round page, or the last update `id` as `before_update_id` for the next audit page.
 Pages default to 10 items and accept a limit of 1–20.

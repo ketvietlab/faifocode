@@ -179,6 +179,7 @@ class TeamDialogsTest final : public QObject {
         QVERIFY(sent.value("risk_acknowledged").toBool());
         QVERIFY(sent.value("leader_writes_requirements").toBool());
         QVERIFY(sent.value("planning").toBool());
+        QVERIFY(!sent.contains("planning_mode"));
         const QJsonObject plan = sent.value("plan").toObject();
         QCOMPARE(plan.value("developers").toObject().value("count").toInt(), 3);
         QCOMPARE(plan.value("developers").toObject().value("effort").toString(),
@@ -189,6 +190,20 @@ class TeamDialogsTest final : public QObject {
                  QStringLiteral("opus"));
         QCOMPARE(created.value("id").toString(), QStringLiteral("9"));
         QVERIFY(teams_->team("9"));
+    }
+
+    void managedPlanningIsAnExplicitOptIn() {
+        NewTeamForm form(teams_.get(), "/repo", bothProviders);
+        teams_->setPlanningSupported(true);
+        auto* planning = form.findChild<faifo::Checkbox*>("teamPlanningFirst");
+        QVERIFY(!planning->isChecked());
+        QCOMPARE(form.payload().value("planning_mode").toString(), "rounds");
+        QVERIFY(!form.payload().value("planning").toBool());
+        planning->setChecked(true);
+        QVERIFY(form.payload().value("planning").toBool());
+        teams_->setPlanningSupported(false);
+        QVERIFY(!form.payload().contains("planning_mode"));
+        QVERIFY(planning->isChecked());
     }
 
     // ADR 0114, open point 2: the form starts from Settings → Teams, sends the team's own

@@ -18,6 +18,13 @@ TeamDirectory::TeamDirectory(QObject* parent) : QObject(parent) {}
 
 void TeamDirectory::setTransport(Transport transport) { transport_ = std::move(transport); }
 
+void TeamDirectory::setPlanningSupported(bool supported) {
+    if (planningSupported_ == supported)
+        return;
+    planningSupported_ = supported;
+    emit planningSupportChanged();
+}
+
 TeamCommands* TeamDirectory::commands() {
     if (commands_ == nullptr)
         commands_ = new TeamCommands(this);

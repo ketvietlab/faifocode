@@ -143,6 +143,12 @@ Mermaid resources retain diagram/security settings and token placeholders; the
 renderer resolves colours (including alpha compositing) before invoking Mermaid.
 Legacy per-surface typography remains to be migrated with its UI issue.
 
+The desktop Team Planning panel uses the existing token-backed Team Page
+surface, text roles, badges and buttons. Facts keep the label above the value.
+The content width at the current kit zoom selects three columns from 720
+logical pixels, two from 420, or one below 420. The plan path can span two
+columns and breaks within long segments. Actions wrap separately from facts.
+
 For shared theme/zoom changes, run the Lite and Pro suites from
 [testing.md](testing.md), including desktop zoom, settings and font tests.
 Check repeated zoom transitions, theme switching, newly created controls,
