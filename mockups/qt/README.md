@@ -43,6 +43,21 @@ and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
 
 ## Product screenshot scenes
 
+### Inline conversation decision
+
+Use `--screen=workspace --state=decision` for a synthetic request to merge
+two pull requests. The card follows the agent's question. Each action sends
+one simulated owner reply, while the composer accepts a different answer.
+Focus alone never submits. The fixture has no daemon, provider or Git access.
+
+Use `decision-long` to check wrapping, `decision-pending` to inspect locked
+actions, and `decision-error` to try again. `decision-answered`,
+`decision-declined` and `decision-custom` display the actual fixture reply.
+`decision-expired` leaves the old request visible but disables its actions.
+Record the checkout SHA along with each capture, and use the same size, theme
+and zoom when comparing against production. Omit `--light` and `--dark` for
+Follow System.
+
 Cinder Trail is a fictional field journal. These scenes follow the 1.4 release:
 the trail picker is implemented, the Linux offline check needs a dataset choice,
 and the first offline field note is mapped in an Atlas. Conversations, people,

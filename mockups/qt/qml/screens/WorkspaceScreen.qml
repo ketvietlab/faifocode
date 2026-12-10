@@ -63,6 +63,7 @@ Item {
     readonly property string detailsTab: contentSession && contentSession.current ? contentSession.current.kind : ""
     ContentTabsStore { id: contentStore }
     readonly property var conversation: window.conversation
+    property string decisionFixture: ""
     readonly property string kind: conversation.transcript
     readonly property bool running: kind === "running"
     readonly property string providerId: (conversation && conversation.providerId) || "claude"
@@ -254,6 +255,8 @@ Item {
                     sourceComponent: ScheduleRunMessage { window: screen.window }
                 }
                 Transcript {
+                    id: transcript
+                    decisionFixture: screen.decisionFixture
                     visible: !screen.window.scheduledTranscript && (!screen.planRun || !screen.planRun.presented)
                     width: parent.width
                     window: screen.window
@@ -333,6 +336,7 @@ Item {
                 width: Math.min(parent.width - screen.px(48), screen.px(760))
                 window: screen.window
                 busy: screen.running || (!!screen.planRun && screen.planRun.presented && screen.planRun.active)
+                onMessageSubmitted: text => transcript.replyToDecision(text)
                 onStopRequested: { if (screen.planRun && screen.planRun.presented) screen.planRun.stop() }
                 // The conversation's provider and model, when its fixture names them.
                 provider: screen.providerId
