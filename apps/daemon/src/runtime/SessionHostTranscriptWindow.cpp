@@ -113,9 +113,15 @@ QJsonObject SessionHost::transcriptWindow(const QJsonObject& request,
         auto receipt = message.value("decision_reply").toObject();
         if (receipt.value("request_id") != decision.value("request_id")) {
             receipt = {};
-            if (!message.isEmpty() && message.value("origin") != "agent" &&
-                !message.contains("schedule_id") && !message.contains("compaction") &&
-                !message.contains("background_task_id"))
+            if (!message.isEmpty() &&
+                message.value("context_revision") == decision.value("context_revision") &&
+                message.value("origin") != "agent" && !message.contains("schedule_id") &&
+                !message.contains("compaction") && !message.contains("background_task_id") &&
+                journal_
+                    ->decisionTurnEvent(session->stored.id, session->stored.generation,
+                                        row.value("turn_sequence").toInteger(),
+                                        QStringLiteral("decision.dismissed"))
+                    .isEmpty())
                 receipt = {{"source", "composer"}};
         }
         if (!receipt.isEmpty()) {

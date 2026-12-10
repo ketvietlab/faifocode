@@ -87,6 +87,10 @@ void AgentWorkspaceViewTest::decisionCardUsesOneExplicitActionAndKeepsComposer()
             return;
         QVERIFY(QDir().mkpath(directory));
         QTest::qWait(100);
+        auto* transcript = findVisibleItem(root, "agentTranscript");
+        QVERIFY(transcript);
+        QVERIFY(QMetaObject::invokeMethod(transcript, "positionViewAtBeginning"));
+        QTest::qWait(50);
         QVERIFY(view.quickView()->grabWindow().save(QDir(directory).filePath(name)));
     };
 
@@ -109,9 +113,12 @@ void AgentWorkspaceViewTest::decisionCardUsesOneExplicitActionAndKeepsComposer()
     appearance.setZoom(1.25);
     capture("production-narrow-dark.png");
 
+    view.quickView()->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(view.quickView()));
     auto* allow = findVisibleItem(root, "decisionChoice-allow");
     QVERIFY(allow && allow->isEnabled());
     allow->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(allow->hasActiveFocus());
     QTest::keyClick(view.quickView(), Qt::Key_Tab);
     QTRY_VERIFY(findVisibleItem(root, "decisionChoice-decline")->hasActiveFocus());
     QCOMPARE(replies.size(), 0);
