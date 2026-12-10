@@ -208,32 +208,6 @@ QVariantMap providerNoticeMessage(const QString& text, const QString& itemId,
     return entry;
 }
 
-QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId) {
-    // ADR 0139: the daemon compacting a resting conversation; nobody typed it.
-    if (data.value("compaction").toString() == QStringLiteral("idle")) {
-        auto entry = providerNoticeMessage(data.value("text").toString(), itemId,
-                                           QStringLiteral("Idle compaction"));
-        entry.insert("eventType", "compaction.idle");
-        return entry;
-    }
-    // The wake already carries its origin in the journal. A user's text can quote the headline.
-    const auto kind = data.value("kind");
-    const auto taskId = data.value("background_task_id").toString();
-    if ((kind != "background_task_completion" && kind != "background_task_notice") ||
-        taskId.isEmpty())
-        return {};
-    const auto text = data.value("text").toString();
-    auto entry = providerNoticeMessage(text, itemId, QStringLiteral("Background task"));
-    entry.insert("eventType", "background_task.wake");
-    // Older wake rows have the state in the display headline, not in a separate field.
-    const auto headline = QStringLiteral("Background task %1: ").arg(taskId);
-    if (text == headline + QStringLiteral("failed"))
-        entry.insert("status", "failed");
-    else if (text == headline + QStringLiteral("completed"))
-        entry.insert("status", "completed");
-    return entry;
-}
-
 void markAgentOrigin(QVariantMap& entry, const QJsonArray& agentMessages) {
     if (agentMessages.isEmpty())
         return;
@@ -269,22 +243,18 @@ QString agentMessageNoticeTitle() { return QStringLiteral("Agent message"); }
 
 QString agentMessageStateText(const QJsonObject& data) {
     const auto kind = data.value("kind");
-    const auto taskId = data.value("task_id").toString();
     // Journal compatibility: earlier daemons wrote this kind. It reads as a plain ending now.
     if (kind == "background_task_attention")
-        return QStringLiteral("Background task %1 was ended by FaifoCode.").arg(taskId);
+        return QStringLiteral("Ended by FaifoCode.");
     if (kind == "background_wake_held") {
         if (data.value("reason") == "team_budget")
-            return QStringLiteral("Background task %1's follow-up is on hold because the team "
-                                  "used its automatic turns. Resume clears the team hold.")
-                .arg(taskId);
-        return QStringLiteral("Background task %1's follow-up is on hold because the team is "
-                              "paused. Resume clears the team hold.")
-            .arg(taskId);
+            return QStringLiteral("The follow-up is on hold because the team used its "
+                                  "automatic turns. Resume clears the team hold.");
+        return QStringLiteral("The follow-up is on hold because the team is paused. "
+                              "Resume clears the team hold.");
     }
     if (kind == "background_wake_failed")
-        return QStringLiteral("Background task %1 ended, but its follow-up turn could not start.")
-            .arg(taskId);
+        return QStringLiteral("The job ended, but its follow-up turn could not start.");
 
     const QString peer = QStringLiteral("@agent/") + data.value("peer_number").toString();
     const QString state = data.value("state").toString();
@@ -412,8 +382,9 @@ QVariantMap agentMessageNotice(const QJsonObject& data, const QString& itemId) {
     const auto kind = data.value("kind");
     if (kind == "background_task_attention" || kind == "background_wake_failed" ||
         kind == "background_wake_held")
-        return providerNoticeMessage(agentMessageStateText(data), itemId,
-                                     QStringLiteral("Background task"));
+        return providerNoticeMessage(
+            agentMessageStateText(data), itemId,
+            backgroundTaskResultHeading(data.value("background_task_result").toObject()));
     auto entry = providerNoticeMessage(agentMessageStateText(data), itemId,
                                        kind == "review" ? QStringLiteral("Review")
                                                         : agentMessageNoticeTitle());

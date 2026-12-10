@@ -80,6 +80,13 @@ void ManagedTaskBridge::hold(const BackgroundTaskOwner& owner, const QString& re
     QString error;
     if (!ledger_.holdOwner(owner, reason, &error))
         qWarning("Unable to fence managed task wakes: %s", qUtf8Printable(error));
+    const auto waiters = startReplies_.keys();
+    for (const auto& id : waiters) {
+        const auto waiter = startReplies_.constFind(id);
+        if (waiter != startReplies_.cend() && waiter->owner.sessionId == owner.sessionId &&
+            waiter->owner.generation == owner.generation)
+            finishStartReply(id);
+    }
 }
 
 void ManagedTaskBridge::resume(const BackgroundTaskOwner& owner) {
@@ -164,8 +171,10 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
 void ManagedTaskBridge::changed(const QJsonObject& task) {
     ensurePolling();
     const auto id = task.value("task_id").toString();
-    if (task.value("ended_at").isDouble())
+    if (task.value("ended_at").isDouble()) {
         streamedItems_.remove(id);
+        finishStartReply(id);
+    }
     if (task.value("state") != "queued") {
         const auto routes = permissions_.keys();
         for (const auto& route : routes) {

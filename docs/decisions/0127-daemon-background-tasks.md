@@ -107,6 +107,46 @@ through the existing permission system.
 Validation, authentication or quota refusal before acceptance returns an API
 error without creating a job or outbox event.
 
+#### Start reply grace
+
+The bundled MCP bridge opts into the grace reply with the transport field
+`_faifocode_start_reply: "grace_v1"`. This field is not part of the execution
+spec or the request fingerprint. The bridge sends it only when the agent IPC
+handshake advertises `managed_start_reply: "grace_v1"`. Old Engines and IPC
+clients that omit the field keep the immediate acceptance reply.
+
+From receipt of a grace start, Engine allows up to 10,000 ms on a monotonic
+clock, including admission and queue time. This does not change the execution
+timeout or cancel an accepted job. If admission itself is still pending at the
+deadline, return a retryable admission error and fence that admission from
+creating a job later. After acceptance, preserve `accepted`, `task` and
+`reused` and add `delivery: "inline" | "background"`. An inline reply also
+includes the task's `output_reference`. Continue the same turn on an inline
+result, including failures. On a background reply, end the turn when waiting
+for this job, without sleeping or polling. A reply without `delivery` is the
+legacy background path.
+
+An accepted job gets at most one live start reservation. The terminal
+transaction may choose inline only while that reservation is live and strictly
+before its deadline. It persists an outbox receipt suppressed as
+`inline_start_reply` in the same transaction as the result. That receipt
+chooses the reply route. It does not assert that a socket write reached the
+provider and must never enqueue a completion wake. At the deadline or after
+the foreground waiter is fenced by Stop, the existing background policy
+applies. On restart, uncommitted reservations disappear and surviving jobs
+use background delivery. A committed inline receipt remains authoritative
+through restart, even if the response was lost.
+
+Concurrent grace retries of the same accepted request return a retryable
+`start_in_progress` while the original reservation is live. They do not take
+it over or start another job. After resolution, an authenticated retry with
+the same key and spec replays the chosen route and can recover a lost inline
+result. The owner can also retrieve retained results with get/output.
+Disconnect alone does not move a committed inline result to a wake. The
+transport has no acknowledgment that can distinguish a received reply from
+a lost one. Recovery is explicit replay, subject to the existing owner and
+retention boundaries.
+
 ### 3. Durable record and identities
 
 Each job record contains:
@@ -430,6 +470,12 @@ Commit the terminal record and its outbox event in the same transaction.
 The event identity is derived from `(task_id, terminal_revision)`; its payload
 contains `task_id`, terminal `state`, a bounded summary and an output reference.
 It can also include the job title, exit code, error, reason, duration and output size.
+Duration is the committed interval from execution start to terminal transition.
+No duration is recorded for jobs that never started or for invalid clock
+intervals. Completion wakes journal a structured result per job, including in
+batches. Desktop projects the same name, state and duration on the live stream
+and replay. Legacy rows can omit metadata and display a generic job label
+without using the task ID as a headline.
 The notification contains metadata only. The notation `task_id + terminal_revision` means a stable, unambiguous compound
 identity, not an invitation to concatenate ambiguous strings.
 

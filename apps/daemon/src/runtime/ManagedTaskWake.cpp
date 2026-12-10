@@ -72,11 +72,23 @@ QString wakePrompt(const QJsonArray& records) {
 }
 
 QString wakeHeadline(const QJsonObject& turn) {
-    const QString event = turn.value("event").toString();
-    const QString id = turn.value("task_id").toString();
-    if (event == QLatin1String("queued"))
-        return "Background task " + id + ": still queued";
-    return "Background task " + id + ": " + turn.value("state").toString();
+    auto title = turn.value("title").toString().simplified();
+    if (title.isEmpty())
+        title = QStringLiteral("Background task");
+    if (turn.value("event") == "queued")
+        return title + QStringLiteral(" · Still queued");
+    auto state = turn.value("state").toString();
+    state.replace('_', ' ');
+    if (!state.isEmpty())
+        state[0] = state.at(0).toUpper();
+    return state.isEmpty() ? title : title + QStringLiteral(" · ") + state;
+}
+
+QJsonObject wakePresentation(const QJsonObject& record) {
+    return {{"task_id", record.value("task_id")},
+            {"title", record.value("title")},
+            {"state", record.value("state")},
+            {"duration_ms", record.value("duration_ms")}};
 }
 } // namespace
 
@@ -189,6 +201,7 @@ void ManagedTaskBridge::dispatchWakes() {
                                              {{"kind", "background_wake_held"},
                                               {"event_id", eventId},
                                               {"task_id", turn.value("task_id")},
+                                              {"background_task_result", wakePresentation(turn)},
                                               {"reason", reason}});
                 continue;
             }
@@ -256,16 +269,19 @@ void ManagedTaskBridge::dispatchWakes() {
             const auto id = turn.value("task_id").toString();
             const auto prompt = wakePrompt(records);
             QJsonArray messages;
+            QJsonArray presentation;
             for (qsizetype i = 0; i < records.size(); ++i) {
                 const auto record = records.at(i).toObject();
                 if (i > 0 && ledger_.setCompletionHoldReason(eventIds.at(i), {}))
                     changed(ledger_.runtimeTask(record.value("task_id").toString()));
                 messages.append(QJsonObject{{"body", wakeHeadline(record)}});
+                presentation.append(wakePresentation(record));
             }
             QJsonObject origin{
                 {"kind", notice ? "background_task_notice" : "background_task_completion"},
                 {"background_task_event_id", eventId},
                 {"background_task_id", id},
+                {"background_task_results", presentation},
                 {"agent_messages", messages}};
             if (records.size() > 1) {
                 origin.insert("background_task_event_ids", QJsonArray::fromStringList(eventIds));
@@ -291,6 +307,7 @@ void ManagedTaskBridge::dispatchWakes() {
                         owner.sessionId, owner.generation,
                         {{"kind", "background_wake_failed"},
                          {"task_id", records.at(i).toObject().value("task_id")},
+                         {"background_task_result", presentation.at(i)},
                          {"event_id", eventIds.at(i)}});
             } else {
                 // A team_wait the member set stays: it names something FaifoCode does not

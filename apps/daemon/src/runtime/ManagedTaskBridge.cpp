@@ -11,11 +11,27 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <utility>
 
 namespace faifocode::daemon {
 namespace {
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
+}
+
+QJsonObject startReply(QJsonObject reply, bool grace) {
+    if (!reply.value("ok").toBool())
+        return reply;
+    reply.insert("accepted", true);
+    if (!grace)
+        return reply;
+    const auto task = reply.value("task").toObject();
+    const bool inlined =
+        task.value("completion").toObject().value("reason") == "inline_start_reply";
+    reply.insert("delivery", inlined ? "inline" : "background");
+    if (inlined)
+        reply.insert("output_reference", task.value("task_id"));
+    return reply;
 }
 // Why a task with runs_on cannot be created now; empty when it can, and for a local task.
 QJsonObject remoteRefusal(runner::entry::RemoteJobPort* port, const BackgroundTaskIntent& intent,
@@ -38,6 +54,11 @@ ManagedTaskBridge::ManagedTaskBridge(SessionHost* host)
             ensurePolling();
     });
     connect(host_, &SessionHost::teamEvent, this, [this] { ensurePolling(); });
+}
+
+ManagedTaskBridge::~ManagedTaskBridge() {
+    for (auto it = startReplies_.cbegin(); it != startReplies_.cend(); ++it)
+        ledger_.releaseStartReply(it.key());
 }
 
 void ManagedTaskBridge::ensurePolling() {
@@ -181,7 +202,17 @@ void ManagedTaskBridge::command(const QJsonObject& request, const QString& clien
 
 void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOwner& owner,
                               Done done, std::optional<AgentMutationGrant> origin) {
-    const auto payload = runner::entry::normalizedRequest(request.value("payload").toObject());
+    auto arguments = request.value("payload").toObject();
+    const auto mode = arguments.value("_faifocode_start_reply");
+    arguments.remove("_faifocode_start_reply");
+    if (!mode.isUndefined() && mode != "grace_v1") {
+        done(failure("invalid_request", "Unknown managed start reply mode."));
+        return;
+    }
+    const bool grace = mode == "grace_v1";
+    const auto deadline =
+        grace ? std::optional{QDeadlineTimer(startReplyGraceMs_, Qt::PreciseTimer)} : std::nullopt;
+    const auto payload = runner::entry::normalizedRequest(arguments);
     BackgroundTaskIntent retryIntent;
     retryIntent.owner = owner;
     retryIntent.requestPayload = payload;
@@ -190,11 +221,16 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         QJsonDocument(payload).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256);
     runner::entry::prepareRetry(retryIntent);
     const auto retry = ledger_.retry(retryIntent);
+    const auto reusedReply = [this, grace](const QJsonObject& reply) {
+        const auto id = reply.value("task").toObject().value("task_id").toString();
+        const auto waiter = startReplies_.constFind(id);
+        if (grace && waiter != startReplies_.cend() && !waiter->deadline.hasExpired())
+            return failure("start_in_progress",
+                           "The original start is still waiting. Retry the same key if needed.");
+        return startReply(reply, grace);
+    };
     if (!retry.value("ok").toBool() || !retry.value("task").isNull()) {
-        auto reply = retry;
-        if (reply.value("ok").toBool())
-            reply.insert("accepted", true);
-        done(reply);
+        done(reusedReply(retry));
         return;
     }
     const auto current = host_->sessions_.constFind(owner.sessionId);
@@ -220,10 +256,36 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                                },
                                {}};
     context.executionPolicy = policy;
-    auto submit = [this, owner, payload, context, done, origin](const QJsonArray& catalog) mutable {
+    // One timer spans asynchronous admission and the accepted job's remaining grace.
+    auto pending = std::make_shared<Done>(std::move(done));
+    const auto answer = [pending](const QJsonObject& reply) {
+        if (auto callback = std::exchange(*pending, {}))
+            callback(reply);
+    };
+    auto acceptedId = std::make_shared<QString>();
+    if (deadline) {
+        QTimer::singleShot(
+            static_cast<int>(deadline->remainingTime()), Qt::PreciseTimer, this,
+            [this, acceptedId, pending = std::weak_ptr<Done>(pending)] {
+                if (!acceptedId->isEmpty()) {
+                    finishStartReply(*acceptedId);
+                } else if (const auto slot = pending.lock()) {
+                    if (auto callback = std::exchange(*slot, {}))
+                        callback(failure("admission_timeout",
+                                         "Task admission did not finish. Retry the same key."));
+                }
+            });
+    }
+    auto submit = [this, owner, payload, context, answer, origin, deadline, reusedReply,
+                   acceptedId](const QJsonArray& catalog) mutable {
+        if (deadline && deadline->hasExpired()) {
+            answer(
+                failure("admission_timeout", "Task admission did not finish. Retry the same key."));
+            return;
+        }
         const auto current = host_->sessions_.constFind(owner.sessionId);
         if (current == host_->sessions_.cend() || current->stored.generation != owner.generation) {
-            done(failure("stale_owner", "The task owner generation changed."));
+            answer(failure("stale_owner", "The task owner generation changed."));
             return;
         }
         // Catalog lookup may finish after completion/review/new-turn/Stop. A queued
@@ -233,7 +295,7 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                        current->stored.state != "running" || current->startingTurn ||
                        current->stopRequested || current->interruptPending ||
                        current->stored.currentTurnSequence != origin->snapshot.turn)) {
-            done(failure("stale_origin", "The originating turn ended before task acceptance."));
+            answer(failure("stale_origin", "The originating turn ended before task acceptance."));
             return;
         }
         context.authorizeAgent = [catalog](const QString&, const QString& model,
@@ -251,23 +313,33 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             }
             return model.isEmpty() && effort.isEmpty() && !catalog.isEmpty();
         };
-        const auto admitted = validateManagedTask(payload, context);
+        auto admitted = validateManagedTask(payload, context);
         if (!admitted.error.isEmpty())
-            done(failure(admitted.errorCode, admitted.error));
+            answer(failure(admitted.errorCode, admitted.error));
         else if (host_->workspaceWorktreeRemovalPending(admitted.execution.value("cwd").toString()))
-            done(failure("repository_busy",
-                         "This worktree is being removed. Choose another worktree."));
+            answer(failure("repository_busy",
+                           "This worktree is being removed. Choose another worktree."));
         else if (const auto refused =
                      remoteRefusal(remoteJobs_, admitted.intent, admitted.execution);
                  !refused.isEmpty())
-            done(refused);
+            answer(refused);
         else {
-            runtime_->start(admitted.intent, admitted.execution,
-                            [done = std::move(done)](QJsonObject reply) {
-                                if (reply.value("ok").toBool())
-                                    reply.insert("accepted", true);
-                                done(reply);
-                            });
+            admitted.intent.startReplyDeadline = deadline;
+            runtime_->start(
+                admitted.intent, admitted.execution,
+                [this, owner, answer, deadline, reusedReply, acceptedId](QJsonObject reply) {
+                    if (!reply.value("ok").toBool() || reply.value("reused").toBool()) {
+                        answer(reusedReply(reply));
+                        return;
+                    }
+                    if (!deadline || deadline->hasExpired()) {
+                        answer(startReply(reply, deadline.has_value()));
+                        return;
+                    }
+                    *acceptedId = reply.value("task").toObject().value("task_id").toString();
+                    ledger_.reserveStartReply(*acceptedId, *deadline);
+                    startReplies_.insert(*acceptedId, {owner, *deadline, answer});
+                });
         }
     };
     if (payload.value("kind") != "agent") {
@@ -278,20 +350,31 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         payload.value("execution_spec").toObject().value("provider").toString(context.provider);
     auto* target = host_->availableProvider(selected);
     if (!target) {
-        done(failure("provider_unavailable", host_->missingProviderMessage(selected)));
+        answer(failure("provider_unavailable", host_->missingProviderMessage(selected)));
         return;
     }
     host_->catalogCache_.get(
         selected, [target](auto callback) { target->configurationCatalog(std::move(callback)); },
-        [guard = QPointer<ManagedTaskBridge>(this), submit, done](const QJsonObject& result,
-                                                                  const QString& error) mutable {
+        [guard = QPointer<ManagedTaskBridge>(this), submit, answer](const QJsonObject& result,
+                                                                    const QString& error) mutable {
             if (!guard)
                 return;
             if (!error.isEmpty())
-                done(failure("catalog_unavailable",
-                             "The selected provider catalog is unavailable."));
+                answer(failure("catalog_unavailable",
+                               "The selected provider catalog is unavailable."));
             else
                 submit(result.value("catalog").toArray());
         });
+}
+
+void ManagedTaskBridge::finishStartReply(const QString& id) {
+    auto waiter = startReplies_.take(id);
+    if (!waiter.done)
+        return;
+    ledger_.releaseStartReply(id);
+    auto reply = ledger_.get(id, waiter.owner, false);
+    if (reply.value("ok").toBool())
+        reply.insert("reused", false);
+    waiter.done(startReply(reply, true));
 }
 } // namespace faifocode::daemon

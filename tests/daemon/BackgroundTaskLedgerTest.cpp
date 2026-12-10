@@ -61,6 +61,66 @@ class BackgroundTaskLedgerTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void inlineElectionIsAtomicAndOnlyItsCommittedRouteSurvivesRestart() {
+        QTemporaryDir directory;
+        const auto name = QUuid::createUuid().toString();
+        auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+        db.setDatabaseName(directory.filePath("grace.sqlite"));
+        QVERIFY(db.open());
+        auto inlineIntent = intent();
+        auto expiredIntent = intent();
+        expiredIntent.clientRequestId = "expired";
+        auto pendingIntent = intent();
+        pendingIntent.clientRequestId = "pending";
+        QString inlineId;
+        QString pendingId;
+        {
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY2(ledger.initialize(&error), qPrintable(error));
+            QVERIFY(seedOwner(db));
+            inlineId = taskId(ledger.create(inlineIntent));
+            QVERIFY(!inlineId.isEmpty());
+            ledger.reserveStartReply(inlineId, QDeadlineTimer(10000, Qt::PreciseTimer));
+            QSqlQuery trigger(db);
+            QVERIFY(
+                trigger.exec("CREATE TRIGGER fail_terminal BEFORE UPDATE ON managed_jobs "
+                             "WHEN NEW.state='failed' BEGIN SELECT RAISE(ABORT,'fixture'); END"));
+            QVERIFY(!failed(ledger, inlineId).value("ok").toBool());
+            QCOMPARE(ledger.runtimeTask(inlineId).value("state"), "queued");
+            QCOMPARE(count(db, "SELECT COUNT(*) FROM managed_job_outbox"), 0);
+            QVERIFY(trigger.exec("DROP TRIGGER fail_terminal"));
+            QVERIFY(failed(ledger, inlineId).value("ok").toBool());
+            QCOMPARE(ledger.runtimeTask(inlineId).value("completion").toObject().value("reason"),
+                     "inline_start_reply");
+            const auto expiredId = taskId(ledger.create(expiredIntent));
+            QVERIFY(!expiredId.isEmpty());
+            ledger.reserveStartReply(expiredId, QDeadlineTimer(0, Qt::PreciseTimer));
+            QVERIFY(failed(ledger, expiredId).value("ok").toBool());
+            QCOMPARE(ledger.runtimeTask(expiredId).value("completion").toObject().value("status"),
+                     "pending");
+            pendingId = taskId(ledger.create(pendingIntent));
+            QVERIFY(!pendingId.isEmpty());
+            ledger.reserveStartReply(pendingId, QDeadlineTimer(10000, Qt::PreciseTimer));
+        }
+        db.close();
+        QVERIFY(db.open());
+        {
+            BackgroundTaskLedger recovered(db);
+            const auto replay = recovered.retry(inlineIntent);
+            QCOMPARE(taskId(replay), inlineId);
+            QCOMPARE(replay.value("task").toObject().value("completion").toObject().value("reason"),
+                     "inline_start_reply");
+            QVERIFY(failed(recovered, pendingId).value("ok").toBool());
+            QCOMPARE(
+                recovered.runtimeTask(pendingId).value("completion").toObject().value("status"),
+                "pending");
+            QCOMPARE(count(db, "SELECT COUNT(*) FROM managed_job_wakes"), 0);
+        }
+        db = {};
+        QSqlDatabase::removeDatabase(name);
+    }
+
     void retentionCommitsTombstoneAndNeverReexecutesAnExpiredRequest() {
         QTemporaryDir directory;
         const auto name = QUuid::createUuid().toString();

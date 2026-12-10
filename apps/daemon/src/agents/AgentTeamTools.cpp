@@ -269,33 +269,34 @@ QJsonArray teamTools() {
                             QStringLiteral("Leader: the task ids this task waits for; replaces "
                                            "the list.")}}}},
              {QStringLiteral("task_id")}),
-        tool(QStringLiteral("team_wait"),
-             QStringLiteral("Leader and developers: record what you wait for. Developers can "
-                            "notify the leader by setting waiting_on to leader. This starts your "
-                            "turn again after "
-                            "`minutes` so you check. Call it, then end your turn; do not poll and "
-                            "do not end the turn without it. For a build, a test, CI or pull "
-                            "request checks, start a job with background_task_start (gh run "
-                            "watch --exit-status, gh pr checks --watch) and end your turn "
-                            "instead: its result wakes you."),
-             {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
-              {QStringLiteral("minutes"),
-               QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                           {QStringLiteral("minimum"), 1},
-                           {QStringLiteral("maximum"), 60},
-                           {QStringLiteral("description"),
-                            QStringLiteral("When to check again, 1 to 60.")}}},
-              {QStringLiteral("waiting_on"),
-               QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
-                           {QStringLiteral("enum"),
-                            QJsonArray{QStringLiteral("leader"), QStringLiteral("user"),
-                                       QStringLiteral("external")}},
-                           {QStringLiteral("description"),
-                            QStringLiteral("Who or what you are waiting on. Defaults to external. "
-                                           "Only leader notifies the leader; user and external "
-                                           "behave the same for developers.")}}},
-              {QStringLiteral("task_id"), text(QStringLiteral("The task it holds up, if any."))}},
-             {QStringLiteral("reason"), QStringLiteral("minutes")}),
+        tool(
+            QStringLiteral("team_wait"),
+            QStringLiteral("Leader and developers: record what you wait for. Developers can "
+                           "notify the leader by setting waiting_on to leader. This starts your "
+                           "turn again after "
+                           "`minutes` so you check. Call it, then end your turn; do not poll and "
+                           "do not end the turn without it. For a build, a test, CI or pull "
+                           "request checks, start a job with background_task_start (gh run "
+                           "watch --exit-status, gh pr checks --watch). Continue on an inline "
+                           "result. On a background reply, end the turn and let the job wake you."),
+            {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
+             {QStringLiteral("minutes"),
+              QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
+                          {QStringLiteral("minimum"), 1},
+                          {QStringLiteral("maximum"), 60},
+                          {QStringLiteral("description"),
+                           QStringLiteral("When to check again, 1 to 60.")}}},
+             {QStringLiteral("waiting_on"),
+              QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                          {QStringLiteral("enum"),
+                           QJsonArray{QStringLiteral("leader"), QStringLiteral("user"),
+                                      QStringLiteral("external")}},
+                          {QStringLiteral("description"),
+                           QStringLiteral("Who or what you are waiting on. Defaults to external. "
+                                          "Only leader notifies the leader; user and external "
+                                          "behave the same for developers.")}}},
+             {QStringLiteral("task_id"), text(QStringLiteral("The task it holds up, if any."))}},
+            {QStringLiteral("reason"), QStringLiteral("minutes")}),
         tool(QStringLiteral("team_task_create"),
              QStringLiteral("Leader: create a task for one deliverable (one branch, one pull "
                             "request, one review) with its lane and the tasks it depends on. "

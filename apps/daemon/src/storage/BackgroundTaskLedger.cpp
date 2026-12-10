@@ -31,8 +31,11 @@ bool currentOwner(QSqlDatabase database, const BackgroundTaskOwner& owner) {
 }
 } // namespace
 
-BackgroundTaskLedger::BackgroundTaskLedger(QSqlDatabase database)
-    : database_(std::move(database)) {}
+BackgroundTaskLedger::BackgroundTaskLedger(QSqlDatabase database,
+                                           std::shared_ptr<StartReplyReservations> reservations)
+    : database_(std::move(database)),
+      startReplies_(reservations ? std::move(reservations)
+                                 : std::make_shared<StartReplyReservations>()) {}
 
 bool BackgroundTaskLedger::initialize(QString* error) {
     QSqlQuery query(database_);

@@ -16,6 +16,7 @@ using namespace agent_workspace_test;
 
 void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
     const QString headline = QStringLiteral("Background task job-1: failed");
+    const QString longTitle = QStringLiteral("Đóng gói <b>") + QString(110, QChar(u'ệ'));
     const auto turn = [](int cursor, const QJsonObject& payload) {
         return QJsonObject{{"cursor", cursor},
                            {"turn_sequence", cursor},
@@ -27,12 +28,32 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
                            {"background_task_id", "job-1"},
                            {"text", text}};
     };
+    auto failed = wake(headline);
+    failed.insert("background_task_results", QJsonArray{QJsonObject{{"title", longTitle},
+                                                                    {"task_id", "job-1"},
+                                                                    {"state", "failed"},
+                                                                    {"duration_ms", 999}}});
+    auto completed = wake(headline); // Structured state takes precedence.
+    completed.insert("background_task_results", QJsonArray{QJsonObject{{"title", "Build desktop"},
+                                                                       {"task_id", "job-1"},
+                                                                       {"state", "completed"},
+                                                                       {"duration_ms", 78000}}});
+    auto batch = wake(headline);
+    batch.insert(
+        "background_task_results",
+        QJsonArray{
+            QJsonObject{{"title", "Compile"},
+                        {"task_id", "job-1"},
+                        {"state", "timed_out"},
+                        {"duration_ms", 3602000}},
+            QJsonObject{{"task_id", "job-2"}, {"state", "interrupted"}, {"duration_ms", -25}},
+            QJsonObject{{"title", "Waiting"}, {"task_id", "job-3"}, {"state", "queued"}}});
     const auto rows = faifocode::agent_message::daemonWindowMessages(
-        {{"events", QJsonArray{turn(1, wake(headline)),
-                               turn(2, wake(QStringLiteral("Background task job-1: completed"))),
-                               turn(3, {{"text", headline}})}}});
-    QCOMPARE(rows.size(), 3);
-    QCOMPARE(rows.at(2).toMap().value("kind").toString(), QStringLiteral("user"));
+        {{"events", QJsonArray{turn(1, failed), turn(2, completed), turn(3, batch),
+                               turn(4, wake(headline)), turn(5, {{"text", headline}})}}});
+    QCOMPARE(rows.size(), 5);
+    QCOMPARE(rows.at(3).toMap().value("title").toString(), "Background task · Failed");
+    QCOMPARE(rows.at(4).toMap().value("kind").toString(), QStringLiteral("user"));
 
     auto& appearance = faifo::Appearance::instance();
     const auto previousMode = appearance.mode();
@@ -48,8 +69,12 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
     auto* root = view.quickView()->rootObject();
     QVERIFY(root);
-    for (const auto& status : {QStringLiteral("failed"), QStringLiteral("completed")}) {
-        const auto row = rows.at(status == "failed" ? 0 : 1).toMap();
+    const auto capture = qEnvironmentVariable("FAIFOCODE_BACKGROUND_WAKE_CAPTURE_DIR");
+    if (!capture.isEmpty())
+        QVERIFY(QDir().mkpath(capture));
+    for (const auto& status :
+         {QStringLiteral("failed"), QStringLiteral("completed"), QStringLiteral("timed_out")}) {
+        const auto row = rows.at(status == "failed" ? 0 : status == "completed" ? 1 : 2).toMap();
         QCOMPARE(row.value("category").toString(), QStringLiteral("system"));
         QCOMPARE(row.value("kind").toString(), QStringLiteral("tool"));
         view.resetMessages({row}, "background-wake-" + status);
@@ -62,9 +87,28 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
                 QTRY_VERIFY((notice = findVisibleItem(root, "transcriptNotice")) &&
                             notice->height() > 0);
                 QTRY_COMPARE(notice->property("status").toString(), status);
-                QCOMPARE(notice->property("title").toString(), QStringLiteral("Background task"));
+                QCOMPARE(notice->property("title").toString(),
+                         status == "failed" ? longTitle + QStringLiteral(" · Failed · <1s")
+                         : status == "completed"
+                             ? QStringLiteral("Build desktop · Completed · 1m 18s")
+                             : QStringLiteral("Background tasks"));
                 QCOMPARE(notice->property("message").toString(),
-                         "Background task job-1: " + status);
+                         status == "timed_out" ? QStringLiteral("Compile · Timed out · 1h 2s\n"
+                                                                "Background task · Interrupted\n"
+                                                                "Waiting · Still queued")
+                                               : QString{});
+                auto* title = findVisibleItem(notice, "transcriptNoticeTitle");
+                QVERIFY(title);
+                QVERIFY(title->property("contentWidth").toReal() <= title->width() + 1);
+                if (!capture.isEmpty() && status != "timed_out" &&
+                    ((mode == faifo::Appearance::Mode::Light && zoom == 1.0) ||
+                     (mode == faifo::Appearance::Mode::Dark && zoom == 1.25))) {
+                    const auto name =
+                        QStringLiteral("/%1-%2.png")
+                            .arg(status,
+                                 mode == faifo::Appearance::Mode::Dark ? "dark-125" : "light-100");
+                    QVERIFY(view.quickView()->grabWindow().save(capture + name));
+                }
             }
         }
     }

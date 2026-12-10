@@ -1,6 +1,7 @@
 #include "DaemonClient.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/CodexAppServer.h"
+#include "agent/DaemonTranscriptProjection.h"
 #include "daemon/FakeCodex.h"
 #include "ipc/LocalIpcServer.h"
 #include "providers/CodexAdapter.h"
@@ -80,7 +81,7 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         const QJsonObject spec{
             {"client_request_id", "e2e-request"},
             {"kind", "process"},
-            {"title", "End-to-end fixture"},
+            {"title", QStringLiteral("Build desktop · Kiểm tra <b>")},
             {"timeout_ms", 10000},
             {"execution_spec",
              QJsonObject{{"cwd", cwd},
@@ -99,10 +100,9 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         const auto id = accepted.value("task").toObject().value("task_id").toString();
         QVERIFY(!id.isEmpty());
         const auto liveWake = [&] {
-            const auto text = QStringLiteral("Background task %1: completed").arg(id);
             for (const auto& signal : liveMessages) {
                 const auto row = signal.at(2).toMap();
-                if (row.value("body").toString() == text)
+                if (row.value("eventType").toString() == "background_task.wake")
                     return row;
             }
             return QVariantMap{};
@@ -121,6 +121,24 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         QTRY_COMPARE(liveWake().value("category").toString(), QStringLiteral("system"));
         QCOMPARE(liveWake().value("subtype").toString(), QStringLiteral("notice"));
         QCOMPARE(liveWake().value("status").toString(), QStringLiteral("completed"));
+        QVERIFY(liveWake().value("title").toString().startsWith(
+            QStringLiteral("Build desktop · Kiểm tra <b> · Completed · ")));
+        QCOMPARE(
+            liveWake().value("backgroundTaskResults").toList().first().toMap().value("duration_ms"),
+            desktopTask().value("duration_ms"));
+        const auto replayed =
+            agent_message::daemonWindowMessages({{"events", journal.eventsAfter("owner", 1, 0)}});
+        bool foundReplay = false;
+        for (const auto& value : replayed) {
+            const auto entry = value.toMap();
+            if (entry.value("eventType").toString() != "background_task.wake")
+                continue;
+            foundReplay = true;
+            QCOMPARE(entry.value("title"), liveWake().value("title"));
+            QCOMPARE(entry.value("backgroundTaskResults"),
+                     liveWake().value("backgroundTaskResults"));
+        }
+        QVERIFY(foundReplay);
         QCOMPARE(desktopTask().value("status"), desktopTask().value("state"));
         QVERIFY(manager.backgroundTaskState(cwd).value("canRead").toBool());
         QJsonObject output;

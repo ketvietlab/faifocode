@@ -265,12 +265,13 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             it->clientId =
                 QStringLiteral("agent:") + QUuid::createUuid().toString(QUuid::WithoutBraces);
             send(socket,
-                 protocol::response(request,
-                                    {{QStringLiteral("ok"), true},
-                                     {QStringLiteral("protocol_version"), protocol::currentVersion},
-                                     {QStringLiteral("agent"), true},
-                                     {QStringLiteral("daemon_version"),
-                                      QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}));
+                 protocol::response(
+                     request, {{QStringLiteral("ok"), true},
+                               {QStringLiteral("protocol_version"), protocol::currentVersion},
+                               {QStringLiteral("agent"), true},
+                               {QStringLiteral("managed_start_reply"), QStringLiteral("grace_v1")},
+                               {QStringLiteral("daemon_version"),
+                                QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}));
             return;
         }
         if (!tokenMatches(payload.value(QStringLiteral("token")).toString().toUtf8())) {
@@ -349,7 +350,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                                                           "agents.* or managed task operations.")));
             return;
         }
-        // Answered at once, except a team's task tool that waits for git (ADR 0114 §1).
+        // A deferred tool reply must not keep the caller's socket alive.
         const QPointer<QLocalSocket> guardedSocket(socket);
         host_->handleAgentCommandDeferred(
             it->agentToken, type, request.value(QStringLiteral("payload")).toObject(),

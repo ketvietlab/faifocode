@@ -90,13 +90,24 @@ Rectangle {
         return count + " " + word + (count === 1 ? "" : "s");
     }
     function elapsed(task) {
-        const ms = task.duration_ms !== undefined && !live(task) ? task.duration_ms : task.started_at ? (task.ended_at || bar.now) - task.started_at : null;
-        if (ms === null)
+        const started = task.started_at;
+        const ended = live(task) ? bar.now : task.ended_at;
+        const ms = !live(task) && typeof task.duration_ms === "number" ? task.duration_ms : typeof started === "number" && started > 0 && typeof ended === "number" ? ended - started : null;
+        if (ms === null || !Number.isFinite(ms) || ms < 0)
             return "";
         if (ms < 1000)
             return "<1s";
-        const seconds = Math.round(ms / 1000);
-        return seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + (seconds % 60 < 10 ? "0" : "") + seconds % 60 + "s";
+        const seconds = Math.floor(ms / 1000);
+        const parts = [];
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor(seconds / 60) % 60;
+        if (hours)
+            parts.push(hours + "h");
+        if (minutes)
+            parts.push(minutes + "m");
+        if (seconds % 60)
+            parts.push(seconds % 60 + "s");
+        return parts.join(" ");
     }
     function tokens(count) {
         return count >= 1000 ? Math.round(count / 1000) + "k" : String(count);

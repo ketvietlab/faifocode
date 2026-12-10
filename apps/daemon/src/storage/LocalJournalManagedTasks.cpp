@@ -3,7 +3,7 @@
 
 namespace faifocode::daemon {
 BackgroundTaskLedger LocalJournal::backgroundTasks() const {
-    return BackgroundTaskLedger(database_);
+    return BackgroundTaskLedger(database_, managedStartReplies_);
 }
 
 bool LocalJournal::initializeManagedTasks() {

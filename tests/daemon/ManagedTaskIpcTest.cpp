@@ -1,20 +1,24 @@
 #include "FakeCodex.h"
+#include "agents/AgentToolLaunch.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
 
-using namespace faifocode::daemon;
+namespace faifocode::daemon {
 namespace {
 QJsonObject request(const QString& type, const QJsonObject& payload, const QString& owner = {}) {
     QJsonObject result{{"protocol_version", protocol::currentVersion},
@@ -62,6 +66,207 @@ class Client final {
 class ManagedTaskIpcTest final : public QObject {
     Q_OBJECT
   private slots:
+    void mcpStartElectsOneDeliveryRoute_data() {
+        QTest::addColumn<QString>("scenario");
+        QTest::addColumn<QString>("policy");
+        QTest::newRow("agent-success") << "success" << "resume";
+        QTest::newRow("agent-failure") << "failure" << "resume";
+        QTest::newRow("queued-resume") << "queued" << "resume";
+        QTest::newRow("queued-notify") << "queued" << "notify";
+        QTest::newRow("queued-resume-on-failure") << "queued" << "resume_on_failure";
+        QTest::newRow("disconnect-and-retry") << "disconnect" << "resume";
+        QTest::newRow("stop-fence") << "stop" << "resume";
+#ifdef Q_OS_MACOS
+        QTest::newRow("process-success") << "process" << "resume";
+        QTest::newRow("process-failure") << "process-failure" << "resume";
+        QTest::newRow("process-outlives-grace") << "process-running" << "resume";
+#endif
+    }
+
+    void mcpStartElectsOneDeliveryRoute() {
+        QFETCH(QString, scenario);
+        QFETCH(QString, policy);
+        QTemporaryDir directory(QDir::tempPath() + "/kp-grace-XXXXXX");
+        QVERIFY(directory.isValid());
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const auto executable = directory.filePath("fake-codex");
+        QVERIFY(writeFakeCodex(executable, directory.filePath("provider.log")));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        StoredSession stored;
+        stored.id = "owner";
+        stored.worktreePath = cwd;
+        stored.adapter = "codex";
+        stored.state = "ready";
+        const bool queued = scenario == "queued" || scenario == "disconnect" || scenario == "stop";
+        stored.executionPolicy = queued ? "ask" : "full";
+        QVERIFY(journal.upsertSession(stored));
+        CodexAdapter adapter(executable);
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QVERIFY(host.managedTasks_);
+        QCOMPARE(host.managedTasks_->startReplyGraceMs_, 10000);
+        const bool running = scenario == "process-running";
+        if (scenario == "queued")
+            host.managedTasks_->startReplyGraceMs_ = 500;
+        if (running)
+            host.managedTasks_->startReplyGraceMs_ = 3500;
+        auto& owner = host.sessions_["owner"];
+        owner.stored.currentTurnSequence = 1;
+        owner.stored.turnId = "mcp-fixture-turn";
+        owner.stored.state = "running";
+        const auto bootstrap =
+            owner.mutationOrigin.prepare("owner", 1, 1, stored.executionPolicy, false);
+        QVERIFY(owner.mutationOrigin.activate(bootstrap.transportEpoch));
+        LocalIpcServer server(&host, directory.filePath("ipc.sock"), "user-token");
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+        const auto token = host.agentToken("owner");
+
+        Client inspector;
+        inspector.socket.connectToServer(server.fullServerName());
+        QTRY_COMPARE(inspector.socket.state(), QLocalSocket::ConnectedState);
+        const auto hello = inspector.call(request("daemon.hello", {{"agent_token", token}}));
+        QCOMPARE(hello.value("managed_start_reply"), "grace_v1");
+
+        const auto startMcp = [&](QProcess& mcp) {
+            auto env = QProcessEnvironment::systemEnvironment();
+            env.insert(agent_tools::socketVariable, server.fullServerName());
+            env.insert(agent_tools::tokenVariable, token);
+            env.insert(agent_tools::mutationVariable, bootstrap.credential);
+            mcp.setProcessEnvironment(env);
+            mcp.start(FAIFOENGINE_TEST_EXECUTABLE, {"--mcp-agents"});
+            return mcp.waitForStarted();
+        };
+        const bool process = scenario.startsWith("process");
+        const bool fails = scenario.endsWith("failure");
+        QJsonObject spec{{"client_request_id", "stable-key"},
+                         {"kind", process ? "process" : "agent"},
+                         {"title", "Grace fixture"},
+                         {"timeout_ms", 30000},
+                         {"on_completion", policy}};
+        if (process) {
+            const auto command = running ? "while [ ! -f continue-fixture ]; do sleep .05; done"
+                                 : fails ? "exit 7"
+                                         : "printf ok";
+            spec.insert("execution_spec",
+                        QJsonObject{{"argv", QJsonArray{"/bin/sh", "-c", command}},
+                                    {"env_delta", QJsonObject{}},
+                                    {"cwd", cwd}});
+        } else {
+            spec.insert("execution_spec",
+                        QJsonObject{{"prompt", fails ? "fail-start" : "fixture"}});
+        }
+        const auto callStart = [&](QProcess& mcp, int callId) {
+            const QJsonObject call{
+                {"jsonrpc", "2.0"},
+                {"id", callId},
+                {"method", "tools/call"},
+                {"params", QJsonObject{{"name", "background_task_start"}, {"arguments", spec}}}};
+            return mcp.write(QJsonDocument(call).toJson(QJsonDocument::Compact) + '\n') > 0;
+        };
+        const auto receive = [](QProcess& mcp) {
+            return QJsonDocument::fromJson(mcp.readLine()).object().value("result").toObject();
+        };
+        const auto parse = [](const QJsonObject& result) {
+            if (result.value("content").toArray().isEmpty())
+                return QJsonObject{};
+            return QJsonDocument::fromJson(result.value("content")
+                                               .toArray()
+                                               .first()
+                                               .toObject()
+                                               .value("text")
+                                               .toString()
+                                               .toUtf8())
+                .object();
+        };
+        auto ledger = journal.backgroundTasks();
+        const BackgroundTaskOwner taskOwner{"owner", 1, {}};
+        const auto tasks = [&] { return ledger.list(taskOwner).value("tasks").toArray(); };
+        QProcess mcp;
+        const auto stopMcp = qScopeGuard([&] {
+            if (mcp.state() != QProcess::NotRunning) {
+                mcp.kill();
+                mcp.waitForFinished();
+            }
+        });
+        QVERIFY(startMcp(mcp));
+        QVERIFY(callStart(mcp, 1));
+        QTRY_COMPARE_WITH_TIMEOUT(tasks().size(), 1, 6000);
+        const auto id = tasks().first().toObject().value("task_id").toString();
+        QVERIFY(!id.isEmpty());
+        if (queued) {
+            QCOMPARE(inspector.call(request("session.task.get", {{"task_id", id}}))
+                         .value("task")
+                         .toObject()
+                         .value("state"),
+                     "queued");
+            if (scenario != "queued") {
+                QVERIFY(!mcp.canReadLine()); // Another IPC call answered during the grace window.
+                auto retrySpec = spec;
+                retrySpec.insert("_faifocode_start_reply", "grace_v1");
+                retrySpec.insert(mutationOriginField, bootstrap.credential);
+                QCOMPARE(
+                    inspector.call(request("session.task.start", retrySpec)).value("error_code"),
+                    "start_in_progress");
+            }
+        }
+        const auto resolve = [&] {
+            if (host.managedTasks_->permissions_.size() != 1)
+                return false;
+            return host.managedTasks_->permission(*host.managedTasks_->permissions_.keyBegin(),
+                                                  {{"decision", "accept"}});
+        };
+        if (scenario == "disconnect") {
+            mcp.kill();
+            QVERIFY(mcp.waitForFinished());
+            QTRY_COMPARE(host.managedTasks_->permissions_.size(), 1);
+            QVERIFY(resolve());
+            QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "completed", 7000);
+            QVERIFY(startMcp(mcp));
+            QVERIFY(callStart(mcp, 2));
+        }
+        if (scenario == "stop")
+            host.managedTasks_->hold(taskOwner, "user_stopped");
+        QTRY_VERIFY_WITH_TIMEOUT(mcp.canReadLine(), 12000);
+        const auto result = receive(mcp);
+        QVERIFY(!result.value("isError").toBool());
+        const auto reply = parse(result);
+        QVERIFY(reply.value("accepted").toBool());
+        const auto record = reply.value("task").toObject();
+        QCOMPARE(record.value("task_id"), id);
+        const bool background = scenario == "queued" || scenario == "stop" || running;
+        QCOMPARE(reply.value("delivery"), background ? "background" : "inline");
+        QCOMPARE(record.value("state"), running      ? "running"
+                                        : background ? "queued"
+                                        : fails      ? "failed"
+                                                     : "completed");
+        if (background) {
+            if (running) {
+                QFile gate(directory.filePath("continue-fixture"));
+                QVERIFY(gate.open(QIODevice::WriteOnly));
+            } else {
+                QTRY_COMPARE(host.managedTasks_->permissions_.size(), 1);
+                QVERIFY(resolve());
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "completed", 7000);
+            const auto completion = ledger.runtimeTask(id).value("completion").toObject();
+            QVERIFY(completion.value("reason") != "inline_start_reply");
+            if (policy != "resume")
+                QCOMPARE(completion.value("reason"), "notify_only");
+        } else {
+            QCOMPARE(reply.value("output_reference"), id);
+            QCOMPARE(record.value("completion").toObject().value("reason"), "inline_start_reply");
+            QCOMPARE(record.value("completion").toObject().value("status"), "suppressed");
+        }
+        QVERIFY(callStart(mcp, 3));
+        QTRY_VERIFY(mcp.canReadLine());
+        const auto replay = parse(receive(mcp));
+        QVERIFY(replay.value("reused").toBool());
+        QCOMPARE(replay.value("delivery"), reply.value("delivery"));
+        QCOMPARE(replay.value("task").toObject().value("task_id"), id);
+        QCOMPARE(tasks().size(), 1);
+        QCOMPARE(host.sessions_.value("owner").stored.turnId, "mcp-fixture-turn");
+    }
+
     void authenticatedAgentUsesBoundOwnerAndCompleteRegistry() {
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
@@ -175,5 +380,6 @@ class ManagedTaskIpcTest final : public QObject {
                      .toBool());
     }
 };
-QTEST_GUILESS_MAIN(ManagedTaskIpcTest)
+} // namespace faifocode::daemon
+QTEST_GUILESS_MAIN(faifocode::daemon::ManagedTaskIpcTest)
 #include "ManagedTaskIpcTest.moc"
