@@ -657,6 +657,12 @@ class TeamPageTest final : public QObject {
         // Older daemons do not identify an interrupted operation.
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
         QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
+        round.insert("merge_recovery_available", true);
+        change("merging");
+        QTRY_COMPARE(phase(), "Merge verification interrupted");
+        QVERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
+        QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
+        round.remove("merge_recovery_available");
         QJsonObject block{{"code", "target_changed"},       {"pull_request", pr},
                           {"expected_base", "integration"}, {"actual_base", "other"},
                           {"host_state", "open"},           {"merge_requested", false}};
@@ -772,8 +778,26 @@ class TeamPageTest final : public QObject {
         daemon_.answers.insert("team.get", {{"ok", true}, {"team", data}});
         teams_->setAvailable(true);
         QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
-        QCOMPARE(phase(), "Merging and verifying");
+        QCOMPARE(phase(), "Merge verification interrupted");
+        const auto* restoredDetails = page.findChild<QLabel*>("teamPlanningTargetChanged");
+        QVERIFY(restoredDetails && restoredDetails->isVisible());
+        QVERIFY(restoredDetails->text().contains("Expected target: integration"));
+        QVERIFY(restoredDetails->text().contains("Host reported target: other"));
+        const auto* outcome = page.findChild<QLabel*>("teamPlanningTargetOutcome");
+        QVERIFY(outcome && outcome->text().contains("current merge result is unknown"));
+        const auto* restore = page.findChild<QAbstractButton*>("teamPlanningRestoreTarget");
+        QVERIFY(restore && restore->isVisible());
+        QCOMPARE(restore->text(), "Open PR to restore target");
+        wait = page.findChild<QAbstractButton*>("teamPlanningWaitForTarget");
+        QVERIFY(wait && wait->isVisible());
         auto* checkAgain = page.findChild<QAbstractButton*>("teamPlanningRetryVerification");
+        QVERIFY(checkAgain->isVisible());
+        QCOMPARE(checkAgain->text(), "Check target and retry");
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
+        if (!directory.isEmpty())
+            QVERIFY(page.findChild<QWidget*>("teamPlanningRound")
+                        ->grab()
+                        .save(directory + "/planning-target-interrupted.png"));
         const auto firstRequest = daemon_.last("team.planning.merge").value("request_id");
         daemon_.hold = true;
         checkAgain->click();

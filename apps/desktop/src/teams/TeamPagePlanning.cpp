@@ -135,7 +135,9 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     const QString state = round.value("state").toString();
     const auto mergeBlock = round.value("merge_block").toObject();
     const bool targetChanged = mergeBlock.value("code").toString() == "target_changed";
-    const bool showTargetHold = targetChanged && state != "merging";
+    const bool verificationInterrupted =
+        state == "merging" && round.value("merge_recovery_available").toBool();
+    const bool showTargetHold = targetChanged && (state != "merging" || verificationInterrupted);
     const bool canRequest = teams_->isAvailable() && teams_->planningSupported();
     const auto revision = round.value("revision").toInteger(-1);
     const auto roundId = round.value("id").toString();
@@ -143,6 +145,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     const bool locked = round.value("scope_locked").toBool();
     const bool approved = round.value("review_approved").toBool();
     const auto hostState = mergeBlock.value("host_state").toString();
+    const bool canRetry = canRequest && revision > 0 && approved && locked;
     const QJsonObject targetPrompt{{"id", roundId}, {"revision", revision}, {"block", mergeBlock}};
     if (!showTargetHold || deferredPlanningTarget_ != targetPrompt)
         deferredPlanningTarget_ = {};
@@ -155,7 +158,9 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     title->setObjectName(QStringLiteral("teamPlanningTitle"));
     title->setType(17, QFont::DemiBold);
     body->addWidget(title);
-    auto* badge = new faifo::Badge(stateLabel(state), faifo::BadgeTone::Info, panel);
+    auto* badge = new faifo::Badge(
+        verificationInterrupted ? tr("Merge verification interrupted") : stateLabel(state),
+        verificationInterrupted ? faifo::BadgeTone::Warning : faifo::BadgeTone::Info, panel);
     badge->setObjectName(QStringLiteral("teamPlanningState"));
     body->addWidget(badge, 0, Qt::AlignLeft);
 
@@ -250,10 +255,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
             if (state == "merge_failed")
                 ownerAction(tr("Retry merge"), "teamPlanningMerge", "merge");
         }
-        // A persisted merging state may outlive the daemon's host operation. The daemon
-        // deduplicates in-flight work and checks verified merge facts before any mutation.
-        if (state == "merging" && round.value("merge_recovery_available").toBool() && approved &&
-            locked && (mergeBlock.isEmpty() || (targetChanged && hostState != "merged")))
+        if (verificationInterrupted && canRetry && mergeBlock.isEmpty())
             ownerAction(tr("Check merge again"), "teamPlanningRetryVerification", "merge");
     }
     QStringList continuing;
@@ -331,6 +333,8 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
                        : tr("The host reports a merge into the wrong branch at %1. Planning is on "
                             "hold.")
                              .arg(hostCommit))
+            : verificationInterrupted
+                ? tr("The last verification was interrupted. The current merge result is unknown.")
             : requested ? tr("A merge request was sent, but the merge into the pinned target was "
                              "not verified.")
                         : tr("No merge request was sent. Planning is on hold."),
@@ -356,9 +360,11 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
                     outcome->setText(TeamPage::tr("The pull request could not be opened."));
             });
         }
-        if (open && approved && locked && (state == "approved" || state == "merge_failed") &&
-            canRequest && revision > 0) {
-            const auto name = QStringLiteral("teamPlanningRetryTarget");
+        if (canRetry && ((verificationInterrupted && !mergedElsewhere) ||
+                         (open && (state == "approved" || state == "merge_failed")))) {
+            const auto name = verificationInterrupted
+                                  ? QStringLiteral("teamPlanningRetryVerification")
+                                  : QStringLiteral("teamPlanningRetryTarget");
             auto* retry = button(tr("Check target and retry"), name);
             teams_->commands()->bind(retry, command, name);
             connect(retry, &QAbstractButton::clicked, this,
