@@ -453,6 +453,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QString startReviewerConversation(const Session& working, const QString& provider,
                                       QString* error);
     // ADR 0114, in SessionHostTeams.cpp.
+    [[nodiscard]] bool canResumePlanningMerge(qint64 teamId) const override;
     [[nodiscard]] std::optional<teams::TeamConversation>
     teamConversation(const QString& sessionId) const override;
     [[nodiscard]] std::optional<teams::TeamConversation>

@@ -91,6 +91,12 @@ start managed authoring turns until their protective execution profiles are supp
 PR reference, scope lock and reviewer status, the task IDs that retain their prior
 scope, impact status, and recovery status. It never
 contains plan Markdown, Git command output, unbounded findings, or an internal auth token.
+In active team snapshots (`team.get`, `team.list`, and `team.changed`), a
+`merging` round also reports `merge_recovery_available`. This runtime flag is
+true only when there is no live Planning host operation, as after a daemon
+restart with a persisted merge intent. It is not a permission or a merge
+result. The owner retry still requires live approval and fresh host checks.
+Clients that do not receive this flag cannot infer recovery from `merging`.
 `team.planning.list` pages summaries newest first using an exclusive `before_number`.
 `team.planning.get` reads a round and its bounded latest audit page. Historical artifacts
 open from the recorded commit, not whichever branch is checked out today.

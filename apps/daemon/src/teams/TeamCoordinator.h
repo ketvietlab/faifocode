@@ -154,6 +154,8 @@ class TeamCoordinator;
 class TeamHostPort {
   public:
     virtual ~TeamHostPort() = default;
+    // A persisted merge state does not imply the current host has a live worker.
+    [[nodiscard]] virtual bool canResumePlanningMerge(qint64) const { return false; }
     // ADR 0129: trusted, immutable receipts; command payloads cannot supply these facts.
     // The default adapter disables fast-pass until a verified receipt producer is wired.
     [[nodiscard]] virtual std::optional<risk::VerifiedEvidence>

@@ -252,8 +252,8 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         }
         // A persisted merging state may outlive the daemon's host operation. The daemon
         // deduplicates in-flight work and checks verified merge facts before any mutation.
-        if (state == "merging" && approved && locked &&
-            (mergeBlock.isEmpty() || (targetChanged && hostState != "merged")))
+        if (state == "merging" && round.value("merge_recovery_available").toBool() && approved &&
+            locked && (mergeBlock.isEmpty() || (targetChanged && hostState != "merged")))
             ownerAction(tr("Check merge again"), "teamPlanningRetryVerification", "merge");
     }
     QStringList continuing;

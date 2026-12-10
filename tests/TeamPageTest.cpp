@@ -653,8 +653,9 @@ class TeamPageTest final : public QObject {
             return page.findChild<faifo::Badge*>("teamPlanningState")->text();
         };
         change("merging");
-        QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
-        QCOMPARE(phase(), "Merging and verifying");
+        QTRY_COMPARE(phase(), "Merging and verifying");
+        // Older daemons do not identify an interrupted operation.
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
         QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
         QJsonObject block{{"code", "target_changed"},       {"pull_request", pr},
                           {"expected_base", "integration"}, {"actual_base", "other"},
@@ -748,6 +749,7 @@ class TeamPageTest final : public QObject {
         QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
         QVERIFY(!page.findChild<QWidget*>("teamPlanningOffline"));
         round.insert("state", "merging");
+        round.insert("merge_recovery_available", false);
         data.insert("planning_round", round);
         data.insert("revision", data.value("revision").toInt() + 1);
         daemon_.answers.insert("team.planning.merge", {{"ok", true}, {"team", data}});
@@ -757,13 +759,17 @@ class TeamPageTest final : public QObject {
         QCOMPARE(daemon_.last("team.planning.merge").value("expected_revision").toInt(), 5);
         QTRY_VERIFY(!page.findChild<QLabel*>("teamPlanningTargetChanged"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
         QCOMPARE(page.findChild<faifo::Badge*>("teamPlanningState")->text(),
                  "Merging and verifying");
 
         teams_->setDisconnected();
         QTRY_VERIFY(page.findChild<QWidget*>("teamPlanningOffline"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
+        round.insert("merge_recovery_available", true);
+        data.insert("planning_round", round);
         daemon_.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{data}}});
+        daemon_.answers.insert("team.get", {{"ok", true}, {"team", data}});
         teams_->setAvailable(true);
         QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
         QCOMPARE(phase(), "Merging and verifying");

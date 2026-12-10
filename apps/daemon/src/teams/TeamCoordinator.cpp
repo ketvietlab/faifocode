@@ -189,9 +189,15 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
     json.remove(QStringLiteral("planning_rounds"));
     const auto* activeRound = team.activePlanningRound();
-    json.insert(QStringLiteral("planning_round"),
-                activeRound ? QJsonValue(planning::summary(*activeRound, team.id))
-                            : QJsonValue(QJsonValue::Null));
+    if (activeRound) {
+        auto round = planning::summary(*activeRound, team.id);
+        if (activeRound->state == planning::State::merging)
+            round.insert(QStringLiteral("merge_recovery_available"),
+                         host_->canResumePlanningMerge(team.id));
+        json.insert(QStringLiteral("planning_round"), round);
+    } else {
+        json.insert(QStringLiteral("planning_round"), QJsonValue(QJsonValue::Null));
+    }
     const auto* merged = team.lastMergedPlan();
     json.insert(QStringLiteral("last_merged_plan"),
                 merged ? QJsonValue(planning::summary(*merged, team.id))

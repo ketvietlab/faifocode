@@ -217,6 +217,10 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
     });
 }
 
+bool SessionHost::canResumePlanningMerge(const qint64 teamId) const {
+    return !planningOperations_.contains(teamId);
+}
+
 void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
                                      const QString& actor, const QJsonObject& payload,
                                      CommandCallback done) {
@@ -224,10 +228,14 @@ void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
         done(refused("planning_conflict", "Wait for the pending Planning operation."));
         return;
     }
+    // planningAction publishes the new state synchronously. Mark the operation live
+    // first so observers never mistake that initial merging event for a restart.
+    planningOperations_.insert(teamId);
     bool replayed = false;
     const auto preflight =
         teams_->planningAction(teamId, action, payload, actor, std::nullopt, &replayed);
     if (!preflight.ok()) {
+        planningOperations_.remove(teamId);
         done(result(*teams_, preflight));
         return;
     }
@@ -240,12 +248,12 @@ void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
                              : round->state == teams::planning::State::merging);
     if ((replayed && publishing) || !round || round->id != payload.value("round_id").toString() ||
         round->revision != payload.value("expected_revision").toInteger(-1) || !validState) {
+        planningOperations_.remove(teamId);
         done(result(*teams_, preflight));
         return;
     }
     const teams::Team scope{
         .id = teamId, .repository = team->repository, .integrationBranch = team->integrationBranch};
-    planningOperations_.insert(teamId);
     teamGit_.start([guard = QPointer<SessionHost>(this), scope, snapshot = *round, publishing,
                     payload, actor, done = std::move(done)] {
         const auto fact = publishing ? team_git::publishPlanningPullRequest(scope, snapshot)
