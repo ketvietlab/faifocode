@@ -313,10 +313,10 @@ void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
     QVERIFY(
         editedMenu->findChild<QObject*>("revealChangedFileAction")->property("enabled").toBool());
     auto* openAction = editedMenu->findChild<QObject*>("openChangedFileAction");
-    QVERIFY(openAction->property("enabled").toBool());
+    QVERIFY(openAction && !openAction->property("enabled").toBool());
     QSignalSpy openedFile(&listing, &faifocode::AgentWorkspaceView::fileOpenRequested);
     QVERIFY(QMetaObject::invokeMethod(openAction, "triggered"));
-    QCOMPARE(openedFile.count(), 1);
+    QVERIFY(openedFile.isEmpty());
     QMetaObject::invokeMethod(editedMenu, "close");
     // The right button opens the menu, not the diff.
     QCOMPARE(diffs.size(), 1);
@@ -1331,6 +1331,7 @@ void AgentWorkspaceViewTest::readRowTitleOpensTheFileAtItsLine() {
                     {"status", "completed"}},
         true);
     read.insert("messageKey", "read");
+    read.insert("resourceEventCursor", 42);
     view.resetMessages(
         {QVariantMap{{"messageKey", "user"}, {"kind", "user"}, {"body", "Check it"}}, read},
         "read-opens-file");
@@ -1343,11 +1344,14 @@ void AgentWorkspaceViewTest::readRowTitleOpensTheFileAtItsLine() {
                 (chevron = findVisualItem(root, "transcriptActivityChevron")) &&
                 chevron->isVisible() && title->width() > 0);
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
-    QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::fileOpenRequested);
+    QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
+    QSignalSpy rawOpened(&view, &faifocode::AgentWorkspaceView::fileOpenRequested);
     QTest::mouseClick(view.quickView(), Qt::LeftButton, Qt::NoModifier,
                       title->mapToScene(QPointF(8, title->height() / 2)).toPoint());
     QTRY_COMPARE(opened.count(), 1);
     QCOMPARE(opened.at(0).at(0).toString(), QStringLiteral("/repo/docs/benchmarks.md:40"));
+    QCOMPARE(opened.at(0).at(1).toLongLong(), 42);
+    QVERIFY(rawOpened.isEmpty());
 
     // The chevron still shows what the command printed instead of opening the file.
     auto* row = title->parentItem()->parentItem();
