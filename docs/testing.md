@@ -1559,7 +1559,25 @@ and offline mutation refusal. It starts no installed daemon or live provider.
 On Linux this fixture requires `FAIFOCODE_RUN_LINUX_JOB_TESTS=1` in the exclusively
 owned delegated guest. The native QML task-bar states and controls remain covered
 separately by `faifocode_agent_tests`; protocol-peer paging and stale-response tests
-remain in `faifocode_background_task_transport_tests`.
+remain in `faifocode_background_task_transport_tests`. The end-to-end fixture also
+compares the named, timed completion between the live Desktop stream and the journal
+projection. The QML notice test `backgroundTaskWakesRenderAsNotices` in
+`faifocode_agent_tests` exercises legacy, long Unicode, batch and terminal notices across
+themes and zoom. Set `FAIFOCODE_BACKGROUND_WAKE_CAPTURE_DIR` to save representative PNGs.
+
+For the start grace contract, run the managed-task IPC, ledger, host and agent
+background tool tests together. The IPC fixture invokes the bundled MCP bridge
+over stdio and local IPC, with fake agent turns and test-owned process commands.
+It checks inline success/failure, shorter test grace for queued replies, duplicate
+requests, disconnect replay, user Stop, leader interrupt and the completion
+policies. The Claude-sidecar exit row kills a fake sidecar while a gated process
+job is running, checks that the dead turn loses its reservation before grace
+expires, and verifies one wake after the gate opens. Restart cases reconstruct
+the Engine host, journal, provider and
+authenticated IPC server before route selection, after the background reply,
+and after the inline commit. Reopening again checks wake deduplication. The ledger fixture
+checks deadline arbitration, rollback and reopening the database on both sides of
+route selection. The shared host changes also require the full Pro suite.
 
 Additional portable background-task builds and tests run over SSH in a task-owned
 Linux workspace. Git and source edits stay on the Mac. Export tracked working-tree

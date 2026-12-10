@@ -59,6 +59,18 @@ test("transition vectors never leave a terminal or skip reclamation for cancella
     ["revision_cas", "terminal_immutable", "stop_idempotent", "one_terminal_winner"]);
 });
 
+test("grace replies elect one route without claiming transport delivery", () => {
+  assert.deepEqual(fixture.start.grace_reply, {
+    capability: "grace_v1",
+    window_ms: 10000,
+    delivery: ["inline", "background"],
+    inline_receipt: "inline_start_reply",
+    concurrent_retry: "start_in_progress",
+    admission_timeout: "admission_timeout",
+    lost_inline_reply: "same_key_replay",
+  });
+});
+
 test("completion vectors preserve durable acceptance and user fences", () => {
   assert.deepEqual(fixture.completion.event_identity, ["task_id", "terminal_revision"]);
   assert.deepEqual(fixture.completion.atomic_commit, ["terminal_record", "outbox_event"]);

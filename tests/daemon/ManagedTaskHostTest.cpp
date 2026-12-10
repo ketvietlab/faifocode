@@ -203,6 +203,14 @@ class ManagedTaskHostTest final : public QObject {
                 continue;
             ++completionTurns;
             QCOMPARE(payload.value("background_task_event_ids").toArray().size(), 3);
+            const auto results = payload.value("background_task_results").toArray();
+            QCOMPARE(results.size(), 3);
+            for (const auto& value : results) {
+                const auto result = value.toObject();
+                QCOMPARE(result.value("title"), "Fixture task");
+                QCOMPARE(result.value("state"), expected.value(result.value("task_id").toString()));
+                QVERIFY(result.value("duration_ms").toInteger(-1) >= 0);
+            }
             for (const auto& id : payload.value("background_task_ids").toArray())
                 ++dispatched[id.toString()];
         }

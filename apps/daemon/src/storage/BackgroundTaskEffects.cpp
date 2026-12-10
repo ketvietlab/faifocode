@@ -106,6 +106,13 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
         if (suppressed.isEmpty() &&
             (policy == "notify" || (policy == "resume_on_failure" && change.state == "completed")))
             suppressed = "notify_only";
+        // A live reservation is a route election, not proof of transport delivery.
+        // Do not consume it here: the surrounding transaction could still roll back.
+        const auto startReply = startReplies_->constFind(id);
+        if (startReply != startReplies_->cend() && !startReply->hasExpired()) {
+            suppressed = "inline_start_reply";
+            record.insert("summary", change.summary.left(512));
+        }
         QJsonObject payload{{"task_id", id},
                             {"state", change.state},
                             {"title", record.value("title")},
@@ -118,9 +125,13 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
                 payload.insert(QLatin1String(key), value);
         }
         const auto startedAt = record.value("started_at");
-        if (startedAt.isDouble())
-            payload.insert("duration_ms",
-                           record.value("ended_at").toInteger() - startedAt.toInteger());
+        const auto started = startedAt.toInteger(-1);
+        const auto ended = record.value("ended_at").toInteger(-1);
+        if (started > 0 && ended >= started) {
+            const auto duration = ended - started;
+            record.insert("duration_ms", duration);
+            payload.insert("duration_ms", duration);
+        }
         query.prepare("INSERT INTO managed_job_outbox(event_id,task_id,owner_session_id,"
                       "owner_generation,payload,status,reason) VALUES(?,?,?,?,?,?,?)");
         query.addBindValue(eventId);

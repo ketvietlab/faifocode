@@ -2,10 +2,43 @@
 #include "agent/DaemonTranscriptProjection.h"
 #include "agent/ProviderDisplay.h"
 #include "agent/TranscriptSanitizer.h"
+#include <QJsonArray>
 #include <cmath>
 
 namespace faifocode::agent_message {
 namespace {
+QString jobStateLabel(const QString& state) {
+    if (state == "completed")
+        return QStringLiteral("Completed");
+    if (state == "failed")
+        return QStringLiteral("Failed");
+    if (state == "interrupted")
+        return QStringLiteral("Interrupted");
+    if (state == "timed_out")
+        return QStringLiteral("Timed out");
+    if (state == "cancelled")
+        return QStringLiteral("Cancelled");
+    if (state == "queued")
+        return QStringLiteral("Still queued");
+    return {};
+}
+
+QString jobDuration(qint64 ms) {
+    if (ms < 0)
+        return {};
+    if (ms < 1000)
+        return QStringLiteral("<1s");
+    const auto seconds = ms / 1000;
+    QStringList units;
+    if (seconds >= 3600)
+        units.append(QString::number(seconds / 3600) + 'h');
+    if (const auto minutes = seconds / 60 % 60; minutes > 0)
+        units.append(QString::number(minutes) + 'm');
+    if (seconds % 60 != 0)
+        units.append(QString::number(seconds % 60) + 's');
+    return units.join(' ');
+}
+
 // A provider's name as the mock writes it: Claude, Codex, Cursor.
 QString providerName(const QString& provider) {
     if (provider.isEmpty())
@@ -52,6 +85,68 @@ QString trimmedDetailText(const QJsonObject& trimmed) {
     return text + QLatin1Char('.');
 }
 } // namespace
+
+QString backgroundTaskResultHeading(const QJsonObject& result) {
+    auto title = TranscriptSanitizer::text(result.value("title").toString().simplified());
+    if (title.isEmpty())
+        title = QStringLiteral("Background task");
+    const auto state = result.value("state").toString();
+    const auto label = jobStateLabel(state);
+    if (!label.isEmpty())
+        title += QStringLiteral(" · ") + label;
+    if (state != "queued") {
+        const auto duration = jobDuration(result.value("duration_ms").toInteger(-1));
+        if (!duration.isEmpty())
+            title += QStringLiteral(" · ") + duration;
+    }
+    return title;
+}
+
+QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId) {
+    // ADR 0139: the daemon compacting a resting conversation; nobody typed it.
+    if (data.value("compaction") == "idle") {
+        auto entry = providerNoticeMessage(data.value("text").toString(), itemId,
+                                           QStringLiteral("Idle compaction"));
+        entry.insert("eventType", "compaction.idle");
+        return entry;
+    }
+    const auto kind = data.value("kind");
+    const auto taskId = data.value("background_task_id").toString();
+    if ((kind != "background_task_completion" && kind != "background_task_notice") ||
+        taskId.isEmpty())
+        return {};
+
+    auto results = data.value("background_task_results").toArray();
+    if (results.isEmpty()) {
+        // Legacy rows have no structured result. Only recognize the old daemon's
+        // exact state words. Never use its UUID-bearing text as the display title.
+        const auto prefix = QStringLiteral("Background task %1: ").arg(taskId);
+        const auto text = data.value("text").toString();
+        QString state = kind == "background_task_notice" ? QStringLiteral("queued") : QString{};
+        if (state.isEmpty() && text.startsWith(prefix)) {
+            const auto suffix = text.mid(prefix.size());
+            if (!jobStateLabel(suffix).isEmpty())
+                state = suffix;
+        }
+        results.append(QJsonObject{{"task_id", taskId}, {"state", state}});
+    }
+    QStringList headlines;
+    bool failed = false;
+    for (const auto& result : results) {
+        const auto record = result.toObject();
+        headlines.append(backgroundTaskResultHeading(record));
+        failed |= record.value("state") == "failed";
+    }
+    const bool batch = headlines.size() > 1;
+    auto entry =
+        providerNoticeMessage(batch ? headlines.join('\n') : QString{}, itemId,
+                              batch ? QStringLiteral("Background tasks") : headlines.first());
+    entry.insert("eventType", "background_task.wake");
+    entry.insert("backgroundTaskResults", results.toVariantList());
+    entry.insert("status", failed ? QStringLiteral("failed")
+                                  : results.first().toObject().value("state").toString());
+    return entry;
+}
 
 QString sessionEstimateText(const QJsonObject& usage) {
     const auto cost = usage.value("estimatedCostUsd");

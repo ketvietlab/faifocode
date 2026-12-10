@@ -1,10 +1,13 @@
 #pragma once
 
+#include <QDeadlineTimer>
+#include <QHash>
 #include <QJsonObject>
 #include <QSqlDatabase>
 #include <QString>
 #include <QStringList>
 #include <algorithm>
+#include <memory>
 #include <optional>
 
 namespace faifocode::daemon {
@@ -28,6 +31,8 @@ struct BackgroundTaskIntent final {
     QString containmentMode{"native_best_effort"}; // Set by the trusted platform runtime.
     // Normalized runner labels: the task is a remote job from its creation and never runs here.
     std::optional<QStringList> runsOn{};
+    // Transport budget, not part of the immutable execution spec.
+    std::optional<QDeadlineTimer> startReplyDeadline{};
 };
 
 QByteArray backgroundTaskFingerprint(QJsonObject request, const QJsonObject& defaults);
@@ -88,7 +93,13 @@ class BackgroundTaskLedger final {
     static constexpr qint64 queuedNoticeAfterMs(qint64 timeoutMs) {
         return std::clamp<qint64>(timeoutMs / 2, 1, 120000);
     }
-    explicit BackgroundTaskLedger(QSqlDatabase database);
+    using StartReplyReservations = QHash<QString, QDeadlineTimer>;
+    explicit BackgroundTaskLedger(QSqlDatabase database,
+                                  std::shared_ptr<StartReplyReservations> reservations = {});
+    void reserveStartReply(const QString& id, QDeadlineTimer deadline) {
+        startReplies_->insert(id, deadline);
+    }
+    void releaseStartReply(const QString& id) { startReplies_->remove(id); }
     // The registry's database, for stores that keep rows beside its tasks.
     [[nodiscard]] QSqlDatabase database() const { return database_; }
     bool initialize(QString* error);
@@ -164,6 +175,7 @@ class BackgroundTaskLedger final {
     bool migrateRetiredAttention(QString* error);
     QJsonObject task(const QString& taskId) const;
     QSqlDatabase database_;
+    std::shared_ptr<StartReplyReservations> startReplies_;
 };
 
 } // namespace faifocode::daemon

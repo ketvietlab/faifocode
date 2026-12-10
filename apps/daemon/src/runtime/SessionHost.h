@@ -159,6 +159,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
 
   private:
     friend class ManagedTaskBridge;
+    friend class ManagedTaskIpcTest;
     friend class ManagedTaskOriginHostTest;
     void initializeManagedTasks();
     void managedTaskCommand(const QJsonObject& request, const QString& clientId,

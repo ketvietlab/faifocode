@@ -7,6 +7,7 @@
 #include "providers/CursorAdapter.h"
 #include "runtime/ApprovalBroker.h"
 #include "runtime/CompactWindowPolicy.h"
+#include "runtime/ManagedTaskBridge.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -557,6 +558,8 @@ void SessionHost::providerReloaded(const QString& reason) {
 }
 
 QJsonObject SessionHost::turnCompletion(Session& session, const QString& status) {
+    if (managedTasks_)
+        managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
     QJsonObject completed{{QStringLiteral("status"), status}};
     // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
     // the reply the conversation waits for, and its work report, as they were.

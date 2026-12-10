@@ -231,6 +231,8 @@ void ManagedTaskRuntime::start(const BackgroundTaskIntent& intent, const QJsonOb
 
 QJsonObject ManagedTaskRuntime::accept(const BackgroundTaskIntent& intent,
                                        const QJsonObject& execution) {
+    if (intent.startReplyDeadline && intent.startReplyDeadline->hasExpired())
+        return failure("admission_timeout", "Task admission did not finish. Retry the same key.");
     // create() rechecks the current generation, quotas and retry key after
     // asynchronous admission; no workload/permission is launched by the probe.
     auto acceptedIntent = intent;

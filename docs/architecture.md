@@ -497,8 +497,9 @@ The sidecar independently rejects a cwd change while legacy native background
 tasks drain. New managed jobs use the daemon registry of ADR 0127 with immutable
 job cwd; the shared `faifocode_agents` MCP tools bind every provider to that API.
 Claude native background/subagent entry points are disabled through the pinned
-SDK settings, tool exclusions and deny hooks. Completion is delivered by the
-daemon's durable owner-wake boundary, not by keeping a Claude query alive.
+SDK settings, tool exclusions and deny hooks. The shared MCP start can return
+terminal results inline within a ten-second grace. Afterward, completion uses
+the daemon's durable owner-wake boundary, without keeping a provider query alive.
 The existing `switch_supported` and `switch_available` fields drive both clients;
 no mobile binary or hosted service contract change is required. Cursor remains unsupported.
 

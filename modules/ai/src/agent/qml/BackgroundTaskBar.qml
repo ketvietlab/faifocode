@@ -13,11 +13,11 @@ Rectangle {
     function taskKey(task) {
         return taskScope + ":" + String(task.task_id) + ":" + String(task.started_at || "") + ":" + String(task.ended_at || "");
     }
-    readonly property var tasks: (agentHost.backgroundTasks || []).filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
+    readonly property var registryTasks: agentHost.backgroundTasks || []
+    readonly property var tasks: registryTasks.filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
     readonly property var barRecipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
     readonly property var pane: agentHost.backgroundTaskOutput || ({})
     readonly property bool offline: registry.connected === false || agentHost.presentationState.connection === "unavailable"
-    readonly property int liveCount: tasks.filter(task => bar.live(task)).length
     property bool collapsed: false
     property string confirmingStop: ""
     property real now: Date.now()
@@ -35,7 +35,7 @@ Rectangle {
     }
     readonly property bool canRead: registry.canRead !== false
     readonly property bool canControl: registry.canControl !== false
-    readonly property int tickingCount: tasks.filter(task => live(task)).length
+    readonly property bool hasLiveTasks: tasks.some(task => live(task))
     function state(task) {
         return task.state || task.status || "unknown";
     }
@@ -90,13 +90,24 @@ Rectangle {
         return count + " " + word + (count === 1 ? "" : "s");
     }
     function elapsed(task) {
-        const ms = task.duration_ms !== undefined && !live(task) ? task.duration_ms : task.started_at ? (task.ended_at || bar.now) - task.started_at : null;
-        if (ms === null)
+        const started = task.started_at;
+        const ended = live(task) ? bar.now : task.ended_at;
+        const ms = !live(task) && typeof task.duration_ms === "number" ? task.duration_ms : typeof started === "number" && started > 0 && typeof ended === "number" ? ended - started : null;
+        if (ms === null || !Number.isFinite(ms) || ms < 0)
             return "";
         if (ms < 1000)
             return "<1s";
-        const seconds = Math.round(ms / 1000);
-        return seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + (seconds % 60 < 10 ? "0" : "") + seconds % 60 + "s";
+        const seconds = Math.floor(ms / 1000);
+        const parts = [];
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor(seconds / 60) % 60;
+        if (hours)
+            parts.push(hours + "h");
+        if (minutes)
+            parts.push(minutes + "m");
+        if (seconds % 60)
+            parts.push(seconds % 60 + "s");
+        return parts.join(" ");
     }
     function tokens(count) {
         return count >= 1000 ? Math.round(count / 1000) + "k" : String(count);
@@ -109,11 +120,10 @@ Rectangle {
         if (state(task) === "starting")
             return "Starting…";
         if (!live(task)) {
-            // As the mock words a finished task: what it reported, else how long it took.
             const reported = task.reason === "worker_restart" ? "FaifoCode restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.error || task.result || "";
-            if (reported.length > 0)
-                return reported;
             const duration = elapsed(task);
+            if (reported.length > 0)
+                return duration ? reported + " · " + duration : reported;
             const status = ({
                     completed: "Completed",
                     failed: "Failed",
@@ -121,7 +131,7 @@ Rectangle {
                     cancelled: "Cancelled",
                     timed_out: "Timed out",
                     interrupted: "Interrupted"
-                })[state(task)];
+                })[state(task)] || "Status unknown";
             if (!duration)
                 return status;
             return status + (state(task) === "completed" ? " in " : " after ") + duration;
@@ -153,8 +163,47 @@ Rectangle {
             agentHost.requestBackgroundTaskOutput(task.task_id);
     }
     readonly property var openedTask: tasks.find(task => task.task_id === pane.taskId)
-    // The kit's toggle (`.bg-toggle`) counts every task; the rows show which still run.
-    readonly property string headline: offline ? plural(liveCount, "background task") + " · last known" : liveCount > 0 ? (agentHost.sessionRunning ? "" : "Turn finished · ") + plural(tasks.length, "background task") : "Background tasks finished"
+    // The list can include history and may be paged. Its counts are not turn state.
+    readonly property string activeSummary: {
+        const counts = {running: 0, queued: 0, starting: 0, stopping: 0};
+        for (const task of tasks) {
+            if (live(task))
+                ++counts[state(task)];
+        }
+        return ["running", "starting", "stopping", "queued"]
+            .filter(status => counts[status] > 0)
+            .map(status => counts[status] + " " + status)
+            .join(" · ");
+    }
+    readonly property string headline: {
+        const total = plural(registryTasks.length, "background task");
+        if (offline)
+            return "Offline · " + total + " last known";
+        if (registry.error)
+            return "Task list unavailable · " + total + " last known";
+        if (activeSummary)
+            return activeSummary + " · " + total;
+        if (headerStatus === "completed")
+            return "Completed · " + total;
+        if (headerStatus === "failed")
+            return "Failed jobs · " + total;
+        if (headerStatus === "interrupted")
+            return "Interrupted jobs · " + total;
+        if (headerStatus === "stopped")
+            return "Stopped or cancelled jobs · " + total;
+        if (registry.loading)
+            return "Loading background tasks…";
+        if (registryTasks.some(task => state(task) !== "completed"))
+            return "Status unknown · " + total;
+        return total;
+    }
+    // Dismiss only hides a row. It cannot turn the registry's result into success.
+    readonly property string headerStatus: offline || registry.error ? "unknown"
+        : hasLiveTasks ? (tasks.some(task => live(task) && state(task) !== "queued") ? "live" : "queued")
+        : registryTasks.some(task => ["failed", "timed_out"].includes(state(task))) ? "failed"
+        : registryTasks.some(task => state(task) === "interrupted") ? "interrupted"
+        : registryTasks.some(task => ["stopped", "cancelled"].includes(state(task))) ? "stopped"
+        : !registry.loading && !registry.nextCursor && registryTasks.length > 0 && registryTasks.every(task => state(task) === "completed") ? "completed" : "unknown"
 
     objectName: "backgroundTaskBar"
     visible: tasks.length > 0 || !!registry.error || !!registry.loading
@@ -188,7 +237,7 @@ Rectangle {
     Timer {
         // Elapsed time ticks locally; the daemon reports progress only every few seconds.
         objectName: "backgroundTaskElapsedTimer"
-        running: bar.windowVisible && bar.tickingCount > 0 && !bar.offline
+        running: bar.windowVisible && bar.hasLiveTasks && !bar.offline
         interval: 1000
         repeat: true
         onTriggered: bar.now = Date.now()
@@ -214,31 +263,43 @@ Rectangle {
             id: toggle
             objectName: "backgroundTaskBarHeader"
             readonly property var recipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, hovered, down, enabled, visualFocus)
+            readonly property real bodyPixels: FaifoTheme.markdownRecipe(FaifoTheme.dark, FaifoTheme.zoom).bodyPixels
             Layout.maximumWidth: parent.width
             hoverEnabled: true
             opacity: recipe.opacity
             leftPadding: recipe.paddingInline
             rightPadding: recipe.paddingInline
             implicitWidth: leftPadding + rightPadding + toggleContent.implicitWidth
-            implicitHeight: recipe.height
+            implicitHeight: Math.max(recipe.height, headerLabel.implicitHeight + 2 * recipe.spacing)
             Accessible.name: bar.headline + (bar.collapsed ? ", collapsed" : ", expanded")
             onClicked: bar.collapsed = !bar.collapsed
             contentItem: Row {
                 id: toggleContent
                 spacing: toggle.recipe.spacing
                 FaifoIcon {
+                    objectName: "backgroundTaskBarStatusIcon"
                     anchors.verticalCenter: parent.verticalCenter
-                    name: bar.liveCount > 0 ? "loading" : FaifoTheme.iconForLucide("circle-check")
+                    name: bar.headerStatus === "live" ? "loading" : FaifoTheme.iconForLucide(
+                        bar.headerStatus === "completed" ? "circle-check"
+                        : bar.headerStatus === "failed" ? "circle-x"
+                        : bar.headerStatus === "queued" ? "clock"
+                        : ["interrupted", "stopped"].includes(bar.headerStatus) ? "circle-stop" : "info")
                     box: toggle.recipe.iconSize
-                    color: toggle.recipe.text
+                    color: bar.headerStatus === "live" ? FaifoTheme.t.accentText
+                        : bar.headerStatus === "completed" ? FaifoTheme.t.positive
+                        : bar.headerStatus === "failed" ? FaifoTheme.t.danger
+                        : bar.headerStatus === "interrupted" ? FaifoTheme.t.warning : toggle.recipe.text
                 }
                 Text {
+                    id: headerLabel
+                    objectName: "backgroundTaskBarLabel"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, toggle.Layout.maximumWidth - toggle.leftPadding - toggle.rightPadding - 2 * toggle.recipe.spacing - toggle.recipe.iconSize - toggle.recipe.chevronSize)
+                    width: Math.max(0, Math.min(implicitWidth, toggle.Layout.maximumWidth - toggle.leftPadding - toggle.rightPadding - 2 * toggle.recipe.spacing - toggle.recipe.iconSize - toggle.recipe.chevronSize))
                     text: bar.headline
+                    textFormat: Text.PlainText
                     color: toggle.recipe.text
                     font.family: FaifoTheme.fontFamily
-                    font.pixelSize: toggle.recipe.fontPixels
+                    font.pixelSize: toggle.bodyPixels
                     elide: Text.ElideRight
                 }
                 FaifoIcon {

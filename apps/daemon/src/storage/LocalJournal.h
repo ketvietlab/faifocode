@@ -10,6 +10,7 @@
 #include "storage/SessionPreparation.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QStringList>
 #include <functional>
@@ -730,6 +731,9 @@ class LocalJournal final {
     int openedFormat_{0};
     bool activityCatchUp_{false};
     QSqlDatabase database_;
+    // All ledger facades on this journal arbitrate against the same live IPC reservations.
+    std::shared_ptr<QHash<QString, QDeadlineTimer>> managedStartReplies_{
+        std::make_shared<QHash<QString, QDeadlineTimer>>()};
     mutable QString error_;
     int commandResultsSincePrune_{0};
     int remoteCommandsSincePrune_{0};

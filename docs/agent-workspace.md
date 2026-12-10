@@ -1116,8 +1116,10 @@ Legacy Claude snapshots remain readable through the drain-only compatibility rou
 
 The bar above the composer shows queued, starting, running, stopping and terminal
 jobs, elapsed time, result/error metadata, and completion delivery as pending,
-delivered or suppressed. It combines the event projection with paged
-`session.task.list` reads. The 16-row event projection is not a membership or Stop
+delivered or suppressed. Its header reports active job states separately from
+the number of jobs shown, regardless of the foreground turn. Only a complete,
+connected list of successful jobs gets the success check. The bar combines the
+event projection with paged `session.task.list` reads. The 16-row event projection is not a membership or Stop
 limit: Load more tasks follows opaque registry cursors. Task rows scroll inside a
 bounded region so large queues leave the composer reachable; keyboard focus reveals
 the focused action. A stale cursor refetches
@@ -1400,8 +1402,9 @@ one **reviewer** (a Claude conversation). A conversation is on at most one team.
   and the blocked owner; actionable updates, one leader digest. Notes, met marks and
   other state changes start nothing.
 - **Waiting for builds.** A member runs a long build or test as a managed background job
-  (`background_task_start`) and ends its turn: the job's completion, or a notice that it
-  needs attention or is still queued, starts its next turn. While it owns such a job the
+  (`background_task_start`). It continues on an inline result or ends its turn on a
+  background reply when it needs the result. A background completion or eligible queued
+  notice can start the next turn. While it owns such a job the
   watchdog counts it as at work and looks again later, since a job the user stops wakes
   no one. `team_wait` with minutes is for what FaifoCode does not track, such as a
   deployment or another conversation's answer; a job's wake leaves such a wait in place.

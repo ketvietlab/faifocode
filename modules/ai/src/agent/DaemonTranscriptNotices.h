@@ -19,4 +19,5 @@ QString turnEndText(const TurnFacts& turn, const QJsonObject& usage);
 bool daemonTurnStarts(const QString& type);
 // The context a usage.context event reports, or -1.
 qint64 daemonContextTokens(const QJsonObject& data);
+QString backgroundTaskResultHeading(const QJsonObject& result);
 } // namespace faifocode::agent_message

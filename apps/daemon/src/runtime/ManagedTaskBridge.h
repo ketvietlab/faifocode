@@ -16,12 +16,14 @@ class ManagedTaskBridge final : public QObject {
   public:
     using Done = std::function<void(const QJsonObject&)>;
     explicit ManagedTaskBridge(SessionHost* host);
+    ~ManagedTaskBridge() override;
     bool initialize(QString* error);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void command(const QJsonObject& request, const QString& clientId, Done done, bool agentCaller,
                  std::optional<AgentMutationGrant> origin = std::nullopt);
     bool permission(const QJsonValue& requestId, const QJsonObject& result);
     void hold(const BackgroundTaskOwner& owner, const QString& reason);
+    void releaseStartReplies(const BackgroundTaskOwner& owner);
     void resume(const BackgroundTaskOwner& owner);
     QJsonObject prepareTurn(const BackgroundTaskOwner& owner);
     [[nodiscard]] bool hasExecutions() const;
@@ -36,8 +38,17 @@ class ManagedTaskBridge final : public QObject {
     void childOutput(const QString& sessionId, qint64 generation, qint64 turn, const QString& text);
 
   private:
+    friend class ManagedTaskIpcTest;
+    int startReplyGraceMs_{10'000};
     void start(const QJsonObject& request, const BackgroundTaskOwner& owner, Done done,
                std::optional<AgentMutationGrant> origin);
+    void finishStartReply(const QString& id);
+    struct StartReply {
+        BackgroundTaskOwner owner;
+        QDeadlineTimer deadline;
+        Done done;
+    };
+    QHash<QString, StartReply> startReplies_;
     void requestPermission(const QJsonObject& task, const QJsonObject& execution);
     void changed(const QJsonObject& task);
     void createChild(const QJsonObject& task, const QJsonObject& execution);

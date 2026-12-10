@@ -294,8 +294,13 @@ class DaemonConnection final {
         for (int attempt = 0; attempt < 2; ++attempt) {
             if (!ensureConnected())
                 continue;
+            auto arguments = payload;
+            arguments.remove(QStringLiteral("_faifocode_start_reply"));
+            if (operation == "session.task.start" && graceStartReply_)
+                arguments.insert(QStringLiteral("_faifocode_start_reply"),
+                                 QStringLiteral("grace_v1"));
             QJsonObject answer;
-            const bool answered = exchange(operation, payload, &answer);
+            const bool answered = exchange(operation, arguments, &answer);
             socket_.abort();
             buffer_.clear();
             if (answered)
@@ -333,6 +338,7 @@ class DaemonConnection final {
             socket_.abort();
             return false;
         }
+        graceStartReply_ = hello.value(QStringLiteral("managed_start_reply")) == "grace_v1";
         return true;
     }
 
@@ -380,6 +386,7 @@ class DaemonConnection final {
     QLocalSocket socket_;
     QByteArray buffer_;
     QString lastError_;
+    bool graceStartReply_{false};
 };
 
 } // namespace

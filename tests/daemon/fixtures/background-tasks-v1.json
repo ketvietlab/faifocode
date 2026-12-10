@@ -13,6 +13,15 @@
     "background_task_output": "session.task.output"
   },
   "start": {
+    "grace_reply": {
+      "capability": "grace_v1",
+      "window_ms": 10000,
+      "delivery": ["inline", "background"],
+      "inline_receipt": "inline_start_reply",
+      "concurrent_retry": "start_in_progress",
+      "admission_timeout": "admission_timeout",
+      "lost_inline_reply": "same_key_replay"
+    },
     "required_inputs": ["client_request_id", "kind", "title", "execution_spec", "timeout_ms"],
     "authenticated_context": ["owner_session_id", "owner_generation", "originating_turn_id"],
     "unique_key": ["owner_session_id", "owner_generation", "client_request_id"],

@@ -75,10 +75,12 @@ class AgentBackgroundToolsTest final : public QObject {
         QVERIFY(!names.contains("background_task_resolve_cleanup"));
         const auto instructions = agent_messaging::toolInstructions();
         QVERIFY(instructions.contains("background_task_start"));
-        QVERIFY(instructions.contains("do not poll"));
+        QVERIFY(instructions.contains("do not poll", Qt::CaseInsensitive));
+        QVERIFY(instructions.contains("delivery=inline, continue this turn"));
+        QVERIFY(instructions.contains("delivery=background"));
         // CI is waited on by a job that ends with it, not by a timed look.
         QVERIFY(instructions.contains("gh run watch <run-id> --exit-status"));
-        QVERIFY(instructions.contains("never schedule a later look at CI"));
+        QVERIFY(instructions.contains("never schedule a later look at CI", Qt::CaseInsensitive));
         QVERIFY(instructions.contains("Do not schedule a check of work a command can wait on"));
     }
 

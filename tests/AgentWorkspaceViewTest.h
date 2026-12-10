@@ -34,6 +34,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void managedTaskOutputRetriesAfterReadError();
     void managedTaskStatesRender_data();
     void managedTaskStatesRender();
+    void managedTaskHeaderTracksStatus();
     void heldMessageRequiresExplicitClickAndFencesDuplicates();
     void heldMessageNoticeRendersInTranscript();
     void atlasResultsUseExplicitCompletedLinks();
