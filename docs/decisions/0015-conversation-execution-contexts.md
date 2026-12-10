@@ -47,11 +47,20 @@ New user-message and queued-turn events pin their default `context_revision` at
 submission. Codex provider events with a known turn ID reuse that turn's explicit
 context; after restart the mapping is read from newly recorded `turn.started`
 events, never inferred from older events or current selection. Missing mappings
-produce `provenance: unknown`. Other provider adapters remain outside this slice.
+produce `provenance: unknown`. Canonical Claude and Cursor items likewise carry
+the context pinned when the daemon accepts their turn.
 File-change events receive `resource_refs` only for existing absolute paths whose
 canonical path is inside the recorded root; each ref has `context_revision` and
 relative `path`. Relative, deleted, symlink-outside and unproven tool paths remain
 unknown. A default turn context alone is not a resource origin.
+
+Desktop transcript file resolution checks a local directory identity captured
+when each context is recorded. A path reused by another checkout does not carry
+the old checkout's identity. Migrated rows without filesystem identity can only
+be used in the conversation's unchanged initial checkout. Older Claude and
+Cursor assistant messages without turn context can use that same initial
+checkout only while there has been no switch. Their Markdown still has to
+reference the requested file. No legacy identity is filled in from disk.
 
 ## Remote compatibility boundary
 

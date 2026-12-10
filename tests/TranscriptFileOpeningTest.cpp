@@ -6,6 +6,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/FileReveal.h"
+#include "agent/TranscriptFileLocation.h"
 #include "app/MainWindow.h"
 #include "app/TranscriptFileType.h"
 #include "editor/EditorWidget.h"
@@ -300,6 +301,21 @@ class TranscriptFileOpeningTest final : public QObject {
                 return editor->document().filePath() == root.filePath("plan.md");
             });
         QVERIFY(planOpened);
+        for (const auto& name : {"Notes #1.md", "100%20.md", "100 .md"}) {
+            QFile file(root.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("line one\nline two\n"), 18);
+        }
+        for (const auto& name : {"Notes #1.md", "100%20.md"}) {
+            const auto path = root.filePath(name);
+            agent->openRelativeFile(faifocode::agent_message::fileLocation(path, 2, {}, {}));
+            auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
+            QVERIFY(tabs);
+            auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
+            QVERIFY(editor);
+            QCOMPARE(editor->document().filePath(), QFileInfo(path).canonicalFilePath());
+            QCOMPARE(editor->currentLine(), 2);
+        }
         agent->setExecutionBranch("linked", QFileInfo(outside.path()).canonicalFilePath(), 2);
         QSignalSpy refused(agent, &faifocode::AgentWorkspaceView::composerErrorOccurred);
         agent->openRelativeFile("plan.md:2");

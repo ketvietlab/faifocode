@@ -107,8 +107,9 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
             .events;
     if (events.isEmpty() || events.first().toObject().value("cursor").toInteger() != cursor)
         return failure("resource_context_unknown", "The source event is unavailable.");
-    const auto payload = events.first().toObject().value("payload").toObject();
-    const auto contexts = journal_->sessionContexts(session->stored.id, session->stored.generation);
+    const auto event = events.first().toObject();
+    const auto payload = event.value("payload").toObject();
+    const auto item = payload.value("item").toObject();
     for (const auto& value : payload.value("resource_refs").toArray()) {
         const auto reference = value.toObject();
         const auto revision = reference.value("context_revision").toInteger();
@@ -116,28 +117,25 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         if (revision < 1 || relative.isEmpty() || QDir::isAbsolutePath(relative) ||
             QDir::cleanPath(relative).startsWith("../"))
             continue;
-        for (const auto& contextValue : contexts) {
-            const auto context = contextValue.toObject();
-            if (context.value("context_revision").toInteger() != revision)
-                continue;
-            const auto root =
-                QFileInfo(context.value("worktree_path").toString()).canonicalFilePath();
-            if (root.isEmpty() || (path != relative && path != QDir(root).filePath(relative)))
-                continue;
-            return {{"ok", true},
-                    {"event_cursor", cursor},
-                    {"path", relative},
-                    {"resource_context_revision", revision},
-                    {"worktree_path", root}};
-        }
+        const auto root = journal_->transcriptCheckoutRoot(session->stored, revision);
+        if (root.isEmpty() || (path != relative && path != QDir(root).filePath(relative)))
+            continue;
+        return {{"ok", true},
+                {"event_cursor", cursor},
+                {"path", relative},
+                {"resource_context_revision", revision},
+                {"worktree_path", root}};
     }
-    const auto revision = payload.value("context_revision").toInteger();
-    QString recordedRoot;
-    for (const auto& value : contexts) {
-        const auto context = value.toObject();
-        if (context.value("context_revision").toInteger() == revision)
-            recordedRoot = QFileInfo(context.value("worktree_path").toString()).canonicalFilePath();
+    auto revision = payload.value("context_revision").toInteger();
+    const auto provider = payload.value("provider").toString();
+    if (!payload.contains("context_revision") && !payload.contains("provenance") &&
+        session->stored.contextRevision == 1 && event.value("event_type") == "item.completed" &&
+        item.value("type") == "agentMessage" && (provider == "claude" || provider == "cursor")) {
+        // Older canonical events predate per-turn stamping. Their only possible
+        // context is the original checkout, and only while it has never changed.
+        revision = 1;
     }
+    const auto recordedRoot = journal_->transcriptCheckoutRoot(session->stored, revision);
     if (recordedRoot.isEmpty())
         return failure("resource_context_unknown", "The source event has no verified context.");
 
@@ -155,13 +153,12 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                 {"external_file", canonical}};
     }
 
-    const auto item = payload.value("item").toObject();
     QStringList reported;
     for (const auto& value : item.value("changes").toArray())
         reported.append(value.toObject().value("path").toString());
     const auto type = item.value("type").toString();
     const auto markdown = item.value("text").toString();
-    if (type == "agentMessage" && markdown.size() <= 128 * 1024) {
+    if (type == "agentMessage" && !markdown.isEmpty()) {
         // Use Qt's Markdown parser, as the transcript does, rather than guessing
         // which parenthesized strings are links. Never load document resources.
         class LinkDocument final : public QTextDocument {

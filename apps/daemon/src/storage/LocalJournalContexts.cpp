@@ -10,7 +10,46 @@
 #include <QSqlQuery>
 #include <QVariant>
 
+#if defined(Q_OS_WIN)
+#include <QtCore/qt_windows.h>
+#elif defined(Q_OS_UNIX)
+#include <QFile>
+#include <sys/stat.h>
+#endif
+
 namespace faifocode::daemon {
+namespace {
+QString checkoutIdentity(const QString& path) {
+#if defined(Q_OS_WIN)
+    const auto native = QDir::toNativeSeparators(path);
+    const auto handle = CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), FILE_READ_ATTRIBUTES,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        BY_HANDLE_FILE_INFORMATION facts{};
+        const bool read = GetFileInformationByHandle(handle, &facts);
+        CloseHandle(handle);
+        if (read && (facts.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            return QStringLiteral("%1:%2:%3:%4:%5")
+                .arg(facts.dwVolumeSerialNumber)
+                .arg(facts.nFileIndexHigh)
+                .arg(facts.nFileIndexLow)
+                .arg(facts.ftCreationTime.dwHighDateTime)
+                .arg(facts.ftCreationTime.dwLowDateTime);
+    }
+#elif defined(Q_OS_UNIX)
+    struct stat facts{};
+    if (::stat(QFile::encodeName(path).constData(), &facts) == 0 && S_ISDIR(facts.st_mode)) {
+        return QStringLiteral("%1:%2:%3")
+            .arg(quint64(facts.st_dev))
+            .arg(quint64(facts.st_ino))
+            .arg(QFileInfo(path).birthTime().toMSecsSinceEpoch());
+    }
+#endif
+    // Empty is a failed capture, distinct from a pre-migration NULL.
+    return QStringLiteral("");
+}
+} // namespace
 
 bool LocalJournal::initializeContexts() {
     QSqlQuery query(database_);
@@ -19,6 +58,19 @@ bool LocalJournal::initializeContexts() {
                            "generation INTEGER NOT NULL, context_revision INTEGER NOT NULL, "
                            "worktree_path TEXT NOT NULL, first_cursor INTEGER NOT NULL, "
                            "PRIMARY KEY(session_id, generation, context_revision))"))) {
+        setError(query.lastError().text());
+        return false;
+    }
+    if (!query.exec("PRAGMA table_info(session_contexts)")) {
+        setError(query.lastError().text());
+        return false;
+    }
+    bool hasCheckoutIdentity = false;
+    while (query.next())
+        hasCheckoutIdentity =
+            hasCheckoutIdentity || query.value(1).toString() == "checkout_identity";
+    if (!hasCheckoutIdentity &&
+        !query.exec("ALTER TABLE session_contexts ADD COLUMN checkout_identity TEXT")) {
         setError(query.lastError().text());
         return false;
     }
@@ -164,12 +216,15 @@ bool LocalJournal::recordSessionContext(const StoredSession& session) {
     if (!recordConversationPath(session))
         return false;
     QSqlQuery query(database_);
-    query.prepare(QStringLiteral("INSERT OR IGNORE INTO session_contexts VALUES (?, ?, ?, ?, ?)"));
+    query.prepare(QStringLiteral("INSERT OR IGNORE INTO session_contexts "
+                                 "(session_id, generation, context_revision, worktree_path, "
+                                 "first_cursor, checkout_identity) VALUES (?, ?, ?, ?, ?, ?)"));
     query.addBindValue(session.id);
     query.addBindValue(session.generation);
     query.addBindValue(session.contextRevision);
     query.addBindValue(session.worktreePath);
     query.addBindValue(session.lastCursor + 1);
+    query.addBindValue(checkoutIdentity(session.worktreePath));
     if (!query.exec()) {
         setError(query.lastError().text());
         return false;
@@ -195,6 +250,32 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
                                   {"first_event_cursor", query.value(2).toLongLong()}});
     }
     return result;
+}
+
+QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint64 revision) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT worktree_path, checkout_identity FROM session_contexts "
+                  "WHERE session_id = ? AND generation = ? AND context_revision = ?");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(revision);
+    if (!query.exec() || !query.next())
+        return {};
+    const auto recorded = query.value(0).toString();
+    const auto identity = query.value(1);
+    const auto root = QFileInfo(recorded).canonicalFilePath();
+    if (root.isEmpty())
+        return {};
+    // An old database has no filesystem evidence. Retain same-checkout
+    // compatibility only, never claim a historical root from its path alone.
+    if (identity.isNull())
+        return revision == 1 && session.contextRevision == 1 && recorded == session.worktreePath &&
+                       QFileInfo(root).isDir()
+                   ? root
+                   : QString{};
+    return !identity.toString().isEmpty() && checkoutIdentity(root) == identity.toString()
+               ? root
+               : QString{};
 }
 
 bool LocalJournal::initializeRecordedFileAccess() {

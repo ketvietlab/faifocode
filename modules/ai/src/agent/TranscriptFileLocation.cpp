@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QRegularExpression>
+#include <QUrl>
 
 #include <utility>
 
@@ -48,7 +49,14 @@ QString fileLocation(const QString& path, const int line, const QString& command
         absolute = QDir(base).filePath(absolute);
     }
     absolute = QDir::cleanPath(absolute);
-    return line > 1 ? QStringLiteral("%1:%2").arg(absolute).arg(line) : absolute;
+    // Preserve an absolute Windows drive prefix, but encode colons in file names
+    // so a trailing number cannot be mistaken for a line suffix.
+    const int drivePrefix =
+        absolute.size() > 2 && absolute.at(1) == u':' && absolute.at(2) == u'/' ? 2 : 0;
+    const auto encoded =
+        absolute.left(drivePrefix) +
+        QString::fromLatin1(QUrl::toPercentEncoding(absolute.mid(drivePrefix), "/"));
+    return line > 1 ? QStringLiteral("%1:%2").arg(encoded).arg(line) : encoded;
 }
 
 } // namespace faifocode::agent_message

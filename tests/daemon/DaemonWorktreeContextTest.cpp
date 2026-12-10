@@ -829,6 +829,103 @@ class DaemonWorktreeContextTest final : public QObject {
         f.host.reset();
     }
 
+    void transcriptResourceRefusesReplacementAtSamePath() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        QVERIFY(f.move(f.b, 1, "move-to-source").value("ok").toBool());
+        const auto writeNote = [](const QString& root, const QByteArray& text) {
+            QFile note(QDir(root).filePath("README.md"));
+            return note.open(QIODevice::WriteOnly) && note.write(text) == text.size();
+        };
+        QVERIFY(writeNote(f.b, "original"));
+        const auto textCursor = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"context_revision", 2},
+             {"item", QJsonObject{{"type", "agentMessage"}, {"text", "[Note](README.md)"}}}});
+        const auto refCursor = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"resource_refs",
+              QJsonArray{QJsonObject{{"context_revision", 2}, {"path", "README.md"}}}}});
+        QVERIFY(textCursor > 0 && refCursor > 0);
+        QVERIFY(f.move(f.a, 2, "move-away-from-source").value("ok").toBool());
+        for (const auto cursor : {textCursor, refCursor})
+            QVERIFY(f.call("session.resource.resolve", QString("before-%1").arg(cursor),
+                           {{"event_cursor", cursor}, {"path", "README.md"}})["ok"]
+                        .toBool());
+        const auto parked = f.directory.filePath("parked");
+        QVERIFY(git(f.a, {"worktree", "move", f.b, parked}));
+        QVERIFY(git(f.a, {"worktree", "add", "-b", "replacement", f.b}));
+        QVERIFY(writeNote(f.b, "replacement"));
+        f.host.reset();
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        for (const auto cursor : {textCursor, refCursor})
+            QCOMPARE(f.call("session.resource.resolve", QString("replacement-%1").arg(cursor),
+                            {{"event_cursor", cursor}, {"path", "README.md"}})["error_code"]
+                         .toString(),
+                     "resource_context_unknown");
+    }
+
+    void legacyCanonicalLinksRequireAnUnchangedCheckout() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        // Simulate rows written before both canonical turn stamps and checkout identities existed.
+        const QString connection = "transcript-legacy-context-fixture";
+        {
+            auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+            database.setDatabaseName(f.directory.filePath("journal.sqlite"));
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec("UPDATE session_contexts SET checkout_identity=NULL"));
+        }
+        QSqlDatabase::removeDatabase(connection);
+        QFile note(QDir(f.a).filePath("README.md"));
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        QCOMPARE(note.write("original"), 8);
+        note.close();
+        for (const auto& provider : {QString("claude"), QString("cursor")}) {
+            const auto cursor = f.journal->appendEvent(
+                "conversation", 1, "item.completed",
+                {{"provider", provider},
+                 {"item", QJsonObject{{"type", "agentMessage"}, {"text", "[Note](README.md)"}}}});
+            const QJsonObject input{{"event_cursor", cursor}, {"path", "README.md"}};
+            const auto reply = f.call("session.resource.resolve", provider + "-unchanged", input);
+            QVERIFY(reply["ok"].toBool());
+            QCOMPARE(reply["worktree_path"].toString(), f.a);
+        }
+        QVERIFY(f.move(f.b, 1, "legacy-switch").value("ok").toBool());
+        for (const auto& provider : {QString("claude"), QString("cursor")}) {
+            for (const auto& value : f.journal->eventsAfter("conversation", 1, 0, 10)) {
+                const auto event = value.toObject();
+                if (event["payload"].toObject()["provider"] != provider)
+                    continue;
+                const auto reply =
+                    f.call("session.resource.resolve", provider + "-switched",
+                           {{"event_cursor", event["cursor"]}, {"path", "README.md"}});
+                QCOMPARE(reply["error_code"].toString(), "resource_context_unknown");
+            }
+        }
+    }
+
+    void longMarkdownKeepsReferenceDefinitionsAndFileLinks() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        QFile note(QDir(f.a).filePath("README.md"));
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        QCOMPARE(note.write("original"), 8);
+        note.close();
+        const auto text = QString(140 * 1024, u'x') + "\n\n[Note][long-link]\n\n"
+                                                      "[long-link]: README.md";
+        const auto cursor = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"context_revision", 1},
+             {"item", QJsonObject{{"type", "agentMessage"}, {"text", text}}}});
+        QVERIFY(cursor > 0);
+        const auto reply = f.call("session.resource.resolve", "resolve-long-link",
+                                  {{"event_cursor", cursor}, {"path", "README.md"}});
+        QVERIFY2(reply["ok"].toBool(), qPrintable(reply["error_message"].toString()));
+        QCOMPARE(reply["worktree_path"].toString(), f.a);
+    }
+
     void markdownLinksResolveRecordedCheckoutAfterSwitch() {
         Fixture f;
         QVERIFY(f.initialize());
