@@ -1665,12 +1665,15 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const auto decisionLaunch =
         ownerDecision.isEmpty()
             ? QJsonObject{}
-            : QJsonObject{{"input", input},
-                          {"options", turnOptions},
-                          {"worktree", turnDirectory},
-                          {"context_revision", it->stored.contextRevision},
-                          {"planning_round", decisionRound ? decisionRound->id : QString{}},
-                          {"planning_revision", decisionRound ? decisionRound->revision : 0}};
+            : QJsonObject{
+                  {"input", input},
+                  {"options", turnOptions},
+                  {"worktree", turnDirectory},
+                  {"leader_team", leaderTeam ? leaderTeam->id : 0},
+                  {"leader_integration", leaderTeam ? leaderTeam->integrationBranch : QString{}},
+                  {"context_revision", it->stored.contextRevision},
+                  {"planning_round", decisionRound ? decisionRound->id : QString{}},
+                  {"planning_revision", decisionRound ? decisionRound->revision : 0}};
     const QPointer<SessionHost> acceptingHost(this);
     const bool accepted = appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration,
                                                                     &appendError, decisionLaunch);

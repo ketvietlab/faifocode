@@ -4,6 +4,7 @@
 #include "storage/LocalJournal.h"
 
 #include <QJsonArray>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSet>
 #include <QUuid>
@@ -279,16 +280,9 @@ void SessionHost::recoverDecisionLaunches() {
         const auto event = journal_->decisionTurnEvent(id, stored.generation,
                                                        stored.currentTurnSequence, "user.message");
         const auto prompt = event.value("payload").toObject();
-        const auto* team = leaderIntegrationTeam(id);
-        const auto* round = team ? team->activePlanningRound() : nullptr;
         auto input = launch.value("input").toArray();
         const auto options = launch.value("options").toObject();
-        if (launch.value("worktree") != stored.worktreePath ||
-            launch.value("context_revision") != stored.contextRevision ||
-            launch.value("planning_round").toString() != (round ? round->id : QString{}) ||
-            launch.value("planning_revision").toInteger() != (round ? round->revision : 0) ||
-            executionDirectory(*session) != stored.worktreePath ||
-            options.value("provider") != stored.adapter || input.isEmpty() ||
+        if (!decisionLaunchScopeMatches(*session, launch) || input.isEmpty() ||
             prompt.value("decision_reply").toObject().value("source") != "owner") {
             failTurnStart(*session,
                           QStringLiteral("The decision's original scope is no longer available."));
@@ -303,19 +297,48 @@ void SessionHost::recoverDecisionLaunches() {
     }
 }
 
-bool SessionHost::claimDecisionDispatch(Session& session, const QString& directory) {
+bool SessionHost::decisionLaunchScopeMatches(const Session& session,
+                                             const QJsonObject& launch) const {
+    const auto& stored = session.stored;
+    const auto* team = leaderIntegrationTeam(stored.id);
+    const auto* round = team ? team->activePlanningRound() : nullptr;
+    return launch.value("worktree") == stored.worktreePath &&
+           launch.value("context_revision") == stored.contextRevision &&
+           launch.value("options").toObject().value("provider") == stored.adapter &&
+           launch.value("leader_team").toInteger() == (team ? team->id : 0) &&
+           launch.value("leader_integration").toString() ==
+               (team ? team->integrationBranch : QString{}) &&
+           launch.value("planning_round").toString() == (round ? round->id : QString{}) &&
+           launch.value("planning_revision").toInteger() == (round ? round->revision : 0) &&
+           executionDirectory(session) == stored.worktreePath &&
+           (!team || leaderCheckoutMatches(session, *team));
+}
+
+ProviderAdapter::DispatchGuard SessionHost::decisionDispatchGuard(const Session& session,
+                                                                  const QString& directory) {
     if (!session.decisionLaunchPending)
-        return true;
-    if (directory != session.stored.worktreePath ||
-        !journal_->claimDecisionLaunch(session.stored)) {
-        failTurnStart(
-            session,
-            QStringLiteral("The decision could not be dispatched to its original checkout."));
-        return false;
-    }
-    // Once launch may have reached a provider, a restart must not replay authority.
-    session.decisionLaunchPending = false;
-    return true;
+        return {};
+    const auto& stored = session.stored;
+    return [host = QPointer<SessionHost>(this), id = stored.id, generation = stored.generation,
+            turn = stored.currentTurnSequence, directory]() -> QString {
+        const auto stale = QStringLiteral("The decision's original scope is no longer available.");
+        if (!host)
+            return stale;
+        auto current = host->sessions_.find(id);
+        if (current == host->sessions_.end() || !current->decisionLaunchPending ||
+            !current->startingTurn || current->stopRequested ||
+            current->stored.generation != generation ||
+            current->stored.currentTurnSequence != turn ||
+            current->stored.worktreePath != directory ||
+            !host->decisionLaunchScopeMatches(
+                *current, host->journal_->pendingDecisionLaunch(current->stored)))
+            return stale;
+        if (!host->journal_->claimDecisionLaunch(current->stored))
+            return QStringLiteral("The decision could not be dispatched.");
+        // Once launch may have reached a provider, a restart must not replay authority.
+        current->decisionLaunchPending = false;
+        return {};
+    };
 }
 
 // "Mark as done": the user saw the question and needs nothing more from this turn.

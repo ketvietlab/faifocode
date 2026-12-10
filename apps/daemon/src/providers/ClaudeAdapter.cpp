@@ -245,7 +245,8 @@ QString ClaudeAdapter::permissionMode(const QString& profile) {
     return QStringLiteral("acceptEdits");
 }
 
-void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
+void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callback callback,
+                         DispatchGuard beforeDispatch) {
     if (!isAvailable()) {
         callback({}, QStringLiteral("Claude Agent SDK sidecar was not found."));
         return;
@@ -267,11 +268,11 @@ void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callb
         };
     }
     if (!ready_) {
-        queued_.append({method, params, std::move(delivered)});
+        queued_.append({method, params, std::move(delivered), std::move(beforeDispatch)});
         ensureStarted();
         return;
     }
-    sendCall(method, params, std::move(delivered));
+    sendCall(method, params, std::move(delivered), std::move(beforeDispatch));
 }
 
 void ClaudeAdapter::configurationCatalog(Callback callback) {
@@ -370,12 +371,13 @@ void ClaudeAdapter::initialize() {
         setReady(true);
         const QList<QueuedCall> calls = std::exchange(queued_, {});
         for (const QueuedCall& call : calls) {
-            sendCall(call.method, call.params, call.callback);
+            sendCall(call.method, call.params, call.callback, call.beforeDispatch);
         }
     });
 }
 
-void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, Callback callback) {
+void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, Callback callback,
+                             DispatchGuard beforeDispatch) {
     const quint64 id = nextRequestId_++;
     QJsonObject providerParams = params;
     if (credentials_ && method == QStringLiteral("turn/start")) {
@@ -387,7 +389,6 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         }
         providerParams.insert(QStringLiteral("authentication"), configuration);
     }
-    pending_.insert(id, std::move(callback));
     if (method == QStringLiteral("turn/start")) {
         const auto launch =
             browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
@@ -415,6 +416,16 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         providerParams.insert(QStringLiteral("browserInstructions"),
                               withResponseGuidance(instructions, !agentServer.isEmpty()));
     }
+    if (beforeDispatch) {
+        const auto error = process_->state() != QProcess::Running
+                               ? QStringLiteral("The provider transport is no longer running.")
+                               : beforeDispatch();
+        if (!error.isEmpty()) {
+            callback({}, error);
+            return;
+        }
+    }
+    pending_.insert(id, std::move(callback));
     sendObject({{QStringLiteral("id"), static_cast<qint64>(id)},
                 {QStringLiteral("method"), method},
                 {QStringLiteral("params"), providerParams}});

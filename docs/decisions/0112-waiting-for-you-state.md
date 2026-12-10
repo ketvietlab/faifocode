@@ -79,8 +79,11 @@ the existing receipt without scheduling a second turn. A competing choice
 cannot replace it. If the journal rejects the turn, no ghost message is queued
 and the owner can try again. On restart, a previously accepted but undispatched
 turn resumes from its intent only if the original execution scope is still
-available. The host consumes the intent before handing the owner reply to a
-provider. Once dispatch may have reached the provider, an interrupted turn is
+available. A leader must still be on the recorded team's integration checkout
+branch or the exact Planning checkout and round. The intent survives provider
+initialization and session preparation queues. The adapter consumes it at the
+outgoing prompt write boundary, after rechecking the host's execution scope.
+Once dispatch may have reached the provider, an interrupted turn is
 never replayed automatically. Recovery does not create a second owner message.
 
 A later turn, generation or execution context makes old choices read-only.

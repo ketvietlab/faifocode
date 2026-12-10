@@ -195,7 +195,7 @@ void AcpAdapter::initialize() {
                  const QList<QueuedCall> calls = std::exchange(queued_, {});
                  for (const QueuedCall& call : calls)
                      call.method == QStringLiteral("turn/start")
-                         ? startTurn(call.params, call.callback)
+                         ? startTurn(call.params, call.callback, call.beforeDispatch)
                      : call.method == QStringLiteral("turn/interrupt")
                          ? interruptTurn(call.params, call.callback)
                          : sendCall(call.method, call.params, call.callback);

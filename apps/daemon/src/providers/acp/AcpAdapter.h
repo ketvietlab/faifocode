@@ -23,7 +23,8 @@ class AcpAdapter : public ProviderAdapter {
     explicit AcpAdapter(QString label, QObject* parent = nullptr);
     ~AcpAdapter() override;
     bool isReady() const override;
-    void call(const QString& method, const QJsonObject& params, Callback callback) override;
+    void call(const QString& method, const QJsonObject& params, Callback callback,
+              DispatchGuard beforeDispatch = {}) override;
     void respond(const QJsonValue& requestId, const QJsonObject& result) override;
     void respondError(const QJsonValue& requestId, const QString& code,
                       const QString& message) override;
@@ -38,7 +39,8 @@ class AcpAdapter : public ProviderAdapter {
     // and injected-MCP refresh are verified. A worker factory is not that proof.
     // A turn with a host transport epoch must never reuse another turn's MCP workers.
     virtual AcpAdapter* createSessionWorker() { return nullptr; }
-    bool routeIsolatedCall(const QString& method, const QJsonObject& params, Callback& callback);
+    bool routeIsolatedCall(const QString& method, const QJsonObject& params, Callback& callback,
+                           DispatchGuard& beforeDispatch);
     // Set process_ program/arguments; the engine owns channels, environment and signals.
     virtual void configureProcess() = 0;
     virtual QJsonObject clientCapabilities() const;
@@ -82,6 +84,7 @@ class AcpAdapter : public ProviderAdapter {
         QString method;
         QJsonObject params;
         Callback callback;
+        DispatchGuard beforeDispatch;
     };
 
     struct TurnState final {
@@ -98,13 +101,14 @@ class AcpAdapter : public ProviderAdapter {
 
     void ensureStarted();
     void initialize();
-    void startTurn(const QJsonObject& params, Callback callback);
+    void startTurn(const QJsonObject& params, Callback callback, DispatchGuard beforeDispatch);
     void interruptTurn(const QJsonObject& params, Callback callback);
     void ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                           const QString& resume, const QString& model, Callback callback);
     void applyConfigOptions(const QString& acpSessionId, QList<QPair<QString, QString>> options,
                             std::function<void()> done);
-    void sendPrompt(TurnState& turn, const QJsonObject& params);
+    QString sendPrompt(const TurnState& turn, const QJsonObject& params,
+                       DispatchGuard beforeDispatch);
     void emitContextUsage(const QString& sessionId, const QJsonObject& source);
     void finishTurn(const QString& faifocodeSessionId, const QString& status,
                     const QString& errorMessage = {});

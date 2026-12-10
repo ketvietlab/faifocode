@@ -280,8 +280,6 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
     }
     if (!teamRole.isEmpty())
         params.insert(QStringLiteral("teamRole"), teamRole);
-    if (!claimDecisionDispatch(*it, params.value("cwd").toString()))
-        return;
     claude->call(
         QStringLiteral("turn/start"), params,
         [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString()](
@@ -321,7 +319,8 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
                                          .toString();
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
-        });
+        },
+        decisionDispatchGuard(*it, params.value("cwd").toString()));
 }
 
 void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation,
@@ -360,8 +359,6 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
     const QString teamRole = teamMembership(sessionId).value(QStringLiteral("role")).toString();
     if (!teamRole.isEmpty())
         params.insert(QStringLiteral("teamRole"), teamRole);
-    if (!claimDecisionDispatch(*it, params.value("cwd").toString()))
-        return;
     target->call(
         QStringLiteral("turn/start"), params,
         [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString()](
@@ -400,7 +397,8 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
                                          .toString();
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
-        });
+        },
+        decisionDispatchGuard(*it, params.value("cwd").toString()));
 }
 
 void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
@@ -436,8 +434,6 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             params.insert(key, value);
         }
     }
-    if (!claimDecisionDispatch(*it, params.value("cwd").toString()))
-        return;
     adapter_->call(
         QStringLiteral("turn/start"), params,
         [this, sessionId, generation](const QJsonObject& result, const QString& providerError) {
@@ -463,7 +459,8 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                                          .toString();
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
-        });
+        },
+        decisionDispatchGuard(*it, params.value("cwd").toString()));
 }
 
 void SessionHost::abandonTurnApprovals(const QString& sessionId) {

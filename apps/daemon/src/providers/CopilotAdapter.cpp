@@ -113,8 +113,9 @@ void CopilotAdapter::configurationCatalog(Callback done) {
         });
 }
 
-void CopilotAdapter::call(const QString& method, const QJsonObject& params, Callback done) {
-    if (routeIsolatedCall(method, params, done))
+void CopilotAdapter::call(const QString& method, const QJsonObject& params, Callback done,
+                          DispatchGuard beforeDispatch) {
+    if (routeIsolatedCall(method, params, done, beforeDispatch))
         return;
     if (method == QStringLiteral("model/list")) {
         catalog_->get(executable(), std::move(done));
@@ -131,7 +132,7 @@ void CopilotAdapter::call(const QString& method, const QJsonObject& params, Call
         stop();
         authenticationFailed_ = false;
     }
-    AcpAdapter::call(method, params, std::move(done));
+    AcpAdapter::call(method, params, std::move(done), std::move(beforeDispatch));
 }
 
 QString CopilotAdapter::prepareManagedMcpLaunch(const QJsonObject& params) {

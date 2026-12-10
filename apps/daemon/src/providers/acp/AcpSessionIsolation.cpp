@@ -5,13 +5,13 @@
 
 namespace faifocode::daemon {
 bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& params,
-                                   Callback& callback) {
+                                   Callback& callback, DispatchGuard& beforeDispatch) {
     if (isolatedWorker_)
         return false;
     const auto session = params.value("sessionId").toString();
     if (method == "turn/interrupt" && sessionWorkers_.contains(session)) {
         if (auto worker = sessionWorkers_.value(session))
-            worker->call(method, params, std::move(callback));
+            worker->call(method, params, std::move(callback), std::move(beforeDispatch));
         else
             callback({}, "The session transport has exited.");
         return true;
@@ -54,7 +54,7 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
             });
     // A worker exit is local to its session; failPending publishes its canonical
     // failure. Forwarding stopped() would fence every session using this provider.
-    worker->call(method, params, std::move(callback));
+    worker->call(method, params, std::move(callback), std::move(beforeDispatch));
     return true;
 }
 

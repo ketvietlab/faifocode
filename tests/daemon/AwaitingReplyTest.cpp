@@ -184,6 +184,7 @@ class AwaitingReplyTest final : public QObject {
         QTest::newRow("no-checkout-fallback") << "missing";
         QTest::newRow("no-repository-fallback") << "replaced";
         QTest::newRow("restart-before-dispatch") << "recover";
+        QTest::newRow("restart-during-claude-initialize") << "queued";
         QTest::newRow("restart-after-dispatch") << "claimed";
     }
 
@@ -330,6 +331,42 @@ class AwaitingReplyTest final : public QObject {
             QVERIFY(answerIpc().value("duplicate").toBool());
             QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
             QCOMPARE(logText(fixture.claudeLog).count(first.toUtf8()), 1);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            return;
+        }
+        if (flow == "queued") {
+            fixture.claude->stop(); // The next turn must wait for a fresh initialization.
+            const auto executable = fixture.directory.filePath(fixtureName("fake-claude"));
+            QFile script(scriptSourcePath(executable));
+            QVERIFY(script.open(QIODevice::ReadOnly));
+            const auto original = script.readAll();
+            script.close();
+            auto delayed = original;
+            delayed.replace("    if method == 'initialize':", "    if method == 'initialize':\n"
+                                                              "        log('initialize-held')\n"
+                                                              "        threading.Event().wait(60)");
+            const auto write = [&](const QByteArray& text) {
+                if (!script.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    return false;
+                const bool ok = script.write(text) == text.size();
+                script.close();
+                return ok;
+            };
+            QVERIFY(write(delayed));
+            QVERIFY(answerIpc().value("ok").toBool());
+            QTRY_VERIFY(logText(fixture.claudeLog).contains("initialize-held"));
+            const auto reply = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
+            QVERIFY(!logText(fixture.claudeLog).contains(reply.toUtf8()));
+            const auto stored = fixture.journal->sessions().first();
+            QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+            fixture.host.reset();
+            fixture.claude.reset(); // Drop the in-memory queue without invoking callbacks.
+            QVERIFY(write(original));
+            fixture.claude = std::make_unique<ClaudeAdapter>(executable);
+            fixture.restart();
+            QVERIFY(answerIpc().value("duplicate").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+            QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 1);
             QCOMPARE(fixture.count(id, "user.message"), 2);
             return;
         }

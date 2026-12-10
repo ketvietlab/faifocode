@@ -4,6 +4,7 @@
 #include "agents/AgentInstructions.h"
 #include "agents/AgentMutationOrigin.h"
 #include "agents/AgentToolLaunch.h"
+#include "providers/ProviderAdapter.h"
 #include "runtime/JournalStorageJobs.h"
 #include "runtime/ProviderCatalogCache.h"
 #include "runtime/ProviderReadiness.h"
@@ -384,6 +385,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QString leaderIntegrationBranch(const teams::Team& team) const override;
     [[nodiscard]] const teams::Team* leaderIntegrationTeam(const QString& sessionId) const;
     [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
     void refreshLeaderIntegrationCheckout(const QString& sessionId);
     [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
@@ -737,7 +739,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                           const QJsonObject& configuration, QString* error,
                           const QJsonObject& decisionLaunch = {});
     void recoverDecisionLaunches();
-    bool claimDecisionDispatch(Session& session, const QString& directory);
+    [[nodiscard]] bool decisionLaunchScopeMatches(const Session& session,
+                                                  const QJsonObject& launch) const;
+    ProviderAdapter::DispatchGuard decisionDispatchGuard(const Session& session,
+                                                         const QString& directory);
     bool journalEvent(Session& session, const QString& type, const QJsonObject& payload,
                       QString* error = nullptr);
     bool flushDelta(Session& session, QString* error = nullptr);
