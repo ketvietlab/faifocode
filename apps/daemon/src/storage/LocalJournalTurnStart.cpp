@@ -29,6 +29,7 @@ QJsonObject LocalJournal::decisionTurnEvent(const QString& sessionId, qint64 gen
 
 QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJsonObject& prompt,
                                          const QJsonObject& configuration, QString* error,
+                                         const std::optional<QString>& executionSource,
                                          const QJsonObject& decisionLaunch) {
     const qint64 count = configuration.isEmpty() ? 2 : 3;
     if (session.lastCursor < 0 || session.lastCursor > std::numeric_limits<qint64>::max() - count) {
@@ -60,6 +61,8 @@ QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJs
                                 contextualPrompt, &appendError, {}, false);
     if (first < 0)
         return fail(appendError);
+    if (executionSource && !recordTurnCheckout(session, first, *executionSource))
+        return fail(errorString());
     if (appendEventWithMutation(session.id, session.generation, QStringLiteral("turn.queued"),
                                 {{QStringLiteral("context_revision"), session.contextRevision}},
                                 &appendError, {}, false) < 0)

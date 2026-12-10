@@ -1466,6 +1466,81 @@ class DaemonWorktreeContextTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(f.journal->sessions().first().state, QString("ready"), 5000);
     }
 
+    void transcriptLinksUseTheActualTurnCheckoutAcrossRecovery() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        QVERIFY(f.move(f.b, 1, "select-original").value("ok").toBool());
+        QVERIFY(f.call("session.worktrees", "remember-primary").value("ok").toBool());
+        const auto writeNote = [](const QString& path, const QByteArray& contents) {
+            QFile note(QDir(path).filePath("README.md"));
+            return note.open(QIODevice::WriteOnly) && note.write(contents) == contents.size();
+        };
+        QVERIFY(writeNote(f.a, "primary"));
+        QVERIFY(writeNote(f.b, "original"));
+        const auto start = [&](const QString& id) {
+            return f
+                .call("session.start_turn", id,
+                      {{"prompt", "hello"}, {"expected_context_revision", 2}})["ok"]
+                .toBool();
+        };
+        const auto recordLink = [&](const QString& turn) {
+            const auto session = f.journal->sessions().first();
+            f.provider->notificationReceived(
+                "item/completed", {{"threadId", session.threadId},
+                                   {"turnId", turn},
+                                   {"item", QJsonObject{{"id", "note-" + turn},
+                                                        {"type", "agentMessage"},
+                                                        {"text", "[Note](README.md)"}}}});
+            return f.journal->compactedEventsAfter("conversation", 1, session.lastCursor, 1)
+                .events.first()
+                .toObject()
+                .value("cursor")
+                .toInteger();
+        };
+        const auto resolve = [&](qint64 cursor, const QString& label) {
+            return f.call("session.resource.resolve", label,
+                          {{"event_cursor", cursor}, {"path", "README.md"}});
+        };
+        QVERIFY(start("start-original"));
+        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
+        const auto original = recordLink("turn-1");
+        QVERIFY(original > 0);
+        QCOMPARE(resolve(original, "original-live")["worktree_path"].toString(), f.b);
+
+        // Preserve the same directory identity while the conversation runs from the primary.
+        const auto parked = f.directory.filePath("parked");
+        QVERIFY(git(f.a, {"worktree", "move", f.b, parked}));
+        QVERIFY(start("start-fallback"));
+        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
+        QVERIFY(f.output().contains("cwd:\"" + f.a.toUtf8() + "\""));
+        const auto fallback = recordLink("turn-2");
+        QVERIFY(fallback > original);
+        QCOMPARE(resolve(fallback, "fallback-live")["worktree_path"].toString(), f.a);
+        QVERIFY(git(f.a, {"worktree", "move", parked, f.b}));
+        QCOMPARE(resolve(fallback, "fallback-after-restore")["worktree_path"].toString(), f.a);
+        QCOMPARE(resolve(original, "original-after-restore")["worktree_path"].toString(), f.b);
+
+        // A newly created linked worktree at the same path runs at the same revision,
+        // but must never inherit the old turn's identity.
+        QVERIFY(git(f.a, {"worktree", "move", f.b, parked}));
+        QVERIFY(git(f.a, {"worktree", "add", "-b", "recreated", f.b}));
+        QVERIFY(writeNote(f.b, "recreated"));
+        QVERIFY(start("start-recreated"));
+        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
+        QCOMPARE(f.journal->sessions().first().contextRevision, 2);
+        const auto recreated = recordLink("turn-3");
+        QVERIFY(recreated > fallback);
+        f.host.reset();
+        f.journal.reset();
+        f.journal = std::make_unique<LocalJournal>(f.directory.filePath("journal.sqlite"));
+        QVERIFY(f.journal->isOpen());
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        QCOMPARE(resolve(original, "original-replayed")["error_code"].toString(),
+                 "resource_context_unknown");
+        QCOMPARE(resolve(fallback, "fallback-replayed")["worktree_path"].toString(), f.a);
+        QCOMPARE(resolve(recreated, "recreated-replayed")["worktree_path"].toString(), f.b);
+    }
+
     void movedWorktreeLeftBehindALinkKeepsItsConversation() {
         Fixture f;
         QVERIFY(f.initialize());

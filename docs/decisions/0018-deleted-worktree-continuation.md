@@ -18,7 +18,12 @@ the desktop and the phone.
   repository's primary worktree, which is the root recorded by
   `worktreeCatalogRoot`. If that is unknown, it runs in the nearest surviving
   parent folder. The turn input tells the agent that the worktree is gone and
-  where it runs.
+  where it runs. Transcript file links use a private checkout receipt from turn
+  acceptance, bound to the same cwd sent to the provider. A primary-worktree
+  fallback keeps that source even if the original path returns. A parent-only
+  fallback does not grant a verified checkout. Restoring a directory in place
+  does not change the context revision or grant old links access to the new
+  checkout, but new turns record its new identity.
 - The daemon records the repository's worktrees when such a turn starts. When the
   turn completes, it moves the conversation to the replacement with the same
   `session.worktree.switch` journal transaction: the context revision increases

@@ -1724,8 +1724,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                   {"planning_round", decisionRound ? decisionRound->id : QString{}},
                   {"planning_revision", decisionRound ? decisionRound->revision : 0}};
     const QPointer<SessionHost> acceptingHost(this);
-    const bool accepted = appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration,
-                                                                    &appendError, decisionLaunch);
+    // A surviving parent can run the turn without becoming a verified transcript checkout.
+    const auto source =
+        !worktreeMissing || turnDirectory == worktreeCatalogRoot(*it) ? turnDirectory : QString{};
+    const bool accepted =
+        appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration, turnDirectory,
+                                                   source, &appendError, decisionLaunch);
     if (acceptingHost.isNull())
         return error("session_unavailable", "The session host closed during turn acceptance.");
     it = sessions_.find(sessionId);
@@ -2452,14 +2456,8 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             QJsonArray references;
             if (eventContext > 0 &&
                 (item.value("type") == "fileChange" || item.value("type") == "agentMessage")) {
-                QString root;
-                for (const auto& value :
-                     journal_->sessionContexts(target.stored.id, target.stored.generation)) {
-                    const auto context = value.toObject();
-                    if (context.value("context_revision").toInteger() == eventContext)
-                        root = QFileInfo(context.value("worktree_path").toString())
-                                   .canonicalFilePath();
-                }
+                const auto root = journal_->transcriptCheckoutRoot(
+                    target.stored, eventContext, target.stored.lastCursor, eventTurnId);
                 QStringList reportedPaths;
                 for (const auto& value : item.value("changes").toArray())
                     reportedPaths.append(value.toObject().value("path").toString());
@@ -2528,8 +2526,10 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         session->stored.state = QStringLiteral("running");
         session->startingTurn = false;
         journal_->upsertSession(session->stored);
-        appendProviderEvent(*session, QStringLiteral("turn.started"),
-                            {{QStringLiteral("turn_id"), session->stored.turnId}});
+        appendProviderEvent(
+            *session, QStringLiteral("turn.started"),
+            {{QStringLiteral("turn_id"), session->stored.turnId},
+             {QStringLiteral("source_turn_cursor"), session->submittedSourceCursor}});
         if (std::exchange(session->interruptPending, false)) {
             const QString sessionId = session->stored.id;
             const qint64 generation = session->stored.generation;
@@ -2565,10 +2565,14 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         if (params.value("item").toObject().value("type") == "userMessage")
             return;
         // Inline MCP media never reaches the journal (or, from there, cloud and clients).
-        const QJsonObject item = withCommandDescription(withWorktreeChangePaths(
-            mediaStore_.externalizeItem(params.value(QStringLiteral("item")).toObject(),
-                                        session->stored.id, session->stored.worktreePath),
-            session->stored.worktreePath));
+        auto item = mediaStore_.externalizeItem(params.value(QStringLiteral("item")).toObject(),
+                                                session->stored.id, session->stored.worktreePath);
+        if (item.value("type") == "fileChange" && eventContext > 0) {
+            item = withWorktreeChangePaths(
+                item, journal_->transcriptCheckoutRoot(session->stored, eventContext,
+                                                       session->stored.lastCursor, eventTurnId));
+        }
+        item = withCommandDescription(item);
         QJsonObject payload{
             {QStringLiteral("item_id"), item.value(QStringLiteral("id")).toString()},
             {QStringLiteral("item_type"), item.value(QStringLiteral("type")).toString()},
@@ -3276,7 +3280,8 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         appendEvent(*it, type,
                     {{"turn_id", turnId},
                      {"context_revision", payload.value("context_revision")},
-                     {"provenance", payload.value("provenance")}});
+                     {"provenance", payload.value("provenance")},
+                     {"source_turn_cursor", it->submittedSourceCursor}});
         if (std::exchange(it->interruptPending, false)) {
             const qint64 generation = it->stored.generation;
             // Cursor emits turn.started immediately before it writes session/prompt. Queue the

@@ -114,7 +114,8 @@ bool SessionHost::checkRetryScopeAfterSetup(Session& session, const RetryScope& 
 }
 
 bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
-                                   const QJsonObject& configuration, QString* error,
+                                   const QJsonObject& configuration, const QString& directory,
+                                   const QString& executionSource, QString* error,
                                    const QJsonObject& decisionLaunch) {
     const QString id = session.stored.id;
     const qint64 generation = session.stored.generation;
@@ -130,11 +131,14 @@ bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
     if (current == sessions_.end() || current->stored.generation != generation)
         return false;
     const auto events =
-        journal_->appendTurnStart(current->stored, prompt, configuration, error, decisionLaunch);
+        journal_->appendTurnStart(current->stored, prompt, configuration, error, executionSource,
+                                  decisionLaunch);
     if (events.isEmpty())
         return false;
     current->lastJournalError.clear();
     current->submittedContextRevision = current->stored.contextRevision;
+    current->submittedSourceCursor = events.first().toObject().value("cursor").toInteger();
+    current->submittedExecutionDirectory = directory;
     current->stored.lastCursor = events.last().toObject().value("cursor").toVariant().toLongLong();
     ++current->stored.currentTurnSequence;
     current->stored.lastTurnStartedAt = events.first().toObject().value("sent_at").toString();

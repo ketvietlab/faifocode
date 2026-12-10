@@ -317,6 +317,7 @@ class LocalJournal final {
     QString conversationPath(const StoredSession& session) const;
     std::optional<QString> conversationSidebarRepository(const StoredSession& session) const;
     bool recordConversationPath(const StoredSession& session);
+    bool recordTurnCheckout(const StoredSession& session, qint64 cursor, const QString& path);
     bool recordSessionContext(const StoredSession& session);
     [[nodiscard]] QJsonArray sessionContexts(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] QString transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
@@ -333,6 +334,7 @@ class LocalJournal final {
                                              const QJsonObject& prompt,
                                              const QJsonObject& configuration,
                                              QString* error = nullptr,
+                                             const std::optional<QString>& executionSource = {},
                                              const QJsonObject& decisionLaunch = {});
     [[nodiscard]] QJsonObject pendingDecisionLaunch(const StoredSession& session) const;
     [[nodiscard]] bool claimDecisionLaunch(const StoredSession& session);

@@ -651,7 +651,10 @@ keep the revision of the accepted turn context across journal replay. Cursor's
 existing worktree-switch restrictions still apply. The same suite exercises
 checkout replacement at the same path, identity capture after a legacy journal
 upgrade without authenticating old or late events, and reference links in both
-inline and chunked long messages (including refusal when a fragment is missing). The
+inline and chunked long messages (including refusal when a fragment is missing).
+Recovery coverage keeps fallback links attached to the primary worktree after
+the original path returns and checks a new turn in a same-path replacement
+without revalidating links from the old checkout. The
 desktop fixture checks that literal hash and percent characters in read-card
 file paths reach the editor unchanged.
 

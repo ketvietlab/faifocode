@@ -77,6 +77,16 @@ bool LocalJournal::initializeContexts() {
         }
     }
     if (!query.exec(
+            "CREATE TABLE IF NOT EXISTS transcript_turn_checkouts (session_id TEXT NOT NULL, "
+            "generation INTEGER NOT NULL, cursor INTEGER NOT NULL, context_revision INTEGER "
+            "NOT NULL, path TEXT NOT NULL, checkout_identity TEXT NOT NULL, "
+            "PRIMARY KEY(session_id,generation,cursor), "
+            "FOREIGN KEY(session_id,generation,cursor) REFERENCES "
+            "replay_events(session_id,generation,cursor) ON DELETE CASCADE) WITHOUT ROWID")) {
+        setError(query.lastError().text());
+        return false;
+    }
+    if (!query.exec(
             "CREATE TABLE IF NOT EXISTS conversation_worktree_activity (session_id TEXT NOT NULL, "
             "generation INTEGER NOT NULL, worktree_path TEXT NOT NULL, last_cursor INTEGER NOT "
             "NULL, PRIMARY KEY(session_id,generation,worktree_path))")) {
@@ -204,7 +214,7 @@ qint64 LocalJournal::turnContextRevision(const QString& sessionId, qint64 genera
         return 0;
     QSqlQuery query(database_);
     query.prepare(QStringLiteral(
-        "SELECT json_extract(payload, '$.context_revision') FROM events "
+        "SELECT json_extract(payload, '$.context_revision') FROM replay_events "
         "WHERE session_id = ? AND generation = ? AND event_type = 'turn.started' "
         "AND json_extract(payload, '$.turn_id') = ? "
         "AND json_extract(payload, '$.provenance') = 'turn_context' ORDER BY cursor LIMIT 1"));
@@ -212,6 +222,25 @@ qint64 LocalJournal::turnContextRevision(const QString& sessionId, qint64 genera
     query.addBindValue(generation);
     query.addBindValue(turnId);
     return query.exec() && query.next() ? query.value(0).toLongLong() : 0;
+}
+
+bool LocalJournal::recordTurnCheckout(const StoredSession& session, qint64 cursor,
+                                      const QString& path) {
+    const auto root = path.isEmpty() ? QString{} : QFileInfo(path).canonicalFilePath();
+    const auto identity = root.isEmpty() ? QStringLiteral("") : checkoutIdentity(root);
+    QSqlQuery query(database_);
+    query.prepare("INSERT INTO transcript_turn_checkouts VALUES (?,?,?,?,?,?)");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(cursor);
+    query.addBindValue(session.contextRevision);
+    query.addBindValue(root.isEmpty() ? QStringLiteral("") : root);
+    query.addBindValue(identity);
+    if (!query.exec() || query.numRowsAffected() != 1) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return true;
 }
 
 bool LocalJournal::recordSessionContext(const StoredSession& session) {
@@ -266,6 +295,46 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
 QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
                                              qint64 cursor, const QString& turnId) const {
     QSqlQuery query(database_);
+    qint64 turnStart = 0;
+    if (!turnId.isEmpty()) {
+        query.prepare("SELECT cursor, json_extract(payload, '$.source_turn_cursor') "
+                      "FROM replay_events WHERE session_id = ? AND generation = ? "
+                      "AND event_type = 'turn.started' "
+                      "AND json_extract(payload, '$.turn_id') = ? "
+                      "AND json_extract(payload, '$.context_revision') = ? "
+                      "AND json_extract(payload, '$.provenance') = 'turn_context' "
+                      "ORDER BY cursor LIMIT 1");
+        query.addBindValue(session.id);
+        query.addBindValue(session.generation);
+        query.addBindValue(turnId);
+        query.addBindValue(revision);
+        if (!query.exec())
+            return {};
+        if (query.next()) {
+            turnStart = query.value(0).toLongLong();
+            if (turnStart > cursor)
+                return {};
+            if (!query.value(1).isNull()) {
+                const auto accepted = query.value(1).toLongLong();
+                if (accepted < 1 || accepted >= turnStart)
+                    return {};
+                query.prepare("SELECT path, checkout_identity FROM transcript_turn_checkouts "
+                              "WHERE session_id=? AND generation=? AND cursor=? "
+                              "AND context_revision=?");
+                query.addBindValue(session.id);
+                query.addBindValue(session.generation);
+                query.addBindValue(accepted);
+                query.addBindValue(revision);
+                if (!query.exec() || !query.next())
+                    return {};
+                const auto root = QFileInfo(query.value(0).toString()).canonicalFilePath();
+                const auto identity = query.value(1).toString();
+                return !root.isEmpty() && !identity.isEmpty() && checkoutIdentity(root) == identity
+                           ? root
+                           : QString{};
+            }
+        }
+    }
     query.prepare("SELECT worktree_path, checkout_identity, first_cursor, identity_from_cursor "
                   "FROM session_contexts WHERE session_id = ? AND generation = ? "
                   "AND context_revision = ?");
@@ -284,23 +353,8 @@ QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint6
     // A late notification may be written after the upgrade even though its turn
     // ran before it. Only an accepted turn from the verified interval can use
     // the newly captured identity.
-    if (upgradedFrom > 0) {
-        if (turnId.isEmpty())
-            return {};
-        query.prepare("SELECT cursor FROM events WHERE session_id = ? AND generation = ? "
-                      "AND event_type = 'turn.started' "
-                      "AND json_extract(payload, '$.turn_id') = ? "
-                      "AND json_extract(payload, '$.context_revision') = ? "
-                      "AND json_extract(payload, '$.provenance') = 'turn_context' "
-                      "ORDER BY cursor LIMIT 1");
-        query.addBindValue(session.id);
-        query.addBindValue(session.generation);
-        query.addBindValue(turnId);
-        query.addBindValue(revision);
-        if (!query.exec() || !query.next() || query.value(0).toLongLong() < upgradedFrom ||
-            query.value(0).toLongLong() > cursor)
-            return {};
-    }
+    if (upgradedFrom > 0 && turnStart < upgradedFrom)
+        return {};
     const auto root = QFileInfo(recorded).canonicalFilePath();
     return !root.isEmpty() && checkoutIdentity(root) == identity ? root : QString{};
 }
