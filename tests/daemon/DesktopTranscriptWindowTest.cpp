@@ -55,6 +55,7 @@ class DesktopTranscriptWindowTest final : public QObject {
                         {"events", QJsonArray{windowEvent(id, "user.message",
                                                           {{"text", "Check checkout A"}}, 1, 1)}},
                         {"before_cursor", 1},
+                        {"has_more_before", false},
                         {"snapshot_cursor", 1},
                         {"projection_revision", 1},
                         {"current_turn_sequence", 1},
