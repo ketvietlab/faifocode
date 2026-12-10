@@ -81,6 +81,8 @@ class AgentSessionManager final : public QObject {
     // anything is published, so opening it from another worktree resets the transcript once.
     void activate(const QString& worktreePath, bool loadTranscript = true,
                   const QString& conversationId = {});
+    [[nodiscard]] QVariantMap unsentTurn(const QString& worktreePath) const;
+    void actOnUnsentTurn(const QString& worktreePath, const QString& id, bool retry);
     void submitPrompt(const QString& worktreePath, const QString& prompt,
                       const QVariantMap& options = {}, const QVariantList& attachments = {});
     void cancel(const QString& worktreePath);
@@ -218,6 +220,7 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] bool isForkable(const SessionPtr& session) const;
     void ensureThread(const SessionPtr& session);
     void startTurn(const SessionPtr& session);
+    void dispatchTurn(const SessionPtr& session, const QJsonObject& params);
     void cancelSession(const SessionPtr& session);
     ActivityGroupLoader* activityGroups_{nullptr};
     void settleActivityGroups(const SessionPtr& session);

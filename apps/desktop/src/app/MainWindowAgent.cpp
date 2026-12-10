@@ -348,6 +348,10 @@ void MainWindow::ensureAgentWorkspace() {
             agentManager_->submitPrompt(agentWorkspace_->activePath(), prompt, options,
                                         attachments);
         });
+    connect(agentWorkspace_, &AgentWorkspaceView::unsentTurnActionRequested, this,
+            [this](const QString& id, bool retry) {
+                agentManager_->actOnUnsentTurn(agentWorkspace_->activePath(), id, retry);
+            });
     connect(agentWorkspace_, &AgentWorkspaceView::promptSubmitted, this,
             [this](const QString& prompt) {
                 agentManager_->submitPrompt(agentWorkspace_->activePath(), prompt);
@@ -604,6 +608,7 @@ void MainWindow::ensureAgentWorkspace() {
                 agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
                 scheduleSidebarRefresh();
                 if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                    agentWorkspace_->setUnsentTurn(agentManager_->unsentTurn(path));
                     agentWorkspace_->setSessionState(
                         title,
                         QFileInfo(agentWorkspace_->executionPath()).isDir()

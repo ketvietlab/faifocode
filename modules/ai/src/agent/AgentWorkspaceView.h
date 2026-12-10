@@ -93,6 +93,7 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(QString modelConfigurationError READ modelConfigurationError NOTIFY
                    modelConfigurationStateChanged)
 
+    Q_PROPERTY(QVariantMap unsentTurn READ unsentTurn NOTIFY unsentTurnChanged)
     Q_PROPERTY(QString composerScope READ composerScope NOTIFY composerScopeChanged)
     Q_PROPERTY(bool steeringPending READ steeringPending NOTIFY steeringPendingChanged)
     Q_PROPERTY(QVariantList permissions READ permissions CONSTANT)
@@ -206,6 +207,16 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE QVariantList mermaidPlaceholderPositions(QObject* document) const;
     bool layoutTraceEnabled() const;
     Q_INVOKABLE void traceLayout(const QString& event, const QVariantMap& values);
+    QVariantMap unsentTurn() const { return unsentTurn_; }
+    void setUnsentTurn(const QVariantMap& turn) {
+        if (unsentTurn_ == turn)
+            return;
+        unsentTurn_ = turn;
+        emit unsentTurnChanged();
+    }
+    Q_INVOKABLE void actOnUnsentTurn(const QString& id, bool retry) {
+        emit unsentTurnActionRequested(id, retry);
+    }
     QString composerScope() const { return composerScope_; }
     bool steeringPending() const { return steeringPending_; }
     Q_INVOKABLE void steerPrompt(const QString& prompt);
@@ -652,6 +663,8 @@ class AgentWorkspaceView final : public QWidget {
     void mermaidChanged();
     void pathStatesChanged();
     void composerScopeChanged();
+    void unsentTurnChanged();
+    void unsentTurnActionRequested(const QString& id, bool retry);
     void steeringPendingChanged();
     void steeringPromptSubmitted(const QString& prompt, const QVariantList& attachments,
                                  const QString& displayText);
@@ -825,6 +838,7 @@ class AgentWorkspaceView final : public QWidget {
     void setComposerScope(const QString& scope);
 
     QString composerScope_;
+    QVariantMap unsentTurn_;
     bool steeringPending_{false};
     QString steeringScope_;
     QString steeringPrompt_;

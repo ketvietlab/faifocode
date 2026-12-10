@@ -256,14 +256,15 @@ QString DaemonClient::identityRejectedReason() {
 }
 
 void DaemonClient::call(const QString& type, const QJsonObject& payload, const QString& sessionId,
-                        const qint64 generation, ResponseCallback callback) {
+                        const qint64 generation, ResponseCallback callback,
+                        const QString& messageId) {
     if (identityRejected_) {
         if (callback)
             callback({}, identityRejectedReason());
         return;
     }
     const auto sequence = ++nextSequence_;
-    QueuedCall call{{}, type, payload, sessionId, generation, std::move(callback), sequence};
+    QueuedCall call{messageId, type, payload, sessionId, generation, std::move(callback), sequence};
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
         type == QStringLiteral("session.decision.answer")) {

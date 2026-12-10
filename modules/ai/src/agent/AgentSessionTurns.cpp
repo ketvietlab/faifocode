@@ -143,13 +143,6 @@ void AgentSessionManager::startTurn(const SessionPtr& session) {
         failSession(session, QStringLiteral("The pending prompt was lost."));
         return;
     }
-    session->turnId.clear();
-    session->messageIndexByItem.clear();
-    session->agentMessagePhaseByItem.clear();
-    session->deferredAgentTextByItem.clear();
-    session->deferredAgentOrder.clear();
-    session->explicitFinalInTurn = false;
-    updateState(session, QStringLiteral("Thinking…"), true);
     QJsonObject params{
         {QStringLiteral("threadId"), session->threadId},
         {QStringLiteral("cwd"), session->path},
@@ -171,14 +164,73 @@ void AgentSessionManager::startTurn(const SessionPtr& session) {
         if (!value.isEmpty())
             params.insert(key, value);
     }
+    dispatchTurn(session, params);
+}
+
+QVariantMap AgentSessionManager::unsentTurn(const QString& worktreePath) const {
+    const auto session = sessions_.value(normalizedPath(worktreePath));
+    if (!session || session->unsentTurn.isEmpty())
+        return {};
+    return {{"id", session->unsentTurn.value("clientMessageId").toString()},
+            {"text", session->unsentTurn.value("displayText").toString()},
+            {"error", session->unsentTurnError},
+            {"retrying", session->unsentTurnInFlight}};
+}
+
+void AgentSessionManager::actOnUnsentTurn(const QString& worktreePath, const QString& id,
+                                          const bool retry) {
+    const auto session = sessions_.value(normalizedPath(worktreePath));
+    if (!session || !isActiveSession(session) || session->running || session->unsentTurnInFlight ||
+        id.isEmpty() || session->unsentTurn.value("clientMessageId").toString() != id)
+        return;
+    if (!retry) {
+        session->unsentTurn = {};
+        session->unsentTurnError.clear();
+        emit sessionStateChanged(session->path, session->title, session->status, session->running);
+        return;
+    }
+    session->unsentTurnInFlight = true;
+    session->cancelRequested = false;
+    dispatchTurn(session, session->unsentTurn);
+}
+
+void AgentSessionManager::dispatchTurn(const SessionPtr& session, const QJsonObject& params) {
+    session->turnId.clear();
+    session->messageIndexByItem.clear();
+    session->agentMessagePhaseByItem.clear();
+    session->deferredAgentTextByItem.clear();
+    session->deferredAgentOrder.clear();
+    session->explicitFinalInTurn = false;
+    updateState(session, QStringLiteral("Thinking…"), true);
     const QPointer<AgentSessionManager> guard(this);
     serverCall(QStringLiteral("turn/start"), params,
-               [guard, this, session](const QJsonObject& result, const QString& error) {
-                   if (!guard)
+               [guard, this, session, params](const QJsonObject& result, const QString& error) {
+                   if (!guard || session->threadId != params.value("threadId").toString())
                        return;
+                   const bool retrying = std::exchange(session->unsentTurnInFlight, false);
                    if (!error.isEmpty()) {
+                       // A journal echo can settle this retry before the IPC reply arrives.
+                       if (retrying && session->unsentTurn.isEmpty())
+                           return;
+                       const auto retry = result.value("retryStart").toObject();
+                       if (!retry.isEmpty() || retrying) {
+                           session->unsentTurn = params;
+                           if (!retry.isEmpty())
+                               session->unsentTurn.insert("retryStart", retry);
+                           session->unsentTurnError = error;
+                           session->cancelRequested = false;
+                           updateState(session, QStringLiteral("Message not sent"), false);
+                           return;
+                       }
                        failSession(session, error);
                        return;
+                   }
+                   if (retrying) {
+                       session->unsentTurn = {};
+                       session->unsentTurnError.clear();
+                       if (isActiveSession(session))
+                           emit sessionStateChanged(session->path, session->title, session->status,
+                                                    session->running);
                    }
                    session->turnId = result.value(QStringLiteral("turn"))
                                          .toObject()

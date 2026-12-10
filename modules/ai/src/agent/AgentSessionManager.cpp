@@ -735,6 +735,10 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
         emit errorOccurred(QStringLiteral("This conversation already has an active agent turn."));
         return;
     }
+    if (!session->unsentTurn.isEmpty()) {
+        emit errorOccurred(QStringLiteral("Retry or discard the unsent message first."));
+        return;
+    }
     if (session->attaching ||
         (!session->historyLoaded && session->historyLoading && !session->historyRefreshingLatest)) {
         emit errorOccurred(QStringLiteral("Please wait for conversation history to load."));
@@ -900,7 +904,10 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     // being appended as a second copy of the same prompt.
     session->pendingClientMessageId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     userMessage.insert(QStringLiteral("clientMessageId"), session->pendingClientMessageId);
-    appendMessage(session, userMessage);
+    // Current daemons publish the user row only after journal admission. Keep the
+    // local projection for providers without a transcript window.
+    if (!server_->hasDaemonTranscriptWindow())
+        appendMessage(session, userMessage);
     if (configurationChanged) {
         persistWorkspace(session->path);
         emitConfiguration(session);

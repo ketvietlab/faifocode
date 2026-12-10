@@ -1,6 +1,7 @@
 #include "TestSettings.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/CodexRateLimits.h"
 #include "agent/DaemonTranscriptProjection.h"
@@ -11,6 +12,9 @@
 #include "runtime/SessionHost.h"
 #include "service/DaemonService.h"
 #include "storage/LocalJournal.h"
+
+#include "AgentTestFixture.h"
+#include "LocalOwnerRequest.h"
 
 #include "CodexBrowserTools.h"
 #include "CodexLaunchReloader.h"
@@ -24,6 +28,8 @@
 #include <QLocalSocket>
 #include <QPointer>
 #include <QProcess>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QRegularExpression>
 #include <QScopeGuard>
 
@@ -1835,6 +1841,203 @@ class DesktopDaemonClientTest final : public QObject {
         QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
+    void composerRetriesAnUnjournaledAcpMessageWithoutChangingNewDrafts() {
+        using agent_test::request;
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        QTemporaryDir ipcFiles(QDir::temp().filePath("fc-d-XXXXXX"));
+        QVERIFY(ipcFiles.isValid());
+        const auto socket = useFakeDaemon(ipcFiles);
+        const auto restore = qScopeGuard(stopUsingFakeDaemon);
+        LocalIpcServer ipc(fixture.host.get(), socket, QByteArray(40, 'k'));
+        QVERIFY2(ipc.listen(), qPrintable(ipc.errorString()));
+
+        QFile script(scriptSourcePath(fixture.directory.filePath(fixtureName("fake-cursor"))));
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        auto source = script.readAll();
+        script.close();
+        const QByteArray setup = "    elif method == 'session/load':";
+        QVERIFY(source.contains(setup));
+        source.replace(setup, setup +
+                                  "\n"
+                                  "        if os.path.exists(log_path + '.hold') and not "
+                                  "os.path.exists(log_path + '.held'):\n"
+                                  "            open(log_path + '.held', 'w').close()\n"
+                                  "            while not os.path.exists(log_path + '.release'):\n"
+                                  "                threading.Event().wait(0.02)");
+        QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(script.write(source), source.size());
+        script.close();
+        const auto mark = [&](const QString& suffix) {
+            QFile file(fixture.cursorLog + suffix);
+            return file.open(QIODevice::WriteOnly);
+        };
+
+        const QString path = QFileInfo(fixture.directory.path()).canonicalFilePath();
+        const QString id = fixture.start("cursor", "needs-approval");
+        QVERIFY(!id.isEmpty());
+        const auto pending = [&] {
+            return fixture.host
+                ->handleCommand(request("session.pending_approvals", {}, id, 1), "desktop-test")
+                .value("pending_approvals")
+                .toArray();
+        };
+        QTRY_COMPARE(pending().size(), 1);
+        const auto decision = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "Proceed?"},
+             {"choices", QJsonArray{QJsonObject{{"id", "yes"},
+                                                {"label", "Proceed"},
+                                                {"reply", "The stopped decision prompt."}},
+                                    QJsonObject{{"id", "no"},
+                                                {"label", "Decline"},
+                                                {"reply", "Decline this choice."}}}}});
+        QVERIFY(decision.value("accepted").toBool());
+        QVERIFY(fixture.host
+                    ->handleCommand(
+                        request("approval.resolve",
+                                {{"approval_id", pending().first().toObject().value("approval_id")},
+                                 {"resolution", QJsonObject{{"decision", "accept"}}}},
+                                id, 1),
+                        "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 1);
+
+        const auto otherPath = QDir(path).filePath("other");
+        QVERIFY(QDir().mkpath(otherPath));
+        const auto otherId = fixture.start("cursor", "An independent conversation.", {}, otherPath);
+        QVERIFY(!otherId.isEmpty());
+        QTRY_COMPARE(fixture.count(otherId, "turn.completed"), 1);
+
+        AgentSessionManager manager;
+        AgentWorkspaceView view;
+        view.resize(900, 640);
+        view.show();
+        connect(
+            &manager, &AgentSessionManager::sessionStateChanged, &view,
+            [&](const QString& changed, const QString& title, const QString& status, bool running) {
+                if (changed != view.activePath())
+                    return;
+                view.setAgentAvailable(manager.isAvailable());
+                view.setUnsentTurn(manager.unsentTurn(changed));
+                view.setSessionState(title, status, running);
+            });
+        connect(&manager, &AgentSessionManager::conversationsChanged, &view,
+                [&](const QString& changed, const QVariantList& rows) {
+                    if (changed == view.activePath())
+                        view.setConversations(rows);
+                });
+        connect(&view, &AgentWorkspaceView::configuredPromptSubmitted, &manager,
+                [&](const QString& prompt, const QVariantMap& options, const QVariantList& files) {
+                    manager.submitPrompt(view.activePath(), prompt, options, files);
+                });
+        connect(&view, &AgentWorkspaceView::unsentTurnActionRequested, &manager,
+                [&](const QString& command, bool retry) {
+                    manager.actOnUnsentTurn(view.activePath(), command, retry);
+                });
+        const auto select = [&](const QString& worktree, const QString& conversation) {
+            view.setActivePath(worktree);
+            manager.selectConversation(worktree, conversation);
+            view.setConversationConfiguration({{"provider", "cursor"}, {"model", "auto"}});
+        };
+        select(path, id);
+        QTRY_VERIFY(manager.isAvailable());
+        QTRY_VERIFY(!manager.isRestoring());
+        QTRY_VERIFY(!manager.historyState(path).value("loading").toBool());
+        QTRY_COMPARE(manager.activeConversationId(path), id);
+        view.setAgentAvailable(true);
+
+        QVERIFY(mark(".hold"));
+        QVERIFY(localOwnerRequest(fixture.host.get(),
+                                  request("session.decision.answer",
+                                          {{"request_id", decision.value("request_id")},
+                                           {"revision", decision.value("revision")},
+                                           {"turn_sequence", 1},
+                                           {"expected_context_revision", 1},
+                                           {"choice_id", "yes"}},
+                                          id, 1))
+                    .value("accepted")
+                    .toBool());
+        QTRY_VERIFY(QFile::exists(fixture.cursorLog + ".held"));
+        QVERIFY(localOwnerRequest(fixture.host.get(), request("session.interrupt", {}, id, 1))
+                    .value("accepted")
+                    .toBool());
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 2);
+        QTRY_VERIFY(!manager.isRunning(path));
+
+        auto* root = view.quickView()->rootObject();
+        QVERIFY(root);
+        auto* prompt = root->property("prompt").value<QQuickItem*>();
+        auto* banner = root->findChild<QQuickItem*>("unsentMessageBanner");
+        QVERIFY(prompt && banner);
+        const QString original = "The owner replacement after Stop.";
+        QFile attachment(fixture.directory.filePath("reference.txt"));
+        QVERIFY(attachment.open(QIODevice::WriteOnly));
+        QCOMPARE(attachment.write("original reference marker"), 25);
+        attachment.close();
+        view.addAttachments({attachment.fileName()});
+        QCOMPARE(view.attachments().size(), 1);
+        QVERIFY(prompt->setProperty("text", original));
+        QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        QVERIFY(prompt->property("text").toString().isEmpty());
+        QVERIFY(view.attachments().isEmpty());
+        QVERIFY(prompt->setProperty("text", "A newer draft in the original conversation."));
+        select(otherPath, otherId);
+        QVERIFY(prompt->setProperty("text", "Draft in the other conversation."));
+        // Give the first request time to be refused while the second conversation is visible.
+        QTRY_COMPARE(manager.unsentTurn(path).value("text").toString(), original);
+        QVERIFY(view.unsentTurn().isEmpty());
+        QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
+
+        select(path, id);
+        QTRY_VERIFY(banner->isVisible());
+        QCOMPARE(prompt->property("text").toString(),
+                 "A newer draft in the original conversation.");
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        const auto transcriptCopies = [&] {
+            int count = 0;
+            for (const auto& row : manager.messages(path))
+                if (row.toMap().value("kind") == "user" && row.toMap().value("body") == original)
+                    ++count;
+            return count;
+        };
+        QCOMPARE(transcriptCopies(), 0);
+        const auto commandId = view.unsentTurn().value("id").toString();
+        QVERIFY(!commandId.isEmpty());
+        QVERIFY(banner->property("actionText").toString().contains("Retry"));
+        QVERIFY(QMetaObject::invokeMethod(banner, "actionTriggered"));
+        QTRY_VERIFY(!manager.unsentTurn(path).value("retrying").toBool());
+        QCOMPARE(view.unsentTurn().value("id").toString(), commandId);
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+
+        // The retry uses the captured input, not the new file contents or the new draft.
+        QVERIFY(attachment.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        attachment.write("replacement reference marker");
+        attachment.close();
+        view.addAttachments({attachment.fileName()});
+        QVERIFY(mark(".release"));
+        // Wait for the cancelled setup callback, not merely for the script to wake.
+        QTRY_VERIFY(!fixture.cursor->turnPreparationPending(id));
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        // Draining the old provider reply does not auto-send the refused message.
+        QVERIFY(QMetaObject::invokeMethod(banner, "actionTriggered"));
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 3);
+        QTRY_VERIFY(view.unsentTurn().isEmpty());
+        QCOMPARE(fixture.count(id, "user.message"), 3);
+        QCOMPARE(fixture.payloads(id, "user.message").last().value("command_id").toString(),
+                 commandId);
+        QTRY_COMPARE(transcriptCopies(), 1);
+        QCOMPARE(prompt->property("text").toString(),
+                 "A newer draft in the original conversation.");
+        QCOMPARE(view.attachments().size(), 1);
+        const auto log = readFile(fixture.cursorLog);
+        QCOMPARE(log.count(original.toUtf8()), 1);
+        QVERIFY(log.contains("original reference marker"));
+        QVERIFY(!log.contains("replacement reference marker"));
+        QVERIFY(!log.contains("The stopped decision prompt."));
+    }
+
     void browserSettingsReloadThroughDaemonIsSilent() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -2130,5 +2333,5 @@ class DesktopDaemonClientTest final : public QObject {
     }
 };
 
-QTEST_GUILESS_MAIN(DesktopDaemonClientTest)
+QTEST_MAIN(DesktopDaemonClientTest)
 #include "DesktopDaemonClientTest.moc"

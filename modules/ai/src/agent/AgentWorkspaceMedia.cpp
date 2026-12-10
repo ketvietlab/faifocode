@@ -988,7 +988,7 @@ void AgentWorkspaceView::removeAttachment(int index) {
 }
 
 void AgentWorkspaceView::submitConfiguredPrompt(const QString& prompt, const QVariantMap& options) {
-    if (sessionRunning_ || !agentAvailable_ ||
+    if (sessionRunning_ || !agentAvailable_ || !unsentTurn_.isEmpty() ||
         (prompt.trimmed().isEmpty() && attachments_.isEmpty()))
         return;
     QVariantMap submittedOptions = options;

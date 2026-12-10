@@ -560,6 +560,14 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         if (itemId.isEmpty() || messageIndexForItem(session, itemId) >= 0)
             return;
         const auto clientMessageId = params.value("clientMessageId").toString();
+        if (!clientMessageId.isEmpty() &&
+            session->unsentTurn.value("clientMessageId").toString() == clientMessageId) {
+            session->unsentTurn = {};
+            session->unsentTurnError.clear();
+            if (isActiveSession(session))
+                emit sessionStateChanged(session->path, session->title, session->status,
+                                         session->running);
+        }
         const auto text = params.value("text").toString();
         // Prefer the exact client message id. A daemon that journals ids (every daemon with
         // transcript windows) sends an id-less echo only for prompts from another client such

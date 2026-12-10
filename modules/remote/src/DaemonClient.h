@@ -56,7 +56,7 @@ class DaemonClient final : public QObject {
     // Set before connecting; only transcript-aware Desktop opts into summary-only events.
     void setActivityGroupsEnabled(bool enabled) { activityGroupsEnabled_ = enabled; }
     void call(const QString& type, const QJsonObject& payload, const QString& sessionId,
-              qint64 generation, ResponseCallback callback);
+              qint64 generation, ResponseCallback callback, const QString& messageId = {});
     // Remote clients only: speak the protocol over `socket`, which stays owned by the route. A
     // new socket replaces the previous one; null ends the current connection.
     void adoptConnection(QLocalSocket* socket);

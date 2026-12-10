@@ -350,19 +350,24 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                                                    .toString(QStringLiteral("codex")));
         if (!provider.isEmpty())
             options.insert(QStringLiteral("provider"), provider);
+        const auto retry = params.value("retryStart").toObject();
+        const auto generation =
+            retry.isEmpty() ? found->generation : retry.value("generation").toInteger();
+        const auto payload =
+            retry.isEmpty() ? QJsonObject{{"worktree_path", found->cwd},
+                                          {"expected_context_revision", found->contextRevision},
+                                          {"prompt", prompt},
+                                          {"display_text", params.value("displayText")},
+                                          {"client_message_id", params.value("clientMessageId")},
+                                          {"input", params.value("input")},
+                                          {"options", options}}
+                            : retry.value("payload").toObject();
+        const auto commandId = payload.value("client_message_id").toString();
         found->turnStartInFlight = true;
         daemon_->call(
-            QStringLiteral("session.start_turn"),
-            {{QStringLiteral("worktree_path"), found->cwd},
-             {QStringLiteral("expected_context_revision"), found->contextRevision},
-             {QStringLiteral("prompt"), prompt},
-             {QStringLiteral("display_text"), params.value(QStringLiteral("displayText"))},
-             {QStringLiteral("client_message_id"), params.value(QStringLiteral("clientMessageId"))},
-             {QStringLiteral("input"), params.value(QStringLiteral("input"))},
-             {QStringLiteral("options"), options}},
-            sessionId, found->generation,
-            [this, sessionId, callback = std::move(callback)](const QJsonObject& result,
-                                                              const QString& error) {
+            QStringLiteral("session.start_turn"), payload, sessionId, generation,
+            [this, sessionId, generation, payload, retry,
+             callback = std::move(callback)](const QJsonObject& result, const QString& error) {
                 auto found = daemonSessions_.find(sessionId);
                 if (found != daemonSessions_.end()) {
                     found->turnStartInFlight = false;
@@ -373,7 +378,15 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                                       found->generation, [](const QJsonObject&, const QString&) {});
                 }
                 if (!error.isEmpty()) {
-                    callback({}, error);
+                    auto refusal = result;
+                    if (result.value("error_code") == "provider_preparation_pending")
+                        refusal.insert("retryStart", QJsonObject{{"generation", generation},
+                                                                 {"payload", payload}});
+                    callback(refusal, error);
+                    return;
+                }
+                if (!retry.isEmpty() && !result.value("accepted").toBool()) {
+                    callback({}, QStringLiteral("FaifoEngine did not accept the message."));
                     return;
                 }
                 if (found == daemonSessions_.end()) {
@@ -395,7 +408,8 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                 callback(
                     {{QStringLiteral("turn"), QJsonObject{{QStringLiteral("id"), found->turnId}}}},
                     {});
-            });
+            },
+            commandId);
         return;
     }
     if (method == QStringLiteral("turn/steer")) {
