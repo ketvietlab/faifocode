@@ -546,6 +546,27 @@ class TeamPageTest final : public QObject {
         data.insert("revision", 8);
         teams_->applyEvent("team.changed", {{"team", data}});
         QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningLockScope"));
+        if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
+            !captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            auto& appearance = faifo::Appearance::instance();
+            const auto previousMode = appearance.mode();
+            const auto previousZoom = appearance.zoom();
+            const auto restore = qScopeGuard([&] {
+                appearance.setMode(previousMode);
+                appearance.setZoom(previousZoom);
+            });
+            page.resize(1040, 920);
+            page.show();
+            for (const auto mode :
+                 {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+                appearance.setMode(mode);
+                appearance.setZoom(mode == faifo::Appearance::Mode::Light ? 1.0 : 1.25);
+                QCoreApplication::processEvents();
+                const QString name = mode == faifo::Appearance::Mode::Light ? "light" : "dark";
+                QVERIFY(page.grab().save(QDir(captures).filePath("planning-" + name + ".png")));
+            }
+        }
         page.findChild<QAbstractButton*>("teamPlanningLockScope")->click();
         QCOMPARE(daemon_.last("team.planning.scope").value("expected_revision").toInt(), 5);
         QCOMPARE(daemon_.count("team.start"), 0);

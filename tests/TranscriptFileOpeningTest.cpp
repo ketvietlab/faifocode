@@ -1,4 +1,5 @@
 #include "DaemonClient.h"
+#include "FaifoAppearance.h"
 #include "FaifoDialog.h"
 #include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
@@ -21,6 +22,8 @@
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QProcess>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QStatusBar>
@@ -508,11 +511,26 @@ class TranscriptFileOpeningTest final : public QObject {
                  qPrintable(
                      resolveError + " " +
                      QString::fromUtf8(QJsonDocument(resolution).toJson(QJsonDocument::Compact))));
-        const auto checkOpen = [cursor](faifocode::MainWindow& desktop, auto* workspace,
-                                        const QString& link, const QString& source, int line) {
+        const auto readingItem = [](QQuickItem* root, const auto& find) -> QObject* {
+            if (!root)
+                return nullptr;
+            if (root->property("body").toString().contains("[Relative file]")) {
+                if (auto* text = root->property("readingTextItem").value<QObject*>())
+                    return text;
+            }
+            for (auto* child : root->childItems())
+                if (auto* text = find(child, find))
+                    return text;
+            return nullptr;
+        };
+        const auto checkOpen = [&readingItem](faifocode::MainWindow& desktop, auto* workspace,
+                                              const QString& link, const QString& source,
+                                              int line) {
             QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
             QSignalSpy refusals(workspace, &faifocode::AgentWorkspaceView::composerErrorOccurred);
-            workspace->openTranscriptFileLink(link, cursor);
+            QObject* body = nullptr;
+            QTRY_VERIFY((body = readingItem(workspace->quickView()->rootObject(), readingItem)));
+            QVERIFY(QMetaObject::invokeMethod(body, "activateLink", Q_ARG(QVariant, link)));
             const auto opened = [&] {
                 const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
                 const auto* editor =
@@ -577,6 +595,25 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_COMPARE(eventCursor(restoredManager, restoredAgent), cursor);
         checkOpen(restored, restoredAgent, planLink, planPath, 2);
         checkOpen(restored, restoredAgent, "example.txt:2", sourcePath, 2);
+        if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
+            !captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            auto& appearance = faifo::Appearance::instance();
+            const auto previousZoom = appearance.zoom();
+            const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
+            restored.resize(1400, 900);
+            for (const auto mode :
+                 {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
+                theme.setMode(mode);
+                appearance.setZoom(mode == faifocode::ThemeManager::Mode::Light ? 1.0 : 1.25);
+                QCoreApplication::processEvents();
+                auto* tabs = restored.findChild<QTabWidget*>("agentDetailTabs");
+                QVERIFY(tabs && tabs->currentWidget());
+                const QString name =
+                    mode == faifocode::ThemeManager::Mode::Light ? "light" : "dark";
+                QVERIFY(tabs->grab().save(QDir(captures).filePath("editor-" + name + ".png")));
+            }
+        }
     }
 
   private:

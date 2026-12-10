@@ -107,7 +107,7 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
             statusBar()->showMessage(QStringLiteral("File not found: %1").arg(link), 3000);
         return;
     }
-    openResolvedTranscriptFile(path, location.line);
+    openResolvedTranscriptFile(path, location.line, true);
 }
 
 void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) {
@@ -163,11 +163,11 @@ void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) 
                     self->tr("The recorded file is missing or outside the source worktree."), 5000);
                 return;
             }
-            self->openResolvedTranscriptFile(target, line);
+            self->openResolvedTranscriptFile(target, line, false);
         });
 }
 
-void MainWindow::openResolvedTranscriptFile(const QString& path, int line) {
+void MainWindow::openResolvedTranscriptFile(const QString& path, int line, bool followFileContext) {
     const TranscriptFileAction action = transcriptFileAction(path);
     if (action == TranscriptFileAction::Reveal) {
         // Folders, apps and executables are shown, never launched from a link.
@@ -177,7 +177,10 @@ void MainWindow::openResolvedTranscriptFile(const QString& path, int line) {
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
             statusBar()->showMessage(QStringLiteral("Could not open: %1").arg(path), 3000);
     } else if (action == TranscriptFileAction::Edit) {
-        openFile(path);
+        if (followFileContext)
+            openTranscriptFile(path, false);
+        else
+            openFile(path);
         if (auto* editor = currentEditor();
             line > 0 && editor && normalizedPath(editor->document().filePath()) == path)
             editor->goToLine(line);
