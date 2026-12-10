@@ -3,6 +3,7 @@
 #include "storage/LocalJournal.h"
 #include "teams/TeamCoordinator.h"
 
+#include <QDir>
 #include <QTimer>
 #include <QUuid>
 
@@ -389,18 +390,29 @@ void TeamCoordinator::sendFromOutbox() {
         // conversation has left a worktree it was handed out of.
         outboxSending_ = true;
         const QPointer<TeamCoordinator> self(this);
-        const auto finish = [self, id, entry, message](const QString&) {
+        const auto finish = [self, id, entry, message](const QString& error) {
             if (!self)
                 return;
             self->outboxSending_ = false;
-            self->finishOutboxEntry(id, entry, self->stillDelivers(id, message));
+            const bool deliver = self->stillDelivers(id, message);
+            if (deliver && message.planningAssignment) {
+                const auto conversation = self->host_->teamConversation(message.toSession);
+                if (!error.isEmpty() ||
+                    (!message.pointAt.isEmpty() &&
+                     (!conversation || QDir::cleanPath(conversation->worktree) !=
+                                           QDir::cleanPath(message.pointAt)))) {
+                    self->retryOutboxEntry(message.id);
+                    return;
+                }
+            }
+            self->finishOutboxEntry(id, entry, deliver);
         };
         if (message.pointAt.isEmpty()) {
             settleRelocations(id, message.toSession, finish);
             return;
         }
-        // The switch to the task's worktree settles a pending move of the same conversation
-        // once it worked; when it failed, the move is settled before the message is sent.
+        // A failed switch may fall back to settling a previous move for legacy messages.
+        // A Planning assignment instead stays queued for the exact task checkout.
         whenConversationFree(message.toSession, [self, id, message, finish] {
             if (!self)
                 return;
@@ -413,6 +425,11 @@ void TeamCoordinator::sendFromOutbox() {
                     if (error.isEmpty()) {
                         self->forgetRelocations(id, message.toSession);
                         finish({});
+                        self->conversationFree(message.toSession);
+                        return;
+                    }
+                    if (message.planningAssignment) {
+                        finish(error);
                         self->conversationFree(message.toSession);
                         return;
                     }
@@ -481,6 +498,15 @@ bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
     return true;
 }
 
+void TeamCoordinator::retryOutboxEntry(const QString& id) {
+    outboxBackoff_.insert(id);
+    QTimer::singleShot(5000, this, [this, id] {
+        outboxBackoff_.remove(id);
+        scheduleOutbox();
+    });
+    scheduleOutbox();
+}
+
 // Sent first, then forgotten: a stop between the two finds the message queued and only
 // forgets it.
 void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& entry,
@@ -493,12 +519,7 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
             if (message.planningAssignment) {
                 // This is the only durable delivery intent until the broker acknowledges it.
                 // Back off for this recipient without blocking unrelated members or teams.
-                outboxBackoff_.insert(message.id);
-                QTimer::singleShot(5000, this, [this, id = message.id] {
-                    outboxBackoff_.remove(id);
-                    scheduleOutbox();
-                });
-                scheduleOutbox();
+                retryOutboxEntry(message.id);
                 return;
             }
         } else {

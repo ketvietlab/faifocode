@@ -52,6 +52,9 @@ repositories must match the pinned origin. Each authorized merge or retry reads 
 PR from the host. If it is open and its repository, source branch, accepted head and
 pinned integration target still match, the daemon requests the normal GitHub PR merge,
 passing the accepted SHA as the head precondition. GitHub still applies its merge rules.
+After the initial host read, live local approval, reviewer membership and actor permissions
+are checked again. The daemon holds those permissions stable during submission and reads
+the host once more just before attempting the mutation.
 The daemon reads the PR again after the request, even when the request fails or times out.
 Only matching merged host facts (including a merge commit) complete the round. A retry
 that already sees those facts does not send a second mutation.
@@ -166,7 +169,8 @@ the target, then retry** and **Keep waiting** (no mutation). Retry uses a fresh 
 after a completed failure and runs fresh preflight checks. If the PR was reported merged
 into the wrong branch, show the observed merge and offer **Open PR to investigate** or
 **Keep waiting**. There is no retry or automatic reconciliation of that recorded wrong
-merge. Paired-device screens do not show this capability. The shipping native desktop
+merge. Editing and approving another draft does not clear the hold on the same PR.
+Paired-device screens do not show this capability. The shipping native desktop
 Planning screen is outside this backend change.
 
 ## Persistence and recovery
@@ -178,6 +182,8 @@ effect succeeded. A recorded, verified merge attests to the exact published Plan
 head even when the local clone does not track the remote Planning ref. Cleanup uses the existing linked-worktree safety checks and never forces
 removal of dirty, busy, unpublished or unowned worktrees. Treat repository and integration
 changes as conflicts while an active round pins them.
+An assignment released after Planning stays in the durable outbox if the task's worktree
+switch fails or cannot be confirmed. A retry verifies the checkout again before posting.
 
 A stored legacy `planning:true` without a round stays in the legacy workflow and does not
 invent a review, PR or approval. Opting into the new contract creates an empty round and

@@ -604,7 +604,9 @@ content reads, fresh PR preflight, SHA-fenced merge, follow-up host confirmation
 idempotent verification of an already merged PR. The fake host simulates changed base before
 and during the request and a head change rejected at the request. Coordinator tests cover
 the persisted owner prompt, retry and restart/replay, and refusal to release work after an
-observed wrong-target merge. A narrow-fetch clone leaves a verified merged checkout
+observed wrong-target merge. They also cover revoked authorization after host preflight,
+the target hold across a revised and re-approved draft, and assignment retry after an
+unsuccessful or unconfirmed checkout switch. A narrow-fetch clone leaves a verified merged checkout
 without discarding dirty or unpublished work. Task coordinator fixtures also cover a
 missing review journal record, the retired legacy gate, and restart before the broker
 records a released or directly assigned task. Git fixtures also cover late origin

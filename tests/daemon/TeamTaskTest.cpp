@@ -36,10 +36,13 @@ class FakeHost final : public TeamHostPort {
                             .baseCommit = QStringLiteral("base")};
     }
     QString pointConversationAt(const QString& sessionId, const QString& worktree) override {
+        ++pointAttempts;
         if (busy.contains(sessionId))
             return QStringLiteral("Wait for the turn to finish before switching worktrees.");
         if (!pointError.isEmpty())
             return pointError;
+        if (pretendPointSuccess)
+            return {};
         pointed.insert(sessionId, worktree);
         conversations[sessionId].worktree = worktree;
         return {};
@@ -77,6 +80,8 @@ class FakeHost final : public TeamHostPort {
     QHash<QString, TeamConversation> conversations;
     QHash<QString, QString> pointed;
     QString pointError;
+    bool pretendPointSuccess{false};
+    int pointAttempts{0};
     bool failPlanningReview{false};
     bool failPlanningAssignment{false};
     int failedPlanningAssignments{0};
@@ -428,12 +433,18 @@ class TeamTaskTest final : public QObject {
 
     void planningReviewAndMergeNeedIndependentDecisionsAndExactHostFacts_data() {
         QTest::addColumn<bool>("mergedElsewhere");
-        QTest::newRow("repair-open-target") << false;
-        QTest::newRow("wrong-target-merge") << true;
+        QTest::addColumn<bool>("editAfterTargetChange");
+        QTest::addColumn<bool>("removeReviewer");
+        QTest::newRow("repair-open-target") << false << false << false;
+        QTest::newRow("wrong-target-merge") << true << false << false;
+        QTest::newRow("edit-retains-pr-hold") << false << true << false;
+        QTest::newRow("reviewer-removed-during-read") << false << false << true;
     }
 
     void planningReviewAndMergeNeedIndependentDecisionsAndExactHostFacts() {
         QFETCH(bool, mergedElsewhere);
+        QFETCH(bool, editAfterTargetChange);
+        QFETCH(bool, removeReviewer);
         Team fresh = *teams_->team(team_);
         fresh.planApproved = false;
         QVERIFY(journal_->saveTeam(team_, fresh.revision, toJson(fresh), fresh.memberSessions()));
@@ -528,7 +539,33 @@ class TeamTaskTest final : public QObject {
                                {"findings", QJsonArray{}}};
         QVERIFY(!action("verdict", "rev", "stale-verdict", changes).ok());
         QVERIFY(action("verdict", "rev", "verdict-2", pass).ok());
+        QVERIFY(teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
+        QVERIFY(action("merge", "lead", "revoked-preflight").ok());
         QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());
+        QVERIFY(teams_->beginPlanningMergeSubmission(team_, id, 2, "lead"));
+        QVERIFY(!teams_->beginPlanningMergeSubmission(team_, id, 2, "user"));
+        QVERIFY(!teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
+        host_.add("rev2");
+        QVERIFY(teams_
+                    ->addMember(
+                        team_,
+                        {.sessionId = "rev2", .name = "Second reviewer", .role = role::reviewer},
+                        "user")
+                    .ok());
+        QVERIFY(!teams_->removeMember(team_, "rev", "user").ok());
+        teams_->endPlanningMergeSubmission(team_);
+        if (removeReviewer) {
+            QVERIFY(teams_->removeMember(team_, "rev", "user").ok());
+            QVERIFY(teams_->beginPlanningMergeSubmission(team_, id, 2, "user"));
+            fact.state = "merged";
+            fact.mergeCommit = merge;
+            QVERIFY(!teams_->planningMergeResult(team_, id, 2, fact).ok());
+            QCOMPARE(teams_->team(team_)->activePlanningRound()->state,
+                     planning::State::waitingOwner);
+            QVERIFY(teams_->team(team_)->planning);
+            QVERIFY(get(held).assignmentHeld);
+            return;
+        }
         QVERIFY(!action("merge", "lead", "merge-1").ok());
         QVERIFY(action("merge", "user", "merge-1").ok());
         reopen();
@@ -568,6 +605,30 @@ class TeamTaskTest final : public QObject {
             QVERIFY(get(held).assignmentHeld);
             return;
         }
+        if (editAfterTargetChange) {
+            const QString replacement(40, u'e');
+            QVERIFY(!teams_->recordPlanningWrite(team_, "lead", id, 2, replacement, {}));
+            QVERIFY(action("present", "lead", "present-3").ok());
+            QVERIFY(action("scope", "user", "scope-3", {{"approved", true}}).ok());
+            QVERIFY(teams_->update(team_, {{"max_rounds", 3}}, "user").ok());
+            fact.head = replacement;
+            fact.state = "open";
+            QVERIFY(action("review", "lead", "review-3", {}, fact).ok());
+            const auto review = teams_->team(team_)->activePlanningRound()->reviewRequest;
+            QVERIFY(action("verdict", "rev", "verdict-3",
+                           {{"review_request", review},
+                            {"commit", replacement},
+                            {"passed", true},
+                            {"findings", QJsonArray{}}})
+                        .ok());
+            reopen();
+            QCOMPARE(action("merge", "lead", "merge-revised").error.value_or(TeamError{}).code,
+                     QStringLiteral("planning_merge_target_changed"));
+            QVERIFY(action("merge", "user", "merge-revised").ok());
+            QVERIFY(!teams_->beginPlanningMergeSubmission(team_, id, 3, "user"));
+            teams_->endPlanningMergeSubmission(team_);
+            return;
+        }
         QVERIFY(action("merge", "user", "merge-3").ok());
         reopen();
         QVERIFY(!action("merge", "lead", "merge-2").ok());
@@ -594,6 +655,20 @@ class TeamTaskTest final : public QObject {
         const auto direct = task("Owner assigns directly");
         QVERIFY(!direct.isEmpty());
         QVERIFY(teams_->assignTask(team_, direct, "dev1", "user").ok());
+        auto pointAttempts = host_.pointAttempts;
+        host_.pointError = "The checkout is busy.";
+        reopen();
+        QTRY_VERIFY(host_.pointAttempts >= pointAttempts + 2);
+        QCOMPARE(host_.failedPlanningAssignments, 0);
+        QCOMPARE(teams_->team(team_)->outbox.size(), 2);
+        host_.pointError.clear();
+        host_.pretendPointSuccess = true;
+        pointAttempts = host_.pointAttempts;
+        reopen();
+        QTRY_VERIFY(host_.pointAttempts >= pointAttempts + 2);
+        QCOMPARE(host_.failedPlanningAssignments, 0);
+        QCOMPARE(teams_->team(team_)->outbox.size(), 2);
+        host_.pretendPointSuccess = false;
         // Both delivery intents must be durable before the event loop can send anything.
         reopen();
         QTRY_COMPARE(host_.failedPlanningAssignments, 2);

@@ -552,6 +552,10 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     QList<Update> updates;
+    if (planningMergeSubmissions_.contains(teamId) &&
+        changes.contains(QStringLiteral("merge_policy")) &&
+        changes.value(QStringLiteral("merge_policy")) != team->mergePolicy)
+        return {.error = TeamError{"planning_conflict", "Wait for the Planning merge to finish."}};
     if (team->hasManagedPlanning() && team->planning &&
         (changes.contains(QStringLiteral("repository")) ||
          changes.contains(QStringLiteral("integration_branch"))))
@@ -838,6 +842,8 @@ std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
     const Team* team = this->team(teamId);
     if (!team)
         return notFound();
+    if (planningMergeSubmissions_.contains(teamId))
+        return TeamError{"planning_conflict", "Wait for the Planning merge to finish."};
     QList<ScheduleRecord> removedSchedules;
     if (const auto rows = journal_->schedules(ScheduleFilter{.teamId = QString::number(teamId)})) {
         for (const ScheduleRecord& row : *rows)
@@ -1001,6 +1007,9 @@ TeamResult TeamCoordinator::removeMember(const qint64 teamId, const QString& ses
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
+    if (const auto* round = team->activePlanningRound();
+        round && round->reviewer == sessionId && planningMergeSubmissions_.contains(teamId))
+        return {.error = TeamError{"planning_conflict", "Wait for the Planning merge to finish."}};
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     if (auto refused = rules::canRemoveMember(*team, sessionId))

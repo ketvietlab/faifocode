@@ -9,6 +9,9 @@ namespace faifocode::daemon::team_git {
 [[nodiscard]] teams::planning::PullRequest
 publishPlanningPullRequest(const teams::Team& team, const teams::planning::Round& round);
 [[nodiscard]] teams::planning::PullRequest
-mergePlanningPullRequest(const teams::Team& team, const teams::planning::Round& round);
+readPlanningMergePreflight(const teams::Team& team, const teams::planning::Round& round);
+[[nodiscard]] teams::planning::PullRequest
+submitPlanningMerge(const teams::Team& team, const teams::planning::Round& round,
+                    const teams::planning::PullRequest& verified);
 
 } // namespace faifocode::daemon::team_git

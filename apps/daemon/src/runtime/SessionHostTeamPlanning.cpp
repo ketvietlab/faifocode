@@ -249,25 +249,62 @@ void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
     teamGit_.start([guard = QPointer<SessionHost>(this), scope, snapshot = *round, publishing,
                     payload, actor, done = std::move(done)] {
         const auto fact = publishing ? team_git::publishPlanningPullRequest(scope, snapshot)
-                                     : team_git::mergePlanningPullRequest(scope, snapshot);
+                                     : team_git::readPlanningMergePreflight(scope, snapshot);
         QMetaObject::invokeMethod(
             guard,
             [guard, scope, snapshot, publishing, payload, actor, fact, done] {
                 if (!guard)
                     return;
+                if (!publishing) {
+                    guard->applyPlanningMergePreflight(scope, snapshot, actor, fact, done);
+                    return;
+                }
                 guard->planningOperations_.remove(scope.id);
-                if (publishing && !fact.error.isEmpty()) {
+                if (!fact.error.isEmpty()) {
                     done(refused("planning_host_unavailable", fact.error));
                     return;
                 }
                 const auto applied =
-                    publishing
-                        ? guard->teams_->planningAction(scope.id, "review", payload, actor, fact)
-                        : guard->teams_->planningMergeResult(scope.id, snapshot.id,
-                                                             snapshot.revision, fact);
+                    guard->teams_->planningAction(scope.id, "review", payload, actor, fact);
                 done(result(*guard->teams_, applied));
             },
             Qt::QueuedConnection);
+    });
+}
+
+void SessionHost::applyPlanningMergePreflight(const teams::Team& scope,
+                                              const teams::planning::Round& snapshot,
+                                              const QString& actor,
+                                              const teams::planning::PullRequest& fact,
+                                              CommandCallback done) {
+    // The owner can change permissions while the read is in flight. Recheck the live
+    // team now, then fence the local authorization only through submission and its receipt.
+    if (const auto error =
+            teams_->beginPlanningMergeSubmission(scope.id, snapshot.id, snapshot.revision, actor)) {
+        planningOperations_.remove(scope.id);
+        teams_->planningMergeResult(scope.id, snapshot.id, snapshot.revision,
+                                    {.error = error->message});
+        done(refused(error->code, error->message));
+        return;
+    }
+    const auto finish = [guard = QPointer<SessionHost>(this), scope, snapshot,
+                         done](const teams::planning::PullRequest& outcome) {
+        if (!guard)
+            return;
+        const auto applied =
+            guard->teams_->planningMergeResult(scope.id, snapshot.id, snapshot.revision, outcome);
+        guard->teams_->endPlanningMergeSubmission(scope.id);
+        guard->planningOperations_.remove(scope.id);
+        done(result(*guard->teams_, applied));
+    };
+    if (fact.state != "open" || !teams::planning::matches(snapshot, scope.id, fact)) {
+        finish(fact);
+        return;
+    }
+    teamGit_.start([guard = QPointer<SessionHost>(this), scope, snapshot, fact, finish] {
+        const auto outcome = team_git::submitPlanningMerge(scope, snapshot, fact);
+        QMetaObject::invokeMethod(
+            guard, [finish, outcome] { finish(outcome); }, Qt::QueuedConnection);
     });
 }
 

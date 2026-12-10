@@ -523,6 +523,9 @@ class TeamCoordinator : public QObject {
                               bool* replayed = nullptr);
     TeamResult planningMergeResult(qint64 teamId, const QString& roundId, qint64 revision,
                                    const planning::PullRequest& fact);
+    std::optional<TeamError> beginPlanningMergeSubmission(qint64 teamId, const QString& roundId,
+                                                          qint64 revision, const QString& actor);
+    void endPlanningMergeSubmission(qint64 teamId);
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
@@ -889,6 +892,7 @@ class TeamCoordinator : public QObject {
     // The rest of one outbox entry once its conversation stands where it should: posts it
     // when `deliver`, then forgets it.
     void finishOutboxEntry(qint64 teamId, const QJsonObject& entry, bool deliver);
+    void retryOutboxEntry(const QString& id);
     // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
     [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
     // Whether an outbox entry is still for a member that has not received it.
@@ -1063,6 +1067,7 @@ class TeamCoordinator : public QObject {
     bool deferSending_{false};
     bool outboxScheduled_{false};
     QSet<QString> outboxBackoff_;
+    QSet<qint64> planningMergeSubmissions_;
     // An outbox entry waits for git: the next one waits for it, so the order is kept.
     bool outboxSending_{false};
     // Conversations with a worktree switch running, and the switches waiting behind it.

@@ -569,24 +569,26 @@ class TeamLeaderCheckoutTest final : public QObject {
         const auto path = qgetenv("PATH");
         const auto restorePath = qScopeGuard([&] { qputenv("PATH", path); });
         qputenv("PATH", root.toUtf8() + ':' + path);
-        const auto fork = team_git::mergePlanningPullRequest(team, round);
+        const auto mergePlan = [&] {
+            return team_git::submitPlanningMerge(team, round,
+                                                 team_git::readPlanningMergePreflight(team, round));
+        };
+        const auto fork = mergePlan();
         QVERIFY(!teams::planning::matches(round, team.id, fork));
         QVERIFY(!QFileInfo::exists(localFile("put")));
         QVERIFY(save("open.json", answer("example/planning", "other", false)));
-        QVERIFY(!teams::planning::matches(round, team.id,
-                                          team_git::mergePlanningPullRequest(team, round)));
+        QVERIFY(!teams::planning::matches(round, team.id, mergePlan()));
         QVERIFY(!QFileInfo::exists(localFile("put")));
         QVERIFY(save("sha", round.commit.toUtf8()));
         const QString movedHead(40, u'e');
         QVERIFY(save("open.json", answer("example/planning", "main", false, movedHead)));
-        QVERIFY(!teams::planning::matches(round, team.id,
-                                          team_git::mergePlanningPullRequest(team, round)));
+        QVERIFY(!teams::planning::matches(round, team.id, mergePlan()));
         QVERIFY(!QFileInfo::exists(localFile("put")));
 
         QVERIFY(save("open.json", answer("example/planning", "main", false)));
         QVERIFY(save("after.json", answer("example/planning", "main", false, movedHead)));
         QVERIFY(save("reject", {}));
-        const auto rejected = team_git::mergePlanningPullRequest(team, round);
+        const auto rejected = mergePlan();
         QVERIFY(rejected.mergeRequested);
         QCOMPARE(rejected.head, movedHead);
         QVERIFY(!rejected.error.isEmpty());
@@ -595,7 +597,7 @@ class TeamLeaderCheckoutTest final : public QObject {
 
         QVERIFY(save("open.json", answer("example/planning", "main", false)));
         QVERIFY(save("after.json", answer("example/planning", "other", true)));
-        const auto retargeted = team_git::mergePlanningPullRequest(team, round);
+        const auto retargeted = mergePlan();
         QVERIFY(retargeted.mergeRequested);
         QCOMPARE(retargeted.baseBranch, QStringLiteral("other"));
         QCOMPARE(retargeted.state, QStringLiteral("merged"));
@@ -604,12 +606,12 @@ class TeamLeaderCheckoutTest final : public QObject {
 
         QVERIFY(save("open.json", answer("example/planning", "main", false)));
         QVERIFY(save("after.json", answer("example/planning", "main", true)));
-        const auto merged = team_git::mergePlanningPullRequest(team, round);
+        const auto merged = mergePlan();
         QVERIFY2(teams::planning::matches(round, team.id, merged), qPrintable(merged.error));
         QCOMPARE(merged.state, QStringLiteral("merged"));
         QVERIFY(merged.mergeRequested);
         QVERIFY(QFile::remove(localFile("put")));
-        const auto replayed = team_git::mergePlanningPullRequest(team, round);
+        const auto replayed = mergePlan();
         QCOMPARE(replayed.state, QStringLiteral("merged"));
         QVERIFY(!replayed.mergeRequested);
         QVERIFY(!QFileInfo::exists(localFile("put")));

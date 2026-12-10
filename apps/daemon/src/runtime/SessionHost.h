@@ -578,6 +578,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                       const QJsonObject& payload, CommandCallback done);
     void planningHostAction(qint64 teamId, const QString& action, const QString& actor,
                             const QJsonObject& payload, CommandCallback done);
+    void applyPlanningMergePreflight(const teams::Team& scope,
+                                     const teams::planning::Round& snapshot, const QString& actor,
+                                     const teams::planning::PullRequest& fact,
+                                     CommandCallback done);
     void readDesktopPlan(qint64 teamId, const QJsonObject& payload, CommandCallback done);
     QSet<qint64> planningOperations_;
     // The member a leader names by its conversation number; empty when it is not on the team.

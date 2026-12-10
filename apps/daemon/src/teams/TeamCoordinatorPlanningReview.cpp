@@ -268,6 +268,32 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     return {.teamId = teamId};
 }
 
+std::optional<TeamError> TeamCoordinator::beginPlanningMergeSubmission(const qint64 teamId,
+                                                                       const QString& roundId,
+                                                                       const qint64 revision,
+                                                                       const QString& actor) {
+    const auto* current = team(teamId);
+    const auto* round = current ? current->activePlanningRound() : nullptr;
+    if (!round || round->id != roundId || round->revision != revision ||
+        round->state != State::merging || !planning::approved(*round))
+        return TeamError{"stale_revision", "The Planning merge no longer applies."};
+    const auto actorKind = actorRole(*current, actor);
+    if (actorKind != "user" && (actorKind != role::leader || current->mergePolicy != "leader" ||
+                                !round->mergeBlock.isEmpty()))
+        return TeamError{"forbidden", "Current Planning merge policy requires the owner."};
+    const auto* reviewer = current->member(round->reviewer);
+    if (!reviewer || reviewer->role != role::reviewer)
+        return TeamError{"planning_conflict", "The approved Planning reviewer changed."};
+    if (planningMergeSubmissions_.contains(teamId))
+        return TeamError{"planning_conflict", "Wait for the Planning merge to finish."};
+    planningMergeSubmissions_.insert(teamId);
+    return std::nullopt;
+}
+
+void TeamCoordinator::endPlanningMergeSubmission(const qint64 teamId) {
+    planningMergeSubmissions_.remove(teamId);
+}
+
 TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QString& roundId,
                                                 const qint64 revision,
                                                 const planning::PullRequest& fact) {
@@ -276,6 +302,9 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
     if (!active || active->id != roundId || active->revision != revision ||
         active->state != State::merging || !planning::approved(*active))
         return refusal("stale_revision", "The Planning merge no longer applies.");
+    const auto* reviewer = team->member(active->reviewer);
+    if (!reviewer || reviewer->role != role::reviewer)
+        return conflict("The approved Planning reviewer changed.");
     const Team before = *team;
     auto& round = team->planningRounds.last();
     const bool merged = planning::matches(round, teamId, fact) && fact.state == "merged" &&

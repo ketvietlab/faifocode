@@ -153,13 +153,25 @@ PullRequest publishPlanningPullRequest(const teams::Team& team,
                : failure(QStringLiteral("Could not open the Planning pull request. Retry."));
 }
 
-PullRequest mergePlanningPullRequest(const teams::Team& team, const teams::planning::Round& round) {
+PullRequest readPlanningMergePreflight(const teams::Team& team,
+                                       const teams::planning::Round& round) {
     const auto repo = pinnedOrigin(team, round);
     if (!repo || !teams::planning::approved(round))
         return failure(QStringLiteral("The Planning origin or approval changed."));
-    const auto verified = read(*repo, round.pullRequest);
+    return read(*repo, round.pullRequest);
+}
+
+PullRequest submitPlanningMerge(const teams::Team& team, const teams::planning::Round& round,
+                                const PullRequest& verified) {
     if (!teams::planning::matches(round, team.id, verified) || verified.state != "open")
         return verified;
+    const auto repo = pinnedOrigin(team, round);
+    if (!repo || !teams::planning::approved(round))
+        return failure(QStringLiteral("The Planning origin or approval changed."));
+    // The worker may have queued behind other Git operations after local authorization.
+    const auto current = read(*repo, round.pullRequest);
+    if (!teams::planning::matches(round, team.id, current) || current.state != "open")
+        return current;
     // GitHub fences the head, not the base. The second read detects a visible target change,
     // but neither read prevents a retarget between them or undoes an incorrect host merge.
     const auto id = number(*repo, round.pullRequest);

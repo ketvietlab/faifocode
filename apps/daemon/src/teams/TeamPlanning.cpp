@@ -72,10 +72,9 @@ void invalidateReview(Round& round) {
     round.reviewRequest.clear();
     round.reviewedCommit.clear();
     round.findings = {};
-    if (round.mergeBlock.value("host_state") != "merged") {
+    // The hold belongs to the PR, not to a draft or its approvals.
+    if (round.mergeBlock.isEmpty())
         round.mergeError.clear();
-        round.mergeBlock = {};
-    }
     round.impacts = {};
 }
 
