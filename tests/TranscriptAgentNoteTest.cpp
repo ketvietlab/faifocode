@@ -100,13 +100,22 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
                 auto* title = findVisibleItem(notice, "transcriptNoticeTitle");
                 QVERIFY(title);
                 QVERIFY(title->property("contentWidth").toReal() <= title->width() + 1);
-                if (!capture.isEmpty() && status != "timed_out" &&
+                if (!capture.isEmpty() &&
                     ((mode == faifo::Appearance::Mode::Light && zoom == 1.0) ||
-                     (mode == faifo::Appearance::Mode::Dark && zoom == 1.25))) {
-                    const auto name =
-                        QStringLiteral("/%1-%2.png")
-                            .arg(status,
-                                 mode == faifo::Appearance::Mode::Dark ? "dark-125" : "light-100");
+                     (mode == faifo::Appearance::Mode::Dark && zoom == 1.25) ||
+                     (mode == faifo::Appearance::Mode::System && zoom == 1.0))) {
+                    // The real transcript hides its viewport while restoring its scroll anchor.
+                    // A visible delegate by itself does not mean its pixels can be captured.
+                    auto* viewport = notice->parentItem();
+                    while (viewport && viewport->objectName() != "cachedAgentTranscript")
+                        viewport = viewport->parentItem();
+                    QVERIFY(viewport);
+                    QTRY_COMPARE(viewport->opacity(), 1.0);
+                    QTRY_VERIFY(viewport->contains(title->mapToItem(viewport, QPointF(2, 2))));
+                    const auto theme = mode == faifo::Appearance::Mode::Dark     ? "dark-125"
+                                       : mode == faifo::Appearance::Mode::System ? "system-100"
+                                                                                 : "light-100";
+                    const auto name = QStringLiteral("/%1-%2.png").arg(status, theme);
                     QVERIFY(view.quickView()->grabWindow().save(capture + name));
                 }
             }
