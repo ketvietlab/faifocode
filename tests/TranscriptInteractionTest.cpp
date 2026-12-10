@@ -714,6 +714,7 @@ void AgentWorkspaceViewTest::transcriptArtifactSafetyAndExport() {
     view.resize(1100, 900);
     view.show();
     QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::fileOpenRequested);
+    QSignalSpy recorded(&view, &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
     auto artifact =
         faifocode::agent_message::activityMessage({{"type", "artifact"},
                                                    {"id", "report"},
@@ -727,10 +728,11 @@ void AgentWorkspaceViewTest::transcriptArtifactSafetyAndExport() {
     QCOMPARE(opened.size(), 0);
     QVERIFY(QMetaObject::invokeMethod(row, "toggleDetails"));
     auto* button = findVisualItem(row, "openActivityResource");
-    QVERIFY(button && button->isVisible());
+    QVERIFY(button && button->isVisible() && !button->isEnabled());
+    // A local transcript path without an event receipt never falls back to the editor root.
     QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-    QCOMPARE(opened.size(), 1);
-    QCOMPARE(opened.last().first().toString(), QStringLiteral("/project/report.md"));
+    QCOMPARE(opened.size(), 0);
+    QCOMPARE(recorded.size(), 0);
     const auto text = view.transcriptCopyText();
     QVERIFY(text.contains("/project/report.md"));
     QVERIFY(!text.contains("secret-credential"));
@@ -742,7 +744,8 @@ void AgentWorkspaceViewTest::transcriptArtifactSafetyAndExport() {
     QVERIFY(QMetaObject::invokeMethod(row, "toggleDetails"));
     button = findVisualItem(row, "openActivityResource");
     QVERIFY(button && !button->isVisible());
-    QCOMPARE(opened.size(), 1);
+    QCOMPARE(opened.size(), 0);
+    QCOMPARE(recorded.size(), 0);
 
     const QVariantMap question{
         {"kind", "tool"},
