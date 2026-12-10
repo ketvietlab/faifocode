@@ -1,7 +1,7 @@
 # Desktop Team Planning verification
 
 Initial product and test sources: `4edc63cb0573c826c22ecacd18e829f2fe9821e0`.
-The target-change image was recaptured for the review follow-up below.
+The target-change image was recaptured for the final review follow-up below.
 The macmini ran arm64 macOS 27.2.1, Qt 6.12.0, and the Debug Pro preset.
 The captures render the production Qt Widgets Team Page against a fake local
 daemon with the offscreen platform plugin. They do not show a live GitHub
@@ -55,7 +55,7 @@ There was no bundle install, deployment, provider-quota test, or live PR merge.
 
 ## Review follow-up
 
-Product and test sources: `059ece267`. The refreshed target-change capture is
+Product and test sources: `059ece267`. This round's target-change capture was
 922 × 398 pt rather than 922 × 584 pt at the same window size. The PR fact
 identifies the last reported target, and the recovery prompt distinguishes it
 from the pinned target. The native fixture checks the gaps between the title
@@ -78,3 +78,22 @@ listed round and checks that the request and read-only source use revision 5.
   above remain. Team Protocol passed when rerun alone. Desktop Session Discovery
   failed an isolated run, then passed a paired isolated run on both unchanged
   integration and the PR branch. No Lite suite was run because `core/` was unchanged.
+
+## Interrupted merge verification follow-up
+
+Product and test sources: `e2cd8d4f5`. The current target-change capture is
+922 × 417 pt. The lifecycle badge and the target-change prompt are separate,
+so a retained host warning cannot mask review status or a new approval.
+
+The Qt fixture disconnects and reconnects a fake daemon that still reports
+`merging`. It verifies that **Check merge again** uses the same round and
+revision with a fresh request ID, shares the pending-command guard, and is
+not offered while offline. Host verification and deduplication remain with
+the daemon. A live task change also rebuilds the panel while **Keep waiting**
+is selected, preserving both the collapsed recovery controls and button focus.
+
+The same full Pro build and six offscreen targets passed on macmini. In the
+unfiltered 325-target run, 322 passed, two failed and one skipped. The two
+failures were the established baseline cases, `faifocode_remote_job_steps_tests`
+and `faifocode_agent_background_tools_tests`. Team Protocol and Desktop Session
+Discovery both passed in this run. No Lite suite was required.
