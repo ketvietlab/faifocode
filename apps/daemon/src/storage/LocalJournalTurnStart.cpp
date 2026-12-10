@@ -2,6 +2,7 @@
 
 #include <QJsonDocument>
 #include <QSqlError>
+#include <QSqlQuery>
 #include <limits>
 
 namespace faifocode::daemon {
