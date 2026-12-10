@@ -97,3 +97,18 @@ unfiltered 325-target run, 322 passed, two failed and one skipped. The two
 failures were the established baseline cases, `faifocode_remote_job_steps_tests`
 and `faifocode_agent_background_tools_tests`. Team Protocol and Desktop Session
 Discovery both passed in this run. No Lite suite was required.
+
+## Live merge versus interrupted merge
+
+Product and test sources: `1f684c3a1`. **Check merge again** is shown only
+when the daemon reports recovery available. The Qt fixture hides it while
+a merge worker is active and when an older daemon omits the flag. The
+daemon fixture restores a persisted merge intent, verifies recovery is
+available, then checks that the initial `team.changed` event and a snapshot
+taken while the fake host is submitting both report it unavailable.
+
+Full Pro build and all nine focused targets passed, including the six
+desktop targets above plus Team Task, Team Protocol and Team Leader Checkout.
+The unfiltered Pro run again had 322 passes, the same two baseline failures,
+and one skip out of 325. The full Planning daemon fixture matrix passed and
+the target-change capture was byte-identical to the previous revision.
