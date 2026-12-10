@@ -23,6 +23,7 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QQmlApplicationEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QRawFont>
 #include <QScreen>
@@ -59,6 +60,26 @@ bool checkTeamLanguages(QQuickWindow* window) {
     for (const QVariant& failure : failures)
         qWarning("QML team language check failed: %s", qPrintable(failure.toString()));
     return failures.isEmpty();
+}
+
+bool checkDecisionKeys(QQuickWindow* window) {
+    auto* card = window->findChild<QQuickItem*>(QStringLiteral("decisionReplyFixture"));
+    auto* allow = window->findChild<QQuickItem*>(QStringLiteral("decisionAllow"));
+    auto* decline = window->findChild<QQuickItem*>(QStringLiteral("decisionDecline"));
+    if (!card || !allow || !decline)
+        return false;
+    allow->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Tab);
+    if (!decline->hasActiveFocus() || card->property("status").toString() != QStringLiteral("open"))
+        return false;
+    QTest::keyClick(window, Qt::Key_Space);
+    if (card->property("status").toString() != QStringLiteral("pending") || allow->isEnabled() ||
+        decline->isEnabled())
+        return false;
+    return QTest::qWaitFor(
+               [card] { return card->property("status").toString() == QStringLiteral("answered"); },
+               1200) &&
+           card->property("response") == card->property("decline");
 }
 
 } // namespace
@@ -258,9 +279,15 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(checkState)) {
         const bool checkLanguage = controller.initialScreen == QLatin1String("teams") &&
                                    controller.initialState.startsWith(QLatin1String("vi"));
-        QTimer::singleShot(1200, window, [window, evidenceValid, checkLanguage] {
+        const bool checkDecision = controller.initialScreen == QLatin1String("workspace") &&
+                                   controller.initialState == QLatin1String("decision");
+        QTimer::singleShot(1200, window, [window, evidenceValid, checkLanguage, checkDecision] {
             const bool languageValid = !checkLanguage || checkTeamLanguages(window);
-            QApplication::exit(evidenceValid() && languageValid && qmlProblems == 0 ? 0 : 1);
+            const bool decisionValid = !checkDecision || checkDecisionKeys(window);
+            if (!decisionValid)
+                qWarning("Decision fixture keyboard check failed");
+            QApplication::exit(
+                evidenceValid() && languageValid && decisionValid && qmlProblems == 0 ? 0 : 1);
         });
         return QApplication::exec();
     }

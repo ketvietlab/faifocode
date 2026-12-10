@@ -5,6 +5,7 @@ import Faifo
 // Offline fixture. This sends no messages outside the mock.
 Column {
     id: root
+    objectName: "decisionReplyFixture"
     required property string fixture
     property string response: ""
     property string status: "open"
@@ -56,13 +57,17 @@ Column {
             width: parent.width
             spacing: FaifoTheme.px(8, FaifoTheme.zoom)
             FaifoButton {
+                objectName: "decisionAllow"
                 text: root.allowLabel
+                activeFocusOnTab: true
                 controlSize: FaifoTheme.ControlSize.Small
                 enabled: root.available
                 onClicked: root.submit(root.allow)
             }
             FaifoButton {
+                objectName: "decisionDecline"
                 text: qsTr("Decline")
+                activeFocusOnTab: true
                 controlSize: FaifoTheme.ControlSize.Small
                 enabled: root.available
                 onClicked: root.submit(root.decline)
