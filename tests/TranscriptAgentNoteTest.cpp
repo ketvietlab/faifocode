@@ -106,9 +106,7 @@ void AgentWorkspaceViewTest::backgroundTaskWakesRenderAsNotices() {
                      (mode == faifo::Appearance::Mode::System && zoom == 1.0))) {
                     // The real transcript hides its viewport while restoring its scroll anchor.
                     // A visible delegate by itself does not mean its pixels can be captured.
-                    auto* viewport = notice->parentItem();
-                    while (viewport && viewport->objectName() != "cachedAgentTranscript")
-                        viewport = viewport->parentItem();
+                    auto* viewport = findVisibleItem(root, "agentTranscript");
                     QVERIFY(viewport);
                     QTRY_COMPARE(viewport->opacity(), 1.0);
                     QTRY_VERIFY(viewport->contains(title->mapToItem(viewport, QPointF(2, 2))));
