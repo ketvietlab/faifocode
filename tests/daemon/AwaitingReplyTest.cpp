@@ -358,7 +358,7 @@ class AwaitingReplyTest final : public QObject {
         }
         if (flow == "custom") {
             const auto message = QStringLiteral("Merge #41 only. Keep #42 open.");
-            QVERIFY(!fixture.start("claude", message, id).isEmpty());
+            QVERIFY(!fixture.start("claude", message, id, path).isEmpty());
             QCOMPARE(answer("second-window").value("error_code").toString(), "stale_decision");
             QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
             QCOMPARE(fixture.count(id, "user.message"), 2);
