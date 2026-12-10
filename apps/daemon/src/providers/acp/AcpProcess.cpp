@@ -223,6 +223,7 @@ void AcpAdapter::failPending(const QString& reason) {
         if (!it.value().isEmpty())
             browser_tools::signalTurnEnd(it.value());
     startingSessions_.clear();
+    cancelledPreparations_.clear();
     browserSessions_.clear();
     agentSessions_.clear();
     computerSessions_.clear();

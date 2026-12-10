@@ -762,7 +762,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     }
 
     if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
-        result.value("error_code") != "team_checkout_blocked") {
+        result.value("error_code") != "team_checkout_blocked" &&
+        result.value("error_code") != "provider_preparation_pending") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;
@@ -1429,6 +1430,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         if (it->startingTurn || it->stored.state == QStringLiteral("running")) {
             return error(QStringLiteral("session_busy"),
                          QStringLiteral("The session already has an active turn."));
+        }
+        if (const auto* target = provider(adapter);
+            target && target->turnPreparationPending(sessionId)) {
+            return error(QStringLiteral("provider_preparation_pending"),
+                         QStringLiteral("The provider is still settling the stopped turn. "
+                                        "Retry this message when it is ready."));
         }
         if (it->stored.title.isEmpty() && agentOrigin.isEmpty()) {
             it->stored.title = conversation_title::suggest(displayText);
@@ -2203,10 +2210,15 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         session->decisionLaunchPending = false;
         session->startingTurn = false;
         session->interruptPending = false;
+        const auto epoch = session->mutationOrigin.bootstrap().transportEpoch;
         session->mutationOrigin.revoke();
         releaseTurnAttachments(*session);
         session->stored.turnId.clear();
         session->stored.state = QStringLiteral("interrupted");
+        if (!epoch.isEmpty())
+            session->attachedToProvider = false;
+        if (auto* target = provider(session->stored.adapter))
+            target->cancelUndispatchedTurn(sessionId, epoch);
         journal_->upsertSession(session->stored);
         appendEvent(*session, QStringLiteral("turn.completed"),
                     turnCompletion(*session, QStringLiteral("interrupted")));

@@ -29,6 +29,8 @@ class AcpAdapter : public ProviderAdapter {
     void respondError(const QJsonValue& requestId, const QString& code,
                       const QString& message) override;
     void stop() override;
+    void cancelUndispatchedTurn(const QString& session, const QString& epoch) override;
+    [[nodiscard]] bool turnPreparationPending(const QString& session) const override;
     bool releaseSessionTransport(const QString& sessionId) override;
     [[nodiscard]] bool ownsIsolatedSession(const QString& session) const {
         return sessionWorkers_.contains(session);
@@ -153,6 +155,9 @@ class AcpAdapter : public ProviderAdapter {
     QHash<QString, QJsonArray> permissionOptionsByRequest_;
     QHash<QString, QString> permissionBySession_;
     QSet<QString> startingSessions_;
+    QSet<QString> cancelledPreparations_;
+    // The dedicated worker accepts one host transport epoch.
+    QString workerEpoch_;
     // Sessions given the FaifoCode browser server, with the file that signals their turn ends.
     QHash<QString, QString> browserSessions_;
     // ADR 0027: each conversation's faifocode_agents server and routing as SessionHost supplied

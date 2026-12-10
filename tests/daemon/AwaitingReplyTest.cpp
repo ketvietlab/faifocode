@@ -174,6 +174,117 @@ class AwaitingReplyTest final : public QObject {
         QVERIFY(AgentBroker::isOperation("agents.request_user_decision"));
     }
 
+    void stoppedProviderPreparationDoesNotConsumeTheNextMessage_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("isolated");
+        QTest::newRow("codex-isolated") << "codex" << true;
+        QTest::newRow("codex-shared") << "codex" << false;
+        QTest::newRow("acp-isolated") << "cursor" << true;
+        QTest::newRow("acp-shared") << "cursor" << false;
+    }
+
+    void stoppedProviderPreparationDoesNotConsumeTheNextMessage() {
+        QFETCH(QString, provider);
+        QFETCH(bool, isolated);
+        Fixture fixture;
+        QVERIFY(fixture.open(isolated));
+        const bool codex = provider == "codex";
+        const auto log = codex ? fixture.codexLog : fixture.cursorLog;
+        const auto executable =
+            fixture.directory.filePath(fixtureName(codex ? "fake-codex" : "fake-cursor"));
+        QFile script(scriptSourcePath(executable));
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        auto source = script.readAll();
+        script.close();
+        const QByteArray setup =
+            codex ? "    elif method == 'thread/resume':" : "    elif method == 'session/load':";
+        QVERIFY(source.contains(setup));
+        source.replace(setup, setup +
+                                  "\n"
+                                  "        if os.path.exists(log_path + '.hold') and not "
+                                  "os.path.exists(log_path + '.held'):\n"
+                                  "            open(log_path + '.held', 'w').close()\n"
+                                  "            log('setup-held')\n"
+                                  "            while not os.path.exists(log_path + '.release'):\n"
+                                  "                threading.Event().wait(0.02)");
+        const QByteArray promptLine = codex ? "        text = message['params']['input'][0]['text']"
+                                            : "        prompt = '\\n'.join(parts)";
+        QVERIFY(source.contains(promptLine));
+        source.replace(promptLine, promptLine + "\n        log('fixture-prompt:' + " +
+                                       QByteArray(codex ? "text" : "prompt") + ".split('\\n')[0])");
+        QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(script.write(source), source.size());
+        script.close();
+        const QString id = fixture.start(provider, codex ? "approve" : "needs-approval");
+        QVERIFY(!id.isEmpty());
+        const auto pending = [&] {
+            return fixture.host
+                ->handleCommand(request("session.pending_approvals", {}, id, 1), "desktop-test")
+                .value("pending_approvals")
+                .toArray();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(pending().size(), qsizetype(1), 10000);
+        const QString stoppedReply = "This stopped choice must not reach the provider.";
+        const auto receipt = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "Proceed with the fixture?"},
+             {"choices",
+              QJsonArray{
+                  QJsonObject{{"id", "yes"}, {"label", "Proceed"}, {"reply", stoppedReply}},
+                  QJsonObject{{"id", "no"}, {"label", "Decline"}, {"reply", "Do not proceed."}}}}});
+        QVERIFY2(receipt.value("accepted").toBool(), qPrintable(text(receipt)));
+        const auto resolved = fixture.host->handleCommand(
+            request("approval.resolve",
+                    {{"approval_id", pending().first().toObject().value("approval_id")},
+                     {"resolution", QJsonObject{{"decision", "accept"}}}},
+                    id, 1),
+            "desktop-test");
+        QVERIFY2(resolved.value("ok").toBool(), qPrintable(text(resolved)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 5000);
+        if (codex && !isolated)
+            fixture.restart(); // Make the shared adapter go through thread/resume.
+        const auto mark = [&](const QString& suffix) {
+            QFile file(log + suffix);
+            return file.open(QIODevice::WriteOnly);
+        };
+        QVERIFY(mark(".hold"));
+        const auto choice = request("session.decision.answer",
+                                    {{"request_id", receipt.value("request_id")},
+                                     {"revision", receipt.value("revision")},
+                                     {"turn_sequence", 1},
+                                     {"expected_context_revision", 1},
+                                     {"choice_id", "yes"}},
+                                    id, 1);
+        QVERIFY(localOwnerRequest(fixture.host.get(), choice).value("accepted").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(logText(log).contains("setup-held"), 10000);
+        const auto stopped =
+            localOwnerRequest(fixture.host.get(), request("session.interrupt", {}, id, 1));
+        QVERIFY(stopped.value("accepted").toBool());
+        QCOMPARE(fixture.count(id, "turn.completed"), 2);
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        const QString replacement = "A fresh replacement after Stop.";
+        const auto followUp = request("session.start_turn", {{"prompt", replacement}}, id, 1);
+        const auto send = [&] { return fixture.host->handleCommand(followUp, "desktop-test"); };
+        const auto next = send();
+        if (!codex && !isolated) {
+            QCOMPARE(next.value("error_code").toString(), "provider_preparation_pending");
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+        } else {
+            QVERIFY2(next.value("accepted").toBool(), qPrintable(text(next)));
+        }
+        // A shared provider delivers the old setup reply only now. A dedicated
+        // provider was retired and its replacement doesn't inherit the hold.
+        QVERIFY(mark(".release"));
+        if (!codex && !isolated)
+            QTRY_VERIFY_WITH_TIMEOUT(send().value("accepted").toBool(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 3, 10000);
+        QCOMPARE(fixture.count(id, "user.message"), 3);
+        QCOMPARE(fixture.count(id, "runtime.error"), 0);
+        QCOMPARE(logText(log).count(("fixture-prompt:" + replacement).toUtf8()), 1);
+        QVERIFY(!logText(log).contains(("fixture-prompt:" + stoppedReply).toUtf8()));
+        QVERIFY(localOwnerRequest(fixture.host.get(), choice).value("duplicate").toBool());
+    }
+
     void structuredChoicesAreValidatedAndScopedToTheCompletedTurn_data() {
         QTest::addColumn<QString>("flow");
         QTest::newRow("approval-with-retry") << "allow";

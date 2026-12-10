@@ -43,6 +43,10 @@ class ProviderAdapter : public QObject {
     virtual void respondError(const QJsonValue& requestId, const QString& code,
                               const QString& message) = 0;
     virtual void stop() = 0;
+    // Stop before the prompt write. A shared transport may need to drain a native
+    // setup call before accepting another turn for the same conversation.
+    virtual void cancelUndispatchedTurn(const QString&, const QString&) {}
+    [[nodiscard]] virtual bool turnPreparationPending(const QString&) const { return false; }
     // Release only a deleted conversation's dedicated transport. Shared adapters
     // have nothing to release; provider history cleanup remains a separate operation.
     virtual bool releaseSessionTransport(const QString&) { return true; }

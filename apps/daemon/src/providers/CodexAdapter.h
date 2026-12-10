@@ -33,6 +33,8 @@ class CodexAdapter final : public ProviderAdapter {
     friend class CodexSessionIsolationTest;
 
   public:
+    void cancelUndispatchedTurn(const QString& session, const QString& epoch) override;
+    [[nodiscard]] bool turnPreparationPending(const QString& session) const override;
     explicit CodexAdapter(const QString& executable = {}, QObject* parent = nullptr);
     ~CodexAdapter() override;
 

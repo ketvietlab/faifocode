@@ -200,6 +200,23 @@ bool CodexAdapter::releaseSessionTransport(const QString& session) {
     return true;
 }
 
+void CodexAdapter::cancelUndispatchedTurn(const QString& session, const QString& epoch) {
+    auto old = sessionWorkers_.find(session);
+    if (epoch.isEmpty() || old == sessionWorkers_.end() || old->epoch != epoch || !old->adapter ||
+        !old->adapter->activeTurns_.isEmpty())
+        return;
+    // Fence setup callbacks before stopping the process: stop() can call them synchronously.
+    old->epoch.clear();
+    old->preparing = false;
+    (void)releaseSessionTransport(session);
+}
+
+bool CodexAdapter::turnPreparationPending(const QString& session) const {
+    const auto old = sessionWorkers_.value(session);
+    return old.adapter && old.epoch.isEmpty() &&
+           old.adapter->process_->state() != QProcess::NotRunning;
+}
+
 bool CodexAdapter::respondIsolated(const QJsonValue& id, const QJsonObject& result,
                                    const QString& code, const QString& message) {
     const auto route = id.toString();

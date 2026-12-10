@@ -87,7 +87,11 @@ initialization and session preparation queues. The adapter consumes it at the
 outgoing prompt write boundary, after rechecking the host's execution scope.
 Stop removes an undispatched intent durably and ends the local turn immediately,
 without waiting for provider initialization. A queued callback cannot revive the
-stopped turn or affect a newer turn.
+stopped turn or affect a newer turn. The host retires that turn's dedicated
+provider transport. If a shared ACP transport is still settling native session
+setup, the next message receives a retryable `provider_preparation_pending`
+refusal before journaling. Retrying the same command after setup drains does
+not duplicate the message.
 Once stopped or once dispatch may have reached the provider, the reply is never
 replayed automatically. Recovery does not create a second owner message.
 

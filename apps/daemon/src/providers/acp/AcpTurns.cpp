@@ -99,6 +99,10 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback,
          beforeDispatch = std::move(beforeDispatch)](const QJsonObject& result,
                                                      const QString& error) {
             startingSessions_.remove(sessionId);
+            if (cancelledPreparations_.remove(sessionId)) {
+                callback({}, QStringLiteral("Turn preparation was stopped."));
+                return;
+            }
             if (!error.isEmpty()) {
                 callback({}, sessionError(error));
                 return;
