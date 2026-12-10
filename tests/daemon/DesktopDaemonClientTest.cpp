@@ -1842,6 +1842,7 @@ class DesktopDaemonClientTest final : public QObject {
     }
 
     void composerRetriesAnUnjournaledAcpMessageWithoutChangingNewDrafts() {
+        using agent_test::localOwnerRequest;
         using agent_test::request;
         agent_test::Fixture fixture;
         QVERIFY(fixture.open());
