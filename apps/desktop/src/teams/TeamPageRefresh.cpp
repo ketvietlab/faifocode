@@ -55,7 +55,7 @@ QJsonArray names(const QJsonObject& team) {
 
 } // namespace
 
-QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team) {
+QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team) const {
     using L = QLatin1StringView;
     switch (section) {
     case Section::Heading: {
@@ -102,6 +102,7 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                            {L("members"), members(team, {L("role")})}};
     case Section::Planning:
         return QJsonObject{{L("planning"), team.value(L("planning"))},
+                           {L("online"), teams_->isAvailable()},
                            {L("planning_round"), team.value(L("planning_round"))},
                            {L("last_merged_plan"), team.value(L("last_merged_plan"))},
                            {L("merge_policy"), team.value(L("merge_policy"))},
@@ -201,7 +202,8 @@ void TeamPage::followTeam() {
     // team.get answers with the Updates; only a change of this team can add one.
     if (now != readFor_)
         readUpdates();
-    if (now == shown_ && content_)
+    if (now == shown_ && content_ &&
+        sectionInput(Section::Planning, now) == inputs_.at(static_cast<int>(Section::Planning)))
         return;
     // The page without a team, a team appearing or going, or another language: all of it.
     if (!team || !sections_.front() ||

@@ -111,7 +111,7 @@ class TeamPage final : public QWidget {
     void rebuildSections(const QList<Section>& sections);
     void buildSection(Section section, const QJsonObject& team, int at);
     // What a section shows of the team; a section is built again only when this changes.
-    [[nodiscard]] static QJsonValue sectionInput(Section section, const QJsonObject& team);
+    [[nodiscard]] QJsonValue sectionInput(Section section, const QJsonObject& team) const;
     void readUpdates();
     // ADR 0115: the page of Updates before the oldest one shown.
     void readOlderUpdates();

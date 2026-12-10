@@ -134,20 +134,26 @@ class ArtifactView final : public QWidget {
     }
 
     void follow() {
+        const auto current = currentRound();
+        if (current.value("revision") != round_.value("revision") ||
+            current.value("commit") != round_.value("commit"))
+            load();
+    }
+
+    QJsonObject currentRound() const {
         const auto team = teams_->team(teamId_).value_or(QJsonObject{});
         for (const QByteArray key : {"planning_round", "last_merged_plan"}) {
             const auto current = team.value(QLatin1StringView(key)).toObject();
-            if (current.value("id") != round_.value("id") ||
-                (current.value("revision") == round_.value("revision") &&
-                 current.value("commit") == round_.value("commit")))
-                continue;
-            round_ = current;
-            load();
-            break;
+            if (!current.isEmpty() && current.value("id") == round_.value("id") &&
+                current.value("revision").toInteger(-1) >= round_.value("revision").toInteger(-1))
+                return current;
         }
+        return round_;
     }
 
     void load() {
+        // History rows are snapshots. Resolve the live round both at open and on retry.
+        round_ = currentRound();
         const int request = ++request_;
         ++link_;
         reference_->hide();

@@ -579,7 +579,7 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
 void TeamPage::startPlanning() {
     const auto team = teams_->team(teamId_);
     if (!team || team->value("planning").toBool() || team->value("planning_round").isObject() ||
-        !teams_->planningSupported())
+        !teams_->isAvailable() || !teams_->planningSupported())
         return;
     const auto revision = team->value("revision").toInteger(-1);
     if (revision < 0)
@@ -605,7 +605,7 @@ void TeamPage::buildPlanningEntry(const QJsonObject& team) {
         return;
     // TeamPage is backed by the authenticated local owner path. Agent roles use a
     // separate daemon entry point; no UI control supplies its own actor.
-    if (!teams_->planningSupported())
+    if (!teams_->isAvailable() || !teams_->planningSupported())
         return;
     auto* banner =
         new faifo::Banner(faifo::BannerTone::Info, tr("Planning"),
@@ -625,6 +625,16 @@ void TeamPage::buildPlanningEntry(const QJsonObject& team) {
 }
 
 void TeamPage::buildPlanning(const QJsonObject& team) {
+    if (!teams_->isAvailable() &&
+        (team.value("planning").toBool() || team.value("planning_round").isObject() ||
+         team.value("last_merged_plan").isObject() || teams_->planningSupported())) {
+        auto* offline = new faifo::Banner(
+            faifo::BannerTone::Warning, tr("Planning is offline"),
+            tr("Showing last known information. Reconnect to FaifoEngine to use Planning actions."),
+            column_);
+        offline->setObjectName(QStringLiteral("teamPlanningOffline"));
+        layout_->addWidget(offline);
+    }
     if (team.value(QStringLiteral("planning")).toBool() &&
         !team.value(QStringLiteral("planning_round")).isObject()) {
         auto* banner = new faifo::Banner(
@@ -633,15 +643,18 @@ void TeamPage::buildPlanning(const QJsonObject& team) {
                "you end planning."),
             column_);
         banner->setObjectName(QStringLiteral("teamPlanningBanner"));
-        QAbstractButton* end = banner->setAction(tr("End planning"));
-        end->setObjectName(QStringLiteral("teamPlanningEnd"));
-        teams_->commands()->bind(end, commandKey(QStringLiteral("planning")),
-                                 QStringLiteral("banner"));
-        connect(end, &QAbstractButton::clicked, this, [this] {
-            send(QStringLiteral("planning"), QStringLiteral("banner"),
-                 QStringLiteral("team.update"), {{QStringLiteral("planning"), false}});
-        });
         layout_->addWidget(banner);
+        if (teams_->isAvailable()) {
+            QAbstractButton* end = banner->setAction(tr("End planning"));
+            end->setObjectName(QStringLiteral("teamPlanningEnd"));
+            teams_->commands()->bind(end, commandKey(QStringLiteral("planning")),
+                                     QStringLiteral("banner"));
+            connect(end, &QAbstractButton::clicked, this, [this] {
+                if (teams_->isAvailable())
+                    send(QStringLiteral("planning"), QStringLiteral("banner"),
+                         QStringLiteral("team.update"), {{QStringLiteral("planning"), false}});
+            });
+        }
     }
     buildPlanningEntry(team);
     const auto activeRound = team.value("planning_round").toObject();

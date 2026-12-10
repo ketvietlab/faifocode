@@ -116,7 +116,7 @@ void TeamPage::sendPlanning(const QJsonObject& round, const QString& action, con
                             QJsonObject payload) {
     const auto revision = round.value("revision").toInteger(-1);
     const auto id = round.value("id").toString();
-    if (!teams_->planningSupported() || revision < 0 || id.isEmpty())
+    if (!teams_->isAvailable() || !teams_->planningSupported() || revision < 0 || id.isEmpty())
         return;
     payload.insert("round_id", id);
     payload.insert("expected_revision", revision);
@@ -135,6 +135,8 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     const QString state = round.value("state").toString();
     const auto mergeBlock = round.value("merge_block").toObject();
     const bool targetChanged = mergeBlock.value("code").toString() == "target_changed";
+    const bool showTargetHold = targetChanged && state != "merging";
+    const bool canRequest = teams_->isAvailable() && teams_->planningSupported();
     const auto revision = round.value("revision").toInteger(-1);
     const auto roundId = round.value("id").toString();
     const QString revisionLabel = tr("Revision %1").arg(revision);
@@ -146,11 +148,12 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     body->setContentsMargins(px(16), px(14), px(16), px(14));
     body->setSpacing(px(10));
     auto* title = new Text(tr("Planning · Round %1").arg(round.value("number").toInteger()), panel);
+    title->setObjectName(QStringLiteral("teamPlanningTitle"));
     title->setType(17, QFont::DemiBold);
     body->addWidget(title);
-    auto* badge =
-        new faifo::Badge(targetChanged ? tr("PR target changed") : stateLabel(state),
-                         targetChanged ? faifo::BadgeTone::Warning : faifo::BadgeTone::Info, panel);
+    auto* badge = new faifo::Badge(
+        showTargetHold ? tr("PR target changed") : stateLabel(state),
+        showTargetHold ? faifo::BadgeTone::Warning : faifo::BadgeTone::Info, panel);
     badge->setObjectName(QStringLiteral("teamPlanningState"));
     body->addWidget(badge, 0, Qt::AlignLeft);
 
@@ -163,10 +166,14 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     facts->add(tr("Planning branch"), round.value("branch").toString(unavailable),
                "teamPlanningBranch", true);
     const auto pr = round.value("pull_request").toString();
-    facts->add(tr("Plan PR"),
-               pr.isEmpty() ? tr("Not opened")
-                            : tr("%1 → %2").arg(pr, round.value("integration_branch").toString()),
-               "teamPlanningPR");
+    const auto expected = targetChanged ? mergeBlock.value("expected_base").toString()
+                                        : round.value("integration_branch").toString();
+    const auto actual = mergeBlock.value("actual_base").toString();
+    const auto prFact =
+        targetChanged && !actual.isEmpty()
+            ? tr("%1\nLast reported target: %2").arg(pr, actual)
+            : (expected.isEmpty() ? pr : tr("%1\nPinned target: %2").arg(pr, expected));
+    facts->add(tr("Plan PR"), pr.isEmpty() ? tr("Not opened") : prFact, "teamPlanningPR");
     const auto reviewer = round.value("reviewer").toString();
     const auto reviewerName = TeamDirectory::member(team, reviewer).value("name").toString();
     facts->add(tr("Reviewer"),
@@ -206,7 +213,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
             break;
         }
     }
-    if (teams_->planningSupported()) {
+    if (canRequest) {
         if (!round.value("commit").toString().isEmpty())
             addAction(tr("Open plan"), "teamPlanningOpenArtifact",
                       [this, round] { openPlanningArtifact(round); });
@@ -229,7 +236,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     const bool impactPending = std::any_of(impacts.begin(), impacts.end(), [](const auto& value) {
         return value.toString() == "pending";
     });
-    if (teams_->planningSupported() && revision > 0) {
+    if (canRequest && revision > 0) {
         if (state == "waiting_owner" && !locked && !impactPending)
             ownerAction(tr("Lock scope"), "teamPlanningLockScope", "scope", {{"approved", true}});
         if (locked && state != "merged" && state != "merging")
@@ -275,7 +282,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     if (const auto error = round.value("merge_error").toString();
         !targetChanged && !error.isEmpty())
         body->addWidget(new Text(error, panel));
-    if (state == "waiting_owner" && teams_->planningSupported() && revision > 0) {
+    if (state == "waiting_owner" && canRequest && revision > 0) {
         for (auto it = impacts.constBegin(); it != impacts.constEnd(); ++it) {
             const auto id = it.key();
             if (it.value() != "pending")
@@ -298,9 +305,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     status->setObjectName(QStringLiteral("teamPlanningActionStatus"));
     status->setVisible(false);
     teams_->commands()->bindStatus(status, command);
-    if (targetChanged) {
-        const auto expected = mergeBlock.value("expected_base").toString();
-        const auto actual = mergeBlock.value("actual_base").toString();
+    if (showTargetHold) {
         const auto reportedPr = mergeBlock.value("pull_request").toString();
         const auto hostState = mergeBlock.value("host_state").toString();
         const auto hostCommit = mergeBlock.value("host_merge_commit").toString();
@@ -324,6 +329,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
                              "not verified.")
                         : tr("No merge request was sent. Planning is on hold."),
             panel);
+        outcome->setObjectName(QStringLiteral("teamPlanningTargetOutcome"));
         body->addWidget(outcome);
         auto* recovery = new QWidget(panel);
         auto* recoveryFlow = new team_page::Flow(recovery, px(8), px(6));
@@ -344,8 +350,8 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
                     outcome->setText(TeamPage::tr("The pull request could not be opened."));
             });
         }
-        if (open && approved && locked && state == "merge_failed" && teams_->planningSupported() &&
-            revision > 0) {
+        if (open && approved && locked && (state == "approved" || state == "merge_failed") &&
+            canRequest && revision > 0) {
             const auto name = QStringLiteral("teamPlanningRetryTarget");
             auto* retry = button(tr("Check target and retry"), name);
             teams_->commands()->bind(retry, command, name);
@@ -371,7 +377,8 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         body->addWidget(resume, 0, Qt::AlignLeft);
     }
     body->addWidget(status);
-    layout_->addWidget(panel);
+    body->addStretch(1);
+    layout_->addWidget(panel, 0, Qt::AlignTop);
 }
 
 } // namespace faifocode
