@@ -157,6 +157,64 @@ class AwaitingReplyTest final : public QObject {
         QCOMPARE(operations, (QStringList{"agents.whoami", "agents.request_user_decision"}));
         QVERIFY(AgentBroker::isOperation("agents.request_user_decision"));
     }
+
+    void structuredChoicesAreValidatedAndScopedToTheCompletedTurn() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString id = fixture.start("claude", "needs-approval");
+        QVERIFY(!id.isEmpty());
+        const auto pending = [&] {
+            return fixture.host
+                ->handleCommand(request("session.pending_approvals", {}, id, 1), "desktop-test")
+                .value("pending_approvals")
+                .toArray();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(pending().size(), qsizetype(1), 5000);
+        const auto record = [&](const QJsonObject& payload) {
+            return fixture.agents(id, "agents.request_user_decision", payload);
+        };
+        constexpr auto summary = "Merge #41 and #42 into integration?";
+        const QJsonObject allow{{"id", "allow"},
+                                {"label", "Allow both merges"},
+                                {"reply", "Merge #41 and #42 into integration."}};
+        const QJsonObject decline{
+            {"id", "decline"}, {"label", "Decline"}, {"reply", "Do not merge #41 or #42."}};
+        QVERIFY(!record({{"summary", 42}}).value("ok").toBool());
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonObject{}}}).value("ok").toBool());
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, allow}}})
+                     .value("ok")
+                     .toBool());
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, 5}}})
+                     .value("ok")
+                     .toBool());
+        auto bad = decline;
+        bad.insert("label", QString(81, 'x'));
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, bad}}})
+                     .value("ok")
+                     .toBool());
+        QVERIFY(!record({{"summary", summary}, {"session_id", "other"}}).value("ok").toBool());
+        const QJsonArray choices{allow, decline};
+        const QJsonObject submitted{{"summary", summary}, {"choices", choices}};
+        const QJsonObject receipt = record(submitted);
+        QVERIFY2(receipt.value("ok").toBool(), qPrintable(text(receipt)));
+        QVERIFY(!receipt.value("request_id").toString().isEmpty());
+        QCOMPARE(record(submitted), receipt); // Lost MCP response can be retried.
+        const QJsonObject resolved = fixture.host->handleCommand(
+            request("approval.resolve",
+                    {{"approval_id", pending().first().toObject().value("approval_id")},
+                     {"resolution", QJsonObject{{"decision", "accept"}}}},
+                    id, 1),
+            "desktop-test");
+        QVERIFY2(resolved.value("ok").toBool(), qPrintable(text(resolved)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 5000);
+        const auto decision =
+            fixture.payloads(id, "turn.completed").first().value("decision_request").toObject();
+        QCOMPARE(decision.value("session_id").toString(), id);
+        QCOMPARE(decision.value("session_generation").toInteger(), 1);
+        QCOMPARE(decision.value("turn_sequence").toInteger(), 1);
+        QCOMPARE(decision.value("request_id"), receipt.value("request_id"));
+        QCOMPARE(decision.value("choices").toArray(), choices);
+    }
 };
 
 QTEST_GUILESS_MAIN(AwaitingReplyTest)

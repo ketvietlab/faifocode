@@ -193,6 +193,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // #125: this turn's last answer, and whether the agent asked the user to decide.
         QString lastAnswerText;
         bool decisionRequested{false};
+        QJsonObject turnDecision;
         // The provider turn that last completed in the current provider process. A repeated
         // completion for it, or a late turn/started, must not end or restart the turn that runs
         // now. Cleared when the process stops or reloads, since the next one may reuse ids.
@@ -757,9 +758,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] qint64 agentTurnSequence(const QString& sessionId) const override;
     void appendAgentNotice(const QString& sessionId, qint64 generation,
                            const QJsonObject& payload) override;
-    // ADR 0106, in SessionHostWorkReports.cpp.
+    // ADR 0112, in SessionHostAwaiting.cpp.
     QJsonObject recordUserDecision(const QString& sessionId, qint64 generation,
                                    const QJsonObject& payload) override;
+    // ADR 0106, in SessionHostWorkReports.cpp.
     void publishWorkReportScope(Session& session, qint64 acceptedCursor);
     QJsonObject recordWorkReport(const QString& sessionId, qint64 generation,
                                  const QJsonObject& payload) override;

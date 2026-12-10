@@ -3,7 +3,10 @@
 #include "runtime/AwaitingReply.h"
 #include "storage/LocalJournal.h"
 
+#include <QJsonArray>
 #include <QRegularExpression>
+#include <QSet>
+#include <QUuid>
 
 namespace faifocode::daemon {
 namespace {
@@ -12,6 +15,59 @@ QJsonObject failure(const QString& code, const QString& message) {
     return {{QStringLiteral("ok"), false},
             {QStringLiteral("error_code"), code},
             {QStringLiteral("error_message"), message}};
+}
+
+bool boundedPlainText(const QJsonValue& value, qsizetype limit) {
+    if (!value.isString())
+        return false;
+    const QString text = value.toString();
+    if (text.trimmed().isEmpty() || text.size() > limit)
+        return false;
+    for (const QChar ch : text) {
+        if (ch.category() == QChar::Other_Control || ch == QChar::LineSeparator ||
+            ch == QChar::ParagraphSeparator || (ch.unicode() >= 0x202a && ch.unicode() <= 0x202e) ||
+            (ch.unicode() >= 0x2066 && ch.unicode() <= 0x2069))
+            return false;
+    }
+    return true;
+}
+
+QString validateDecision(const QJsonObject& payload, QJsonArray* choices) {
+    for (auto it = payload.constBegin(); it != payload.constEnd(); ++it) {
+        if (it.key() != "summary" && it.key() != "choices")
+            return QStringLiteral("Unknown decision field.");
+    }
+    if (!boundedPlainText(payload.value("summary"), 600))
+        return QStringLiteral("summary must be non-empty plain text, at most 600 characters.");
+    const auto value = payload.value("choices");
+    if (value.isUndefined())
+        return {};
+    const auto array = value.toArray();
+    if (!value.isArray() || array.size() < 2 || array.size() > 4)
+        return QStringLiteral("choices must contain 2 to 4 options.");
+    static const QRegularExpression idPattern(QStringLiteral("\\A[A-Za-z0-9_-]{1,32}\\z"));
+    QSet<QString> ids;
+    QSet<QString> labels;
+    for (const auto& entry : array) {
+        const auto choice = entry.toObject();
+        const auto id = choice.value("id").toString();
+        const auto label = choice.value("label");
+        const auto reply = choice.value("reply");
+        if (choice.size() != 3 || !idPattern.match(id).hasMatch() || !boundedPlainText(label, 80) ||
+            !boundedPlainText(reply, 320)) {
+            return QStringLiteral("Each choice needs an ASCII id (1–32), plain label (1–80), "
+                                  "and plain reply (1–320).");
+        }
+        const auto display = label.toString().trimmed();
+        const auto displayKey = display.normalized(QString::NormalizationForm_KC).toCaseFolded();
+        if (ids.contains(id) || labels.contains(displayKey))
+            return QStringLiteral("Choice IDs and visible labels must be unique.");
+        ids.insert(id);
+        labels.insert(displayKey);
+        choices->append(
+            QJsonObject{{"id", id}, {"label", display}, {"reply", reply.toString().trimmed()}});
+    }
+    return {};
 }
 
 } // namespace
@@ -79,18 +135,38 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
     if (it == sessions_.end() || it->stored.generation != generation)
         return failure(QStringLiteral("session_not_found"),
                        QStringLiteral("This conversation no longer exists."));
-    if (payload.value(QStringLiteral("summary")).toString().trimmed().isEmpty())
-        return failure(QStringLiteral("invalid_payload"),
-                       QStringLiteral("`summary` must say what the user must decide."));
+    QJsonArray choices;
+    if (const QString invalid = validateDecision(payload, &choices); !invalid.isEmpty())
+        return failure(QStringLiteral("invalid_payload"), invalid);
     if (it->stored.turnId.isEmpty() && !it->startingTurn)
         return failure(QStringLiteral("no_turn"),
                        QStringLiteral("Call request_user_decision during a turn."));
     it->decisionRequested = true;
-    return {{QStringLiteral("ok"), true},
-            {QStringLiteral("accepted"), true},
-            {QStringLiteral("note"),
-             QStringLiteral("This turn will end as Waiting for you. Ask the question in your "
-                            "final answer.")}};
+    QJsonObject result{
+        {QStringLiteral("ok"), true},
+        {QStringLiteral("accepted"), true},
+        {QStringLiteral("note"),
+         QStringLiteral("This turn will end as Waiting for you. Ask the question in your "
+                        "final answer.")}};
+    if (choices.isEmpty())
+        return result;
+
+    const auto summary = payload.value("summary").toString().trimmed();
+    auto& decision = it->turnDecision;
+    if (decision.value("summary") != summary || decision.value("choices") != choices) {
+        const qint64 revision = decision.value("revision").toInteger() + 1;
+        decision = {{"request_id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                    {"revision", revision},
+                    {"session_id", sessionId},
+                    {"session_generation", generation},
+                    {"turn_sequence", it->stored.currentTurnSequence},
+                    {"context_revision", it->stored.contextRevision},
+                    {"summary", summary},
+                    {"choices", choices}};
+    }
+    result.insert("request_id", decision.value("request_id"));
+    result.insert("revision", decision.value("revision"));
+    return result;
 }
 
 // "Mark as done": the user saw the question and needs nothing more from this turn.

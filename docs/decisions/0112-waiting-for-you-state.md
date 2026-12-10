@@ -37,6 +37,29 @@ permission request.
   and from `turn.completed`, which the cloud projection passes unchanged. The
   phone app renders its own count.
 
+### Structured conversation replies
+
+`request_user_decision` also accepts optional `choices`. A plain summary still
+only requests a typed reply. With choices, the MCP call takes a single-line
+`summary` up to 600 UTF-16 code units and two to four choices. Each choice has
+an `id` (1–32 ASCII letters, digits, underscores or hyphens), `label` (1–80)
+and `reply` (1–320). Labels and replies are plain text. Duplicate IDs,
+equivalent visible labels, invalid types, control text and unknown fields are
+rejected before altering the request.
+
+A structured request is published in the successful turn's
+`turn.completed.decision_request`, after the agent's answer. The daemon supplies
+`request_id`, its revision, the conversation and generation, the local turn
+sequence, and the execution context revision. An identical registration retry
+in the same turn returns the same receipt. A different structured registration
+supersedes it. An interrupted or unsuccessful turn does not offer actions.
+
+Scope belongs in both the question and the suggested reply. The client should
+make the exact reply available when presenting the action. A choice represents
+an owner chat reply only, never a provider or tool approval or a Team Decision.
+No action is selected automatically and a question detected by the heuristic
+cannot produce choices. The composer is still available for a different answer.
+
 ## Consequences
 
 - Turns of every provider are covered by the heuristic; agents that call the

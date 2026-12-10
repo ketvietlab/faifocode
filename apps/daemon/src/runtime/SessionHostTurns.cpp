@@ -571,6 +571,7 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
         session.stoppedBy.clear();
         session.lastAnswerText.clear();
         session.decisionRequested = false;
+        session.turnDecision = {};
         return completed;
     }
     // Only an interrupted end is the Stop's; a turn that finished first keeps its own status.
@@ -597,8 +598,13 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
     setAwaitingReply(session, awaiting);
     if (awaiting)
         completed.insert(QStringLiteral("awaiting_reply"), true);
+    if (awaiting && !session.turnDecision.isEmpty() &&
+        session.turnDecision.value("turn_sequence").toInteger() ==
+            session.stored.currentTurnSequence)
+        completed.insert(QStringLiteral("decision_request"), session.turnDecision);
     session.lastAnswerText.clear();
     session.decisionRequested = false;
+    session.turnDecision = {};
     return completed;
 }
 
