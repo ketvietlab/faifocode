@@ -19,19 +19,19 @@ QString TeamCoordinator::planningAssignmentTask(const QString& sessionId,
     return {};
 }
 
-void TeamCoordinator::enqueuePlanningAssignment(Team& team, const Task& task,
-                                                const QString& actor) {
-    enqueuePlanningWake(team,
-                        {.teamId = team.id,
-                         .teamName = team.name,
-                         .toSession = task.owner,
-                         .fromSession = team.member(actor) ? actor : QString{},
-                         .kind = QStringLiteral("assignment"),
-                         .taskId = task.id,
-                         .body = assignmentText(team, task, actorName(team, actor), false, {}),
-                         .id = QUuid::createUuid().toString(QUuid::WithoutBraces),
-                         .pointAt = task.worktree,
-                         .planningAssignment = true});
+void TeamCoordinator::enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor,
+                                                const bool handover, const QString& reason) {
+    enqueuePlanningWake(
+        team, {.teamId = team.id,
+               .teamName = team.name,
+               .toSession = task.owner,
+               .fromSession = team.member(actor) ? actor : QString{},
+               .kind = QStringLiteral("assignment"),
+               .taskId = task.id,
+               .body = assignmentText(team, task, actorName(team, actor), handover, reason),
+               .id = QUuid::createUuid().toString(QUuid::WithoutBraces),
+               .pointAt = task.worktree,
+               .planningAssignment = true});
 }
 
 TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJsonObject& payload,

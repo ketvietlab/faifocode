@@ -500,6 +500,8 @@ class LocalJournal final {
     // Local UI authorization of exactly these held messages. All-or-nothing, generation fenced.
     bool authorizeAgentMessages(const QString& sessionId, qint64 generation, const QStringList& ids,
                                 const QString& authorizationId, QString* error = nullptr);
+    // Claim either an authorized batch or a single durable Planning assignment before opening
+    // its turn. The journal lets recovery distinguish a pending turn from an already opened one.
     bool claimAgentRelease(const QList<AgentMessageRecord>& messages, qint64 turnSequence,
                            QString* error = nullptr);
     [[nodiscard]] std::optional<bool>

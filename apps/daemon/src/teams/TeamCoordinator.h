@@ -834,7 +834,8 @@ class TeamCoordinator : public QObject {
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
-    void enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor);
+    void enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor,
+                                   bool handover = false, const QString& reason = {});
     std::optional<TeamError> planningScopeEdit(const Team& team, const Task& task,
                                                const QString& requestedPlan = {}) const;
     std::optional<TeamError> changeContextReset(Team& team, const QJsonObject& changes,

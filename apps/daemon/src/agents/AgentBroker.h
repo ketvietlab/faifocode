@@ -142,6 +142,10 @@ class AgentHostPort {
     [[nodiscard]] virtual bool teamAssignmentWaitsForCheckout(const AgentMessageRecord&) const {
         return false;
     }
+    virtual void checkTeamAssignmentBranch(const AgentMessageRecord&,
+                                           std::function<void(bool)> done) {
+        done(false);
+    }
     [[nodiscard]] virtual bool teamLimitsMessage(const AgentMessageRecord& message) const {
         (void)message;
         return false;
@@ -279,7 +283,7 @@ class AgentBroker final : public QObject {
     void scheduleDelivery(const QString& sessionId);
     void retryCheckoutDelivery(const QString& sessionId);
     void processDeliveries();
-    void deliverTo(const QString& sessionId);
+    void deliverTo(const QString& sessionId, const QString& checkedAssignment = {});
     // ADR 0114 §11: an urgent message from a team leader to a member of its team; only it steers.
     [[nodiscard]] bool leaderSteer(const AgentMessageRecord& message) const;
     // Tracks the tool calls of a running turn from its item events.
@@ -332,6 +336,7 @@ class AgentBroker final : public QObject {
     QHash<QString, TurnOrigin> turns_;
     QSet<QString> pendingDeliveries_;
     QHash<QString, QTimer*> checkoutRetries_;
+    QSet<QString> assignmentBranchChecks_;
     // Receivers whose delivery the team coordinator holds while it posts a burst of messages,
     // so that one turn serves them all (ADR 0114 §2).
     // A hold that is never released (a team removed meanwhile) lapses after a few minutes.

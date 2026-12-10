@@ -902,17 +902,18 @@ class TeamTaskTest final : public QObject {
 class TeamTaskProtocolTest final : public QObject {
     Q_OBJECT
 
-    static Team protocolTeam(agent_test::Fixture& fixture, const QString& repository) {
+    static Team protocolTeam(agent_test::Fixture& fixture, const QString& repository,
+                             int developers = 1) {
         fixture.host->handleCommand(
             agent_test::request(
                 "team.create",
                 {{"repository", repository},
                  {"name", "Shop"},
                  {"integration_branch", "integration"},
-                 {"plan",
-                  QJsonObject{{"leader", QJsonObject{{"provider", "codex"}}},
-                              {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
-                              {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
+                 {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "codex"}}},
+                                      {"developers",
+                                       QJsonObject{{"count", developers}, {"provider", "codex"}}},
+                                      {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
             "desktop-test");
         const auto documents = fixture.journal->teamDocuments();
         return documents.size() == 1 ? teamFromJson(documents.first()) : Team{};
@@ -984,6 +985,105 @@ class TeamTaskProtocolTest final : public QObject {
         const auto log = agent_test::logText(fixture.codexLog);
         QVERIFY(log.indexOf(cwd(paths.at(0))) >= 0);
         QVERIFY(log.indexOf(cwd(paths.at(0))) < log.indexOf(cwd(paths.at(1))));
+    }
+
+    void planningHandoverRecoversOnTheBoundBranch_data() {
+        QTest::addColumn<bool>("detached");
+        QTest::newRow("different-branch") << false;
+        QTest::newRow("detached-HEAD") << true;
+    }
+
+    void planningHandoverRecoversOnTheBoundBranch() {
+        QFETCH(bool, detached);
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repository = fixture.directory.filePath("shop");
+        QVERIFY(QDir().mkpath(repository));
+        git(repository, {"init", "-q", "-b", "integration"});
+        git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
+                         "--allow-empty", "-m", "start"});
+        auto team = protocolTeam(fixture, repository, 2);
+        QVERIFY(team.id > 0);
+        QStringList developers;
+        for (const auto& member : team.members)
+            if (member.role == role::developer)
+                developers.append(member.sessionId);
+        QCOMPARE(developers.size(), 2);
+        const auto owner = developers.at(0);
+        const auto successor = developers.at(1);
+        auto plan = planning::create(1, "integration");
+        plan.state = planning::State::merged;
+        plan.commit = QString(40, u'a');
+        plan.mergeCommit = QString(40, u'b');
+        team.planningRounds.append(plan);
+        team.planning = false;
+        team.planApproved = true;
+        QVERIFY(
+            fixture.journal->saveTeam(team.id, team.revision, toJson(team), team.memberSessions()));
+        fixture.restart();
+
+        const auto command = [&](const QString& type, const QJsonObject& payload) {
+            return fixture.host->handleCommand(agent_test::request(type, payload), "desktop-test");
+        };
+        const auto teamId = QString::number(team.id);
+        const QString title = "Handover checkout recovery";
+        const auto created = command("team.task.create", {{"team_id", teamId}, {"title", title}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const auto id = created.value("task").toObject().value("id").toString();
+        const auto assigned =
+            command("team.task.assign", {{"team_id", teamId}, {"task_id", id}, {"owner", owner}});
+        QVERIFY2(assigned.value("ok").toBool(), qPrintable(agent_test::text(assigned)));
+        const auto assignment = [&](const QString& recipient) -> AgentMessageRecord {
+            for (const auto& message : fixture.journal->agentMessagesOf(recipient, 1, 20))
+                if (message.kind == "planning_assignment" && message.body.contains(title))
+                    return message;
+            return {};
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(assignment(owner).state, QStringLiteral("delivered"), 10000);
+        const auto task = assigned.value("task").toObject();
+        const auto path = task.value("worktree").toString();
+        const auto branch = task.value("branch").toString();
+        QVERIFY(!path.isEmpty() && !branch.isEmpty());
+        git(path, detached ? QStringList{"switch", "--detach"}
+                           : QStringList{"switch", "-c", "unrelated"});
+        const QString reason = "Keep the existing task checkout";
+        const auto handed = command(
+            "team.task.handover",
+            {{"team_id", teamId}, {"task_id", id}, {"owner", successor}, {"reason", reason}});
+        QVERIFY2(handed.value("ok").toBool(), qPrintable(agent_test::text(handed)));
+        QTRY_COMPARE_WITH_TIMEOUT(assignment(successor).state, QStringLiteral("queued"), 10000);
+        const auto pending = assignment(successor);
+        QVERIFY(pending.body.contains(reason));
+        QVERIFY(pending.body.contains(branch));
+
+        // Crash after the broker journals the handover and claims it, but before opening its turn.
+        QString error;
+        QVERIFY2(fixture.journal->claimAgentRelease({pending}, 1, &error), qPrintable(error));
+        fixture.restart();
+        QTRY_COMPARE_WITH_TIMEOUT(assignment(successor).state, QStringLiteral("queued"), 10000);
+        QTest::qWait(500); // Leave the wrong checkout in place across a delivery attempt.
+        QCOMPARE(assignment(successor).state, QStringLiteral("queued"));
+        QCOMPARE(assignment(successor).id, pending.id);
+
+        git(path, {"switch", branch});
+        QTRY_COMPARE_WITH_TIMEOUT(assignment(successor).state, QStringLiteral("delivered"), 15000);
+        auto delivered = assignment(successor);
+        QCOMPARE(delivered.id, pending.id);
+        QVERIFY(fixture.journal->agentReleaseJournaled(delivered).value_or(false));
+
+        // Crash after journaled input but before acknowledging the delivery. Recover the receipt
+        // without starting another turn or adding another journal message for this handover.
+        const auto turn = delivered.deliveredTurn;
+        delivered.state = QStringLiteral("releasing");
+        QVERIFY(fixture.journal->updateAgentMessage(delivered));
+        fixture.restart();
+        QTRY_COMPARE_WITH_TIMEOUT(assignment(successor).state, QStringLiteral("delivered"), 10000);
+        QCOMPARE(assignment(successor).deliveredTurn, turn);
+        int messages = 0;
+        for (const auto& message : fixture.journal->agentMessagesOf(successor, 1, 20))
+            if (message.kind == "planning_assignment" && message.body.contains(title))
+                ++messages;
+        QCOMPARE(messages, 1);
     }
 
     void reviewerDeletionWaitsForPlanningSubmission() {

@@ -608,7 +608,9 @@ observed wrong-target merge. They also cover revoked authorization after host pr
 the target hold across a revised and re-approved draft, and assignment retry after an
 unsuccessful or unconfirmed checkout switch. Protocol fixtures block reviewer conversation
 deletion during fake-host submission and confirm that two releases for one developer
-start different turns in their respective worktrees. A narrow-fetch clone leaves a verified merged checkout
+start different turns in their respective worktrees. The handover fixture holds delivery
+on the wrong branch or detached HEAD, restores the expected checkout, and restarts around
+the turn claim to check both retry and duplicate prevention. A narrow-fetch clone leaves a verified merged checkout
 without discarding dirty or unpublished work. Task coordinator fixtures also cover a
 missing review journal record, the retired legacy gate, and restart before the broker
 records a released or directly assigned task. Git fixtures also cover late origin

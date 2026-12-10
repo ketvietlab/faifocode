@@ -464,6 +464,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool managedPlanningAssignment(const AgentMessageRecord& message) const override;
     [[nodiscard]] bool
     teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const override;
+    void checkTeamAssignmentBranch(const AgentMessageRecord& message,
+                                   std::function<void(bool)> done) override;
     [[nodiscard]] const teams::Task* planningDeliveryTask(const AgentMessageRecord& message) const;
     QString takeTeamTurn(const QString& sessionId) override;
     QStringList teamMessagesForTurn(const QString& sessionId) override;

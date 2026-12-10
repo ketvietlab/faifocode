@@ -399,6 +399,40 @@ bool SessionHost::teamAssignmentWaitsForCheckout(const AgentMessageRecord& messa
            QDir::cleanPath(task->worktree) != QDir::cleanPath(session->stored.worktreePath);
 }
 
+void SessionHost::checkTeamAssignmentBranch(const AgentMessageRecord& message,
+                                            std::function<void(bool)> done) {
+    const auto* task = planningDeliveryTask(message);
+    const auto session = sessions_.constFind(message.toSession);
+    if (!task || session == sessions_.cend() ||
+        session->stored.generation != message.toGeneration || task->worktree.isEmpty() ||
+        task->branch.isEmpty() || teamAssignmentWaitsForCheckout(message)) {
+        done(false);
+        return;
+    }
+    teamGit_.start([guard = QPointer<SessionHost>(this), message, id = task->id,
+                    path = task->worktree, branch = task->branch,
+                    generation = session->stored.generation,
+                    revision = session->stored.contextRevision, done = std::move(done)] {
+        const auto facts = worktreeFacts(path);
+        const bool matches = facts.registered && facts.branch == branch;
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, message, id, path, branch, generation, revision, matches, done] {
+                if (!guard)
+                    return;
+                const auto* current = guard->planningDeliveryTask(message);
+                const auto session = guard->sessions_.constFind(message.toSession);
+                // A receipt is for this delivery attempt only, never a cached branch answer.
+                done(matches && current && current->id == id && current->worktree == path &&
+                     current->branch == branch && session != guard->sessions_.cend() &&
+                     session->stored.generation == generation &&
+                     session->stored.contextRevision == revision &&
+                     !guard->teamAssignmentWaitsForCheckout(message));
+            },
+            Qt::QueuedConnection);
+    });
+}
+
 QString SessionHost::takeTeamTurn(const QString& sessionId) {
     return teams_ ? teams_->takeMemberTurn(sessionId) : QString{};
 }

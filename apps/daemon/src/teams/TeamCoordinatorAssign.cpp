@@ -176,6 +176,10 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
                {{QStringLiteral("from"), previous},
                 {QStringLiteral("to"), owner},
                 {QStringLiteral("reason"), reason.trimmed()}});
+    // Persist the next owner's delivery binding in the same transaction as ownership.
+    const bool planningAssignment = team->hasManagedPlanning() && !task->assignmentHeld;
+    if (planningAssignment)
+        enqueuePlanningAssignment(*team, *task, actor, true, reason.trimmed());
     if (auto failed = commit(
             *team, before, actor,
             {{.kind = QStringLiteral("task_handover"),
@@ -214,7 +218,9 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
         team = mutableTeam(teamId);
     }
     // A task held for the first plan stays held with its new owner.
-    if (!team->task(taskId)->assignmentHeld)
+    if (planningAssignment)
+        scheduleOutbox();
+    else if (!team->task(taskId)->assignmentHeld)
         deliverAssignment(*team, *team->task(taskId), actor, true, reason.trimmed());
     return {.teamId = teamId};
 }

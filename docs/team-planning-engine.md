@@ -184,11 +184,14 @@ effect succeeded. A recorded, verified merge attests to the exact published Plan
 head even when the local clone does not track the remote Planning ref. Cleanup uses the existing linked-worktree safety checks and never forces
 removal of dirty, busy, unpublished or unowned worktrees. Treat repository and integration
 changes as conflicts while an active round pins them.
-An assignment released after Planning stays in the durable outbox if the task's worktree
-switch fails or cannot be confirmed. The outbox keeps the exact message-to-task binding
-until the broker consumes or rejects it, including across restart. The broker checks that
-checkout and delivers the assignment in its own automatic turn, never bundled into a
-manual turn or a turn for another released task.
+A Planning assignment or handover stays in the durable outbox if the task's checkout
+cannot be confirmed. A handover saves its delivery binding with the ownership change.
+The outbox keeps the exact message-to-task binding until the broker consumes or rejects it.
+Just before dispatch, a Git worker confirms that the registered worktree is on the task's
+branch. A different branch or detached HEAD keeps the message pending without switching Git
+branches. The broker claims the message for one automatic turn, never bundled into a manual
+turn or a turn for another task. After restart it retries a claim with no journaled turn input
+and acknowledges a claim whose input is already present without opening another turn.
 
 A stored legacy `planning:true` without a round stays in the legacy workflow and does not
 invent a review, PR or approval. Opting into the new contract creates an empty round and
