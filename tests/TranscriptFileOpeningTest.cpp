@@ -624,8 +624,9 @@ class TranscriptFileOpeningTest final : public QObject {
                                               faifocode::AgentWorkspaceView* workspace) {
             auto* root = workspace->quickView()->rootObject();
             auto* model = workspace->messageModel();
-            auto* transcript = root->findChild<QObject*>("cachedAgentTranscript");
-            QVERIFY(transcript && model);
+            QVERIFY(model);
+            QQuickItem* transcript = nullptr;
+            QTRY_VERIFY((transcript = root->property("transcript").value<QQuickItem*>()));
             QString groupKey;
             int groupIndex = -1;
             const auto findReadGroup = [&] {
@@ -654,7 +655,7 @@ class TranscriptFileOpeningTest final : public QObject {
                            item->isVisible();
                 };
                 QQuickItem* row = nullptr;
-                QTRY_VERIFY2((row = findVisual(root, matches, findVisual)), qPrintable(name));
+                QTRY_VERIFY2((row = findVisual(transcript, matches, findVisual)), qPrintable(name));
                 QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, true)));
                 auto* button = row->findChild<QQuickItem*>("openActivityResource");
                 QVERIFY(button && button->isVisible() && button->isEnabled());
