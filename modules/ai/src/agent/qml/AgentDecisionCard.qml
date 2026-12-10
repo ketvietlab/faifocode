@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MPL-2.0
+import QtQuick
+import Faifo as Kit
+
+Kit.FaifoQuestionCard {
+    id: root
+    objectName: "agentDecisionCard"
+
+    required property var decision
+    required property string decisionStatus
+    required property bool actionsEnabled
+    signal choiceSubmitted(string choiceId)
+
+    readonly property var receipt: decision.receipt || ({})
+    readonly property bool editable: actionsEnabled && (decisionStatus === "open" || decisionStatus === "error")
+    label: qsTr("Reply requested")
+    question: decision.summary || ""
+
+    Flow {
+        width: parent.width
+        spacing: Kit.FaifoTheme.px(8, Kit.FaifoTheme.zoom)
+
+        Repeater {
+            model: root.decision.choices || []
+            Kit.FaifoButton {
+                id: choice
+                required property var modelData
+                objectName: "decisionChoice-" + modelData.id
+                text: modelData.label
+                Accessible.description: qsTr("Sends: %1").arg(modelData.reply)
+                activeFocusOnTab: true
+                enabled: root.editable
+                controlSize: Kit.FaifoTheme.ControlSize.Small
+                width: Math.min(implicitWidth, parent.width)
+                implicitWidth: Math.max(recipe.height, buttonText.implicitWidth + leftPadding + rightPadding)
+                implicitHeight: Math.max(recipe.height, buttonText.contentHeight + Kit.FaifoTheme.px(8, Kit.FaifoTheme.zoom))
+                contentItem: Text {
+                    id: buttonText
+                    text: choice.text
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font: choice.font
+                    color: choice.recipe.text
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    if (root.editable)
+                        root.choiceSubmitted(modelData.id);
+                }
+            }
+        }
+    }
+
+    Repeater {
+        model: root.editable ? (root.decision.choices || []) : []
+        Text {
+            required property var modelData
+            width: parent.width
+            text: qsTr("%1 sends “%2”").arg(modelData.label).arg(modelData.reply)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Kit.FaifoTheme.t.textSecondary
+            font.family: Kit.FaifoTheme.fontFamily
+            font.pixelSize: Kit.FaifoTheme.px(12, Kit.FaifoTheme.zoom)
+        }
+    }
+
+    Text {
+        width: parent.width
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        text: {
+            switch (root.decisionStatus) {
+            case "pending": return qsTr("Sending reply…");
+            case "sent": return qsTr("Reply sent.");
+            case "answered": {
+                const when = root.receipt.sent_at ? Qt.locale().toString(new Date(root.receipt.sent_at), Locale.ShortFormat) : "";
+                const label = root.receipt.label || qsTr("Typed reply");
+                return when ? qsTr("Owner replied · %1 · %2").arg(label).arg(when)
+                            : qsTr("Owner replied · %1").arg(label);
+            }
+            case "expired": return qsTr("This request is no longer active.");
+            case "error": return root.decision.error || qsTr("Reply not confirmed. Try again or use the composer.");
+            default: return qsTr("Choose a reply or write your own below.");
+            }
+        }
+        color: Kit.FaifoTheme.t.textSecondary
+        font.family: Kit.FaifoTheme.fontFamily
+        font.pixelSize: Kit.FaifoTheme.px(12, Kit.FaifoTheme.zoom)
+    }
+}

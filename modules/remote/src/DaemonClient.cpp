@@ -265,7 +265,8 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
     const auto sequence = ++nextSequence_;
     QueuedCall call{{}, type, payload, sessionId, generation, std::move(callback), sequence};
     if (type == QStringLiteral("session.transcript_window") ||
-        type == QStringLiteral("session.transcript_large_event")) {
+        type == QStringLiteral("session.transcript_large_event") ||
+        type == QStringLiteral("session.decision.answer")) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
         QTimer::singleShot(transcriptRequestTimeoutMs, this,
                            [this, sequence] { expireTranscriptCall(sequence); });
@@ -284,8 +285,10 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
 void DaemonClient::expireTranscriptCall(const quint64 sequence) {
     const auto matches = [sequence](const QueuedCall& call) { return call.sequence == sequence; };
     ResponseCallback callback;
+    QString type;
     const auto inFlight = std::find_if(pending_.begin(), pending_.end(), matches);
     if (inFlight != pending_.end()) {
+        type = inFlight->type;
         callback = std::move(inFlight->callback);
         pending_.erase(inFlight);
         sendQueued();
@@ -293,11 +296,14 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
         const auto waiting = std::find_if(queued_.begin(), queued_.end(), matches);
         if (waiting == queued_.end())
             return;
+        type = waiting->type;
         callback = std::move(waiting->callback);
         queued_.erase(waiting);
     }
     if (callback)
-        callback({}, QStringLiteral("History loading timed out. Please retry."));
+        callback({}, type == "session.decision.answer"
+                         ? QStringLiteral("No reply confirmation. Retry the same action.")
+                         : QStringLiteral("History loading timed out. Please retry."));
 }
 
 void DaemonClient::enqueue(QueuedCall call) {

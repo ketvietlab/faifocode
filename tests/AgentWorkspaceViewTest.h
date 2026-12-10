@@ -129,6 +129,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void compactionLifecycleAndCommand();
     void answersAgentQuestionsSequentially();
     void questionCardSingleClickAndFreeText();
+    void decisionCardUsesOneExplicitActionAndKeepsComposer();
     void directModeAutoApprovesOnlyInjectedBrowserTools();
     void preservesQuestionDraftsAcrossScope();
     void presentsStateAxesIndependently();

@@ -182,6 +182,54 @@ void AgentSessionManager::handleUserInputRequest(const QJsonValue& requestId,
         emit conversationsChanged(session->path, conversations(session->path));
 }
 
+void AgentSessionManager::answerDecision(const QString& worktreePath, const QString& messageKey,
+                                         const QString& choiceId) {
+    const auto session = sessions_.value(normalizedPath(worktreePath));
+    if (!session || session->running)
+        return;
+    for (int i = session->messages.size() - 1; i >= 0; --i) {
+        auto row = session->messages.at(i);
+        if (row.value("messageKey") != messageKey || row.value("subtype") != "decision")
+            continue;
+        const auto state = row.value("status").toString();
+        if (state != "open" && state != "error")
+            return;
+        const auto data = QJsonObject::fromVariantMap(row.value("decisionData").toMap());
+        const auto item = row.value("itemId").toString();
+        const auto generation = data.value("session_generation").toInteger();
+        if (data.value("session_id") != session->threadId || generation < 1)
+            return;
+        row.insert("status", "pending");
+        updateMessage(session, i, row);
+        server_->answerDaemonDecision(
+            session->threadId, generation,
+            {{"request_id", data.value("request_id")},
+             {"revision", data.value("revision")},
+             {"turn_sequence", data.value("turn_sequence")},
+             {"expected_context_revision", data.value("context_revision")},
+             {"choice_id", choiceId}},
+            callbackGuard_.wrap([this, session, item](const QJsonObject& response,
+                                                      const QString& error) {
+                const int index = messageIndexForItem(session, item);
+                if (index < 0)
+                    return;
+                auto current = session->messages.at(index);
+                if (current.value("status") != "pending")
+                    return; // The journal echo is authoritative and may arrive first.
+                const auto code = response.value("error_code").toString();
+                const bool expired = code == "stale_decision" || code == "stale_generation" ||
+                                     code == "decision_already_answered" ||
+                                     code == "session_not_found";
+                current.insert("status", error.isEmpty() ? "sent" : expired ? "expired" : "error");
+                auto data = current.value("decisionData").toMap();
+                data.insert("error", error);
+                current.insert("decisionData", data);
+                updateMessage(session, index, current);
+            }));
+        return;
+    }
+}
+
 void AgentSessionManager::answerQuestion(const QString& worktreePath, const QString& messageKey,
                                          const QVariantMap& answers) {
     const SessionPtr session = sessions_.value(normalizedPath(worktreePath));
@@ -294,6 +342,41 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         emit workReportChanged(session->path, session->id, report, {});
         if (params.value("currentTurn").toBool())
             emit turnWorkReportChanged(session->path, session->id, report);
+        return;
+    }
+    if (method == "daemon/decisionRequested") {
+        const auto row = decisionCard(params.value("decision").toObject(), true);
+        const auto item = row.value("itemId").toString();
+        if (!item.isEmpty() && messageIndexForItem(session, item) < 0)
+            session->messageIndexByItem.insert(item, appendMessage(session, row));
+        return;
+    }
+    if (method == "daemon/decisionSettled") {
+        const auto requestId = params.value("requestId").toString();
+        const auto receipt = params.value("receipt").toObject();
+        const auto followingTurn = params.value("followingTurn").toInteger();
+        for (int i = session->messages.size() - 1; i >= 0; --i) {
+            auto row = session->messages.at(i);
+            if (row.value("subtype") != "decision")
+                continue;
+            const auto state = row.value("status").toString();
+            if (state == "answered" || state == "expired")
+                continue;
+            auto data = row.value("decisionData").toMap();
+            if ((!requestId.isEmpty() && data.value("request_id") != requestId) ||
+                (followingTurn > 0 && data.value("turn_sequence").toLongLong() >= followingTurn))
+                continue;
+            const bool answered =
+                (receipt.value("source") == "owner" &&
+                 receipt.value("request_id").toVariant() == data.value("request_id")) ||
+                (receipt.value("source") == "composer" &&
+                 data.value("turn_sequence").toLongLong() == followingTurn - 1);
+            row.insert("status", answered ? "answered" : "expired");
+            if (answered)
+                data.insert("receipt", receipt.toVariantMap());
+            row.insert("decisionData", data);
+            updateMessage(session, i, row);
+        }
         return;
     }
     if (method == "daemon/activityGroup") {

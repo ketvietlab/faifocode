@@ -27,6 +27,17 @@
 // Daemon mode: calls, the session list and restoring attached conversations.
 
 namespace faifocode {
+
+void CodexAppServer::answerDaemonDecision(const QString& id, qint64 generation,
+                                          const QJsonObject& identity, ResponseCallback callback) {
+    const auto session = daemonSessions_.constFind(id);
+    if (!daemon_ || !daemon_->isReady() || !daemon_->hasFeature("session.decision_reply/1") ||
+        session == daemonSessions_.cend() || session->generation != generation) {
+        callback({}, QStringLiteral("Decision reply unavailable. Reconnect or use the composer."));
+        return;
+    }
+    daemon_->call("session.decision.answer", identity, id, generation, std::move(callback));
+}
 namespace {
 
 constexpr int legacyRestoreReplayBatchSize = 16;

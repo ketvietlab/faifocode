@@ -54,6 +54,25 @@ QString daemonUserItemId(const qint64 cursor) { return QStringLiteral("user:%1")
 
 QString daemonNoticeItemId(const qint64 cursor) { return QStringLiteral("notice:%1").arg(cursor); }
 
+QVariantMap decisionCard(const QJsonObject& request, bool active, const QJsonObject& receipt) {
+    const auto requestId = request.value("request_id").toString();
+    if (requestId.isEmpty() || !request.value("choices").isArray())
+        return {};
+    const auto sequence = request.value("turn_sequence").toInteger();
+    const auto itemId = QStringLiteral("decision:%1").arg(requestId);
+    auto entry = message("tool", request.value("summary").toString(), {}, {}, itemId);
+    entry.insert("subtype", "decision");
+    entry.insert("eventType", "decision.request");
+    entry.insert("category", "system");
+    entry.insert("turnId", daemonTurnId(sequence));
+    entry.insert("messageKey", daemonMessageKey(sequence, itemId));
+    entry.insert("status", !receipt.isEmpty() ? "answered" : active ? "open" : "expired");
+    auto data = request.toVariantMap();
+    data.insert("receipt", receipt.toVariantMap());
+    entry.insert("decisionData", data);
+    return entry;
+}
+
 QString providerRequestDeclinedText(const QJsonObject& data) {
     const QString server = data.value(QStringLiteral("server_name")).toString();
     if (data.value(QStringLiteral("reason")).toString() ==
@@ -601,6 +620,15 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
         // Team plumbing and the task snapshot stay in the journal, out of the transcript.
         if (faifocode::remote::transcript_visibility::hidden(type, data))
             continue;
+        if (type == "turn.completed") {
+            const auto request = data.value("decision_request").toObject();
+            const bool active =
+                page.value("active_decision_request_id") == request.value("request_id");
+            const auto card =
+                decisionCard(request, active, data.value("decision_resolution").toObject());
+            if (!card.isEmpty())
+                result.append(card);
+        }
         auto notice = daemonEventNotice(
             type, data, daemonNoticeItemId(event.value("cursor").toInteger()), sessionUsage, turn);
         // The daemon repeats the report on turn.completed, so a page that starts after the
@@ -891,6 +919,14 @@ QVariantList mergeDaemonHistory(const QVariantList& older, const QVariantList& n
             continue;
         }
         const auto prefix = result.at(index).toMap();
+        if (prefix.value("subtype") == "decision" && entry.value("subtype") == "decision") {
+            const auto oldState = prefix.value("status").toString();
+            const auto newState = entry.value("status").toString();
+            if (oldState == "answered" || (oldState == "expired" && newState != "answered") ||
+                ((oldState == "pending" || oldState == "error" || oldState == "sent") &&
+                 newState == "open"))
+                continue;
+        }
         if (prefix.value("subtype") == "approval" && entry.value("subtype") == "approval") {
             result[index] = joinedApprovalRows(prefix, entry);
             continue;

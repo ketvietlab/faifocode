@@ -25,6 +25,7 @@ Item {
     required property var fileStats
     required property var questionData
     required property var questionAnswerData
+    required property var decisionData
     required property string timestamp
     required property string meta
     required property string filePath
@@ -149,7 +150,7 @@ Item {
     // day divider would, right under the top padding.
     readonly property real firstRowLift: index === 0 && tightNotice && kind !== "error" ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
     readonly property bool activityRow: category === "activity" && !noticeRow
-    readonly property bool noticeRow: subtype !== "question" && subtype !== "approval" && (category === "system" || subtype === "notice" || subtype === "compaction" || kind === "error")
+    readonly property bool noticeRow: subtype !== "question" && subtype !== "approval" && subtype !== "decision" && (category === "system" || subtype === "notice" || subtype === "compaction" || kind === "error")
     readonly property bool commandRow: activityRow && subtype === "command"
     readonly property string displayBody: shell.displayMessageBody(kind, body)
     readonly property string userExpansionKey: JSON.stringify(["user-message", view.cacheScope, messageKey])
@@ -371,7 +372,7 @@ Item {
         id: messageSurface
         objectName: "messageSurface"
         // Banners and turn ends span the reading column, as the mock's FaifoBanner does.
-        readonly property int horizontalPadding: messageDelegate.activityRow || kind === "assistant" || messageDelegate.noticeRow || messageDelegate.incomingCard ? 0 : (kind === "user" ? userRecipe.paddingInline : FaifoTheme.px(18, FaifoTheme.zoom))
+        readonly property int horizontalPadding: messageDelegate.activityRow || kind === "assistant" || subtype === "decision" || messageDelegate.noticeRow || messageDelegate.incomingCard ? 0 : (kind === "user" ? userRecipe.paddingInline : FaifoTheme.px(18, FaifoTheme.zoom))
         readonly property bool userMessage: kind === "user"
         // ADR 0027: another conversation's agent wrote this turn's opening message.
         readonly property bool agentMessage: kind === "user" && subtype === "agentMessage"
@@ -588,7 +589,7 @@ Item {
 
             Loader {
                 id: transcriptActivityLoader
-                active: messageDelegate.activityRow && subtype !== "question" && subtype !== "approval" && (!messageDelegate.groupLeader || messageDelegate.groupExpanded)
+                active: messageDelegate.activityRow && subtype !== "question" && subtype !== "approval" && subtype !== "decision" && (!messageDelegate.groupLeader || messageDelegate.groupExpanded)
                 visible: active
                 x: messageDelegate.groupNested ? messageDelegate.groupRailInset : 0
                 width: parent.width - x
@@ -657,7 +658,7 @@ Item {
             Row {
                 height: FaifoTheme.px(16, FaifoTheme.zoom)
                 spacing: FaifoTheme.px(7, FaifoTheme.zoom)
-                visible: !messageDelegate.noticeRow && !messageDelegate.activityRow && !messageDelegate.chunkContinuation && kind !== "user" && kind !== "assistant" && subtype !== "question" && subtype !== "approval"
+                visible: !messageDelegate.noticeRow && !messageDelegate.activityRow && !messageDelegate.chunkContinuation && kind !== "user" && kind !== "assistant" && subtype !== "question" && subtype !== "approval" && subtype !== "decision"
                 FaifoIcon {
                     anchors.verticalCenter: parent.verticalCenter
                     width: FaifoTheme.px(15, FaifoTheme.zoom)
@@ -673,6 +674,19 @@ Item {
                     font.family: FaifoTheme.fontFamily
                     font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
                     font.weight: Font.DemiBold
+                }
+            }
+
+            Loader {
+                active: subtype === "decision"
+                visible: active
+                width: parent.width
+                height: item ? item.implicitHeight : 0
+                sourceComponent: AgentDecisionCard {
+                    decision: messageDelegate.decisionData
+                    decisionStatus: messageDelegate.status
+                    actionsEnabled: !host.sessionRunning && !host.transcriptOnly
+                    onChoiceSubmitted: choiceId => host.answerDecision(messageDelegate.messageKey, choiceId)
                 }
             }
 
@@ -1005,7 +1019,7 @@ Item {
                             bodyText.refreshRenderedSource();
                     }
                 }
-                visible: !messageDelegate.noticeRow && !messageDelegate.activityRow && !messageDelegate.incomingCard && subtype !== "question" && subtype !== "approval" && kind !== "file"
+                visible: !messageDelegate.noticeRow && !messageDelegate.activityRow && !messageDelegate.incomingCard && subtype !== "question" && subtype !== "approval" && subtype !== "decision" && kind !== "file"
                 readOnly: true
                 selectByMouse: true
                 persistentSelection: true

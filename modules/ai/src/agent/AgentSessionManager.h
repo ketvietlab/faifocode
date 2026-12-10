@@ -152,6 +152,8 @@ class AgentSessionManager final : public QObject {
                               bool expanded);
     void answerQuestion(const QString& worktreePath, const QString& messageKey,
                         const QVariantMap& answers);
+    void answerDecision(const QString& worktreePath, const QString& messageKey,
+                        const QString& choiceId);
 
   signals:
     void executionContextChanged(const QString& path, const QString& conversation,

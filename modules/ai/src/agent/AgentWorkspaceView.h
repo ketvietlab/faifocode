@@ -602,6 +602,9 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void answerQuestion(const QString& messageKey, const QVariantMap& answers) {
         emit questionAnswered(messageKey, answers);
     }
+    Q_INVOKABLE void answerDecision(const QString& messageKey, const QString& choiceId) {
+        emit decisionAnswered(messageKey, choiceId);
+    }
     Q_INVOKABLE QString resolveTranscriptPayload(const QString& reference) {
         return activeMessageModel_ ? activeMessageModel_->resolvePayload(reference) : QString{};
     }
@@ -739,6 +742,7 @@ class AgentWorkspaceView final : public QWidget {
     void stopRequested();
     void promptSubmitted(const QString& prompt);
     void questionAnswered(const QString& messageKey, const QVariantMap& answers);
+    void decisionAnswered(const QString& messageKey, const QString& choiceId);
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

@@ -364,6 +364,10 @@ void MainWindow::ensureAgentWorkspace() {
             [this](const QString& messageKey, const QVariantMap& answers) {
                 agentManager_->answerQuestion(agentWorkspace_->activePath(), messageKey, answers);
             });
+    connect(agentWorkspace_, &AgentWorkspaceView::decisionAnswered, this,
+            [this](const QString& messageKey, const QString& choiceId) {
+                agentManager_->answerDecision(agentWorkspace_->activePath(), messageKey, choiceId);
+            });
     connect(agentManager_, &AgentSessionManager::steeringFinished, agentWorkspace_,
             &AgentWorkspaceView::finishSteering);
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {

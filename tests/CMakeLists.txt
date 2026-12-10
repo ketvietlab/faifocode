@@ -119,6 +119,7 @@ faifocode_add_gui_test(faifocode_agent_tests
     TranscriptInternalStepsTest.cpp
     TranscriptTeamBlockTest.cpp
     TranscriptWorkReportTest.cpp
+    TranscriptDecisionTest.cpp
     TranscriptProviderErrorTest.cpp
     AgentProviderSetupTest.cpp
     TranscriptTrimmedDetailTest.cpp
