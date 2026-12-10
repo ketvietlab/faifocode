@@ -1,5 +1,6 @@
 #include "DaemonClient.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/DaemonTranscriptProjection.h"
 #include "daemon/FakeCodex.h"
@@ -13,6 +14,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
@@ -22,6 +25,20 @@
 
 using namespace faifocode;
 using namespace faifocode::daemon;
+
+namespace {
+QQuickItem* visibleItem(QQuickItem* item, const QString& name) {
+    if (!item || !item->isVisible())
+        return nullptr;
+    if (item->objectName() == name)
+        return item;
+    for (auto* child : item->childItems()) {
+        if (auto* match = visibleItem(child, name))
+            return match;
+    }
+    return nullptr;
+}
+} // namespace
 
 class ManagedBackgroundEndToEndTest final : public QObject {
     Q_OBJECT
@@ -126,19 +143,23 @@ class ManagedBackgroundEndToEndTest final : public QObject {
         QCOMPARE(
             liveWake().value("backgroundTaskResults").toList().first().toMap().value("duration_ms"),
             desktopTask().value("duration_ms"));
-        const auto replayed =
-            agent_message::daemonWindowMessages({{"events", journal.eventsAfter("owner", 1, 0)}});
-        bool foundReplay = false;
-        for (const auto& value : replayed) {
-            const auto entry = value.toMap();
-            if (entry.value("eventType").toString() != "background_task.wake")
-                continue;
-            foundReplay = true;
-            QCOMPARE(entry.value("title"), liveWake().value("title"));
-            QCOMPARE(entry.value("backgroundTaskResults"),
-                     liveWake().value("backgroundTaskResults"));
-        }
-        QVERIFY(foundReplay);
+        AgentWorkspaceView view;
+        view.setProductSidebarVisible(false);
+        view.resize(900, 640);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+        auto* root = view.quickView()->rootObject();
+        QVERIFY(root);
+        view.resetMessages({}, "live-background-wake");
+        view.appendMessage(liveWake());
+        const auto renderedTitle = [root] {
+            auto* notice = visibleItem(root, "transcriptNotice");
+            return notice ? notice->property("title").toString() : QString{};
+        };
+        const auto expectedTitle = liveWake().value("title").toString();
+        QTRY_COMPARE(renderedTitle(), expectedTitle);
+        QCOMPARE(visibleItem(root, "transcriptNotice")->property("status").toString(),
+                 QStringLiteral("completed"));
         QCOMPARE(desktopTask().value("status"), desktopTask().value("state"));
         QVERIFY(manager.backgroundTaskState(cwd).value("canRead").toBool());
         QJsonObject output;
@@ -225,6 +246,29 @@ class ManagedBackgroundEndToEndTest final : public QObject {
                      [&](const QJsonObject&, const QString& error) { offlineError = error; });
         QVERIFY(!offlineError.isEmpty());
         QVERIFY(!manager.backgroundTaskState(cwd).value("canControl").toBool());
+
+        // Reopen the durable journal rather than handing the live packet back to Qt.
+        LocalJournal reopened(directory.filePath("journal.sqlite"));
+        const auto replayed =
+            agent_message::daemonWindowMessages({{"events", reopened.eventsAfter("owner", 1, 0)}});
+        QVariantMap replayedWake;
+        for (const auto& value : replayed) {
+            const auto entry = value.toMap();
+            if (entry.value("eventType").toString() == "background_task.wake") {
+                QVERIFY(replayedWake.isEmpty());
+                replayedWake = entry;
+            }
+        }
+        QVERIFY(!replayedWake.isEmpty());
+        QCOMPARE(replayedWake.value("title"), expectedTitle);
+        QCOMPARE(replayedWake.value("backgroundTaskResults"),
+                 liveWake().value("backgroundTaskResults"));
+        view.resetMessages({}, "after-disconnect");
+        QTRY_VERIFY(renderedTitle().isEmpty());
+        view.resetMessages({replayedWake}, "reopened-background-wake");
+        QTRY_COMPARE(renderedTitle(), expectedTitle);
+        QCOMPARE(visibleItem(root, "transcriptNotice")->property("status").toString(),
+                 QStringLiteral("completed"));
     }
 };
 
