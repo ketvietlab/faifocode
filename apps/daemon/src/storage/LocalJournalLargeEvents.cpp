@@ -342,4 +342,43 @@ LargeEventFragment LocalJournal::largeEventFragment(const QString& sessionId,
     return result;
 }
 
+QJsonObject LocalJournal::retainedEventPayload(const QString& sessionId, qint64 generation,
+                                               const QJsonObject& event) const {
+    const auto payload = event.value("payload").toObject();
+    if (!payload.contains("large_event"))
+        return payload;
+
+    const auto manifest = payload.value("large_event").toObject();
+    const auto transfer = manifest.value("transfer_id").toString();
+    const auto type = event.value("event_type").toString();
+    const auto cursor = event.value("cursor").toInteger();
+    const auto itemId = manifest.value("item_id").toString();
+    const auto digest = manifest.value("digest_sha256").toString();
+    const auto total = manifest.value("total_bytes").toInteger();
+    if (manifest.value("version").toInt() != 1 || manifest.value("encoding") != "json-utf8" ||
+        manifest.value("event_type") != type || manifest.value("revision").toInteger() != cursor ||
+        itemId.isEmpty() || itemId != itemIdOf(payload) || digest.size() != 64 || total <= 0 ||
+        total > maximumLargeEventBytes)
+        return {};
+
+    QByteArray bytes;
+    bytes.reserve(total);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    while (bytes.size() < total) {
+        const auto fragment = largeEventFragment(sessionId, generation, transfer, bytes.size());
+        if (!fragment.errorCode.isEmpty() || fragment.eventType != type ||
+            fragment.revision != cursor || fragment.itemId != itemId ||
+            fragment.digestSha256 != digest || fragment.totalBytes != total ||
+            fragment.data.isEmpty() || fragment.nextOffset != bytes.size() + fragment.data.size() ||
+            fragment.nextOffset > total)
+            return {};
+        hash.addData(fragment.data);
+        bytes.append(fragment.data);
+    }
+    if (hash.result().toHex() != digest.toLatin1())
+        return {};
+    const auto restored = QJsonDocument::fromJson(bytes).object();
+    return itemIdOf(restored) == itemId ? restored : QJsonObject{};
+}
+
 } // namespace faifocode::daemon

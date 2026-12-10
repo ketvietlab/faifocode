@@ -56,11 +56,14 @@ unknown. A default turn context alone is not a resource origin.
 
 Desktop transcript file resolution checks a local directory identity captured
 when each context is recorded. A path reused by another checkout does not carry
-the old checkout's identity. Migrated rows without filesystem identity can only
-be used in the conversation's unchanged initial checkout. Older Claude and
-Cursor assistant messages without turn context can use that same initial
-checkout only while there has been no switch. Their Markdown still has to
-reference the requested file. No legacy identity is filled in from disk.
+the old checkout's identity. A migrated row with no identity cannot establish
+a source, even if the conversation never switched. The first new turn can
+capture identity at the current revision, without a switch, but only for events
+and accepted turns at or after that capture. Older Claude and Cursor assistant
+messages without a turn stamp can use the initial checkout only if it has never
+changed and the journal already had checkout evidence at the event's cursor.
+For a retained large message, the resolver validates and reads the bounded
+journal fragments before checking the same Markdown anchors and source evidence.
 
 ## Remote compatibility boundary
 

@@ -108,7 +108,11 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
     if (events.isEmpty() || events.first().toObject().value("cursor").toInteger() != cursor)
         return failure("resource_context_unknown", "The source event is unavailable.");
     const auto event = events.first().toObject();
-    const auto payload = event.value("payload").toObject();
+    const auto payload =
+        journal_->retainedEventPayload(session->stored.id, session->stored.generation, event);
+    if (payload.isEmpty())
+        return failure("resource_context_unknown", "The source event is unavailable.");
+    const auto turnId = payload.value("turn_id").toString();
     const auto item = payload.value("item").toObject();
     for (const auto& value : payload.value("resource_refs").toArray()) {
         const auto reference = value.toObject();
@@ -117,7 +121,8 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         if (revision < 1 || relative.isEmpty() || QDir::isAbsolutePath(relative) ||
             QDir::cleanPath(relative).startsWith("../"))
             continue;
-        const auto root = journal_->transcriptCheckoutRoot(session->stored, revision);
+        const auto root =
+            journal_->transcriptCheckoutRoot(session->stored, revision, cursor, turnId);
         if (root.isEmpty() || (path != relative && path != QDir(root).filePath(relative)))
             continue;
         return {{"ok", true},
@@ -135,7 +140,8 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         // context is the original checkout, and only while it has never changed.
         revision = 1;
     }
-    const auto recordedRoot = journal_->transcriptCheckoutRoot(session->stored, revision);
+    const auto recordedRoot =
+        journal_->transcriptCheckoutRoot(session->stored, revision, cursor, turnId);
     if (recordedRoot.isEmpty())
         return failure("resource_context_unknown", "The source event has no verified context.");
 

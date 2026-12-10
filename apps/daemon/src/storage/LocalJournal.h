@@ -319,8 +319,8 @@ class LocalJournal final {
     bool recordConversationPath(const StoredSession& session);
     bool recordSessionContext(const StoredSession& session);
     [[nodiscard]] QJsonArray sessionContexts(const QString& sessionId, qint64 generation) const;
-    [[nodiscard]] QString transcriptCheckoutRoot(const StoredSession& session,
-                                                 qint64 revision) const;
+    [[nodiscard]] QString transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
+                                                 qint64 cursor, const QString& turnId) const;
     // Context, event, catalog and idempotency result commit in one transaction.
     [[nodiscard]] qint64 switchSessionWorktree(const StoredSession& previous, const QString& target,
                                                const QString& messageId, const QJsonObject& result,
@@ -379,6 +379,8 @@ class LocalJournal final {
     [[nodiscard]] LargeEventFragment largeEventFragment(const QString& sessionId, qint64 generation,
                                                         const QString& transferId, qint64 offset,
                                                         int maximumBytes = 128 * 1024) const;
+    [[nodiscard]] QJsonObject retainedEventPayload(const QString& sessionId, qint64 generation,
+                                                   const QJsonObject& event) const;
     [[nodiscard]] qint64 earliestCursor(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] qint64 earliestCompactedCursor(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] bool containsMediaReference(const QString& sessionId, qint64 generation,

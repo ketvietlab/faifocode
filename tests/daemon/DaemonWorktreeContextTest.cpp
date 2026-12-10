@@ -865,48 +865,111 @@ class DaemonWorktreeContextTest final : public QObject {
                      "resource_context_unknown");
     }
 
-    void legacyCanonicalLinksRequireAnUnchangedCheckout() {
+    void legacyCheckoutIdentityOnlyVerifiesNewTurns_data() {
+        QTest::addColumn<int>("revision");
+        QTest::newRow("original") << 1;
+        QTest::newRow("already-switched") << 2;
+    }
+
+    void legacyCheckoutIdentityOnlyVerifiesNewTurns() {
+        QFETCH(int, revision);
         Fixture f;
         QVERIFY(f.initialize());
-        // Simulate rows written before both canonical turn stamps and checkout identities existed.
+        if (revision == 2)
+            QVERIFY(f.move(f.b, 1, "legacy-switch").value("ok").toBool());
+        const auto root = revision == 1 ? f.a : f.b;
+        const QJsonObject item{{"type", "agentMessage"}, {"text", "[Note](README.md)"}};
+        const QJsonArray refs{QJsonObject{{"context_revision", revision}, {"path", "README.md"}}};
+        const auto oldTurn = f.journal->appendEvent("conversation", 1, "turn.started",
+                                                    {{"turn_id", "legacy-turn"},
+                                                     {"context_revision", revision},
+                                                     {"provenance", "turn_context"}});
+        QVERIFY(oldTurn > 0);
+        const auto unstamped = f.journal->appendEvent("conversation", 1, "item.completed",
+                                                      {{"provider", "claude"}, {"item", item}});
+        const auto stamped = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"turn_id", "legacy-turn"}, {"context_revision", revision}, {"item", item}});
+        const auto oldRef =
+            f.journal->appendEvent("conversation", 1, "item.completed", {{"resource_refs", refs}});
+        QVERIFY(unstamped > 0 && stamped > 0 && oldRef > 0);
+
+        f.host.reset();
+        f.journal.reset();
         const QString connection = "transcript-legacy-context-fixture";
         {
             auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
             database.setDatabaseName(f.directory.filePath("journal.sqlite"));
             QVERIFY(database.open());
             QSqlQuery query(database);
-            QVERIFY(query.exec("UPDATE session_contexts SET checkout_identity=NULL"));
+            QVERIFY(query.exec("ALTER TABLE session_contexts DROP COLUMN identity_from_cursor"));
+            QVERIFY(query.exec("ALTER TABLE session_contexts DROP COLUMN checkout_identity"));
         }
         QSqlDatabase::removeDatabase(connection);
-        QFile note(QDir(f.a).filePath("README.md"));
+
+        // A different checkout now occupies the exact path retained in the upgraded journal.
+        QVERIFY(QDir().rename(root, f.directory.filePath("parked")));
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(git(root, {"init", "-b", "replacement"}));
+        QFile note(QDir(root).filePath("README.md"));
         QVERIFY(note.open(QIODevice::WriteOnly));
-        QCOMPARE(note.write("original"), 8);
+        QCOMPARE(note.write("replacement"), 11);
         note.close();
-        for (const auto& provider : {QString("claude"), QString("cursor")}) {
-            const auto cursor = f.journal->appendEvent(
-                "conversation", 1, "item.completed",
-                {{"provider", provider},
-                 {"item", QJsonObject{{"type", "agentMessage"}, {"text", "[Note](README.md)"}}}});
-            const QJsonObject input{{"event_cursor", cursor}, {"path", "README.md"}};
-            const auto reply = f.call("session.resource.resolve", provider + "-unchanged", input);
-            QVERIFY(reply["ok"].toBool());
-            QCOMPARE(reply["worktree_path"].toString(), f.a);
-        }
-        QVERIFY(f.move(f.b, 1, "legacy-switch").value("ok").toBool());
-        for (const auto& provider : {QString("claude"), QString("cursor")}) {
-            for (const auto& value : f.journal->eventsAfter("conversation", 1, 0, 10)) {
-                const auto event = value.toObject();
-                if (event["payload"].toObject()["provider"] != provider)
-                    continue;
-                const auto reply =
-                    f.call("session.resource.resolve", provider + "-switched",
-                           {{"event_cursor", event["cursor"]}, {"path", "README.md"}});
-                QCOMPARE(reply["error_code"].toString(), "resource_context_unknown");
-            }
-        }
+        const auto restart = [&] {
+            f.host.reset();
+            f.journal.reset();
+            f.journal = std::make_unique<LocalJournal>(f.directory.filePath("journal.sqlite"));
+            f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        };
+        restart();
+        QVERIFY(f.journal->isOpen());
+        const auto resolve = [&](qint64 cursor, const QString& prefix) {
+            return f.call("session.resource.resolve", prefix + QString::number(cursor),
+                          {{"event_cursor", cursor}, {"path", "README.md"}});
+        };
+        for (const auto cursor : {unstamped, stamped, oldRef})
+            QCOMPARE(resolve(cursor, "before-")["error_code"].toString(),
+                     "resource_context_unknown");
+
+        const auto contexts = f.journal->sessionContexts("conversation", 1);
+        const auto session = f.journal->sessions().first();
+        QCOMPARE(session.contextRevision, revision);
+        QVERIFY(!f.journal->appendTurnStart(session, {{"text", "read the note"}}, {}).isEmpty());
+        QCOMPARE(f.journal->sessionContexts("conversation", 1), contexts);
+        QVERIFY(f.journal->appendEvent("conversation", 1, "turn.started",
+                                       {{"turn_id", "new-turn"},
+                                        {"context_revision", revision},
+                                        {"provenance", "turn_context"}}) > 0);
+        const auto current = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"turn_id", "new-turn"}, {"context_revision", revision}, {"item", item}});
+        const auto currentRef =
+            f.journal->appendEvent("conversation", 1, "item.completed",
+                                   {{"turn_id", "new-turn"}, {"resource_refs", refs}});
+        const auto late = f.journal->appendEvent("conversation", 1, "item.completed",
+                                                 {{"turn_id", "legacy-turn"},
+                                                  {"context_revision", revision},
+                                                  {"item", item},
+                                                  {"resource_refs", refs}});
+        QVERIFY(current > 0 && currentRef > 0 && late > 0);
+        for (const auto cursor : {current, currentRef})
+            QCOMPARE(resolve(cursor, "new-")["worktree_path"].toString(), root);
+        restart();
+        for (const auto cursor : {unstamped, stamped, oldRef, late})
+            QCOMPARE(resolve(cursor, "replayed-old-")["error_code"].toString(),
+                     "resource_context_unknown");
+        for (const auto cursor : {current, currentRef})
+            QCOMPARE(resolve(cursor, "replayed-new-")["worktree_path"].toString(), root);
+    }
+
+    void longMarkdownKeepsReferenceDefinitionsAndFileLinks_data() {
+        QTest::addColumn<bool>("split");
+        QTest::newRow("inline") << false;
+        QTest::newRow("codex-chunked") << true;
     }
 
     void longMarkdownKeepsReferenceDefinitionsAndFileLinks() {
+        QFETCH(bool, split);
         Fixture f;
         QVERIFY(f.initialize());
         QFile note(QDir(f.a).filePath("README.md"));
@@ -915,15 +978,39 @@ class DaemonWorktreeContextTest final : public QObject {
         note.close();
         const auto text = QString(140 * 1024, u'x') + "\n\n[Note][long-link]\n\n"
                                                       "[long-link]: README.md";
-        const auto cursor = f.journal->appendEvent(
-            "conversation", 1, "item.completed",
-            {{"context_revision", 1},
-             {"item", QJsonObject{{"type", "agentMessage"}, {"text", text}}}});
+        QJsonObject payload{
+            {"context_revision", 1},
+            {"item", QJsonObject{{"id", "long-note"}, {"type", "agentMessage"}, {"text", text}}}};
+        if (split)
+            payload.insert("text", text);
+        const auto cursor = f.journal->appendEvent("conversation", 1, "item.completed", payload);
         QVERIFY(cursor > 0);
-        const auto reply = f.call("session.resource.resolve", "resolve-long-link",
-                                  {{"event_cursor", cursor}, {"path", "README.md"}});
+        const auto event = f.journal->compactedEventsAfter("conversation", 1, cursor - 1, 1)
+                               .events.first()
+                               .toObject();
+        QCOMPARE(event.value("payload").toObject().contains("large_event"), split);
+        const QJsonObject input{{"event_cursor", cursor}, {"path", "README.md"}};
+        const auto reply = f.call("session.resource.resolve", "resolve-long-link", input);
         QVERIFY2(reply["ok"].toBool(), qPrintable(reply["error_message"].toString()));
         QCOMPARE(reply["worktree_path"].toString(), f.a);
+        f.host.reset();
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        QCOMPARE(f.call("session.resource.resolve", "resolve-long-replay", input), reply);
+        if (split) {
+            const QString connection = "transcript-chunk-loss-fixture";
+            {
+                auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+                database.setDatabaseName(f.directory.filePath("journal.sqlite"));
+                QVERIFY(database.open());
+                QSqlQuery query(database);
+                QVERIFY(query.exec("DELETE FROM large_event_payload_chunks WHERE chunk_offset=0"));
+            }
+            QSqlDatabase::removeDatabase(connection);
+            QCOMPARE(
+                f.call("session.resource.resolve", "resolve-missing-fragment", input)["error_code"]
+                    .toString(),
+                "resource_context_unknown");
+        }
     }
 
     void markdownLinksResolveRecordedCheckoutAfterSwitch() {

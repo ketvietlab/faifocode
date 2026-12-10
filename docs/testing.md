@@ -649,8 +649,9 @@ editor after a checkout switch and replay. The daemon worktree-context suite
 uses fake Claude and Cursor providers to verify that canonical assistant items
 keep the revision of the accepted turn context across journal replay. Cursor's
 existing worktree-switch restrictions still apply. The same suite exercises
-checkout replacement at the same path, replay of unstamped legacy messages
-with and without a checkout switch, and reference links in long messages. The
+checkout replacement at the same path, identity capture after a legacy journal
+upgrade without authenticating old or late events, and reference links in both
+inline and chunked long messages (including refusal when a fragment is missing). The
 desktop fixture checks that literal hash and percent characters in read-card
 file paths reach the editor unchanged.
 

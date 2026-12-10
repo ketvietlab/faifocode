@@ -65,14 +65,16 @@ bool LocalJournal::initializeContexts() {
         setError(query.lastError().text());
         return false;
     }
-    bool hasCheckoutIdentity = false;
+    QSet<QString> columns;
     while (query.next())
-        hasCheckoutIdentity =
-            hasCheckoutIdentity || query.value(1).toString() == "checkout_identity";
-    if (!hasCheckoutIdentity &&
-        !query.exec("ALTER TABLE session_contexts ADD COLUMN checkout_identity TEXT")) {
-        setError(query.lastError().text());
-        return false;
+        columns.insert(query.value(1).toString());
+    for (const auto& column : {QStringLiteral("checkout_identity TEXT"),
+                               QStringLiteral("identity_from_cursor INTEGER")}) {
+        if (!columns.contains(column.section(u' ', 0, 0)) &&
+            !query.exec("ALTER TABLE session_contexts ADD COLUMN " + column)) {
+            setError(query.lastError().text());
+            return false;
+        }
     }
     if (!query.exec(
             "CREATE TABLE IF NOT EXISTS conversation_worktree_activity (session_id TEXT NOT NULL, "
@@ -216,15 +218,24 @@ bool LocalJournal::recordSessionContext(const StoredSession& session) {
     if (!recordConversationPath(session))
         return false;
     QSqlQuery query(database_);
-    query.prepare(QStringLiteral("INSERT OR IGNORE INTO session_contexts "
-                                 "(session_id, generation, context_revision, worktree_path, "
-                                 "first_cursor, checkout_identity) VALUES (?, ?, ?, ?, ?, ?)"));
+    // On upgrade, do not vouch for events already written at this path. Keep the
+    // original context start for replay, and fence newly captured evidence separately.
+    query.prepare(QStringLiteral(
+        "INSERT INTO session_contexts "
+        "(session_id, generation, context_revision, worktree_path, first_cursor, "
+        "checkout_identity) "
+        "SELECT id, generation, context_revision, worktree_path, last_cursor + 1, ? "
+        "FROM sessions WHERE id=? AND generation=? AND context_revision=? AND worktree_path=? "
+        "ON CONFLICT(session_id, generation, context_revision) DO UPDATE SET "
+        "checkout_identity=excluded.checkout_identity, identity_from_cursor=excluded.first_cursor "
+        "WHERE coalesce(session_contexts.checkout_identity, '')='' "
+        "AND excluded.checkout_identity<>'' "
+        "AND session_contexts.worktree_path=excluded.worktree_path"));
+    query.addBindValue(checkoutIdentity(session.worktreePath));
     query.addBindValue(session.id);
     query.addBindValue(session.generation);
     query.addBindValue(session.contextRevision);
     query.addBindValue(session.worktreePath);
-    query.addBindValue(session.lastCursor + 1);
-    query.addBindValue(checkoutIdentity(session.worktreePath));
     if (!query.exec()) {
         setError(query.lastError().text());
         return false;
@@ -252,30 +263,46 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
     return result;
 }
 
-QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint64 revision) const {
+QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
+                                             qint64 cursor, const QString& turnId) const {
     QSqlQuery query(database_);
-    query.prepare("SELECT worktree_path, checkout_identity FROM session_contexts "
-                  "WHERE session_id = ? AND generation = ? AND context_revision = ?");
+    query.prepare("SELECT worktree_path, checkout_identity, first_cursor, identity_from_cursor "
+                  "FROM session_contexts WHERE session_id = ? AND generation = ? "
+                  "AND context_revision = ?");
     query.addBindValue(session.id);
     query.addBindValue(session.generation);
     query.addBindValue(revision);
     if (!query.exec() || !query.next())
         return {};
     const auto recorded = query.value(0).toString();
-    const auto identity = query.value(1);
-    const auto root = QFileInfo(recorded).canonicalFilePath();
-    if (root.isEmpty())
+    const auto identity = query.value(1).toString();
+    const auto firstCursor = query.value(2).toLongLong();
+    const auto upgradedFrom = query.value(3).toLongLong();
+    if (identity.isEmpty() || cursor < qMax(firstCursor, upgradedFrom))
         return {};
-    // An old database has no filesystem evidence. Retain same-checkout
-    // compatibility only, never claim a historical root from its path alone.
-    if (identity.isNull())
-        return revision == 1 && session.contextRevision == 1 && recorded == session.worktreePath &&
-                       QFileInfo(root).isDir()
-                   ? root
-                   : QString{};
-    return !identity.toString().isEmpty() && checkoutIdentity(root) == identity.toString()
-               ? root
-               : QString{};
+
+    // A late notification may be written after the upgrade even though its turn
+    // ran before it. Only an accepted turn from the verified interval can use
+    // the newly captured identity.
+    if (upgradedFrom > 0) {
+        if (turnId.isEmpty())
+            return {};
+        query.prepare("SELECT cursor FROM events WHERE session_id = ? AND generation = ? "
+                      "AND event_type = 'turn.started' "
+                      "AND json_extract(payload, '$.turn_id') = ? "
+                      "AND json_extract(payload, '$.context_revision') = ? "
+                      "AND json_extract(payload, '$.provenance') = 'turn_context' "
+                      "ORDER BY cursor LIMIT 1");
+        query.addBindValue(session.id);
+        query.addBindValue(session.generation);
+        query.addBindValue(turnId);
+        query.addBindValue(revision);
+        if (!query.exec() || !query.next() || query.value(0).toLongLong() < upgradedFrom ||
+            query.value(0).toLongLong() > cursor)
+            return {};
+    }
+    const auto root = QFileInfo(recorded).canonicalFilePath();
+    return !root.isEmpty() && checkoutIdentity(root) == identity ? root : QString{};
 }
 
 bool LocalJournal::initializeRecordedFileAccess() {
