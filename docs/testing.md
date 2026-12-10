@@ -1570,7 +1570,10 @@ background tool tests together. The IPC fixture invokes the bundled MCP bridge
 over stdio and local IPC, with fake agent turns and test-owned process commands.
 It checks inline success/failure, shorter test grace for queued replies, duplicate
 requests, disconnect replay, user Stop, leader interrupt and the completion
-policies. Restart cases reconstruct the Engine host, journal, provider and
+policies. The Claude-sidecar exit row kills a fake sidecar while a gated process
+job is running, checks that the dead turn loses its reservation before grace
+expires, and verifies one wake after the gate opens. Restart cases reconstruct
+the Engine host, journal, provider and
 authenticated IPC server before route selection, after the background reply,
 and after the inline commit. Reopening again checks wake deduplication. The ledger fixture
 checks deadline arbitration, rollback and reopening the database on both sides of

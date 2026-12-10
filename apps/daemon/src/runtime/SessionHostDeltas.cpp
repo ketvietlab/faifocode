@@ -139,6 +139,10 @@ bool SessionHost::appendEvent(Session& session, const QString& type,
     // Revoke even when terminal delivery is held in a journal retry queue.
     if (type == "turn.completed" || type == "runtime.stopped" || type == "user.message")
         session.mutationOrigin.revoke();
+    // A provider exit can bypass turnCompletion(). Its jobs keep their wake policy,
+    // but the dead turn can no longer receive an inline result.
+    if (type == "runtime.stopped" && managedTasks_)
+        managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
     // A turn's end tells readiness how the provider is doing (#170); errors gain a code.
     const QJsonObject payload = noteProviderOutcome(session, type, providerPayload);
     noteAwaitingReply(session, type, payload);

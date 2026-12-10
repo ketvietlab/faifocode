@@ -1,7 +1,9 @@
+#include "FakeClaude.h"
 #include "FakeCodex.h"
 #include "agents/AgentToolLaunch.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
+#include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
@@ -84,6 +86,7 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("process-success") << "process" << "resume";
         QTest::newRow("process-failure") << "process-failure" << "resume";
         QTest::newRow("process-outlives-grace") << "process-running" << "resume";
+        QTest::newRow("claude-sidecar-exit-preserves-wake") << "process-claude-exit" << "resume";
 #endif
     }
 
@@ -99,21 +102,29 @@ class ManagedTaskIpcTest final : public QObject {
         StoredSession stored;
         stored.id = "owner";
         stored.worktreePath = cwd;
-        stored.adapter = "codex";
+        const bool claudeExit = scenario == "process-claude-exit";
+        stored.adapter = claudeExit ? "claude" : "codex";
         stored.state = "ready";
         const bool queued = scenario == "queued" || scenario == "disconnect" ||
                             scenario == "stop" || scenario == "leader-stop";
         stored.executionPolicy = queued ? "ask" : "full";
         QVERIFY(journal.upsertSession(stored));
         CodexAdapter adapter(executable);
-        SessionHost host(&journal, &adapter);
+        const auto sidecar = directory.filePath("fake-claude");
+        QVERIFY(!claudeExit || writeFakeClaude(sidecar, directory.filePath("claude.log")));
+        ClaudeAdapter claude(sidecar);
+        SessionHost host(&journal, &adapter, claudeExit ? &claude : nullptr);
         const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        if (claudeExit) {
+            claude.call("model/list", {}, [](const QJsonObject&, const QString&) {});
+            QTRY_VERIFY(claude.isReady());
+        }
         QVERIFY(host.managedTasks_);
         QCOMPARE(host.managedTasks_->startReplyGraceMs_, 10000);
-        const bool running = scenario == "process-running";
+        const bool running = scenario == "process-running" || claudeExit;
         if (scenario == "queued")
             host.managedTasks_->startReplyGraceMs_ = 500;
-        if (running)
+        if (scenario == "process-running")
             host.managedTasks_->startReplyGraceMs_ = 3500;
         auto& owner = host.sessions_["owner"];
         owner.stored.currentTurnSequence = 1;
@@ -237,6 +248,16 @@ class ManagedTaskIpcTest final : public QObject {
                 {{"session_id", "owner"}, {"session_generation", 1}, {"stopped_by", "leader"}});
             QVERIFY(reply.value("ok").toBool());
         }
+        if (claudeExit) {
+            QTRY_COMPARE(ledger.runtimeTask(id).value("state"), "running");
+            QVERIFY(host.managedTasks_->startReplies_.contains(id));
+            auto* process = claude.findChild<QProcess*>();
+            QVERIFY(process);
+            process->kill();
+            QTRY_COMPARE(host.sessions_.value("owner").stored.state, "offline");
+            // Check before opening the gate, so grace expiry cannot mask a stale reservation.
+            QVERIFY(!host.managedTasks_->startReplies_.contains(id));
+        }
         QTRY_VERIFY_WITH_TIMEOUT(mcp.canReadLine(), 12000);
         const auto result = receive(mcp);
         QVERIFY(!result.value("isError").toBool());
@@ -268,6 +289,22 @@ class ManagedTaskIpcTest final : public QObject {
             }
             if (policy != "resume")
                 QCOMPARE(completion.value("reason"), "notify_only");
+            if (claudeExit) {
+                const auto eventId = ledger.runtimeTask(id).value("completion_event_id");
+                QVERIFY(eventId.isString());
+                QTRY_COMPARE_WITH_TIMEOUT(
+                    ledger.runtimeTask(id).value("completion").toObject().value("status"),
+                    "delivered", 12000);
+                int wakes = 0;
+                for (const auto& event : journal.eventsAfter("owner", 1, 0)) {
+                    if (event.toObject().value("payload").toObject().value(
+                            "background_task_event_id") == eventId)
+                        ++wakes;
+                }
+                QCOMPARE(wakes, 1);
+                QCOMPARE(tasks().size(), 1);
+                return;
+            }
         } else {
             QCOMPARE(reply.value("output_reference"), id);
             QCOMPARE(record.value("completion").toObject().value("reason"), "inline_start_reply");
