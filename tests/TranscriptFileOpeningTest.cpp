@@ -24,6 +24,7 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTextEdit>
 #include <QTimer>
@@ -493,11 +494,13 @@ class TranscriptFileOpeningTest final : public QObject {
         };
         QTRY_VERIFY(eventCursor(manager, agent) > 0);
         const qint64 cursor = eventCursor(manager, agent);
-        const auto checkOpen = [cursor](auto& desktop, auto* workspace, const QString& link,
-                                        const QString& source, int line) {
+        const auto checkOpen = [cursor](faifocode::MainWindow& desktop, auto* workspace,
+                                        const QString& link, const QString& source, int line) {
             workspace->openTranscriptFileLink(link, cursor);
             const auto opened = [&] {
-                const auto* editor = desktop.currentEditor();
+                const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
+                const auto* editor =
+                    tabs ? qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget()) : nullptr;
                 return editor &&
                        editor->document().filePath() == QFileInfo(source).canonicalFilePath() &&
                        editor->currentLine() == line;
