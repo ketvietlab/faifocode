@@ -739,8 +739,8 @@ class TeamPageTest final : public QObject {
         block.insert("host_state", "merged");
         block.insert("merge_requested", true);
         change("merge_failed", block);
-        QTRY_VERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
-        QVERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
+        QTRY_VERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
         QCOMPARE(daemon_.count("team.start"), 0);
         QCOMPARE(daemon_.count("team.planning.release"), 0);
     }
