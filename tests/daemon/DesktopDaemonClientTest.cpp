@@ -1969,6 +1969,8 @@ class DesktopDaemonClientTest final : public QObject {
         const auto select = [&](const QString& worktree, const QString& conversation) {
             view.setActivePath(worktree);
             manager.selectConversation(worktree, conversation);
+            // An already active conversation need not emit conversationsChanged again.
+            view.setConversations(manager.conversations(worktree));
             view.setConversationConfiguration({{"provider", "cursor"}, {"model", "auto"}});
         };
         select(path, id);
@@ -2035,12 +2037,14 @@ class DesktopDaemonClientTest final : public QObject {
         QCOMPARE(view.attachments().size(), 2);
         view.setConversationConfiguration(
             {{"provider", "cursor"}, {"model", "auto"}, {"permission", "danger-full-access"}});
+        QCOMPARE(root->property("permission").toString(), "danger-full-access");
         QVERIFY(prompt->setProperty("text", original));
         QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
         QVERIFY(prompt->property("text").toString().isEmpty());
         QVERIFY(view.attachments().isEmpty());
         QVERIFY(prompt->setProperty("text", "A newer draft in the original conversation."));
         select(otherPath, otherId);
+        QTRY_COMPARE(view.composerScope(), otherPath + ":" + otherId);
         QVERIFY(prompt->setProperty("text", "Draft in the other conversation."));
         // Give the first request time to be refused while the second conversation is visible.
         QTRY_COMPARE(manager.unsentTurn(path).value("text").toString(), original);
@@ -2107,6 +2111,7 @@ class DesktopDaemonClientTest final : public QObject {
             QVERIFY(!readFile(fixture.cursorLog).contains("fixture-image:"));
             QVERIFY(!readFile(fixture.cursorLog).contains(original.toUtf8()));
             select(otherPath, otherId);
+            QTRY_COMPARE(view.composerScope(), otherPath + ":" + otherId);
             QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
             return;
         }
@@ -2142,6 +2147,9 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY(log.contains("original reference marker"));
         QVERIFY(!log.contains("replacement reference marker"));
         QVERIFY(!log.contains("The stopped decision prompt."));
+        select(otherPath, otherId);
+        QTRY_COMPARE(view.composerScope(), otherPath + ":" + otherId);
+        QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
     }
 
     void browserSettingsReloadThroughDaemonIsSilent() {
