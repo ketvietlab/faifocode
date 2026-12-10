@@ -112,3 +112,22 @@ desktop targets above plus Team Task, Team Protocol and Team Leader Checkout.
 The unfiltered Pro run again had 322 passes, the same two baseline failures,
 and one skip out of 325. The full Planning daemon fixture matrix passed and
 the target-change capture was byte-identical to the previous revision.
+
+## Interrupted retry after a changed target
+
+Product and test sources: `fb52a0d20`. The
+[reconnected panel](planning-target-interrupted.png) at 922 × 417 pt shows
+**Merge verification interrupted** and the last known target mismatch.
+The result of the interrupted attempt is unknown. The owner can inspect
+the PR, request a fresh target check, or keep waiting. A resumed live
+worker restores **Merging and verifying** and hides the recovery actions.
+
+The Qt fixture covers both interrupted variants (with and without a target
+warning), the target and controls after reconnect, and the transition back
+to live verification. It also verifies that a host-reported wrong-target
+merge does not offer retry. Full Pro build passed. The nine focused targets
+passed, with Team Protocol passing in isolation after its intermittent
+lookup-count failure. The unfiltered run had 321 passes, three failures and
+one skip out of 325. Two failures were the established baseline cases.
+Team Remote's temporary-directory cleanup failed in the full run and passed
+when rerun on its own. Team Protocol also passed in the full run.
