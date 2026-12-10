@@ -627,17 +627,40 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_COMPARE(eventCursor(restoredManager, restoredAgent), cursor);
         checkOpen(restored, restoredAgent, planLink, planPath, 2);
         checkOpen(restored, restoredAgent, "Relative file", sourcePath, 2, true);
-        const auto menuAction = [&]() -> QObject* {
-            for (auto* menu : restoredAgent->quickView()->rootObject()->findChildren<QObject*>(
-                     "changedFileContextMenu")) {
-                if (menu->property("targetPath").toString() == planPath)
-                    return menu->findChild<QObject*>("openChangedFileAction");
-            }
+        const auto findVisual = [](QQuickItem* item, const auto& match,
+                                   const auto& find) -> QQuickItem* {
+            if (!item)
+                return nullptr;
+            if (match(item))
+                return item;
+            for (auto* child : item->childItems())
+                if (auto* found = find(child, match, find))
+                    return found;
             return nullptr;
         };
-        QTRY_VERIFY(menuAction());
-        QVERIFY(menuAction()->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(menuAction(), "triggered"));
+        auto* transcriptRoot = restoredAgent->quickView()->rootObject();
+        const auto isChangedRow = [](QQuickItem* item) {
+            return item->property("subtype").toString() == "fileChange" &&
+                   item->findChild<QObject*>("transcriptGroupHeader");
+        };
+        QQuickItem* changedRow = nullptr;
+        QTRY_VERIFY((changedRow = findVisual(transcriptRoot, isChangedRow, findVisual)));
+        if (!changedRow->property("groupExpanded").toBool()) {
+            auto* header = changedRow->findChild<QObject*>("transcriptGroupHeader");
+            QVERIFY(QMetaObject::invokeMethod(header, "clicked"));
+        }
+        const auto isFileActivity = [&planPath](QQuickItem* item) {
+            return item->objectName() == "transcriptActivityRow" &&
+                   item->property("singleFilePath").toString() == planPath;
+        };
+        QQuickItem* activity = nullptr;
+        QTRY_VERIFY((activity = findVisual(transcriptRoot, isFileActivity, findVisual)));
+        auto* fileMenu = activity->findChild<QObject*>("changedFileContextMenu");
+        QVERIFY(fileMenu);
+        QVERIFY(fileMenu->property("resourceEventCursor").toLongLong() > 0);
+        auto* openAction = fileMenu->findChild<QObject*>("openChangedFileAction");
+        QVERIFY(openAction && openAction->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(openAction, "triggered"));
         auto* openedTabs = restored.findChild<QTabWidget*>("agentDetailTabs");
         QVERIFY(openedTabs);
         const auto currentFile = [&]() -> QString {
