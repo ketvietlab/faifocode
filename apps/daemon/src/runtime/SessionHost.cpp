@@ -2176,10 +2176,9 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     }
     const QString sessionId = session->stored.id;
     const qint64 generation = session->stored.generation;
-    // A queued decision must not be recovered after an acknowledged Stop. Keep its
-    // in-memory dispatch guard armed until the queued provider call observes Stop.
-    if (session->decisionLaunchPending && !session->stopRequested &&
-        !journal_->claimDecisionLaunch(session->stored)) {
+    // A queued decision must not be recovered after an acknowledged Stop.
+    const bool undispatchedDecision = session->decisionLaunchPending;
+    if (undispatchedDecision && !journal_->claimDecisionLaunch(session->stored)) {
         return error(QStringLiteral("journal_error"),
                      QStringLiteral("Could not persist Stop for the queued decision reply."));
     }
@@ -2198,6 +2197,21 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     QTimer::singleShot(0, approvals_, [this, sessionId, generation] {
         approvals_->cancelPending(sessionId, generation, false);
     });
+    if (undispatchedDecision) {
+        // There is no provider prompt to interrupt. End the local turn now, even if
+        // initialization is stalled. Its queued dispatch guard can no longer claim it.
+        session->decisionLaunchPending = false;
+        session->startingTurn = false;
+        session->interruptPending = false;
+        session->mutationOrigin.revoke();
+        releaseTurnAttachments(*session);
+        session->stored.turnId.clear();
+        session->stored.state = QStringLiteral("interrupted");
+        journal_->upsertSession(session->stored);
+        appendEvent(*session, QStringLiteral("turn.completed"),
+                    turnCompletion(*session, QStringLiteral("interrupted")));
+        return ok({{QStringLiteral("accepted"), true}});
+    }
     if (session->stored.adapter == QStringLiteral("claude") ||
         session->stored.adapter == QStringLiteral("cursor") ||
         session->stored.adapter == QStringLiteral("copilot")) {

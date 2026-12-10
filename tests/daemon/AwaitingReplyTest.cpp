@@ -186,6 +186,7 @@ class AwaitingReplyTest final : public QObject {
         QTest::newRow("restart-before-dispatch") << "recover";
         QTest::newRow("restart-during-claude-initialize") << "queued";
         QTest::newRow("stop-during-claude-initialize-then-restart") << "stop-queued";
+        QTest::newRow("stop-during-claude-initialize-without-restart") << "stop-live";
         QTest::newRow("restart-after-dispatch") << "claimed";
     }
 
@@ -335,7 +336,7 @@ class AwaitingReplyTest final : public QObject {
             QCOMPARE(fixture.count(id, "user.message"), 2);
             return;
         }
-        if (flow == "queued" || flow == "stop-queued") {
+        if (flow == "queued" || flow == "stop-queued" || flow == "stop-live") {
             fixture.claude->stop(); // The next turn must wait for a fresh initialization.
             const auto executable = fixture.directory.filePath(fixtureName("fake-claude"));
             QFile script(scriptSourcePath(executable));
@@ -343,9 +344,12 @@ class AwaitingReplyTest final : public QObject {
             const auto original = script.readAll();
             script.close();
             auto delayed = original;
-            delayed.replace("    if method == 'initialize':", "    if method == 'initialize':\n"
-                                                              "        log('initialize-held')\n"
-                                                              "        threading.Event().wait(60)");
+            delayed.replace("    if method == 'initialize':",
+                            "    if method == 'initialize':\n"
+                            "        import os\n"
+                            "        log('initialize-held')\n"
+                            "        while not os.path.exists(log_path + '.release'):\n"
+                            "            threading.Event().wait(0.02)");
             const auto write = [&](const QByteArray& text) {
                 if (!script.open(QIODevice::WriteOnly | QIODevice::Truncate))
                     return false;
@@ -360,7 +364,7 @@ class AwaitingReplyTest final : public QObject {
             QVERIFY(!logText(fixture.claudeLog).contains(reply.toUtf8()));
             const auto stored = fixture.journal->sessions().first();
             QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
-            if (flow == "stop-queued") {
+            if (flow == "stop-queued" || flow == "stop-live") {
                 const auto stop = [&] {
                     return localOwnerRequest(fixture.host.get(),
                                              request("session.interrupt", {}, id, 1));
@@ -372,8 +376,29 @@ class AwaitingReplyTest final : public QObject {
                 QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
                 QVERIFY(sql(fixture, "DROP TRIGGER reject_stop"));
                 QVERIFY(stop().value("accepted").toBool());
-                QVERIFY(stop().value("accepted").toBool());
+                QCOMPARE(stop().value("error_code").toString(), "turn_not_running");
                 QVERIFY(fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+                QCOMPARE(fixture.count(id, "turn.completed"), 2);
+                const auto end = fixture.payloads(id, "turn.completed").last();
+                QCOMPARE(end.value("status").toString(), "interrupted");
+                QCOMPARE(end.value("reason").toString(), "user");
+            }
+            if (flow == "stop-live") {
+                QVERIFY(answerIpc().value("duplicate").toBool());
+                const QString followUp = "An unrelated follow-up.";
+                const auto errors = fixture.count(id, "runtime.error");
+                QCOMPARE(fixture.start("claude", followUp, id, path), id);
+                QCOMPARE(fixture.count(id, "user.message"), 3);
+                QCOMPARE(fixture.count(id, "turn.completed"), 2);
+                QFile release(fixture.claudeLog + ".release");
+                QVERIFY(release.open(QIODevice::WriteOnly));
+                release.close();
+                QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 3, 5000);
+                QCOMPARE(fixture.count(id, "runtime.error"), errors);
+                QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 0);
+                const auto sent = QStringLiteral("turn:") + id + ':' + followUp;
+                QCOMPARE(logText(fixture.claudeLog).count(sent.toUtf8()), 1);
+                return;
             }
             fixture.host.reset();
             fixture.claude.reset(); // Drop the in-memory queue without invoking callbacks.

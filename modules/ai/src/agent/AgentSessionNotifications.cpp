@@ -345,7 +345,8 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         return;
     }
     if (method == "daemon/decisionRequested") {
-        const auto row = decisionCard(params.value("decision").toObject(), true);
+        const auto row =
+            decisionCard(params.value("decision").toObject(), params.value("active").toBool());
         const auto item = row.value("itemId").toString();
         if (!item.isEmpty() && messageIndexForItem(session, item) < 0)
             session->messageIndexByItem.insert(item, appendMessage(session, row));

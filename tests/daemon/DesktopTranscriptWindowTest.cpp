@@ -22,6 +22,81 @@ class DesktopTranscriptWindowTest final : public QObject {
     void init() { transcript_paging::setPageCounts({1, 1, false, false}); }
     void cleanup() { transcript_paging::setPageCounts({}); }
 
+    void liveDecisionUsesCurrentCheckout_data() {
+        QTest::addColumn<bool>("switched");
+        QTest::newRow("same-checkout") << false;
+        QTest::newRow("next-checkout-changed") << true;
+    }
+
+    void liveDecisionUsesCurrentCheckout() {
+        QFETCH(bool, switched);
+        Environment env;
+        QVERIFY(env.directory.isValid());
+        QVERIFY(writeToken(env.directory));
+        const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
+        const QString id = "live-decision";
+        rememberConversation(path, id);
+        FakeDaemon daemon(
+            env.directory.filePath("daemon.sock"),
+            [&](const QString& type, const QJsonObject&) -> QJsonObject {
+                if (type == "session.list")
+                    return {{"transcript_window_version", 1},
+                            {"sessions", QJsonArray{QJsonObject{{"session_id", id},
+                                                                {"worktree_path", path},
+                                                                {"session_generation", 1},
+                                                                {"context_revision", 1},
+                                                                {"state", "running"},
+                                                                {"last_event_cursor", 1}}}}};
+                if (type == "session.transcript_window")
+                    return {
+                        {"transcript_window_version", 1},
+                        {"session_id", id},
+                        {"session_generation", 1},
+                        {"events", QJsonArray{windowEvent(id, "user.message",
+                                                          {{"text", "Check checkout A"}}, 1, 1)}},
+                        {"before_cursor", 1},
+                        {"snapshot_cursor", 1},
+                        {"projection_revision", 1},
+                        {"current_turn_sequence", 1},
+                        {"state", "running"},
+                        {"pending_approvals", QJsonArray{}}};
+                return {};
+            });
+        QVERIFY(daemon.listening);
+        daemon.features.append("session.decision_reply/1");
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        desktop.activate(path);
+        QTRY_VERIFY(!desktop.messages(path).isEmpty());
+        if (switched)
+            daemon.push(
+                liveEvent(id, "conversation.context_changed", {{"context_revision", 2}}, 2, 1));
+        const QJsonObject request{
+            {"request_id", "approve-a"},
+            {"session_id", id},
+            {"session_generation", 1},
+            {"revision", 1},
+            {"turn_sequence", 1},
+            {"context_revision", 1},
+            {"summary", "Proceed in checkout A?"},
+            {"choices",
+             QJsonArray{QJsonObject{{"id", "yes"}, {"label", "Proceed"}, {"reply", "Yes"}},
+                        QJsonObject{{"id", "no"}, {"label", "Decline"}, {"reply", "No"}}}}};
+        daemon.push(liveEvent(
+            id, "turn.completed",
+            {{"status", "completed"}, {"awaiting_reply", true}, {"decision_request", request}}, 3,
+            1));
+        const auto cardStatus = [&] {
+            for (const auto& item : desktop.messages(path)) {
+                const auto row = item.toMap();
+                if (row.value("subtype") == "decision")
+                    return row.value("status").toString();
+            }
+            return QString{};
+        };
+        QTRY_COMPARE(cardStatus(), switched ? QStringLiteral("expired") : QStringLiteral("open"));
+    }
+
     // One page opens a conversation and five more arrive per lazy load, each
     // batch reaching the model as one change.
     void pagesArriveInBatches() {

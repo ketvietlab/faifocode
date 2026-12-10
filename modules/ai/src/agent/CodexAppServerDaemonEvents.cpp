@@ -486,9 +486,15 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
              (found->windowReady && sessionId == daemonRestorePrioritySession_)) &&
             daemon_ && daemon_->hasFeature("session.decision_reply/1")) {
             const auto request = data.value("decision_request").toObject();
-            if (!request.isEmpty())
-                emit notificationReceived("daemon/decisionRequested",
-                                          {{"threadId", sessionId}, {"decision", request}});
+            if (!request.isEmpty()) {
+                const bool active = request.value("context_revision") == found->contextRevision &&
+                                    request.value("session_generation") == generation &&
+                                    request.value("turn_sequence") == sequence &&
+                                    sequence >= found->turnSequence;
+                emit notificationReceived(
+                    "daemon/decisionRequested",
+                    {{"threadId", sessionId}, {"decision", request}, {"active", active}});
+            }
         }
         emitNotice();
         found->turnId.clear();

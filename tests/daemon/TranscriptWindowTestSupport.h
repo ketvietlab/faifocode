@@ -92,6 +92,7 @@ class FakeDaemon final : public QObject {
     }
 
     bool listening{false};
+    QJsonArray features;
     QStringList received;
     QList<QJsonObject> envelopes;
 
@@ -111,8 +112,9 @@ class FakeDaemon final : public QObject {
             const QString type = envelope.value("message_type").toString();
             received.append(type);
             envelopes.append(envelope);
-            QJsonObject payload =
-                type == "daemon.hello" ? QJsonObject{{"ok", true}} : handler_(type, envelope);
+            QJsonObject payload = type == "daemon.hello"
+                                      ? QJsonObject{{"ok", true}, {"features", features}}
+                                      : handler_(type, envelope);
             if (payload.value("__defer_test_response").toBool())
                 continue;
             if (!payload.contains("ok"))

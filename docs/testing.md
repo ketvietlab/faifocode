@@ -11,10 +11,12 @@ ctest --preset dev
 ```
 
 Structured decision replies (ADR 0112) run `faifocode_awaiting_reply_tests` and
-`faifocode_daemon_worktree_context_tests` against fake providers. Cover a request
+`faifocode_daemon_worktree_context_tests` against fake providers and
+`faifocode_desktop_transcript_window_tests` for live action projection. Cover a request
 made after switching the next Codex turn's checkout, and a Stop while the decision
-reply is queued behind provider initialization, including a journal failure and
-restart after a successful Stop.
+reply is queued behind provider initialization. Cover a failed Stop write, restart
+after Stop, and a replacement prompt accepted while the same provider is still
+initializing.
 
 Team provider switch (T-2, `team.provider.set`): run `faifocode_team_provider_switch_tests`
 with the team protocol, remote, flow and agent-tools fixtures and the provider handoff

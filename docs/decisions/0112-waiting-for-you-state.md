@@ -85,11 +85,14 @@ available. A leader must still be on the recorded team's integration checkout
 branch or the exact Planning checkout and round. The intent survives provider
 initialization and session preparation queues. The adapter consumes it at the
 outgoing prompt write boundary, after rechecking the host's execution scope.
-Stop removes an undispatched intent durably before acknowledging the command.
+Stop removes an undispatched intent durably and ends the local turn immediately,
+without waiting for provider initialization. A queued callback cannot revive the
+stopped turn or affect a newer turn.
 Once stopped or once dispatch may have reached the provider, the reply is never
 replayed automatically. Recovery does not create a second owner message.
 
-A later turn, generation or execution context makes old choices read-only.
+A later turn, generation or execution context makes old choices read-only in
+both live events and restored transcript windows.
 Mark as done journals `decision.dismissed` and sends no owner response. Neither
 composer text nor a new automatic turn becomes a structured decision reply.
 

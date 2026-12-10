@@ -120,6 +120,7 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                       QStringLiteral("The decision's original checkout is no longer available."));
         return;
     }
+    const qint64 decisionTurn = it->decisionLaunchPending ? it->stored.currentTurnSequence : 0;
     noteProviderRuntime(sessionId, generation);
     prepareManagedTaskOrigin(*it, options);
     const qint64 compactWindow = options.value(QStringLiteral("compactWindow")).toInteger();
@@ -153,13 +154,16 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
         addCodexAgentTools(*it, params, context_harness::codexCompactConfig(compactWindow));
         adapter_->call(
             QStringLiteral("thread/start"), params,
-            [this, sessionId, generation, input, options, compactWindow,
+            [this, sessionId, generation, input, options, compactWindow, decisionTurn,
              epoch = params.value("managedTransportEpoch").toString()](
                 const QJsonObject& result, const QString& providerError) {
                 auto current = sessions_.find(sessionId);
                 if (current == sessions_.end() || current->stored.generation != generation) {
                     return;
                 }
+                if (decisionTurn && (!current->decisionLaunchPending ||
+                                     current->stored.currentTurnSequence != decisionTurn))
+                    return;
                 if (!isManagedTaskEpoch(*current, epoch))
                     return;
                 if (!providerError.isEmpty()) {
@@ -198,13 +202,16 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                        {QStringLiteral("excludeTurns"), true}};
     addCodexAgentTools(*it, params, context_harness::codexCompactConfig(compactWindow));
     adapter_->call(QStringLiteral("thread/resume"), params,
-                   [this, sessionId, generation, input, options, compactWindow,
+                   [this, sessionId, generation, input, options, compactWindow, decisionTurn,
                     epoch = params.value("managedTransportEpoch").toString()](
                        const QJsonObject& result, const QString& providerError) {
                        auto current = sessions_.find(sessionId);
                        if (current == sessions_.end() || current->stored.generation != generation) {
                            return;
                        }
+                       if (decisionTurn && (!current->decisionLaunchPending ||
+                                            current->stored.currentTurnSequence != decisionTurn))
+                           return;
                        if (!isManagedTaskEpoch(*current, epoch))
                            return;
                        if (!providerError.isEmpty()) {
@@ -282,10 +289,13 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
         params.insert(QStringLiteral("teamRole"), teamRole);
     claude->call(
         QStringLiteral("turn/start"), params,
-        [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString()](
-            const QJsonObject& result, const QString& providerError) {
+        [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString(),
+         turn = it->stored.currentTurnSequence](const QJsonObject& result,
+                                                const QString& providerError) {
             auto current = sessions_.find(sessionId);
-            if (current == sessions_.end() || current->stored.generation != generation) {
+            if (current == sessions_.end() || current->stored.generation != generation ||
+                current->stored.currentTurnSequence != turn ||
+                current->stored.state == QStringLiteral("interrupted")) {
                 return;
             }
             if (!isManagedTaskEpoch(*current, epoch))
@@ -361,10 +371,13 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
         params.insert(QStringLiteral("teamRole"), teamRole);
     target->call(
         QStringLiteral("turn/start"), params,
-        [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString()](
-            const QJsonObject& result, const QString& providerError) {
+        [this, sessionId, generation, epoch = params.value("managedTransportEpoch").toString(),
+         turn = it->stored.currentTurnSequence](const QJsonObject& result,
+                                                const QString& providerError) {
             auto current = sessions_.find(sessionId);
-            if (current == sessions_.end() || current->stored.generation != generation)
+            if (current == sessions_.end() || current->stored.generation != generation ||
+                current->stored.currentTurnSequence != turn ||
+                current->stored.state == QStringLiteral("interrupted"))
                 return;
             if (!isManagedTaskEpoch(*current, epoch))
                 return; // A late callback cannot acknowledge or fail a replacement turn.
@@ -436,9 +449,12 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
     }
     adapter_->call(
         QStringLiteral("turn/start"), params,
-        [this, sessionId, generation](const QJsonObject& result, const QString& providerError) {
+        [this, sessionId, generation, turn = it->stored.currentTurnSequence](
+            const QJsonObject& result, const QString& providerError) {
             auto current = sessions_.find(sessionId);
-            if (current == sessions_.end() || current->stored.generation != generation) {
+            if (current == sessions_.end() || current->stored.generation != generation ||
+                current->stored.currentTurnSequence != turn ||
+                current->stored.state == QStringLiteral("interrupted")) {
                 return;
             }
             current->startingTurn = false;
