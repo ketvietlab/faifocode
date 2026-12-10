@@ -798,6 +798,11 @@ class TeamPageTest final : public QObject {
             QVERIFY(page.findChild<QWidget*>("teamPlanningRound")
                         ->grab()
                         .save(directory + "/planning-target-interrupted.png"));
+        round.insert("merge_recovery_available", false);
+        data.insert("planning_round", round);
+        data.insert("revision", data.value("revision").toInt() + 1);
+        daemon_.answers.insert("team.planning.merge", {{"ok", true}, {"team", data}});
+        daemon_.answers.insert("team.get", {{"ok", true}, {"team", data}});
         const auto firstRequest = daemon_.last("team.planning.merge").value("request_id");
         daemon_.hold = true;
         checkAgain->click();
@@ -810,11 +815,15 @@ class TeamPageTest final : public QObject {
         daemon_.hold = false;
         while (!daemon_.late.isEmpty())
             daemon_.late.takeFirst()();
+        QTRY_COMPARE(phase(), "Merging and verifying");
+        QVERIFY(!page.findChild<QLabel*>("teamPlanningTargetChanged"));
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
 
         block.insert("host_state", "merged");
         block.insert("merge_requested", true);
         change("merge_failed", block);
-        QTRY_VERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
+        QTRY_COMPARE(phase(), "Merge not verified");
+        QVERIFY(page.findChild<QLabel*>("teamPlanningTargetChanged"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryTarget"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningRetryVerification"));
         QCOMPARE(daemon_.count("team.start"), 0);
