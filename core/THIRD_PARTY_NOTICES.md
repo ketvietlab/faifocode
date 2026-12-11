@@ -18,7 +18,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | libvterm | `v0.3.3` | `third_party/licenses/libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `third_party/licenses/miniz-MIT.txt` |
 | Porto Faifo Sans and Porto Faifo Mono | 1.1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
-| FaifoQt | `5a2c9b6ab4003dcbf8a506e4ff3958ea37789018` — https://github.com/ketvietlab/faifo-qt | `third_party/licenses/FaifoQt-MPL-2.0.txt` |
+| FaifoQt | `06db6bc424d147c1efc41a450004cc6e454737d2` — https://github.com/ketvietlab/faifo-qt | `third_party/licenses/FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 | `third_party/licenses/Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
 | FaifoTerm app icon (`assets/brand/faifoterm.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `third_party/licenses/Porto-Faifo-OFL-1.1.txt` (licence text) |

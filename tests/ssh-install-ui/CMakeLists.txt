@@ -10,7 +10,7 @@ if(NOT TARGET FaifoQt::Widgets)
     set(FAIFOQT_INSTALL OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(faifoqt
         GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-        GIT_TAG 052579e013d67f0419091385c7365a3eb9fa1e00)
+        GIT_TAG 06db6bc424d147c1efc41a450004cc6e454737d2)
     FetchContent_MakeAvailable(faifoqt)
 endif()
 qt_add_executable(faifocode_ssh_install_ui_tests
