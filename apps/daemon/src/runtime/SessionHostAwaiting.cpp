@@ -3,6 +3,7 @@
 #include "runtime/AwaitingReply.h"
 #include "storage/LocalJournal.h"
 
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
 #include <QRegularExpression>
@@ -283,13 +284,17 @@ void SessionHost::recoverDecisionLaunches() {
         const auto prompt = event.value("payload").toObject();
         auto input = launch.value("input").toArray();
         const auto options = launch.value("options").toObject();
-        if (!decisionLaunchScopeMatches(*session, launch) || input.isEmpty() ||
+        const auto sourceCursor = launch.value("source_turn_cursor").toInteger();
+        if ((sourceCursor > 0 && sourceCursor != event.value("cursor").toInteger()) ||
+            !decisionLaunchScopeMatches(*session, launch) || input.isEmpty() ||
             prompt.value("decision_reply").toObject().value("source") != "owner") {
             failTurnStart(*session,
                           QStringLiteral("The decision's original scope is no longer available."));
             continue;
         }
         session->submittedContextRevision = stored.contextRevision;
+        session->submittedSourceCursor = sourceCursor;
+        session->submittedExecutionDirectory = launch.value("worktree").toString();
         noteWorktreesBeforeTurn(*session);
         if (teams_)
             teams_->userMessageReceived(id);
@@ -303,6 +308,14 @@ bool SessionHost::decisionLaunchScopeMatches(const Session& session,
     const auto& stored = session.stored;
     const auto* team = leaderIntegrationTeam(stored.id);
     const auto* round = team ? team->activePlanningRound() : nullptr;
+    // Legacy queued replies can still dispatch under the existing checks, but do
+    // not acquire a transcript receipt from whichever checkout exists now.
+    if (launch.contains("source_turn_cursor")) {
+        const auto root = journal_->recordedTurnCheckoutRoot(
+            stored, stored.contextRevision, launch.value("source_turn_cursor").toInteger());
+        if (root.isEmpty() || root != QFileInfo(stored.worktreePath).canonicalFilePath())
+            return false;
+    }
     return launch.value("worktree") == stored.worktreePath &&
            launch.value("context_revision") == stored.contextRevision &&
            launch.value("options").toObject().value("provider") == stored.adapter &&

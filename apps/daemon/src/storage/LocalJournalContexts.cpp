@@ -293,6 +293,24 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
     return result;
 }
 
+QString LocalJournal::recordedTurnCheckoutRoot(const StoredSession& session, qint64 revision,
+                                               qint64 acceptedCursor) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT path, checkout_identity FROM transcript_turn_checkouts "
+                  "WHERE session_id=? AND generation=? AND cursor=? "
+                  "AND context_revision=?");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(acceptedCursor);
+    query.addBindValue(revision);
+    if (!query.exec() || !query.next())
+        return {};
+    const auto root = QFileInfo(query.value(0).toString()).canonicalFilePath();
+    const auto identity = query.value(1).toString();
+    return !root.isEmpty() && !identity.isEmpty() && checkoutIdentity(root) == identity ? root
+                                                                                        : QString{};
+}
+
 QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
                                              qint64 cursor, const QString& turnId,
                                              bool requireTurnReceipt) const {
@@ -327,20 +345,8 @@ QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint6
                 if (accepted < 1 || accepted >= turnStart ||
                     (accepted <= inherited) != (cursor <= inherited))
                     return {};
-                query.prepare("SELECT path, checkout_identity FROM transcript_turn_checkouts "
-                              "WHERE session_id=? AND generation=? AND cursor=? "
-                              "AND context_revision=?");
-                query.addBindValue(session.id);
-                query.addBindValue(session.generation);
-                query.addBindValue(accepted);
-                query.addBindValue(revision);
-                if (!query.exec() || !query.next())
-                    return {};
-                const auto root = QFileInfo(query.value(0).toString()).canonicalFilePath();
-                const auto identity = query.value(1).toString();
-                return !root.isEmpty() && !identity.isEmpty() && checkoutIdentity(root) == identity
-                           ? root
-                           : QString{};
+                query.finish();
+                return recordedTurnCheckoutRoot(session, revision, accepted);
             }
         }
     }

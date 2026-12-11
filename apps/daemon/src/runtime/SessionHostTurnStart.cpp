@@ -130,9 +130,8 @@ bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
     auto current = sessions_.find(id);
     if (current == sessions_.end() || current->stored.generation != generation)
         return false;
-    const auto events =
-        journal_->appendTurnStart(current->stored, prompt, configuration, error, executionSource,
-                                  decisionLaunch);
+    const auto events = journal_->appendTurnStart(current->stored, prompt, configuration, error,
+                                                  executionSource, decisionLaunch);
     if (events.isEmpty())
         return false;
     current->lastJournalError.clear();

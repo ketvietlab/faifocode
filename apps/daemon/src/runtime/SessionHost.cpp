@@ -1673,13 +1673,14 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         if (it->stored.contextRevision > 1) {
             const QJsonObject context{{"worktree_path", turnDirectory},
                                       {"context_revision", it->stored.contextRevision}};
-            input.append(
-                QJsonObject{{"type", "text"},
-                            {"text", QStringLiteral("FaifoCode execution context for this turn: %1. "
-                                           "Earlier messages may reference other worktrees. Re-read the "
-                                           "target worktree's instructions and files before editing.")
-                                         .arg(QString::fromUtf8(QJsonDocument(context).toJson(
-                                             QJsonDocument::Compact)))}});
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral("FaifoCode execution context for this turn: %1. "
+                                "Earlier messages may reference other worktrees. Re-read the "
+                                "target worktree's instructions and files before editing.")
+                     .arg(QString::fromUtf8(
+                         QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
         }
         if (worktreeMissing)
             input.append(QJsonObject{
@@ -1700,7 +1701,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                      QStringLiteral(
                          "Managed Planning round %1, revision %2. "
                          "Your checkout is %3. Use team_planning_write "
-                         "for %4. Include the returned plan_link in your chat reply after presenting. "
+                         "for %4. Include the returned plan_link in your chat reply after "
+                         "presenting. "
                          "Use team_get for current scope and PR state. "
                          "Do not create or assign implementation tasks before "
                          "the verified merge. This turn is read-only outside the plan tool.")
@@ -1729,7 +1731,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         !worktreeMissing || turnDirectory == worktreeCatalogRoot(*it) ? turnDirectory : QString{};
     const bool accepted =
         appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration, turnDirectory,
-                                                   source, &appendError, decisionLaunch);
+                                                  source, &appendError, decisionLaunch);
     if (acceptingHost.isNull())
         return error("session_unavailable", "The session host closed during turn acceptance.");
     it = sessions_.find(sessionId);

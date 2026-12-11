@@ -73,7 +73,10 @@ QJsonArray LocalJournal::appendTurnStart(const StoredSession& session, const QJs
         launch.addBindValue(session.id);
         launch.addBindValue(session.generation);
         launch.addBindValue(session.currentTurnSequence + 1);
-        launch.addBindValue(QJsonDocument(decisionLaunch).toJson(QJsonDocument::Compact));
+        auto payload = decisionLaunch;
+        if (executionSource)
+            payload.insert("source_turn_cursor", first);
+        launch.addBindValue(QJsonDocument(payload).toJson(QJsonDocument::Compact));
         if (!launch.exec())
             return fail(launch.lastError().text());
     }
