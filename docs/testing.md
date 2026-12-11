@@ -805,7 +805,9 @@ For transcript source changes, activate the actual Read title (mouse and keyboar
 and Open resource button in live and restored rows after switching checkouts.
 Verify the normal source editor, line position, and literal percent escapes and
 special characters. Exercise dynamic reads and Codex structured `cat` and `sed`
-read actions before switching, after switching and after daemon restart. Titles
+read actions before switching, after switching and after daemon restart. Include
+leading and interior dot components, and refuse parent traversal, malformed
+selectors, and symlink aliases even when they would lead to a recorded file. Titles
 must refuse without a source cursor, turn receipt or completed structured read
 evidence, and when a different checkout replaces the original at the same path.
 Fork and reopen the journal to check inherited

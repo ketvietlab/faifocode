@@ -602,7 +602,8 @@ class DaemonWorktreeContextTest final : public QObject {
                                {"name", "README.md"},
                                {"command", "cat README.md"}};
         const auto check = [&](const QString& label, const QString& turn, const QJsonValue& actions,
-                               const QJsonValue& exit, bool expected) {
+                               const QJsonValue& exit, bool expected,
+                               const QString& requested = QString{}) {
             const QJsonObject item{{"type", "commandExecution"}, {"id", label},
                                    {"status", "completed"},      {"cwd", f.a},
                                    {"command", "cat README.md"}, {"aggregatedOutput", note},
@@ -611,14 +612,39 @@ class DaemonWorktreeContextTest final : public QObject {
                 "conversation", 1, "item.completed",
                 {{"context_revision", 1}, {"turn_id", turn}, {"item", item}});
             QVERIFY(cursor > 0);
-            const auto reply = f.call("session.resource.resolve", label,
-                                      {{"event_cursor", cursor}, {"path", note}});
+            const auto reply = f.call(
+                "session.resource.resolve", label,
+                {{"event_cursor", cursor}, {"path", requested.isEmpty() ? note : requested}});
             if (expected)
                 QCOMPARE(reply["worktree_path"].toString(), QFileInfo(f.a).canonicalFilePath());
             else
                 QCOMPARE(reply["error_code"].toString(), "resource_context_unknown");
         };
         check("valid-read", "verified", QJsonArray{read}, 0, true);
+        const auto actionAt = [&read](const QString& path) {
+            auto action = read;
+            action.insert("path", path);
+            return QJsonArray{action};
+        };
+        check("dot-read", "verified", actionAt("./README.md"), 0, true, "./README.md");
+        check("dotted-request", "verified", actionAt("./README.md"), 0, true, f.a + "/./README.md");
+        check("parent-request", "verified", QJsonArray{read}, 0, false, f.a + "/../repo/README.md");
+        check("parent-evidence", "verified", actionAt("../repo/./README.md"), 0, false);
+        check("duplicate-separator", "verified", actionAt(".//README.md"), 0, false);
+        check("terminal-dot", "verified", actionAt("./README.md/."), 0, false);
+        const auto other = QDir(f.b).filePath("README.md");
+        QFile outside(other);
+        QVERIFY(outside.open(QIODevice::WriteOnly));
+        QCOMPARE(outside.write("other"), 5);
+        outside.close();
+        check("outside-unreported", "verified", QJsonArray{read}, 0, false, other);
+#if defined(Q_OS_UNIX)
+        QVERIFY(QFile::link(note, QDir(f.a).filePath("inside-link.md")));
+        QVERIFY(QFile::link(f.b, QDir(f.a).filePath("outside-link")));
+        check("symlink-evidence", "verified", actionAt("./inside-link.md"), 0, false);
+        check("outside-symlink", "verified", actionAt("outside-link/./README.md"), 0, false, other);
+        check("symlink-parent", "verified", actionAt("outside-link/../repo/./README.md"), 0, false);
+#endif
         check("missing-receipt", "unverified", QJsonArray{read}, 0, false);
         check("missing-action", "verified", QJsonArray{}, 0, false);
         check("wrong-action", "verified",

@@ -63,7 +63,7 @@ class ReadOnlyWorkspaceFiles final {
     [[nodiscard]] QJsonObject search(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject file(const QJsonObject& request) const;
     [[nodiscard]] QJsonObject diff(const QJsonObject& request) const;
-    // Validates an exact absolute selector. Historical events can normalize only fixed
+    // Validates an absolute selector, permitting only inert dot components and fixed
     // system aliases. Live requests and events also verify the current canonical target.
     [[nodiscard]] static QString recordedFileSelector(const QString& absolutePath);
     [[nodiscard]] static QString canonicalRecordedFile(const QString& absolutePath);

@@ -354,7 +354,7 @@ class TranscriptFileOpeningTest final : public QObject {
         const QString planName = QStringLiteral("Kế hoạch #1.md");
         const QString fileName = "example.txt";
         const QString parenName = "guide(v2).txt";
-        const QStringList resourceNames{"100 .md", "100%20.md", planName};
+        const QStringList resourceNames{"100 .md", "README.md", "100%20.md", planName};
         const auto parenPath = QDir(worktree).filePath(parenName);
         const auto planPath = QDir(worktree).filePath(planName);
         const auto sourcePath = QDir(worktree).filePath(fileName);
@@ -667,10 +667,10 @@ class TranscriptFileOpeningTest final : public QObject {
             group->setZ(100);
             for (const auto& name : resourceNames) {
                 const auto path = QDir(worktree).filePath(name);
-                const int line = name == QStringLiteral("100%20.md") ? 1 : 2;
+                const int line = (name == "README.md" || name == "100%20.md") ? 1 : 2;
                 const auto matches = [&](QQuickItem* item) {
                     return item->objectName() == "transcriptActivityRow" &&
-                           item->property("target").toString() == path;
+                           QDir::cleanPath(item->property("target").toString()) == path;
                 };
                 QQuickItem* row = nullptr;
                 QTRY_VERIFY2((row = findVisual(group.get(), matches, findVisual)),

@@ -187,15 +187,17 @@ for line in sys.stdin:
         if text == 'transcript-link-evidence':
             for index, path in enumerate(json.loads(os.environ.get('FAIFOCODE_FAKE_CODEX_RESOURCE_READS', '[]'))):
                 item = {'id': 'resource-' + str(index) + '-' + turn_id, 'status': 'completed'}
+                cwd = os.path.dirname(path)
+                name = os.path.basename(path)
+                dotted_path = cwd + '/./' + name
                 if index == 0:
                     item.update(type='dynamicToolCall', tool='Read',
-                                arguments={'file_path': path, 'offset': 2, 'limit': 2})
+                                arguments={'file_path': dotted_path, 'offset': 2, 'limit': 2})
                 else:
-                    cwd = os.path.dirname(path)
-                    name = os.path.basename(path)
                     # Codex ParsedCommand.Read carries command/name/path, but no line range.
-                    command = ('cat ' if index == 1 else "sed -n '2,3p' ") + shlex.quote(name)
-                    action_path = name if index == 1 else path
+                    action_path = ('./' + name if index == 1 else name if index == 2
+                                   else dotted_path)
+                    command = ('cat ' if index < 3 else "sed -n '2,3p' ") + shlex.quote(action_path)
                     item.update(type='commandExecution', command=command, cwd=cwd, exitCode=0,
                                 aggregatedOutput='fixture\n',
                                 commandActions=[{'type': 'read', 'command': command,
