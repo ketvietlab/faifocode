@@ -10,6 +10,16 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
+Structured decision replies (ADR 0112) run `faifocode_awaiting_reply_tests` and
+`faifocode_daemon_worktree_context_tests` against fake providers and
+`faifocode_desktop_transcript_window_tests` for live action projection. Cover a request
+made after switching the next Codex turn's checkout, and a Stop while the decision
+reply is queued behind provider initialization. Cover a failed Stop write, restart
+after Stop, and a replacement prompt while the same provider is still initializing.
+Exercise Codex and ACP on shared and isolated transports. Release delayed setup
+after Stop, verify stale callbacks never send the stopped reply, and verify the
+same replacement command can be retried after a shared ACP pre-journal refusal.
+
 Team provider switch (T-2, `team.provider.set`): run `faifocode_team_provider_switch_tests`
 with the team protocol, remote, flow and agent-tools fixtures and the provider handoff
 tests (`faifocode_daemon_claude_adapter_tests`, `faifocode_turn_acceptance_tests`). It runs
@@ -547,6 +557,22 @@ already read changes nothing. Run it with `faifocode_team_page_tests` after chan
 `apps/desktop/src/teams`.
 
 ## Minimum verification
+
+For Desktop retry after a stopped provider's setup, run
+`faifocode_desktop_daemon_client_tests`, `faifocode_desktop_transcript_window_tests`,
+`faifocode_agent_tests` and `faifocode_awaiting_reply_tests`. The Qt composer fixture uses authenticated
+local IPC and shared fake ACP. It checks a refused message is absent from the
+transcript and journal, Retry preserves command identity and uses the current
+read-only policy, and permission changes are refused during admitted provider
+setup. It checks original image bytes after a post-admission path replacement
+and refusal before journaling for an overwrite, deletion, replacement, or
+symlink before Retry. The newer draft and the draft in another conversation
+remain independent. A Qt bridge fixture uses real authenticated IPC and a
+socket barrier in fake Codex during shared and isolated `thread/resume`. It
+checks an unchanged checkout dispatches once with the original image, a
+deleted or replaced checkout fails without dispatch even when the main
+worktree has the same image path, and Stop fences a late setup reply.
+Shared Desktop and IPC headers require the full Pro build and unfiltered suite.
 
 Staged inventory/review-gate changes run
 `python3 -m unittest discover -s tests/hygiene -p 'test_*.py'` and
@@ -1167,7 +1193,9 @@ synthetic no-response frames, prompt UUID matching, explicit startup errors, and
 visible failure on EOF or a bounded wait without an answer. These use a fake SDK
 and consume no provider quota. `faifocode_daemon_worktree_context_tests` verifies that the response
 preferences reach the Codex developer instructions once, stay out of start and
-steer input, and stay out of the journal; `faifocode_browser_provider_integration_tests`
+steer input, and stay out of the journal. Switched turns retain the provider-only
+path and revision note without requiring another checkout check or announcement.
+`faifocode_browser_provider_integration_tests`
 checks that Claude, Codex and Cursor host instructions contain them exactly once. Claude/Cursor adapter fixtures retain the full provider prompt in
 their logs and strip the suffix only when dispatching test commands.
 

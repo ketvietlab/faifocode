@@ -1475,7 +1475,7 @@ Item {
     }
 
     function submitCurrentPrompt() {
-        if (!agentHost.agentAvailable || agentHost.steeringPending || root.copilotUnavailable)
+        if (!agentHost.agentAvailable || agentHost.steeringPending || root.copilotUnavailable || agentHost.unsentTurn.id)
             return
         const bridge = agentHost.scheduleBridge
         if (bridge && bridge.scheduleSet && bridge.newConversation && !agentHost.sessionRunning) {
@@ -1808,6 +1808,31 @@ Item {
                             root.hiddenSetups = hidden
                             workspaceToast.show("Setup steps hidden. Open them again from the model button below, or Settings › Providers.")
                         }
+                    }
+                }
+
+                RowLayout {
+                    visible: !!agentHost.unsentTurn.id && !agentHost.transcriptOnly
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
+
+                    Kit.FaifoBanner {
+                        objectName: "unsentMessageBanner"
+                        Layout.fillWidth: true
+                        tone: Kit.FaifoTheme.BannerTone.Warning
+                        title: agentHost.unsentTurn.retrying ? qsTr("Retrying message…") : qsTr("Unsent message")
+                        message: (agentHost.unsentTurn.error || "") + "\n" +
+                                 String(agentHost.unsentTurn.text || "").slice(0, 160)
+                        actionText: agentHost.agentAvailable && !agentHost.sessionRunning &&
+                                    !agentHost.unsentTurn.retrying ? qsTr("Retry message") : ""
+                        onActionTriggered: agentHost.actOnUnsentTurn(agentHost.unsentTurn.id, true)
+                    }
+                    Kit.FaifoButton {
+                        objectName: "discardUnsentMessage"
+                        variant: Kit.FaifoTheme.ButtonVariant.Ghost
+                        text: qsTr("Discard unsent message")
+                        enabled: !agentHost.sessionRunning && !agentHost.unsentTurn.retrying
+                        onClicked: agentHost.actOnUnsentTurn(agentHost.unsentTurn.id, false)
                     }
                 }
 

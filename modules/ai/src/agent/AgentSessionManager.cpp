@@ -735,6 +735,10 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
         emit errorOccurred(QStringLiteral("This conversation already has an active agent turn."));
         return;
     }
+    if (!session->unsentTurn.isEmpty()) {
+        emit errorOccurred(QStringLiteral("Retry or discard the unsent message first."));
+        return;
+    }
     if (session->attaching ||
         (!session->historyLoaded && session->historyLoading && !session->historyRefreshingLatest)) {
         emit errorOccurred(QStringLiteral("Please wait for conversation history to load."));
@@ -850,7 +854,8 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     }
     QJsonArray input;
     QStringList imageSources;
-    if (const QString refused = attachmentInput(attachments, value, input, imageSources);
+    if (const QString refused =
+            attachmentInput(attachments, value, input, imageSources, server_->usesDaemon());
         !refused.isEmpty()) {
         emit errorOccurred(refused);
         return;
@@ -900,7 +905,10 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     // being appended as a second copy of the same prompt.
     session->pendingClientMessageId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     userMessage.insert(QStringLiteral("clientMessageId"), session->pendingClientMessageId);
-    appendMessage(session, userMessage);
+    // Current daemons publish the user row only after journal admission. Keep the
+    // local projection for providers without a transcript window.
+    if (!server_->hasDaemonTranscriptWindow())
+        appendMessage(session, userMessage);
     if (configurationChanged) {
         persistWorkspace(session->path);
         emitConfiguration(session);
@@ -910,18 +918,34 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
 }
 
 QString AgentSessionManager::attachmentInput(const QVariantList& attachments, const QString& text,
-                                             QJsonArray& input, QStringList& imageSources) {
+                                             QJsonArray& input, QStringList& imageSources,
+                                             bool pinImages) {
     QString attachmentText;
     for (const QVariant& entry : attachments) {
         const QString path = entry.toMap().value(QStringLiteral("path")).toString();
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly) || file.size() > 20 * 1024 * 1024)
             return QStringLiteral("Cannot attach file (unreadable or over 20 MB): %1").arg(path);
-        if (QImageReader(path).canRead()) {
+        if (QImageReader(&file).canRead()) {
             imageSources.append(QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString());
-            input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("localImage")},
-                                     {QStringLiteral("path"), QFileInfo(path).absoluteFilePath()}});
+            QJsonObject image{{"type", "localImage"}, {"path", QFileInfo(path).absoluteFilePath()}};
+            if (pinImages) {
+                constexpr qsizetype maximumBytes = 20 * 1024 * 1024;
+                if (!file.seek(0))
+                    return QStringLiteral("Cannot attach image: %1").arg(path);
+                const auto bytes = file.read(maximumBytes + 1);
+                if (bytes.isEmpty() || bytes.size() > maximumBytes ||
+                    file.error() != QFileDevice::NoError)
+                    return QStringLiteral("Cannot attach image: %1").arg(path);
+                image.insert(
+                    "desktop_image_sha256",
+                    QString::fromLatin1(
+                        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
+            }
+            input.append(image);
         } else {
+            if (!file.seek(0))
+                return QStringLiteral("Cannot attach file: %1").arg(path);
             const QByteArray bytes = file.read(512 * 1024 + 1);
             if (bytes.size() > 512 * 1024 || bytes.contains('\0'))
                 return QStringLiteral("Attach an image or a text file up to 512 KB: %1").arg(path);

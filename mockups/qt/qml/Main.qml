@@ -22,6 +22,9 @@ Basic.ApplicationWindow {
         "workspace", "workspace/welcome", "workspace/running", "workspace/question",
         "workspace/error", "workspace/atlas", "workspace/details", "workspace/report",
         "workspace/report-running", "workspace/report-details", "workspace/claude",
+        "workspace/decision", "workspace/decision-long", "workspace/decision-pending",
+        "workspace/decision-error", "workspace/decision-answered", "workspace/decision-declined",
+        "workspace/decision-custom", "workspace/decision-expired",
         "workspace/codex", "workspace/cursor", "workspace/turn-report", "editor", "editor/terminal",
         "editor/markdown", "editor/markdown-source", "editor/samples",
         "changes", "brand", "teams", "teams/board", "teams/task", "teams/large", "teams/two-reviewers", "teams/empty", "teams/ready", "teams/paused",
@@ -436,6 +439,7 @@ Basic.ApplicationWindow {
         schedules.hide()
         scheduledTranscript = false
         jobState = ""
+        workspace.decisionFixture = ""
         if (String(id).startsWith("schedules")) {
             screen = "workspace"
             schedules.showState(String(id).split("/")[1] || "")
@@ -523,7 +527,8 @@ Basic.ApplicationWindow {
         if (state === "storage-warning" || id === "settings/storage")
             storageWarning = true
         if (name === "workspace") {
-            const kind = state === "details" ? "activity" : state === "report-details" ? "report" : state
+            workspace.decisionFixture = state.startsWith("decision-") ? state.slice(9) : ""
+            const kind = workspace.decisionFixture !== "" ? "decision" : state === "details" ? "activity" : state === "report-details" ? "report" : state
             if (kind) {
                 for (const r of Fixtures.repositories) {
                     const match = r.conversations.find(c => c.transcript === kind)

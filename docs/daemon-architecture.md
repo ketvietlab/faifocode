@@ -33,6 +33,13 @@ or provider secrets intended for the service.
 
 ## Implemented local slice
 
+Desktop Retry pins the session scope, current policy and original checkout
+identity at admission. Provider setup and prompt dispatch may finish later, but
+Retry never adopts the usual missing-worktree fallback. A missing or replaced
+checkout fails the admitted turn with a “Message not sent” error. The journal
+keeps its text and image references without implying provider delivery, and
+the client does not substitute or consume a newer composer draft.
+
 The explicit economic context harness (ADR 0021) accepts
 `payload.options.compactWindow` on `session.start_turn`, including existing
 sessions that resume a native thread. It is an integer request from 100,000 to

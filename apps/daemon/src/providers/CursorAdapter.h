@@ -41,7 +41,8 @@ class CursorAdapter final : public AcpAdapter {
     [[nodiscard]] bool isAvailable() const override;
     [[nodiscard]] QString executable() const override;
 
-    void call(const QString& method, const QJsonObject& params, Callback callback) override;
+    void call(const QString& method, const QJsonObject& params, Callback callback,
+              DispatchGuard beforeDispatch = {}) override;
     // Version and support status of the Cursor CLI (ADR 0015). Launches check it first and an
     // outdated CLI is not started.
     void runtimeStatus(std::function<void(const compat::Runtime&)> callback) override;

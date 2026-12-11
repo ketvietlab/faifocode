@@ -33,6 +33,8 @@ class CodexAdapter final : public ProviderAdapter {
     friend class CodexSessionIsolationTest;
 
   public:
+    void cancelUndispatchedTurn(const QString& session, const QString& epoch) override;
+    [[nodiscard]] bool turnPreparationPending(const QString& session) const override;
     explicit CodexAdapter(const QString& executable = {}, QObject* parent = nullptr);
     ~CodexAdapter() override;
 
@@ -42,7 +44,8 @@ class CodexAdapter final : public ProviderAdapter {
     [[nodiscard]] bool isReady() const override;
     [[nodiscard]] QString executable() const override;
 
-    void call(const QString& method, const QJsonObject& params, Callback callback) override;
+    void call(const QString& method, const QJsonObject& params, Callback callback,
+              DispatchGuard beforeDispatch = {}) override;
     // Version and support status of the Codex CLI (ADR 0015). Launches check it first and an
     // outdated CLI is not started.
     void runtimeStatus(std::function<void(const compat::Runtime&)> callback) override;
@@ -100,7 +103,8 @@ class CodexAdapter final : public ProviderAdapter {
     void reloaded(const QString& reason);
 
   private:
-    bool routeIsolatedCall(const QString& method, const QJsonObject& params, Callback& callback);
+    bool routeIsolatedCall(const QString& method, const QJsonObject& params, Callback& callback,
+                           DispatchGuard& beforeDispatch);
     bool respondIsolated(const QJsonValue& id, const QJsonObject& result, const QString& code = {},
                          const QString& message = {});
     bool isolatedWorkersIdle() const;
@@ -128,11 +132,13 @@ class CodexAdapter final : public ProviderAdapter {
         QString method;
         QJsonObject params;
         Callback callback;
+        DispatchGuard beforeDispatch;
     };
 
     void ensureStarted();
     void initialize();
-    void sendCall(const QString& method, const QJsonObject& params, Callback callback);
+    void sendCall(const QString& method, const QJsonObject& params, Callback callback,
+                  DispatchGuard beforeDispatch = {});
     void sendObject(const QJsonObject& object);
     void consumeStdout();
     void consumeLine(const QByteArray& line);

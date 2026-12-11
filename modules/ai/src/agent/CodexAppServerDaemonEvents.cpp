@@ -202,6 +202,7 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
     }
     if (type == "conversation.context_changed") {
         found->contextRevision = data.value("context_revision").toInteger(found->contextRevision);
+        emit notificationReceived("daemon/decisionSettled", {{"threadId", sessionId}});
         executionWorktreeCommand(sessionId, "session.worktrees", {{"limit", 1}},
                                  [](const QJsonObject&, const QString&) {});
         return;
@@ -286,12 +287,14 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
         (!found->windowReady || sessionId != daemonRestorePrioritySession_) &&
         (type == "assistant.delta" || type == "item.started" || type == "item.completed" ||
          type == "user.message" || type == "command.output_delta" || type == "approval.requested" ||
-         type == "activity.group.summary")) {
+         type == "activity.group.summary" || type == "decision.dismissed" ||
+         (type == "turn.completed" && data.contains("decision_request")))) {
         if (found->windowReady) {
             found->windowReady = false;
             emit daemonTranscriptInvalidated(sessionId);
         }
-        return;
+        if (type != "turn.completed")
+            return;
     }
     if (found->windowReady && sessionId == daemonRestorePrioritySession_)
         found->windowCursor = cursor;
@@ -347,6 +350,15 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
         return;
     }
     if (type == QStringLiteral("user.message")) {
+        QJsonObject receipt = data.value("decision_reply").toObject();
+        if (receipt.isEmpty() && data.value("origin") != "agent" && !data.contains("schedule_id") &&
+            !data.contains("compaction") && !data.contains("background_task_id"))
+            receipt = {{"source", "composer"}};
+        if (!receipt.isEmpty())
+            receipt.insert("sent_at", envelope.value("sent_at"));
+        emit notificationReceived(
+            "daemon/decisionSettled",
+            {{"threadId", sessionId}, {"receipt", receipt}, {"followingTurn", sequence}});
         const auto itemId = agent_message::daemonUserItemId(cursor);
         if (auto wake = agent_message::backgroundTaskWakeNotice(data, itemId); !wake.isEmpty()) {
             wake.insert("timestamp", envelope.value("sent_at").toString());
@@ -470,8 +482,28 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
                           // ADR 0139: the daemon compacted a resting conversation.
                           {QStringLiteral("compaction"),
                            data.value(QStringLiteral("compaction")).toString()}}}});
+        if ((!daemonHasTranscriptWindow_ ||
+             (found->windowReady && sessionId == daemonRestorePrioritySession_)) &&
+            daemon_ && daemon_->hasFeature("session.decision_reply/1")) {
+            const auto request = data.value("decision_request").toObject();
+            if (!request.isEmpty()) {
+                const bool active = request.value("context_revision") == found->contextRevision &&
+                                    request.value("session_generation") == generation &&
+                                    request.value("turn_sequence") == sequence &&
+                                    sequence >= found->turnSequence;
+                emit notificationReceived(
+                    "daemon/decisionRequested",
+                    {{"threadId", sessionId}, {"decision", request}, {"active", active}});
+            }
+        }
         emitNotice();
         found->turnId.clear();
+        return;
+    }
+    if (type == "decision.dismissed") {
+        emit notificationReceived(
+            "daemon/decisionSettled",
+            {{"threadId", sessionId}, {"requestId", data.value("request_id")}});
         return;
     }
     if (type == QStringLiteral("turn.steer_failed") ||

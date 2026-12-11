@@ -314,8 +314,9 @@ bool CursorAdapter::supports(const QString& capability) const {
                    : versionProbe_->policy().baselineSupports(capability);
 }
 
-void CursorAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
-    if (routeIsolatedCall(method, params, callback))
+void CursorAdapter::call(const QString& method, const QJsonObject& params, Callback callback,
+                         DispatchGuard beforeDispatch) {
+    if (routeIsolatedCall(method, params, callback, beforeDispatch))
         return;
     if (!isAvailable()) {
         callback({}, missingExecutableMessage());
@@ -326,7 +327,8 @@ void CursorAdapter::call(const QString& method, const QJsonObject& params, Callb
         return;
     }
     if (method == QStringLiteral("turn/start")) {
-        const auto launch = [this](QJsonObject params, Callback callback) {
+        const auto launch = [this, beforeDispatch = std::move(beforeDispatch)](QJsonObject params,
+                                                                               Callback callback) {
             const QString cliModel =
                 cliModelId(cachedCatalog_, params.value(QStringLiteral("model")).toString(),
                            params.value(QStringLiteral("effort")).toString());
@@ -340,7 +342,8 @@ void CursorAdapter::call(const QString& method, const QJsonObject& params, Callb
             if (!ready_ && process_->state() == QProcess::NotRunning &&
                 pendingSpawnModel_.isEmpty())
                 pendingSpawnModel_ = pinnedSpawnModel(cliModel);
-            AcpAdapter::call(QStringLiteral("turn/start"), params, std::move(callback));
+            AcpAdapter::call(QStringLiteral("turn/start"), params, std::move(callback),
+                             beforeDispatch);
         };
         if (cachedCatalog_.isEmpty()) {
             listCliModels([launch, params, callback = std::move(callback)](const QJsonObject&,
@@ -352,7 +355,7 @@ void CursorAdapter::call(const QString& method, const QJsonObject& params, Callb
         launch(params, std::move(callback));
         return;
     }
-    AcpAdapter::call(method, params, std::move(callback));
+    AcpAdapter::call(method, params, std::move(callback), std::move(beforeDispatch));
 }
 
 AcpAdapter* CursorAdapter::createSessionWorker() {

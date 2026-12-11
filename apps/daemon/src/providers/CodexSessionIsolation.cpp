@@ -10,7 +10,7 @@
 
 namespace faifocode::daemon {
 bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& params,
-                                     Callback& callback) {
+                                     Callback& callback, DispatchGuard& beforeDispatch) {
     if (isolatedWorker_)
         return false;
     const auto session = params.value("managedSessionId").toString();
@@ -20,7 +20,7 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
         if (owner.isEmpty())
             return false;
         if (auto worker = sessionWorkers_.value(owner).adapter)
-            worker->call(method, params, std::move(callback));
+            worker->call(method, params, std::move(callback), std::move(beforeDispatch));
         else
             callback({}, "mutation_refresh_unavailable: The session app-server exited.");
         return true;
@@ -130,7 +130,8 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
             current->threadId = thread;
             sessionByThread_.insert(thread, session);
             confirmIsolatedMcp(session, epoch, result, finish);
-        });
+        },
+        std::move(beforeDispatch));
     return true;
 }
 
@@ -198,6 +199,23 @@ bool CodexAdapter::releaseSessionTransport(const QString& session) {
     sessionWorkers_.remove(session);
     delete old.adapter;
     return true;
+}
+
+void CodexAdapter::cancelUndispatchedTurn(const QString& session, const QString& epoch) {
+    auto old = sessionWorkers_.find(session);
+    if (epoch.isEmpty() || old == sessionWorkers_.end() || old->epoch != epoch || !old->adapter ||
+        !old->adapter->activeTurns_.isEmpty())
+        return;
+    // Fence setup callbacks before stopping the process: stop() can call them synchronously.
+    old->epoch.clear();
+    old->preparing = false;
+    (void)releaseSessionTransport(session);
+}
+
+bool CodexAdapter::turnPreparationPending(const QString& session) const {
+    const auto old = sessionWorkers_.value(session);
+    return old.adapter && old.epoch.isEmpty() &&
+           old.adapter->process_->state() != QProcess::NotRunning;
 }
 
 bool CodexAdapter::respondIsolated(const QJsonValue& id, const QJsonObject& result,

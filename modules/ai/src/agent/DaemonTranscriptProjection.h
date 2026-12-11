@@ -62,5 +62,7 @@ void labelProvider(QVariantMap& entry, const QString& provider);
 QVariantMap daemonActivityGroupMessage(const QJsonObject& summary, qint64 turnSequence);
 QVariantList daemonWindowMessages(const QJsonObject& page);
 QVariantList mergeDaemonHistory(const QVariantList& older, const QVariantList& newer);
+QVariantMap decisionCard(const QJsonObject& request, bool active,
+                         const QJsonObject& receipt = {});
 
 } // namespace faifocode::agent_message

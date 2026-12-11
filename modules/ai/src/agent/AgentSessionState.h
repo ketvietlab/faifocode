@@ -83,6 +83,10 @@ struct AgentSessionManager::Session final {
     // Pairs the locally shown prompt with its journaled user.message echo.
     QString pendingClientMessageId;
     QJsonArray pendingInput;
+    // Desktop-only, never a transcript row. Only an explicit owner action may retry it.
+    QJsonObject unsentTurn;
+    QString unsentTurnError;
+    bool unsentTurnInFlight{false};
     QVariantMap options;
     QVector<QVariantMap> messages;
     QHash<QString, int> messageIndexByItem;

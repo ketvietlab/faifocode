@@ -81,6 +81,8 @@ class AgentSessionManager final : public QObject {
     // anything is published, so opening it from another worktree resets the transcript once.
     void activate(const QString& worktreePath, bool loadTranscript = true,
                   const QString& conversationId = {});
+    [[nodiscard]] QVariantMap unsentTurn(const QString& worktreePath) const;
+    void actOnUnsentTurn(const QString& worktreePath, const QString& id, bool retry);
     void submitPrompt(const QString& worktreePath, const QString& prompt,
                       const QVariantMap& options = {}, const QVariantList& attachments = {});
     void cancel(const QString& worktreePath);
@@ -152,6 +154,8 @@ class AgentSessionManager final : public QObject {
                               bool expanded);
     void answerQuestion(const QString& worktreePath, const QString& messageKey,
                         const QVariantMap& answers);
+    void answerDecision(const QString& worktreePath, const QString& messageKey,
+                        const QString& choiceId);
 
   signals:
     void executionContextChanged(const QString& path, const QString& conversation,
@@ -211,11 +215,12 @@ class AgentSessionManager final : public QObject {
     // URLs for the transcript), text files folded into the text. Returns why one cannot be sent.
     [[nodiscard]] static QString attachmentInput(const QVariantList& attachments,
                                                  const QString& text, QJsonArray& input,
-                                                 QStringList& imageSources);
+                                                 QStringList& imageSources, bool pinImages = false);
     [[nodiscard]] SessionPtr sessionForThread(const QString& threadId) const;
     [[nodiscard]] bool isForkable(const SessionPtr& session) const;
     void ensureThread(const SessionPtr& session);
     void startTurn(const SessionPtr& session);
+    void dispatchTurn(const SessionPtr& session, const QJsonObject& params);
     void cancelSession(const SessionPtr& session);
     ActivityGroupLoader* activityGroups_{nullptr};
     void settleActivityGroups(const SessionPtr& session);

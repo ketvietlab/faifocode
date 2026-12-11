@@ -76,6 +76,15 @@ QSet<QString> SessionHost::busyIntegrationCheckouts() const {
     return paths;
 }
 
+bool SessionHost::leaderCheckoutMatches(const Session& session, const teams::Team& team) const {
+    if (!team.unreadablePlanningRounds.isUndefined())
+        return false;
+    const auto& path = session.stored.worktreePath;
+    const auto* round = team.activePlanningRound();
+    return round ? team_git::isPlanningCheckout(team, *round, path)
+                 : onLeaderBranch(path, team.repository, team_git::leaderBranch(team.id));
+}
+
 QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
     const auto* team = leaderIntegrationTeam(session.stored.id);
     if (!team) {
@@ -91,12 +100,8 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
         round ? round->branch(team->id) : team_git::leaderBranch(team->id);
     // The IPC replay or broker retry may use the worker's answer. These checks read only
     // checkout metadata files, never launch Git on the daemon thread.
-    if (!session.leaderCheckoutReady.hasExpired()) {
-        const auto& path = session.stored.worktreePath;
-        if (round ? team_git::isPlanningCheckout(*team, *round, path)
-                  : onLeaderBranch(path, team->repository, checkoutBranchName))
-            return {};
-    }
+    if (!session.leaderCheckoutReady.hasExpired() && leaderCheckoutMatches(session, *team))
+        return {};
     const QString branch = team->integrationBranch;
     if (session.startingTurn || session.interruptPending || turnActive(session.stored.state) ||
         hasLiveBackgroundTasks(session)) {
@@ -228,8 +233,11 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                 if (ready.created && roundId.isEmpty())
                     guard->unusedLeaderCheckouts_.insert(ready.worktree);
                 const auto waiters = guard->leaderCheckoutWaiters_.take(sessionId);
-                for (const auto& done : waiters)
+                for (const auto& done : waiters) {
                     done(result);
+                    if (!guard)
+                        return;
+                }
                 // Messages that waited for the checkout go now, while it counts as ready.
                 if (result.isEmpty() && guard->agents_)
                     guard->agents_->checkoutReady(sessionId);
@@ -298,6 +306,11 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
             }
             // startTurn validated the original scope before asking Git. Follow the move it
             // just made, keeping the incoming generation and idempotency key.
+            if (request.value("message_type") == "session.decision.answer") {
+                // An approval is not transferable to a checkout that preparation moved.
+                done(handleCommand(request, clientId));
+                return;
+            }
             auto payload = request.value("payload").toObject();
             payload.insert("worktree_path", session->stored.worktreePath);
             payload.insert("expected_context_revision", session->stored.contextRevision);

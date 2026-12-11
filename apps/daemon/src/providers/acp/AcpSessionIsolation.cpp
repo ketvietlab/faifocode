@@ -5,13 +5,13 @@
 
 namespace faifocode::daemon {
 bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& params,
-                                   Callback& callback) {
+                                   Callback& callback, DispatchGuard& beforeDispatch) {
     if (isolatedWorker_)
         return false;
     const auto session = params.value("sessionId").toString();
     if (method == "turn/interrupt" && sessionWorkers_.contains(session)) {
         if (auto worker = sessionWorkers_.value(session))
-            worker->call(method, params, std::move(callback));
+            worker->call(method, params, std::move(callback), std::move(beforeDispatch));
         else
             callback({}, "The session transport has exited.");
         return true;
@@ -40,6 +40,7 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
     }
     worker->setParent(this);
     worker->isolatedWorker_ = true;
+    worker->workerEpoch_ = epoch;
     worker->requireSessionLoad_ = !params.value("resume").toString().isEmpty();
     sessionWorkers_.insert(session, worker);
     connect(worker, &ProviderAdapter::canonicalEvent, this, &ProviderAdapter::canonicalEvent);
@@ -54,8 +55,32 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
             });
     // A worker exit is local to its session; failPending publishes its canonical
     // failure. Forwarding stopped() would fence every session using this provider.
-    worker->call(method, params, std::move(callback));
+    worker->call(method, params, std::move(callback), std::move(beforeDispatch));
     return true;
+}
+
+void AcpAdapter::cancelUndispatchedTurn(const QString& session, const QString& epoch) {
+    if (auto old = sessionWorkers_.value(session);
+        old && !epoch.isEmpty() && old->workerEpoch_ == epoch && old->turns_.isEmpty()) {
+        disconnect(old, nullptr, this, nullptr);
+        old->workerEpoch_.clear();
+        // Includes queued setup; it cannot emit into a replacement worker.
+        (void)releaseSessionTransport(session);
+        return;
+    }
+    if (startingSessions_.contains(session))
+        cancelledPreparations_.insert(session);
+    // There is no native setup to drain when the call is still on the initialize queue.
+    queued_.removeIf([&](const QueuedCall& call) {
+        return call.method == "turn/start" && call.beforeDispatch &&
+               call.params.value("sessionId") == session;
+    });
+}
+
+bool AcpAdapter::turnPreparationPending(const QString& session) const {
+    const auto old = sessionWorkers_.value(session);
+    return cancelledPreparations_.contains(session) ||
+           (old && old->workerEpoch_.isEmpty() && old->process_->state() != QProcess::NotRunning);
 }
 
 bool AcpAdapter::releaseSessionTransport(const QString& session) {
@@ -64,7 +89,8 @@ bool AcpAdapter::releaseSessionTransport(const QString& session) {
         sessionWorkers_.remove(session);
         return true;
     }
-    if (!old->turns_.isEmpty() || !old->startingSessions_.isEmpty())
+    if (!old->turns_.isEmpty() ||
+        (!old->workerEpoch_.isEmpty() && !old->startingSessions_.isEmpty()))
         return false;
     // Never stop the shared catalog process or another conversation.
     disconnect(old, nullptr, this, nullptr);

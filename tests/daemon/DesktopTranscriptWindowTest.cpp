@@ -22,6 +22,82 @@ class DesktopTranscriptWindowTest final : public QObject {
     void init() { transcript_paging::setPageCounts({1, 1, false, false}); }
     void cleanup() { transcript_paging::setPageCounts({}); }
 
+    void liveDecisionUsesCurrentCheckout_data() {
+        QTest::addColumn<bool>("switched");
+        QTest::newRow("same-checkout") << false;
+        QTest::newRow("next-checkout-changed") << true;
+    }
+
+    void liveDecisionUsesCurrentCheckout() {
+        QFETCH(bool, switched);
+        Environment env;
+        QVERIFY(env.directory.isValid());
+        QVERIFY(writeToken(env.directory));
+        const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
+        const QString id = "live-decision";
+        rememberConversation(path, id);
+        FakeDaemon daemon(
+            env.directory.filePath("daemon.sock"),
+            [&](const QString& type, const QJsonObject&) -> QJsonObject {
+                if (type == "session.list")
+                    return {{"transcript_window_version", 1},
+                            {"sessions", QJsonArray{QJsonObject{{"session_id", id},
+                                                                {"worktree_path", path},
+                                                                {"session_generation", 1},
+                                                                {"context_revision", 1},
+                                                                {"state", "running"},
+                                                                {"last_event_cursor", 1}}}}};
+                if (type == "session.transcript_window")
+                    return {
+                        {"transcript_window_version", 1},
+                        {"session_id", id},
+                        {"session_generation", 1},
+                        {"events", QJsonArray{windowEvent(id, "user.message",
+                                                          {{"text", "Check checkout A"}}, 1, 1)}},
+                        {"before_cursor", 1},
+                        {"has_more_before", false},
+                        {"snapshot_cursor", 1},
+                        {"projection_revision", 1},
+                        {"current_turn_sequence", 1},
+                        {"state", "running"},
+                        {"pending_approvals", QJsonArray{}}};
+                return {};
+            });
+        QVERIFY(daemon.listening);
+        daemon.features.append("session.decision_reply/1");
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        desktop.activate(path);
+        QTRY_VERIFY(!desktop.messages(path).isEmpty());
+        if (switched)
+            daemon.push(
+                liveEvent(id, "conversation.context_changed", {{"context_revision", 2}}, 2, 1));
+        const QJsonObject request{
+            {"request_id", "approve-a"},
+            {"session_id", id},
+            {"session_generation", 1},
+            {"revision", 1},
+            {"turn_sequence", 1},
+            {"context_revision", 1},
+            {"summary", "Proceed in checkout A?"},
+            {"choices",
+             QJsonArray{QJsonObject{{"id", "yes"}, {"label", "Proceed"}, {"reply", "Yes"}},
+                        QJsonObject{{"id", "no"}, {"label", "Decline"}, {"reply", "No"}}}}};
+        daemon.push(liveEvent(
+            id, "turn.completed",
+            {{"status", "completed"}, {"awaiting_reply", true}, {"decision_request", request}}, 3,
+            1));
+        const auto cardStatus = [&] {
+            for (const auto& item : desktop.messages(path)) {
+                const auto row = item.toMap();
+                if (row.value("subtype") == "decision")
+                    return row.value("status").toString();
+            }
+            return QString{};
+        };
+        QTRY_COMPARE(cardStatus(), switched ? QStringLiteral("expired") : QStringLiteral("open"));
+    }
+
     // One page opens a conversation and five more arrive per lazy load, each
     // batch reaching the model as one change.
     void pagesArriveInBatches() {
@@ -1897,7 +1973,8 @@ class DesktopTranscriptWindowTest final : public QObject {
         QCOMPARE(replayed.first().toMap().value("messageKey").toString(),
                  daemonMessageKey(3, daemonUserItemId(8)));
 
-        // T6: an id-less echo (another client) never claims a local prompt with the same text.
+        // An id-less echo (another client) does not acknowledge this local submission.
+        const auto sizeBeforeSend = desktop.messages(path).size();
         desktop.submitPrompt(
             path, "same text",
             {{"provider", "codex"}, {"model", "gpt-5.6-luna"}, {"effort", "medium"}});
@@ -1908,13 +1985,14 @@ class DesktopTranscriptWindowTest final : public QObject {
                 clientMessageId =
                     envelope.value("payload").toObject().value("client_message_id").toString();
         QVERIFY(!clientMessageId.isEmpty());
-        const auto sizeWithLocal = desktop.messages(path).size();
+        // A Desktop send has no user row until the daemon journals it.
+        QCOMPARE(desktop.messages(path).size(), sizeBeforeSend);
         daemon.push(liveEvent(id, "user.message", {{"text", "same text"}}, 9, 4));
-        QTRY_COMPARE(desktop.messages(path).size(), sizeWithLocal + 1);
+        QTRY_COMPARE(desktop.messages(path).size(), sizeBeforeSend + 1);
         const auto remote = desktop.messages(path).last().toMap();
         QCOMPARE(remote.value("itemId").toString(), daemonUserItemId(9));
         QVERIFY(remote.value("clientMessageId").toString().isEmpty());
-        // The echo carrying the local id acknowledges the local row in place.
+        // The journal echo adds exactly one local row, even with the same text.
         daemon.push(liveEvent(id, "user.message",
                               {{"text", "same text"}, {"client_message_id", clientMessageId}}, 10,
                               5));
@@ -1926,7 +2004,7 @@ class DesktopTranscriptWindowTest final : public QObject {
             }
             return false;
         }());
-        QCOMPARE(desktop.messages(path).size(), sizeWithLocal + 1);
+        QCOMPARE(desktop.messages(path).size(), sizeBeforeSend + 2);
         QCOMPARE(reset.size(), 0);
     }
 

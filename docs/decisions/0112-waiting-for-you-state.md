@@ -37,6 +37,82 @@ permission request.
   and from `turn.completed`, which the cloud projection passes unchanged. The
   phone app renders its own count.
 
+### Structured conversation replies
+
+`request_user_decision` also accepts optional `choices`. A plain summary still
+only requests a typed reply. With choices, the MCP call takes a single-line
+`summary` up to 600 UTF-16 code units and two to four choices. Each choice has
+an `id` (1–32 ASCII letters, digits, underscores or hyphens), `label` (1–80)
+and `reply` (1–320). Labels and replies are plain text. Duplicate IDs,
+equivalent visible labels, invalid types, control text and unknown fields are
+rejected before altering the request.
+
+A structured request is published in the successful turn's
+`turn.completed.decision_request`, after the agent's answer. The daemon supplies
+`request_id`, its revision, the conversation and generation, the local turn
+sequence, and the execution context revision pinned at turn submission. A request
+from a still-running turn cannot offer actionable choices in a different checkout
+selected for the next turn. An identical registration retry
+in the same turn returns the same receipt. A different structured registration
+supersedes it. A later summary-only registration also supersedes it, without
+offering actions. An interrupted or unsuccessful turn does not offer actions.
+
+Scope belongs in both the question and the suggested reply. The client should
+make the exact reply available when presenting the action. A choice represents
+an owner chat reply only, never a provider or tool approval or a Team Decision.
+No action is selected automatically and a question detected by the heuristic
+cannot produce choices. The composer is still available for a different answer.
+
+The local daemon advertises `session.decision_reply/1` and reports the active
+request ID in the transcript-window snapshot. Local owner IPC can send
+`session.decision.answer` with the session ID and generation in the envelope
+and `request_id`, `revision`, `turn_sequence`, `expected_context_revision`
+and `choice_id` in the payload. Agent and relay connections cannot invoke
+this operation. The host resolves the reply from the stored request, never from
+input supplied by the caller. No provider permission or execution option changes.
+A reply waits for deferred leader checkout preparation when needed, but cannot
+follow a move or fall back to a different directory if its checkout is missing
+or points at a different repository.
+
+The existing turn-acceptance transaction stores the reply as a single
+`user.message`, including host-attributed `decision_reply` metadata. It then
+records a private launch intent in the same transaction. An exact retry returns
+the existing receipt without scheduling a second turn. A competing choice
+cannot replace it. If the journal rejects the turn, no ghost message is queued
+and the owner can try again. On restart, a previously accepted but undispatched
+turn resumes from its intent only if the original execution scope is still
+available. A leader must still be on the recorded team's integration checkout
+branch or the exact Planning checkout and round. The intent survives provider
+initialization and session preparation queues. The adapter consumes it at the
+outgoing prompt write boundary, after rechecking the host's execution scope.
+Stop removes an undispatched intent durably and ends the local turn immediately,
+without waiting for provider initialization. A queued callback cannot revive the
+stopped turn or affect a newer turn. The host retires that turn's dedicated
+provider transport. If a shared ACP transport is still settling native session
+setup, the next message receives a retryable `provider_preparation_pending`
+refusal before journaling. Retrying the same command after setup drains does
+not duplicate the message. A Desktop retry uses the current daemon execution
+policy, not the refused submission's permission. A previously read-only message
+cannot gain write access through Retry. The daemon rejects a stale session,
+provider or checkout and checks the admitted policy again at prompt dispatch.
+Permission changes cannot overtake a turn once preparation has started.
+
+The Desktop records an image's SHA-256 with the unsent input, scoped to that
+conversation and discarded with the unsent message. Retry verifies up to five
+PNG or JPEG images, each at most 4 MiB. Only bytes matching the original digest
+enter a private, turn-owned temporary file for the provider. A missing, changed,
+unsupported or unreadable image refuses Retry before journaling, so the owner can
+discard the unsent message and reattach it explicitly. No provider gets the
+original path on Retry. An older daemon that does not return the retry provider
+binding cannot receive a Desktop retry.
+Once stopped or once dispatch may have reached the provider, the reply is never
+replayed automatically. Recovery does not create a second owner message.
+
+A later turn, generation or execution context makes old choices read-only in
+both live events and restored transcript windows.
+Mark as done journals `decision.dismissed` and sends no owner response. Neither
+composer text nor a new automatic turn becomes a structured decision reply.
+
 ## Consequences
 
 - Turns of every provider are covered by the heuristic; agents that call the

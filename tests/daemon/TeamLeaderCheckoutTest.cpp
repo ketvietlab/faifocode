@@ -1,4 +1,5 @@
 #include "AgentTestFixture.h"
+#include "LocalOwnerRequest.h"
 #include "ipc/LocalIpcServer.h"
 #include "runtime/TeamGit.h"
 #include "runtime/TeamPlanningPullRequest.h"
@@ -1071,6 +1072,89 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(branch(executionOf(fixture, leader).worktreePath), leaderBranchOf(created));
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
 #endif
+    }
+
+    void aDecisionReplyWaitsForItsLeaderCheckoutThroughIpc_data() {
+        QTest::addColumn<bool>("branchChangedBeforeRecovery");
+        QTest::newRow("same-checkout") << false;
+        QTest::newRow("restart-on-another-branch") << true;
+    }
+
+    void aDecisionReplyWaitsForItsLeaderCheckoutThroughIpc() {
+        QFETCH(bool, branchChangedBeforeRecovery);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const auto created = create(fixture, repo);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto id = leaderOf(created);
+        QVERIFY(!id.isEmpty());
+        QTRY_COMPARE(executionOf(fixture, id).contextRevision, 2);
+        const auto send = [&](const QString& type, const QJsonObject& payload) {
+            return localOwnerRequest(fixture.host.get(), request(type, payload, id, 1));
+        };
+        QVERIFY(send("session.start_turn",
+                     {{"prompt", "needs-approval"}, {"expected_context_revision", 2}})
+                    .value("ok")
+                    .toBool());
+        QJsonArray pending;
+        QTRY_VERIFY((pending = fixture.host
+                                   ->handleCommand(request("session.pending_approvals", {}, id, 1),
+                                                   "desktop-test")
+                                   .value("pending_approvals")
+                                   .toArray())
+                        .size() == 1);
+        const auto recorded = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "Merge both fixture pull requests into integration?"},
+             {"choices", QJsonArray{QJsonObject{{"id", "allow"},
+                                                {"label", "Allow both merges"},
+                                                {"reply", "Merge both fixture pull requests."}},
+                                    QJsonObject{{"id", "decline"},
+                                                {"label", "Decline"},
+                                                {"reply", "Leave both pull requests open."}}}}});
+        QVERIFY2(recorded.value("ok").toBool(), qPrintable(text(recorded)));
+        QVERIFY(send("approval.resolve",
+                     {{"approval_id", pending.first().toObject().value("approval_id")},
+                      {"resolution", QJsonObject{{"decision", "accept"}}}})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 1);
+        const QJsonObject choice{{"request_id", recorded.value("request_id")},
+                                 {"revision", recorded.value("revision")},
+                                 {"turn_sequence", 1},
+                                 {"expected_context_revision", 2},
+                                 {"choice_id", "allow"}};
+        if (branchChangedBeforeRecovery) {
+            connect(fixture.host.get(), &SessionHost::eventReady, this,
+                    [&](const QJsonObject& event) {
+                        if (event.value("event_type") == "user.message" &&
+                            event.value("payload").toObject().contains("decision_reply"))
+                            fixture.host.reset();
+                    });
+            (void)send("session.decision.answer", choice);
+            QVERIFY(!fixture.host);
+            const auto stored = executionOf(fixture, id);
+            QCOMPARE(stored.contextRevision, 2);
+            QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+            git(stored.worktreePath, {"switch", "-c", "different-checkout-branch"});
+            fixture.restart();
+            QTRY_COMPARE(executionOf(fixture, id).state, "failed");
+            QCOMPARE(executionOf(fixture, id).contextRevision, 2);
+            QVERIFY(!logText(fixture.claudeLog).contains("Merge both fixture pull requests."));
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            QVERIFY(fixture.journal->pendingDecisionLaunch(executionOf(fixture, id)).isEmpty());
+            return;
+        }
+        const auto accepted = send("session.decision.answer", choice);
+        QVERIFY2(accepted.value("ok").toBool(), qPrintable(text(accepted)));
+        QVERIFY(send("session.decision.answer", choice).value("duplicate").toBool());
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 2);
+        QCOMPARE(fixture.payloads(id, "user.message").last().value("text").toString(),
+                 "Merge both fixture pull requests.");
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        QCOMPARE(executionOf(fixture, id).contextRevision, 2);
     }
 
     // A teammate's message that waited for the leader's checkout is delivered as soon as the

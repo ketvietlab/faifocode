@@ -1,6 +1,7 @@
 #include "TestSettings.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/CodexRateLimits.h"
 #include "agent/DaemonTranscriptProjection.h"
@@ -12,18 +13,25 @@
 #include "service/DaemonService.h"
 #include "storage/LocalJournal.h"
 
+#include "AgentTestFixture.h"
+#include "LocalOwnerRequest.h"
+
 #include "CodexBrowserTools.h"
 #include "CodexLaunchReloader.h"
 #include "DaemonClient.h"
 #include "FakeCodex.h"
 #include "FakeCursor.h"
 
+#include <QCryptographicHash>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPointer>
 #include <QProcess>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QRegularExpression>
 #include <QScopeGuard>
 
@@ -34,6 +42,8 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QStandardPaths>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
@@ -1835,6 +1845,524 @@ class DesktopDaemonClientTest final : public QObject {
         QSettings().remove(faifocode::agent_message::persistedKey(worktree));
     }
 
+    void codexRetryPinsCheckoutAcrossResume_data() {
+        QTest::addColumn<QString>("change");
+        QTest::addColumn<bool>("isolated");
+        QTest::newRow("shared-unchanged") << QString("none") << false;
+        QTest::newRow("shared-deleted") << QString("delete") << false;
+        QTest::newRow("shared-replaced") << QString("replace") << false;
+        QTest::newRow("shared-stopped") << QString("stop") << false;
+        QTest::newRow("isolated-unchanged") << QString("none") << true;
+        QTest::newRow("isolated-deleted") << QString("delete") << true;
+        QTest::newRow("isolated-replaced") << QString("replace") << true;
+    }
+
+    void codexRetryPinsCheckoutAcrossResume() {
+        QFETCH(QString, change);
+        QFETCH(bool, isolated);
+        using agent_test::localOwnerRequest;
+        using agent_test::request;
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open(isolated));
+
+        const auto root = QFileInfo(fixture.directory.path()).canonicalFilePath();
+        const auto main = QDir(root).filePath("main");
+        const auto checkout = QDir(root).filePath("checkout");
+        const auto displaced = QDir(root).filePath("displaced");
+        QVERIFY(QDir().mkpath(main));
+        const auto git = [&](const QStringList& args) {
+            QProcess process;
+            process.setWorkingDirectory(main);
+            process.start("git", args);
+            return process.waitForFinished(5000) && process.exitStatus() == QProcess::NormalExit &&
+                   process.exitCode() == 0;
+        };
+        QVERIFY(git({"init", "-q"}));
+        QVERIFY(git({"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+                     "commit.gpgsign=false", "commit", "-qm", "base", "--allow-empty"}));
+        QVERIFY(git({"worktree", "add", "-q", "--detach", checkout}));
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        const auto originalImage = QDir(checkout).filePath("original.png");
+        QVERIFY(image.save(originalImage));
+        const auto digest =
+            QCryptographicHash::hash(readFile(originalImage), QCryptographicHash::Sha256).toHex();
+        image.fill(Qt::blue);
+        QVERIFY(image.save(QDir(main).filePath("original.png")));
+
+        QTcpServer resumeGate;
+        QVERIFY(resumeGate.listen(QHostAddress::LocalHost));
+        QFile script(scriptSourcePath(fixture.directory.filePath(fixtureName("fake-codex"))));
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        auto source = script.readAll();
+        script.close();
+        const QByteArray resume = "    elif method == 'thread/resume':";
+        QVERIFY(source.contains(resume));
+        source.replace(resume, resume +
+                                   "\n        import socket"
+                                   "\n        with socket.create_connection(('127.0.0.1', " +
+                                   QByteArray::number(resumeGate.serverPort()) +
+                                   "), timeout=15) as gate:"
+                                   "\n            assert gate.recv(1) == b'g'");
+        const QByteArray turn = "    elif method == 'turn/start':";
+        QVERIFY(source.contains(turn));
+        source.replace(
+            turn, turn + "\n        import hashlib"
+                         "\n        for item in message['params']['input']:"
+                         "\n            if item['type'] == 'localImage':"
+                         "\n                with open(item['path'], 'rb') as image:"
+                         "\n                    log('retry-image:' + "
+                         "hashlib.sha256(image.read()).hexdigest())"
+                         "\n            elif item['type'] == 'text':"
+                         "\n                log('fixture-prompt:' + item['text'].split('\\n')[0])");
+        QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(script.write(source), source.size());
+        script.close();
+
+        const auto id = fixture.start("codex", "First conversation", {}, checkout);
+        const auto otherId = fixture.start("codex", "Other conversation", {}, main);
+        QVERIFY(!id.isEmpty());
+        QVERIFY(!otherId.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(otherId, "turn.completed"), 1, 10000);
+        if (!isolated)
+            fixture.restart(); // The shared Codex process must reattach through thread/resume.
+
+        QTemporaryDir ipcFiles(QDir::temp().filePath("fc-d-XXXXXX"));
+        QVERIFY(ipcFiles.isValid());
+        const auto socket = useFakeDaemon(ipcFiles);
+        const auto restore = qScopeGuard(stopUsingFakeDaemon);
+        LocalIpcServer ipc(fixture.host.get(), socket, QByteArray(40, 'k'));
+        QVERIFY2(ipc.listen(), qPrintable(ipc.errorString()));
+        AgentSessionManager manager;
+        AgentWorkspaceView view;
+        view.resize(900, 640);
+        view.show();
+        const auto discoveredByManager = [&](const QString& worktree, const QString& id) {
+            const auto rows = manager.conversations(worktree);
+            return std::any_of(rows.cbegin(), rows.cend(),
+                               [&](const auto& row) { return row.toMap().value("id") == id; });
+        };
+        manager.activate(checkout);
+        QTRY_VERIFY_WITH_TIMEOUT(discoveredByManager(checkout, id), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(discoveredByManager(main, otherId), 10000);
+        const auto select = [&](const QString& worktree, const QString& conversation) {
+            view.setActivePath(worktree);
+            manager.selectConversation(worktree, conversation);
+            view.setConversations(manager.conversations(worktree));
+        };
+        select(checkout, id);
+        QTRY_COMPARE(view.composerScope(), checkout + ":" + id);
+        QTRY_VERIFY(view.quickView()->rootObject());
+        auto* editor = view.quickView()->rootObject()->property("prompt").value<QQuickItem*>();
+        QVERIFY(editor);
+        QVERIFY(editor->setProperty("text", "New draft"));
+        select(main, otherId);
+        QTRY_COMPARE(view.composerScope(), main + ":" + otherId);
+        QVERIFY(editor->setProperty("text", "Independent draft"));
+        select(checkout, id);
+        QTRY_COMPARE(view.composerScope(), checkout + ":" + id);
+
+        QCOMPARE(editor->property("text").toString(), "New draft");
+
+        // Start at the Qt Retry bridge's captured receipt. The ACP composer fixture below
+        // exercises how the Unsent banner obtains the receipt and invokes the same bridge.
+        CodexAppServer bridge;
+        QSignalSpy discovered(&bridge, &CodexAppServer::daemonSessionDiscovered);
+        QTRY_VERIFY_WITH_TIMEOUT(discovered.size() >= 2, 10000);
+        QTRY_VERIFY(!bridge.isRestoring());
+        const QString command = QStringLiteral("fixture-codex-retry");
+        const QString prompt = QStringLiteral("Retry only in the admitted checkout");
+        const QJsonArray input{QJsonObject{{"type", "text"}, {"text", prompt}},
+                               QJsonObject{{"type", "localImage"},
+                                           {"path", originalImage},
+                                           {"desktop_image_sha256", QString::fromLatin1(digest)}}};
+        const QJsonObject payload{
+            {"worktree_path", checkout},
+            {"expected_context_revision", 1},
+            {"prompt", prompt},
+            {"display_text", prompt},
+            {"client_message_id", command},
+            {"options", QJsonObject{{"provider", "codex"}, {"permission", "danger-full-access"}}}};
+        bool admitted = false;
+        QString admissionError;
+        bridge.call("turn/start",
+                    {{"threadId", id},
+                     {"input", input},
+                     {"retryStart",
+                      QJsonObject{{"generation", 1}, {"adapter", "codex"}, {"payload", payload}}}},
+                    [&](const QJsonObject&, const QString& error) {
+                        admissionError = error;
+                        admitted = true;
+                    });
+        QTRY_VERIFY_WITH_TIMEOUT(admitted, 10000);
+        QVERIFY2(admissionError.isEmpty(), qPrintable(admissionError));
+        QTRY_VERIFY_WITH_TIMEOUT(resumeGate.hasPendingConnections(), 10000);
+        auto* barrier = resumeGate.nextPendingConnection();
+        QVERIFY(barrier);
+        const auto last = fixture.payloads(id, "user.message").last();
+        QCOMPARE(last.value("command_id").toString(), command);
+        QCOMPARE(last.value("text").toString(), prompt);
+        QCOMPARE(last.value("images").toArray().size(), 1);
+        if (change == "stop") {
+            QVERIFY(localOwnerRequest(fixture.host.get(), request("session.interrupt", {}, id, 1))
+                        .value("accepted")
+                        .toBool());
+        } else if (change != "none") {
+            if (change == "delete") {
+                QVERIFY(QDir(checkout).removeRecursively());
+            } else {
+                QVERIFY(QDir().rename(checkout, displaced));
+                QVERIFY(QDir().mkpath(checkout));
+                // Even a directory that still identifies as the same Git checkout is not
+                // the directory admitted to the turn.
+                QVERIFY(
+                    QFile::copy(QDir(displaced).filePath(".git"), QDir(checkout).filePath(".git")));
+                QVERIFY(QFile::copy(QDir(main).filePath("original.png"), originalImage));
+            }
+        }
+        QCOMPARE(barrier->write("g", 1), 1);
+        barrier->flush();
+        const auto promptLog = "fixture-prompt:" + prompt.toUtf8();
+        if (change == "none") {
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 10000);
+            QCOMPARE(fixture.count(id, "runtime.error"), 0);
+            const auto log = readFile(fixture.codexLog);
+            QCOMPARE(log.count(promptLog), 1);
+            QCOMPARE(log.count("retry-image:" + digest), 1);
+            QVERIFY(log.contains("readOnly") || log.contains("workspaceWrite"));
+            QVERIFY(!log.contains("dangerFullAccess"));
+        } else {
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "runtime.error"), 1, 10000);
+            const auto failure = fixture.payloads(id, "runtime.error").last();
+            QVERIFY(failure.value("turn_start_failed").toBool());
+            const auto error = failure.value("message").toString();
+            QVERIFY(error.startsWith("Message not sent:"));
+            QVERIFY(error.contains(change == "stop" ? "stopped" : "scope changed"));
+            QTRY_VERIFY(!manager.isRunning(checkout));
+            QCOMPARE(fixture.count(id, "turn.completed"), 1);
+            const auto log = readFile(fixture.codexLog);
+            QVERIFY(!log.contains(promptLog));
+            QVERIFY(!log.contains("retry-image:"));
+        }
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        QCOMPARE(fixture.count(otherId, "user.message"), 1);
+        QCOMPARE(fixture.count(otherId, "runtime.error"), 0);
+        QCOMPARE(editor->property("text").toString(), "New draft");
+        select(main, otherId);
+        QTRY_COMPARE(view.composerScope(), main + ":" + otherId);
+        QCOMPARE(editor->property("text").toString(), "Independent draft");
+    }
+
+    void composerRetriesAnUnjournaledAcpMessageWithoutChangingNewDrafts_data() {
+        QTest::addColumn<QString>("imageChange");
+        QTest::newRow("original") << QString("none");
+        QTest::newRow("overwrite") << QString("overwrite");
+        QTest::newRow("delete") << QString("delete");
+        QTest::newRow("replace") << QString("replace");
+#ifdef Q_OS_UNIX
+        QTest::newRow("symlink") << QString("symlink");
+#endif
+    }
+
+    void composerRetriesAnUnjournaledAcpMessageWithoutChangingNewDrafts() {
+        QFETCH(QString, imageChange);
+        using agent_test::localOwnerRequest;
+        using agent_test::request;
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        QTemporaryDir ipcFiles(QDir::temp().filePath("fc-d-XXXXXX"));
+        QVERIFY(ipcFiles.isValid());
+        const auto socket = useFakeDaemon(ipcFiles);
+        const auto restore = qScopeGuard(stopUsingFakeDaemon);
+        LocalIpcServer ipc(fixture.host.get(), socket, QByteArray(40, 'k'));
+        QVERIFY2(ipc.listen(), qPrintable(ipc.errorString()));
+
+        QFile script(scriptSourcePath(fixture.directory.filePath(fixtureName("fake-cursor"))));
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        auto source = script.readAll();
+        script.close();
+        const QByteArray setup = "    elif method == 'session/load':";
+        QVERIFY(source.contains(setup));
+        source.replace(setup, setup +
+                                  "\n"
+                                  "        if os.path.exists(log_path + '.hold') and not "
+                                  "os.path.exists(log_path + '.held'):\n"
+                                  "            open(log_path + '.held', 'w').close()\n"
+                                  "            while not os.path.exists(log_path + '.release'):\n"
+                                  "                threading.Event().wait(0.02)");
+        const QByteArray mode = "    elif method == 'session/set_mode':";
+        QVERIFY(source.contains(mode));
+        source.replace(mode,
+                       mode + "\n        if os.path.exists(log_path + '.mode-hold'):\n"
+                              "            open(log_path + '.mode-held', 'w').close()\n"
+                              "            while not os.path.exists(log_path + '.mode-release'):\n"
+                              "                threading.Event().wait(0.02)");
+        const QByteArray promptLog = "        log('prompt:' + session_id + ':' + prompt)";
+        QVERIFY(source.contains(promptLog));
+        source.replace(promptLog, "        for block in blocks:\n"
+                                  "            if block.get('type') == 'image':\n"
+                                  "                import base64, hashlib\n"
+                                  "                log('fixture-image:' + hashlib.sha256("
+                                  "base64.b64decode(block['data'])).hexdigest())\n" +
+                                      promptLog);
+        QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(script.write(source), source.size());
+        script.close();
+        const auto mark = [&](const QString& suffix) {
+            QFile file(fixture.cursorLog + suffix);
+            return file.open(QIODevice::WriteOnly);
+        };
+
+        const QString path = QFileInfo(fixture.directory.path()).canonicalFilePath();
+        const QString id = fixture.start("cursor", "needs-approval");
+        QVERIFY(!id.isEmpty());
+        const auto pending = [&] {
+            return fixture.host
+                ->handleCommand(request("session.pending_approvals", {}, id, 1), "desktop-test")
+                .value("pending_approvals")
+                .toArray();
+        };
+        QTRY_COMPARE(pending().size(), 1);
+        const auto decision = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "Proceed?"},
+             {"choices", QJsonArray{QJsonObject{{"id", "yes"},
+                                                {"label", "Proceed"},
+                                                {"reply", "The stopped decision prompt."}},
+                                    QJsonObject{{"id", "no"},
+                                                {"label", "Decline"},
+                                                {"reply", "Decline this choice."}}}}});
+        QVERIFY(decision.value("accepted").toBool());
+        QVERIFY(fixture.host
+                    ->handleCommand(
+                        request("approval.resolve",
+                                {{"approval_id", pending().first().toObject().value("approval_id")},
+                                 {"resolution", QJsonObject{{"decision", "accept"}}}},
+                                id, 1),
+                        "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 1);
+
+        const auto otherPath = QDir(path).filePath("other");
+        QVERIFY(QDir().mkpath(otherPath));
+        const auto otherId = fixture.start("cursor", "An independent conversation.", {}, otherPath);
+        QVERIFY(!otherId.isEmpty());
+        QTRY_COMPARE(fixture.count(otherId, "turn.completed"), 1);
+
+        AgentSessionManager manager;
+        AgentWorkspaceView view;
+        view.resize(900, 640);
+        view.show();
+        connect(
+            &manager, &AgentSessionManager::sessionStateChanged, &view,
+            [&](const QString& changed, const QString& title, const QString& status, bool running) {
+                if (changed != view.activePath())
+                    return;
+                view.setAgentAvailable(manager.isAvailable());
+                view.setUnsentTurn(manager.unsentTurn(changed));
+                view.setSessionState(title, status, running);
+            });
+        connect(&manager, &AgentSessionManager::conversationsChanged, &view,
+                [&](const QString& changed, const QVariantList& rows) {
+                    if (changed == view.activePath())
+                        view.setConversations(rows);
+                });
+        connect(&view, &AgentWorkspaceView::configuredPromptSubmitted, &manager,
+                [&](const QString& prompt, const QVariantMap& options, const QVariantList& files) {
+                    manager.submitPrompt(view.activePath(), prompt, options, files);
+                });
+        connect(&view, &AgentWorkspaceView::unsentTurnActionRequested, &manager,
+                [&](const QString& command, bool retry) {
+                    manager.actOnUnsentTurn(view.activePath(), command, retry);
+                });
+        const auto select = [&](const QString& worktree, const QString& conversation) {
+            view.setActivePath(worktree);
+            manager.selectConversation(worktree, conversation);
+            // An already active conversation need not emit conversationsChanged again.
+            view.setConversations(manager.conversations(worktree));
+            view.setConversationConfiguration({{"provider", "cursor"}, {"model", "auto"}});
+        };
+        select(path, id);
+        QTRY_VERIFY(manager.isAvailable());
+        QTRY_VERIFY(!manager.isRestoring());
+        QTRY_VERIFY(!manager.historyState(path).value("loading").toBool());
+        QTRY_COMPARE(manager.activeConversationId(path), id);
+        view.setAgentAvailable(true);
+        const auto policy = [&] {
+            return localOwnerRequest(fixture.host.get(),
+                                     request("session.configuration.read", {}, id, 1));
+        };
+        const auto setPolicy = [&](const QString& value) {
+            return localOwnerRequest(fixture.host.get(),
+                                     request("session.execution_policy.apply",
+                                             {{"expected_revision", policy().value("revision")},
+                                              {"execution_policy", value},
+                                              {"risk_acknowledged", value == "full"}},
+                                             id, 1));
+        };
+        QVERIFY(setPolicy("full").value("ok").toBool());
+
+        QVERIFY(mark(".hold"));
+        QVERIFY(localOwnerRequest(fixture.host.get(),
+                                  request("session.decision.answer",
+                                          {{"request_id", decision.value("request_id")},
+                                           {"revision", decision.value("revision")},
+                                           {"turn_sequence", 1},
+                                           {"expected_context_revision", 1},
+                                           {"choice_id", "yes"}},
+                                          id, 1))
+                    .value("accepted")
+                    .toBool());
+        QTRY_VERIFY(QFile::exists(fixture.cursorLog + ".held"));
+        QVERIFY(localOwnerRequest(fixture.host.get(), request("session.interrupt", {}, id, 1))
+                    .value("accepted")
+                    .toBool());
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 2);
+        QTRY_VERIFY(!manager.isRunning(path));
+
+        auto* root = view.quickView()->rootObject();
+        QVERIFY(root);
+        auto* prompt = root->property("prompt").value<QQuickItem*>();
+        auto* banner = root->findChild<QQuickItem*>("unsentMessageBanner");
+        QVERIFY(prompt && banner);
+        const QString original = "The owner replacement after Stop.";
+        QFile attachment(fixture.directory.filePath("reference.txt"));
+        QVERIFY(attachment.open(QIODevice::WriteOnly));
+        QCOMPARE(attachment.write("original reference marker"), 25);
+        attachment.close();
+        const auto imagePath = fixture.directory.filePath("original.png");
+        const auto alternatePath = fixture.directory.filePath("alternate.png");
+        QImage originalImage(8, 8, QImage::Format_RGB32);
+        originalImage.fill(Qt::red);
+        QVERIFY(originalImage.save(imagePath));
+        QImage alternateImage(8, 8, QImage::Format_RGB32);
+        alternateImage.fill(Qt::blue);
+        QVERIFY(alternateImage.save(alternatePath));
+        const QByteArray originalDigest =
+            QCryptographicHash::hash(readFile(imagePath), QCryptographicHash::Sha256).toHex();
+        const QByteArray alternateDigest =
+            QCryptographicHash::hash(readFile(alternatePath), QCryptographicHash::Sha256).toHex();
+        view.addAttachments({attachment.fileName(), imagePath});
+        QCOMPARE(view.attachments().size(), 2);
+        view.setConversationConfiguration(
+            {{"provider", "cursor"}, {"model", "auto"}, {"permission", "danger-full-access"}});
+        QCOMPARE(root->property("permission").toString(), "danger-full-access");
+        QVERIFY(prompt->setProperty("text", original));
+        QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        QVERIFY(prompt->property("text").toString().isEmpty());
+        QVERIFY(view.attachments().isEmpty());
+        QVERIFY(prompt->setProperty("text", "A newer draft in the original conversation."));
+        select(otherPath, otherId);
+        QTRY_COMPARE(view.composerScope(), otherPath + ":" + otherId);
+        QVERIFY(prompt->setProperty("text", "Draft in the other conversation."));
+        // Give the first request time to be refused while the second conversation is visible.
+        QTRY_COMPARE(manager.unsentTurn(path).value("text").toString(), original);
+        QVERIFY(view.unsentTurn().isEmpty());
+        QVERIFY(manager.unsentTurn(path).value("error").toString().contains("still settling"));
+        QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
+        QVERIFY(setPolicy("read-only").value("ok").toBool());
+
+        select(path, id);
+        QTRY_VERIFY(banner->isVisible());
+        QCOMPARE(prompt->property("text").toString(),
+                 "A newer draft in the original conversation.");
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        const auto transcriptCopies = [&] {
+            int count = 0;
+            for (const auto& row : manager.messages(path))
+                if (row.toMap().value("kind") == "user" && row.toMap().value("body") == original)
+                    ++count;
+            return count;
+        };
+        QCOMPARE(transcriptCopies(), 0);
+        const auto commandId = view.unsentTurn().value("id").toString();
+        QVERIFY(!commandId.isEmpty());
+        QVERIFY(banner->property("actionText").toString().contains("Retry"));
+        QVERIFY(QMetaObject::invokeMethod(banner, "actionTriggered"));
+        QTRY_VERIFY(!manager.unsentTurn(path).value("retrying").toBool());
+        QCOMPARE(view.unsentTurn().value("id").toString(), commandId);
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+
+        // The retry uses the captured input, not the new file contents or the new draft.
+        QVERIFY(attachment.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        attachment.write("replacement reference marker");
+        attachment.close();
+        view.addAttachments({attachment.fileName()});
+        QVERIFY(mark(".release"));
+        // Wait for the cancelled setup callback, not merely for the script to wake.
+        QTRY_VERIFY(!fixture.cursor->turnPreparationPending(id));
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        // Draining the old provider reply does not auto-send the refused message.
+        if (imageChange == "overwrite") {
+            QFile originalFile(imagePath);
+            QVERIFY(originalFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            const auto replacement = readFile(alternatePath);
+            QCOMPARE(originalFile.write(replacement), replacement.size());
+        } else if (imageChange != "none") {
+            QVERIFY(QFile::remove(imagePath));
+            if (imageChange == "replace")
+                QVERIFY(QFile::rename(alternatePath, imagePath));
+            else if (imageChange == "symlink")
+                QVERIFY(QFile::link(alternatePath, imagePath));
+        }
+        if (imageChange == "none")
+            QVERIFY(mark(".mode-hold"));
+        QVERIFY(QMetaObject::invokeMethod(banner, "actionTriggered"));
+        if (imageChange != "none") {
+            QTRY_VERIFY(manager.unsentTurn(path).value("error").toString().contains("reattach"));
+            QCOMPARE(view.unsentTurn().value("id").toString(), commandId);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            QCOMPARE(fixture.count(id, "turn.completed"), 2);
+            QCOMPARE(transcriptCopies(), 0);
+            QCOMPARE(prompt->property("text").toString(),
+                     "A newer draft in the original conversation.");
+            QCOMPARE(view.attachments().size(), 1);
+            QVERIFY(!readFile(fixture.cursorLog).contains("fixture-image:"));
+            QVERIFY(!readFile(fixture.cursorLog).contains(original.toUtf8()));
+            select(otherPath, otherId);
+            QTRY_COMPARE(view.composerScope(), otherPath + ":" + otherId);
+            QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
+            return;
+        }
+        QTRY_VERIFY(QFile::exists(fixture.cursorLog + ".mode-held"));
+        // Settings cannot change behind the authorized turn while provider setup is in flight.
+        QCOMPARE(setPolicy("full").value("error_code").toString(), "session_busy");
+        QCOMPARE(policy().value("effective").toObject().value("execution_policy").toString(),
+                 "read-only");
+        // The admitted bytes are already private to the turn when provider setup is suspended.
+        QVERIFY(QFile::remove(imagePath));
+        QVERIFY(QFile::rename(alternatePath, imagePath));
+        QVERIFY(mark(".mode-release"));
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 3);
+        QTRY_VERIFY(view.unsentTurn().isEmpty());
+        QCOMPARE(fixture.count(id, "user.message"), 3);
+        QCOMPARE(fixture.payloads(id, "user.message").last().value("command_id").toString(),
+                 commandId);
+        QTRY_COMPARE(transcriptCopies(), 1);
+        QCOMPARE(prompt->property("text").toString(),
+                 "A newer draft in the original conversation.");
+        QCOMPARE(view.attachments().size(), 1);
+        const auto log = readFile(fixture.cursorLog);
+        QVERIFY(log.contains("set_mode:ask"));
+        QCOMPARE(log.count("fixture-image:" + originalDigest), 1);
+        QVERIFY(!log.contains("fixture-image:" + alternateDigest));
+        const auto records = log.split('\n');
+        QCOMPARE(std::count_if(records.cbegin(), records.cend(),
+                               [&](const QByteArray& line) {
+                                   return line.startsWith("prompt:") &&
+                                          line.endsWith(original.toUtf8());
+                               }),
+                 1);
+        QVERIFY(log.contains("original reference marker"));
+        QVERIFY(!log.contains("replacement reference marker"));
+        QVERIFY(!log.contains("The stopped decision prompt."));
+        select(otherPath, otherId);
+        QTRY_COMPARE(view.composerScope(), otherPath + ":" + otherId);
+        QCOMPARE(prompt->property("text").toString(), "Draft in the other conversation.");
+    }
+
     void browserSettingsReloadThroughDaemonIsSilent() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -2130,5 +2658,5 @@ class DesktopDaemonClientTest final : public QObject {
     }
 };
 
-QTEST_GUILESS_MAIN(DesktopDaemonClientTest)
+QTEST_MAIN(DesktopDaemonClientTest)
 #include "DesktopDaemonClientTest.moc"

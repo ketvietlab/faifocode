@@ -9,8 +9,12 @@
 #include "storage/LocalJournal.h"
 
 #include "AgentTestFixture.h"
+#include "LocalOwnerRequest.h"
 
 #include <QJsonArray>
+#include <QProcess>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QtTest>
 
@@ -25,6 +29,18 @@ bool awaiting(Fixture& fixture, const QString& id) {
         if (value.toObject().value("session_id").toString() == id)
             return value.toObject().value("awaiting_reply").toBool();
     return false;
+}
+
+bool sql(Fixture& fixture, const QString& statement) {
+    const QString name = QStringLiteral("decision-test-mutation");
+    bool success = false;
+    {
+        auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        database.setDatabaseName(fixture.directory.filePath("journal.sqlite3"));
+        success = database.open() && QSqlQuery(database).exec(statement);
+    }
+    QSqlDatabase::removeDatabase(name);
+    return success;
 }
 
 } // namespace
@@ -156,6 +172,431 @@ class AwaitingReplyTest final : public QObject {
         // Listing asks who the agent is, for the team tools (ADR 0112); the call is routed.
         QCOMPARE(operations, (QStringList{"agents.whoami", "agents.request_user_decision"}));
         QVERIFY(AgentBroker::isOperation("agents.request_user_decision"));
+    }
+
+    void stoppedProviderPreparationDoesNotConsumeTheNextMessage_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("isolated");
+        QTest::newRow("codex-isolated") << "codex" << true;
+        QTest::newRow("codex-shared") << "codex" << false;
+        QTest::newRow("acp-isolated") << "cursor" << true;
+        QTest::newRow("acp-shared") << "cursor" << false;
+    }
+
+    void stoppedProviderPreparationDoesNotConsumeTheNextMessage() {
+        QFETCH(QString, provider);
+        QFETCH(bool, isolated);
+        Fixture fixture;
+        QVERIFY(fixture.open(isolated));
+        const bool codex = provider == "codex";
+        const auto log = codex ? fixture.codexLog : fixture.cursorLog;
+        const auto executable =
+            fixture.directory.filePath(fixtureName(codex ? "fake-codex" : "fake-cursor"));
+        QFile script(scriptSourcePath(executable));
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        auto source = script.readAll();
+        script.close();
+        const QByteArray setup =
+            codex ? "    elif method == 'thread/resume':" : "    elif method == 'session/load':";
+        QVERIFY(source.contains(setup));
+        source.replace(setup, setup +
+                                  "\n"
+                                  "        if os.path.exists(log_path + '.hold') and not "
+                                  "os.path.exists(log_path + '.held'):\n"
+                                  "            open(log_path + '.held', 'w').close()\n"
+                                  "            log('setup-held')\n"
+                                  "            while not os.path.exists(log_path + '.release'):\n"
+                                  "                threading.Event().wait(0.02)");
+        const QByteArray promptLine = codex ? "        text = message['params']['input'][0]['text']"
+                                            : "        prompt = '\\n'.join(parts)";
+        QVERIFY(source.contains(promptLine));
+        source.replace(promptLine, promptLine + "\n        log('fixture-prompt:' + " +
+                                       QByteArray(codex ? "text" : "prompt") + ".split('\\n')[0])");
+        if (!codex) {
+            // The isolated provider receives the host's initial conversation context
+            // as another text block. Only the fixture prompt selects this permission case.
+            const QByteArray condition = "elif prompt in ('needs-approval'";
+            QVERIFY(source.contains(condition));
+            source.replace(condition, "elif prompt.split('\\n')[0] in ('needs-approval'");
+        }
+        QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(script.write(source), source.size());
+        script.close();
+        const QString id = fixture.start(provider, codex ? "approve" : "needs-approval");
+        QVERIFY(!id.isEmpty());
+        const auto pending = [&] {
+            return fixture.host
+                ->handleCommand(request("session.pending_approvals", {}, id, 1), "desktop-test")
+                .value("pending_approvals")
+                .toArray();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(pending().size(), qsizetype(1), 10000);
+        const QString stoppedReply = "This stopped choice must not reach the provider.";
+        const auto receipt = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "Proceed with the fixture?"},
+             {"choices",
+              QJsonArray{
+                  QJsonObject{{"id", "yes"}, {"label", "Proceed"}, {"reply", stoppedReply}},
+                  QJsonObject{{"id", "no"}, {"label", "Decline"}, {"reply", "Do not proceed."}}}}});
+        QVERIFY2(receipt.value("accepted").toBool(), qPrintable(text(receipt)));
+        const auto resolved = fixture.host->handleCommand(
+            request("approval.resolve",
+                    {{"approval_id", pending().first().toObject().value("approval_id")},
+                     {"resolution", QJsonObject{{"decision", "accept"}}}},
+                    id, 1),
+            "desktop-test");
+        QVERIFY2(resolved.value("ok").toBool(), qPrintable(text(resolved)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 5000);
+        if (codex && !isolated)
+            fixture.restart(); // Make the shared adapter go through thread/resume.
+        const auto mark = [&](const QString& suffix) {
+            QFile file(log + suffix);
+            return file.open(QIODevice::WriteOnly);
+        };
+        QVERIFY(mark(".hold"));
+        const auto choice = request("session.decision.answer",
+                                    {{"request_id", receipt.value("request_id")},
+                                     {"revision", receipt.value("revision")},
+                                     {"turn_sequence", 1},
+                                     {"expected_context_revision", 1},
+                                     {"choice_id", "yes"}},
+                                    id, 1);
+        QVERIFY(localOwnerRequest(fixture.host.get(), choice).value("accepted").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(logText(log).contains("setup-held"), 10000);
+        const auto stopped =
+            localOwnerRequest(fixture.host.get(), request("session.interrupt", {}, id, 1));
+        QVERIFY(stopped.value("accepted").toBool());
+        QCOMPARE(fixture.count(id, "turn.completed"), 2);
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        const QString replacement = "A fresh replacement after Stop.";
+        const auto followUp = request("session.start_turn", {{"prompt", replacement}}, id, 1);
+        const auto send = [&] { return fixture.host->handleCommand(followUp, "desktop-test"); };
+        const auto next = send();
+        if (!codex && !isolated) {
+            QCOMPARE(next.value("error_code").toString(), "provider_preparation_pending");
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+        } else {
+            QVERIFY2(next.value("accepted").toBool(), qPrintable(text(next)));
+        }
+        // A shared provider delivers the old setup reply only now. A dedicated
+        // provider was retired and its replacement doesn't inherit the hold.
+        QVERIFY(mark(".release"));
+        if (!codex && !isolated)
+            QTRY_VERIFY_WITH_TIMEOUT(send().value("accepted").toBool(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 3, 10000);
+        QCOMPARE(fixture.count(id, "user.message"), 3);
+        QCOMPARE(fixture.count(id, "runtime.error"), 0);
+        QCOMPARE(logText(log).count(("fixture-prompt:" + replacement).toUtf8()), 1);
+        QVERIFY(!logText(log).contains(("fixture-prompt:" + stoppedReply).toUtf8()));
+        QVERIFY(localOwnerRequest(fixture.host.get(), choice).value("duplicate").toBool());
+    }
+
+    void structuredChoicesAreValidatedAndScopedToTheCompletedTurn_data() {
+        QTest::addColumn<QString>("flow");
+        QTest::newRow("approval-with-retry") << "allow";
+        QTest::newRow("decline") << "decline";
+        QTest::newRow("composer") << "custom";
+        QTest::newRow("mark-done") << "dismiss";
+        QTest::newRow("summary-only-supersedes") << "summary";
+        QTest::newRow("no-checkout-fallback") << "missing";
+        QTest::newRow("no-repository-fallback") << "replaced";
+        QTest::newRow("restart-before-dispatch") << "recover";
+        QTest::newRow("restart-during-claude-initialize") << "queued";
+        QTest::newRow("stop-during-claude-initialize-then-restart") << "stop-queued";
+        QTest::newRow("stop-during-claude-initialize-without-restart") << "stop-live";
+        QTest::newRow("restart-after-dispatch") << "claimed";
+    }
+
+    void structuredChoicesAreValidatedAndScopedToTheCompletedTurn() {
+        QFETCH(QString, flow);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        QVERIFY(QDir(fixture.directory.path()).mkdir("checkout"));
+        const QString path = fixture.directory.filePath("checkout");
+        const QString id = fixture.start("claude", "needs-approval", {}, path);
+        QVERIFY(!id.isEmpty());
+        const auto pending = [&] {
+            return fixture.host
+                ->handleCommand(request("session.pending_approvals", {}, id, 1), "desktop-test")
+                .value("pending_approvals")
+                .toArray();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(pending().size(), qsizetype(1), 5000);
+        const auto record = [&](const QJsonObject& payload) {
+            return fixture.agents(id, "agents.request_user_decision", payload);
+        };
+        constexpr auto summary = "Merge #41 and #42 into integration?";
+        const QJsonObject allow{{"id", "allow"},
+                                {"label", "Allow both merges"},
+                                {"reply", flow == "claimed"
+                                              ? "please hang after this fixture"
+                                              : "Merge #41 and #42 into integration."}};
+        const QJsonObject decline{
+            {"id", "decline"}, {"label", "Decline"}, {"reply", "Do not merge #41 or #42."}};
+        QVERIFY(!record({{"summary", 42}}).value("ok").toBool());
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonObject{}}}).value("ok").toBool());
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, allow}}})
+                     .value("ok")
+                     .toBool());
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, 5}}})
+                     .value("ok")
+                     .toBool());
+        auto bad = decline;
+        bad.insert("label", QString(81, 'x'));
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, bad}}})
+                     .value("ok")
+                     .toBool());
+        QVERIFY(!record({{"summary", summary}, {"session_id", "other"}}).value("ok").toBool());
+        const QJsonArray choices{allow, decline};
+        const QJsonObject submitted{{"summary", summary}, {"choices", choices}};
+        const QJsonObject receipt = record(submitted);
+        QVERIFY2(receipt.value("ok").toBool(), qPrintable(text(receipt)));
+        QVERIFY(!receipt.value("request_id").toString().isEmpty());
+        QCOMPARE(record(submitted), receipt); // Lost MCP response can be retried.
+        if (flow == "summary")
+            QVERIFY(record({{"summary", "Different question without choices?"}})["ok"].toBool());
+        const QJsonObject resolved = fixture.host->handleCommand(
+            request("approval.resolve",
+                    {{"approval_id", pending().first().toObject().value("approval_id")},
+                     {"resolution", QJsonObject{{"decision", "accept"}}}},
+                    id, 1),
+            "desktop-test");
+        QVERIFY2(resolved.value("ok").toBool(), qPrintable(text(resolved)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 5000);
+        const auto decision =
+            fixture.payloads(id, "turn.completed").first().value("decision_request").toObject();
+        if (flow == "summary") {
+            QVERIFY(awaiting(fixture, id));
+            QVERIFY(decision.isEmpty());
+            const auto staleChoice = localOwnerRequest(
+                fixture.host.get(), request("session.decision.answer",
+                                            {{"request_id", receipt.value("request_id")},
+                                             {"revision", receipt.value("revision")},
+                                             {"turn_sequence", 1},
+                                             {"expected_context_revision", 1},
+                                             {"choice_id", "allow"}},
+                                            id, 1));
+            QCOMPARE(staleChoice.value("error_code").toString(), "stale_decision");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            return;
+        }
+        QCOMPARE(decision.value("session_id").toString(), id);
+        QCOMPARE(decision.value("session_generation").toInteger(), 1);
+        QCOMPARE(decision.value("turn_sequence").toInteger(), 1);
+        QCOMPARE(decision.value("request_id"), receipt.value("request_id"));
+        QCOMPARE(decision.value("choices").toArray(), choices);
+
+        fixture.restart();
+        const QString operation = "session.decision.answer";
+        const QJsonObject identity{
+            {"request_id", decision.value("request_id")},
+            {"revision", decision.value("revision")},
+            {"turn_sequence", decision.value("turn_sequence")},
+            {"expected_context_revision", decision.value("context_revision")},
+            {"choice_id", flow == "decline" ? "decline" : "allow"}};
+        const auto answer = [&](const QString& client) {
+            return fixture.host->handleCommand(request(operation, identity, id, 1), client);
+        };
+        const auto answerIpc = [&] {
+            return localOwnerRequest(fixture.host.get(), request(operation, identity, id, 1));
+        };
+        const auto window = [&] {
+            return fixture.host->handleCommand(request("session.transcript_window", {}, id, 1),
+                                               "desktop-test");
+        };
+        QCOMPARE(window().value("active_decision_request_id"), receipt.value("request_id"));
+        QCOMPARE(answer("cloud-control-v2").value("error_code").toString(), "forbidden");
+        QVERIFY(!fixture.agents(id, operation, identity).value("ok").toBool());
+        QCOMPARE(fixture.host->handleCommand(request(operation, identity, id, 2), "desktop-test")
+                     .value("error_code")
+                     .toString(),
+                 "stale_generation");
+        auto stale = identity;
+        stale.insert("revision", 2);
+        QCOMPARE(fixture.host->handleCommand(request(operation, stale, id, 1), "desktop-test")
+                     .value("error_code")
+                     .toString(),
+                 "stale_decision");
+        QCOMPARE(fixture.count(id, "user.message"), 1);
+
+        if (flow == "missing" || flow == "replaced") {
+            if (flow == "missing")
+                QVERIFY(QDir().rmdir(path));
+            else {
+                const auto original = fixture.directory.filePath("original-repository");
+                QCOMPARE(QProcess::execute("git", {"init", "-q", original}), 0);
+                QVERIFY(fixture.journal->rememberWorktreeRepository(
+                    QFileInfo(path).canonicalFilePath(), QFileInfo(original).canonicalFilePath()));
+                QCOMPARE(QProcess::execute("git", {"init", "-q", path}), 0);
+            }
+            QCOMPARE(answerIpc().value("error_code").toString(), "stale_decision");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            return;
+        }
+        if (flow == "recover") {
+            connect(fixture.host.get(), &SessionHost::eventReady, this,
+                    [&](const QJsonObject& event) {
+                        if (event.value("event_type") == "user.message" &&
+                            event.value("payload").toObject().contains("decision_reply"))
+                            fixture.host
+                                .reset(); // Acceptance committed, provider dispatch has not run.
+                    });
+            (void)answerIpc();
+            QVERIFY(!fixture.host);
+            const auto first = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
+            QVERIFY(!logText(fixture.claudeLog).contains(first.toUtf8()));
+            QTRY_COMPARE(fixture.count(id, "user.message"), 2);
+            fixture.restart();
+            QVERIFY(answerIpc().value("duplicate").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+            QCOMPARE(logText(fixture.claudeLog).count(first.toUtf8()), 1);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            return;
+        }
+        if (flow == "queued" || flow == "stop-queued" || flow == "stop-live") {
+            fixture.claude->stop(); // The next turn must wait for a fresh initialization.
+            const auto executable = fixture.directory.filePath(fixtureName("fake-claude"));
+            QFile script(scriptSourcePath(executable));
+            QVERIFY(script.open(QIODevice::ReadOnly));
+            const auto original = script.readAll();
+            script.close();
+            auto delayed = original;
+            delayed.replace("    if method == 'initialize':",
+                            "    if method == 'initialize':\n"
+                            "        import os\n"
+                            "        log('initialize-held')\n"
+                            "        while not os.path.exists(log_path + '.release'):\n"
+                            "            threading.Event().wait(0.02)");
+            const auto write = [&](const QByteArray& text) {
+                if (!script.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    return false;
+                const bool ok = script.write(text) == text.size();
+                script.close();
+                return ok;
+            };
+            QVERIFY(write(delayed));
+            QVERIFY(answerIpc().value("ok").toBool());
+            QTRY_VERIFY(logText(fixture.claudeLog).contains("initialize-held"));
+            const auto reply = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
+            QVERIFY(!logText(fixture.claudeLog).contains(reply.toUtf8()));
+            const auto stored = fixture.journal->sessions().first();
+            QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+            if (flow == "stop-queued" || flow == "stop-live") {
+                const auto stop = [&] {
+                    return localOwnerRequest(fixture.host.get(),
+                                             request("session.interrupt", {}, id, 1));
+                };
+                QVERIFY(sql(fixture,
+                            "CREATE TRIGGER reject_stop BEFORE DELETE ON decision_launches "
+                            "BEGIN SELECT RAISE(ABORT, 'test fault'); END"));
+                QCOMPARE(stop().value("error_code").toString(), "journal_error");
+                QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+                QVERIFY(sql(fixture, "DROP TRIGGER reject_stop"));
+                QVERIFY(stop().value("accepted").toBool());
+                QCOMPARE(stop().value("error_code").toString(), "turn_not_running");
+                QVERIFY(fixture.journal->pendingDecisionLaunch(stored).isEmpty());
+                QCOMPARE(fixture.count(id, "turn.completed"), 2);
+                const auto end = fixture.payloads(id, "turn.completed").last();
+                QCOMPARE(end.value("status").toString(), "interrupted");
+                QCOMPARE(end.value("reason").toString(), "user");
+            }
+            if (flow == "stop-live") {
+                QVERIFY(answerIpc().value("duplicate").toBool());
+                const QString followUp = "An unrelated follow-up.";
+                const auto errors = fixture.count(id, "runtime.error");
+                QCOMPARE(fixture.start("claude", followUp, id, path), id);
+                QCOMPARE(fixture.count(id, "user.message"), 3);
+                QCOMPARE(fixture.count(id, "turn.completed"), 2);
+                QFile release(fixture.claudeLog + ".release");
+                QVERIFY(release.open(QIODevice::WriteOnly));
+                release.close();
+                QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 3, 5000);
+                QCOMPARE(fixture.count(id, "runtime.error"), errors);
+                QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 0);
+                const auto sent = QStringLiteral("turn:") + id + ':' + followUp;
+                QCOMPARE(logText(fixture.claudeLog).count(sent.toUtf8()), 1);
+                return;
+            }
+            fixture.host.reset();
+            fixture.claude.reset(); // Drop the in-memory queue without invoking callbacks.
+            QVERIFY(write(original));
+            fixture.claude = std::make_unique<ClaudeAdapter>(executable);
+            fixture.restart();
+            QVERIFY(answerIpc().value("duplicate").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            if (flow == "stop-queued") {
+                QCOMPARE(fixture.payloads(id, "turn.completed").last().value("status").toString(),
+                         "interrupted");
+                QCOMPARE(fixture.start("claude", "An unrelated follow-up.", id, path), id);
+                QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 3, 5000);
+                QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 0);
+            } else {
+                QCOMPARE(logText(fixture.claudeLog).count(reply.toUtf8()), 1);
+            }
+            return;
+        }
+        if (flow == "claimed") {
+            QVERIFY(answerIpc().value("ok").toBool());
+            const auto first = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
+            QTRY_VERIFY(logText(fixture.claudeLog).contains(first.toUtf8()));
+            fixture.claude->stop();
+            fixture.restart();
+            QVERIFY(answerIpc().value("duplicate").toBool());
+            QCOMPARE(logText(fixture.claudeLog).count(first.toUtf8()), 1);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            return;
+        }
+        if (flow == "dismiss") {
+            QVERIFY(
+                fixture.host->handleCommand(request("session.mark_done", {}, id, 1), "desktop-test")
+                    .value("ok")
+                    .toBool());
+            fixture.restart();
+            QVERIFY(!window().contains("active_decision_request_id"));
+            QCOMPARE(answer("desktop-test").value("error_code").toString(), "stale_decision");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            QCOMPARE(fixture.count(id, "decision.dismissed"), 1);
+            return;
+        }
+        if (flow == "custom") {
+            const auto message = QStringLiteral("Merge #41 only. Keep #42 open.");
+            QVERIFY(!fixture.start("claude", message, id, path).isEmpty());
+            QCOMPARE(answer("second-window").value("error_code").toString(), "stale_decision");
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+            QCOMPARE(fixture.count(id, "user.message"), 2);
+            const auto prompt = fixture.payloads(id, "user.message").last();
+            QCOMPARE(prompt.value("text").toString(), message);
+            QVERIFY(!prompt.contains("decision_reply"));
+            return;
+        }
+        if (flow == "allow") {
+            QVERIFY(sql(fixture, "CREATE TRIGGER reject_decision BEFORE INSERT ON events WHEN "
+                                 "NEW.event_type = 'user.message' BEGIN "
+                                 "SELECT RAISE(ABORT, 'test fault'); END"));
+            QCOMPARE(answer("desktop-test").value("error_code").toString(), "journal_error");
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            QCOMPARE(window().value("active_decision_request_id"), receipt.value("request_id"));
+            QVERIFY(sql(fixture, "DROP TRIGGER reject_decision"));
+        }
+        const auto submittedReply = answerIpc();
+        QVERIFY2(submittedReply.value("ok").toBool(), qPrintable(text(submittedReply)));
+        QVERIFY(answer("second-window").value("duplicate").toBool());
+        auto other = identity;
+        other.insert("choice_id", flow == "allow" ? "decline" : "allow");
+        QCOMPARE(fixture.host->handleCommand(request(operation, other, id, 1), "second-window")
+                     .value("error_code")
+                     .toString(),
+                 "decision_already_answered");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+        fixture.restart();
+        QVERIFY(answer("desktop-test").value("duplicate").toBool());
+        QCOMPARE(fixture.count(id, "user.message"), 2);
+        const auto prompt = fixture.payloads(id, "user.message").last();
+        QCOMPARE(prompt.value("text"), (flow == "allow" ? allow : decline).value("reply"));
+        QCOMPARE(prompt.value("decision_reply").toObject().value("source").toString(), "owner");
+        QVERIFY(!window().contains("active_decision_request_id"));
     }
 };
 

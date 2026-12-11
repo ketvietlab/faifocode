@@ -20,6 +20,11 @@ Item {
     property bool datasetAnswered: false
     onConversationChanged: datasetAnswered = false
     property int questionStep: 0
+    property string decisionFixture: ""
+    function replyToDecision(text) {
+        if (decision.item)
+            decision.item.submit(text)
+    }
     readonly property var blocks: kind === "team-planning" && conversation.planningContext
         ? TranscriptFixtures.teamPlanning(conversation.planningContext)
         : ({ claude: TranscriptFixtures.claude, codex: TranscriptFixtures.codex,
@@ -181,6 +186,7 @@ Item {
             visible: transcript.kind !== "welcome"
             width: parent.width
             text: transcript.kind === "running" ? "Cinder Trail takes four seconds to open the trail picker. Find what blocks the first frame."
+                : transcript.kind === "decision" ? "Check whether both pull requests are ready to merge."
                 : transcript.kind === "question" ? "Review the first offline field note before we merge the onboarding branch."
                 : transcript.kind === "atlas" ? Fixtures.atlasPrompt
                 : transcript.kind === "error" ? "Profile the editor startup on a cold cache."
@@ -321,6 +327,14 @@ Item {
                     transcript.window.notify("Dataset selected · the turn can continue")
                 }
             }
+        }
+
+        Loader {
+            id: decision
+            active: transcript.kind === "decision"
+            visible: active
+            width: parent.width
+            sourceComponent: DecisionReplyFixture { fixture: transcript.decisionFixture }
         }
 
         // A pending question pauses the turn.

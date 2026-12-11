@@ -37,7 +37,15 @@ class CatalogFixture final : public ProviderAdapter {
                QJsonArray{QJsonObject{{"id", "fixture-model"}, {"efforts", QJsonArray{}}}}}},
              {});
     }
-    void call(const QString& method, const QJsonObject& params, Callback done) override {
+    void call(const QString& method, const QJsonObject& params, Callback done,
+              DispatchGuard beforeDispatch) override {
+        if (beforeDispatch) {
+            const auto error = beforeDispatch();
+            if (!error.isEmpty()) {
+                done({}, error);
+                return;
+            }
+        }
         const auto session = params.value("sessionId").toString();
         if (method == "turn/start") {
             done({{"thread", QJsonObject{{"id", "fixture-thread:" + session}}},

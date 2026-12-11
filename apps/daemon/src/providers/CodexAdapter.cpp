@@ -157,8 +157,9 @@ bool CodexAdapter::isReady() const {
 
 QString CodexAdapter::executable() const { return executable_.path(); }
 
-void CodexAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
-    if (routeIsolatedCall(method, params, callback))
+void CodexAdapter::call(const QString& method, const QJsonObject& params, Callback callback,
+                        DispatchGuard beforeDispatch) {
+    if (routeIsolatedCall(method, params, callback, beforeDispatch))
         return;
     if (!isAvailable()) {
         callback({}, QStringLiteral("Codex CLI was not found."));
@@ -168,11 +169,11 @@ void CodexAdapter::call(const QString& method, const QJsonObject& params, Callba
     if (method == QStringLiteral("model/list"))
         restartForUpdatedExecutable();
     if (!ready_) {
-        queued_.append({method, params, std::move(callback)});
+        queued_.append({method, params, std::move(callback), std::move(beforeDispatch)});
         ensureStarted();
         return;
     }
-    sendCall(method, params, std::move(callback));
+    sendCall(method, params, std::move(callback), std::move(beforeDispatch));
 }
 
 void CodexAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> callback) {
@@ -414,12 +415,13 @@ void CodexAdapter::initialize() {
             setReady(true);
             const QList<QueuedCall> calls = std::exchange(queued_, {});
             for (const QueuedCall& call : calls) {
-                sendCall(call.method, call.params, call.callback);
+                sendCall(call.method, call.params, call.callback, call.beforeDispatch);
             }
         });
 }
 
-void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Callback callback) {
+void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Callback callback,
+                            DispatchGuard beforeDispatch) {
     const quint64 id = nextRequestId_++;
     if (method == QStringLiteral("turn/start") ||
         method == QStringLiteral("thread/compact/start")) {
@@ -434,8 +436,6 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
             callback(result, error);
         };
     }
-    pending_.insert(id, std::move(callback));
-    pendingMethods_.insert(id, method);
     QJsonObject providerParams = browser_tools::withCodexBrowserInstructions(
         method, params, !launchedBrowserArguments_.isEmpty());
     if (method == QStringLiteral("thread/start") || method == QStringLiteral("thread/resume")) {
@@ -450,6 +450,17 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
                 providerParams.value(QStringLiteral("developerInstructions")).toString(),
                 workReport));
     }
+    if (beforeDispatch) {
+        const auto error = process_->state() != QProcess::Running
+                               ? QStringLiteral("The provider transport is no longer running.")
+                               : beforeDispatch();
+        if (!error.isEmpty()) {
+            callback({}, error);
+            return;
+        }
+    }
+    pending_.insert(id, std::move(callback));
+    pendingMethods_.insert(id, method);
     sendObject({{QStringLiteral("id"), static_cast<qint64>(id)},
                 {QStringLiteral("method"), method},
                 {QStringLiteral("params"), providerParams}});

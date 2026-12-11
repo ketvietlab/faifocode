@@ -23,7 +23,8 @@ class CopilotAdapter final : public AcpAdapter {
     bool supportsManagedMutations() const override { return true; }
     void runtimeStatus(std::function<void(const compat::Runtime&)> done) override;
     void configurationCatalog(Callback done) override;
-    void call(const QString& method, const QJsonObject& params, Callback done) override;
+    void call(const QString& method, const QJsonObject& params, Callback done,
+              DispatchGuard beforeDispatch = {}) override;
 
   protected:
     AcpAdapter* createSessionWorker() override;

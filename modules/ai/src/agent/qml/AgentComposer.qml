@@ -201,7 +201,7 @@ Item {
                     id: sendButton
                     objectName: "sendButton"
                     visible: !stopButton.visible
-                    enabled: agentHost.agentAvailable && !agentHost.steeringPending && !root.copilotUnavailable && (prompt.text.trim().length > 0 || agentHost.attachments.length > 0)
+                    enabled: agentHost.agentAvailable && !agentHost.unsentTurn.id && !agentHost.steeringPending && !root.copilotUnavailable && (prompt.text.trim().length > 0 || agentHost.attachments.length > 0)
                     text: agentHost.sessionRunning ? "Steer current turn" : "Send message"
                     onClicked: root.submitCurrentPrompt()
                 }

@@ -164,8 +164,11 @@ void CodexAppServer::readDaemonTranscriptWindow(const QString& sessionId, const 
                                              std::move(callback));
                 return;
             }
+            auto page = result;
+            if (!daemon_->hasFeature("session.decision_reply/1"))
+                page.remove("active_decision_request_id");
             resolveDaemonLargeEvents(
-                sessionId, generation, epoch, result,
+                sessionId, generation, epoch, page,
                 [this, sessionId, generation, epoch, initial, callback = std::move(callback)](
                     const QJsonObject& resolved, const QString& resolveError) mutable {
                     finishDaemonTranscriptWindow(sessionId, generation, epoch, initial, resolved,

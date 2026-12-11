@@ -230,6 +230,10 @@ set_source_files_properties(
     src/agent/qml/AgentQuestionCard.qml
     PROPERTIES QT_RESOURCE_ALIAS "AgentQuestionCard.qml"
 )
+set_source_files_properties(
+    src/agent/qml/AgentDecisionCard.qml
+    PROPERTIES QT_RESOURCE_ALIAS "AgentDecisionCard.qml"
+)
 
 set_source_files_properties(
     src/agent/qml/AgentApprovalCard.qml
@@ -334,6 +338,7 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
         src/agent/qml/TranscriptCopyButton.qml
         src/agent/qml/TranscriptMermaidSwitch.qml
         src/agent/qml/AgentQuestionCard.qml
+        src/agent/qml/AgentDecisionCard.qml
         src/agent/qml/AgentApprovalCard.qml
         src/agent/qml/WarmTranscriptHost.qml
         src/agent/qml/TranscriptPosition.js

@@ -80,6 +80,8 @@ QtObject {
                   worktree: "develop", transcript: "atlas" },
                 { number: "3366", title: "Offline onboarding", status: FaifoTheme.ConversationStatus.NeedsInput,
                   canReview: true, worktree: "feat/offline-onboarding", transcript: "question" },
+                { number: "7124", title: "Review two pull requests", status: FaifoTheme.ConversationStatus.NeedsInput,
+                  worktree: "release/1.4", transcript: "decision" },
                 { number: "4822", title: "Prepare the hotfix", status: FaifoTheme.ConversationStatus.NeedsInput,
                   canReview: true, worktree: "fix/hotfix", transcript: "short", hasPlan: true,
                   provider: "Codex", providerId: "codex", model: "GPT-5.6 Luna", effort: "Medium" },

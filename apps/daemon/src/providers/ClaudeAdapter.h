@@ -33,7 +33,8 @@ class ClaudeAdapter final : public ProviderAdapter {
     [[nodiscard]] bool isReady() const override;
     [[nodiscard]] QString executable() const override;
 
-    void call(const QString& method, const QJsonObject& params, Callback callback) override;
+    void call(const QString& method, const QJsonObject& params, Callback callback,
+              DispatchGuard beforeDispatch = {}) override;
     // The bundled sidecar: its staged SDK versions and the policy baseline capabilities.
     void runtimeStatus(std::function<void(const compat::Runtime&)> callback) override;
     [[nodiscard]] bool supports(const QString& capability) const override;
@@ -59,11 +60,13 @@ class ClaudeAdapter final : public ProviderAdapter {
         QString method;
         QJsonObject params;
         Callback callback;
+        DispatchGuard beforeDispatch;
     };
 
     void ensureStarted();
     void initialize();
-    void sendCall(const QString& method, const QJsonObject& params, Callback callback);
+    void sendCall(const QString& method, const QJsonObject& params, Callback callback,
+                  DispatchGuard beforeDispatch = {});
     void sendObject(const QJsonObject& object);
     void consumeStdout();
     void consumeLine(const QByteArray& line);

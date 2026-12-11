@@ -95,6 +95,42 @@ QJsonObject SessionHost::transcriptWindow(const QJsonObject& request,
     if (!page.errorCode.isEmpty()) {
         return windowError(page.errorCode, page.errorMessage);
     }
+    QJsonArray decisionEvents = page.events;
+    for (qsizetype index = 0; index < decisionEvents.size(); ++index) {
+        auto row = decisionEvents.at(index).toObject();
+        if (row.value("event_type") != "turn.completed")
+            continue;
+        auto data = row.value("payload").toObject();
+        const auto decision = data.value("decision_request").toObject();
+        if (decision.isEmpty())
+            continue;
+        // The owner's message may live on a different page. Project a small receipt on the
+        // original card without moving, copying or rewriting the actual user message.
+        const auto following = journal_->decisionTurnEvent(
+            session->stored.id, session->stored.generation,
+            row.value("turn_sequence").toInteger() + 1, QStringLiteral("user.message"));
+        const auto message = following.value("payload").toObject();
+        auto receipt = message.value("decision_reply").toObject();
+        if (receipt.value("request_id") != decision.value("request_id")) {
+            receipt = {};
+            if (!message.isEmpty() &&
+                message.value("context_revision") == decision.value("context_revision") &&
+                message.value("origin") != "agent" && !message.contains("schedule_id") &&
+                !message.contains("compaction") && !message.contains("background_task_id") &&
+                journal_
+                    ->decisionTurnEvent(session->stored.id, session->stored.generation,
+                                        row.value("turn_sequence").toInteger(),
+                                        QStringLiteral("decision.dismissed"))
+                    .isEmpty())
+                receipt = {{"source", "composer"}};
+        }
+        if (!receipt.isEmpty()) {
+            receipt.insert("sent_at", following.value("sent_at"));
+            data.insert("decision_resolution", receipt);
+            row.insert("payload", data);
+            decisionEvents[index] = row;
+        }
+    }
     QJsonObject result{
         {QStringLiteral("ok"), true},
         {QStringLiteral("transcript_window_version"), 1},
@@ -108,10 +144,12 @@ QJsonObject SessionHost::transcriptWindow(const QJsonObject& request,
         {QStringLiteral("has_more_after"), page.hasMoreAfter},
         {QStringLiteral("partial_first_turn"), page.partialFirstTurn},
         {QStringLiteral("partial_items"), page.partialItems},
-        {QStringLiteral("events"), page.events},
+        {QStringLiteral("events"), decisionEvents},
         {QStringLiteral("state"), session->stored.state},
         {QStringLiteral("current_turn_sequence"), session->stored.currentTurnSequence},
         {QStringLiteral("active_turn_id"), session->stored.turnId}};
+    if (const auto decision = activeUserDecision(*session); !decision.isEmpty())
+        result.insert(QStringLiteral("active_decision_request_id"), decision.value("request_id"));
     // Approval state is current, not an instruction to replay historical requests.
     const auto approvals = approvals_->pendingPage(session->stored.id, session->stored.generation);
     if (approvals.contains(QStringLiteral("error_code"))) {

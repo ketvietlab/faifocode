@@ -195,7 +195,7 @@ void AcpAdapter::initialize() {
                  const QList<QueuedCall> calls = std::exchange(queued_, {});
                  for (const QueuedCall& call : calls)
                      call.method == QStringLiteral("turn/start")
-                         ? startTurn(call.params, call.callback)
+                         ? startTurn(call.params, call.callback, call.beforeDispatch)
                      : call.method == QStringLiteral("turn/interrupt")
                          ? interruptTurn(call.params, call.callback)
                          : sendCall(call.method, call.params, call.callback);
@@ -223,6 +223,7 @@ void AcpAdapter::failPending(const QString& reason) {
         if (!it.value().isEmpty())
             browser_tools::signalTurnEnd(it.value());
     startingSessions_.clear();
+    cancelledPreparations_.clear();
     browserSessions_.clear();
     agentSessions_.clear();
     computerSessions_.clear();

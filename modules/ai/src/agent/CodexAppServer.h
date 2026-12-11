@@ -64,6 +64,8 @@ class CodexAppServer final : public QObject {
     [[nodiscard]] bool hasDaemonActivityGroups() const noexcept;
     void readDaemonActivityGroup(const QString& sessionId, const QJsonObject& params,
                                  ResponseCallback callback);
+    void answerDaemonDecision(const QString& sessionId, qint64 generation,
+                              const QJsonObject& identity, ResponseCallback callback);
     // A catch-up head read can refresh the fence without releasing its live buffer.
     void readDaemonTranscriptWindow(const QString& sessionId, const QJsonObject& params,
                                     ResponseCallback callback, bool preserveLiveBuffer = false);

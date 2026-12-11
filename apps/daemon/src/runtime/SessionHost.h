@@ -4,6 +4,7 @@
 #include "agents/AgentInstructions.h"
 #include "agents/AgentMutationOrigin.h"
 #include "agents/AgentToolLaunch.h"
+#include "providers/ProviderAdapter.h"
 #include "runtime/JournalStorageJobs.h"
 #include "runtime/ProviderCatalogCache.h"
 #include "runtime/ProviderReadiness.h"
@@ -193,6 +194,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // #125: this turn's last answer, and whether the agent asked the user to decide.
         QString lastAnswerText;
         bool decisionRequested{false};
+        QJsonObject turnDecision;
+        bool decisionLaunchPending{false};
         // The provider turn that last completed in the current provider process. A repeated
         // completion for it, or a late turn/started, must not end or restart the turn that runs
         // now. Cleared when the process stops or reloads, since the next one may reuse ids.
@@ -318,7 +321,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // as attachments first, since it cannot see the Mac's files and must not name them.
     // `agentOrigin` (ADR 0027) marks a turn an agent message started.
     [[nodiscard]] QJsonObject startTurn(const QJsonObject& request, bool localClient = true,
-                                        const QJsonObject& agentOrigin = {});
+                                        const QJsonObject& agentOrigin = {},
+                                        const QJsonObject& ownerDecision = {});
     void recordWorktreeActivity(Session& session, const QString& type, const QJsonObject& payload,
                                 qint64 cursor);
     void processDeletionWork();
@@ -381,6 +385,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QString leaderIntegrationBranch(const teams::Team& team) const override;
     [[nodiscard]] const teams::Team* leaderIntegrationTeam(const QString& sessionId) const;
     [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
     void refreshLeaderIntegrationCheckout(const QString& sessionId);
     [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
@@ -422,6 +427,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // #125 "Waiting for you", in SessionHostAwaiting.cpp: Mark as done, and the turn's
     // events that set or clear it.
     [[nodiscard]] QJsonObject markSessionDone(const QJsonObject& request);
+    [[nodiscard]] QJsonObject answerUserDecision(const QJsonObject& request);
+    [[nodiscard]] QJsonObject activeUserDecision(const Session& session) const;
     void noteAwaitingReply(Session& session, const QString& type, const QJsonObject& payload);
     void setAwaitingReply(Session& session, bool awaiting);
     [[nodiscard]] static bool endsWaitingForUser(const Session& session);
@@ -649,8 +656,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject checkedSession(const QJsonObject& request, Session** session);
     [[nodiscard]] QJsonObject configurationOf(const StoredSession& stored,
                                               const QJsonArray& mergedCatalog) const;
+    struct RetryTurnScope {
+        QString directory;
+        qint64 turn;
+        ProviderAdapter::DispatchGuard check;
+    };
+    using RetryScope = std::shared_ptr<const RetryTurnScope>;
+    [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
+    bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                     const QJsonObject& options);
+                     const QJsonObject& options, const RetryScope& retry = {});
     // ADR 0015: installed provider CLI versions and their support status.
     void providerRuntimeStatus(std::function<void(const QJsonObject&, const QString&)> callback);
     // Codex readiness from account/read (#170); answers within codexAccountReadTimeoutMs.
@@ -666,11 +681,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Journals `provider.runtime` once when a session's CLI is untested or unreadable.
     void noteProviderRuntime(const QString& sessionId, qint64 generation);
     void beginTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                   const QJsonObject& options);
+                   const QJsonObject& options, const RetryScope& retry);
     void beginClaudeTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                         const QJsonObject& options);
+                         const QJsonObject& options, const RetryScope& retry);
     void beginAcpTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                      const QJsonObject& options);
+                      const QJsonObject& options, const RetryScope& retry);
     void handleProviderNotification(const QString& method, const QJsonObject& params);
     // ADR 0015 §5: false when a Codex notification must not be handled. Methods FaifoCode does
     // not act on are counted; known ones missing a required field journal
@@ -729,7 +744,15 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     bool appendEvent(Session& session, const QString& type, const QJsonObject& payload,
                      QString* error = nullptr);
     bool journalTurnStart(Session& session, const QJsonObject& prompt,
-                          const QJsonObject& configuration, QString* error);
+                          const QJsonObject& configuration, QString* error,
+                          const QJsonObject& decisionLaunch = {});
+    void recoverDecisionLaunches();
+    [[nodiscard]] bool decisionLaunchScopeMatches(const Session& session,
+                                                  const QJsonObject& launch) const;
+    ProviderAdapter::DispatchGuard
+    turnDispatchGuard(const Session& session, const QString& directory, const RetryScope& retry);
+    ProviderAdapter::DispatchGuard decisionDispatchGuard(const Session& session,
+                                                         const QString& directory);
     bool journalEvent(Session& session, const QString& type, const QJsonObject& payload,
                       QString* error = nullptr);
     bool flushDelta(Session& session, QString* error = nullptr);
@@ -757,9 +780,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] qint64 agentTurnSequence(const QString& sessionId) const override;
     void appendAgentNotice(const QString& sessionId, qint64 generation,
                            const QJsonObject& payload) override;
-    // ADR 0106, in SessionHostWorkReports.cpp.
+    // ADR 0112, in SessionHostAwaiting.cpp.
     QJsonObject recordUserDecision(const QString& sessionId, qint64 generation,
                                    const QJsonObject& payload) override;
+    // ADR 0106, in SessionHostWorkReports.cpp.
     void publishWorkReportScope(Session& session, qint64 acceptedCursor);
     QJsonObject recordWorkReport(const QString& sessionId, qint64 generation,
                                  const QJsonObject& payload) override;

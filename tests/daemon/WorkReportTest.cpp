@@ -734,6 +734,10 @@ class WorkReportTest final : public QObject {
     void guidanceUsesTheToolWhenItIsAvailable() {
         const QString matrix = responseGuidance(false);
         const QString report = responseGuidance(true);
+        for (const auto& guidance : {matrix, report}) {
+            QVERIFY(!guidance.contains("After context compaction"));
+            QVERIFY(!guidance.contains("absolute worktree path and current branch"));
+        }
         QVERIFY(matrix.contains("End with a concise progress matrix"));
         QVERIFY(!matrix.contains("work_report"));
         QVERIFY(report.contains("record them with the work_report tool"));

@@ -27,6 +27,17 @@
 // Daemon mode: calls, the session list and restoring attached conversations.
 
 namespace faifocode {
+
+void CodexAppServer::answerDaemonDecision(const QString& id, qint64 generation,
+                                          const QJsonObject& identity, ResponseCallback callback) {
+    const auto session = daemonSessions_.constFind(id);
+    if (!daemon_ || !daemon_->isReady() || !daemon_->hasFeature("session.decision_reply/1") ||
+        session == daemonSessions_.cend() || session->generation != generation) {
+        callback({}, QStringLiteral("Decision reply unavailable. Reconnect or use the composer."));
+        return;
+    }
+    daemon_->call("session.decision.answer", identity, id, generation, std::move(callback));
+}
 namespace {
 
 constexpr int legacyRestoreReplayBatchSize = 16;
@@ -339,19 +350,50 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                                                    .toString(QStringLiteral("codex")));
         if (!provider.isEmpty())
             options.insert(QStringLiteral("provider"), provider);
+        const auto retry = params.value("retryStart").toObject();
+        const auto generation =
+            retry.isEmpty() ? found->generation : retry.value("generation").toInteger();
+        auto payload = retry.isEmpty()
+                           ? QJsonObject{{"worktree_path", found->cwd},
+                                         {"expected_context_revision", found->contextRevision},
+                                         {"prompt", prompt},
+                                         {"display_text", params.value("displayText")},
+                                         {"client_message_id", params.value("clientMessageId")},
+                                         {"input", params.value("input")},
+                                         {"options", options}}
+                           : retry.value("payload").toObject();
+        const auto capturedInput = params.value("input").toArray();
+        if (!retry.isEmpty()) {
+            const auto retryAdapter = retry.value("adapter").toString();
+            if (retryAdapter.isEmpty()) {
+                callback({}, QStringLiteral("This FaifoEngine cannot safely retry the message. "
+                                            "Discard it and submit it again."));
+                return;
+            }
+            auto retryOptions = payload.value("options").toObject();
+            retryOptions.remove("permission");
+            payload.insert("options", retryOptions);
+            payload.insert("desktop_retry", true);
+            payload.insert("desktop_retry_adapter", retryAdapter);
+            // Preserve explicit read-only intent as a restriction, never as authority.
+            if (params.value("sandboxPolicy").toObject().value("type") == "readOnly")
+                payload.insert("desktop_retry_read_only", true);
+            payload.insert("input", capturedInput);
+        } else {
+            QJsonArray input;
+            for (const auto& item : capturedInput) {
+                auto block = item.toObject();
+                block.remove("desktop_image_sha256");
+                input.append(block);
+            }
+            payload.insert("input", input);
+        }
+        const auto commandId = payload.value("client_message_id").toString();
         found->turnStartInFlight = true;
         daemon_->call(
-            QStringLiteral("session.start_turn"),
-            {{QStringLiteral("worktree_path"), found->cwd},
-             {QStringLiteral("expected_context_revision"), found->contextRevision},
-             {QStringLiteral("prompt"), prompt},
-             {QStringLiteral("display_text"), params.value(QStringLiteral("displayText"))},
-             {QStringLiteral("client_message_id"), params.value(QStringLiteral("clientMessageId"))},
-             {QStringLiteral("input"), params.value(QStringLiteral("input"))},
-             {QStringLiteral("options"), options}},
-            sessionId, found->generation,
-            [this, sessionId, callback = std::move(callback)](const QJsonObject& result,
-                                                              const QString& error) {
+            QStringLiteral("session.start_turn"), payload, sessionId, generation,
+            [this, sessionId, generation, payload, retry,
+             callback = std::move(callback)](const QJsonObject& result, const QString& error) {
                 auto found = daemonSessions_.find(sessionId);
                 if (found != daemonSessions_.end()) {
                     found->turnStartInFlight = false;
@@ -362,7 +404,18 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                                       found->generation, [](const QJsonObject&, const QString&) {});
                 }
                 if (!error.isEmpty()) {
-                    callback({}, error);
+                    auto refusal = result;
+                    if (result.value("error_code") == "provider_preparation_pending")
+                        refusal.insert(
+                            "retryStart",
+                            QJsonObject{{"generation", generation},
+                                        {"payload", payload},
+                                        {"adapter", result.value("desktop_retry_adapter")}});
+                    callback(refusal, error);
+                    return;
+                }
+                if (!retry.isEmpty() && !result.value("accepted").toBool()) {
+                    callback({}, QStringLiteral("FaifoEngine did not accept the message."));
                     return;
                 }
                 if (found == daemonSessions_.end()) {
@@ -384,7 +437,8 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                 callback(
                     {{QStringLiteral("turn"), QJsonObject{{QStringLiteral("id"), found->turnId}}}},
                     {});
-            });
+            },
+            commandId);
         return;
     }
     if (method == QStringLiteral("turn/steer")) {

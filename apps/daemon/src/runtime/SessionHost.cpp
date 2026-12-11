@@ -29,7 +29,9 @@
 #include <QJsonValue>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSet>
+#include <QTemporaryFile>
 #include <QTimer>
 #include <QUuid>
 
@@ -38,6 +40,12 @@
 #include <limits>
 #include <memory>
 #include <utility>
+
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace faifocode::daemon {
 namespace {
@@ -402,13 +410,16 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                     qWarning("Unable to clear the stale thread of %s", qUtf8Printable(stored.id));
             }
         }
-        // A restarted daemon has no provider process for turns that were in flight, and
-        // nothing ever resumes them. Record them as interrupted instead of an open-ended
-        // "recovering" state that clients render as running forever.
-        if (session.stored.state == QStringLiteral("running") ||
-            session.stored.state == QStringLiteral("starting") ||
-            session.stored.state == QStringLiteral("recovering") ||
-            session.stored.state == QStringLiteral("offline")) {
+        // Only an accepted decision that has not reached the dispatch boundary can resume.
+        // Record turns that might have reached a provider as interrupted.
+        session.decisionLaunchPending = stored.state == QStringLiteral("starting") &&
+                                        !journal_->pendingDecisionLaunch(stored).isEmpty();
+        session.startingTurn = session.decisionLaunchPending;
+        if (!session.decisionLaunchPending &&
+            (session.stored.state == QStringLiteral("running") ||
+             session.stored.state == QStringLiteral("starting") ||
+             session.stored.state == QStringLiteral("recovering") ||
+             session.stored.state == QStringLiteral("offline"))) {
             session.stored.state = QStringLiteral("interrupted");
             session.stored.turnId.clear();
             if (!journal_->upsertSession(session.stored))
@@ -419,8 +430,22 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         // Clients read a turn as running until its turn.completed arrives, so an interrupted
         // turn without one kept the phone's composer locked.
         auto inserted = sessions_.insert(stored.id, session);
+        const bool interruptedDecision =
+            inserted->stored.state == QStringLiteral("interrupted") &&
+            !journal_
+                 ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
+                                     "user.message")
+                 .value("payload")
+                 .toObject()
+                 .value("decision_reply")
+                 .toObject()
+                 .isEmpty() &&
+            journal_
+                ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
+                                    "turn.completed")
+                .isEmpty();
         if (inserted->stored.state == QStringLiteral("interrupted") &&
-            journal_->hasOpenTurn(stored.id, stored.generation))
+            (interruptedDecision || journal_->hasOpenTurn(stored.id, stored.generation)))
             (void)appendEvent(*inserted, QStringLiteral("turn.completed"),
                               turnCompletion(*inserted, QStringLiteral("interrupted")));
         // Older builds could persist an entire pasted handoff as a provider title.
@@ -458,6 +483,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
             qWarning("Unable to number conversation %s: %s", qUtf8Printable(session.stored.id),
                      qUtf8Printable(numberError));
     }
+    QTimer::singleShot(0, this, &SessionHost::recoverDecisionLaunches);
     QTimer::singleShot(0, agents_, &AgentBroker::resume);
 
     connect(adapter_, &CodexAdapter::notificationReceived, this,
@@ -549,6 +575,12 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return cancelPreparedSession(request);
     if (const auto failure = authorizePreparation(request); !failure.isEmpty())
         return failure;
+    // Owner decision retries use the durable user.message receipt, not a caller-supplied
+    // command ID or the ordinary command-result cache.
+    if (type == "session.decision.answer")
+        return localClient(clientId)
+                   ? answerUserDecision(request)
+                   : error("forbidden", "Decision replies require local owner IPC.");
     if (isManagedTaskCommand(type)) {
         if (type == "session.task.start")
             return error("async_required", "Managed task admission uses handleCommandDeferred.");
@@ -738,7 +770,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     }
 
     if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
-        result.value("error_code") != "team_checkout_blocked") {
+        result.value("error_code") != "team_checkout_blocked" &&
+        result.value("error_code") != "provider_preparation_pending") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;
@@ -954,7 +987,8 @@ QJsonObject SessionHost::applyConfiguration(const QJsonObject& request, bool loc
                      QStringLiteral("The conversation settings changed."));
     // Defaults apply to the next submission; the active turn already owns its options.
     if (payload.contains("execution_policy") &&
-        (session->startingTurn || session->stored.state == QStringLiteral("running")))
+        (session->startingTurn || session->stored.state == "starting" ||
+         session->stored.state == "running"))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Wait for the active turn before changing permissions."));
     const QJsonArray mergedCatalog = payload.value(QStringLiteral("provider_catalog")).toArray();
@@ -1021,7 +1055,8 @@ QJsonObject SessionHost::applyExecutionPolicy(const QJsonObject& request) {
     const QJsonObject failure = checkedSession(request, &session);
     if (!failure.isEmpty())
         return failure;
-    if (session->startingTurn || session->stored.state == QStringLiteral("running"))
+    if (session->startingTurn || session->stored.state == "starting" ||
+        session->stored.state == "running")
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Wait for the active turn to finish."));
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
@@ -1245,7 +1280,8 @@ QJsonObject SessionHost::transcriptPage(const QJsonObject& request) const {
 }
 
 QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
-                                   const QJsonObject& agentOrigin) {
+                                   const QJsonObject& agentOrigin,
+                                   const QJsonObject& ownerDecision) {
     QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const QJsonArray submittedInput = payload.value(QStringLiteral("input")).toArray();
@@ -1271,6 +1307,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
 
     auto it = sessions_.find(sessionId);
+    const bool desktopRetry = localClient && payload.value("desktop_retry").toBool();
+    if (desktopRetry &&
+        (it == sessions_.end() || payload.value("desktop_retry_adapter") != it->stored.adapter))
+        return error("stale_context", "The unsent message's conversation or provider changed. "
+                                      "Discard it and submit it again.");
     const auto preparation =
         it == sessions_.end() ? journal_->sessionPreparation(sessionId) : std::nullopt;
     if (preparation) {
@@ -1329,6 +1370,10 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                 it->stored.state != QStringLiteral("running")
             ? takeTeamProviderSwitch(*it, options)
             : TeamProviderSwitch{};
+    if (desktopRetry && (teamSwitch.applies || !teamSwitch.policy.isEmpty()))
+        return error("retry_scope_changed",
+                     "A provider or permission change is pending. Discard the unsent message "
+                     "and submit it again to apply the new settings.");
     const QString adapter = requestedAdapter(
         options, it == sessions_.end() ? QStringLiteral("codex") : it->stored.adapter);
     // A handoff starts a fresh native context, so it needs only a provider that runs in a
@@ -1405,12 +1450,27 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             return error(QStringLiteral("session_busy"),
                          QStringLiteral("The session already has an active turn."));
         }
+        if (const auto* target = provider(adapter);
+            target && target->turnPreparationPending(sessionId)) {
+            auto refused = error("provider_preparation_pending",
+                                 "The provider is still settling the stopped turn. "
+                                 "Retry this message when it is ready.");
+            if (localClient)
+                refused.insert("desktop_retry_adapter", it->stored.adapter);
+            return refused;
+        }
         if (it->stored.title.isEmpty() && agentOrigin.isEmpty()) {
             it->stored.title = conversation_title::suggest(displayText);
         }
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
+    if (desktopRetry && adapter == "copilot" &&
+        (it->stored.executionPolicy == "read-only" ||
+         payload.value("desktop_retry_read_only").toBool()))
+        return error("retry_scope_changed",
+                     "GitHub Copilot cannot retry this message in read-only mode. "
+                     "Discard it and choose a provider with read-only support.");
     const auto* leaderTeam = leaderIntegrationTeam(sessionId);
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
     const bool planningReview = agentOrigin.value(QStringLiteral("planning_review")).toBool();
@@ -1435,10 +1495,16 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         return error(
             QStringLiteral("computer_policy_error"),
             QStringLiteral("FaifoCode could not turn off computer use for this remote turn."));
-    // Persist repository identity before a checkout is removed; git runs off this thread.
-    rememberRepositoryIdentity(it->stored.worktreePath);
     const QString turnDirectory = executionDirectory(*it);
     const bool worktreeMissing = turnDirectory != it->stored.worktreePath;
+    if (!ownerDecision.isEmpty() && worktreeMissing)
+        return error("stale_decision", "The decision's original checkout is no longer available.");
+    const auto retryScope =
+        desktopRetry && !worktreeMissing ? pinRetryTurnScope(*it, turnDirectory) : RetryScope{};
+    if (desktopRetry && !retryScope)
+        return error("stale_context", "The unsent message's original checkout is unavailable.");
+    // Persist repository identity before a checkout is removed; git runs off this thread.
+    rememberRepositoryIdentity(it->stored.worktreePath);
     noteWorktreesBeforeTurn(*it);
     QJsonArray input = payload.value(QStringLiteral("input")).toArray();
     if (input.isEmpty()) {
@@ -1489,8 +1555,10 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                 provider_handoff::renderTranscript(
                     provider_handoff::journalEvents(*journal_, sessionId, it->stored.generation)),
                 &writeError);
-            if (handoffTranscript.isEmpty())
+            if (handoffTranscript.isEmpty()) {
+                releaseTurnAttachments(*it);
                 return error(QStringLiteral("handoff_failed"), writeError);
+            }
         }
         input.prepend(
             QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
@@ -1523,7 +1591,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                   {QStringLiteral("text"), it->contextResetNote}});
     const StoredSession previous = it->stored;
-    if (localClient && options.contains("permission")) {
+    if (localClient && !desktopRetry && options.contains("permission")) {
         const auto permission = options.value("permission").toString();
         it->stored.executionPolicy = permission == "danger-full-access" ? "full"
                                      : permission == "read-only"        ? "read-only"
@@ -1535,6 +1603,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     it->stored.state = QStringLiteral("starting");
     QJsonObject userMessage{{QStringLiteral("text"), displayText},
                             {QStringLiteral("command_id"), request.value("message_id")}};
+    if (!ownerDecision.isEmpty())
+        userMessage.insert(QStringLiteral("decision_reply"), ownerDecision);
     if (!messageImages.isEmpty())
         userMessage.insert(QStringLiteral("images"), messageImages);
     // ADR 0027: an agent message opens this turn; clients show it instead of user text.
@@ -1571,38 +1641,17 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                              {"adapter", it->stored.adapter}};
         }
     }
-    const QPointer<SessionHost> acceptingHost(this);
-    const bool accepted =
-        appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration, &appendError);
-    if (acceptingHost.isNull())
-        return error("session_unavailable", "The session host closed during turn acceptance.");
-    it = sessions_.find(sessionId);
-    if (it == sessions_.end() || it->stored.generation != previous.generation)
-        return error("session_unavailable", "The session changed during turn acceptance.");
-    if (!accepted) {
-        // Prior stream flushes can advance counters; restore only the draft
-        // configuration/state, leaving those already accepted stream events intact.
-        it->stored.state = previous.state;
-        it->stored.model = previous.model;
-        it->stored.effort = previous.effort;
-        it->stored.executionPolicy = previous.executionPolicy;
-        it->stored.compactWindow = previous.compactWindow;
-        it->stored.configurationRevision = previous.configurationRevision;
-        releaseTurnAttachments(*it);
-        return error("journal_error", appendError);
-    }
-    finishTeamProviderSwitch(*it, teamSwitch);
-    if (agentOrigin.isEmpty() && !payload.contains("schedule_id"))
-        resumeManagedTaskWake(sessionId, it->stored.generation);
-    it->startingTurn = true;
-    it->stopRequested = false;
-    it->stoppedBy.clear();
     QJsonObject turnOptions = options;
     turnOptions.insert(QStringLiteral("provider"), it->stored.adapter);
     turnOptions.insert(QStringLiteral("model"), it->stored.model);
     turnOptions.insert(QStringLiteral("effort"), it->stored.effort);
     turnOptions.insert(QStringLiteral("execution_policy"), it->stored.executionPolicy);
     turnOptions.remove(QStringLiteral("planning_guard"));
+    if (desktopRetry) {
+        turnOptions.remove("permission");
+        if (payload.value("desktop_retry_read_only").toBool())
+            turnOptions.insert("execution_policy", "read-only");
+    }
     if (planningAuthor || planningReview) {
         turnOptions.insert(QStringLiteral("execution_policy"), QStringLiteral("read-only"));
         turnOptions.insert(QStringLiteral("planning_guard"), true);
@@ -1620,49 +1669,92 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                        context_harness::compactWindowJson(it->stored.compactWindow));
     // ADR 0139: the provider's own compaction command, with nothing FaifoCode adds to a turn.
     const bool compaction = agentOrigin.value(QStringLiteral("compaction")).isString();
+    if (!compaction) {
+        if (it->stored.contextRevision > 1) {
+            const QJsonObject context{{"worktree_path", turnDirectory},
+                                      {"context_revision", it->stored.contextRevision}};
+            input.append(
+                QJsonObject{{"type", "text"},
+                            {"text", QStringLiteral("FaifoCode execution context for this turn: %1")
+                                         .arg(QString::fromUtf8(QJsonDocument(context).toJson(
+                                             QJsonDocument::Compact)))}});
+        }
+        if (worktreeMissing)
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral("FaifoCode: this conversation's worktree %1 is missing or now "
+                                "holds another repository, so this turn runs in %2. If you "
+                                "recreate a worktree for this work, FaifoCode moves the "
+                                "conversation to it after the turn.")
+                     .arg(it->stored.worktreePath, turnDirectory)}});
+        if (planningAuthor) {
+            const auto* planTeam = leaderIntegrationTeam(sessionId);
+            const auto* round = planTeam ? planTeam->activePlanningRound() : nullptr;
+            if (round)
+                input.append(QJsonObject{
+                    {"type", "text"},
+                    {"text",
+                     QStringLiteral(
+                         "Managed Planning round %1, revision %2. "
+                         "Your checkout is %3. Use team_planning_write "
+                         "for %4. Use team_get for current scope and PR state. "
+                         "Do not create or assign implementation tasks before "
+                         "the verified merge. This turn is read-only outside the plan tool.")
+                         .arg(round->id)
+                         .arg(round->revision)
+                         .arg(round->branch(planTeam->id), round->path())}});
+        }
+    }
+
+    const auto* decisionRound = planningAuthor ? leaderTeam->activePlanningRound() : nullptr;
+    const auto decisionLaunch =
+        ownerDecision.isEmpty()
+            ? QJsonObject{}
+            : QJsonObject{
+                  {"input", input},
+                  {"options", turnOptions},
+                  {"worktree", turnDirectory},
+                  {"leader_team", leaderTeam ? leaderTeam->id : 0},
+                  {"leader_integration", leaderTeam ? leaderTeam->integrationBranch : QString{}},
+                  {"context_revision", it->stored.contextRevision},
+                  {"planning_round", decisionRound ? decisionRound->id : QString{}},
+                  {"planning_revision", decisionRound ? decisionRound->revision : 0}};
+    const QPointer<SessionHost> acceptingHost(this);
+    const bool accepted = appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration,
+                                                                    &appendError, decisionLaunch);
+    if (acceptingHost.isNull())
+        return error("session_unavailable", "The session host closed during turn acceptance.");
+    it = sessions_.find(sessionId);
+    if (it == sessions_.end() || it->stored.generation != previous.generation)
+        return error("session_unavailable", "The session changed during turn acceptance.");
+    if (!accepted) {
+        // Prior stream flushes can advance counters; restore only the draft
+        // configuration/state, leaving those already accepted stream events intact.
+        it->stored.state = previous.state;
+        it->stored.model = previous.model;
+        it->stored.effort = previous.effort;
+        it->stored.executionPolicy = previous.executionPolicy;
+        it->stored.compactWindow = previous.compactWindow;
+        it->stored.configurationRevision = previous.configurationRevision;
+        releaseTurnAttachments(*it);
+        return error("journal_error", appendError);
+    }
+    it->decisionLaunchPending = !decisionLaunch.isEmpty();
+    finishTeamProviderSwitch(*it, teamSwitch);
+    if (agentOrigin.isEmpty() && !payload.contains("schedule_id"))
+        resumeManagedTaskWake(sessionId, it->stored.generation);
+    it->startingTurn = true;
+    it->stopRequested = false;
+    it->stoppedBy.clear();
     if (compaction) {
         it->compactingIdle = true;
         turnOptions.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
-        prepareTurn(sessionId, it->stored.generation, input, turnOptions);
+        prepareTurn(sessionId, it->stored.generation, input, turnOptions, retryScope);
         return ok({{QStringLiteral("accepted"), true},
                    {QStringLiteral("session_id"), sessionId},
                    {QStringLiteral("session_generation"), it->stored.generation},
                    {QStringLiteral("last_event_cursor"), it->stored.lastCursor}});
-    }
-    if (it->stored.contextRevision > 1) {
-        const QJsonObject context{{"worktree_path", turnDirectory},
-                                  {"context_revision", it->stored.contextRevision}};
-        input.append(QJsonObject{
-            {"type", "text"},
-            {"text",
-             QStringLiteral("FaifoCode execution context for this turn: %1. "
-                            "Earlier messages may reference other worktrees. Re-read the "
-                            "target worktree's instructions and files before editing.")
-                 .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
-    }
-    if (worktreeMissing)
-        input.append(QJsonObject{
-            {"type", "text"},
-            {"text", QStringLiteral("FaifoCode: this conversation's worktree %1 is missing or now "
-                                    "holds another repository, so this turn runs in %2. If you "
-                                    "recreate a worktree for this work, FaifoCode moves the "
-                                    "conversation to it after the turn.")
-                         .arg(it->stored.worktreePath, turnDirectory)}});
-    if (planningAuthor) {
-        const auto* planTeam = leaderIntegrationTeam(sessionId);
-        const auto* round = planTeam ? planTeam->activePlanningRound() : nullptr;
-        if (round)
-            input.append(QJsonObject{
-                {"type", "text"},
-                {"text",
-                 QStringLiteral("Managed Planning round %1, revision %2. "
-                                "Your checkout is %3. Use team_planning_write "
-                                "for %4. Use team_get for current scope and PR state. "
-                                "Do not create or assign implementation tasks before "
-                                "the verified merge. This turn is read-only outside the plan tool.")
-                     .arg(round->id)
-                     .arg(round->revision)
-                     .arg(round->branch(planTeam->id), round->path())}});
     }
     if (agentOrigin.isEmpty()) {
         if (teams_ && !payload.contains(QStringLiteral("schedule_id")))
@@ -1675,7 +1767,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                          agent_messaging::automaticTurnGuidance(
                              agentOrigin.value(QStringLiteral("agent_messages")).toArray())}});
     }
-    prepareTurn(sessionId, it->stored.generation, input, turnOptions);
+    prepareTurn(sessionId, it->stored.generation, input, turnOptions, retryScope);
     return ok(
         {{QStringLiteral("accepted"), true},
          {QStringLiteral("session_id"), sessionId},
@@ -2031,7 +2123,8 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         readClaudeAccountUsage(request, clientId, std::move(done));
         return;
     }
-    if (request.value("message_type") == "session.start_turn" &&
+    if ((type == "session.start_turn" ||
+         (type == "session.decision.answer" && localClient(clientId))) &&
         leaderIntegrationTeam(request.value("session_id").toString())) {
         startLeaderTurnDeferred(request, clientId, std::move(done));
         return;
@@ -2129,6 +2222,12 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     }
     const QString sessionId = session->stored.id;
     const qint64 generation = session->stored.generation;
+    // A queued decision must not be recovered after an acknowledged Stop.
+    const bool undispatchedDecision = session->decisionLaunchPending;
+    if (undispatchedDecision && !journal_->claimDecisionLaunch(session->stored)) {
+        return error(QStringLiteral("journal_error"),
+                     QStringLiteral("Could not persist Stop for the queued decision reply."));
+    }
     session->stopRequested = session->startingTurn || !session->stored.turnId.isEmpty() ||
                              session->stored.state == QStringLiteral("running");
     // ADR 0114 §11: the leader's stop leaves the member's background jobs and their wakes alone.
@@ -2144,6 +2243,26 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     QTimer::singleShot(0, approvals_, [this, sessionId, generation] {
         approvals_->cancelPending(sessionId, generation, false);
     });
+    if (undispatchedDecision) {
+        // There is no provider prompt to interrupt. End the local turn now, even if
+        // initialization is stalled. Its queued dispatch guard can no longer claim it.
+        session->decisionLaunchPending = false;
+        session->startingTurn = false;
+        session->interruptPending = false;
+        const auto epoch = session->mutationOrigin.bootstrap().transportEpoch;
+        session->mutationOrigin.revoke();
+        releaseTurnAttachments(*session);
+        session->stored.turnId.clear();
+        session->stored.state = QStringLiteral("interrupted");
+        if (!epoch.isEmpty())
+            session->attachedToProvider = false;
+        if (auto* target = provider(session->stored.adapter))
+            target->cancelUndispatchedTurn(sessionId, epoch);
+        journal_->upsertSession(session->stored);
+        appendEvent(*session, QStringLiteral("turn.completed"),
+                    turnCompletion(*session, QStringLiteral("interrupted")));
+        return ok({{QStringLiteral("accepted"), true}});
+    }
     if (session->stored.adapter == QStringLiteral("claude") ||
         session->stored.adapter == QStringLiteral("cursor") ||
         session->stored.adapter == QStringLiteral("copilot")) {
@@ -2696,6 +2815,31 @@ void SessionHost::declineProviderRequest(Session& session, const QJsonValue& req
     appendEvent(session, QStringLiteral("provider.request_declined"), payload);
 }
 
+// A Retry may use only the bytes the Desktop selected. Nonblocking open plus fstat on
+// Unix avoids following a substituted symlink or blocking on a substituted FIFO.
+static QByteArray readRetryImage(const QString& path, qsizetype maximumBytes) {
+    QFile file(path);
+#ifdef Q_OS_UNIX
+    const int fd =
+        ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        return {};
+    struct stat status{};
+    if (::fstat(fd, &status) != 0 || !S_ISREG(status.st_mode) ||
+        !file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        ::close(fd);
+        return {};
+    }
+#else
+    const QFileInfo info(path);
+    if (info.isSymLink() || !info.isFile() || !file.open(QIODevice::ReadOnly))
+        return {};
+#endif
+    const auto bytes = file.read(maximumBytes + 1);
+    return bytes.size() <= maximumBytes && file.error() == QFileDevice::NoError ? bytes
+                                                                                : QByteArray{};
+}
+
 QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject& payload,
                                             bool localClient, QJsonArray& input,
                                             QJsonArray& messageImages) {
@@ -2706,29 +2850,65 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
     // show what was sent. Each image is kept in the media store and the message records its
     // reference, never its path, so every client can draw it.
     QJsonArray providerInput;
+    const bool retry = localClient && payload.value("desktop_retry").toBool();
+    constexpr qsizetype maximumRetryImageBytes = 4 * 1024 * 1024;
+    QStringList copies;
+    const auto removeCopies = qScopeGuard([&] {
+        for (const auto& path : std::as_const(copies))
+            QFile::remove(path);
+    });
     for (const QJsonValue& value : std::as_const(input)) {
         const QJsonObject block = value.toObject();
-        if (block.value(QStringLiteral("type")).toString() != QStringLiteral("localImage")) {
+        if (block.value("type") != "localImage") {
+            if (retry && block.value("type") == "image")
+                return error("retry_attachment_changed",
+                             "Discard the message and reattach its images.");
             providerInput.append(value);
             continue;
         }
-        // A remote client never saw the Mac's files: a path it names would hand the agent, and
-        // back through the media store the phone, a file nobody chose to send.
+        // A remote client cannot name a local file to send to the agent.
         if (!localClient)
             continue;
-        providerInput.append(value);
-        if (messageImages.size() >= 5)
-            continue;
-        QFile file(block.value(QStringLiteral("path")).toString());
-        if (!file.open(QIODevice::ReadOnly) || file.size() > McpMediaStore::maximumImageBytes)
-            continue;
-        const QByteArray bytes = file.readAll();
+        const auto path = block.value("path").toString();
+        QByteArray bytes;
+        if (retry) {
+            if (copies.size() >= 5)
+                return error("attachment_limit", "No more than five images may be retried.");
+            bytes = readRetryImage(path, maximumRetryImageBytes);
+            if (bytes.isEmpty() ||
+                QString::fromLatin1(
+                    QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()) !=
+                    block.value("desktop_image_sha256").toString() ||
+                (!bytes.startsWith("\x89PNG") && !bytes.startsWith("\xff\xd8"))) {
+                return error("retry_attachment_changed",
+                             "An original image is unavailable, changed, or cannot be retried. "
+                             "Discard the unsent message and reattach the image.");
+            }
+            const auto suffix = bytes.startsWith("\x89PNG") ? ".png" : ".jpg";
+            QTemporaryFile copy(attachmentDirectory_.filePath("retry-XXXXXX" + QString(suffix)));
+            if (!attachmentDirectory_.isValid() || !copy.open() ||
+                copy.write(bytes) != bytes.size() || !copy.flush())
+                return error("attachment_materialization_failed",
+                             "The original image could not be prepared for Retry.");
+            copy.close();
+            copy.setAutoRemove(false);
+            copies.append(copy.fileName());
+            providerInput.append(QJsonObject{{"type", "localImage"}, {"path", copy.fileName()}});
+        } else {
+            providerInput.append(value);
+            if (messageImages.size() >= 5)
+                continue;
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly) || file.size() > McpMediaStore::maximumImageBytes)
+                continue;
+            bytes = file.readAll();
+        }
         const QString mimeType = bytes.startsWith("\x89PNG") ? QStringLiteral("image/png")
                                                              : QStringLiteral("image/jpeg");
         QJsonObject stored = mediaStore_.storeImage(bytes, mimeType, sessionId);
         if (stored.isEmpty())
             continue;
-        stored.insert(QStringLiteral("name"), QFileInfo(file.fileName()).fileName().left(255));
+        stored.insert("name", QFileInfo(path).fileName().left(255));
         messageImages.append(stored);
     }
     input = providerInput;
@@ -2763,10 +2943,7 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
     // A steer adds to a turn that already holds its own message's attachments: a failure here
     // must leave those alone.
     QStringList claimed;
-    QStringList copies;
     const auto drop = [&](bool cancel) {
-        for (const QString& path : std::as_const(copies))
-            QFile::remove(path);
         if (cancel)
             for (const QString& id : std::as_const(claimed))
                 (void)journal_->cancelAttachment(sessionId, generation, id, 1);
@@ -2822,7 +2999,7 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
                                  {QStringLiteral("path"), path}});
     }
     session.stagedAttachmentIds.append(claimed);
-    session.materializedAttachments.append(copies);
+    session.materializedAttachments.append(std::exchange(copies, {}));
     return {};
 }
 

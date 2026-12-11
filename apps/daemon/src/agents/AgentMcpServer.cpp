@@ -36,6 +36,37 @@ QJsonObject property(const QString& type, const QString& description) {
     return {{QStringLiteral("type"), type}, {QStringLiteral("description"), description}};
 }
 
+QJsonObject decisionTool() {
+    const auto boundedText = [](const QString& description, int limit) {
+        auto field = property(QStringLiteral("string"), description);
+        field.insert(QStringLiteral("minLength"), 1);
+        field.insert(QStringLiteral("maxLength"), limit);
+        return field;
+    };
+    auto id = boundedText(QStringLiteral("A stable, unique choice ID."), 32);
+    id.insert(QStringLiteral("pattern"), QStringLiteral("^[a-zA-Z0-9_-]+$"));
+    const auto choice = schema(
+        {{QStringLiteral("id"), id},
+         {QStringLiteral("label"), boundedText(QStringLiteral("The action button text."), 80)},
+         {QStringLiteral("reply"),
+          boundedText(QStringLiteral("Exactly what the owner would say, with its scope."), 320)}},
+        {QStringLiteral("id"), QStringLiteral("label"), QStringLiteral("reply")});
+    const QJsonObject choices{
+        {"type", "array"}, {"minItems", 2}, {"maxItems", 4}, {"items", choice}};
+    return {
+        {"name", "request_user_decision"},
+        {"description",
+         "Call before your final answer when work needs an owner decision. Include explicit "
+         "choices for a scoped approval, including a way to decline. Without choices, the "
+         "owner replies in chat as usual. A choice sends a chat reply only. This is not a team "
+         "decision, provider approval, or permission to act before the owner replies."},
+        {"inputSchema",
+         schema({{"summary",
+                  boundedText(QStringLiteral("What needs a decision and its exact scope."), 600)},
+                 {"choices", choices}},
+                {QStringLiteral("summary")})}};
+}
+
 QJsonObject enumeration(const QStringList& values, const QString& description) {
     return {{QStringLiteral("type"), QStringLiteral("string")},
             {QStringLiteral("enum"), QJsonArray::fromStringList(values)},
@@ -189,18 +220,7 @@ QJsonArray tools() {
                       property(QStringLiteral("integer"),
                                QStringLiteral("At most this many messages (1-50)."))}})}},
         workReportTool(),
-        QJsonObject{
-            {QStringLiteral("name"), QStringLiteral("request_user_decision")},
-            {QStringLiteral("description"),
-             QStringLiteral("Call once, just before your final answer, when that answer asks the "
-                            "user to approve, choose or decide something before work can go on. "
-                            "FaifoCode then shows the conversation as Waiting for you instead of "
-                            "Completed. Do not call it for a plain summary or an optional idea.")},
-            {QStringLiteral("inputSchema"),
-             schema({{QStringLiteral("summary"),
-                      property(QStringLiteral("string"),
-                               QStringLiteral("What the user must decide, in one short line."))}},
-                    {QStringLiteral("summary")})}},
+        decisionTool(),
         QJsonObject{
             {QStringLiteral("name"), QStringLiteral("schedule_create")},
             {QStringLiteral("description"),

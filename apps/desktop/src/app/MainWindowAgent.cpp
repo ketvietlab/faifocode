@@ -348,6 +348,10 @@ void MainWindow::ensureAgentWorkspace() {
             agentManager_->submitPrompt(agentWorkspace_->activePath(), prompt, options,
                                         attachments);
         });
+    connect(agentWorkspace_, &AgentWorkspaceView::unsentTurnActionRequested, this,
+            [this](const QString& id, bool retry) {
+                agentManager_->actOnUnsentTurn(agentWorkspace_->activePath(), id, retry);
+            });
     connect(agentWorkspace_, &AgentWorkspaceView::promptSubmitted, this,
             [this](const QString& prompt) {
                 agentManager_->submitPrompt(agentWorkspace_->activePath(), prompt);
@@ -363,6 +367,10 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentWorkspace_, &AgentWorkspaceView::questionAnswered, this,
             [this](const QString& messageKey, const QVariantMap& answers) {
                 agentManager_->answerQuestion(agentWorkspace_->activePath(), messageKey, answers);
+            });
+    connect(agentWorkspace_, &AgentWorkspaceView::decisionAnswered, this,
+            [this](const QString& messageKey, const QString& choiceId) {
+                agentManager_->answerDecision(agentWorkspace_->activePath(), messageKey, choiceId);
             });
     connect(agentManager_, &AgentSessionManager::steeringFinished, agentWorkspace_,
             &AgentWorkspaceView::finishSteering);
@@ -600,6 +608,7 @@ void MainWindow::ensureAgentWorkspace() {
                 agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
                 scheduleSidebarRefresh();
                 if (normalizedPath(path) == normalizedPath(agentWorkspace_->activePath())) {
+                    agentWorkspace_->setUnsentTurn(agentManager_->unsentTurn(path));
                     agentWorkspace_->setSessionState(
                         title,
                         QFileInfo(agentWorkspace_->executionPath()).isDir()

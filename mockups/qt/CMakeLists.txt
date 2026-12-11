@@ -168,4 +168,7 @@ if(BUILD_TESTING)
     endforeach()
     add_test(NAME mock_smoke COMMAND $<TARGET_FILE:faifocode_qt_mock> --smoke)
     set_tests_properties(mock_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+    add_test(NAME mock_decision_keyboard COMMAND $<TARGET_FILE:faifocode_qt_mock>
+             --screen=workspace --state=decision --size=1024x640 --zoom=1.25 --check-state)
+    set_tests_properties(mock_decision_keyboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()

@@ -598,13 +598,23 @@ async function continueRun(run, messageId, params, prompt, images) {
   }
   const q = run.query;
   const effort = typeof params.effort === "string" ? params.effort : "";
-  run.permissionMode = reviewProfile(params) === "read" ? "plan"
+  const nextPermission = reviewProfile(params) === "read" ? "plan"
     : reviewProfile(params) === "verify" ? "default" : permissionMode(params.permission);
+  if (params.desktopRetry) {
+    try {
+      if (typeof q.setPermissionMode !== "function") throw new Error();
+      await q.setPermissionMode(nextPermission);
+    } catch {
+      emit({ id: messageId, error: { message: "Claude did not apply the current permission." } });
+      return;
+    }
+  }
+  run.permissionMode = nextPermission;
   for (const change of [
     () => q.applyFlagSettings
       ? q.applyFlagSettings({ model: params.model || "sonnet", effortLevel: effort || null })
       : q.setModel?.(params.model || "sonnet"),
-    () => q.setPermissionMode?.(run.permissionMode),
+    () => params.desktopRetry ? undefined : q.setPermissionMode?.(run.permissionMode),
     () => (effort in thinkingTokens ? q.setMaxThinkingTokens?.(thinkingTokens[effort]) : undefined),
   ]) {
     try {

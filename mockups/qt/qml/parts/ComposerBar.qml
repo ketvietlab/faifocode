@@ -43,6 +43,7 @@ Item {
     }
     property bool busy: false
     signal stopRequested()
+    signal messageSubmitted(string text)
     // The provider cannot start a turn yet: Send keeps the draft and says why.
     property bool blocked: false
     // The provider's setup state (Fixtures.providerSetup), shown on the model button.
@@ -124,6 +125,7 @@ Item {
                 bar.window.notify("Set up " + bar.providerLabel + " first. Your message is kept.")
                 return
             }
+            bar.messageSubmitted(text)
             bar.window.notify("Sent to " + bar.providerLabel)
             composer.text = ""
         }

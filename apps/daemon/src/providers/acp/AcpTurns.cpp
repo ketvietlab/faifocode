@@ -46,27 +46,29 @@ QString mimeForPath(const QString& path) {
 } // namespace
 
 namespace faifocode::daemon {
-void AcpAdapter::call(const QString& method, const QJsonObject& params, Callback callback) {
-    if (routeIsolatedCall(method, params, callback))
+void AcpAdapter::call(const QString& method, const QJsonObject& params, Callback callback,
+                      DispatchGuard beforeDispatch) {
+    if (routeIsolatedCall(method, params, callback, beforeDispatch))
         return;
     if (!isAvailable()) {
         callback({}, missingMessage());
         return;
     }
     if (!ready_) {
-        queued_.append({method, params, std::move(callback)});
+        queued_.append({method, params, std::move(callback), std::move(beforeDispatch)});
         ensureStarted();
         return;
     }
     if (method == QStringLiteral("turn/start"))
-        startTurn(params, std::move(callback));
+        startTurn(params, std::move(callback), std::move(beforeDispatch));
     else if (method == QStringLiteral("turn/interrupt"))
         interruptTurn(params, std::move(callback));
     else
         sendCall(method, params, std::move(callback));
 }
 
-void AcpAdapter::startTurn(const QJsonObject& params, Callback callback) {
+void AcpAdapter::startTurn(const QJsonObject& params, Callback callback,
+                           DispatchGuard beforeDispatch) {
     const QString sessionId = params.value(QStringLiteral("sessionId")).toString();
     const QString cwd = params.value(QStringLiteral("cwd")).toString();
     if (sessionId.isEmpty() || cwd.isEmpty()) {
@@ -92,10 +94,15 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback) {
     }
     ensureAcpSession(
         sessionId, cwd, params.value(QStringLiteral("resume")).toString(),
-        params.value(QStringLiteral("model")).toString(),
-        [this, params, callback = std::move(callback), sessionId](const QJsonObject& result,
-                                                                  const QString& error) {
+        params.value(QStringLiteral("model")).toString(), params.value("desktopRetry").toBool(),
+        [this, params, callback = std::move(callback), sessionId,
+         beforeDispatch = std::move(beforeDispatch)](const QJsonObject& result,
+                                                     const QString& error) {
             startingSessions_.remove(sessionId);
+            if (cancelledPreparations_.remove(sessionId)) {
+                callback({}, QStringLiteral("Turn preparation was stopped."));
+                return;
+            }
             if (!error.isEmpty()) {
                 callback({}, sessionError(error));
                 return;
@@ -112,12 +119,21 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback) {
                 {QStringLiteral("thread"), QJsonObject{{QStringLiteral("id"), turn.acpSessionId}}}};
             if (isolatedWorker_)
                 reply.insert("managedTransportEpoch", params.value("managedTransportEpoch"));
+            const auto dispatchError = sendPrompt(turn, params, beforeDispatch);
+            if (!dispatchError.isEmpty()) {
+                turns_.remove(sessionId);
+                callback({}, dispatchError);
+                return;
+            }
             callback(reply, {});
-            sendPrompt(turns_[sessionId], params);
+            emit canonicalEvent(sessionId, QStringLiteral("turn.started"),
+                                {{QStringLiteral("turn_id"), turn.turnId},
+                                 {QStringLiteral("thread_id"), turn.acpSessionId}});
         });
 }
 
-void AcpAdapter::sendPrompt(TurnState& turn, const QJsonObject& params) {
+QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
+                               DispatchGuard beforeDispatch) {
     // ACP has no system-prompt field. Supply host context as a separate block;
     // the journal and user prompt remain unchanged, including image attachments.
     auto prompt = promptContent(params);
@@ -133,9 +149,13 @@ void AcpAdapter::sendPrompt(TurnState& turn, const QJsonObject& params) {
     hostText = withResponseGuidance(hostText, agentTools);
     prompt.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                {QStringLiteral("text"), hostText}});
-    emit canonicalEvent(turn.faifocodeSessionId, QStringLiteral("turn.started"),
-                        {{QStringLiteral("turn_id"), turn.turnId},
-                         {QStringLiteral("thread_id"), turn.acpSessionId}});
+    if (beforeDispatch) {
+        const auto error = process_->state() != QProcess::Running
+                               ? QStringLiteral("The provider transport is no longer running.")
+                               : beforeDispatch();
+        if (!error.isEmpty())
+            return error;
+    }
     sendCall(QStringLiteral("session/prompt"),
              {{QStringLiteral("sessionId"), turn.acpSessionId}, {QStringLiteral("prompt"), prompt}},
              [this, sessionId = turn.faifocodeSessionId](const QJsonObject& result,
@@ -159,6 +179,7 @@ void AcpAdapter::sendPrompt(TurnState& turn, const QJsonObject& params) {
                                            ? QStringLiteral("interrupted")
                                            : QStringLiteral("completed"));
              });
+    return {};
 }
 
 QJsonArray AcpAdapter::promptContent(const QJsonObject& params) const {

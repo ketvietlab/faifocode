@@ -87,6 +87,8 @@ class BrowserProviderIntegrationTest final : public QObject {
                 QCOMPARE(policy.count("[FaifoCode Mermaid guidance]"), 1);
                 // Response guidance is daemon policy; direct Codex never carried it.
                 QCOMPARE(policy.count("<faifocode_response_preferences>"), direct ? 0 : 1);
+                QVERIFY(!policy.contains("After context compaction"));
+                QVERIFY(!policy.contains("absolute worktree path and current branch"));
                 QVERIFY(policy.contains("Search with rg"));
                 QCOMPARE(policy.contains("browser_create_session"), available);
                 QCOMPARE(policy.contains("You MUST call browser_close_session"), available);
@@ -226,6 +228,8 @@ class BrowserProviderIntegrationTest final : public QObject {
             QCOMPARE(policy.count("[FaifoCode reading policy]"), 1);
             QCOMPARE(policy.count("[FaifoCode Mermaid guidance]"), 1);
             QCOMPARE(policy.count("<faifocode_response_preferences>"), 1);
+            QVERIFY(!policy.contains("After context compaction"));
+            QVERIFY(!policy.contains("absolute worktree path and current branch"));
             QVERIFY(policy.contains("Do not cat several files at once"));
             QVERIFY(policy.contains("instead of falling back"));
             // Computer use stays open for Safari and native apps, never for other browsers.

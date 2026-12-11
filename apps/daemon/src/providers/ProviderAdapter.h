@@ -21,6 +21,10 @@ class ProviderAdapter : public QObject {
   public:
     using Callback = std::function<void(const QJsonObject&, const QString&)>;
 
+    // Evaluated at the prompt write boundary, never on queue admission. A non-empty
+    // result rejects the call before an owner reply can leave the daemon.
+    using DispatchGuard = std::function<QString()>;
+
     using QObject::QObject;
 
     // The adapter name stored on a session: "codex", "claude", "cursor" or "copilot".
@@ -32,12 +36,17 @@ class ProviderAdapter : public QObject {
     [[nodiscard]] virtual QString missingMessage() const = 0;
     [[nodiscard]] virtual bool supports(const QString& capability) const = 0;
     virtual void runtimeStatus(std::function<void(const compat::Runtime&)> callback) = 0;
-    virtual void call(const QString& method, const QJsonObject& params, Callback callback) = 0;
+    virtual void call(const QString& method, const QJsonObject& params, Callback callback,
+                      DispatchGuard beforeDispatch = {}) = 0;
     virtual void configurationCatalog(Callback callback) = 0;
     virtual void respond(const QJsonValue& requestId, const QJsonObject& result) = 0;
     virtual void respondError(const QJsonValue& requestId, const QString& code,
                               const QString& message) = 0;
     virtual void stop() = 0;
+    // Stop before the prompt write. A shared transport may need to drain a native
+    // setup call before accepting another turn for the same conversation.
+    virtual void cancelUndispatchedTurn(const QString&, const QString&) {}
+    [[nodiscard]] virtual bool turnPreparationPending(const QString&) const { return false; }
     // Release only a deleted conversation's dedicated transport. Shared adapters
     // have nothing to release; provider history cleanup remains a separate operation.
     virtual bool releaseSessionTransport(const QString&) { return true; }
