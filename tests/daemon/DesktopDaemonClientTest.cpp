@@ -1936,6 +1936,8 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY2(ipc.listen(), qPrintable(ipc.errorString()));
         AgentSessionManager manager;
         AgentWorkspaceView view;
+        view.resize(900, 640);
+        view.show();
         const auto discoveredByManager = [&](const QString& worktree, const QString& id) {
             const auto rows = manager.conversations(worktree);
             return std::any_of(rows.cbegin(), rows.cend(),
@@ -1951,12 +1953,17 @@ class DesktopDaemonClientTest final : public QObject {
         };
         select(checkout, id);
         QTRY_COMPARE(view.composerScope(), checkout + ":" + id);
-        view.saveComposerDraft(view.composerScope(), "New draft");
+        QTRY_VERIFY(view.quickView()->rootObject());
+        auto* editor = view.quickView()->rootObject()->property("prompt").value<QQuickItem*>();
+        QVERIFY(editor);
+        QVERIFY(editor->setProperty("text", "New draft"));
         select(main, otherId);
         QTRY_COMPARE(view.composerScope(), main + ":" + otherId);
-        view.saveComposerDraft(view.composerScope(), "Independent draft");
+        QVERIFY(editor->setProperty("text", "Independent draft"));
         select(checkout, id);
         QTRY_COMPARE(view.composerScope(), checkout + ":" + id);
+
+        QCOMPARE(editor->property("text").toString(), "New draft");
 
         // Start at the Qt Retry bridge's captured receipt. The ACP composer fixture below
         // exercises how the Unsent banner obtains the receipt and invokes the same bridge.
@@ -2041,10 +2048,10 @@ class DesktopDaemonClientTest final : public QObject {
         QCOMPARE(fixture.count(id, "user.message"), 2);
         QCOMPARE(fixture.count(otherId, "user.message"), 1);
         QCOMPARE(fixture.count(otherId, "runtime.error"), 0);
-        QCOMPARE(view.composerDraft(checkout + ":" + id), "New draft");
+        QCOMPARE(editor->property("text").toString(), "New draft");
         select(main, otherId);
         QTRY_COMPARE(view.composerScope(), main + ":" + otherId);
-        QCOMPARE(view.composerDraft(view.composerScope()), "Independent draft");
+        QCOMPARE(editor->property("text").toString(), "Independent draft");
     }
 
     void composerRetriesAnUnjournaledAcpMessageWithoutChangingNewDrafts_data() {
