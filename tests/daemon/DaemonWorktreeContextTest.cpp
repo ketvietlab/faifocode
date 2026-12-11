@@ -361,8 +361,11 @@ class DaemonWorktreeContextTest final : public QObject {
                     const auto context = QJsonDocument(
                         QJsonObject{{"context_revision", revision}, {"worktree_path", f.b}});
                     QCOMPARE(input.last()["text"].toString(),
-                             QStringLiteral("FaifoCode execution context for this turn: ") +
-                                 QString::fromUtf8(context.toJson(QJsonDocument::Compact)));
+                             QStringLiteral("FaifoCode execution context for this turn: %1. "
+                                            "Earlier messages may reference other worktrees. "
+                                            "Re-read the target worktree's instructions and files "
+                                            "before editing.")
+                                 .arg(QString::fromUtf8(context.toJson(QJsonDocument::Compact))));
                 }
                 continue;
             }
