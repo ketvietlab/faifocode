@@ -329,6 +329,8 @@ void MainWindow::ensureAgentWorkspace() {
         });
     connect(agentWorkspace_, &AgentWorkspaceView::fileOpenRequested, this,
             [this](const QString& link) { openTranscriptLink(link, false); });
+    connect(agentWorkspace_, &AgentWorkspaceView::recordedFileOpenRequested, this,
+            &MainWindow::openRecordedTranscriptLink);
     connect(agentWorkspace_, &AgentWorkspaceView::fileDiffRequested, this,
             [this](const QString& link) { openTranscriptLink(link, true); });
     connect(agentWorkspace_, &AgentWorkspaceView::modelsRequested, agentManager_,

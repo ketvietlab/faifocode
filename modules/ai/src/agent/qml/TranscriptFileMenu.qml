@@ -8,6 +8,7 @@ Basic.Menu {
     required property var host
     required property string targetPath
     required property bool missing
+    property var resourceEventCursor: 0
 
     objectName: "changedFileContextMenu"
     padding: FaifoTheme.px(5, FaifoTheme.zoom)
@@ -36,7 +37,7 @@ Basic.Menu {
     Basic.MenuItem {
         objectName: "openChangedFileAction"
         text: "Open File"
-        enabled: !fileMenu.missing
-        onTriggered: fileMenu.host.openRelativeFile(fileMenu.targetPath)
+        enabled: fileMenu.resourceEventCursor > 0
+        onTriggered: fileMenu.host.openActivityFileLink(encodeURIComponent(fileMenu.targetPath), fileMenu.resourceEventCursor)
     }
 }

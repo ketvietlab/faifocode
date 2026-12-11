@@ -212,7 +212,9 @@ void AgentSessionManager::publishDeferredFinal(const SessionPtr& session) {
             ActivityNormalizer::normalize(item, TranscriptPhase::Completed,
                                           {session->id, session->transcriptGeneration,
                                            session->turnId, session->messages.size(), 1});
-        const auto entry = event.toVariantMap();
+        auto entry = event.toVariantMap();
+        if (const auto cursor = session->deferredAgentCursorByItem.value(*it); cursor > 0)
+            entry.insert("resourceEventCursor", cursor);
         const int index = appendMessage(session, entry);
         session->messageIndexByItem.insert(*it, index);
         session->explicitFinalInTurn = true;

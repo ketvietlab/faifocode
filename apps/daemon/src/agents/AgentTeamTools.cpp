@@ -163,8 +163,10 @@ QJsonArray teamTools() {
                             "your own role and lane."),
              {}),
         tool(QStringLiteral("team_planning_write"),
-             QStringLiteral("Planning leader only: commit English Markdown to the registered "
-                            "round's plan path. No product changes or shell write access."),
+             QStringLiteral(
+                 "Planning leader only: commit English Markdown to the registered "
+                 "round's plan path. Share the returned plan_link in chat when presenting. "
+                 "No product changes or shell write access."),
              {{"round_id", text("The active Planning round ID from team_get.")},
               {"expected_revision", number("The current Planning revision from team_get.", 0)},
               {"request_id", text("A replay-safe client request ID.")},

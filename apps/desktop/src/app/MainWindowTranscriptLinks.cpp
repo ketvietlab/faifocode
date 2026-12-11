@@ -38,6 +38,30 @@ bool transcriptPathInWorktree(const QString& path, const QString& worktree) {
     return !root.isEmpty() && (path == root || path.startsWith(root + QLatin1Char('/')));
 }
 
+struct TranscriptFileLocation {
+    QString path;
+    int line = 0;
+};
+
+TranscriptFileLocation transcriptFileLocation(const QString& link) {
+    static const QRegularExpression position(QStringLiteral(R"(^(.+?):(\d+)(?::\d+)?$)"));
+    const auto match = position.match(link);
+    const auto decode = [](const QString& value) {
+        const QUrl url(value);
+        if (url.isLocalFile())
+            return url.toLocalFile();
+        if (QDir::isAbsolutePath(value) && !url.scheme().isEmpty())
+            return QUrl::fromPercentEncoding(value.toUtf8()); // A drive letter is not a scheme.
+        return url.scheme().isEmpty() ? url.path(QUrl::FullyDecoded) : QString{};
+    };
+    if (match.hasMatch()) {
+        const auto path = decode(match.captured(1));
+        if (!path.isEmpty())
+            return {path, match.captured(2).toInt()};
+    }
+    return {decode(link), 0};
+}
+
 } // namespace
 
 // Links in transcripts come from model output, so where they lead is decided here and not by
@@ -52,29 +76,17 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
     // The checkout the agent actually ran in can differ from the conversation's path.
     const QString executionRoot =
         agentWorkspace_->activePath().isEmpty() ? workspaceRoot_ : agentWorkspace_->executionPath();
-    const auto localPath = [&executionRoot](const QString& value) {
-        const QUrl url(value);
-        if (url.isLocalFile())
-            return url.toLocalFile();
-        if (QDir::isAbsolutePath(value))
-            return value;
-        if (!url.scheme().isEmpty())
-            return QString{};
-        const QString decodedPath = url.path(QUrl::FullyDecoded);
-        return decodedPath.startsWith(QStringLiteral("~/"))
-                   ? QDir::home().filePath(decodedPath.mid(2))
-                   : QDir(executionRoot).filePath(decodedPath);
-    };
-    static const QRegularExpression sourceLocation(QStringLiteral(R"(^(.+?):(\d+)(?::\d+)?$)"));
-    const auto locationMatch = sourceLocation.match(link);
-    QString path = locationMatch.hasMatch() ? localPath(locationMatch.captured(1)) : QString{};
-    if (path.isEmpty())
-        path = localPath(link);
-    if (path.isEmpty()) {
+    const auto location = transcriptFileLocation(link);
+    if (location.path.isEmpty()) {
         if (!diff)
             openTranscriptUrl(link);
         return;
     }
+    QString path = location.path;
+    if (path.startsWith(QStringLiteral("~/")))
+        path = QDir::home().filePath(path.mid(2));
+    else if (!QDir::isAbsolutePath(path))
+        path = QDir(executionRoot).filePath(path);
     if (isRemoteFileLink(path)) {
         statusBar()->showMessage(
             QStringLiteral("Refused a link to a network location: %1").arg(path), 5000);
@@ -82,7 +94,7 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
     }
     const QString canonical = normalizedPath(path);
     if (!transcriptPathInWorktree(canonical, executionRoot)) {
-        previewRecordedTranscriptFile(QDir::cleanPath(path), locationMatch.captured(2).toInt(),
+        previewRecordedTranscriptFile(QDir::cleanPath(path), location.line,
                                       !diff && transcriptFileAction(canonical) ==
                                                    TranscriptFileAction::View);
         return;
@@ -95,25 +107,85 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
             statusBar()->showMessage(QStringLiteral("File not found: %1").arg(link), 3000);
         return;
     }
+    openResolvedTranscriptFile(path, location.line, true);
+}
+
+void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) {
+    const auto location = transcriptFileLocation(link);
+    if (isRemoteFileLink(link) || isRemoteFileLink(location.path)) {
+        statusBar()->showMessage(tr("Refused a link to a network location: %1").arg(link), 5000);
+        return;
+    }
+    if (location.path.isEmpty()) {
+        openTranscriptUrl(link);
+        return;
+    }
+    const auto activePath = agentWorkspace_->activePath();
+    const auto conversation = agentManager_->activeConversationId(activePath);
+    if (conversation.isEmpty()) {
+        statusBar()->showMessage(tr("This conversation has no verified access to the file."), 5000);
+        return;
+    }
+    const auto path = location.path.startsWith(QStringLiteral("~/"))
+                          ? QDir::home().filePath(location.path.mid(2))
+                          : QDir::cleanPath(location.path);
+    auto self = QPointer<MainWindow>(this);
+    agentManager_->executionWorktreeCommand(
+        activePath, QStringLiteral("session.resource.resolve"),
+        {{"event_cursor", cursor}, {"path", path}},
+        [self, activePath, conversation, cursor, line = location.line](const QJsonObject& reply,
+                                                                       const QString& error) {
+            if (!self || self->agentWorkspace_->activePath() != activePath ||
+                self->agentManager_->activeConversationId(activePath) != conversation)
+                return;
+            if (!error.isEmpty() || !reply.value("ok").toBool() ||
+                reply.value("event_cursor").toInteger() != cursor) {
+                const auto note = reply.value("error_message").toString();
+                self->statusBar()->showMessage(
+                    note.isEmpty() ? self->tr("The file has no verified source.") : note, 5000);
+                return;
+            }
+            const auto outside = reply.value("external_file").toString();
+            if (!outside.isEmpty()) {
+                self->previewRecordedTranscriptFile(
+                    outside, line, transcriptFileAction(outside) == TranscriptFileAction::View);
+                return;
+            }
+            const auto root = reply.value("worktree_path").toString();
+            const auto relative = reply.value("path").toString();
+            const auto target = QFileInfo(QDir(root).filePath(relative)).canonicalFilePath();
+            if (!QDir::isAbsolutePath(root) || relative.isEmpty() ||
+                QDir::isAbsolutePath(relative) || target.isEmpty() ||
+                !transcriptPathInWorktree(target, root) ||
+                QDir(root).relativeFilePath(target).split('/').contains(".git",
+                                                                        Qt::CaseInsensitive)) {
+                self->statusBar()->showMessage(
+                    self->tr("The recorded file is missing or outside the source worktree."), 5000);
+                return;
+            }
+            self->openResolvedTranscriptFile(target, line, false);
+        });
+}
+
+void MainWindow::openResolvedTranscriptFile(const QString& path, int line, bool followFileContext) {
     const TranscriptFileAction action = transcriptFileAction(path);
     if (action == TranscriptFileAction::Reveal) {
         // Folders, apps and executables are shown, never launched from a link.
         file_reveal::reveal(path);
         statusBar()->showMessage(QStringLiteral("Revealed instead of opening: %1").arg(path), 4000);
     } else if (action == TranscriptFileAction::View) {
-        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) {
-            statusBar()->showMessage(QStringLiteral("Could not open: %1").arg(link), 3000);
-        }
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+            statusBar()->showMessage(QStringLiteral("Could not open: %1").arg(path), 3000);
     } else if (action == TranscriptFileAction::Edit) {
-        openTranscriptFile(path, false);
-        // `file.ts:42` lands on its line.
-        if (locationMatch.hasMatch() &&
-            path == normalizedPath(localPath(locationMatch.captured(1)))) {
-            if (auto* editor = currentEditor())
-                editor->goToLine(locationMatch.captured(2).toInt());
-        }
+        if (followFileContext)
+            openTranscriptFile(path, false);
+        else
+            openFile(path);
+        if (auto* editor = currentEditor();
+            line > 0 && editor && normalizedPath(editor->document().filePath()) == path)
+            editor->goToLine(line);
     } else {
-        statusBar()->showMessage(QStringLiteral("File not found: %1").arg(link), 3000);
+        statusBar()->showMessage(QStringLiteral("File not found: %1").arg(path), 3000);
     }
 }
 

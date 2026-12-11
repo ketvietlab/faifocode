@@ -1,10 +1,13 @@
 #include "DaemonClient.h"
+#include "FaifoAppearance.h"
 #include "FaifoDialog.h"
 #include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "agent/DaemonTranscriptProjection.h"
 #include "agent/FileReveal.h"
+#include "agent/TranscriptFileLocation.h"
 #include "app/MainWindow.h"
 #include "app/TranscriptFileType.h"
 #include "editor/EditorWidget.h"
@@ -13,6 +16,7 @@
 #include "daemon/FakeCodex.h"
 
 #include <QAbstractButton>
+#include <QAbstractTextDocumentLayout>
 #include <QAction>
 #include <QApplication>
 #include <QDesktopServices>
@@ -21,14 +25,25 @@
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QProcess>
+#include <QQmlComponent>
+#include <QQuickItem>
+#include <QQuickTextDocument>
+#include <QQuickView>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QTextEdit>
+#include <QTextLayout>
 #include <QTimer>
 #include <QUrl>
 #include <QtTest>
+
+#include <algorithm>
+#include <memory>
 
 class TranscriptFileOpeningTest final : public QObject {
     Q_OBJECT
@@ -281,7 +296,35 @@ class TranscriptFileOpeningTest final : public QObject {
 
         // The boundary is the checkout the agent ran in, not the conversation's path.
         agent->setActivePath(root.path());
+        QVERIFY(write("plan.md", "plan\nreview\n"));
+        agent->openRelativeFile("plan.md:2");
+        const auto editors = window.findChildren<faifocode::EditorWidget*>();
+        const auto planOpened =
+            std::any_of(editors.cbegin(), editors.cend(), [&root](const auto* editor) {
+                return editor->document().filePath() == root.filePath("plan.md");
+            });
+        QVERIFY(planOpened);
+        for (const auto& name : {"Notes #1.md", "100%20.md", "100 .md"}) {
+            QFile file(root.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("line one\nline two\n"), 18);
+        }
+        for (const auto& name : {"Notes #1.md", "100%20.md"}) {
+            const auto path = root.filePath(name);
+            agent->openRelativeFile(faifocode::agent_message::fileLocation(path, 2, {}, {}));
+            auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
+            QVERIFY(tabs);
+            auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
+            QVERIFY(editor);
+            QCOMPARE(editor->document().filePath(), QFileInfo(path).canonicalFilePath());
+            QCOMPARE(editor->currentLine(), 2);
+        }
         agent->setExecutionBranch("linked", QFileInfo(outside.path()).canonicalFilePath(), 2);
+        QSignalSpy refused(agent, &faifocode::AgentWorkspaceView::composerErrorOccurred);
+        agent->openRelativeFile("plan.md:2");
+        agent->openRelativeFile("notes.txt:3");
+        QCOMPARE(refused.size(), 2);
+        QCOMPARE(textEditor->currentLine(), 2);
         const qsizetype beforeLinked = opened_.size();
         agent->openRelativeFile(outsideImage);
         QCOMPARE(opened_.size(), beforeLinked + 1);
@@ -297,6 +340,35 @@ class TranscriptFileOpeningTest final : public QObject {
         QVERIFY(directory.isValid());
         const auto worktree = directory.filePath("worktree");
         QVERIFY(QDir().mkpath(worktree));
+        const auto git = [](const QString& cwd, const QStringList& args) {
+            QProcess process;
+            process.setWorkingDirectory(cwd);
+            process.start("git", args);
+            return process.waitForFinished(5000) && process.exitCode() == 0;
+        };
+        const auto linked = directory.filePath("linked");
+        QVERIFY(git(worktree, {"init", "-b", "main"}));
+        QVERIFY(git(worktree, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                               "commit", "--allow-empty", "-m", "Fixture"}));
+        QVERIFY(git(worktree, {"worktree", "add", "-b", "linked", linked}));
+        const QString planName = QStringLiteral("Kế hoạch #1.md");
+        const QString fileName = "example.txt";
+        const QString parenName = "guide(v2).txt";
+        const QStringList resourceNames{"100 .md", "README.md", "100%20.md", planName};
+        const auto parenPath = QDir(worktree).filePath(parenName);
+        const auto planPath = QDir(worktree).filePath(planName);
+        const auto sourcePath = QDir(worktree).filePath(fileName);
+        for (const auto& root : {worktree, linked}) {
+            for (const auto& name : resourceNames + QStringList{fileName, parenName}) {
+                QFile file(QDir(root).filePath(name));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                const auto content = root == worktree ? QByteArray("source\nsecond\nthird\n")
+                                                      : QByteArray("same name, wrong checkout\n");
+                QCOMPARE(file.write(content), content.size());
+            }
+        }
+        const auto planLink = QUrl::fromLocalFile(planPath).toString(QUrl::FullyEncoded) + ":2";
+        const auto absoluteLink = QUrl::fromLocalFile(sourcePath).path(QUrl::FullyEncoded) + ":3";
         const auto notesPath = directory.filePath("notes.md");
         const auto reportPath = directory.filePath("report.pdf");
         const auto imagePath = directory.filePath("chart.png");
@@ -323,11 +395,27 @@ class TranscriptFileOpeningTest final : public QObject {
         environment.insert(
             "FAIFOCODE_FAKE_CODEX_FILE_READS",
             QString::fromUtf8(QJsonDocument(recordedFiles).toJson(QJsonDocument::Compact)));
+        environment.insert("FAIFOCODE_FAKE_CODEX_CHANGED_FILE", planPath);
+        QJsonArray resourceFiles;
+        for (const auto& name : resourceNames)
+            resourceFiles.append(QDir(worktree).filePath(name));
+        environment.insert(
+            "FAIFOCODE_FAKE_CODEX_RESOURCE_READS",
+            QString::fromUtf8(QJsonDocument(resourceFiles).toJson(QJsonDocument::Compact)));
+        environment.insert("FAIFOCODE_FAKE_CODEX_LINKS",
+                           QStringLiteral("[Plan](<%1>) [Relative file][notes] "
+                                          "[Absolute file](<%2>) [Parentheses](guide(v2).txt) "
+                                          "[Missing](missing.md)\n\n"
+                                          "[notes]: ./example.txt:2 \"Reference title\"")
+                               .arg(planLink, absoluteLink));
         QProcess daemon;
         daemon.setProcessEnvironment(environment);
-        daemon.start(QStringLiteral(FAIFOCODE_TEST_DAEMON),
-                     {"--socket", socket, "--token-file", token, "--state",
-                      directory.filePath("journal.sqlite"), "--codex", fakeProvider});
+        const auto startDaemon = [&] {
+            daemon.start(QStringLiteral(FAIFOCODE_TEST_DAEMON),
+                         {"--socket", socket, "--token-file", token, "--state",
+                          directory.filePath("journal.sqlite"), "--codex", fakeProvider});
+        };
+        startDaemon();
         QVERIFY(daemon.waitForStarted());
         const auto stop = qScopeGuard([&daemon] {
             daemon.terminate();
@@ -349,11 +437,23 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY(client.isReady());
         const QString conversation = "recorded-conversation";
         bool completed = false;
+        QJsonArray liveResourceEvents;
         connect(&client, &faifocode::remote::DaemonClient::eventReceived, this,
-                [&](const QJsonObject& event) {
-                    completed |=
-                        event.value("session_id") == conversation &&
-                        event.value("payload").toObject().value("event_type") == "turn.completed";
+                [&](const QJsonObject& envelope) {
+                    if (envelope.value("session_id") != conversation)
+                        return;
+                    const auto payload = envelope.value("payload").toObject();
+                    const auto type = payload.value("event_type");
+                    const auto data = payload.value("data");
+                    completed |= type == "turn.completed";
+                    if (type == "item.completed" &&
+                        data.toObject().value("item").toObject().value("id").toString().startsWith(
+                            "resource-")) {
+                        auto event = envelope;
+                        event.insert("event_type", type);
+                        event.insert("payload", data);
+                        liveResourceEvents.append(event);
+                    }
                 });
         bool acknowledged = false;
         QString startError;
@@ -425,6 +525,400 @@ class TranscriptFileOpeningTest final : public QObject {
             QVERIFY(copy.open(QIODevice::ReadOnly));
             QCOMPARE(copy.readAll(), expected);
         }
+
+        completed = false;
+        acknowledged = false;
+        startError.clear();
+        client.call("session.start_turn",
+                    {{"prompt", "transcript-link-evidence"}, {"worktree_path", worktree}},
+                    conversation, 1, [&](const QJsonObject& reply, const QString& error) {
+                        acknowledged = reply.value("ok").toBool();
+                        startError = error;
+                    });
+        QTRY_VERIFY(acknowledged || !startError.isEmpty());
+        QVERIFY2(acknowledged, qPrintable(startError));
+        QTRY_VERIFY(completed);
+        const auto eventCursor = [](auto* sessionManager, auto* workspace) -> qint64 {
+            for (const auto& row : sessionManager->messages(workspace->activePath())) {
+                const auto message = row.toMap();
+                if (message.value("body").toString().contains("[Relative file]"))
+                    return message.value("resourceEventCursor").toLongLong();
+            }
+            return 0;
+        };
+        QTRY_VERIFY(eventCursor(manager, agent) > 0);
+        const qint64 cursor = eventCursor(manager, agent);
+        bool resolved = false;
+        QString resolveError;
+        QJsonObject resolution;
+        client.call("session.resource.resolve", {{"event_cursor", cursor}, {"path", planPath}},
+                    conversation, 1, [&](const QJsonObject& reply, const QString& error) {
+                        resolved = true;
+                        resolveError = error;
+                        resolution = reply;
+                    });
+        QTRY_VERIFY(resolved);
+        QVERIFY2(resolution.value("ok").toBool(),
+                 qPrintable(
+                     resolveError + " " +
+                     QString::fromUtf8(QJsonDocument(resolution).toJson(QJsonDocument::Compact))));
+        const auto readingItem = [](QQuickItem* root, const auto& find) -> QObject* {
+            if (!root)
+                return nullptr;
+            if (root->property("body").toString().contains("[Relative file]")) {
+                if (auto* text = root->property("readingTextItem").value<QObject*>())
+                    return text;
+            }
+            for (auto* child : root->childItems())
+                if (auto* text = find(child, find))
+                    return text;
+            return nullptr;
+        };
+        const auto checkOpen = [&readingItem](faifocode::MainWindow& desktop,
+                                              faifocode::AgentWorkspaceView* workspace,
+                                              const QString& link, const QString& source, int line,
+                                              bool clickRendered = false) {
+            QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
+            QSignalSpy refusals(workspace, &faifocode::AgentWorkspaceView::composerErrorOccurred);
+            QObject* body = nullptr;
+            QTRY_VERIFY((body = readingItem(workspace->quickView()->rootObject(), readingItem)));
+            if (clickRendered) {
+                auto* item = qobject_cast<QQuickItem*>(body);
+                QVERIFY(item);
+                auto* quickDocument = body->property("textDocument").value<QQuickTextDocument*>();
+                QVERIFY(quickDocument);
+                auto* document = quickDocument->textDocument();
+                const auto position = [&] { return document->toPlainText().indexOf(link); };
+                QTRY_VERIFY(position() >= 0);
+                const auto block = document->findBlock(position());
+                const auto textLine =
+                    block.layout()->lineForTextPosition(position() - block.position());
+                QVERIFY(textLine.isValid());
+                const auto rect = document->documentLayout()->blockBoundingRect(block);
+                const QPointF point(rect.left() +
+                                        textLine.cursorToX(position() - block.position() + 1),
+                                    rect.top() + textLine.y() + textLine.height() / 2);
+                QTest::mouseClick(workspace->quickView(), Qt::LeftButton, Qt::NoModifier,
+                                  item->mapToScene(point).toPoint());
+            } else {
+                QVERIFY(QMetaObject::invokeMethod(body, "activateLink", Q_ARG(QVariant, link)));
+            }
+            const auto opened = [&] {
+                const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
+                const auto* editor =
+                    tabs ? qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget()) : nullptr;
+                return editor &&
+                       editor->document().filePath() == QFileInfo(source).canonicalFilePath() &&
+                       editor->currentLine() == line;
+            };
+            if (!QTest::qWaitFor(opened, 5000)) {
+                const auto status =
+                    messages.isEmpty() ? QString{} : messages.first().first().toString();
+                const auto refusal =
+                    refusals.isEmpty() ? QString{} : refusals.first().first().toString();
+                const auto detail =
+                    QStringLiteral("Link %1 did not open at line %2. Status: %3. Refusal: %4")
+                        .arg(link)
+                        .arg(line)
+                        .arg(status, refusal);
+                QFAIL(qPrintable(detail));
+            }
+        };
+        checkOpen(window, agent, planLink, planPath, 2);
+
+        const auto findVisual = [](QQuickItem* item, const auto& match,
+                                   const auto& find) -> QQuickItem* {
+            if (!item)
+                return nullptr;
+            if (match(item))
+                return item;
+            for (auto* child : item->childItems())
+                if (auto* found = find(child, match, find))
+                    return found;
+            return nullptr;
+        };
+        enum class ReadOutcome { Opens, Missing, Unverified };
+        const auto checkActivityLinks = [&](faifocode::MainWindow& desktop,
+                                            faifocode::AgentWorkspaceView* workspace,
+                                            const QJsonArray& events,
+                                            ReadOutcome outcome = ReadOutcome::Opens) {
+            // Use the same projection and QML group as the transcript, but mount the
+            // small fixture explicitly so it does not depend on a viewport or scroll state.
+            const auto rows = faifocode::agent_message::daemonWindowMessages({{"events", events}});
+            QCOMPARE(rows.size(), resourceNames.size());
+            auto* root = workspace->quickView()->rootObject();
+            QObject* stateStore = nullptr;
+            QTRY_VERIFY((stateStore = root->property("transcript").value<QObject*>()));
+            QQmlComponent component(workspace->quickView()->engine(),
+                                    QUrl("qrc:/agent/TranscriptRemoteGroup.qml"));
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            const auto details = QJsonObject::fromVariantMap({{"groupItems", rows}});
+            std::unique_ptr<QQuickItem> group(
+                qobject_cast<QQuickItem*>(component.createWithInitialProperties({
+                    {"host", QVariant::fromValue<QObject*>(workspace)},
+                    {"view", QVariant::fromValue(stateStore)},
+                    {"groupKey", QStringLiteral("resource-test")},
+                    {"detailsData", QString::fromUtf8(QJsonDocument(details).toJson())},
+                    {"detailsRef", QString{}},
+                    {"preview", QVariant::fromValue<QObject*>(root)},
+                    {"width", 600},
+                })));
+            QVERIFY2(group, qPrintable(component.errorString()));
+            auto* view = workspace->quickView();
+            group->setParentItem(root);
+            group->setZ(100);
+            for (const auto& name : resourceNames) {
+                const auto path = QDir(worktree).filePath(name);
+                const int line = (name == "README.md" || name == "100%20.md") ? 1 : 2;
+                const auto matches = [&](QQuickItem* item) {
+                    return item->objectName() == "transcriptActivityRow" &&
+                           QDir::cleanPath(item->property("target").toString()) == path;
+                };
+                QQuickItem* row = nullptr;
+                QTRY_VERIFY2((row = findVisual(group.get(), matches, findVisual)),
+                             qPrintable(name));
+                auto* title = row->findChild<QQuickItem*>("transcriptActivityTitle");
+                QVERIFY(title && title->isVisible());
+                const auto clickTitle = [&] {
+                    const auto point = title->mapToScene(QPointF(8, title->height() / 2)).toPoint();
+                    QVERIFY(QRect(QPoint(), view->size()).contains(point));
+                    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, point);
+                };
+                QSignalSpy requests(workspace,
+                                    &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
+                QSignalSpy rawRequests(workspace,
+                                       &faifocode::AgentWorkspaceView::fileOpenRequested);
+                const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
+                QVERIFY(tabs);
+                const auto currentEditor = [&] {
+                    return qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
+                };
+                const auto previousTab = tabs->currentWidget();
+                const auto tabCount = tabs->count();
+                const auto urlCount = opened_.size();
+                const auto recordedCursor = row->property("resourceEventCursor").toLongLong();
+                QVERIFY(recordedCursor > 0);
+                clickTitle();
+                QCOMPARE(requests.size(), 1);
+                QCOMPARE(requests.first().at(0).toString(),
+                         faifocode::agent_message::fileLocation(path, line, {}, {}));
+                QCOMPARE(requests.first().at(1).toLongLong(), recordedCursor);
+                QVERIFY(rawRequests.isEmpty());
+                if (outcome != ReadOutcome::Opens) {
+                    const auto message = outcome == ReadOutcome::Missing
+                                             ? "missing from its source worktree"
+                                             : "no verified";
+                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains(message));
+                    QCOMPARE(tabs->currentWidget(), previousTab);
+                    QCOMPARE(tabs->count(), tabCount);
+                    QCOMPARE(opened_.size(), urlCount);
+                    desktop.statusBar()->clearMessage();
+                    continue;
+                }
+                const auto inSourceEditor = [&] {
+                    const auto* editor = currentEditor();
+                    return editor &&
+                           editor->document().filePath() == QFileInfo(path).canonicalFilePath();
+                };
+                QTRY_VERIFY(inSourceEditor());
+                QCOMPARE(currentEditor()->currentLine(), line);
+                if (line > 1)
+                    currentEditor()->goToLine(1);
+                // Opening the editor moves keyboard focus out of the embedded QML window.
+                desktop.activateWindow();
+                view->requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(view));
+                row->forceActiveFocus(Qt::TabFocusReason);
+                QTRY_VERIFY(row->hasActiveFocus());
+                QTest::keyClick(view, Qt::Key_Return);
+                QCOMPARE(requests.size(), 2);
+                QTRY_VERIFY(inSourceEditor() && currentEditor()->currentLine() == line);
+
+                QVERIFY(row->setProperty("resourceEventCursor", 0));
+                clickTitle();
+                QCOMPARE(requests.size(), 2);
+                QVERIFY(rawRequests.isEmpty());
+                QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("no verified source"));
+                QVERIFY(row->setProperty("resourceEventCursor", recordedCursor));
+                QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, true)));
+                auto* button = row->findChild<QQuickItem*>("openActivityResource");
+                QVERIFY(button && button->isVisible() && button->isEnabled());
+                requests.clear();
+                QVERIFY(QMetaObject::invokeMethod(button, "click"));
+                QCOMPARE(requests.size(), 1);
+                QCOMPARE(requests.first().at(0).toString(),
+                         QString::fromLatin1(
+                             QUrl::toPercentEncoding(row->property("target").toString())));
+                QVERIFY(requests.first().at(1).toLongLong() > 0);
+                QTRY_VERIFY(inSourceEditor());
+                QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, false)));
+            }
+        };
+
+        QCOMPARE(liveResourceEvents.size(), resourceNames.size());
+        checkActivityLinks(window, agent, liveResourceEvents);
+        if (QTest::currentTestFailed())
+            return;
+
+        bool switched = false;
+        bool switchAnswered = false;
+        QString switchError;
+        manager->executionWorktreeCommand(
+            agent->activePath(), "session.worktree.switch",
+            {{"worktree_path", linked}, {"expected_context_revision", 1}},
+            [&](const QJsonObject& reply, const QString& error) {
+                switchAnswered = true;
+                switched = reply.value("ok").toBool();
+                switchError =
+                    error.isEmpty()
+                        ? QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact))
+                        : error;
+            });
+        QTRY_VERIFY(switchAnswered);
+        QVERIFY2(switched, qPrintable(switchError));
+        QTRY_COMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
+        checkOpen(window, agent, "Relative file", sourcePath, 2, true);
+        checkOpen(window, agent, "Parentheses", parenPath, 1, true);
+        checkOpen(window, agent, absoluteLink, sourcePath, 3);
+        checkOpen(window, agent, planLink, planPath, 2);
+        QCOMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
+        agent->openTranscriptFileLink("missing.md", cursor);
+        QTRY_VERIFY2(window.statusBar()->currentMessage().contains("missing from its source"),
+                     qPrintable(window.statusBar()->currentMessage()));
+        agent->openTranscriptFileLink("unverified.pdf", cursor);
+        QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified source"));
+
+        QCOMPARE(liveResourceEvents.size(), resourceNames.size());
+        checkActivityLinks(window, agent, liveResourceEvents);
+        if (QTest::currentTestFailed())
+            return;
+
+        faifocode::MainWindow restored(theme);
+        restored.openFolder(worktree);
+        restored.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(restored));
+        auto* restoredAgent = restored.findChild<faifocode::AgentWorkspaceView*>();
+        auto* restoredManager = restored.findChild<faifocode::AgentSessionManager*>();
+        QVERIFY(restoredAgent && restoredManager);
+        const auto* restoredServer = restoredManager->findChild<faifocode::CodexAppServer*>();
+        QVERIFY(restoredServer);
+        QTRY_VERIFY(restoredServer->hasDaemonSession(conversation));
+        restoredManager->selectConversation(restoredAgent->activePath(), conversation);
+        QTRY_COMPARE(eventCursor(restoredManager, restoredAgent), cursor);
+        checkOpen(restored, restoredAgent, planLink, planPath, 2);
+        checkOpen(restored, restoredAgent, "Relative file", sourcePath, 2, true);
+        auto* transcriptRoot = restoredAgent->quickView()->rootObject();
+        const auto isFileActivity = [&planPath](QQuickItem* item) {
+            return item->objectName() == "transcriptActivityRow" &&
+                   item->property("singleFilePath").toString() == planPath;
+        };
+        const auto isChangedGroup = [](QQuickItem* item) {
+            const auto subtype = item->property("subtype").toString();
+            return item->property("groupLeader").toBool() &&
+                   (subtype == "fileChange" ||
+                    (subtype == "daemonGroup" && item->property("groupSummary")
+                                                     .toString()
+                                                     .contains("edited", Qt::CaseInsensitive)));
+        };
+        QTRY_VERIFY(findVisual(transcriptRoot, isFileActivity, findVisual) ||
+                    findVisual(transcriptRoot, isChangedGroup, findVisual));
+        if (auto* group = findVisual(transcriptRoot, isChangedGroup, findVisual);
+            group && !group->property("groupExpanded").toBool()) {
+            const auto isGroupHeader = [](QQuickItem* item) {
+                return item->objectName() == "transcriptGroupHeader";
+            };
+            auto* header = findVisual(group, isGroupHeader, findVisual);
+            QVERIFY(header);
+            QVERIFY(QMetaObject::invokeMethod(header, "clicked"));
+        }
+        QQuickItem* activity = nullptr;
+        QTRY_VERIFY((activity = findVisual(transcriptRoot, isFileActivity, findVisual)));
+        auto* fileMenu = activity->findChild<QObject*>("changedFileContextMenu");
+        QVERIFY(fileMenu);
+        QVERIFY(fileMenu->property("resourceEventCursor").toLongLong() > 0);
+        auto* openAction = fileMenu->findChild<QObject*>("openChangedFileAction");
+        QVERIFY(openAction && openAction->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(openAction, "triggered"));
+        auto* openedTabs = restored.findChild<QTabWidget*>("agentDetailTabs");
+        QVERIFY(openedTabs);
+        const auto currentFile = [&]() -> QString {
+            auto* editor = qobject_cast<faifocode::EditorWidget*>(openedTabs->currentWidget());
+            return editor ? editor->document().filePath() : QString{};
+        };
+        QTRY_COMPARE(currentFile(), QFileInfo(planPath).canonicalFilePath());
+        const auto loadReads = [&](faifocode::remote::DaemonClient& replayClient,
+                                   QJsonArray& events) {
+            QJsonObject replay;
+            replayClient.call("session.events_after",
+                              {{"after_cursor", 0}, {"compact_completed", true}}, conversation, 1,
+                              [&](const QJsonObject& reply, const QString&) { replay = reply; });
+            QTRY_VERIFY(replay.value("ok").toBool());
+            for (const auto& value : replay.value("events").toArray()) {
+                const auto event = value.toObject();
+                const auto item = event.value("payload").toObject().value("item").toObject();
+                if (event.value("event_type") == "item.completed" &&
+                    item.value("id").toString().startsWith("resource-"))
+                    events.append(event);
+            }
+            QCOMPARE(events.size(), resourceNames.size());
+        };
+        QJsonArray replayResourceEvents;
+        loadReads(client, replayResourceEvents);
+        checkActivityLinks(restored, restoredAgent, replayResourceEvents);
+        if (QTest::currentTestFailed())
+            return;
+        if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
+            !captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            auto& appearance = faifo::Appearance::instance();
+            const auto previousZoom = appearance.zoom();
+            const auto restoreZoom = qScopeGuard([&] { appearance.setZoom(previousZoom); });
+            restored.resize(1400, 900);
+            for (const auto mode :
+                 {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
+                theme.setMode(mode);
+                appearance.setZoom(mode == faifocode::ThemeManager::Mode::Light ? 1.0 : 1.25);
+                QCoreApplication::processEvents();
+                auto* tabs = restored.findChild<QTabWidget*>("agentDetailTabs");
+                QVERIFY(tabs && tabs->currentWidget());
+                const QString name =
+                    mode == faifocode::ThemeManager::Mode::Light ? "light" : "dark";
+                QVERIFY(tabs->grab().save(QDir(captures).filePath("editor-" + name + ".png")));
+            }
+        }
+
+        daemon.terminate();
+        QVERIFY(daemon.waitForFinished(5000));
+        startDaemon();
+        QVERIFY(daemon.waitForStarted());
+        faifocode::remote::DaemonClient restartedClient;
+        QTRY_VERIFY(restartedClient.isReady());
+        QJsonArray restartedReadEvents;
+        loadReads(restartedClient, restartedReadEvents);
+        QCOMPARE(restartedReadEvents, replayResourceEvents);
+        checkActivityLinks(restored, restoredAgent, restartedReadEvents);
+        if (QTest::currentTestFailed())
+            return;
+
+        for (const auto& name : resourceNames)
+            QVERIFY(QFile::remove(QDir(worktree).filePath(name)));
+        checkActivityLinks(restored, restoredAgent, restartedReadEvents, ReadOutcome::Missing);
+        if (QTest::currentTestFailed())
+            return;
+
+        // Reusing the recorded path must not grant access to the new checkout's files.
+        QVERIFY(QDir().rename(worktree, directory.filePath("parked")));
+        QVERIFY(QDir().mkpath(worktree));
+        QVERIFY(git(worktree, {"init", "-b", "replacement"}));
+        for (const auto& name : resourceNames) {
+            QFile file(QDir(worktree).filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write("replacement checkout\n") > 0);
+        }
+        checkActivityLinks(window, agent, liveResourceEvents, ReadOutcome::Unverified);
+        if (!QTest::currentTestFailed())
+            checkActivityLinks(restored, restoredAgent, replayResourceEvents,
+                               ReadOutcome::Unverified);
     }
 
   private:

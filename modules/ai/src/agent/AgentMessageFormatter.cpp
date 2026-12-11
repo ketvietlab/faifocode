@@ -14,6 +14,7 @@
 
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDir>
 #include <QImage>
 #include <QImageReader>
 #include <QJsonDocument>
@@ -596,6 +597,24 @@ QVariantMap commandMessage(const QJsonObject& item, const bool completed) {
     if (item.value(QStringLiteral("commandActions")).isArray()) {
         const QJsonArray actions = item.value(QStringLiteral("commandActions")).toArray();
         details.insert(QStringLiteral("actions"), sanitizedJson(actions).toArray().toVariantList());
+        const auto action =
+            actions.size() == 1 ? sanitizedJson(actions.first()).toObject() : QJsonObject{};
+        if (action.value(QStringLiteral("type")) == QStringLiteral("read")) {
+            const auto path = action.value(QStringLiteral("path")).toString();
+            const auto target = QDir::isAbsolutePath(path) ? path
+                                : !path.isEmpty() && QDir::isAbsolutePath(cwd)
+                                    ? QDir(cwd).filePath(path)
+                                    : QString{};
+            const auto command = entry.value(QStringLiteral("command")).toString();
+            const auto hint = commandPresentation(command);
+            // Shell text can supply a display position, never a different file.
+            const auto line =
+                fileLocation(hint.readPath, 0, command, cwd) == fileLocation(target, 0, {}, {})
+                    ? hint.readLine
+                    : 0;
+            entry.insert(QStringLiteral("target"), target);
+            entry.insert(QStringLiteral("fileLocation"), fileLocation(target, line, {}, {}));
+        }
         // A listing's folders, for the group line's "listed 1 folder".
         const bool listing =
             !actions.isEmpty() &&

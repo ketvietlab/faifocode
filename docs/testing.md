@@ -643,6 +643,21 @@ records a released or directly assigned task. Git fixtures also cover late origi
 registration without changing a draft's branch, base or content. No provider quota or hosted API is used. The shared daemon and
 Team contract change retains the full Pro build and unfiltered CTest suite.
 
+Transcript file-opening regressions click rendered Markdown reference links and
+links containing parentheses, and open a changed-file card's source in the
+editor after a checkout switch and replay. The daemon worktree-context suite
+uses fake Claude and Cursor providers to verify that canonical assistant items
+keep the revision of the accepted turn context across journal replay. Cursor's
+existing worktree-switch restrictions still apply. The same suite exercises
+checkout replacement at the same path, identity capture after a legacy journal
+upgrade without authenticating old or late events, and reference links in both
+inline and chunked long messages (including refusal when a fragment is missing).
+Recovery coverage keeps fallback links attached to the primary worktree after
+the original path returns and checks a new turn in a same-path replacement
+without revalidating links from the old checkout. The
+desktop fixture checks that literal hash and percent characters in read-card
+file paths reach the editor unchanged.
+
 The native desktop Planning fixtures in the Team Dialogs and Team Page suites
 use fake daemon replies. They cover capability negotiation, reopening, current
 revision gates, live read-only Markdown, and the changed-target owner prompt.
@@ -786,6 +801,20 @@ and `faifocode_daemon_session_fork_tests`. Verify a completed tool read/edit
 in a plain directory and through macOS temporary-directory aliases, denial of
 forged paths or sibling access, cross-conversation and fork isolation, symlink
 and traversal refusal, and rejection of an authenticated relay write attempt.
+For transcript source changes, activate the actual Read title (mouse and keyboard)
+and Open resource button in live and restored rows after switching checkouts.
+Verify the normal source editor, line position, and literal percent escapes and
+special characters. Exercise dynamic reads and Codex structured `cat` and `sed`
+read actions before switching, after switching and after daemon restart. Include
+leading and interior dot components, and refuse parent traversal, malformed
+selectors, and symlink aliases even when they would lead to a recorded file. Titles
+must refuse without a source cursor, turn receipt or completed structured read
+evidence, and when a different checkout replaces the original at the same path.
+After deleting a recorded file from its verified checkout, click the Read title
+and verify the missing-source message without opening a tab.
+Fork and reopen the journal to check inherited
+turn receipts, rejection without a receipt or with a replacement checkout, and
+separate source receipts for new fork turns.
 
 - Documentation-only: `git diff --check`; validate any edited YAML/JSON.
 - Multirow journal append changes: the daemon protocol fault fixture verifies

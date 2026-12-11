@@ -25,9 +25,9 @@ Column {
     // What the agent said a command is for; the row reads it first and the
     // command beneath it, the way the phone shows a command.
     property string commandDescription: ""
-    // The file a read row names, absolute with an optional `:line`; clicking the
-    // title opens it in the editor there.
+    // An encoded file location with an optional `:line`; don't encode it again.
     property string fileLocation: ""
+    property var resourceEventCursor: 0
     required property var exitCode
     required property var durationMs
     required property string body
@@ -103,8 +103,9 @@ Column {
     Accessible.name: displayTitle + ", " + status
     Accessible.description: opensFile ? "Open in editor" : hasDetails ? (expanded ? "Collapse activity details" : "Expand activity details") : ""
     Accessible.onPressAction: opensFile ? openFile() : toggleDetails()
-    Keys.onSpacePressed: toggleDetails()
+    Keys.onSpacePressed: opensFile ? openFile() : toggleDetails()
     Keys.onReturnPressed: opensFile ? openFile() : toggleDetails()
+    Keys.onEnterPressed: opensFile ? openFile() : toggleDetails()
     Keys.onRightPressed: setExpanded(true)
     Keys.onLeftPressed: setExpanded(false)
     readonly property var details: parseObject(detailsRef.length > 0 && expanded ? host.resolveTranscriptPayload(detailsRef) : detailsData)
@@ -195,7 +196,7 @@ Column {
     }
     readonly property bool opensFile: fileLocation.length > 0 && !!host
     function openFile() {
-        host.openRelativeFile(fileLocation)
+        host.openActivityFileLink(fileLocation, resourceEventCursor);
     }
     function toggleDetails() {
         if (hasDetails)
@@ -228,6 +229,7 @@ Column {
         id: singleFileMenu
         host: root.host
         targetPath: root.singleFilePath
+        resourceEventCursor: root.resourceEventCursor
         missing: {
             root.host.pathStateRevision;
             return root.host.pathMissing(root.singleFilePath);
@@ -244,6 +246,7 @@ Column {
             spacing: root.spacing
             TranscriptFileStep {
                 file: fileEntry.modelData
+                resourceEventCursor: root.resourceEventCursor
                 host: root.host
                 width: parent.width
                 open: fileEntry.open
@@ -586,11 +589,22 @@ Column {
             id: openResource
             objectName: "openActivityResource"
             readonly property string resource: Renderers.resource(root)
+            readonly property bool webLink: /^https?:\/\//i.test(resource)
             visible: resource.length > 0
+            enabled: webLink || root.resourceEventCursor > 0
             text: "Open resource"
             Accessible.name: text + ": " + resource
             padding: FaifoTheme.px(6, FaifoTheme.zoom)
-            onClicked: root.host.openRelativeFile(resource)
+            onClicked: {
+                if (enabled) {
+                    if (webLink) {
+                        root.host.openRelativeFile(resource);
+                    } else {
+                        const link = /^file:\/\//i.test(resource) ? resource : encodeURIComponent(resource);
+                        root.host.openActivityFileLink(link, root.resourceEventCursor);
+                    }
+                }
+            }
             HoverHandler {
                 cursorShape: Qt.PointingHandCursor
             }

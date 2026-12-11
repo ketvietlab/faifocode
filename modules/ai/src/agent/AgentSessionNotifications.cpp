@@ -751,6 +751,8 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
                             QStringLiteral("compaction:%1:%2")
                                 .arg(session->turnId, item.value(QStringLiteral("id")).toString()));
         }
+        if (method == QStringLiteral("item/completed") && params.contains("resourceEventCursor"))
+            item.insert("resourceEventCursor", params.value("resourceEventCursor"));
         handleItem(session, item, method == QStringLiteral("item/completed"));
         return;
     }
@@ -796,6 +798,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         }
         session->agentMessagePhaseByItem.clear();
         session->deferredAgentTextByItem.clear();
+        session->deferredAgentCursorByItem.clear();
         session->daemonDeferredDeltasByItem.clear();
         session->deferredAgentOrder.clear();
         session->explicitFinalInTurn = false;
@@ -875,14 +878,18 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
     }
 
     if (type == QStringLiteral("agentMessage")) {
+        const auto cursor = item.value("resourceEventCursor").toInteger();
         const QString phase = item.value(QStringLiteral("phase")).toString();
         session->agentMessagePhaseByItem.insert(itemId, phase);
         const QString text = item.value(QStringLiteral("text")).toString();
         if (phase != QStringLiteral("final_answer") && phase != QStringLiteral("commentary")) {
             if (!session->deferredAgentOrder.contains(itemId))
                 session->deferredAgentOrder.append(itemId);
-            if (!text.isEmpty())
+            if (!text.isEmpty()) {
                 session->deferredAgentTextByItem.insert(itemId, text);
+                if (cursor > 0)
+                    session->deferredAgentCursorByItem.insert(itemId, cursor);
+            }
             return;
         }
         if (completed)
@@ -890,6 +897,7 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
         if (phase == QStringLiteral("final_answer"))
             session->explicitFinalInTurn = true;
         session->deferredAgentTextByItem.remove(itemId);
+        session->deferredAgentCursorByItem.remove(itemId);
         session->daemonDeferredDeltasByItem.remove(itemId);
         session->deferredAgentOrder.removeAll(itemId);
         const auto event = ActivityNormalizer::normalize(
@@ -898,11 +906,16 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
              index >= 0 ? session->messages.at(index).value(QStringLiteral("sequence")).toLongLong()
                         : session->messages.size(),
              1});
+        auto entry = event.toVariantMap();
+        if (cursor > 0)
+            entry.insert("resourceEventCursor", cursor);
         if (index < 0) {
-            index = appendMessage(session, event.toVariantMap());
+            index = appendMessage(session, entry);
             session->messageIndexByItem.insert(itemId, index);
-        } else if (!text.isEmpty()) {
-            updateMessage(session, index, event.toVariantMap());
+        } else if (!text.isEmpty() || cursor > 0) {
+            if (text.isEmpty())
+                entry.insert("body", session->messages.at(index).value("body"));
+            updateMessage(session, index, entry);
         }
         return;
     }
@@ -920,6 +933,8 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
                     : session->messages.size(),
          1});
     QVariantMap entry = event.toVariantMap();
+    if (const auto cursor = item.value("resourceEventCursor").toInteger(); cursor > 0)
+        entry.insert("resourceEventCursor", cursor);
     // A thought's duration runs from when its start arrived to its completion.
     if (type == QStringLiteral("reasoning")) {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();

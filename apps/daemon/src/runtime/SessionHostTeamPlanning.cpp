@@ -4,7 +4,9 @@
 #include "runtime/TeamPlanningPullRequest.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QPointer>
+#include <QUrl>
 
 namespace faifocode::daemon {
 namespace {
@@ -13,8 +15,14 @@ QJsonObject refused(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
 
-QJsonObject written(const QString& round, const QString& commit, const qint64 revision) {
-    return {{"ok", true}, {"round_id", round}, {"commit", commit}, {"revision", revision}};
+QJsonObject written(const teams::planning::Round& round, const QString& commit,
+                    const qint64 revision) {
+    const auto url = QUrl::fromLocalFile(QDir(round.worktree).filePath(round.path()));
+    return {{"ok", true},
+            {"round_id", round.id},
+            {"commit", commit},
+            {"revision", revision},
+            {"plan_link", QStringLiteral("[Plan](<%1>)").arg(url.toString(QUrl::FullyEncoded))}};
 }
 
 QJsonObject result(const teams::TeamCoordinator& coordinator, const teams::TeamResult& applied) {
@@ -64,7 +72,7 @@ void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 g
                 receipt.value("expected_revision").toInteger(-1) != revision)
                 done(refused("planning_conflict", "The request ID was already used."));
             else
-                done(written(roundId, receipt.value("commit").toString(),
+                done(written(round, receipt.value("commit").toString(),
                              receipt.value("revision").toInteger()));
             return;
         }
@@ -119,7 +127,7 @@ void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 g
                     done(refused(failed->code, failed->message));
                     return;
                 }
-                done(written(round.id, artifact.commit,
+                done(written(round, artifact.commit,
                              round.revision + (round.commit != artifact.commit ? 1 : 0)));
             },
             Qt::QueuedConnection);

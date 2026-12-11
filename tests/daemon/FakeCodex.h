@@ -14,7 +14,7 @@ inline bool writeFakeCodex(const QString& path, const QString& logPath) {
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
-import json, os, sys, threading, time
+import json, os, shlex, sys, threading, time
 
 # ADR 0015 version probe: answer before logging so launch counts stay unchanged.
 if sys.argv[1:] == ['--version']:
@@ -183,6 +183,36 @@ for line in sys.stdin:
                 'tokenUsage': {'last': {'totalTokens': 250000},
                                'modelContextWindow': 1000000}}})
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
+            continue
+        if text == 'transcript-link-evidence':
+            for index, path in enumerate(json.loads(os.environ.get('FAIFOCODE_FAKE_CODEX_RESOURCE_READS', '[]'))):
+                item = {'id': 'resource-' + str(index) + '-' + turn_id, 'status': 'completed'}
+                cwd = os.path.dirname(path)
+                name = os.path.basename(path)
+                dotted_path = cwd + '/./' + name
+                if index == 0:
+                    item.update(type='dynamicToolCall', tool='Read',
+                                arguments={'file_path': dotted_path, 'offset': 2, 'limit': 2})
+                else:
+                    # Codex ParsedCommand.Read carries command/name/path, but no line range.
+                    action_path = ('./' + name if index == 1 else name if index == 2
+                                   else dotted_path)
+                    command = ('cat ' if index < 3 else "sed -n '2,3p' ") + shlex.quote(action_path)
+                    item.update(type='commandExecution', command=command, cwd=cwd, exitCode=0,
+                                aggregatedOutput='fixture\n',
+                                commandActions=[{'type': 'read', 'command': command,
+                                                 'name': name, 'path': action_path}])
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': item}})
+            emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                'turnId': turn_id, 'item': {'id': 'change-' + turn_id, 'type': 'fileChange',
+                'changes': [{'path': os.environ['FAIFOCODE_FAKE_CODEX_CHANGED_FILE'],
+                             'kind': {'type': 'update'}, 'diff': ''}]}}})
+            emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                'turnId': turn_id, 'item': {'id': 'links-' + turn_id,
+                'type': 'agentMessage', 'phase': 'final_answer',
+                'text': os.environ['FAIFOCODE_FAKE_CODEX_LINKS']}}})
+            finish(thread_id, turn_id)
             continue
         if text == 'outside-file-evidence':
             paths = json.loads(os.environ.get('FAIFOCODE_FAKE_CODEX_FILE_READS', '[]'))

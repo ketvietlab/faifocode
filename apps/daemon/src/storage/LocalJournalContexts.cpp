@@ -1,4 +1,5 @@
 #include "storage/LocalJournal.h"
+#include "storage/RecordedReadEvidence.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDateTime>
@@ -10,7 +11,46 @@
 #include <QSqlQuery>
 #include <QVariant>
 
+#if defined(Q_OS_WIN)
+#include <QtCore/qt_windows.h>
+#elif defined(Q_OS_UNIX)
+#include <QFile>
+#include <sys/stat.h>
+#endif
+
 namespace faifocode::daemon {
+namespace {
+QString checkoutIdentity(const QString& path) {
+#if defined(Q_OS_WIN)
+    const auto native = QDir::toNativeSeparators(path);
+    const auto handle = CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), FILE_READ_ATTRIBUTES,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        BY_HANDLE_FILE_INFORMATION facts{};
+        const bool read = GetFileInformationByHandle(handle, &facts);
+        CloseHandle(handle);
+        if (read && (facts.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            return QStringLiteral("%1:%2:%3:%4:%5")
+                .arg(facts.dwVolumeSerialNumber)
+                .arg(facts.nFileIndexHigh)
+                .arg(facts.nFileIndexLow)
+                .arg(facts.ftCreationTime.dwHighDateTime)
+                .arg(facts.ftCreationTime.dwLowDateTime);
+    }
+#elif defined(Q_OS_UNIX)
+    struct stat facts{};
+    if (::stat(QFile::encodeName(path).constData(), &facts) == 0 && S_ISDIR(facts.st_mode)) {
+        return QStringLiteral("%1:%2:%3")
+            .arg(quint64(facts.st_dev))
+            .arg(quint64(facts.st_ino))
+            .arg(QFileInfo(path).birthTime().toMSecsSinceEpoch());
+    }
+#endif
+    // Empty is a failed capture, distinct from a pre-migration NULL.
+    return QStringLiteral("");
+}
+} // namespace
 
 bool LocalJournal::initializeContexts() {
     QSqlQuery query(database_);
@@ -19,6 +59,31 @@ bool LocalJournal::initializeContexts() {
                            "generation INTEGER NOT NULL, context_revision INTEGER NOT NULL, "
                            "worktree_path TEXT NOT NULL, first_cursor INTEGER NOT NULL, "
                            "PRIMARY KEY(session_id, generation, context_revision))"))) {
+        setError(query.lastError().text());
+        return false;
+    }
+    if (!query.exec("PRAGMA table_info(session_contexts)")) {
+        setError(query.lastError().text());
+        return false;
+    }
+    QSet<QString> columns;
+    while (query.next())
+        columns.insert(query.value(1).toString());
+    for (const auto& column : {QStringLiteral("checkout_identity TEXT"),
+                               QStringLiteral("identity_from_cursor INTEGER")}) {
+        if (!columns.contains(column.section(u' ', 0, 0)) &&
+            !query.exec("ALTER TABLE session_contexts ADD COLUMN " + column)) {
+            setError(query.lastError().text());
+            return false;
+        }
+    }
+    if (!query.exec(
+            "CREATE TABLE IF NOT EXISTS transcript_turn_checkouts (session_id TEXT NOT NULL, "
+            "generation INTEGER NOT NULL, cursor INTEGER NOT NULL, context_revision INTEGER "
+            "NOT NULL, path TEXT NOT NULL, checkout_identity TEXT NOT NULL, "
+            "PRIMARY KEY(session_id,generation,cursor), "
+            "FOREIGN KEY(session_id,generation,cursor) REFERENCES "
+            "replay_events(session_id,generation,cursor) ON DELETE CASCADE) WITHOUT ROWID")) {
         setError(query.lastError().text());
         return false;
     }
@@ -150,7 +215,7 @@ qint64 LocalJournal::turnContextRevision(const QString& sessionId, qint64 genera
         return 0;
     QSqlQuery query(database_);
     query.prepare(QStringLiteral(
-        "SELECT json_extract(payload, '$.context_revision') FROM events "
+        "SELECT json_extract(payload, '$.context_revision') FROM replay_events "
         "WHERE session_id = ? AND generation = ? AND event_type = 'turn.started' "
         "AND json_extract(payload, '$.turn_id') = ? "
         "AND json_extract(payload, '$.provenance') = 'turn_context' ORDER BY cursor LIMIT 1"));
@@ -160,16 +225,47 @@ qint64 LocalJournal::turnContextRevision(const QString& sessionId, qint64 genera
     return query.exec() && query.next() ? query.value(0).toLongLong() : 0;
 }
 
+bool LocalJournal::recordTurnCheckout(const StoredSession& session, qint64 cursor,
+                                      const QString& path) {
+    const auto root = path.isEmpty() ? QString{} : QFileInfo(path).canonicalFilePath();
+    const auto identity = root.isEmpty() ? QStringLiteral("") : checkoutIdentity(root);
+    QSqlQuery query(database_);
+    query.prepare("INSERT INTO transcript_turn_checkouts VALUES (?,?,?,?,?,?)");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(cursor);
+    query.addBindValue(session.contextRevision);
+    query.addBindValue(root.isEmpty() ? QStringLiteral("") : root);
+    query.addBindValue(identity);
+    if (!query.exec() || query.numRowsAffected() != 1) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return true;
+}
+
 bool LocalJournal::recordSessionContext(const StoredSession& session) {
     if (!recordConversationPath(session))
         return false;
     QSqlQuery query(database_);
-    query.prepare(QStringLiteral("INSERT OR IGNORE INTO session_contexts VALUES (?, ?, ?, ?, ?)"));
+    // On upgrade, do not vouch for events already written at this path. Keep the
+    // original context start for replay, and fence newly captured evidence separately.
+    query.prepare(QStringLiteral(
+        "INSERT INTO session_contexts "
+        "(session_id, generation, context_revision, worktree_path, first_cursor, "
+        "checkout_identity) "
+        "SELECT id, generation, context_revision, worktree_path, last_cursor + 1, ? "
+        "FROM sessions WHERE id=? AND generation=? AND context_revision=? AND worktree_path=? "
+        "ON CONFLICT(session_id, generation, context_revision) DO UPDATE SET "
+        "checkout_identity=excluded.checkout_identity, identity_from_cursor=excluded.first_cursor "
+        "WHERE coalesce(session_contexts.checkout_identity, '')='' "
+        "AND excluded.checkout_identity<>'' "
+        "AND session_contexts.worktree_path=excluded.worktree_path"));
+    query.addBindValue(checkoutIdentity(session.worktreePath));
     query.addBindValue(session.id);
     query.addBindValue(session.generation);
     query.addBindValue(session.contextRevision);
     query.addBindValue(session.worktreePath);
-    query.addBindValue(session.lastCursor + 1);
     if (!query.exec()) {
         setError(query.lastError().text());
         return false;
@@ -195,6 +291,93 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
                                   {"first_event_cursor", query.value(2).toLongLong()}});
     }
     return result;
+}
+
+QString LocalJournal::recordedTurnCheckoutRoot(const StoredSession& session, qint64 revision,
+                                               qint64 acceptedCursor) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT path, checkout_identity FROM transcript_turn_checkouts "
+                  "WHERE session_id=? AND generation=? AND cursor=? "
+                  "AND context_revision=?");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(acceptedCursor);
+    query.addBindValue(revision);
+    if (!query.exec() || !query.next())
+        return {};
+    const auto root = QFileInfo(query.value(0).toString()).canonicalFilePath();
+    const auto identity = query.value(1).toString();
+    return !root.isEmpty() && !identity.isEmpty() && checkoutIdentity(root) == identity ? root
+                                                                                        : QString{};
+}
+
+QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
+                                             qint64 cursor, const QString& turnId,
+                                             bool requireTurnReceipt) const {
+    QSqlQuery query(database_);
+    qint64 turnStart = 0;
+    if (!turnId.isEmpty()) {
+        query.prepare("SELECT r.cursor, json_extract(payload, '$.source_turn_cursor'), "
+                      "s.inherited_resource_cursor FROM replay_events r JOIN sessions s "
+                      "ON s.id=r.session_id AND s.generation=r.generation "
+                      "WHERE r.session_id = ? AND r.generation = ? "
+                      "AND (r.cursor <= s.inherited_resource_cursor) = "
+                      "(? <= s.inherited_resource_cursor) "
+                      "AND event_type = 'turn.started' "
+                      "AND json_extract(payload, '$.turn_id') = ? "
+                      "AND json_extract(payload, '$.context_revision') = ? "
+                      "AND json_extract(payload, '$.provenance') = 'turn_context' "
+                      "ORDER BY cursor LIMIT 1");
+        query.addBindValue(session.id);
+        query.addBindValue(session.generation);
+        query.addBindValue(cursor);
+        query.addBindValue(turnId);
+        query.addBindValue(revision);
+        if (!query.exec())
+            return {};
+        if (query.next()) {
+            turnStart = query.value(0).toLongLong();
+            if (turnStart > cursor)
+                return {};
+            if (!query.value(1).isNull()) {
+                const auto accepted = query.value(1).toLongLong();
+                const auto inherited = query.value(2).toLongLong();
+                if (accepted < 1 || accepted >= turnStart ||
+                    (accepted <= inherited) != (cursor <= inherited))
+                    return {};
+                query.finish();
+                return recordedTurnCheckoutRoot(session, revision, accepted);
+            }
+        }
+    }
+    if (requireTurnReceipt)
+        return {};
+    // The fork's current context belongs to the fork, not to any of the copied events.
+    query.prepare("SELECT c.worktree_path, c.checkout_identity, c.first_cursor, "
+                  "c.identity_from_cursor FROM session_contexts c JOIN sessions s "
+                  "ON s.id=c.session_id AND s.generation=c.generation "
+                  "WHERE c.session_id = ? AND c.generation = ? "
+                  "AND c.context_revision = ? AND ? > s.inherited_resource_cursor");
+    query.addBindValue(session.id);
+    query.addBindValue(session.generation);
+    query.addBindValue(revision);
+    query.addBindValue(cursor);
+    if (!query.exec() || !query.next())
+        return {};
+    const auto recorded = query.value(0).toString();
+    const auto identity = query.value(1).toString();
+    const auto firstCursor = query.value(2).toLongLong();
+    const auto upgradedFrom = query.value(3).toLongLong();
+    if (identity.isEmpty() || cursor < qMax(firstCursor, upgradedFrom))
+        return {};
+
+    // A late notification may be written after the upgrade even though its turn
+    // ran before it. Only an accepted turn from the verified interval can use
+    // the newly captured identity.
+    if (upgradedFrom > 0 && turnStart < upgradedFrom)
+        return {};
+    const auto root = QFileInfo(recorded).canonicalFilePath();
+    return !root.isEmpty() && checkoutIdentity(root) == identity ? root : QString{};
 }
 
 bool LocalJournal::initializeRecordedFileAccess() {
@@ -279,9 +462,12 @@ bool LocalJournal::indexRecordedFileAccess(const QString& sessionId, qint64 gene
     if (itemType == "fileChange") {
         for (const auto& change : item.value("changes").toArray())
             add(change.toObject().value("path").toString());
+    } else if (itemType == "commandExecution" || recorded_read::isFileReadTool(item)) {
+        for (const auto& path : recorded_read::completedPaths(item))
+            add(path);
     } else if (itemType == "dynamicToolCall" || itemType == "mcpToolCall") {
-        static const QSet<QString> fileTools{"read", "read_file", "write",     "write_file",
-                                             "edit", "edit_file", "multiedit", "notebookedit"};
+        static const QSet<QString> fileTools{"write",     "write_file", "edit",
+                                             "edit_file", "multiedit",  "notebookedit"};
         const auto tool = item.value("tool").toString(item.value("name").toString()).toLower();
         const auto isError = item.value("result").toObject().value("isError");
         if (fileTools.contains(tool) && !isError.toBool() && isError.toInt() == 0) {
@@ -289,14 +475,6 @@ bool LocalJournal::indexRecordedFileAccess(const QString& sessionId, qint64 gene
             add(item.value("path").toString());
             for (const auto* key : {"path", "file_path", "notebook_path"})
                 add(arguments.value(QLatin1String(key)).toString());
-        }
-    } else if (itemType == "commandExecution" && item.value("exitCode") == 0) {
-        const auto actions = item.value("commandActions").toArray();
-        const auto action = actions.size() == 1 ? actions.first().toObject() : QJsonObject{};
-        if (action.value("type") == "read") {
-            const auto path = action.value("path").toString();
-            const auto cwd = item.value("cwd").toString();
-            add(QDir::isAbsolutePath(path) || cwd.isEmpty() ? path : QDir(cwd).filePath(path));
         }
     }
     if (paths.isEmpty())

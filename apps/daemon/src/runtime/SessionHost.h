@@ -183,6 +183,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
         qint64 submittedContextRevision{0};
+        qint64 submittedSourceCursor{0};
+        QString submittedExecutionDirectory;
         QHash<QString, qint64> turnContexts;
         // A Stop can arrive while an adapter is still creating its provider-native session.
         // Keep it until that adapter has actually started the prompt.
@@ -744,7 +746,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     bool appendEvent(Session& session, const QString& type, const QJsonObject& payload,
                      QString* error = nullptr);
     bool journalTurnStart(Session& session, const QJsonObject& prompt,
-                          const QJsonObject& configuration, QString* error,
+                          const QJsonObject& configuration, const QString& directory,
+                          const QString& executionSource, QString* error,
                           const QJsonObject& decisionLaunch = {});
     void recoverDecisionLaunches();
     [[nodiscard]] bool decisionLaunchScopeMatches(const Session& session,

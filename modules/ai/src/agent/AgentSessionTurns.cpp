@@ -199,6 +199,7 @@ void AgentSessionManager::dispatchTurn(const SessionPtr& session, const QJsonObj
     session->messageIndexByItem.clear();
     session->agentMessagePhaseByItem.clear();
     session->deferredAgentTextByItem.clear();
+    session->deferredAgentCursorByItem.clear();
     session->deferredAgentOrder.clear();
     session->explicitFinalInTurn = false;
     updateState(session, QStringLiteral("Thinking…"), true);

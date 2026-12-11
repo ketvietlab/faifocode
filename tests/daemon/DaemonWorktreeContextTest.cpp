@@ -1,8 +1,12 @@
+#include "FakeClaude.h"
 #include "FakeCodex.h"
+#include "FakeCursor.h"
 #include "LocalOwnerRequest.h"
 #include "TestPaths.h"
 #include "protocol/DaemonProtocol.h"
+#include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
+#include "providers/CursorAdapter.h"
 #include "runtime/ResponseGuidance.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -357,8 +361,11 @@ class DaemonWorktreeContextTest final : public QObject {
                     const auto context = QJsonDocument(
                         QJsonObject{{"context_revision", revision}, {"worktree_path", f.b}});
                     QCOMPARE(input.last()["text"].toString(),
-                             QStringLiteral("FaifoCode execution context for this turn: ") +
-                                 QString::fromUtf8(context.toJson(QJsonDocument::Compact)));
+                             QStringLiteral("FaifoCode execution context for this turn: %1. "
+                                            "Earlier messages may reference other worktrees. "
+                                            "Re-read the target worktree's instructions and files "
+                                            "before editing.")
+                                 .arg(QString::fromUtf8(context.toJson(QJsonDocument::Compact))));
                 }
                 continue;
             }
@@ -571,10 +578,107 @@ class DaemonWorktreeContextTest final : public QObject {
                      .toBool());
     }
 
+    void commandReadRequiresCompletedStructuredEvidenceAndTurnReceipt() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        const auto session = f.journal->sessions().first();
+        const auto accepted =
+            f.journal->appendTurnStart(session, {{"text", "Read"}}, {}, nullptr, f.a);
+        QVERIFY(!accepted.isEmpty());
+        const auto acceptanceCursor = accepted.first().toObject().value("cursor");
+        QVERIFY(f.journal->appendEvent("conversation", 1, "turn.started",
+                                       {{"turn_id", "verified"},
+                                        {"context_revision", 1},
+                                        {"provenance", "turn_context"},
+                                        {"source_turn_cursor", acceptanceCursor}}) > 0);
+        QVERIFY(f.journal->appendEvent("conversation", 1, "turn.started",
+                                       {{"turn_id", "unverified"},
+                                        {"context_revision", 1},
+                                        {"provenance", "turn_context"}}) > 0);
+        const auto note = QDir(f.a).filePath("README.md");
+        QFile file(note);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("fixture"), 7);
+        file.close();
+        const QJsonObject read{{"type", "read"},
+                               {"path", "README.md"},
+                               {"name", "README.md"},
+                               {"command", "cat README.md"}};
+        const auto check = [&](const QString& label, const QString& turn, const QJsonValue& actions,
+                               const QJsonValue& exit, bool expected,
+                               const QString& requested = QString{}) {
+            const QJsonObject item{{"type", "commandExecution"}, {"id", label},
+                                   {"status", "completed"},      {"cwd", f.a},
+                                   {"command", "cat README.md"}, {"aggregatedOutput", note},
+                                   {"commandActions", actions},  {"exitCode", exit}};
+            const auto cursor = f.journal->appendEvent(
+                "conversation", 1, "item.completed",
+                {{"context_revision", 1}, {"turn_id", turn}, {"item", item}});
+            QVERIFY(cursor > 0);
+            const auto reply = f.call(
+                "session.resource.resolve", label,
+                {{"event_cursor", cursor}, {"path", requested.isEmpty() ? note : requested}});
+            if (expected)
+                QCOMPARE(reply["worktree_path"].toString(), QFileInfo(f.a).canonicalFilePath());
+            else
+                QCOMPARE(reply["error_code"].toString(), "resource_context_unknown");
+        };
+        check("valid-read", "verified", QJsonArray{read}, 0, true);
+        const auto actionAt = [&read](const QString& path) {
+            auto action = read;
+            action.insert("path", path);
+            return QJsonArray{action};
+        };
+        check("dot-read", "verified", actionAt("./README.md"), 0, true, "./README.md");
+        check("dotted-request", "verified", actionAt("./README.md"), 0, true, f.a + "/./README.md");
+        check("parent-request", "verified", QJsonArray{read}, 0, false, f.a + "/../repo/README.md");
+        check("parent-evidence", "verified", actionAt("../repo/./README.md"), 0, false);
+        check("duplicate-separator", "verified", actionAt(".//README.md"), 0, false);
+        check("terminal-dot", "verified", actionAt("./README.md/."), 0, false);
+        const auto other = QDir(f.b).filePath("README.md");
+        QFile outside(other);
+        QVERIFY(outside.open(QIODevice::WriteOnly));
+        QCOMPARE(outside.write("other"), 5);
+        outside.close();
+        check("outside-unreported", "verified", QJsonArray{read}, 0, false, other);
+#if defined(Q_OS_UNIX)
+        QVERIFY(QFile::link(note, QDir(f.a).filePath("inside-link.md")));
+        QVERIFY(QFile::link(f.b, QDir(f.a).filePath("outside-link")));
+        check("symlink-evidence", "verified", actionAt("./inside-link.md"), 0, false);
+        check("outside-symlink", "verified", actionAt("outside-link/./README.md"), 0, false, other);
+        check("symlink-parent", "verified", actionAt("outside-link/../repo/./README.md"), 0, false);
+#endif
+        check("missing-receipt", "unverified", QJsonArray{read}, 0, false);
+        check("missing-action", "verified", QJsonArray{}, 0, false);
+        check("wrong-action", "verified",
+              QJsonArray{QJsonObject{{"type", "search"}, {"path", note}}}, 0, false);
+        check("malformed-path", "verified", QJsonArray{QJsonObject{{"type", "read"}, {"path", 4}}},
+              0, false);
+        check("failed-read", "verified", QJsonArray{read}, 1, false);
+#if defined(Q_OS_UNIX)
+        // A dangling alias at a previously verified path is not a missing regular file.
+        QVERIFY(QFile::remove(note));
+        QVERIFY(QFile::link(QDir(f.a).filePath("absent.md"), note));
+        check("dangling-replacement", "verified", QJsonArray{read}, 0, false);
+        check("missing-dir-under-alias", "verified", actionAt("outside-link/./missing/x.md"), 0,
+              false, QDir(f.a).filePath("outside-link/missing/x.md"));
+#endif
+    }
+
     void fileOutsideTurnWorktreeResolvesOnlyFromRecordedEvent() {
         Fixture f;
         QVERIFY(f.initialize());
         QVERIFY(f.journal->recordSessionContext(f.journal->sessions().first()));
+        const auto session = f.journal->sessions().first();
+        const auto accepted =
+            f.journal->appendTurnStart(session, {{"text", "Read"}}, {}, nullptr, f.a);
+        QVERIFY(!accepted.isEmpty());
+        QVERIFY(f.journal->appendEvent(
+                    "conversation", 1, "turn.started",
+                    {{"turn_id", "read-turn"},
+                     {"context_revision", 1},
+                     {"provenance", "turn_context"},
+                     {"source_turn_cursor", accepted.first().toObject().value("cursor")}}) > 0);
         const auto foreign = QFileInfo(f.directory.path()).canonicalFilePath() + "/foreign";
         QVERIFY(QDir().mkpath(foreign));
         for (const auto& root : {f.b, foreign}) {
@@ -592,7 +696,8 @@ class DaemonWorktreeContextTest final : public QObject {
                               {"tool", "Read"},
                               {"arguments", QJsonObject{{"file_path", path}}}}}) {
                 const auto cursor = f.journal->appendEvent(
-                    "conversation", 1, "item.completed", {{"context_revision", 1}, {"item", item}});
+                    "conversation", 1, "item.completed",
+                    {{"context_revision", 1}, {"turn_id", "read-turn"}, {"item", item}});
                 const auto result = f.call("session.resource.resolve", "outside",
                                            {{"event_cursor", cursor}, {"path", path}});
                 QVERIFY(result.value("ok").toBool());
@@ -762,6 +867,251 @@ class DaemonWorktreeContextTest final : public QObject {
         QVERIFY(!f.journal->recordsCompletedFileAccess(fork.id, 1, path));
         QVERIFY(f.journal->appendEvent(fork.id, 1, "item.completed", read) > 0);
         QVERIFY(f.journal->recordsCompletedFileAccess(fork.id, 1, path));
+    }
+
+    void canonicalProviderLinksUseAcceptedContext_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::newRow("Claude") << QString("claude");
+        QTest::newRow("Cursor") << QString("cursor");
+    }
+
+    void canonicalProviderLinksUseAcceptedContext() {
+        QFETCH(QString, provider);
+        Fixture f;
+        QVERIFY(f.initialize());
+        f.host.reset();
+        auto session = f.journal->sessions().first();
+        session.adapter = provider;
+        QVERIFY(f.journal->upsertSession(session));
+        QFile file(QDir(f.a).filePath("README.md"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("source"), 6);
+        file.close();
+        const auto executable = f.directory.filePath(fixtureName("canonical-provider"));
+        const bool claude = provider == "claude";
+        QVERIFY(claude ? writeFakeClaude(executable, f.log) : writeFakeCursor(executable, f.log));
+        ClaudeAdapter claudeAdapter(executable);
+        CursorAdapter cursorAdapter(executable);
+        const auto restartHost = [&] {
+            f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get(),
+                                                   claude ? &claudeAdapter : nullptr,
+                                                   claude ? nullptr : &cursorAdapter);
+        };
+        restartHost();
+        QSignalSpy events(f.host.get(), &SessionHost::eventReady);
+        QVERIFY(
+            f.call("session.start_turn", "canonical-link-turn", {{"prompt", "fixture-file-link"}})
+                .value("ok")
+                .toBool());
+        const auto completed = [&]() -> QJsonObject {
+            for (const auto& arguments : events) {
+                const auto event = arguments.first().toJsonObject();
+                if (event.value("event_type") == "item.completed" &&
+                    event.value("payload").toObject().value("item").toObject().value("text") ==
+                        "[File](./README.md:2)")
+                    return event;
+            }
+            return {};
+        };
+        QTRY_VERIFY(!completed().isEmpty());
+        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
+        const auto event = completed();
+        QCOMPARE(event.value("payload").toObject().value("context_revision").toInteger(), 1);
+        const QJsonObject input{{"event_cursor", event.value("cursor")}, {"path", "README.md"}};
+        const auto resolved = f.call("session.resource.resolve", "canonical-link-live", input);
+        QVERIFY2(resolved.value("ok").toBool(),
+                 qPrintable(resolved.value("error_message").toString()));
+        QCOMPARE(resolved.value("worktree_path").toString(), f.a);
+        if (claude)
+            QVERIFY(f.move(f.b, 1, "canonical-link-switch").value("ok").toBool());
+        f.host.reset();
+        restartHost();
+        QCOMPARE(f.call("session.resource.resolve", "canonical-link-replay", input), resolved);
+        f.host.reset();
+    }
+
+    void transcriptResourceRefusesReplacementAtSamePath() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        QVERIFY(f.move(f.b, 1, "move-to-source").value("ok").toBool());
+        const auto writeNote = [](const QString& root, const QByteArray& text) {
+            QFile note(QDir(root).filePath("README.md"));
+            return note.open(QIODevice::WriteOnly) && note.write(text) == text.size();
+        };
+        QVERIFY(writeNote(f.b, "original"));
+        const auto textCursor = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"context_revision", 2},
+             {"item", QJsonObject{{"type", "agentMessage"}, {"text", "[Note](README.md)"}}}});
+        const auto refCursor = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"resource_refs",
+              QJsonArray{QJsonObject{{"context_revision", 2}, {"path", "README.md"}}}}});
+        QVERIFY(textCursor > 0 && refCursor > 0);
+        QVERIFY(f.move(f.a, 2, "move-away-from-source").value("ok").toBool());
+        for (const auto cursor : {textCursor, refCursor})
+            QVERIFY(f.call("session.resource.resolve", QString("before-%1").arg(cursor),
+                           {{"event_cursor", cursor}, {"path", "README.md"}})["ok"]
+                        .toBool());
+        const auto parked = f.directory.filePath("parked");
+        QVERIFY(git(f.a, {"worktree", "move", f.b, parked}));
+        QVERIFY(git(f.a, {"worktree", "add", "-b", "replacement", f.b}));
+        QVERIFY(writeNote(f.b, "replacement"));
+        f.host.reset();
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        for (const auto cursor : {textCursor, refCursor})
+            QCOMPARE(f.call("session.resource.resolve", QString("replacement-%1").arg(cursor),
+                            {{"event_cursor", cursor}, {"path", "README.md"}})["error_code"]
+                         .toString(),
+                     "resource_context_unknown");
+    }
+
+    void legacyCheckoutIdentityOnlyVerifiesNewTurns_data() {
+        QTest::addColumn<int>("revision");
+        QTest::newRow("original") << 1;
+        QTest::newRow("already-switched") << 2;
+    }
+
+    void legacyCheckoutIdentityOnlyVerifiesNewTurns() {
+        QFETCH(int, revision);
+        Fixture f;
+        QVERIFY(f.initialize());
+        if (revision == 2)
+            QVERIFY(f.move(f.b, 1, "legacy-switch").value("ok").toBool());
+        const auto root = revision == 1 ? f.a : f.b;
+        const QJsonObject item{{"type", "agentMessage"}, {"text", "[Note](README.md)"}};
+        const QJsonArray refs{QJsonObject{{"context_revision", revision}, {"path", "README.md"}}};
+        const auto oldTurn = f.journal->appendEvent("conversation", 1, "turn.started",
+                                                    {{"turn_id", "legacy-turn"},
+                                                     {"context_revision", revision},
+                                                     {"provenance", "turn_context"}});
+        QVERIFY(oldTurn > 0);
+        const auto unstamped = f.journal->appendEvent("conversation", 1, "item.completed",
+                                                      {{"provider", "claude"}, {"item", item}});
+        const auto stamped = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"turn_id", "legacy-turn"}, {"context_revision", revision}, {"item", item}});
+        const auto oldRef =
+            f.journal->appendEvent("conversation", 1, "item.completed", {{"resource_refs", refs}});
+        QVERIFY(unstamped > 0 && stamped > 0 && oldRef > 0);
+
+        f.host.reset();
+        f.journal.reset();
+        const QString connection = "transcript-legacy-context-fixture";
+        {
+            auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+            database.setDatabaseName(f.directory.filePath("journal.sqlite"));
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec("ALTER TABLE session_contexts DROP COLUMN identity_from_cursor"));
+            QVERIFY(query.exec("ALTER TABLE session_contexts DROP COLUMN checkout_identity"));
+        }
+        QSqlDatabase::removeDatabase(connection);
+
+        // A different checkout now occupies the exact path retained in the upgraded journal.
+        QVERIFY(QDir().rename(root, f.directory.filePath("parked")));
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(git(root, {"init", "-b", "replacement"}));
+        QFile note(QDir(root).filePath("README.md"));
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        QCOMPARE(note.write("replacement"), 11);
+        note.close();
+        const auto restart = [&] {
+            f.host.reset();
+            f.journal.reset();
+            f.journal = std::make_unique<LocalJournal>(f.directory.filePath("journal.sqlite"));
+            f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        };
+        restart();
+        QVERIFY(f.journal->isOpen());
+        const auto resolve = [&](qint64 cursor, const QString& prefix) {
+            return f.call("session.resource.resolve", prefix + QString::number(cursor),
+                          {{"event_cursor", cursor}, {"path", "README.md"}});
+        };
+        for (const auto cursor : {unstamped, stamped, oldRef})
+            QCOMPARE(resolve(cursor, "before-")["error_code"].toString(),
+                     "resource_context_unknown");
+
+        const auto contexts = f.journal->sessionContexts("conversation", 1);
+        const auto session = f.journal->sessions().first();
+        QCOMPARE(session.contextRevision, revision);
+        QVERIFY(!f.journal->appendTurnStart(session, {{"text", "read the note"}}, {}).isEmpty());
+        QCOMPARE(f.journal->sessionContexts("conversation", 1), contexts);
+        QVERIFY(f.journal->appendEvent("conversation", 1, "turn.started",
+                                       {{"turn_id", "new-turn"},
+                                        {"context_revision", revision},
+                                        {"provenance", "turn_context"}}) > 0);
+        const auto current = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"turn_id", "new-turn"}, {"context_revision", revision}, {"item", item}});
+        const auto currentRef =
+            f.journal->appendEvent("conversation", 1, "item.completed",
+                                   {{"turn_id", "new-turn"}, {"resource_refs", refs}});
+        const auto late = f.journal->appendEvent("conversation", 1, "item.completed",
+                                                 {{"turn_id", "legacy-turn"},
+                                                  {"context_revision", revision},
+                                                  {"item", item},
+                                                  {"resource_refs", refs}});
+        QVERIFY(current > 0 && currentRef > 0 && late > 0);
+        for (const auto cursor : {current, currentRef})
+            QCOMPARE(resolve(cursor, "new-")["worktree_path"].toString(), root);
+        restart();
+        for (const auto cursor : {unstamped, stamped, oldRef, late})
+            QCOMPARE(resolve(cursor, "replayed-old-")["error_code"].toString(),
+                     "resource_context_unknown");
+        for (const auto cursor : {current, currentRef})
+            QCOMPARE(resolve(cursor, "replayed-new-")["worktree_path"].toString(), root);
+    }
+
+    void longMarkdownKeepsReferenceDefinitionsAndFileLinks_data() {
+        QTest::addColumn<bool>("split");
+        QTest::newRow("inline") << false;
+        QTest::newRow("codex-chunked") << true;
+    }
+
+    void longMarkdownKeepsReferenceDefinitionsAndFileLinks() {
+        QFETCH(bool, split);
+        Fixture f;
+        QVERIFY(f.initialize());
+        QFile note(QDir(f.a).filePath("README.md"));
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        QCOMPARE(note.write("original"), 8);
+        note.close();
+        const auto text = QString(140 * 1024, u'x') + "\n\n[Note][long-link]\n\n"
+                                                      "[long-link]: README.md";
+        QJsonObject payload{
+            {"context_revision", 1},
+            {"item", QJsonObject{{"id", "long-note"}, {"type", "agentMessage"}, {"text", text}}}};
+        if (split)
+            payload.insert("text", text);
+        const auto cursor = f.journal->appendEvent("conversation", 1, "item.completed", payload);
+        QVERIFY(cursor > 0);
+        const auto event = f.journal->compactedEventsAfter("conversation", 1, cursor - 1, 1)
+                               .events.first()
+                               .toObject();
+        QCOMPARE(event.value("payload").toObject().contains("large_event"), split);
+        const QJsonObject input{{"event_cursor", cursor}, {"path", "README.md"}};
+        const auto reply = f.call("session.resource.resolve", "resolve-long-link", input);
+        QVERIFY2(reply["ok"].toBool(), qPrintable(reply["error_message"].toString()));
+        QCOMPARE(reply["worktree_path"].toString(), f.a);
+        f.host.reset();
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        QCOMPARE(f.call("session.resource.resolve", "resolve-long-replay", input), reply);
+        if (split) {
+            const QString connection = "transcript-chunk-loss-fixture";
+            {
+                auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+                database.setDatabaseName(f.directory.filePath("journal.sqlite"));
+                QVERIFY(database.open());
+                QSqlQuery query(database);
+                QVERIFY(query.exec("DELETE FROM large_event_payload_chunks WHERE chunk_offset=0"));
+            }
+            QSqlDatabase::removeDatabase(connection);
+            QCOMPARE(
+                f.call("session.resource.resolve", "resolve-missing-fragment", input)["error_code"]
+                    .toString(),
+                "resource_context_unknown");
+        }
     }
 
     void markdownLinksResolveRecordedCheckoutAfterSwitch() {
@@ -1215,6 +1565,125 @@ class DaemonWorktreeContextTest final : public QObject {
                     .value("ok")
                     .toBool());
         QTRY_COMPARE_WITH_TIMEOUT(f.journal->sessions().first().state, QString("ready"), 5000);
+    }
+
+    void transcriptLinksUseTheActualTurnCheckoutAcrossRecovery() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        QVERIFY(f.move(f.b, 1, "select-original").value("ok").toBool());
+        QVERIFY(f.call("session.worktrees", "remember-primary").value("ok").toBool());
+        const auto writeNote = [](const QString& path, const QByteArray& contents) {
+            QFile note(QDir(path).filePath("README.md"));
+            return note.open(QIODevice::WriteOnly) && note.write(contents) == contents.size();
+        };
+        QVERIFY(writeNote(f.a, "primary"));
+        QVERIFY(writeNote(f.b, "original"));
+        const auto start = [&](const QString& id) {
+            return f
+                .call("session.start_turn", id,
+                      {{"prompt", "hello"}, {"expected_context_revision", 2}})["ok"]
+                .toBool();
+        };
+        const auto stored = [&](const QString& id) {
+            for (const auto& session : f.journal->sessions())
+                if (session.id == id)
+                    return session;
+            return StoredSession{};
+        };
+        const auto recordLink = [&](const QString& turn,
+                                    const QString& sessionId = "conversation") {
+            const auto session = stored(sessionId);
+            f.provider->notificationReceived(
+                "item/completed", {{"threadId", session.threadId},
+                                   {"turnId", turn},
+                                   {"item", QJsonObject{{"id", "note-" + turn},
+                                                        {"type", "agentMessage"},
+                                                        {"text", "[Note](README.md)"}}}});
+            return f.journal->compactedEventsAfter(sessionId, 1, session.lastCursor, 1)
+                .events.at(0)
+                .toObject()
+                .value("cursor")
+                .toInteger();
+        };
+        const auto resolve = [&](qint64 cursor, const QString& label,
+                                 const QString& sessionId = "conversation") {
+            auto command = request("session.resource.resolve", label,
+                                   {{"event_cursor", cursor}, {"path", "README.md"}});
+            command.insert("session_id", sessionId);
+            return f.host->handleCommand(command, "isolated-context-test");
+        };
+        QVERIFY(start("start-original"));
+        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
+        const auto original = recordLink("turn-1");
+        QVERIFY(original > 0);
+        QCOMPARE(resolve(original, "original-live")["worktree_path"].toString(), f.b);
+
+        // Preserve the same directory identity while the conversation runs from the primary.
+        const auto parked = f.directory.filePath("parked");
+        QVERIFY(git(f.a, {"worktree", "move", f.b, parked}));
+        QVERIFY(start("start-fallback"));
+        QTRY_COMPARE(f.journal->sessions().first().state, QString("ready"));
+        QVERIFY(f.output().contains("cwd:\"" + f.a.toUtf8() + "\""));
+        const auto fallback = recordLink("turn-2");
+        QVERIFY(fallback > original);
+        QCOMPARE(resolve(fallback, "fallback-live")["worktree_path"].toString(), f.a);
+        QVERIFY(git(f.a, {"worktree", "move", parked, f.b}));
+        QCOMPARE(resolve(fallback, "fallback-after-restore")["worktree_path"].toString(), f.a);
+        QCOMPARE(resolve(original, "original-after-restore")["worktree_path"].toString(), f.b);
+
+        const auto noReceipt = f.journal->appendEvent(
+            "conversation", 1, "item.completed",
+            {{"resource_refs",
+              QJsonArray{QJsonObject{{"context_revision", 2}, {"path", "README.md"}}}}});
+        QVERIFY(noReceipt > fallback);
+        QJsonObject forkReply;
+        f.host->forkSession(request("session.fork", "fork-links", {{"fork_session_id", "fork"}}),
+                            [&](const QJsonObject& reply) { forkReply = reply; });
+        QTRY_VERIFY(!forkReply.isEmpty());
+        QVERIFY2(forkReply["ok"].toBool(), qPrintable(QString(QJsonDocument(forkReply).toJson())));
+        const auto forkResolve = [&](qint64 cursor, const QString& label) {
+            return resolve(cursor, label, "fork");
+        };
+        const auto restart = [&] {
+            f.host.reset();
+            f.journal.reset();
+            f.journal = std::make_unique<LocalJournal>(f.directory.filePath("journal.sqlite"));
+            f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        };
+        restart();
+        QVERIFY(f.journal->isOpen());
+        QCOMPARE(forkResolve(original, "fork-original")["worktree_path"].toString(), f.b);
+        QCOMPARE(forkResolve(fallback, "fork-fallback")["worktree_path"].toString(), f.a);
+        QCOMPARE(forkResolve(noReceipt, "fork-no-receipt")["error_code"].toString(),
+                 "resource_context_unknown");
+
+        // A newly created linked worktree at the same path runs at the same revision,
+        // but must never inherit the old turn's identity.
+        QVERIFY(git(f.a, {"worktree", "move", f.b, parked}));
+        QVERIFY(git(f.a, {"worktree", "add", "-b", "recreated", f.b}));
+        QVERIFY(writeNote(f.b, "recreated"));
+        QVERIFY(start("start-recreated"));
+        QTRY_COMPARE(stored("conversation").state, QString("ready"));
+        QCOMPARE(stored("conversation").contextRevision, 2);
+        const auto recreated = recordLink("turn-3");
+        QVERIFY(recreated > fallback);
+        auto newForkTurn = request("session.start_turn", "start-fork-turn",
+                                   {{"prompt", "hello"}, {"expected_context_revision", 2}});
+        newForkTurn.insert("session_id", "fork");
+        QVERIFY(f.host->handleCommand(newForkTurn, "isolated-context-test")["ok"].toBool());
+        QTRY_COMPARE(stored("fork").state, QString("ready"));
+        const auto forkCursor = recordLink("turn-4", "fork");
+        QVERIFY(forkCursor > noReceipt);
+        restart();
+        QVERIFY(f.journal->isOpen());
+        QCOMPARE(resolve(original, "original-replayed")["error_code"].toString(),
+                 "resource_context_unknown");
+        QCOMPARE(resolve(fallback, "fallback-replayed")["worktree_path"].toString(), f.a);
+        QCOMPARE(resolve(recreated, "recreated-replayed")["worktree_path"].toString(), f.b);
+        QCOMPARE(forkResolve(original, "fork-replaced")["error_code"].toString(),
+                 "resource_context_unknown");
+        QCOMPARE(forkResolve(fallback, "fork-fallback-restarted")["worktree_path"].toString(), f.a);
+        QCOMPARE(forkResolve(forkCursor, "fork-own-turn")["worktree_path"].toString(), f.b);
     }
 
     void movedWorktreeLeftBehindALinkKeepsItsConversation() {

@@ -149,6 +149,8 @@ for line in sys.stdin:
             log('compact:' + session_id + ':' + params.get('prompt', '') + ':' +
                 str(params.get('resume')))
             compact(session_id, turn_id, thread_id)
+        elif params.get('prompt') == 'fixture-file-link':
+            finish(session_id, turn_id, thread_id, '[File](./README.md:2)')
         elif 'big-context' in params.get('prompt', ''):
             finish(session_id, turn_id, thread_id, context=250000,
                    cache_ttl='5m' if 'short-cache' in params.get('prompt', '') else '1h')

@@ -317,8 +317,14 @@ class LocalJournal final {
     QString conversationPath(const StoredSession& session) const;
     std::optional<QString> conversationSidebarRepository(const StoredSession& session) const;
     bool recordConversationPath(const StoredSession& session);
+    bool recordTurnCheckout(const StoredSession& session, qint64 cursor, const QString& path);
     bool recordSessionContext(const StoredSession& session);
     [[nodiscard]] QJsonArray sessionContexts(const QString& sessionId, qint64 generation) const;
+    [[nodiscard]] QString recordedTurnCheckoutRoot(const StoredSession& session, qint64 revision,
+                                                   qint64 acceptedCursor) const;
+    [[nodiscard]] QString transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
+                                                 qint64 cursor, const QString& turnId,
+                                                 bool requireTurnReceipt = false) const;
     // Context, event, catalog and idempotency result commit in one transaction.
     [[nodiscard]] qint64 switchSessionWorktree(const StoredSession& previous, const QString& target,
                                                const QString& messageId, const QJsonObject& result,
@@ -331,6 +337,7 @@ class LocalJournal final {
                                              const QJsonObject& prompt,
                                              const QJsonObject& configuration,
                                              QString* error = nullptr,
+                                             const std::optional<QString>& executionSource = {},
                                              const QJsonObject& decisionLaunch = {});
     [[nodiscard]] QJsonObject pendingDecisionLaunch(const StoredSession& session) const;
     [[nodiscard]] bool claimDecisionLaunch(const StoredSession& session);
@@ -377,6 +384,8 @@ class LocalJournal final {
     [[nodiscard]] LargeEventFragment largeEventFragment(const QString& sessionId, qint64 generation,
                                                         const QString& transferId, qint64 offset,
                                                         int maximumBytes = 128 * 1024) const;
+    [[nodiscard]] QJsonObject retainedEventPayload(const QString& sessionId, qint64 generation,
+                                                   const QJsonObject& event) const;
     [[nodiscard]] qint64 earliestCursor(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] qint64 earliestCompactedCursor(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] bool containsMediaReference(const QString& sessionId, qint64 generation,

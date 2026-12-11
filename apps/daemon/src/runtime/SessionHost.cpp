@@ -1673,11 +1673,14 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         if (it->stored.contextRevision > 1) {
             const QJsonObject context{{"worktree_path", turnDirectory},
                                       {"context_revision", it->stored.contextRevision}};
-            input.append(
-                QJsonObject{{"type", "text"},
-                            {"text", QStringLiteral("FaifoCode execution context for this turn: %1")
-                                         .arg(QString::fromUtf8(QJsonDocument(context).toJson(
-                                             QJsonDocument::Compact)))}});
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text",
+                 QStringLiteral("FaifoCode execution context for this turn: %1. "
+                                "Earlier messages may reference other worktrees. Re-read the "
+                                "target worktree's instructions and files before editing.")
+                     .arg(QString::fromUtf8(
+                         QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
         }
         if (worktreeMissing)
             input.append(QJsonObject{
@@ -1698,7 +1701,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                      QStringLiteral(
                          "Managed Planning round %1, revision %2. "
                          "Your checkout is %3. Use team_planning_write "
-                         "for %4. Use team_get for current scope and PR state. "
+                         "for %4. Include the returned plan_link in your chat reply after "
+                         "presenting. "
+                         "Use team_get for current scope and PR state. "
                          "Do not create or assign implementation tasks before "
                          "the verified merge. This turn is read-only outside the plan tool.")
                          .arg(round->id)
@@ -1721,8 +1726,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                   {"planning_round", decisionRound ? decisionRound->id : QString{}},
                   {"planning_revision", decisionRound ? decisionRound->revision : 0}};
     const QPointer<SessionHost> acceptingHost(this);
-    const bool accepted = appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration,
-                                                                    &appendError, decisionLaunch);
+    // A surviving parent can run the turn without becoming a verified transcript checkout.
+    const auto source =
+        !worktreeMissing || turnDirectory == worktreeCatalogRoot(*it) ? turnDirectory : QString{};
+    const bool accepted =
+        appendError.isEmpty() && journalTurnStart(*it, userMessage, configuration, turnDirectory,
+                                                  source, &appendError, decisionLaunch);
     if (acceptingHost.isNull())
         return error("session_unavailable", "The session host closed during turn acceptance.");
     it = sessions_.find(sessionId);
@@ -2449,14 +2458,8 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             QJsonArray references;
             if (eventContext > 0 &&
                 (item.value("type") == "fileChange" || item.value("type") == "agentMessage")) {
-                QString root;
-                for (const auto& value :
-                     journal_->sessionContexts(target.stored.id, target.stored.generation)) {
-                    const auto context = value.toObject();
-                    if (context.value("context_revision").toInteger() == eventContext)
-                        root = QFileInfo(context.value("worktree_path").toString())
-                                   .canonicalFilePath();
-                }
+                const auto root = journal_->transcriptCheckoutRoot(
+                    target.stored, eventContext, target.stored.lastCursor, eventTurnId);
                 QStringList reportedPaths;
                 for (const auto& value : item.value("changes").toArray())
                     reportedPaths.append(value.toObject().value("path").toString());
@@ -2525,8 +2528,10 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         session->stored.state = QStringLiteral("running");
         session->startingTurn = false;
         journal_->upsertSession(session->stored);
-        appendProviderEvent(*session, QStringLiteral("turn.started"),
-                            {{QStringLiteral("turn_id"), session->stored.turnId}});
+        appendProviderEvent(
+            *session, QStringLiteral("turn.started"),
+            {{QStringLiteral("turn_id"), session->stored.turnId},
+             {QStringLiteral("source_turn_cursor"), session->submittedSourceCursor}});
         if (std::exchange(session->interruptPending, false)) {
             const QString sessionId = session->stored.id;
             const qint64 generation = session->stored.generation;
@@ -2562,6 +2567,8 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         if (params.value("item").toObject().value("type") == "userMessage")
             return;
         // Inline MCP media never reaches the journal (or, from there, cloud and clients).
+        // worktreePath on a change is a display hint. Verified resource refs below
+        // are derived independently from the checkout receipt and the raw path.
         const QJsonObject item = withCommandDescription(withWorktreeChangePaths(
             mediaStore_.externalizeItem(params.value(QStringLiteral("item")).toObject(),
                                         session->stored.id, session->stored.worktreePath),
@@ -3254,13 +3261,27 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         return;
     }
     if (type == QStringLiteral("turn.started")) {
-        it->stored.turnId = payload.value(QStringLiteral("turn_id")).toString();
+        const auto turnId = payload.value("turn_id").toString();
+        // Claude can acknowledge the exact turn before sending turn.started.
+        const bool accepted =
+            it->startingTurn || (it->stored.state == "running" && it->stored.turnId == turnId);
+        it->stored.turnId = turnId;
+        // Canonical adapters send item events within a started turn. Pin the
+        // accepted context now, not the checkout selected when an item arrives.
+        if (accepted && !turnId.isEmpty() && it->submittedContextRevision > 0) {
+            it->turnContexts.insert(it->stored.turnId, it->submittedContextRevision);
+            payload.insert("context_revision", it->submittedContextRevision);
+            payload.insert("provenance", "turn_context");
+        }
         it->stored.state = QStringLiteral("running");
         it->startingTurn = false;
         it->attachedToProvider = true;
         journal_->upsertSession(it->stored);
-        appendEvent(*it, QStringLiteral("turn.started"),
-                    {{QStringLiteral("turn_id"), it->stored.turnId}});
+        appendEvent(*it, type,
+                    {{"turn_id", turnId},
+                     {"context_revision", payload.value("context_revision")},
+                     {"provenance", payload.value("provenance")},
+                     {"source_turn_cursor", it->submittedSourceCursor}});
         if (std::exchange(it->interruptPending, false)) {
             const qint64 generation = it->stored.generation;
             // Cursor emits turn.started immediately before it writes session/prompt. Queue the
@@ -3306,6 +3327,15 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         for (const QString& id : std::exchange(it->stagedAttachmentIds, {}))
             (void)journal_->cancelAttachment(it->stored.id, it->stored.generation, id, 1);
         return;
+    }
+    if ((type == "item.started" || type == "item.completed") && !it->stored.turnId.isEmpty()) {
+        const auto explicitTurn = payload.value("turn_id").toString();
+        const auto revision = it->turnContexts.value(it->stored.turnId);
+        if (revision > 0 && (explicitTurn.isEmpty() || explicitTurn == it->stored.turnId)) {
+            payload.insert("turn_id", it->stored.turnId);
+            payload.insert("context_revision", revision);
+            payload.insert("provenance", "turn_context");
+        }
     }
     appendEvent(*it, type, payload);
 }

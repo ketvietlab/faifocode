@@ -19,6 +19,7 @@ namespace {
 const QStringList& historyTables() {
     static const QStringList tables{QStringLiteral("events"),
                                     QStringLiteral("replay_events"),
+                                    QStringLiteral("transcript_turn_checkouts"),
                                     QStringLiteral("replay_projection_state"),
                                     QStringLiteral("activity_heads"),
                                     QStringLiteral("activity_items"),

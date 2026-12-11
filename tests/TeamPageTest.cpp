@@ -506,7 +506,7 @@ class TeamPageTest final : public QObject {
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningEnd"));
     }
 
-    void managedPlanningUsesCurrentGatesAndCommittedArtifact() {
+    void managedPlanningUsesCurrentGatesWithoutArtifactNavigation() {
         auto data = fixture(7, 1, false, false);
         const QString path = "docs/team-plans/test-round.md";
         QJsonObject round{{"id", "round"},
@@ -527,6 +527,11 @@ class TeamPageTest final : public QObject {
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningEnd"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningLockScope"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningMerge"));
+        for (const auto* name :
+             {"teamPlanningOpenLeader", "teamPlanningOpenArtifact", "teamPlanningHistory"})
+            QVERIFY(!page.findChild<QAbstractButton*>(name));
+        QVERIFY(!page.findChild<faifo::Dialog*>("teamPlanningArtifactDialog"));
+        QVERIFY(!page.findChild<faifo::Dialog*>("teamPlanningHistoryDialog"));
         auto* impact = page.findChild<QAbstractButton*>("teamPlanningKeep_T-1");
         QVERIFY(impact);
         impact->click();
@@ -534,88 +539,37 @@ class TeamPageTest final : public QObject {
         QCOMPARE(daemon_.last("team.planning.impact").value("expected_revision").toInt(), 4);
         QCOMPARE(daemon_.count("team.start"), 0);
 
-        daemon_.answers.insert("team.planning.artifact.get", {{"ok", true},
-                                                              {"read_only", true},
-                                                              {"path", path},
-                                                              {"commit", "commit-4"},
-                                                              {"markdown", "# Revision four"}});
-        page.findChild<QAbstractButton*>("teamPlanningOpenArtifact")->click();
-        auto* dialog = page.findChild<faifo::Dialog*>("teamPlanningArtifactDialog");
-        QVERIFY(dialog);
-        auto* editor = dialog->findChild<faifo::TextArea*>("teamPlanningMarkdown")->editor();
-        QVERIFY(editor->isReadOnly());
-        QCOMPARE(editor->toPlainText(), "# Revision four");
-        QCOMPARE(daemon_.last("team.planning.artifact.get").value("expected_revision").toInt(), 4);
-        auto* preview = dialog->findChild<faifo::MarkdownView*>("teamPlanningPreview");
-        QVERIFY(preview);
-        daemon_.answers.insert(
-            "team.decision.list",
-            {{"ok", true},
-             {"decisions", QJsonArray{QJsonObject{
-                               {"id", "D-1"}, {"question", "Which scope?"}, {"answer", "Keep"}}}}});
-        emit preview->linkActivated(QUrl("decision:D-1"));
-        QCOMPARE(daemon_.last("team.decision.list").value("decision_id").toString(), "D-1");
-        QVERIFY(
-            dialog->findChild<QLabel*>("teamPlanningReference")->text().contains("Which scope?"));
-        emit preview->linkActivated(QUrl("atlas:atlas.json"));
-        QVERIFY(
-            dialog->findChild<QLabel*>("teamPlanningReference")->text().contains("unavailable"));
-
         round.insert("impacts", QJsonObject{{"T-1", "keep"}});
         round.insert("revision", 5);
         round.insert("commit", "commit-5");
         data.insert("planning_round", round);
         data.insert("revision", 8);
-        daemon_.answers.insert("team.planning.artifact.get", {{"ok", true},
-                                                              {"read_only", true},
-                                                              {"path", path},
-                                                              {"commit", "commit-5"},
-                                                              {"markdown", "# Revision five"}});
         teams_->applyEvent("team.changed", {{"team", data}});
-        QTRY_COMPARE(editor->toPlainText(), "# Revision five");
         QTRY_VERIFY(page.findChild<QAbstractButton*>("teamPlanningLockScope"));
+        if (const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_CAPTURE_DIR");
+            !captures.isEmpty()) {
+            QVERIFY(QDir().mkpath(captures));
+            auto& appearance = faifo::Appearance::instance();
+            const auto previousMode = appearance.mode();
+            const auto previousZoom = appearance.zoom();
+            const auto restore = qScopeGuard([&] {
+                appearance.setMode(previousMode);
+                appearance.setZoom(previousZoom);
+            });
+            page.resize(1040, 920);
+            page.show();
+            for (const auto mode :
+                 {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+                appearance.setMode(mode);
+                appearance.setZoom(mode == faifo::Appearance::Mode::Light ? 1.0 : 1.25);
+                QCoreApplication::processEvents();
+                const QString name = mode == faifo::Appearance::Mode::Light ? "light" : "dark";
+                QVERIFY(page.grab().save(QDir(captures).filePath("planning-" + name + ".png")));
+            }
+        }
         page.findChild<QAbstractButton*>("teamPlanningLockScope")->click();
         QCOMPARE(daemon_.last("team.planning.scope").value("expected_revision").toInt(), 5);
         QCOMPARE(daemon_.count("team.start"), 0);
-    }
-
-    void openingActiveRoundFromHistoryUsesItsCurrentRevision() {
-        auto data = fixture(7, 1, false, false);
-        const QString path = "docs/team-plans/test-round.md";
-        QJsonObject round{{"id", "round"}, {"number", 1},          {"state", "draft"},
-                          {"revision", 4}, {"commit", "commit-4"}, {"path", path}};
-        data.insert("planning", true);
-        data.insert("planning_round", round);
-        start(data);
-        teams_->setPlanningSupported(true);
-        daemon_.answers.insert("team.planning.list", {{"ok", true}, {"rounds", QJsonArray{round}}});
-        TeamPage page(teams_.get(), "7", "/work/shop");
-        page.findChild<QAbstractButton*>("teamPlanningHistory")->click();
-        auto* history = page.findChild<faifo::Dialog*>("teamPlanningHistoryDialog");
-        QVERIFY(history);
-        round.insert("revision", 5);
-        round.insert("commit", "commit-5");
-        data.insert("planning_round", round);
-        data.insert("revision", 8);
-        daemon_.answers.insert("team.get", {{"ok", true}, {"team", data}});
-        daemon_.answers.insert("team.planning.artifact.get", {{"ok", true},
-                                                              {"read_only", true},
-                                                              {"path", path},
-                                                              {"commit", "commit-5"},
-                                                              {"markdown", "# Revision five"}});
-        teams_->applyEvent("team.changed", {{"team", data}});
-        const auto buttons = history->findChildren<QAbstractButton*>();
-        const auto open = std::find_if(buttons.cbegin(), buttons.cend(), [](auto* button) {
-            return button->text() == "Open round 1";
-        });
-        QVERIFY(open != buttons.cend());
-        (*open)->click();
-        auto* artifact = page.findChild<faifo::Dialog*>("teamPlanningArtifactDialog");
-        QVERIFY(artifact);
-        QCOMPARE(daemon_.last("team.planning.artifact.get").value("expected_revision").toInt(), 5);
-        QCOMPARE(
-            artifact->findChild<faifo::TextArea*>("teamPlanningMarkdown")->editor()->toPlainText(),
-            "# Revision five");
     }
 
     void changedPlanningTargetWaitsForTheOwner() {

@@ -2,6 +2,7 @@
 
 #include "SidebarRepository.h"
 #include "runtime/ApprovalBroker.h"
+#include "storage/RecordedReadEvidence.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
@@ -13,6 +14,8 @@
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QThreadPool>
 #include <QUrl>
 #include <algorithm>
@@ -86,6 +89,25 @@ QJsonArray worktrees(const QString& root) {
     return result;
 }
 
+bool isMissingFromRecordedCheckout(const QString& selector, const QString& root) {
+    // The selector is already validated and contained in the verified root. Find
+    // the nearest existing ancestor without treating a broken link as a missing file.
+    QFileInfo entry(selector);
+    if (entry.exists() || entry.isSymLink())
+        return false;
+    for (auto parent = entry.absolutePath(); parent == root || parent.startsWith(root + u'/');) {
+        entry.setFile(parent);
+        if (entry.isSymLink())
+            return false;
+        if (entry.exists())
+            return entry.isDir() && entry.canonicalFilePath() == parent;
+        if (parent == root)
+            return false;
+        parent = entry.absolutePath();
+    }
+    return false;
+}
+
 } // namespace
 
 QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
@@ -105,44 +127,63 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
             .events;
     if (events.isEmpty() || events.first().toObject().value("cursor").toInteger() != cursor)
         return failure("resource_context_unknown", "The source event is unavailable.");
-    const auto payload = events.first().toObject().value("payload").toObject();
-    const auto contexts = journal_->sessionContexts(session->stored.id, session->stored.generation);
+    const auto event = events.first().toObject();
+    const auto payload =
+        journal_->retainedEventPayload(session->stored.id, session->stored.generation, event);
+    if (payload.isEmpty())
+        return failure("resource_context_unknown", "The source event is unavailable.");
+    const auto turnId = payload.value("turn_id").toString();
+    const auto item = payload.value("item").toObject();
+    const auto type = item.value("type").toString();
+    const bool readActivity = type == "commandExecution" || recorded_read::isFileReadTool(item);
+    const auto readPaths = event.value("event_type") == "item.completed" && readActivity
+                               ? recorded_read::completedPaths(item)
+                               : QStringList{};
+    if (readActivity && readPaths.isEmpty())
+        return failure("resource_context_unknown", "The file has no verified read evidence.");
     for (const auto& value : payload.value("resource_refs").toArray()) {
+        if (readActivity)
+            break;
         const auto reference = value.toObject();
         const auto revision = reference.value("context_revision").toInteger();
         const auto relative = reference.value("path").toString();
         if (revision < 1 || relative.isEmpty() || QDir::isAbsolutePath(relative) ||
             QDir::cleanPath(relative).startsWith("../"))
             continue;
-        for (const auto& contextValue : contexts) {
-            const auto context = contextValue.toObject();
-            if (context.value("context_revision").toInteger() != revision)
-                continue;
-            const auto root =
-                QFileInfo(context.value("worktree_path").toString()).canonicalFilePath();
-            if (root.isEmpty() || (path != relative && path != QDir(root).filePath(relative)))
-                continue;
-            return {{"ok", true},
-                    {"event_cursor", cursor},
-                    {"path", relative},
-                    {"resource_context_revision", revision},
-                    {"worktree_path", root}};
-        }
+        const auto root =
+            journal_->transcriptCheckoutRoot(session->stored, revision, cursor, turnId);
+        if (root.isEmpty() || (path != relative && path != QDir(root).filePath(relative)))
+            continue;
+        return {{"ok", true},
+                {"event_cursor", cursor},
+                {"path", relative},
+                {"resource_context_revision", revision},
+                {"worktree_path", root}};
     }
-    const auto revision = payload.value("context_revision").toInteger();
-    QString recordedRoot;
-    for (const auto& value : contexts) {
-        const auto context = value.toObject();
-        if (context.value("context_revision").toInteger() == revision)
-            recordedRoot = QFileInfo(context.value("worktree_path").toString()).canonicalFilePath();
+    auto revision = payload.value("context_revision").toInteger();
+    const auto provider = payload.value("provider").toString();
+    if (!payload.contains("context_revision") && !payload.contains("provenance") &&
+        session->stored.contextRevision == 1 && event.value("event_type") == "item.completed" &&
+        item.value("type") == "agentMessage" && (provider == "claude" || provider == "cursor")) {
+        // Older canonical events predate per-turn stamping. Their only possible
+        // context is the original checkout, and only while it has never changed.
+        revision = 1;
     }
+    const auto recordedRoot =
+        journal_->transcriptCheckoutRoot(session->stored, revision, cursor, turnId, readActivity);
     if (recordedRoot.isEmpty())
         return failure("resource_context_unknown", "The source event has no verified context.");
 
     // An outside link grants one file, scoped to the origin conversation's recorded context.
     // In particular, it never enrolls the file's parent as a workspace.
     const auto canonical = ReadOnlyWorkspaceFiles::canonicalRecordedFile(path);
-    if (!canonical.isEmpty() && !canonical.startsWith(recordedRoot + u'/') &&
+    const bool reportedOutside =
+        !readActivity ||
+        std::any_of(readPaths.cbegin(), readPaths.cend(), [&](const QString& candidate) {
+            return !canonical.isEmpty() &&
+                   ReadOnlyWorkspaceFiles::canonicalRecordedFile(candidate) == canonical;
+        });
+    if (reportedOutside && !canonical.isEmpty() && !canonical.startsWith(recordedRoot + u'/') &&
         journal_->recordsCompletedFileAccess(session->stored.id, session->stored.generation,
                                              canonical)) {
         return {{"ok", true},
@@ -153,38 +194,74 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                 {"external_file", canonical}};
     }
 
-    const auto item = payload.value("item").toObject();
+    if (readActivity) {
+        const auto requested = ReadOnlyWorkspaceFiles::recordedFileSelector(
+            QDir::isAbsolutePath(path) ? path : QDir(recordedRoot).filePath(path));
+        for (const auto& candidate : readPaths) {
+            // Compare the same lexical selector for the request and journal evidence,
+            // then verify the original evidence on disk without following an alias.
+            const auto selector = ReadOnlyWorkspaceFiles::recordedFileSelector(candidate);
+            if (selector != requested || !selector.startsWith(recordedRoot + u'/'))
+                continue;
+            if (ReadOnlyWorkspaceFiles::canonicalRecordedFile(candidate) != selector) {
+                if (isMissingFromRecordedCheckout(selector, recordedRoot))
+                    return failure("resource_not_found",
+                                   "The file is missing from its source worktree.");
+                continue;
+            }
+            return {{"ok", true},
+                    {"event_cursor", cursor},
+                    {"path", QDir(recordedRoot).relativeFilePath(selector)},
+                    {"resource_context_revision", revision},
+                    {"worktree_path", recordedRoot}};
+        }
+        return failure("resource_context_unknown", "The file has no verified read evidence.");
+    }
+
     QStringList reported;
     for (const auto& value : item.value("changes").toArray())
         reported.append(value.toObject().value("path").toString());
-    const auto type = item.value("type").toString();
-    if (type == "agentMessage") {
-        // Preserve links inside the recorded worktree that occur in this exact message.
-        static const QRegularExpression links(
-            QStringLiteral(R"(\]\(\s*(?:<([^<>\r\n]+)>|([^\s()<>]+))\s*\))"));
-        auto matches = links.globalMatch(item.value("text").toString());
-        while (matches.hasNext()) {
-            const auto match = matches.next();
-            auto destination = match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
-            destination.remove(QRegularExpression(QStringLiteral(R"((:\d+){1,2}$)")));
-            const QUrl url(destination);
-            if (!url.isValid() || (!url.scheme().isEmpty() && url.scheme() != "file") ||
-                !url.host().isEmpty())
-                continue;
-            auto linkedPath = url.path(QUrl::FullyDecoded);
-            linkedPath.remove(QRegularExpression(QStringLiteral(R"((:\d+){1,2}$)")));
-            if (QDir::isAbsolutePath(linkedPath)) {
-                reported.append(linkedPath);
-            } else if (!linkedPath.isEmpty() && !QDir::cleanPath(linkedPath).startsWith("../") &&
-                       QDir::cleanPath(linkedPath) != "..") {
-                reported.append(QDir(recordedRoot).filePath(linkedPath));
+    const auto markdown = item.value("text").toString();
+    if (type == "agentMessage" && !markdown.isEmpty()) {
+        // Use Qt's Markdown parser, as the transcript does, rather than guessing
+        // which parenthesized strings are links. Never load document resources.
+        class LinkDocument final : public QTextDocument {
+            QVariant loadResource(int, const QUrl&) override { return {}; }
+        } document;
+        document.setMarkdown(markdown,
+                             QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) |
+                                 QTextDocument::MarkdownNoHTML);
+        static const QRegularExpression position(QStringLiteral(R"((:\d+){1,2}$)"));
+        for (auto block = document.begin(); block.isValid(); block = block.next()) {
+            for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
+                const auto format = fragment.fragment().charFormat();
+                if (!format.isAnchor() || format.isImageFormat())
+                    continue;
+                auto destination = format.anchorHref();
+                destination.remove(position);
+                const QUrl url(destination);
+                if (!url.isValid() || !url.host().isEmpty() ||
+                    (!url.scheme().isEmpty() && !url.isLocalFile() &&
+                     !QDir::isAbsolutePath(destination)))
+                    continue;
+                const auto linkedPath = url.isLocalFile() ? url.toLocalFile()
+                                        : !url.scheme().isEmpty()
+                                            ? QUrl::fromPercentEncoding(destination.toUtf8())
+                                            : url.path(QUrl::FullyDecoded);
+                if (linkedPath.isEmpty())
+                    continue;
+                const auto clean = QDir::cleanPath(linkedPath);
+                if (QDir::isAbsolutePath(clean))
+                    reported.append(clean);
+                else if (clean != ".." && !clean.startsWith("../"))
+                    reported.append(QDir(recordedRoot).filePath(clean));
             }
         }
     }
     const auto tool = item.value("tool").toString(item.value("name").toString()).toLower();
-    const bool fileTool = QStringList{"read", "read_file", "write",     "write_file",
-                                      "edit", "edit_file", "multiedit", "notebookedit"}
-                              .contains(tool);
+    const bool fileTool =
+        QStringList{"write", "write_file", "edit", "edit_file", "multiedit", "notebookedit"}
+            .contains(tool);
     if (fileTool || type == "fileChange") {
         QList<QJsonObject> inputs{item};
         for (const auto& key : {"arguments", "input"}) {
@@ -198,9 +275,14 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                 reported.append(input.value(key).toString());
     }
     for (const auto& candidate : reported) {
-        if (!candidate.startsWith(recordedRoot + u'/') || QDir::cleanPath(candidate) != candidate)
+        if (!QDir::isAbsolutePath(candidate) || QDir::cleanPath(candidate) != candidate)
             continue;
+        // The recorded root is canonical, but a link may spell it through a system
+        // alias such as /var on macOS. Check containment on the actual destination.
         const auto canonical = QFileInfo(candidate).canonicalFilePath();
+        if (canonical.isEmpty() && candidate.startsWith(recordedRoot + u'/') &&
+            (path == candidate || path == QDir(recordedRoot).relativeFilePath(candidate)))
+            return failure("resource_not_found", "The file is missing from its source worktree.");
         if (!canonical.startsWith(recordedRoot + u'/'))
             continue;
         const auto relative = QDir(recordedRoot).relativeFilePath(canonical);

@@ -151,12 +151,11 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
         return;
     }
     if (it->stored.threadId.isEmpty()) {
-        QJsonObject params{
-            {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
-            {QStringLiteral("sandbox"), sandboxName(options)},
-            {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
-            {QStringLiteral("approvalsReviewer"), QStringLiteral("user")},
-            {QStringLiteral("ephemeral"), false}};
+        QJsonObject params{{QStringLiteral("cwd"), it->submittedExecutionDirectory},
+                           {QStringLiteral("sandbox"), sandboxName(options)},
+                           {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
+                           {QStringLiteral("approvalsReviewer"), QStringLiteral("user")},
+                           {QStringLiteral("ephemeral"), false}};
         const QString model = options.value(QStringLiteral("model")).toString();
         if (!model.isEmpty()) {
             params.insert(QStringLiteral("model"), model);
@@ -208,7 +207,7 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
         return;
     }
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
-                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
+                       {QStringLiteral("cwd"), it->submittedExecutionDirectory},
                        {QStringLiteral("sandbox"), sandboxName(options)},
                        {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
                        {QStringLiteral("approvalsReviewer"), QStringLiteral("user")},
@@ -258,7 +257,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
         return;
     }
     QJsonObject params{{QStringLiteral("sessionId"), sessionId},
-                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
+                       {QStringLiteral("cwd"), it->submittedExecutionDirectory},
                        {QStringLiteral("prompt"), prompt},
                        // Full access chosen for the conversation (from the desktop or a phone)
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
@@ -369,7 +368,7 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
         return;
     }
     QJsonObject params{{QStringLiteral("sessionId"), sessionId},
-                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
+                       {QStringLiteral("cwd"), it->submittedExecutionDirectory},
                        {QStringLiteral("prompt"), prompt},
                        // Full access chosen for the conversation (from the desktop or a phone)
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
@@ -460,7 +459,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
         return;
     }
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
-                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
+                       {QStringLiteral("cwd"), it->submittedExecutionDirectory},
                        {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
                        {QStringLiteral("sandboxPolicy"),
                         QJsonObject{{QStringLiteral("type"), sandboxType(options)}}},

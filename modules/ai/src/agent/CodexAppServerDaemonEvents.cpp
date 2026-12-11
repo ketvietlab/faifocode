@@ -317,7 +317,7 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
             sessionId, generation, epoch,
             {{QStringLiteral("events"), QJsonArray{event}},
              {QStringLiteral("partial_items"), QJsonArray{}}},
-            [this, sessionId, type](const QJsonObject& page, const QString& failure) {
+            [this, sessionId, type, cursor](const QJsonObject& page, const QString& failure) {
                 if (!failure.isEmpty()) {
                     emit notificationReceived(QStringLiteral("error"),
                                               {{QStringLiteral("threadId"), sessionId},
@@ -342,10 +342,12 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
                           QStringLiteral("Reassembled transcript item is missing its item.")}});
                     return;
                 }
-                emit notificationReceived(
-                    type == QStringLiteral("item.started") ? QStringLiteral("item/started")
-                                                           : QStringLiteral("item/completed"),
-                    {{QStringLiteral("threadId"), sessionId}, {QStringLiteral("item"), item}});
+                emit notificationReceived(type == QStringLiteral("item.started")
+                                              ? QStringLiteral("item/started")
+                                              : QStringLiteral("item/completed"),
+                                          {{QStringLiteral("threadId"), sessionId},
+                                           {QStringLiteral("item"), item},
+                                           {QStringLiteral("resourceEventCursor"), cursor}});
             });
         return;
     }
@@ -463,10 +465,12 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
                     {QStringLiteral("command"), data.value(QStringLiteral("command"))},
                     {QStringLiteral("status"), data.value(QStringLiteral("status"))}};
         }
-        emit notificationReceived(
-            type == QStringLiteral("item.started") ? QStringLiteral("item/started")
-                                                   : QStringLiteral("item/completed"),
-            {{QStringLiteral("threadId"), sessionId}, {QStringLiteral("item"), item}});
+        emit notificationReceived(type == QStringLiteral("item.started")
+                                      ? QStringLiteral("item/started")
+                                      : QStringLiteral("item/completed"),
+                                  {{QStringLiteral("threadId"), sessionId},
+                                   {QStringLiteral("item"), item},
+                                   {QStringLiteral("resourceEventCursor"), cursor}});
         return;
     }
     if (type == QStringLiteral("turn.completed")) {

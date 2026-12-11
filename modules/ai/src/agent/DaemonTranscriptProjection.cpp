@@ -881,6 +881,8 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
             continue; // Includes command output and non-transcript lifecycle events.
         if (type == "user.message")
             entry.insert("timestamp", event.value("sent_at").toString());
+        if (type == "item.completed")
+            entry.insert("resourceEventCursor", event.value("cursor").toInteger());
         entry.insert("itemId", itemId);
         entry.insert("turnId", daemonTurnId(sequence));
         entry.insert("messageKey", key);

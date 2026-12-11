@@ -302,6 +302,7 @@ class AwaitingReplyTest final : public QObject {
         QTest::newRow("no-checkout-fallback") << "missing";
         QTest::newRow("no-repository-fallback") << "replaced";
         QTest::newRow("restart-before-dispatch") << "recover";
+        QTest::newRow("restart-with-replaced-checkout-before-dispatch") << "recover-replaced";
         QTest::newRow("restart-during-claude-initialize") << "queued";
         QTest::newRow("stop-during-claude-initialize-then-restart") << "stop-queued";
         QTest::newRow("stop-during-claude-initialize-without-restart") << "stop-live";
@@ -434,7 +435,7 @@ class AwaitingReplyTest final : public QObject {
             QCOMPARE(fixture.count(id, "user.message"), 1);
             return;
         }
-        if (flow == "recover") {
+        if (flow == "recover" || flow == "recover-replaced") {
             connect(fixture.host.get(), &SessionHost::eventReady, this,
                     [&](const QJsonObject& event) {
                         if (event.value("event_type") == "user.message" &&
@@ -447,9 +448,25 @@ class AwaitingReplyTest final : public QObject {
             const auto first = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
             QVERIFY(!logText(fixture.claudeLog).contains(first.toUtf8()));
             QTRY_COMPARE(fixture.count(id, "user.message"), 2);
+            const auto stored = fixture.journal->sessions().first();
+            const auto launch = fixture.journal->pendingDecisionLaunch(stored);
+            const auto sourceCursor = launch.value("source_turn_cursor").toInteger();
+            QVERIFY(sourceCursor > 0);
+            if (flow == "recover-replaced") {
+                QVERIFY(QDir().rename(path, fixture.directory.filePath("parked")));
+                QVERIFY(QDir().mkpath(path));
+            }
             fixture.restart();
             QVERIFY(answerIpc().value("duplicate").toBool());
+            if (flow == "recover-replaced") {
+                QTRY_VERIFY(fixture.count(id, "runtime.error") > 0);
+                QCOMPARE(logText(fixture.claudeLog).count(first.toUtf8()), 0);
+                return;
+            }
             QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+            QCOMPARE(
+                fixture.payloads(id, "turn.started").last().value("source_turn_cursor").toInteger(),
+                sourceCursor);
             QCOMPARE(logText(fixture.claudeLog).count(first.toUtf8()), 1);
             QCOMPARE(fixture.count(id, "user.message"), 2);
             return;

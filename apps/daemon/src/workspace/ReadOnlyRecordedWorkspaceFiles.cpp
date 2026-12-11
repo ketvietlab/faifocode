@@ -28,15 +28,23 @@ using workspace_file_access::readTextFile;
 QString ReadOnlyWorkspaceFiles::recordedFileSelector(const QString& path) {
     if (path.isEmpty() || path.size() > 4096 || !QDir::isAbsolutePath(path) ||
         path.startsWith("//") || path.contains(u'\\') || path.contains(u'\0') ||
-        QDir::cleanPath(path) != path || workspace_exposure::isSecretPath(path))
+        path.endsWith("/."))
         return {};
-    const auto segments = path.split(u'/', Qt::SkipEmptyParts);
+    // Only interior dot components are inert. Do not let cleanPath erase a parent
+    // step (which may follow a symlink) or repair a malformed selector.
+    auto components = path.split(u'/');
+    components.removeAll(QStringLiteral("."));
+    const auto normalized = components.join(u'/');
+    if (normalized.startsWith("//") || QDir::cleanPath(normalized) != normalized ||
+        workspace_exposure::isSecretPath(normalized))
+        return {};
+    const auto segments = normalized.split(u'/', Qt::SkipEmptyParts);
     if (std::any_of(segments.cbegin(), segments.cend(), isGitSegment))
         return {};
 #if defined(Q_OS_WIN)
     // Accept only drive paths, with no device namespace, alternate stream, or Win32 alias.
     static const QRegularExpression drive(QStringLiteral("^[A-Za-z]:/[^:]+$"));
-    if (!drive.match(path).hasMatch() ||
+    if (!drive.match(normalized).hasMatch() ||
         std::any_of(segments.cbegin(), segments.cend(), [](const QString& segment) {
             return segment.endsWith(u'.') || segment.endsWith(u' ');
         }))
@@ -45,10 +53,10 @@ QString ReadOnlyWorkspaceFiles::recordedFileSelector(const QString& path) {
 #if defined(Q_OS_MACOS)
     // These root-owned aliases are part of macOS. Never resolve a user-controlled
     // alias into a new selector, including any symlink underneath these directories.
-    if (path.startsWith("/tmp/") || path.startsWith("/var/"))
-        return QStringLiteral("/private") + path;
+    if (normalized.startsWith("/tmp/") || normalized.startsWith("/var/"))
+        return QStringLiteral("/private") + normalized;
 #endif
-    return path;
+    return normalized;
 }
 
 QString ReadOnlyWorkspaceFiles::canonicalRecordedFile(const QString& path) {
