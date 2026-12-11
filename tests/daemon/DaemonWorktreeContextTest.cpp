@@ -652,6 +652,14 @@ class DaemonWorktreeContextTest final : public QObject {
         check("malformed-path", "verified", QJsonArray{QJsonObject{{"type", "read"}, {"path", 4}}},
               0, false);
         check("failed-read", "verified", QJsonArray{read}, 1, false);
+#if defined(Q_OS_UNIX)
+        // A dangling alias at a previously verified path is not a missing regular file.
+        QVERIFY(QFile::remove(note));
+        QVERIFY(QFile::link(QDir(f.a).filePath("absent.md"), note));
+        check("dangling-replacement", "verified", QJsonArray{read}, 0, false);
+        check("missing-dir-under-alias", "verified", actionAt("outside-link/./missing/x.md"), 0,
+              false, QDir(f.a).filePath("outside-link/missing/x.md"));
+#endif
     }
 
     void fileOutsideTurnWorktreeResolvesOnlyFromRecordedEvent() {

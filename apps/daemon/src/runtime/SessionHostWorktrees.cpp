@@ -89,6 +89,25 @@ QJsonArray worktrees(const QString& root) {
     return result;
 }
 
+bool isMissingFromRecordedCheckout(const QString& selector, const QString& root) {
+    // The selector is already validated and contained in the verified root. Find
+    // the nearest existing ancestor without treating a broken link as a missing file.
+    QFileInfo entry(selector);
+    if (entry.exists() || entry.isSymLink())
+        return false;
+    for (auto parent = entry.absolutePath(); parent == root || parent.startsWith(root + u'/');) {
+        entry.setFile(parent);
+        if (entry.isSymLink())
+            return false;
+        if (entry.exists())
+            return entry.isDir() && entry.canonicalFilePath() == parent;
+        if (parent == root)
+            return false;
+        parent = entry.absolutePath();
+    }
+    return false;
+}
+
 } // namespace
 
 QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
@@ -182,9 +201,14 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
             // Compare the same lexical selector for the request and journal evidence,
             // then verify the original evidence on disk without following an alias.
             const auto selector = ReadOnlyWorkspaceFiles::recordedFileSelector(candidate);
-            if (selector != requested || !selector.startsWith(recordedRoot + u'/') ||
-                ReadOnlyWorkspaceFiles::canonicalRecordedFile(candidate) != selector)
+            if (selector != requested || !selector.startsWith(recordedRoot + u'/'))
                 continue;
+            if (ReadOnlyWorkspaceFiles::canonicalRecordedFile(candidate) != selector) {
+                if (isMissingFromRecordedCheckout(selector, recordedRoot))
+                    return failure("resource_not_found",
+                                   "The file is missing from its source worktree.");
+                continue;
+            }
             return {{"ok", true},
                     {"event_cursor", cursor},
                     {"path", QDir(recordedRoot).relativeFilePath(selector)},

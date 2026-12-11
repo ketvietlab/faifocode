@@ -637,9 +637,11 @@ class TranscriptFileOpeningTest final : public QObject {
                     return found;
             return nullptr;
         };
+        enum class ReadOutcome { Opens, Missing, Unverified };
         const auto checkActivityLinks = [&](faifocode::MainWindow& desktop,
                                             faifocode::AgentWorkspaceView* workspace,
-                                            const QJsonArray& events, bool replaced = false) {
+                                            const QJsonArray& events,
+                                            ReadOutcome outcome = ReadOutcome::Opens) {
             // Use the same projection and QML group as the transcript, but mount the
             // small fixture explicitly so it does not depend on a viewport or scroll state.
             const auto rows = faifocode::agent_message::daemonWindowMessages({{"events", events}});
@@ -702,8 +704,11 @@ class TranscriptFileOpeningTest final : public QObject {
                          faifocode::agent_message::fileLocation(path, line, {}, {}));
                 QCOMPARE(requests.first().at(1).toLongLong(), recordedCursor);
                 QVERIFY(rawRequests.isEmpty());
-                if (replaced) {
-                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("no verified"));
+                if (outcome != ReadOutcome::Opens) {
+                    const auto message = outcome == ReadOutcome::Missing
+                                             ? "missing from its source worktree"
+                                             : "no verified";
+                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains(message));
                     QCOMPARE(tabs->currentWidget(), previousTab);
                     QCOMPARE(tabs->count(), tabCount);
                     QCOMPARE(opened_.size(), urlCount);
@@ -895,6 +900,12 @@ class TranscriptFileOpeningTest final : public QObject {
         if (QTest::currentTestFailed())
             return;
 
+        for (const auto& name : resourceNames)
+            QVERIFY(QFile::remove(QDir(worktree).filePath(name)));
+        checkActivityLinks(restored, restoredAgent, restartedReadEvents, ReadOutcome::Missing);
+        if (QTest::currentTestFailed())
+            return;
+
         // Reusing the recorded path must not grant access to the new checkout's files.
         QVERIFY(QDir().rename(worktree, directory.filePath("parked")));
         QVERIFY(QDir().mkpath(worktree));
@@ -904,9 +915,10 @@ class TranscriptFileOpeningTest final : public QObject {
             QVERIFY(file.open(QIODevice::WriteOnly));
             QVERIFY(file.write("replacement checkout\n") > 0);
         }
-        checkActivityLinks(window, agent, liveResourceEvents, true);
+        checkActivityLinks(window, agent, liveResourceEvents, ReadOutcome::Unverified);
         if (!QTest::currentTestFailed())
-            checkActivityLinks(restored, restoredAgent, replayResourceEvents, true);
+            checkActivityLinks(restored, restoredAgent, replayResourceEvents,
+                               ReadOutcome::Unverified);
     }
 
   private:

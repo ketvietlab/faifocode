@@ -810,6 +810,8 @@ leading and interior dot components, and refuse parent traversal, malformed
 selectors, and symlink aliases even when they would lead to a recorded file. Titles
 must refuse without a source cursor, turn receipt or completed structured read
 evidence, and when a different checkout replaces the original at the same path.
+After deleting a recorded file from its verified checkout, click the Read title
+and verify the missing-source message without opening a tab.
 Fork and reopen the journal to check inherited
 turn receipts, rejection without a receipt or with a replacement checkout, and
 separate source receipts for new fork turns.
