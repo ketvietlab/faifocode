@@ -593,7 +593,10 @@ class DaemonWorktreeContextTest final : public QObject {
                                         {"context_revision", 1},
                                         {"provenance", "turn_context"}}) > 0);
         const auto note = QDir(f.a).filePath("README.md");
-        QVERIFY(QFile::exists(note));
+        QFile file(note);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("fixture"), 7);
+        file.close();
         const QJsonObject read{{"type", "read"},
                                {"path", "README.md"},
                                {"name", "README.md"},

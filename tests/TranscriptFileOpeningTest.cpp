@@ -311,7 +311,7 @@ class TranscriptFileOpeningTest final : public QObject {
         }
         for (const auto& name : {"Notes #1.md", "100%20.md"}) {
             const auto path = root.filePath(name);
-            agent->openRelativeFile(faifocode::agent_message::fileLocation(path, line, {}, {}));
+            agent->openRelativeFile(faifocode::agent_message::fileLocation(path, 2, {}, {}));
             auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
             QVERIFY(tabs);
             auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
@@ -699,7 +699,7 @@ class TranscriptFileOpeningTest final : public QObject {
                 clickTitle();
                 QCOMPARE(requests.size(), 1);
                 QCOMPARE(requests.first().at(0).toString(),
-                         faifocode::agent_message::fileLocation(path, 2, {}, {}));
+                         faifocode::agent_message::fileLocation(path, line, {}, {}));
                 QCOMPARE(requests.first().at(1).toLongLong(), recordedCursor);
                 QVERIFY(rawRequests.isEmpty());
                 if (replaced) {
@@ -717,7 +717,8 @@ class TranscriptFileOpeningTest final : public QObject {
                 };
                 QTRY_VERIFY(inSourceEditor());
                 QCOMPARE(currentEditor()->currentLine(), line);
-                currentEditor()->goToLine(line == 1 ? 2 : 1);
+                if (line > 1)
+                    currentEditor()->goToLine(1);
                 // Opening the editor moves keyboard focus out of the embedded QML window.
                 desktop.activateWindow();
                 view->requestActivate();
