@@ -1936,6 +1936,14 @@ class DesktopDaemonClientTest final : public QObject {
         QVERIFY2(ipc.listen(), qPrintable(ipc.errorString()));
         AgentSessionManager manager;
         AgentWorkspaceView view;
+        const auto discoveredByManager = [&](const QString& worktree, const QString& id) {
+            const auto rows = manager.conversations(worktree);
+            return std::any_of(rows.cbegin(), rows.cend(),
+                               [&](const auto& row) { return row.toMap().value("id") == id; });
+        };
+        manager.activate(checkout);
+        QTRY_VERIFY_WITH_TIMEOUT(discoveredByManager(checkout, id), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(discoveredByManager(main, otherId), 10000);
         const auto select = [&](const QString& worktree, const QString& conversation) {
             view.setActivePath(worktree);
             manager.selectConversation(worktree, conversation);
@@ -1950,12 +1958,12 @@ class DesktopDaemonClientTest final : public QObject {
         select(checkout, id);
         QTRY_COMPARE(view.composerScope(), checkout + ":" + id);
 
-        // Start at the Qt Retry bridge's captured receipt. The ACP composer fixture above
+        // Start at the Qt Retry bridge's captured receipt. The ACP composer fixture below
         // exercises how the Unsent banner obtains the receipt and invokes the same bridge.
         CodexAppServer bridge;
         QSignalSpy discovered(&bridge, &CodexAppServer::daemonSessionDiscovered);
+        QTRY_VERIFY_WITH_TIMEOUT(discovered.size() >= 2, 10000);
         QTRY_VERIFY(!bridge.isRestoring());
-        QTRY_VERIFY(discovered.size() >= 2);
         const QString command = QStringLiteral("fixture-codex-retry");
         const QString prompt = QStringLiteral("Retry only in the admitted checkout");
         const QJsonArray input{QJsonObject{{"type", "text"}, {"text", prompt}},
