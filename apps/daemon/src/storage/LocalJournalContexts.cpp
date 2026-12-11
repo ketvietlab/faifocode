@@ -1,4 +1,5 @@
 #include "storage/LocalJournal.h"
+#include "storage/RecordedReadEvidence.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDateTime>
@@ -293,7 +294,8 @@ QJsonArray LocalJournal::sessionContexts(const QString& sessionId, qint64 genera
 }
 
 QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
-                                             qint64 cursor, const QString& turnId) const {
+                                             qint64 cursor, const QString& turnId,
+                                             bool requireTurnReceipt) const {
     QSqlQuery query(database_);
     qint64 turnStart = 0;
     if (!turnId.isEmpty()) {
@@ -342,6 +344,8 @@ QString LocalJournal::transcriptCheckoutRoot(const StoredSession& session, qint6
             }
         }
     }
+    if (requireTurnReceipt)
+        return {};
     // The fork's current context belongs to the fork, not to any of the copied events.
     query.prepare("SELECT c.worktree_path, c.checkout_identity, c.first_cursor, "
                   "c.identity_from_cursor FROM session_contexts c JOIN sessions s "
@@ -452,9 +456,12 @@ bool LocalJournal::indexRecordedFileAccess(const QString& sessionId, qint64 gene
     if (itemType == "fileChange") {
         for (const auto& change : item.value("changes").toArray())
             add(change.toObject().value("path").toString());
+    } else if (itemType == "commandExecution" || recorded_read::isFileReadTool(item)) {
+        for (const auto& path : recorded_read::completedPaths(item))
+            add(path);
     } else if (itemType == "dynamicToolCall" || itemType == "mcpToolCall") {
-        static const QSet<QString> fileTools{"read", "read_file", "write",     "write_file",
-                                             "edit", "edit_file", "multiedit", "notebookedit"};
+        static const QSet<QString> fileTools{"write",     "write_file", "edit",
+                                             "edit_file", "multiedit",  "notebookedit"};
         const auto tool = item.value("tool").toString(item.value("name").toString()).toLower();
         const auto isError = item.value("result").toObject().value("isError");
         if (fileTools.contains(tool) && !isError.toBool() && isError.toInt() == 0) {
@@ -462,14 +469,6 @@ bool LocalJournal::indexRecordedFileAccess(const QString& sessionId, qint64 gene
             add(item.value("path").toString());
             for (const auto* key : {"path", "file_path", "notebook_path"})
                 add(arguments.value(QLatin1String(key)).toString());
-        }
-    } else if (itemType == "commandExecution" && item.value("exitCode") == 0) {
-        const auto actions = item.value("commandActions").toArray();
-        const auto action = actions.size() == 1 ? actions.first().toObject() : QJsonObject{};
-        if (action.value("type") == "read") {
-            const auto path = action.value("path").toString();
-            const auto cwd = item.value("cwd").toString();
-            add(QDir::isAbsolutePath(path) || cwd.isEmpty() ? path : QDir(cwd).filePath(path));
         }
     }
     if (paths.isEmpty())

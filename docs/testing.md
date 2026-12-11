@@ -804,8 +804,10 @@ and traversal refusal, and rejection of an authenticated relay write attempt.
 For transcript source changes, activate the actual Read title (mouse and keyboard)
 and Open resource button in live and restored rows after switching checkouts.
 Verify the normal source editor, line position, and literal percent escapes and
-special characters. Read titles must refuse when the source cursor is missing or
-when a different checkout replaces the original one at the same path.
+special characters. Exercise dynamic reads and Codex structured `cat` and `sed`
+read actions before switching, after switching and after daemon restart. Titles
+must refuse without a source cursor, turn receipt or completed structured read
+evidence, and when a different checkout replaces the original at the same path.
 Fork and reopen the journal to check inherited
 turn receipts, rejection without a receipt or with a replacement checkout, and
 separate source receipts for new fork turns.

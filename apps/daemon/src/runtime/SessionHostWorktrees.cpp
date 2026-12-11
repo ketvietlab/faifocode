@@ -2,6 +2,7 @@
 
 #include "SidebarRepository.h"
 #include "runtime/ApprovalBroker.h"
+#include "storage/RecordedReadEvidence.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
@@ -114,7 +115,16 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         return failure("resource_context_unknown", "The source event is unavailable.");
     const auto turnId = payload.value("turn_id").toString();
     const auto item = payload.value("item").toObject();
+    const auto type = item.value("type").toString();
+    const bool readActivity = type == "commandExecution" || recorded_read::isFileReadTool(item);
+    const auto readPaths = event.value("event_type") == "item.completed" && readActivity
+                               ? recorded_read::completedPaths(item)
+                               : QStringList{};
+    if (readActivity && readPaths.isEmpty())
+        return failure("resource_context_unknown", "The file has no verified read evidence.");
     for (const auto& value : payload.value("resource_refs").toArray()) {
+        if (readActivity)
+            break;
         const auto reference = value.toObject();
         const auto revision = reference.value("context_revision").toInteger();
         const auto relative = reference.value("path").toString();
@@ -141,14 +151,20 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         revision = 1;
     }
     const auto recordedRoot =
-        journal_->transcriptCheckoutRoot(session->stored, revision, cursor, turnId);
+        journal_->transcriptCheckoutRoot(session->stored, revision, cursor, turnId, readActivity);
     if (recordedRoot.isEmpty())
         return failure("resource_context_unknown", "The source event has no verified context.");
 
     // An outside link grants one file, scoped to the origin conversation's recorded context.
     // In particular, it never enrolls the file's parent as a workspace.
     const auto canonical = ReadOnlyWorkspaceFiles::canonicalRecordedFile(path);
-    if (!canonical.isEmpty() && !canonical.startsWith(recordedRoot + u'/') &&
+    const bool reportedOutside =
+        !readActivity ||
+        std::any_of(readPaths.cbegin(), readPaths.cend(), [&](const QString& candidate) {
+            return !canonical.isEmpty() &&
+                   ReadOnlyWorkspaceFiles::recordedFileSelector(candidate) == canonical;
+        });
+    if (reportedOutside && !canonical.isEmpty() && !canonical.startsWith(recordedRoot + u'/') &&
         journal_->recordsCompletedFileAccess(session->stored.id, session->stored.generation,
                                              canonical)) {
         return {{"ok", true},
@@ -159,10 +175,11 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
                 {"external_file", canonical}};
     }
 
-    QStringList reported;
-    for (const auto& value : item.value("changes").toArray())
-        reported.append(value.toObject().value("path").toString());
-    const auto type = item.value("type").toString();
+    QStringList reported = readPaths;
+    if (!readActivity) {
+        for (const auto& value : item.value("changes").toArray())
+            reported.append(value.toObject().value("path").toString());
+    }
     const auto markdown = item.value("text").toString();
     if (type == "agentMessage" && !markdown.isEmpty()) {
         // Use Qt's Markdown parser, as the transcript does, rather than guessing
@@ -201,10 +218,10 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         }
     }
     const auto tool = item.value("tool").toString(item.value("name").toString()).toLower();
-    const bool fileTool = QStringList{"read", "read_file", "write",     "write_file",
-                                      "edit", "edit_file", "multiedit", "notebookedit"}
-                              .contains(tool);
-    if (fileTool || type == "fileChange") {
+    const bool fileTool =
+        QStringList{"write", "write_file", "edit", "edit_file", "multiedit", "notebookedit"}
+            .contains(tool);
+    if (!readActivity && (fileTool || type == "fileChange")) {
         QList<QJsonObject> inputs{item};
         for (const auto& key : {"arguments", "input"}) {
             const auto value = item.value(key);
@@ -225,7 +242,8 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         if (canonical.isEmpty() && candidate.startsWith(recordedRoot + u'/') &&
             (path == candidate || path == QDir(recordedRoot).relativeFilePath(candidate)))
             return failure("resource_not_found", "The file is missing from its source worktree.");
-        if (!canonical.startsWith(recordedRoot + u'/'))
+        if (!canonical.startsWith(recordedRoot + u'/') ||
+            (readActivity && ReadOnlyWorkspaceFiles::recordedFileSelector(candidate) != canonical))
             continue;
         const auto relative = QDir(recordedRoot).relativeFilePath(canonical);
         if ((path == candidate || path == canonical || path == relative) &&

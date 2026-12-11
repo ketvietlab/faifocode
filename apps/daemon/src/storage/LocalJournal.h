@@ -321,7 +321,8 @@ class LocalJournal final {
     bool recordSessionContext(const StoredSession& session);
     [[nodiscard]] QJsonArray sessionContexts(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] QString transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
-                                                 qint64 cursor, const QString& turnId) const;
+                                                 qint64 cursor, const QString& turnId,
+                                                 bool requireTurnReceipt = false) const;
     // Context, event, catalog and idempotency result commit in one transaction.
     [[nodiscard]] qint64 switchSessionWorktree(const StoredSession& previous, const QString& target,
                                                const QString& messageId, const QJsonObject& result,

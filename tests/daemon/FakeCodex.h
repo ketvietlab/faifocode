@@ -14,7 +14,7 @@ inline bool writeFakeCodex(const QString& path, const QString& logPath) {
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
-import json, os, sys, threading, time
+import json, os, shlex, sys, threading, time
 
 # ADR 0015 version probe: answer before logging so launch counts stay unchanged.
 if sys.argv[1:] == ['--version']:
@@ -186,10 +186,22 @@ for line in sys.stdin:
             continue
         if text == 'transcript-link-evidence':
             for index, path in enumerate(json.loads(os.environ.get('FAIFOCODE_FAKE_CODEX_RESOURCE_READS', '[]'))):
+                item = {'id': 'resource-' + str(index) + '-' + turn_id, 'status': 'completed'}
+                if index == 0:
+                    item.update(type='dynamicToolCall', tool='Read',
+                                arguments={'file_path': path, 'offset': 2, 'limit': 2})
+                else:
+                    cwd = os.path.dirname(path)
+                    name = os.path.basename(path)
+                    # Codex ParsedCommand.Read carries command/name/path, but no line range.
+                    command = ('cat ' if index == 1 else "sed -n '2,3p' ") + shlex.quote(name)
+                    action_path = name if index == 1 else path
+                    item.update(type='commandExecution', command=command, cwd=cwd, exitCode=0,
+                                aggregatedOutput='fixture\n',
+                                commandActions=[{'type': 'read', 'command': command,
+                                                 'name': name, 'path': action_path}])
                 emit({'method': 'item/completed', 'params': {'threadId': thread_id,
-                    'turnId': turn_id, 'item': {'id': 'resource-' + str(index) + '-' + turn_id,
-                    'type': 'dynamicToolCall', 'tool': 'Read', 'status': 'completed',
-                    'arguments': {'file_path': path, 'offset': 2, 'limit': 2}}}})
+                    'turnId': turn_id, 'item': item}})
             emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                 'turnId': turn_id, 'item': {'id': 'change-' + turn_id, 'type': 'fileChange',
                 'changes': [{'path': os.environ['FAIFOCODE_FAKE_CODEX_CHANGED_FILE'],

@@ -575,10 +575,70 @@ class DaemonWorktreeContextTest final : public QObject {
                      .toBool());
     }
 
+    void commandReadRequiresCompletedStructuredEvidenceAndTurnReceipt() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        const auto session = f.journal->sessions().first();
+        const auto accepted =
+            f.journal->appendTurnStart(session, {{"text", "Read"}}, {}, nullptr, f.a);
+        QVERIFY(!accepted.isEmpty());
+        const auto acceptanceCursor = accepted.first().toObject().value("cursor");
+        QVERIFY(f.journal->appendEvent("conversation", 1, "turn.started",
+                                       {{"turn_id", "verified"},
+                                        {"context_revision", 1},
+                                        {"provenance", "turn_context"},
+                                        {"source_turn_cursor", acceptanceCursor}}) > 0);
+        QVERIFY(f.journal->appendEvent("conversation", 1, "turn.started",
+                                       {{"turn_id", "unverified"},
+                                        {"context_revision", 1},
+                                        {"provenance", "turn_context"}}) > 0);
+        const auto note = QDir(f.a).filePath("README.md");
+        QVERIFY(QFile::exists(note));
+        const QJsonObject read{{"type", "read"},
+                               {"path", "README.md"},
+                               {"name", "README.md"},
+                               {"command", "cat README.md"}};
+        const auto check = [&](const QString& label, const QString& turn, const QJsonValue& actions,
+                               const QJsonValue& exit, bool expected) {
+            const QJsonObject item{{"type", "commandExecution"}, {"id", label},
+                                   {"status", "completed"},      {"cwd", f.a},
+                                   {"command", "cat README.md"}, {"aggregatedOutput", note},
+                                   {"commandActions", actions},  {"exitCode", exit}};
+            const auto cursor = f.journal->appendEvent(
+                "conversation", 1, "item.completed",
+                {{"context_revision", 1}, {"turn_id", turn}, {"item", item}});
+            QVERIFY(cursor > 0);
+            const auto reply = f.call("session.resource.resolve", label,
+                                      {{"event_cursor", cursor}, {"path", note}});
+            if (expected)
+                QCOMPARE(reply["worktree_path"].toString(), QFileInfo(f.a).canonicalFilePath());
+            else
+                QCOMPARE(reply["error_code"].toString(), "resource_context_unknown");
+        };
+        check("valid-read", "verified", QJsonArray{read}, 0, true);
+        check("missing-receipt", "unverified", QJsonArray{read}, 0, false);
+        check("missing-action", "verified", QJsonArray{}, 0, false);
+        check("wrong-action", "verified",
+              QJsonArray{QJsonObject{{"type", "search"}, {"path", note}}}, 0, false);
+        check("malformed-path", "verified", QJsonArray{QJsonObject{{"type", "read"}, {"path", 4}}},
+              0, false);
+        check("failed-read", "verified", QJsonArray{read}, 1, false);
+    }
+
     void fileOutsideTurnWorktreeResolvesOnlyFromRecordedEvent() {
         Fixture f;
         QVERIFY(f.initialize());
         QVERIFY(f.journal->recordSessionContext(f.journal->sessions().first()));
+        const auto session = f.journal->sessions().first();
+        const auto accepted =
+            f.journal->appendTurnStart(session, {{"text", "Read"}}, {}, nullptr, f.a);
+        QVERIFY(!accepted.isEmpty());
+        QVERIFY(f.journal->appendEvent(
+                    "conversation", 1, "turn.started",
+                    {{"turn_id", "read-turn"},
+                     {"context_revision", 1},
+                     {"provenance", "turn_context"},
+                     {"source_turn_cursor", accepted.first().toObject().value("cursor")}}) > 0);
         const auto foreign = QFileInfo(f.directory.path()).canonicalFilePath() + "/foreign";
         QVERIFY(QDir().mkpath(foreign));
         for (const auto& root : {f.b, foreign}) {
@@ -596,7 +656,8 @@ class DaemonWorktreeContextTest final : public QObject {
                               {"tool", "Read"},
                               {"arguments", QJsonObject{{"file_path", path}}}}}) {
                 const auto cursor = f.journal->appendEvent(
-                    "conversation", 1, "item.completed", {{"context_revision", 1}, {"item", item}});
+                    "conversation", 1, "item.completed",
+                    {{"context_revision", 1}, {"turn_id", "read-turn"}, {"item", item}});
                 const auto result = f.call("session.resource.resolve", "outside",
                                            {{"event_cursor", cursor}, {"path", path}});
                 QVERIFY(result.value("ok").toBool());
