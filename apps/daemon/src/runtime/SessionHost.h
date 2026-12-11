@@ -656,8 +656,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject checkedSession(const QJsonObject& request, Session** session);
     [[nodiscard]] QJsonObject configurationOf(const StoredSession& stored,
                                               const QJsonArray& mergedCatalog) const;
+    struct RetryTurnScope {
+        QString directory;
+        qint64 turn;
+        ProviderAdapter::DispatchGuard check;
+    };
+    using RetryScope = std::shared_ptr<const RetryTurnScope>;
+    [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
+    bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                     const QJsonObject& options);
+                     const QJsonObject& options, const RetryScope& retry = {});
     // ADR 0015: installed provider CLI versions and their support status.
     void providerRuntimeStatus(std::function<void(const QJsonObject&, const QString&)> callback);
     // Codex readiness from account/read (#170); answers within codexAccountReadTimeoutMs.
@@ -673,11 +681,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Journals `provider.runtime` once when a session's CLI is untested or unreadable.
     void noteProviderRuntime(const QString& sessionId, qint64 generation);
     void beginTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                   const QJsonObject& options);
+                   const QJsonObject& options, const RetryScope& retry);
     void beginClaudeTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                         const QJsonObject& options);
+                         const QJsonObject& options, const RetryScope& retry);
     void beginAcpTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
-                      const QJsonObject& options);
+                      const QJsonObject& options, const RetryScope& retry);
     void handleProviderNotification(const QString& method, const QJsonObject& params);
     // ADR 0015 §5: false when a Codex notification must not be handled. Methods FaifoCode does
     // not act on are counted; known ones missing a required field journal
@@ -742,7 +750,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool decisionLaunchScopeMatches(const Session& session,
                                                   const QJsonObject& launch) const;
     ProviderAdapter::DispatchGuard
-    turnDispatchGuard(const Session& session, const QString& directory, const QJsonObject& options);
+    turnDispatchGuard(const Session& session, const QString& directory, const RetryScope& retry);
     ProviderAdapter::DispatchGuard decisionDispatchGuard(const Session& session,
                                                          const QString& directory);
     bool journalEvent(Session& session, const QString& type, const QJsonObject& payload,

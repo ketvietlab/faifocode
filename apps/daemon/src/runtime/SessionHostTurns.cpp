@@ -111,35 +111,19 @@ void SessionHost::addCodexAgentTools(Session& session, QJsonObject& params, QJso
 
 ProviderAdapter::DispatchGuard SessionHost::turnDispatchGuard(const Session& session,
                                                               const QString& directory,
-                                                              const QJsonObject& options) {
-    if (!options.contains("desktop_retry_policy"))
-        return decisionDispatchGuard(session, directory);
-
-    const auto& stored = session.stored;
-    return [host = QPointer<SessionHost>(this), id = stored.id, generation = stored.generation,
-            turn = stored.currentTurnSequence, directory, context = stored.contextRevision,
-            policy = options.value("desktop_retry_policy")] {
-        const auto stale = QStringLiteral("The unsent message's execution scope changed.");
-        if (!host)
-            return stale;
-        const auto current = host->sessions_.constFind(id);
-        if (current == host->sessions_.cend() || !current->startingTurn || current->stopRequested ||
-            current->stored.generation != generation ||
-            current->stored.currentTurnSequence != turn ||
-            current->stored.contextRevision != context ||
-            current->stored.executionPolicy != policy.toString() ||
-            host->executionDirectory(*current) != directory)
-            return stale;
-        return QString{};
-    };
+                                                              const RetryScope& retry) {
+    return retry ? retry->check : decisionDispatchGuard(session, directory);
 }
 
 void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
-                              const QJsonArray& originalInput, const QJsonObject& options) {
+                              const QJsonArray& originalInput, const QJsonObject& options,
+                              const RetryScope& retry) {
     auto it = sessions_.find(sessionId);
     if (it == sessions_.end() || it->stored.generation != generation) {
         return;
     }
+    if (!checkRetryScopeAfterSetup(*it, retry))
+        return;
     if (it->decisionLaunchPending && executionDirectory(*it) != it->stored.worktreePath) {
         failTurnStart(*it,
                       QStringLiteral("The decision's original checkout is no longer available."));
@@ -158,20 +142,21 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                 {"text", agent_messaging::conversationContext(number, teamContextFor(sessionId))}});
     }
     if (it->stored.adapter == QStringLiteral("claude")) {
-        beginClaudeTurn(sessionId, generation, input, options);
+        beginClaudeTurn(sessionId, generation, input, options, retry);
         return;
     }
     if (it->stored.adapter == QStringLiteral("cursor") ||
         it->stored.adapter == QStringLiteral("copilot")) {
-        beginAcpTurn(sessionId, generation, input, options);
+        beginAcpTurn(sessionId, generation, input, options, retry);
         return;
     }
     if (it->stored.threadId.isEmpty()) {
-        QJsonObject params{{QStringLiteral("cwd"), executionDirectory(*it)},
-                           {QStringLiteral("sandbox"), sandboxName(options)},
-                           {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
-                           {QStringLiteral("approvalsReviewer"), QStringLiteral("user")},
-                           {QStringLiteral("ephemeral"), false}};
+        QJsonObject params{
+            {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
+            {QStringLiteral("sandbox"), sandboxName(options)},
+            {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
+            {QStringLiteral("approvalsReviewer"), QStringLiteral("user")},
+            {QStringLiteral("ephemeral"), false}};
         const QString model = options.value(QStringLiteral("model")).toString();
         if (!model.isEmpty()) {
             params.insert(QStringLiteral("model"), model);
@@ -179,7 +164,7 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
         addCodexAgentTools(*it, params, context_harness::codexCompactConfig(compactWindow));
         adapter_->call(
             QStringLiteral("thread/start"), params,
-            [this, sessionId, generation, input, options, compactWindow, decisionTurn,
+            [this, sessionId, generation, input, options, compactWindow, decisionTurn, retry,
              epoch = params.value("managedTransportEpoch").toString()](
                 const QJsonObject& result, const QString& providerError) {
                 auto current = sessions_.find(sessionId);
@@ -190,6 +175,8 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                                      current->stored.currentTurnSequence != decisionTurn))
                     return;
                 if (!isManagedTaskEpoch(*current, epoch))
+                    return;
+                if (!checkRetryScopeAfterSetup(*current, retry))
                     return;
                 if (!providerError.isEmpty()) {
                     failTurnStart(*current, providerError);
@@ -210,50 +197,56 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                 sessionsByThread_.insert(current->stored.threadId, sessionId);
                 journal_->upsertSession(current->stored);
                 syncProviderTitle(*current);
-                beginTurn(sessionId, generation, input, options);
-            });
+                beginTurn(sessionId, generation, input, options, retry);
+            },
+            retry ? retry->check : ProviderAdapter::DispatchGuard{});
         return;
     }
     if (it->attachedToProvider && it->providerCompactWindow == compactWindow &&
         it->mutationOrigin.bootstrap().transportEpoch.isEmpty()) {
-        beginTurn(sessionId, generation, input, options);
+        beginTurn(sessionId, generation, input, options, retry);
         return;
     }
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
-                       {QStringLiteral("cwd"), executionDirectory(*it)},
+                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
                        {QStringLiteral("sandbox"), sandboxName(options)},
                        {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
                        {QStringLiteral("approvalsReviewer"), QStringLiteral("user")},
                        {QStringLiteral("excludeTurns"), true}};
     addCodexAgentTools(*it, params, context_harness::codexCompactConfig(compactWindow));
-    adapter_->call(QStringLiteral("thread/resume"), params,
-                   [this, sessionId, generation, input, options, compactWindow, decisionTurn,
-                    epoch = params.value("managedTransportEpoch").toString()](
-                       const QJsonObject& result, const QString& providerError) {
-                       auto current = sessions_.find(sessionId);
-                       if (current == sessions_.end() || current->stored.generation != generation) {
-                           return;
-                       }
-                       if (decisionTurn && (!current->decisionLaunchPending ||
-                                            current->stored.currentTurnSequence != decisionTurn))
-                           return;
-                       if (!isManagedTaskEpoch(*current, epoch))
-                           return;
-                       if (!providerError.isEmpty()) {
-                           failTurnStart(*current, providerError);
-                           return;
-                       }
-                       if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
-                           return;
-                       current->attachedToProvider = true;
-                       current->providerCompactWindow = compactWindow;
-                       syncProviderTitle(*current);
-                       beginTurn(sessionId, generation, input, options);
-                   });
+    adapter_->call(
+        QStringLiteral("thread/resume"), params,
+        [this, sessionId, generation, input, options, compactWindow, decisionTurn, retry,
+         epoch = params.value("managedTransportEpoch").toString()](const QJsonObject& result,
+                                                                   const QString& providerError) {
+            auto current = sessions_.find(sessionId);
+            if (current == sessions_.end() || current->stored.generation != generation) {
+                return;
+            }
+            if (decisionTurn && (!current->decisionLaunchPending ||
+                                 current->stored.currentTurnSequence != decisionTurn))
+                return;
+            if (!isManagedTaskEpoch(*current, epoch))
+                return;
+            if (!checkRetryScopeAfterSetup(*current, retry))
+                return;
+            if (!providerError.isEmpty()) {
+                failTurnStart(*current, providerError);
+                return;
+            }
+            if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
+                return;
+            current->attachedToProvider = true;
+            current->providerCompactWindow = compactWindow;
+            syncProviderTitle(*current);
+            beginTurn(sessionId, generation, input, options, retry);
+        },
+        retry ? retry->check : ProviderAdapter::DispatchGuard{});
 }
 
 void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generation,
-                                  const QJsonArray& input, const QJsonObject& options) {
+                                  const QJsonArray& input, const QJsonObject& options,
+                                  const RetryScope& retry) {
     auto it = sessions_.find(sessionId);
     ProviderAdapter* const claude = provider(QStringLiteral("claude"));
     if (it == sessions_.end() || it->stored.generation != generation || claude == nullptr) {
@@ -265,13 +258,13 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
         return;
     }
     QJsonObject params{{QStringLiteral("sessionId"), sessionId},
-                       {QStringLiteral("cwd"), executionDirectory(*it)},
+                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
                        {QStringLiteral("prompt"), prompt},
                        // Full access chosen for the conversation (from the desktop or a phone)
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
                        {QStringLiteral("permission"), sandboxName(options)},
                        {QStringLiteral("images"), imagePaths(input)}};
-    if (options.contains("desktop_retry_policy"))
+    if (retry)
         params.insert("desktopRetry", true);
     if (reviewGuard(options) || options.value(QStringLiteral("planning_guard")).toBool()) {
         params.insert(QStringLiteral("reviewGuard"), true);
@@ -357,11 +350,12 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
         },
-        turnDispatchGuard(*it, params.value("cwd").toString(), options));
+        turnDispatchGuard(*it, params.value("cwd").toString(), retry));
 }
 
 void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation,
-                               const QJsonArray& input, const QJsonObject& options) {
+                               const QJsonArray& input, const QJsonObject& options,
+                               const RetryScope& retry) {
     auto it = sessions_.find(sessionId);
     ProviderAdapter* const target = it == sessions_.end() ? nullptr : provider(it->stored.adapter);
     if (it == sessions_.end() || it->stored.generation != generation || target == nullptr)
@@ -375,13 +369,13 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
         return;
     }
     QJsonObject params{{QStringLiteral("sessionId"), sessionId},
-                       {QStringLiteral("cwd"), executionDirectory(*it)},
+                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
                        {QStringLiteral("prompt"), prompt},
                        // Full access chosen for the conversation (from the desktop or a phone)
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
                        {QStringLiteral("permission"), sandboxName(options)},
                        {QStringLiteral("images"), imagePaths(input)}};
-    if (options.contains("desktop_retry_policy"))
+    if (retry)
         params.insert("desktopRetry", true);
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
         const QString value = options.value(key).toString();
@@ -440,11 +434,12 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
         },
-        turnDispatchGuard(*it, params.value("cwd").toString(), options));
+        turnDispatchGuard(*it, params.value("cwd").toString(), retry));
 }
 
 void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
-                            const QJsonArray& input, const QJsonObject& options) {
+                            const QJsonArray& input, const QJsonObject& options,
+                            const RetryScope& retry) {
     auto it = sessions_.find(sessionId);
     if (it == sessions_.end() || it->stored.generation != generation) {
         return;
@@ -465,7 +460,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
         return;
     }
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
-                       {QStringLiteral("cwd"), executionDirectory(*it)},
+                       {QStringLiteral("cwd"), retry ? retry->directory : executionDirectory(*it)},
                        {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
                        {QStringLiteral("sandboxPolicy"),
                         QJsonObject{{QStringLiteral("type"), sandboxType(options)}}},
@@ -505,7 +500,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             current->stored.state = QStringLiteral("running");
             journal_->upsertSession(current->stored);
         },
-        turnDispatchGuard(*it, params.value("cwd").toString(), options));
+        turnDispatchGuard(*it, params.value("cwd").toString(), retry));
 }
 
 void SessionHost::abandonTurnApprovals(const QString& sessionId) {

@@ -130,7 +130,8 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
             current->threadId = thread;
             sessionByThread_.insert(thread, session);
             confirmIsolatedMcp(session, epoch, result, finish);
-        });
+        },
+        std::move(beforeDispatch));
     return true;
 }
 

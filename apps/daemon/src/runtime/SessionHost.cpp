@@ -1499,7 +1499,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const bool worktreeMissing = turnDirectory != it->stored.worktreePath;
     if (!ownerDecision.isEmpty() && worktreeMissing)
         return error("stale_decision", "The decision's original checkout is no longer available.");
-    if (desktopRetry && worktreeMissing)
+    const auto retryScope =
+        desktopRetry && !worktreeMissing ? pinRetryTurnScope(*it, turnDirectory) : RetryScope{};
+    if (desktopRetry && !retryScope)
         return error("stale_context", "The unsent message's original checkout is unavailable.");
     // Persist repository identity before a checkout is removed; git runs off this thread.
     rememberRepositoryIdentity(it->stored.worktreePath);
@@ -1645,10 +1647,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     turnOptions.insert(QStringLiteral("effort"), it->stored.effort);
     turnOptions.insert(QStringLiteral("execution_policy"), it->stored.executionPolicy);
     turnOptions.remove(QStringLiteral("planning_guard"));
-    turnOptions.remove("desktop_retry_policy");
     if (desktopRetry) {
         turnOptions.remove("permission");
-        turnOptions.insert("desktop_retry_policy", it->stored.executionPolicy);
         if (payload.value("desktop_retry_read_only").toBool())
             turnOptions.insert("execution_policy", "read-only");
     }
@@ -1750,7 +1750,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (compaction) {
         it->compactingIdle = true;
         turnOptions.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
-        prepareTurn(sessionId, it->stored.generation, input, turnOptions);
+        prepareTurn(sessionId, it->stored.generation, input, turnOptions, retryScope);
         return ok({{QStringLiteral("accepted"), true},
                    {QStringLiteral("session_id"), sessionId},
                    {QStringLiteral("session_generation"), it->stored.generation},
@@ -1767,7 +1767,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                          agent_messaging::automaticTurnGuidance(
                              agentOrigin.value(QStringLiteral("agent_messages")).toArray())}});
     }
-    prepareTurn(sessionId, it->stored.generation, input, turnOptions);
+    prepareTurn(sessionId, it->stored.generation, input, turnOptions, retryScope);
     return ok(
         {{QStringLiteral("accepted"), true},
          {QStringLiteral("session_id"), sessionId},

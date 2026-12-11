@@ -567,7 +567,11 @@ read-only policy, and permission changes are refused during admitted provider
 setup. It checks original image bytes after a post-admission path replacement
 and refusal before journaling for an overwrite, deletion, replacement, or
 symlink before Retry. The newer draft and the draft in another conversation
-remain independent.
+remain independent. A Qt bridge fixture uses real authenticated IPC and a
+socket barrier in fake Codex during shared and isolated `thread/resume`. It
+checks an unchanged checkout dispatches once with the original image, a
+deleted or replaced checkout fails without dispatch even when the main
+worktree has the same image path, and Stop fences a late setup reply.
 Shared Desktop and IPC headers require the full Pro build and unfiltered suite.
 
 Staged inventory/review-gate changes run
