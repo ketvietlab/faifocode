@@ -1,6 +1,8 @@
 #include "FaifoCommandPalette.h"
+#include "FaifoIcons.h"
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
+#include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 #include <QApplication>
 #include <QDir>
@@ -12,6 +14,7 @@
 #include <QListWidget>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QPainter>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSettings>
@@ -93,6 +96,77 @@ class SpotlightTest final : public QObject {
         QCOMPARE(activated.first().first().toString(), QStringLiteral("two"));
         QVERIFY(!dialog.isVisible());
         dialog.show();
+        QTest::keyClick(query, Qt::Key_Escape);
+        QVERIFY(!dialog.isVisible());
+    }
+    void rendersSearchIconUnderApplicationStyle() {
+        using Mode = faifocode::ThemeManager::Mode;
+        faifocode::ThemeManager theme(*qApp);
+        const auto capture = qEnvironmentVariable("FAIFOCODE_SPOTLIGHT_MATRIX_CAPTURE_DIR");
+        faifocode::SpotlightDialog dialog;
+        dialog.resize(430, 520);
+        dialog.setEntries({{"one", "Example.cpp", "src", "Files"}});
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        auto* palette = dialog.commandPalette();
+        auto* query = palette->searchField();
+        QTRY_VERIFY(query->hasFocus());
+        QCOMPARE(query->accessibleName(), QStringLiteral("Search files and Atlases"));
+
+        auto& appearance = faifo::Appearance::instance();
+        for (const auto mode : {Mode::Light, Mode::Dark, Mode::System}) {
+            theme.setMode(mode);
+            for (const int zoom : faifocode::InterfaceZoomMetrics::steps()) {
+                theme.setInterfaceScale(theme.interfaceFontSizePixels(), zoom);
+                const auto recipe = faifo::commandPaletteRecipe(appearance.theme());
+                const int inset = qRound(appearance.scaled(recipe.searchPaddingInline));
+                const int box = qRound(appearance.scaled(recipe.searchIconSize));
+                query->clear();
+                for (const bool typed : {false, true}) {
+                    if (typed) {
+                        QTest::keyClicks(query, "example");
+                        QCOMPARE(query->text(), QStringLiteral("example"));
+                        QCOMPARE(palette->groups().size(), 1);
+                        QCOMPARE(palette->groups().first().items.size(), 1);
+                        QCOMPARE(palette->groups().first().items.first().id, QStringLiteral("one"));
+                    }
+                    QVERIFY(query->hasFocus());
+                    const QPoint origin = query->mapTo(&dialog, QPoint{});
+                    const QPoint iconOrigin = origin + QPoint(inset, (query->height() - box) / 2);
+                    const QImage actual = dialog.grab().toImage();
+                    const qreal dpr = actual.devicePixelRatio();
+                    QImage expected(actual.size(), QImage::Format_ARGB32_Premultiplied);
+                    expected.setDevicePixelRatio(dpr);
+                    expected.fill(recipe.background);
+                    {
+                        QPainter painter(&expected);
+                        painter.drawPixmap(iconOrigin, faifo::Icons::pixmap(u"search", box, dpr,
+                                                                            recipe.searchIcon));
+                    }
+                    int inkPixels = 0;
+                    for (int y = iconOrigin.y(); y < iconOrigin.y() + box; ++y) {
+                        for (int x = iconOrigin.x(); x < iconOrigin.x() + box; ++x) {
+                            const QPoint pixel(qRound(x * dpr), qRound(y * dpr));
+                            const QColor ink = expected.pixelColor(pixel);
+                            if (ink != recipe.background) {
+                                ++inkPixels;
+                                QCOMPARE(actual.pixelColor(pixel), ink);
+                            }
+                        }
+                    }
+                    QVERIFY(inkPixels > 0);
+                    const QRect caret = query->inputMethodQuery(Qt::ImCursorRectangle).toRect();
+                    QVERIFY(caret.left() >= inset + box);
+                    if (!capture.isEmpty()) {
+                        const auto name = QStringLiteral("%1-%2-%3.png")
+                                              .arg(int(mode))
+                                              .arg(zoom)
+                                              .arg(typed ? "query" : "empty");
+                        QVERIFY(actual.save(QDir(capture).filePath(name)));
+                    }
+                }
+            }
+        }
         QTest::keyClick(query, Qt::Key_Escape);
         QVERIFY(!dialog.isVisible());
     }
