@@ -1,6 +1,4 @@
 #include "runtime/ManagedTaskRuntime.h"
-#include "runtime/TeamPullRequestStreams.h"
-#include "runtime/TeamPullRequests.h"
 
 #include <QDateTime>
 
@@ -36,15 +34,14 @@ QString outcome(const QJsonObject& result, bool pullRequest) {
 }
 } // namespace
 
-void ManagedTaskRuntime::setGitHubMonitor(TeamPullRequestStreams* streams, QString program) {
-    githubStreams_ = streams;
-    githubProgram_ = std::move(program);
+void ManagedTaskRuntime::setGitHubMonitor(GitHubMonitor monitor) {
+    githubMonitor_ = std::move(monitor);
     githubReaders_.setMaxThreadCount(2);
 }
 
 void ManagedTaskRuntime::startGitHub(const QString& id) {
     const auto live = live_.value(id);
-    if (!live || !githubStreams_)
+    if (!live || !githubMonitor_.read)
         return;
     live->github.emplace();
     BackgroundTaskChange state;
@@ -58,9 +55,8 @@ void ManagedTaskRuntime::startGitHub(const QString& id) {
                           .result = {{"outcome", "monitor_start_failed"}}});
         return;
     }
-    const auto pr = team_pull_requests::jobPullRequest(live->execution);
-    if (!pr.isEmpty()) {
-        githubStreams_->watchJob(id, pr, [this, id] {
+    if (live->execution.contains("pull_request") && githubMonitor_.watch) {
+        githubMonitor_.watch(id, live->execution, [this, id] {
             const auto current = live_.value(id);
             if (!current || !current->github)
                 return;
@@ -100,8 +96,8 @@ void ManagedTaskRuntime::pumpGitHub(const QString& id, const qint64 now) {
     watch.woken = false;
     watch.reading = true;
     githubReaders_.start([this, id, execution = live->execution, cancel = watch.cancelled,
-                          program = githubProgram_] {
-        const auto result = team_pull_requests::readJob(execution, program, cancel.get());
+                          read = githubMonitor_.read] {
+        const auto result = read(execution, cancel.get());
         QMetaObject::invokeMethod(
             this, [this, id, result] { githubRead(id, result); }, Qt::QueuedConnection);
     });
@@ -161,8 +157,8 @@ void ManagedTaskRuntime::githubRead(const QString& id, const QJsonObject& result
 }
 
 void ManagedTaskRuntime::finishGitHub(const QString& id, const BackgroundTaskChange& change) {
-    if (githubStreams_)
-        githubStreams_->unwatchJob(id);
+    if (githubMonitor_.unwatch)
+        githubMonitor_.unwatch(id);
     if (!apply(id, change)) {
         if (const auto live = live_.value(id)) {
             if (!live->github)
@@ -177,8 +173,8 @@ void ManagedTaskRuntime::shutdownGitHub() {
         if (!it.value()->github)
             continue;
         it.value()->github->cancelled->store(true);
-        if (githubStreams_)
-            githubStreams_->unwatchJob(it.key());
+        if (githubMonitor_.unwatch)
+            githubMonitor_.unwatch(it.key());
     }
     githubReaders_.clear();
     githubReaders_.waitForDone();

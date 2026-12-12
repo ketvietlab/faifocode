@@ -11,7 +11,6 @@
 #include <memory>
 
 namespace faifocode::daemon {
-class TeamPullRequestStreams;
 namespace executor {
 class NativeJobClient;
 }
@@ -37,7 +36,12 @@ class ManagedTaskRuntime final : public QObject {
     // How long the daemon keeps verifying and signalling a job's processes before it ends the
     // job without confirmation.
     void setCleanupWindow(qint64 milliseconds) { cleanupWindowMs_ = milliseconds; }
-    void setGitHubMonitor(TeamPullRequestStreams* streams, QString program = {});
+    struct GitHubMonitor {
+        std::function<QJsonObject(const QJsonObject&, const std::atomic_bool*)> read;
+        std::function<void(const QString&, const QJsonObject&, std::function<void()>)> watch;
+        std::function<void(const QString&)> unwatch;
+    };
+    void setGitHubMonitor(GitHubMonitor monitor);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void start(const BackgroundTaskIntent& intent, const QJsonObject& execution, Done done);
     QJsonObject stop(const QString& taskId, const BackgroundTaskOwner& owner,
@@ -103,8 +107,7 @@ class ManagedTaskRuntime final : public QObject {
     QString directory_;
     QString executor_;
     QThreadPool githubReaders_;
-    TeamPullRequestStreams* githubStreams_{};
-    QString githubProgram_;
+    GitHubMonitor githubMonitor_;
     QHash<QString, std::shared_ptr<LiveTask>> live_;
     QTimer timer_;
     QTimer maintenance_;

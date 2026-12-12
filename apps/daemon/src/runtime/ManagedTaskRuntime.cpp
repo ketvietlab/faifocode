@@ -214,7 +214,7 @@ void ManagedTaskRuntime::start(const BackgroundTaskIntent& intent, const QJsonOb
                          "The managed background executor is not installed."));
             return;
         }
-    } else if (intent.kind == "github" && !githubStreams_) {
+    } else if (intent.kind == "github" && !githubMonitor_.read) {
         done(failure("executor_unavailable", "The GitHub monitor is unavailable."));
         return;
     } else if (intent.kind == "agent" && (!childStart_ || !childStop_)) {

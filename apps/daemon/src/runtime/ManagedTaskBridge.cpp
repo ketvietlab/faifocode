@@ -4,6 +4,7 @@
 #include "runner/entry/RunsOnRequest.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/SessionHost.h"
+#include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
 
 #include <QCoreApplication>
@@ -96,7 +97,19 @@ bool ManagedTaskBridge::initialize(QString* error) {
                                createChild(task, execution);
                            },
                            [this](const QJsonObject& task) { stopChild(task); });
-    runtime_->setGitHubMonitor(host_->githubStreams());
+    auto* streams = host_->githubStreams();
+    runtime_->setGitHubMonitor(
+        {.read =
+             [](const QJsonObject& execution, const std::atomic_bool* cancelled) {
+                 return team_pull_requests::readJob(execution, {}, cancelled);
+             },
+         .watch =
+             [streams](const QString& id, const QJsonObject& execution,
+                       std::function<void()> wake) {
+                 streams->watchJob(id, team_pull_requests::jobPullRequest(execution),
+                                   std::move(wake));
+             },
+         .unwatch = [streams](const QString& id) { streams->unwatchJob(id); }});
     if (!runtime_->initialize(&error_)) {
         *error = error_;
         return false;
