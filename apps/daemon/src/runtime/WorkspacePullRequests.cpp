@@ -40,13 +40,14 @@ QString linkKey(const Link& link) {
     return route.isEmpty() ? link.url : route;
 }
 
-QString ciState(const teams::PullRequestFact& fact) {
+QString ciState(const teams::PullRequestFact& fact, qint64 number) {
     static const QSet<QString> failedConclusions{"failure",         "cancelled", "timed_out",
                                                  "action_required", "stale",     "startup_failure"};
     bool workflowFailed = false;
     for (const auto& entry : fact.workflowRuns) {
         const auto run = entry.toObject();
-        if (run.value("head_commit").toString() != fact.headCommit)
+        if (run.value("head_commit").toString() != fact.headCommit ||
+            run.value("pull_request_number").toInteger(-1) != number)
             continue;
         if (run.value("status").toString() != QStringLiteral("completed"))
             return QStringLiteral("running");
@@ -246,7 +247,7 @@ QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRe
                                 {"state", fact.state},
                                 {"draft", fact.draft},
                                 {"head_commit", fact.headCommit},
-                                {"ci", ciState(fact)},
+                                {"ci", ciState(fact, number)},
                                 {"tasks", tasks}});
     }
     return rows;

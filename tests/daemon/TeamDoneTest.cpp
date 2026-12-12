@@ -499,6 +499,8 @@ class TeamDoneTest final : public QObject {
         const QString route =
             QStringLiteral("https://github.com/cinder-labs/cinder-trail/pull/418");
         const QString foreign = QStringLiteral("https://github.com/another/cinder-trail/pull/418");
+        const QString other =
+            QStringLiteral("https://github.com/cinder-labs/cinder-trail/pull/419");
         QFile gh(checkout.filePath("gh"));
         QVERIFY(gh.open(QIODevice::WriteOnly));
         const QByteArray script = QStringLiteral(R"(#!/bin/sh
@@ -507,12 +509,17 @@ case "$1 $2" in
     printf '%s\n' '[{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false},{"url":"%2","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false}]'
     ;;
   'pr view')
-    printf '%s\n' '{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","state":"OPEN","title":"Draft docs","isDraft":true,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}'
+    case "$3" in
+      '%1') base=integration ;;
+      '%4') base=develop ;;
+      *) exit 1 ;;
+    esac
+    printf '%s\n' '{"url":"'"$3"'","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"'"$base"'","state":"OPEN","title":"Draft docs","isDraft":true,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}'
     ;;
   *) exec cat "$(dirname "$0")/runs.json" ;;
 esac
 )")
-                                      .arg(route, foreign, head)
+                                      .arg(route, foreign, head, other)
                                       .toUtf8();
         QCOMPARE(gh.write(script), script.size());
         gh.close();
@@ -526,29 +533,43 @@ esac
                 {"head_sha", head},
                 {"status", status},
                 {"conclusion", conclusion},
+                {"pull_requests", QJsonArray{QJsonObject{{"number", 418}}}},
                 {"repository", QJsonObject{{"full_name", "cinder-labs/cinder-trail"}}},
                 {"updated_at", "2026-12-12T07:10:45Z"}};
+            auto unassociated = run;
+            unassociated.insert("id", 75);
+            unassociated.insert("pull_requests", QJsonArray{});
+            unassociated.insert("status", "completed");
+            unassociated.insert("conclusion", "failure");
             const auto body =
-                QJsonDocument(QJsonObject{{"workflow_runs", QJsonArray{run}}}).toJson();
+                QJsonDocument(QJsonObject{{"workflow_runs", QJsonArray{run, unassociated}}})
+                    .toJson();
             QFile file(checkout.filePath("runs.json"));
             return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
         };
         QVERIFY(writeRun("in_progress", {}));
 
         using workspace_pull_requests::Link;
-        const auto team = workspace_pull_requests::read(
-            {},
-            {Link{route, checkout.path(), "draft-docs", "integration", "T-1", {}},
-             Link{route, checkout.path(), "draft-docs", "integration", "T-2", {}},
-             Link{foreign, checkout.path(), "draft-docs", "integration", "T-3", {}}},
-            nullptr, gh.fileName());
-        const auto rows = team.value("rows").toArray();
-        QCOMPARE(rows.size(), 1);
+        const QList<Link> links{{route, checkout.path(), "draft-docs", "integration", "T-1", {}},
+                                {route, checkout.path(), "draft-docs", "integration", "T-2", {}},
+                                {foreign, checkout.path(), "draft-docs", "integration", "T-3", {}},
+                                {other, checkout.path(), "draft-docs", "develop", "T-4", {}}};
+        const auto teamRows = [&] {
+            return workspace_pull_requests::read({}, links, nullptr, gh.fileName())
+                .value("rows")
+                .toArray();
+        };
+        const auto rows = teamRows();
+        QCOMPARE(rows.size(), 2);
         const auto row = rows.first().toObject();
         QCOMPARE(row.value("tasks").toArray(), (QJsonArray{"T-1", "T-2"}));
         QCOMPARE(row.value("head_commit").toString(), head);
         QCOMPARE(row.value("ci").toString(), QStringLiteral("running"));
         QVERIFY(row.value("draft").toBool());
+        const auto otherRow = rows.last().toObject();
+        QCOMPARE(otherRow.value("number").toInt(), 419);
+        QCOMPARE(otherRow.value("head_commit").toString(), head);
+        QCOMPARE(otherRow.value("ci").toString(), QStringLiteral("passed"));
 
         const auto conversation =
             workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
@@ -599,6 +620,9 @@ esac
         auto failed = direct.first().toObject();
         failed.insert("ci", "failed");
         QCOMPARE(completed.first().toObject(), failed);
+        auto failedTeamRow = row;
+        failedTeamRow.insert("ci", "failed");
+        QCOMPARE(teamRows(), (QJsonArray{failedTeamRow, otherRow}));
 
         QCOMPARE(git(checkout.path(), {"commit", "-q", "--allow-empty", "-m", "Later"}), QString{});
         const auto obsolete =
