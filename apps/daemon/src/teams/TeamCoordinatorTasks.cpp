@@ -117,6 +117,8 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
     if (const auto* plan = team->lastMergedPlan()) {
         task.planningRound = plan->id;
         task.planningRevision = plan->revision;
+        // This task was created after the merge and was never held by this round.
+        task.planningRelease = plan->id;
     }
     task.id = QStringLiteral("T-%1").arg(team->nextTask++);
     task.title = draft.title.trimmed();

@@ -139,9 +139,12 @@ owner start instruction, not an agent decision or a new assignment. When the tas
 has an owner, the release and its assignment delivery intent are saved together. Direct
 assignment saves ownership, release and delivery in the same transaction. The durable
 assignment stays queued if the broker cannot record it. A verified
-Planning merge replaces the legacy first-plan gate without releasing any task. An owner can also
-assign the specific task directly once the round is merged. A later round holds every task
-that has not begun work, including previously queued deliveries.
+Planning merge replaces the legacy first-plan gate without releasing tasks held by that
+round. The owner can assign a held task directly once the round is merged. A task created
+after that merge is linked to the merged revision and is immediately assignable by the
+leader. When loading earlier board data, the Engine can recover this eligibility for
+unassigned tasks whose creation is recorded after the exact merge in the team journal.
+A later round holds every task that has not begun work, including previously queued deliveries.
 The existing `team.changed` revision and Team Updates announce transitions.
 A verified merge durably queues the leader's next Planning message with its round and
 revision. Replay does not queue a second message. A successful mutation returns the

@@ -72,7 +72,10 @@ before acknowledging the new epoch. It does not fall back to `thread/start`.
 Setup, history-load and MCP-discovery timeouts return
 `mutation_refresh_unavailable`; late callbacks and uniquely routed approvals
 cannot enter a replacement context. Parent catalog-process failure does not
-fence separately owned conversations or discard their pending approvals.
+fence separately owned conversations or discard their pending approvals. If an exact
+resume returns a transient writer conflict or shutdown refusal from the provider, the
+isolated transport retries that resume with backoff within the same setup deadline.
+Cancellation, thread identity and MCP acknowledgement still gate dispatch of the turn.
 
 The fake app-server fixture verifies two conversations with synthetic persisted
 history, old-process exit before replacement resume, unchanged thread ID,

@@ -319,9 +319,9 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
                                                "Create or update the agreed tasks with "
                                                "this plan reference. Existing task scope "
                                                "changes require the owner's impact "
-                                               "decision on the team board. Wait for the owner "
-                                               "to name the tasks to run. Do not assign "
-                                               "or start them now.")
+                                               "decision on the team board. Tasks held by "
+                                               "Planning still wait for owner release. Assign new "
+                                               "work when the owner asks you to proceed.")
                                     .arg(round.id)
                                     .arg(round.revision),
                         .id = round.id});

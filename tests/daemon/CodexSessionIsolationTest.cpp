@@ -22,7 +22,7 @@ import json,os,signal,sys,uuid
 if '--version' in sys.argv:
     print('codex-cli 0.154.0');sys.exit(0)
 root=os.path.dirname(os.path.realpath(__file__))
-thread='';epoch='';history=[];turn=''
+thread='';epoch='';history=[];turn='';resume_attempt=0
 def note(event,**fields):
     with open(root+'/events.jsonl','a') as log:
         log.write(json.dumps(dict(event=event,pid=os.getpid(),thread=thread,epoch=epoch,**fields))+'\n')
@@ -41,6 +41,11 @@ for line in sys.stdin:
         if method=='thread/resume':
             thread=p['threadId'];note('resume',**settings)
             if thread=='timeout':continue
+            if epoch=='retiring-writer':
+                resume_attempt+=1
+                if resume_attempt<=2:
+                    error='Codex app-server is shutting down.' if resume_attempt==1 else f'thread {thread} already has an active writer'
+                    emit(dict(id=id,error=dict(code=-32603,message=error)));continue
             if not os.path.exists(state()):
                 emit(dict(id=id,error=dict(code=-32602,message='Fixture history missing')));continue
             with open(state()) as f:history=json.load(f)
@@ -240,6 +245,47 @@ class CodexSessionIsolationTest final : public QObject {
         QVERIFY(adapter.ownsIsolatedThread(b));
         QVERIFY(!adapter.sessionWorkers_.value("B").adapter->isIdle());
         adapter.stop();
+    }
+
+    void resumesTheSameThreadAfterTemporaryWriterConflict() {
+        QTemporaryDir folder;
+        const auto path = folder.filePath(fixtureName("fake-codex"));
+        QVERIFY(fixture(path));
+        CodexAdapter adapter(path);
+        adapter.setBrowserArgumentsProvider([] { return QStringList{}; });
+        QString thread;
+        adapter.call("thread/start", setup(folder.path(), "A", "original"),
+                     [&](const QJsonObject& result, const QString& error) {
+                         QVERIFY2(error.isEmpty(), qPrintable(error));
+                         thread = result.value("thread").toObject().value("id").toString();
+                     });
+        QTRY_VERIFY(!thread.isEmpty());
+
+        int completed = 0;
+        int dispatches = 0;
+        adapter.call(
+            "thread/resume", setup(folder.path(), "A", "retiring-writer", thread),
+            [&](const QJsonObject& result, const QString& error) {
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                QCOMPARE(result.value("managedTransportEpoch"), "retiring-writer");
+                QCOMPARE(result.value("thread").toObject().value("id").toString(), thread);
+                ++completed;
+            },
+            [&] {
+                ++dispatches;
+                return QString{};
+            });
+        QTRY_COMPARE(completed, 1);
+        QCOMPARE(dispatches, 3);
+        int resumes = 0;
+        for (const auto& event : events(folder.path())) {
+            QVERIFY(event.value("event") != "turn");
+            if (event.value("event") == "resume") {
+                QCOMPARE(event.value("thread").toString(), thread);
+                ++resumes;
+            }
+        }
+        QCOMPARE(resumes, 3);
     }
 
     void missingHistoryOrMcpNeverAcknowledgesAnEpoch_data() {

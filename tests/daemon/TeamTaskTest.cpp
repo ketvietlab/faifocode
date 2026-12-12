@@ -605,6 +605,9 @@ class TeamTaskTest final : public QObject {
 
         const QJsonObject releaseHeld{
             {"round_id", id}, {"expected_revision", 2}, {"task_id", held}};
+        const auto heldBeforeRelease = teams_->moveTask(team_, held, state::inProgress, "dev2");
+        QVERIFY(heldBeforeRelease.error);
+        QCOMPARE(heldBeforeRelease.error->code, QStringLiteral("team_planning"));
         host_.failPlanningAssignment = true;
         QVERIFY(teams_->releasePlanningTask(team_, releaseHeld, "user").ok());
         const auto direct = task("Owner assigns directly");
@@ -649,10 +652,16 @@ class TeamTaskTest final : public QObject {
         QVERIFY(!running.isEmpty());
         QVERIFY(!waiting.isEmpty());
         QCOMPARE(get(running).planningRound, firstPlan);
-        QVERIFY(!teams_->assignTask(team_, running, "dev1", "lead").ok());
+        QCOMPARE(get(running).planningRelease, firstPlan);
+        // An earlier Engine left this same new task waiting for an unnecessary release.
+        Team priorFormat = *teams_->team(team_);
+        priorFormat.task(running)->planningRelease.clear();
+        QVERIFY(journal_->saveTeam(team_, priorFormat.revision, toJson(priorFormat),
+                                   priorFormat.memberSessions()));
+        reopen();
+        QCOMPARE(get(running).planningRelease, firstPlan);
         const QJsonObject release{{"round_id", id}, {"expected_revision", 2}, {"task_id", running}};
         QVERIFY(!teams_->releasePlanningTask(team_, release, "lead").ok());
-        QVERIFY(teams_->releasePlanningTask(team_, release, "user").ok());
         QVERIFY(teams_->assignTask(team_, running, "dev1", "lead").ok());
         QVERIFY(!get(running).assignmentHeld);
         QVERIFY(teams_->moveTask(team_, running, state::inProgress, "dev1").ok());

@@ -155,7 +155,8 @@ QString digestText(const Team& team, const QList<TeamUpdateRecord>& updates,
                  ? QStringLiteral(
                        "Act on the [needs you] lines within current task scope. "
                        "While Planning is open, keep already-running work in its old scope. "
-                       "After merge, unstarted tasks wait for the owner's release or assignment.")
+                       "After merge, tasks held by that round wait for the owner's release or "
+                       "assignment. New tasks created after the merge can be assigned normally.")
                  : QStringLiteral("Act on the [needs you] lines: plan, assign, hand over, change a "
                                   "lane or raise a decision. Read a task with team_tasks."));
     return text.join(QLatin1Char('\n'));
