@@ -692,10 +692,10 @@ class TeamTaskTest final : public QObject {
         const auto running = task("Existing scope");
         const auto unchanged = task("Keep scope");
         const auto waiting = task("Never started");
-        for (const auto& id : {running, unchanged}) {
-            QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
-            QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
-        }
+        QVERIFY(teams_->assignTask(team_, running, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, running, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->assignTask(team_, unchanged, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, unchanged, state::inProgress, "dev2").ok());
         Team stored = *teams_->team(team_);
         auto round = planning::create(1, stored.integrationBranch);
         round.state = planning::State::merged;

@@ -78,11 +78,23 @@ std::optional<TeamError> TeamCoordinator::planningScopeEdit(const Team& team, co
     const auto* merged = team.lastMergedPlan();
     if (!merged || !task.hasStarted() || task.planningRound == merged->id)
         return std::nullopt;
-    if (requestedPlan == merged->id && merged->impacts.value(task.id) == QStringLiteral("apply"))
-        return std::nullopt;
+    const auto impact = merged->impacts.value(task.id).toString();
+    if (impact == "apply") {
+        if (requestedPlan == merged->id)
+            return std::nullopt;
+        return TeamError{"planning_impact_required",
+                         "The owner approved the scope change. Specify the latest merged round "
+                         "and revision when updating the task."};
+    }
+    if (impact == "keep")
+        return TeamError{"planning_impact_required",
+                         "The owner kept this task's scope for the merged plan."};
+    if (team.canDecideMergedImpact(task, *merged))
+        return TeamError{"planning_impact_required",
+                         "The owner can record this task's impact in Planning on the team board. "
+                         "After approval, update the task with the latest merged plan reference."};
     return TeamError{"planning_impact_required",
-                     "The owner can record this task's impact on the team board. After "
-                     "approval, update the task with the latest merged plan reference."};
+                     "The latest merged plan does not authorize changing this task's scope."};
 }
 
 TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject& input,
