@@ -89,8 +89,11 @@ class ManagedTaskIpcTest final : public QObject {
         QFETCH(int, attempt);
         QFETCH(QString, model);
         qputenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG", "1");
-        const auto clearCatalog =
-            qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG"); });
+        qputenv("FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG", "1");
+        const auto clearCatalog = qScopeGuard([] {
+            qunsetenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG");
+            qunsetenv("FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG");
+        });
         QTemporaryDir directory(QDir::tempPath() + "/kp-cleanup-XXXXXX");
         QVERIFY(directory.isValid());
         const QString executable = directory.filePath("fake-codex");

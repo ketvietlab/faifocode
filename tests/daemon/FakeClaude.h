@@ -109,7 +109,7 @@ for line in sys.stdin:
     if method == 'initialize':
         emit({'id': message_id, 'result': {'sdk': False}})
     elif method == 'model/list':
-        emit({'id': message_id, 'result': {'data': [
+        models = [
             {'model': 'sonnet', 'displayName': 'Claude Sonnet', 'hidden': False,
              'provider': 'claude', 'defaultReasoningEffort': 'medium',
              'supportedReasoningEfforts': [{'reasoningEffort': 'low'},
@@ -126,7 +126,11 @@ for line in sys.stdin:
                                            {'reasoningEffort': 'medium'},
                                            {'reasoningEffort': 'high'},
                                            {'reasoningEffort': 'xhigh'},
-                                           {'reasoningEffort': 'max'}]}]}})
+                                           {'reasoningEffort': 'max'}]}]
+        if os.environ.get('FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG'):
+            models.append({'model': 'haiku', 'displayName': 'Claude Haiku',
+                           'provider': 'claude', 'defaultReasoningEffort': 'low'})
+        emit({'id': message_id, 'result': {'data': models}})
     elif method == 'turn/start':
         if 'fail-start' in params.get('prompt', ''):
             # The SDK refuses the turn before it starts; nothing is logged for it.

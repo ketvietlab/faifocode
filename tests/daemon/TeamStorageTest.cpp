@@ -1091,6 +1091,88 @@ class TeamStorageTest final : public QObject {
         QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
     }
 
+    void aRejectedRelocationKeepsTheVerifiedCheckout() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/42");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        host_.conversations["dev1"].worktree = path;
+        host_.pointErrors.insert("dev1", "Cannot move the owner.");
+        merged(id, url);
+        teams_->checkPullRequests(team_);
+        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("kept"));
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("reason"),
+                 QJsonValue("Cannot move the owner."));
+        QVERIFY(host_.cleanupAgentCalls.isEmpty());
+        QVERIFY(host_.removals.isEmpty());
+        QVERIFY(QFileInfo(path).isDir());
+    }
+
+    void recoversAfterGitRemovedTheFolderBeforeTheJournalWasUpdated() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/43");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        merged(id, url);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+        host_.holdAnswers = true;
+        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removing"));
+        QVERIFY(QDir(path).removeRecursively());
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+
+        teams_.reset();
+        host_.held.clear();
+        host_.holdAnswers = false;
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        QVERIFY(get(id).worktree.isEmpty());
+    }
+
+    void aRecoveredBacklogContinuesPastTheRequestLimit() {
+        constexpr int count = 201;
+        Team backlog = team();
+        const auto origin = host_.completionRepository(backlog, Task{});
+        for (int number = 1; number <= count; ++number) {
+            auto& task = backlog.tasks.emplaceBack();
+            task.id = QStringLiteral("T-%1").arg(number);
+            task.state = state::done;
+            task.branch = QStringLiteral("topic-%1").arg(number);
+            task.worktree = host_.worktreeRoot + task.id;
+            task.headCommit = host_.taskCommit(backlog, task);
+            task.pullRequest = QStringLiteral("https://github.com/o/r/pull/%1").arg(number);
+            QVERIFY(QDir().mkpath(task.worktree));
+            task.mergedWorktreeCleanup = {{"path", task.worktree},
+                                          {"identity", task.worktree},
+                                          {"repository", backlog.repository},
+                                          {"repository_id", origin},
+                                          {"integration_branch", backlog.integrationBranch},
+                                          {"pull_request", task.pullRequest},
+                                          {"accepted_head", task.headCommit},
+                                          {"accepted_branch", task.branch},
+                                          {"merge_commit", evidence},
+                                          {"state", "ready"}};
+        }
+        QVERIFY(
+            journal_->saveTeam(team_, backlog.revision, toJson(backlog), backlog.memberSessions()));
+        teams_.reset();
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+        QCOMPARE(host_.removals.size(), count);
+        QVERIFY(host_.cleanupAgentCalls.isEmpty());
+        QVERIFY(get("T-201").worktree.isEmpty());
+    }
+
     void aGitTimeoutRetriesWithoutAnotherProviderTurn() {
         const QString id = taskWithWorktree("Cart", false);
         const QString url = QStringLiteral("https://github.com/o/r/pull/40");
