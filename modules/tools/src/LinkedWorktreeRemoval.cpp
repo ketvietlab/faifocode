@@ -178,21 +178,68 @@ class GitFileSnapshot {
 
 QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnapshot& files) {
     const auto unavailable = QStringLiteral("The repository origin files could not be read.");
-    if (!files.capture(common.filePath("config")) ||
-        !files.capture(common.filePath("config.worktree")))
+    if (!files.capture(common.filePath("config")))
         return unavailable;
-    const auto config =
-        runGit(root, {"config", "--null", "--show-origin", "--name-only", "--list"}, 1000);
+    const auto worktreeConfig = runGit(
+        root, {"rev-parse", "--path-format=absolute", "--git-path", "config.worktree"}, 1000);
+    if (!worktreeConfig.error.isEmpty())
+        return QStringLiteral("The repository origin files could not be read: %1")
+            .arg(worktreeConfig.error);
+    if (!files.capture(QFile::decodeName(worktreeConfig.output.chopped(1))))
+        return unavailable;
+    // A standard config file can start empty or missing, just like an included file.
+    for (const auto& name :
+         {QStringLiteral("GIT_CONFIG_SYSTEM"), QStringLiteral("GIT_CONFIG_GLOBAL")}) {
+        const auto paths = runGit(root, {"var", name}, 1000);
+        if (!paths.error.isEmpty())
+            return QStringLiteral("The repository origin files could not be read: %1")
+                .arg(paths.error);
+        for (const auto& path : paths.output.split('\n')) {
+            if (!path.isEmpty() && (!QDir::isAbsolutePath(QFile::decodeName(path)) ||
+                                    !files.capture(QFile::decodeName(path))))
+                return unavailable;
+        }
+    }
+    const QStringList listConfig{"config", "--includes", "--null", "--show-origin", "--list"};
+    const auto config = runGit(root, listConfig, 1000);
     if (!config.error.isEmpty())
         return QStringLiteral("The repository origin files could not be read: %1")
             .arg(config.error);
     const auto fields = config.output.split('\0');
+    if (fields.size() % 2 != 1 || !fields.last().isEmpty())
+        return unavailable;
     for (qsizetype index = 0; index + 1 < fields.size(); index += 2) {
         const auto& origin = fields.at(index);
-        if (origin.startsWith("file:") &&
-            !files.capture(QDir(root).absoluteFilePath(QFile::decodeName(origin.mid(5)))))
+        if (!origin.startsWith("file:"))
+            return unavailable;
+        const auto source = QDir(root).absoluteFilePath(QFile::decodeName(origin.mid(5)));
+        if (!files.capture(source))
+            return unavailable;
+        const auto& entry = fields.at(index + 1);
+        const auto separator = entry.indexOf('\n');
+        const auto key = entry.left(separator);
+        // Conditional includes can become active through inputs outside this snapshot.
+        if (key.startsWith("includeif."))
+            return QStringLiteral("The repository origin depends on a conditional Git include.");
+        if (key != "include.path")
+            continue;
+        if (separator < 0)
+            return unavailable;
+        auto path = QFile::decodeName(entry.mid(separator + 1));
+        if (path.startsWith("~/"))
+            path = QDir::home().absoluteFilePath(path.mid(2));
+        if (path.isEmpty() || path.startsWith('~') || path.startsWith("%("))
+            return QStringLiteral("The repository origin has an unresolved Git include path.");
+        if (!files.capture(QFileInfo(source).dir().absoluteFilePath(path)))
             return unavailable;
     }
+    // Ensure the include graph did not change while gathering the file fingerprints.
+    const auto current = runGit(root, listConfig, 1000);
+    if (!current.error.isEmpty())
+        return QStringLiteral("The repository origin files could not be read: %1")
+            .arg(current.error);
+    if (current.output != config.output || !files.unchanged())
+        return QStringLiteral("The verified repository origin changed during cleanup.");
     return {};
 }
 

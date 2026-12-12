@@ -647,6 +647,7 @@ class TeamStorageTest final : public QObject {
         QTest::newRow("origin-after-registration-read") << "registration-origin";
         QTest::newRow("empty-include-origin-after-registration-read") << "registration-include";
         QTest::newRow("stable-empty-include-origin") << "stable-include";
+        QTest::newRow("unverified-conditional-include") << "conditional-include";
         QTest::newRow("detached-head-after-registration-read") << "registration-head";
         QTest::newRow("late-branch-head") << "branch-head";
         QTest::newRow("origin-timeout") << "origin-timeout";
@@ -666,8 +667,10 @@ class TeamStorageTest final : public QObject {
         const auto includeFile = QDir(main).filePath(".git/late-origin.inc");
         if (event.endsWith("-include")) {
             QVERIFY(write(includeFile, ""));
-            QVERIFY(git(main, {"config", "--add", "include.path", "late-origin.inc"}) !=
-                    "<failed>");
+            const QString key = event == "conditional-include"
+                                    ? QStringLiteral("includeIf.onbranch:main.path")
+                                    : QStringLiteral("include.path");
+            QVERIFY(git(main, {"config", "--add", key, "late-origin.inc"}) != "<failed>");
             QCOMPARE(git(main, {"remote", "get-url", "origin"}), "https://github.com/o/r.git");
         }
         QVERIFY(git(main, {"worktree", "add", "-b", "topic", checkout}) != "<failed>");
@@ -769,7 +772,9 @@ exec sleep 60
             QVERIFY(!QFileInfo(checkout).exists());
             return;
         }
-        if (event == "registration-include") {
+        if (event == "conditional-include") {
+            QVERIFY2(refusal.contains("conditional Git include"), qPrintable(refusal));
+        } else if (event == "registration-include") {
             QCOMPARE(git(main, {"remote", "get-url", "origin"}), "https://github.com/o/other.git");
             QVERIFY2(QFileInfo(checkout).isDir(), "The changed include must keep the checkout.");
             QVERIFY2(refusal.contains("origin changed"), qPrintable(refusal));
