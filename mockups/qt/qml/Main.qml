@@ -22,6 +22,7 @@ Basic.ApplicationWindow {
         "workspace", "workspace/welcome", "workspace/running", "workspace/question",
         "workspace/error", "workspace/atlas", "workspace/details", "workspace/report",
         "workspace/report-running", "workspace/report-details", "workspace/claude",
+        "workspace/pull-requests", "teams/pull-requests",
         "workspace/decision", "workspace/decision-long", "workspace/decision-pending",
         "workspace/decision-error", "workspace/decision-answered", "workspace/decision-declined",
         "workspace/decision-custom", "workspace/decision-expired",
@@ -468,6 +469,17 @@ Basic.ApplicationWindow {
         // that view of a conversation.
         if (name === "workspace" && state)
             workspace.viewModes = ({})
+        if (name === "workspace" && state.startsWith("pull-requests")) {
+            setCompact(false)
+            const number = state === "pull-requests-empty" ? "9410"
+                         : state === "pull-requests-paused" ? "8213" : "4821"
+            openPullRequestConversation(number)
+            if (state !== "pull-requests-test")
+                workspace.openContent("pullRequests")
+            if (state === "pull-requests-all")
+                workspace.showAllPullRequests()
+            return
+        }
         if (name === "workspace" && (state === "editor" || state === "git")) {
             setCompact(false)
             const repo = Fixtures.repositories[0]
@@ -553,8 +565,12 @@ Basic.ApplicationWindow {
             if (state === "sign-in")
                 Qt.callLater(connections.openSignIn)
         }
-        if (name === "teams" && state)
+        if (name === "teams" && state) {
+            teams.pullRequestsOpen = false
             teams.showState(state)
+            if (state === "pull-requests")
+                teams.openPullRequests()
+        }
         if (name === "atlas")
             atlas.selectFlow(state === "sync" ? 1 : 0)
         if (name === "editor") {
@@ -570,6 +586,11 @@ Basic.ApplicationWindow {
         repository = repositoryName
         conversation = item
         screen = "workspace"
+    }
+
+    function openPullRequestConversation(number) {
+        const found = findConversation(number)
+        openConversation(found.repository, found.conversation)
     }
 
     function openEveryOverlay() {

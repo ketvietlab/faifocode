@@ -263,9 +263,11 @@ Rectangle {
             onClicked: header.toggleDetails("terminal")
         }
         FaifoIconButton {
-            iconName: "view-list"
-            text: "Report"
-            onClicked: header.toggleDetails("report")
+            objectName: "workspacePullRequests"
+            iconName: "pull-request"
+            text: "Pull requests"
+            Accessible.name: text
+            onClicked: header.toggleDetails("pullRequests")
         }
     }
 
