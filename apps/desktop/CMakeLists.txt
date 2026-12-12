@@ -67,6 +67,10 @@ add_library(faifocode_desktop_support STATIC
     src/app/RepositoryRouter.h
     src/app/SpotlightDialog.cpp
     src/app/SpotlightDialog.h
+    src/app/PullRequestsPane.cpp
+    src/app/PullRequestsPane.h
+    src/app/WorkspacePullRequestFeed.cpp
+    src/app/WorkspacePullRequestFeed.h
     src/app/WaitingBadge.cpp
     src/app/WaitingBadge.h
     src/workspace/ActivityBar.cpp
@@ -247,8 +251,6 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowDetailActions.cpp
     src/app/MainWindowWorkReport.cpp
     src/app/MainWindowPullRequests.cpp
-    src/app/PullRequestsPane.cpp
-    src/app/WorkspacePullRequestFeed.cpp
     src/app/MainWindowMachine.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
