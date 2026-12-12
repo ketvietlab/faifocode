@@ -165,8 +165,8 @@ QJsonArray teamTools() {
              QStringLiteral("Planning leader: check or retry registration of the active checkout."),
              {{"round_id", text("The active Planning round ID.")}}, {"round_id"}),
         tool(QStringLiteral("team_planning_present"),
-             QStringLiteral(
-                 "Leader: present the exact drafted plan for the owner's scope decision."),
+             QStringLiteral("Leader: present the exact draft and list every continuing task whose "
+                            "scope will change for the owner's impact decision."),
              presentProperties, planRequired),
         tool(QStringLiteral("team_planning_read"),
              QStringLiteral("Planning leader: read the exact current Markdown."),

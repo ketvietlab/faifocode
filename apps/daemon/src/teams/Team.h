@@ -424,6 +424,11 @@ struct Team final {
                 return &round;
         return nullptr;
     }
+    [[nodiscard]] bool canDecideMergedImpact(const Task& task, const planning::Round& round) const {
+        return !planning && task.hasStarted() && task.state != state::done &&
+               task.planningRound != round.id && round.continuingTasks.contains(task.id) &&
+               !round.impacts.contains(task.id);
+    }
     [[nodiscard]] bool planningHolds(const Task& task) const {
         if (const auto* round = activePlanningRound())
             return !round->continuingTasks.contains(task.id);

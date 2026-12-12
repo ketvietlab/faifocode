@@ -14,7 +14,69 @@
 
 namespace faifocode {
 
-TeamDirectory::TeamDirectory(QObject* parent) : QObject(parent) {}
+namespace {
+
+bool awaitsPlanningDelivery(const QJsonObject& team) {
+    const auto handoff = team.value("planning_handoff").toString();
+    return !team.value("paused").toBool() && (handoff == "preparing" || handoff == "held");
+}
+
+} // namespace
+
+TeamDirectory::TeamDirectory(QObject* parent) : QObject(parent) {
+    connect(this, &TeamDirectory::changed, this, &TeamDirectory::checkPlanningDelivery);
+}
+
+TeamDirectory::PlanningProgress TeamDirectory::planningProgress(const QJsonObject& team) {
+    const auto round = team.value("planning_round").toObject();
+    if (round.value("state").toString() == "merging" &&
+        !round.value("merge_recovery_available").toBool())
+        return {tr("Finalizing plan…"), true};
+
+    const auto handoff = team.value("planning_handoff").toString();
+    if (handoff == "notified")
+        return {tr("Plan merged. Leader notified.")};
+    if (handoff == "failed")
+        return {tr("Plan merged. The leader notification failed.")};
+    if (handoff == "held" || (handoff == "preparing" && team.value("paused").toBool()))
+        return {tr("Plan merged. The leader notification is on hold.")};
+    if (handoff == "preparing")
+        return {tr("Plan merged. Preparing the leader’s checkout and delivery…"), true};
+    return {};
+}
+
+void TeamDirectory::checkPlanningDelivery() {
+    if (!available_ || planningPollScheduled_)
+        return;
+    const auto pending = [this](const QJsonObject& team) {
+        return awaitsPlanningDelivery(team) &&
+               !planningRequests_.contains(team.value("id").toString());
+    };
+    if (!std::any_of(teams_.cbegin(), teams_.cend(), pending))
+        return;
+    planningPollScheduled_ = true;
+    // Broker delivery can advance between team revisions. Read only teams waiting for it.
+    QTimer::singleShot(1500, this, [this, pending] {
+        planningPollScheduled_ = false;
+        if (!available_)
+            return;
+        const auto snapshot = teams_;
+        for (auto it = snapshot.cbegin(); it != snapshot.cend(); ++it) {
+            if (!pending(it.value()))
+                continue;
+            const auto id = it.key();
+            planningRequests_.insert(id);
+            request(
+                QStringLiteral("team.get"), {{QStringLiteral("team_id"), id}},
+                [alive = QPointer<TeamDirectory>(this), id](const QJsonObject&, const QString&) {
+                    if (!alive)
+                        return;
+                    alive->planningRequests_.remove(id);
+                    alive->checkPlanningDelivery();
+                });
+        }
+    });
+}
 
 void TeamDirectory::setTransport(Transport transport) { transport_ = std::move(transport); }
 

@@ -199,9 +199,42 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
         json.insert(QStringLiteral("planning_round"), QJsonValue(QJsonValue::Null));
     }
     const auto* merged = team.lastMergedPlan();
-    json.insert(QStringLiteral("last_merged_plan"),
-                merged ? QJsonValue(planning::summary(*merged, team.id))
-                       : QJsonValue(QJsonValue::Null));
+    json.insert(QStringLiteral("last_merged_plan"), QJsonValue(QJsonValue::Null));
+    if (merged) {
+        auto summary = planning::summary(*merged, team.id);
+        if (!activeRound) {
+            QJsonArray options;
+            for (const Task& task : team.tasks)
+                if (team.canDecideMergedImpact(task, *merged))
+                    options.append(task.id);
+            summary.insert(QStringLiteral("impact_options"), options);
+        }
+        json.insert(QStringLiteral("last_merged_plan"), summary);
+    }
+    if (!activeRound && merged) {
+        const auto inQueue = [merged](const QJsonArray& queue) {
+            return std::any_of(queue.begin(), queue.end(), [merged](const auto& value) {
+                return value.toObject().value("id").toString() == merged->id;
+            });
+        };
+        QString handoff;
+        if (const auto message = journal_->agentMessage(merged->id)) {
+            if (message->state == "delivered" || message->state == "answered")
+                handoff = QStringLiteral("notified");
+            else if (message->state == "held")
+                handoff = QStringLiteral("held");
+            else if (message->state == "failed" || message->state == "expired")
+                handoff = QStringLiteral("failed");
+            else
+                handoff = QStringLiteral("preparing");
+        } else if (inQueue(team.held)) {
+            handoff = QStringLiteral("held");
+        } else if (inQueue(team.outbox)) {
+            handoff = QStringLiteral("preparing");
+        }
+        if (!handoff.isEmpty())
+            json.insert(QStringLiteral("planning_handoff"), handoff);
+    }
     // The daemon's own bookkeeping: clients see what was sent as the members' turns.
     json.remove(QStringLiteral("outbox"));
     QJsonArray members;

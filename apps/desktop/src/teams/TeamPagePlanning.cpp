@@ -233,6 +233,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     QStringList continuing;
     QStringList held;
     QStringList linked;
+    QStringList missingImpacts;
     for (const auto& entry : round.value("continuing_tasks").toArray())
         continuing.append(entry.toString());
     for (const auto& entry : team.value("tasks").toArray()) {
@@ -241,9 +242,10 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         if (state != "merged" && round.contains("continuing_tasks") && !continuing.contains(id) &&
             task.value("state").toString() != "done")
             held.append(id);
-        if (task.value("planning_round_id").toString() == roundId &&
-            task.value("planning_revision").toInteger(-1) == revision)
-            linked.append(id);
+        if (task.value("planning_round_id").toString() == roundId) {
+            if (task.value("planning_revision").toInteger(-1) == revision)
+                linked.append(id);
+        }
     }
     if (state != "merged") {
         if (!continuing.isEmpty())
@@ -263,19 +265,27 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     if (const auto error = round.value("merge_error").toString();
         !targetChanged && !error.isEmpty())
         body->addWidget(new Text(error, panel));
-    if (state == "waiting_owner" && canRequest && revision > 0) {
-        for (auto it = impacts.constBegin(); it != impacts.constEnd(); ++it) {
-            const auto id = it.key();
-            if (it.value() != "pending")
-                continue;
-            body->addWidget(new Text(tr("%1 is already running. Decide whether the new plan may "
-                                        "change its scope after merge.")
-                                         .arg(id),
-                                     panel));
-            ownerAction(tr("Keep %1 scope").arg(id), "teamPlanningKeep_" + id, "impact",
-                        {{"task_id", id}, {"decision", "keep"}});
-            ownerAction(tr("Allow changes to %1").arg(id), "teamPlanningApply_" + id, "impact",
-                        {{"task_id", id}, {"decision", "apply"}});
+    if (state == "merged") {
+        for (const auto& entry : round.value("impact_options").toArray())
+            missingImpacts.append(entry.toString());
+    } else if (state == "waiting_owner") {
+        for (auto it = impacts.constBegin(); it != impacts.constEnd(); ++it)
+            if (it.value() == "pending")
+                missingImpacts.append(it.key());
+    }
+    if (!missingImpacts.isEmpty()) {
+        auto* impact = new Text(
+            tr("Changing scope for %1 requires an owner decision.").arg(missingImpacts.join(", ")),
+            panel);
+        impact->setObjectName(QStringLiteral("teamPlanningImpactNeeded"));
+        body->addWidget(impact);
+        if (canRequest && revision > 0) {
+            for (const auto& id : missingImpacts) {
+                ownerAction(tr("Keep %1 scope").arg(id), "teamPlanningKeep_" + id, "impact",
+                            {{"task_id", id}, {"decision", "keep"}});
+                ownerAction(tr("Allow changes to %1").arg(id), "teamPlanningApply_" + id, "impact",
+                            {{"task_id", id}, {"decision", "apply"}});
+            }
         }
     }
     if (!flow->isEmpty())

@@ -81,8 +81,8 @@ std::optional<TeamError> TeamCoordinator::planningScopeEdit(const Team& team, co
     if (requestedPlan == merged->id && merged->impacts.value(task.id) == QStringLiteral("apply"))
         return std::nullopt;
     return TeamError{"planning_impact_required",
-                     "Changing running work requires the owner's recorded "
-                     "impact decision and the new merged plan reference."};
+                     "The owner can record this task's impact on the team board. After "
+                     "approval, update the task with the latest merged plan reference."};
 }
 
 TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject& input,

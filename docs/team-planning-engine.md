@@ -93,6 +93,10 @@ true only when there is no live Planning host operation, as after a daemon
 restart with a persisted merge intent. It is not a permission or a merge
 result. The owner retry still requires live approval and fresh host checks.
 Clients that do not receive this flag cannot infer recovery from `merging`.
+After a verified merge, the team snapshot can include `planning_handoff` with
+`preparing`, `held`, `notified`, or `failed`. This is read from the durable
+merge notification and can advance between team revisions. The desktop shows the
+handoff in the board and animates the team header while finalizing or preparing.
 `team.planning.list` pages summaries newest first using an exclusive `before_number`.
 `team.planning.get` reads a round and its bounded latest audit page. Historical artifacts
 open from the recorded commit, not whichever branch is checked out today.
@@ -125,6 +129,11 @@ There is no force-end command for a managed round. Merge confirmation performs c
 The operation does not edit the task. After the plan merges, an authorized task update can
 bind `planning_round_id` and `planning_revision` to the new plan before changing an affected
 task with an `apply` decision. Old tasks otherwise keep their previous plan references.
+If a continuing task was omitted at presentation, the latest merged plan exposes it
+in `impact_options` while it is still eligible. The owner can use the same
+`team.planning.impact` command from the board against that merged revision. An
+`apply` decision queues a durable message to the leader. Recording a decision
+does not change the task's scope, state, assignee, or release.
 `team.planning.release` takes the merged round ID, revision and one `task_id`. This is an
 owner start instruction, not an agent decision or a new assignment. When the task already
 has an owner, the release and its assignment delivery intent are saved together. Direct

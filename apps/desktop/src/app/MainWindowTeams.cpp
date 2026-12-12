@@ -90,6 +90,11 @@ MainWindow::takeSidebarTeams(const QString& repository,
                     team_roles::maximumDevelopers,
             .addRefusal = team_roles::fullReason(team),
         };
+        if (teams_->isAvailable()) {
+            const auto progress = TeamDirectory::planningProgress(team);
+            if (progress.busy)
+                folder.activity = progress.text;
+        }
         QJsonArray members = team.value(QStringLiteral("members")).toArray();
         QList<QJsonObject> ordered;
         for (const auto& value : members)
@@ -138,6 +143,8 @@ MainWindow::takeSidebarTeams(const QString& repository,
             if (role == QStringLiteral("leader") && folder.openDecisions > 0 &&
                 !row.value(QStringLiteral("running")).toBool())
                 row.insert(QStringLiteral("needsInput"), true);
+            if (folder.activity.isEmpty() && row.value(QStringLiteral("running")).toBool())
+                folder.activity = tr("A team member is working");
             folder.members.append(row);
         }
         folders.append(folder);

@@ -688,6 +688,80 @@ class TeamTaskTest final : public QObject {
         QCOMPARE(teams_->team(team_)->lastMergedPlan()->id, firstPlan);
     }
 
+    void mergedPlanRecoversAnOmittedOwnerImpact() {
+        const auto running = task("Existing scope");
+        const auto unchanged = task("Keep scope");
+        const auto waiting = task("Never started");
+        for (const auto& id : {running, unchanged}) {
+            QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+            QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        }
+        Team stored = *teams_->team(team_);
+        auto round = planning::create(1, stored.integrationBranch);
+        round.state = planning::State::merged;
+        round.commit = QString(40, u'a');
+        round.scopeCommit = round.commit;
+        round.revision = 10;
+        round.continuingTasks = {running, unchanged};
+        stored.planningRounds.append(round);
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        reopen();
+
+        const auto live = [&] { return teams_->team(team_); };
+        QVERIFY(live()->lastMergedPlan());
+        const auto projected = [&] {
+            return teams_->teamJson(*live())
+                .value("last_merged_plan")
+                .toObject()
+                .value("impact_options")
+                .toArray();
+        };
+        QCOMPARE(projected(), (QJsonArray{running, unchanged}));
+        const QJsonObject changes{{"title", "Revised scope"},
+                                  {"planning_round_id", round.id},
+                                  {"planning_revision", round.revision}};
+        const auto refusal = teams_->updateTask(team_, running, changes, "lead");
+        QVERIFY(refusal.error);
+        QCOMPARE(refusal.error->code, QStringLiteral("planning_impact_required"));
+        QJsonObject decision{{"round_id", round.id},
+                             {"expected_revision", round.revision},
+                             {"request_id", "impact-apply"},
+                             {"decision", "apply"},
+                             {"task_id", running}};
+        QVERIFY(!teams_->planningAction(team_, "impact", decision, "lead").ok());
+        auto other = decision;
+        other.insert("expected_revision", round.revision - 1);
+        QVERIFY(!teams_->planningAction(team_, "impact", other, "user").ok());
+        other = decision;
+        other.insert("task_id", waiting);
+        QVERIFY(!teams_->planningAction(team_, "impact", other, "user").ok());
+        QCOMPARE(get(running).title, QStringLiteral("Existing scope"));
+
+        QVERIFY(teams_->planningAction(team_, "impact", decision, "user").ok());
+        reopen();
+        const auto wakes = live()->outbox.size();
+        QVERIFY(wakes > 0);
+        QVERIFY(teams_->planningAction(team_, "impact", decision, "user").ok());
+        QCOMPARE(live()->outbox.size(), wakes);
+        QCOMPARE(live()->lastMergedPlan()->scopeCommit, round.commit);
+        QCOMPARE(projected(), QJsonArray{unchanged});
+        QCOMPARE(get(running).title, QStringLiteral("Existing scope"));
+        QVERIFY(teams_->updateTask(team_, running, changes, "lead").ok());
+        QCOMPARE(get(running).title, QStringLiteral("Revised scope"));
+        QCOMPARE(get(running).state, state::inProgress);
+        QCOMPARE(get(running).owner, QStringLiteral("dev1"));
+
+        QJsonObject keep = decision;
+        keep.insert("request_id", "impact-keep");
+        keep.insert("task_id", unchanged);
+        keep.insert("decision", "keep");
+        QVERIFY(teams_->planningAction(team_, "impact", keep, "user").ok());
+        QVERIFY(projected().isEmpty());
+        QCOMPARE(live()->outbox.size(), wakes);
+        QVERIFY(!teams_->updateTask(team_, unchanged, changes, "lead").ok());
+    }
+
     void handoverMovesTheWorktreeAndKeepsOneOwner() {
         const QString id = task("Cart");
         QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
