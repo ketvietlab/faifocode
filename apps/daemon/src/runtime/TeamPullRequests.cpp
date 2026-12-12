@@ -2,6 +2,7 @@
 // with; without it, or offline, every pull request is unknown and nothing is marked done.
 #include "runtime/TeamPullRequests.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamGitHubChecks.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "teams/TeamCompletionPolicy.h"
 
@@ -51,7 +52,7 @@ namespace {
 // Nothing in `timedOut` when it answered, even with an error; set when it did not answer.
 teams::PullRequestFact askOne(const QString& directory, const QString& program, const QString& url,
                               const int timeoutMs, const std::atomic_bool* cancelled,
-                              bool* timedOut, const bool monitored) {
+                              bool* timedOut, const bool monitored, QJsonArray* checks = nullptr) {
     QProcess process;
     if (!directory.isEmpty())
         process.setWorkingDirectory(directory);
@@ -61,8 +62,7 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
         {QStringLiteral("pr"), QStringLiteral("view"), url, QStringLiteral("--json"),
          monitored
              ? QStringLiteral(
-                   "state,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup,"
-                   "mergeStateStatus")
+                   "state,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup")
              : QStringLiteral("state,mergeCommit,headRefOid,headRefName,baseRefName,url")});
     if (!process.waitForStarted(5000))
         return failure(QStringLiteral("gh could not be started."));
@@ -81,35 +81,10 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
     }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
         return failure(QStringLiteral("gh could not read the pull request."));
-    return parse(process.readAllStandardOutput());
-}
-
-QJsonObject readActions(const QString& program, const QString& host, const QString& endpoint,
-                        int timeoutMs, const std::atomic_bool* cancelled) {
-    if (timeoutMs <= 0 || (cancelled && cancelled->load()))
-        return {};
-    QProcess process;
-    process.setProcessEnvironment(ghEnvironment());
-    process.setStandardErrorFile(QProcess::nullDevice());
-    process.start(program, {QStringLiteral("api"), QStringLiteral("--hostname"), host, endpoint});
-    QElapsedTimer elapsed;
-    elapsed.start();
-    QByteArray body;
-    while (process.state() != QProcess::NotRunning && elapsed.elapsed() < timeoutMs &&
-           !(cancelled && cancelled->load()) && body.size() <= 4 * 1024 * 1024) {
-        process.waitForReadyRead(100);
-        body += process.readAllStandardOutput();
-    }
-    if (process.state() != QProcess::NotRunning) {
-        process.kill();
-        process.waitForFinished(1000);
-        return {};
-    }
-    body += process.readAllStandardOutput();
-    if (body.size() > 4 * 1024 * 1024 || process.exitStatus() != QProcess::NormalExit ||
-        process.exitCode() != 0)
-        return {};
-    return QJsonDocument::fromJson(body).object();
+    const auto body = process.readAllStandardOutput();
+    if (checks)
+        *checks = QJsonDocument::fromJson(body).object().value("statusCheckRollup").toArray();
+    return parse(body);
 }
 
 bool validHead(const QString& head) {
@@ -149,10 +124,10 @@ QJsonArray readWorkflowRuns(const QString& program, const QString& route, const 
         return {};
     const QString slug = route.section(u'/', 3, 4);
     const auto runs =
-        readActions(
-            program, QStringLiteral("github.com"),
-            QStringLiteral("repos/%1/actions/runs?head_sha=%2&per_page=100").arg(slug, head),
-            timeoutMs, cancelled)
+        readGitHub(program, QStringLiteral("github.com"),
+                   QStringLiteral("repos/%1/actions/runs?head_sha=%2&per_page=100").arg(slug, head),
+                   timeoutMs, cancelled)
+            .object()
             .value("workflow_runs")
             .toArray();
     QJsonArray result;
@@ -162,36 +137,6 @@ QJsonArray readWorkflowRuns(const QString& program, const QString& route, const 
             result.append(run);
     }
     return result;
-}
-
-QJsonObject summarizeChecks(const QJsonValue& value) {
-    QJsonObject counts;
-    if (!value.isArray())
-        return counts;
-    counts = {{"pending", 0},   {"succeeded", 0}, {"failed", 0},
-              {"cancelled", 0}, {"other", 0},     {"unknown", 0}};
-    for (const auto& item : value.toArray()) {
-        const auto check = item.toObject();
-        const QString state = check.value("state").toString();
-        const QString status = check.value("status").toString();
-        const QString conclusion = check.value("conclusion").toString();
-        QString key = QStringLiteral("unknown");
-        if ((!status.isEmpty() && status != "COMPLETED") || state == "PENDING" ||
-            state == "EXPECTED")
-            key = QStringLiteral("pending");
-        else if (state == "SUCCESS" || conclusion == "SUCCESS")
-            key = QStringLiteral("succeeded");
-        else if (conclusion == "CANCELLED")
-            key = QStringLiteral("cancelled");
-        else if (conclusion == "SKIPPED" || conclusion == "NEUTRAL")
-            key = QStringLiteral("other");
-        else if (state == "ERROR" || state == "FAILURE" || conclusion == "FAILURE" ||
-                 conclusion == "TIMED_OUT" || conclusion == "ACTION_REQUIRED" ||
-                 conclusion == "STARTUP_FAILURE" || conclusion == "STALE")
-            key = QStringLiteral("failed");
-        counts.insert(key, counts.value(key).toInt() + 1);
-    }
-    return counts;
 }
 
 } // namespace
@@ -219,8 +164,7 @@ teams::PullRequestFact parse(const QByteArray& json) {
             .baseBranch = object.value(QStringLiteral("baseRefName")).toString(),
             .url = object.value(QStringLiteral("url")).toString(),
             .repositoryId = teams::completion::repositoryId(object.value("url").toString()),
-            .checkRollup = summarizeChecks(object.value("statusCheckRollup")),
-            .mergeStateStatus = object.value("mergeStateStatus").toString()};
+            .checkRollup = summarizeChecks(object.value("statusCheckRollup"))};
 }
 
 QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStringList& urls,
@@ -251,31 +195,33 @@ QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStri
         auto fact =
             askOne(directory, tool, url, static_cast<int>(std::min<qint64>(limits.requestMs, left)),
                    cancelled, &timedOut, false);
-        const bool matches =
-            !route.isEmpty() && TeamPullRequestStreams::route(fact.url) == route &&
-            std::any_of(scopes.cbegin(), scopes.cend(), [&fact](const auto& scope) {
-                return fact.headBranch == scope.branch && fact.baseBranch == scope.integration;
-            });
-        if (matches) {
+        const auto matchesScope = [&](const teams::PullRequestFact& candidate) {
+            return !route.isEmpty() && TeamPullRequestStreams::route(candidate.url) == route &&
+                   std::any_of(scopes.cbegin(), scopes.cend(), [&](const auto& scope) {
+                       return candidate.headBranch == scope.branch &&
+                              candidate.baseBranch == scope.integration;
+                   });
+        };
+        if (matchesScope(fact)) {
             const qint64 checkBudget = limits.batchMs - clock.elapsed();
             if (checkBudget > 0 && !(cancelled && cancelled->load())) {
                 bool checksTimedOut = false;
-                const auto checked =
+                auto checked =
                     askOne(directory, tool, route,
                            static_cast<int>(std::min<qint64>(limits.requestMs, checkBudget)),
                            cancelled, &checksTimedOut, true);
                 if (TeamPullRequestStreams::route(checked.url) == route &&
-                    checked.headCommit == fact.headCommit &&
-                    checked.headBranch == fact.headBranch && checked.baseBranch == fact.baseBranch)
-                    fact.checkRollup = checked.checkRollup;
+                    validHead(checked.headCommit))
+                    fact = std::move(checked);
             }
-            fact.workflowRuns = readWorkflowRuns(
-                tool, route, fact.headCommit,
-                static_cast<int>(std::min<qint64>(5000, limits.batchMs - clock.elapsed())),
-                cancelled);
-        } else {
-            fact.checkRollup = {};
+            if (matchesScope(fact))
+                fact.workflowRuns = readWorkflowRuns(
+                    tool, route, fact.headCommit,
+                    static_cast<int>(std::min<qint64>(5000, limits.batchMs - clock.elapsed())),
+                    cancelled);
         }
+        if (!matchesScope(fact))
+            fact.checkRollup = {};
         facts.insert(url, std::move(fact));
         stopped = timedOut;
     }
@@ -317,9 +263,12 @@ QJsonObject readJob(const QJsonObject& execution, const QString& tool,
     const QString slug = execution.value("repository").toString();
     const QString route = jobPullRequest(execution);
     if (!route.isEmpty()) {
+        QElapsedTimer budget;
+        budget.start();
         bool timedOut = false;
+        QJsonArray checks;
         const auto fact = askOne(execution.value("cwd").toString(), program, route, 7000, cancelled,
-                                 &timedOut, true);
+                                 &timedOut, true, &checks);
         if (fact.url.compare(route, Qt::CaseInsensitive) != 0 || !validHead(fact.headCommit) ||
             fact.checkRollup.isEmpty())
             return {};
@@ -327,11 +276,18 @@ QJsonObject readJob(const QJsonObject& execution, const QString& tool,
                            {"repository", slug},
                            {"pull_request", execution.value("pull_request")},
                            {"head_commit", fact.headCommit},
-                           {"checks", fact.checkRollup},
                            {"pr_state", fact.state},
-                           {"merge_state", fact.mergeStateStatus}};
-        if (fact.headCommit != execution.value("head_commit"))
+                           {"checks", fact.checkRollup}};
+        if (fact.headCommit != execution.value("head_commit")) {
             result.insert("outcome", "head_changed");
+        } else if (!checks.isEmpty() && fact.checkRollup.value("pending").toInt() == 0 &&
+                   fact.checkRollup.value("unknown").toInt() == 0 && fact.state == "open") {
+            QJsonObject required;
+            if (!checkRequirements(program, host, slug, fact, checks, budget, cancelled, required))
+                return {};
+            if (!required.isEmpty())
+                result.insert("required_checks", required);
+        }
         return result;
     }
     const QString id = execution.value("run_id").toString();
@@ -339,7 +295,7 @@ QJsonObject readJob(const QJsonObject& execution, const QString& tool,
     QString endpoint = QStringLiteral("repos/%1/actions/runs/%2").arg(slug, id);
     if (attempt > 0)
         endpoint += QStringLiteral("/attempts/%1").arg(attempt);
-    auto run = workflowRun(readActions(program, host, endpoint, 7000, cancelled), slug);
+    auto run = workflowRun(readGitHub(program, host, endpoint, 7000, cancelled).object(), slug);
     if (run.value("run_id") != id || (attempt > 0 && run.value("attempt") != attempt))
         return {};
     run.insert("host", host);

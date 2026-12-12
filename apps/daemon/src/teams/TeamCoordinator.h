@@ -135,7 +135,6 @@ struct PullRequestFact final {
     QString url;
     QString repositoryId;
     QJsonObject checkRollup;
-    QString mergeStateStatus;
     QJsonArray workflowRuns;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;

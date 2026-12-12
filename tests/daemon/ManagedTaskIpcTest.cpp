@@ -89,6 +89,8 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("github-required-check-notify") << "github-notify" << "notify";
         QTest::newRow("github-timeout") << "github-timeout" << "notify";
         QTest::newRow("github-stop") << "github-stop" << "notify";
+        QTest::newRow("github-stop-between-reads") << "github-stop-between" << "notify";
+        QTest::newRow("github-timeout-between-reads") << "github-timeout-between" << "notify";
         QTest::newRow("github-stream-unavailable") << "github-offline" << "resume_on_failure";
 #endif
 #ifdef Q_OS_MACOS
@@ -107,6 +109,9 @@ class ManagedTaskIpcTest final : public QObject {
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const bool github = scenario.startsWith("github-");
         const bool deliverGithub = scenario == "github-resume" || scenario == "github-notify";
+        const bool githubStop = scenario.startsWith("github-stop");
+        const bool githubTimeout = scenario.startsWith("github-timeout");
+        const bool betweenReads = scenario.endsWith("-between");
         const QByteArray previousPath = qgetenv("PATH");
         const auto restorePath = qScopeGuard([&] { qputenv("PATH", previousPath); });
         if (github) {
@@ -129,20 +134,45 @@ class ManagedTaskIpcTest final : public QObject {
                 "\"com.github.pull_request.check_suite.status.changed.v1\"}'\n"
                 "  exec sleep 30 ;;\n"
                 "pr)\n"
-                "  merge_state=CLEAN\n"
-                "  if test -f hold-check && ! test -f release-check; then merge_state=BLOCKED; fi\n"
-                "  printf '{\"state\":\"OPEN\",\"mergeStateStatus\":\"%s\","
+                "  required=''\n"
+                "  if test -f release-check; then\n"
+                "    "
+                "required=',{\"name\":\"required-ci\",\"status\":\"COMPLETED\",\"conclusion\":"
+                "\"SUCCESS\"}'\n"
+                "  fi\n"
+                "  printf "
+                "'{\"state\":\"OPEN\",\"mergeStateStatus\":\"DRAFT\",\"baseRefName\":"
+                "\"integration\","
                 "\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
                 "\"url\":\"https://github.com/octo/widgets/pull/4\","
-                "\"statusCheckRollup\":[{\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"},"
-                "{\"state\":\"SUCCESS\"}]}\\n' \"$merge_state\" ;;\n"
+                "\"statusCheckRollup\":[{\"name\":\"build\",\"status\":\"COMPLETED\","
+                "\"conclusion\":\"SUCCESS\"},"
+                "{\"context\":\"lint\",\"state\":\"SUCCESS\"}%s]}\\n' \"$required\" ;;\n"
                 "api) case \"$4\" in\n"
+                "  repos/octo/widgets/branches/integration)\n"
+                "    echo '{\"name\":\"integration\",\"protected\":true,\"protection\":"
+                "{\"required_status_checks\":{\"contexts\":[\"lint\"]}}}' ;;\n"
+                "  repos/octo/widgets/rules/branches/integration*)\n"
+                "    if test -f hold-check; then\n"
+                "      echo '[{\"type\":\"required_status_checks\",\"parameters\":"
+                "{\"required_status_checks\":[{\"context\":\"required-ci\",\"integration_id\":42}]}"
+                "}]'\n"
+                "    else echo '[]'; fi ;;\n"
+                "  repos/octo/widgets/commits/*/check-runs*)\n"
+                "    echo '{\"check_runs\":[{\"name\":\"required-ci\",\"head_sha\":"
+                "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"app\":{\"id\":42},"
+                "\"status\":\"completed\",\"conclusion\":\"success\"}]}' ;;\n"
                 "  repos/octo/widgets/actions/runs/101/attempts/2) echo "
                 "'{\"id\":101,\"run_attempt\":2,\"head_sha\":"
                 "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"completed\","
                 "\"conclusion\":\"success\",\"updated_at\":\"2026-01-01T00:00:00Z\",\"repository\":"
                 "{\"full_name\":\"octo/widgets\"}}' ;;\n"
                 "  repos/octo/widgets/actions/runs/102) exec sleep 30 ;;\n"
+                "  repos/octo/widgets/actions/runs/103/attempts/2) echo "
+                "'{\"id\":103,\"run_attempt\":2,\"head_sha\":"
+                "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"in_progress\","
+                "\"updated_at\":\"2026-01-01T00:00:00Z\",\"repository\":"
+                "{\"full_name\":\"octo/widgets\"}}' ;;\n"
                 "  *) exit 1 ;;\n"
                 "esac ;;\n"
                 "esac\n");
@@ -221,10 +251,12 @@ class ManagedTaskIpcTest final : public QObject {
                          {"on_completion", policy}};
         if (github) {
             QJsonObject target{{"run_id", "102"}};
-            if (scenario == "github-timeout")
-                spec.insert("timeout_ms", 1200);
-            if (scenario == "github-stop" || scenario == "github-offline" || deliverGithub)
+            if (githubTimeout)
+                spec.insert("timeout_ms", betweenReads ? 2500 : 1200);
+            if (githubStop || scenario == "github-offline" || deliverGithub)
                 host.managedTasks_->startReplyGraceMs_ = 500;
+            if (betweenReads)
+                target = {{"run_id", "103"}, {"attempt", 2}};
             if (scenario == "github-rerun")
                 target = {{"run_id", "101"}, {"attempt", 2}};
             if (scenario == "github-pr" || deliverGithub)
@@ -306,7 +338,7 @@ class ManagedTaskIpcTest final : public QObject {
             QVERIFY(reply.value("accepted").toBool());
             const auto initial = reply.value("task").toObject();
             QCOMPARE(initial.value("task_id"), id);
-            if (scenario == "github-stop") {
+            if (githubStop) {
                 QCOMPARE(reply.value("delivery"), "background");
                 const QJsonObject call{
                     {"jsonrpc", "2.0"},
@@ -318,7 +350,7 @@ class ManagedTaskIpcTest final : public QObject {
                 QTRY_VERIFY(mcp.canReadLine());
                 QVERIFY(!receive(mcp).value("isError").toBool());
                 QTRY_COMPARE(ledger.runtimeTask(id).value("state"), "cancelled");
-            } else if (scenario == "github-timeout") {
+            } else if (githubTimeout) {
                 QCOMPARE(reply.value("delivery"), "inline");
                 QCOMPARE(initial.value("state"), "timed_out");
             } else if (scenario == "github-offline") {
@@ -347,8 +379,11 @@ class ManagedTaskIpcTest final : public QObject {
             const auto details = terminal.value("result").toObject();
             QVERIFY(details.value("outcome").isString());
             QCOMPARE(details.value("repository"), "octo/widgets");
-            if (scenario == "github-stop" || scenario == "github-timeout")
-                QCOMPARE(details.value("run_id"), "102");
+            if (githubStop || githubTimeout) {
+                QCOMPARE(details.value("run_id"), betweenReads ? "103" : "102");
+                if (betweenReads)
+                    QCOMPARE(details.value("attempt"), 2);
+            }
             const auto output = inspector.call(request("session.task.output", {{"task_id", id}}));
             QCOMPARE(output.value("result"), QJsonValue(details));
             QVERIFY(callStart(mcp, 3));

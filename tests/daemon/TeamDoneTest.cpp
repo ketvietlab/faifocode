@@ -629,7 +629,10 @@ class TeamDoneTest final : public QObject {
             "    exit 1\n"
             "    ;;\n"
             "pr)\n"
-            "    case \"$5\" in *statusCheckRollup*) test ! -f checks-offline || exit 1 ;; esac\n"
+            "    case \"$5\" in *statusCheckRollup*)\n"
+            "        test ! -f checks-offline || exit 1\n"
+            "        if test -f pr-new.json; then exec cat pr-new.json; fi\n"
+            "    ;; esac\n"
             "    exec cat pr.json\n"
             "    ;;\n"
             "api)\n"
@@ -701,6 +704,16 @@ class TeamDoneTest final : public QObject {
                                                        {{url, {"feat/a", "other"}}});
         QVERIFY(wrongBase.value(url).workflowRuns.isEmpty());
         QVERIFY(wrongBase.value(url).checkRollup.isEmpty());
+        QVERIFY(write("pr-new.json",
+                      "{\"state\":\"OPEN\",\"headRefName\":\"feat/a\","
+                      "\"baseRefName\":\"integration\",\"headRefOid\":"
+                      "\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"url\":"
+                      "\"https://github.com/octo/widgets/pull/4\",\"statusCheckRollup\":[]}"));
+        const auto changedHead = team_pull_requests::ask(bin.path(), {url}, tool, {}, nullptr,
+                                                         {{url, {"feat/a", "integration"}}})
+                                     .value(url);
+        QCOMPARE(changedHead.headCommit, QString(40, u'b'));
+        QVERIFY(changedHead.workflowRuns.isEmpty());
         QVERIFY(write("checks-offline", {}));
         QVERIFY(write("pr.json", "{\"state\":\"MERGED\",\"headRefName\":\"feat/a\","
                                  "\"baseRefName\":\"integration\",\"headRefOid\":"
@@ -741,12 +754,15 @@ class TeamDoneTest final : public QObject {
         fact.workflowRuns = {run("100", 1, "requested", {}, "2026-01-01"), queued};
         teams_->checkPullRequests(team_);
         QCOMPARE(updates("workflow_run"), 2);
-        fact.workflowRuns = {finished, queued};
+        fact.workflowRuns = {run("100", 1, "pending", {}, "2026-01-01"), queued};
         teams_->checkPullRequests(team_);
         QCOMPARE(updates("workflow_run"), 3);
-        fact.workflowRuns = {run("100", 2, "queued", {}, "2026-01-03"), finished};
+        fact.workflowRuns = {finished, queued};
         teams_->checkPullRequests(team_);
         QCOMPARE(updates("workflow_run"), 4);
+        fact.workflowRuns = {run("100", 2, "queued", {}, "2026-01-03"), finished};
+        teams_->checkPullRequests(team_);
+        QCOMPARE(updates("workflow_run"), 5);
     }
 
     void theProbeRunsTheToolOncePerPullRequestAndReportsItsFailure() {

@@ -40,10 +40,12 @@ successful read if the caller omitted it. A PR wait shares the team's stream
 when available and reconciles with the PR check rollup for the selected head.
 A head change ends that wait with a distinct result. Periodic reads cover
 events unavailable on the preview, reconnect gaps, and known runs without a
-PR stream. An empty rollup waits for checks to appear. An all-green PR rollup
-only completes successfully when GitHub reports a clean merge state for the
-same head. A blocked or unknown merge state can include required checks that
-have yet to report, and can remain blocked by other branch rules. The result records the
+PR stream. An empty rollup waits for checks to appear. The wait reads classic
+branch protection and active branch rulesets for required status-check contexts
+on the base branch. Missing required contexts are pending. Where GitHub requires
+a specific app, the wait verifies that app's check on the pinned head. The CI
+result is independent of mergeability, draft state and review requirements.
+Unavailable rule reads use the existing read-failure retry path. The result records the
 run and attempt or the PR and head, and distinguishes success, failure, remote
 cancellation, deadline, manual Stop and repeated read failure. It is available
 through the existing managed job reply and output tool.

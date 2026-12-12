@@ -92,6 +92,7 @@ class ManagedTaskRuntime final : public QObject {
     void pumpGitHub(const QString& taskId, qint64 now);
     void githubRead(const QString& taskId, const QJsonObject& result);
     void finishGitHub(const QString& taskId, const BackgroundTaskChange& change);
+    void finishStoppedGitHub(const QString& taskId, const QString& reason);
     void shutdownGitHub();
     void startProcess(const QString& taskId);
     void observeProcess(const QString& taskId, const QJsonObject& event);

@@ -246,9 +246,12 @@ void TeamCoordinator::observePullRequestCi(const Team& team, const Task& task,
         const int prevAttempt = previous.value("attempt").toInt();
         const QString prevStatus = previous.value("status").toString();
         const QString prevUpdated = previous.value("updated_at").toString();
+        static const QStringList phases{"requested", "queued",      "waiting",
+                                        "pending",   "in_progress", "completed"};
         if (attempt < prevAttempt || (previous.isEmpty() && updated <= current.oldestUpdate) ||
             (attempt == prevAttempt &&
-             (updated < prevUpdated || (prevStatus == "queued" && status == "requested") ||
+             (updated < prevUpdated ||
+              (updated == prevUpdated && phases.indexOf(status) < phases.indexOf(prevStatus)) ||
               (prevStatus == "completed" && status != "completed") ||
               (prevStatus == "in_progress" && status != "in_progress" && status != "completed"))))
             continue;

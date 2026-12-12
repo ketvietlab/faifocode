@@ -14,18 +14,21 @@ QString outcome(const QJsonObject& result, bool pullRequest) {
     if (pullRequest) {
         if (result.contains("outcome"))
             return result.value("outcome").toString();
-        const auto checks = result.value("checks").toObject();
-        if (checks.value("pending").toInt() == 0 && checks.value("unknown").toInt() == 0) {
-            if (checks.value("failed").toInt() > 0)
-                return QStringLiteral("failure");
-            if (checks.value("cancelled").toInt() > 0)
-                return QStringLiteral("cancelled");
-            if (result.value("merge_state") == "CLEAN" &&
-                (checks.value("succeeded").toInt() > 0 || checks.value("other").toInt() > 0))
-                return QStringLiteral("success");
-        }
         if (result.value("pr_state") != "open")
             return QStringLiteral("pr_closed");
+        const auto checks = result.value("checks").toObject();
+        const auto required = result.value("required_checks").toObject();
+        const auto has = [&](const char* state) {
+            return checks.value(state).toInt() > 0 || required.value(state).toInt() > 0;
+        };
+        if (!has("pending") && !has("unknown")) {
+            if (has("failed"))
+                return QStringLiteral("failure");
+            if (has("cancelled"))
+                return QStringLiteral("cancelled");
+            if (has("succeeded") || has("other"))
+                return QStringLiteral("success");
+        }
         return {};
     }
     if (result.value("status") != "completed")
@@ -83,15 +86,7 @@ void ManagedTaskRuntime::pumpGitHub(const QString& id, const qint64 now) {
     if (watch.reading)
         return;
     if (live->record.value("state") == "stopping") {
-        const auto reason = live->record.value("terminal_target").toString();
-        auto result = live->execution;
-        result.remove("cwd");
-        result.insert("outcome", reason);
-        finishGitHub(id, {.state = reason,
-                          .reason = reason,
-                          .cleanupConfirmed = true,
-                          .neverLaunched = true,
-                          .result = result});
+        finishStoppedGitHub(id, live->record.value("terminal_target").toString());
         return;
     }
     if (now < watch.nextRead || live->record.value("state") != "running")
@@ -158,6 +153,17 @@ void ManagedTaskRuntime::githubRead(const QString& id, const QJsonObject& result
                   .neverLaunched = true,
                   .errorCode = success ? QString{} : resultOutcome,
                   .result = data});
+}
+
+void ManagedTaskRuntime::finishStoppedGitHub(const QString& id, const QString& reason) {
+    auto result = live_.value(id)->execution;
+    result.remove("cwd");
+    result.insert("outcome", reason);
+    finishGitHub(id, {.state = reason,
+                      .reason = reason,
+                      .cleanupConfirmed = true,
+                      .neverLaunched = true,
+                      .result = result});
 }
 
 void ManagedTaskRuntime::finishGitHub(const QString& id, const BackgroundTaskChange& change) {

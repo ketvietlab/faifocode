@@ -423,11 +423,7 @@ void ManagedTaskRuntime::stopTask(const QString& id, const QString& reason) {
             live->github->cancelled->store(true);
         if (live->github && live->github->reading)
             return;
-        finishGitHub(id, {.state = reason,
-                          .reason = reason,
-                          .cleanupConfirmed = true,
-                          .neverLaunched = true,
-                          .result = {{"outcome", reason}}});
+        finishStoppedGitHub(id, reason);
         return;
     }
     live->execution = {};
