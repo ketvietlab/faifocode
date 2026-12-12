@@ -259,6 +259,8 @@ class TeamProtocolTest final : public QObject {
         const auto saved = call("team.plan.save", planArgs(0, ownerDraft));
         QVERIFY(saved.value("ok").toBool());
         QCOMPARE(saved.value("revision").toInteger(), 1);
+        QCOMPARE(call("team.get", {}).value("team").toObject().value("revision"),
+                 team.value("revision"));
         QCOMPARE(call("team.plan.save", planArgs(0, "# Stale")).value("error_code"),
                  QJsonValue("stale_revision"));
         QVERIFY(!call("team.plan.get", {}, "cloud-control-v2").value("ok").toBool());
@@ -294,6 +296,10 @@ class TeamProtocolTest final : public QObject {
                      .value("team")
                      .toObject()
                      .contains("plan_markdown"));
+        const auto cleared = call("team.plan.save", planArgs(2, {}));
+        QVERIFY(cleared.value("ok").toBool());
+        QCOMPARE(cleared.value("revision").toInteger(), 3);
+        QCOMPARE(call("team.plan.get", {}).value("markdown").toString(), QString{});
     }
 
     // A path that was no repository when it was first asked about is asked again (#473): its

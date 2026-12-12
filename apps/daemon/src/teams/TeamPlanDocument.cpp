@@ -1,6 +1,7 @@
 #include "teams/TeamCoordinator.h"
 
 #include "runtime/TeamGit.h"
+#include "storage/LocalJournal.h"
 
 #include <algorithm>
 #include <limits>
@@ -23,17 +24,23 @@ TeamResult TeamCoordinator::savePlanDocument(qint64 teamId, qint64 expectedRevis
                     TeamError{"stale_revision", "The plan changed. Read it before saving again."}};
     if (team->planRevision == std::numeric_limits<qint64>::max())
         return {.error = TeamError{"plan_unavailable", "The plan revision limit was reached."}};
-    if (const auto error = team_git::planningMarkdownError(markdown); !error.isEmpty())
-        return {.error = TeamError{"invalid_payload", error}};
-    if (team->planMarkdown == markdown)
+    if (!markdown.trimmed().isEmpty())
+        if (const auto error = team_git::planningMarkdownError(markdown); !error.isEmpty())
+            return {.error = TeamError{"invalid_payload", error}};
+    const auto body = markdown.trimmed().isEmpty() ? QString{} : markdown;
+    if (team->planRevision > 0 && team->planMarkdown == body)
         return {.teamId = teamId};
 
-    const Team before = *team;
-    team->planMarkdown = markdown;
-    ++team->planRevision;
-    // A document edit keeps the team's activity and dispatch state as it was.
-    if (const auto failed = commit(*team, before, actor, {}))
-        return {.error = failed};
+    // The document has its own revision. Saving it does not commit a board action or pump reviews.
+    Team updated = *team;
+    updated.planMarkdown = body;
+    ++updated.planRevision;
+    QString error;
+    if (!journal_->saveTeam(teamId, team->revision, toJson(updated), updated.memberSessions(),
+                            &error))
+        return {.error = TeamError{"journal_error",
+                                   error.isEmpty() ? "The plan could not be saved." : error}};
+    *team = std::move(updated);
     return {.teamId = teamId};
 }
 

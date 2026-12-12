@@ -433,6 +433,7 @@ class TeamTaskTest final : public QObject {
     void anExistingPlanningRoundStopsBlockingTheBoard() {
         const auto prerequisite = task("Shared changes");
         const auto first = task("Optimization", {prerequisite});
+        const auto next = task("Measure the optimization");
         QVERIFY(teams_->assignTask(team_, first, "dev1", "lead").ok());
         Team older = *teams_->team(team_);
         older.planning = true;
@@ -460,6 +461,8 @@ class TeamTaskTest final : public QObject {
             team_, {{"expected_team_revision", loaded->revision}, {"request_id", "legacy-action"}},
             "user");
         QVERIFY(!oldPlanAction.ok());
+        QVERIFY(teams_->assignTask(team_, next, "dev2", "lead").ok());
+        QCOMPARE(get(next).owner, QStringLiteral("dev2"));
         QVERIFY(teams_->updateTask(team_, first, {{"depends_on", QJsonArray{}}}, "lead").ok());
         QVERIFY(teams_->moveTask(team_, first, state::inProgress, "dev1").ok());
         const int queued = teams_->team(team_)->outbox.size();

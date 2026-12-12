@@ -10,7 +10,7 @@ The `teams.plan_document/1` capability selects this contract. Desktop sends
 `planning_mode: "document"` at creation and uses the authenticated local commands
 `team.plan.get` and `team.plan.save`. Read and save return the Markdown and its
 revision. Save requires `expected_revision` so simultaneous edits cannot silently
-overwrite each other. Current Markdown is stored in the private team journal and
+overwrite each other and uses a revision independent of the board. Current Markdown is stored in the private team journal and
 excluded from team lists and broadcasts. It is independent of Git, task state,
 task dependencies, task review, and assignment. Saving or exporting it never
 creates tasks or starts a turn.
