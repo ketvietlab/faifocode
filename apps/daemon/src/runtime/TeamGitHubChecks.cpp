@@ -250,8 +250,7 @@ bool checkWorkflows(const QString& program, const QString& host, const QString& 
                  run.value("event") != "pull_request_target"))
                 continue;
             const auto pulls = run.value("pull_requests").toArray();
-            if (!pulls.isEmpty() &&
-                std::none_of(pulls.cbegin(), pulls.cend(), [pullRequest](const QJsonValue& pull) {
+            if (std::none_of(pulls.cbegin(), pulls.cend(), [pullRequest](const QJsonValue& pull) {
                     return pull.toObject().value("number").toInteger() == pullRequest;
                 }))
                 continue;
@@ -345,24 +344,27 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
         return false;
     for (auto entry = required->checks.cbegin(); entry != required->checks.cend(); ++entry) {
         const bool hasRun = reportedRuns.contains(entry.key());
-        if (!hasRun && !reportedStatuses.contains(entry.key())) {
+        const bool hasStatus = reportedStatuses.contains(entry.key());
+        if (!hasRun && !hasStatus) {
             addRequiredResults(counts, {});
             continue;
         }
         for (const qint64 app : entry.value()) {
             if (app <= 0)
                 continue;
-            QJsonArray authored;
-            for (const auto& value : *statuses) {
-                const auto check = value.toObject();
-                if (check.value("app_id").toInteger() == app &&
-                    check.value("context") == entry.key())
-                    authored.append(check);
+            if (hasStatus) {
+                QJsonArray authoredStatuses;
+                for (const auto& value : *statuses) {
+                    const auto status = value.toObject();
+                    if (status.value("app_id").toInteger() == app &&
+                        status.value("context") == entry.key())
+                        authoredStatuses.append(status);
+                }
+                addRequiredResults(counts, authoredStatuses);
             }
-            if (!hasRun) {
-                addRequiredResults(counts, authored);
+            if (!hasRun)
                 continue;
-            }
+            QJsonArray authoredRuns;
             const QString name = QString::fromLatin1(QUrl::toPercentEncoding(entry.key()));
             const auto response =
                 readGitHub(
@@ -378,11 +380,11 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
                 if (check.value("app").toObject().value("id").toInteger() == app &&
                     check.value("head_sha") == fact.headCommit &&
                     check.value("name") == entry.key())
-                    authored.append(QJsonObject{
+                    authoredRuns.append(QJsonObject{
                         {"status", check.value("status").toString().toUpper()},
                         {"conclusion", check.value("conclusion").toString().toUpper()}});
             }
-            addRequiredResults(counts, authored);
+            addRequiredResults(counts, authoredRuns);
         }
     }
     return checkWorkflows(program, host, slug, pullRequest, fact.headCommit, required->workflows,

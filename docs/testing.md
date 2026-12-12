@@ -2474,9 +2474,9 @@ suites for changes to the typed wait. The IPC fixture covers fake GitHub CLI
 reads, pinned rerun attempts, a PR with multiple checks and preview fallback,
 start retry, Stop and deadline during and between reads, and failed reads.
 The draft PR fixtures exercise delayed app-specific check runs, app-authored
-commit statuses, ruleset-required workflows, and background resume and notify
-delivery. Use fake CLI and provider fixtures
-without live provider opt-ins.
+commit statuses with and without a same-name check run, ruleset-required workflows
+with absent PR association, and background resume and notify delivery. Use fake
+CLI and provider fixtures without live provider opt-ins.
 
 ## Evidence-gated team routing (ADR 0129)
 

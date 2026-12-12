@@ -88,7 +88,9 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("github-required-check-resume") << "github-resume" << "resume";
         QTest::newRow("github-required-check-notify") << "github-notify" << "notify";
         QTest::newRow("github-required-workflow") << "github-required-workflow" << "notify";
+        QTest::newRow("github-required-workflow-pr") << "github-required-workflow-pr" << "notify";
         QTest::newRow("github-required-app-status") << "github-required-app-status" << "notify";
+        QTest::newRow("github-required-same-name") << "github-required-same-name" << "notify";
         QTest::newRow("github-timeout") << "github-timeout" << "notify";
         QTest::newRow("github-stop") << "github-stop" << "notify";
         QTest::newRow("github-stop-between-reads") << "github-stop-between" << "notify";
@@ -110,8 +112,11 @@ class ManagedTaskIpcTest final : public QObject {
         QVERIFY(directory.isValid());
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const bool github = scenario.startsWith("github-");
-        const bool requiredWorkflow = scenario == "github-required-workflow";
-        const bool requiredAppStatus = scenario == "github-required-app-status";
+        const bool requireWorkflowAssociation = scenario == "github-required-workflow-pr";
+        const bool sameName = scenario == "github-required-same-name";
+        const bool requiredWorkflow =
+            scenario == "github-required-workflow" || requireWorkflowAssociation;
+        const bool requiredAppStatus = scenario == "github-required-app-status" || sameName;
         const bool deliverGithub = scenario == "github-resume" || scenario == "github-notify" ||
                                    requiredWorkflow || requiredAppStatus;
         const bool githubStop = scenario.startsWith("github-stop");
@@ -142,6 +147,10 @@ class ManagedTaskIpcTest final : public QObject {
                 "  required=''\n"
                 "  if test -f app-status; then\n"
                 "    required=',{\"context\":\"required-ci\",\"state\":\"SUCCESS\"}'\n"
+                "    if test -f same-name; then\n"
+                "      required=\"$required\",'{\"name\":\"required-ci\","
+                "\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}'\n"
+                "    fi\n"
                 "  elif test -f release-check && ! test -f workflow-rule; then\n"
                 "    "
                 "required=',{\"name\":\"required-ci\",\"status\":\"COMPLETED\",\"conclusion\":"
@@ -172,14 +181,16 @@ class ManagedTaskIpcTest final : public QObject {
                 "  repositories/900) echo '{\"id\":900,\"full_name\":\"octo/shared-ci\"}' ;;\n"
                 "  repos/octo/widgets/actions/runs\\?head_sha=*)\n"
                 "    workflow='octo/other/.github/workflows/required.yml@main'\n"
-                "    if test -f release-check; then "
+                "    pulls='[{\"number\":4}]'\n"
+                "    if test -f no-workflow-pr && ! test -f release-check; then pulls='[]'; fi\n"
+                "    if test -f no-workflow-pr || test -f release-check; then "
                 "workflow='octo/shared-ci/.github/workflows/required.yml@main'; fi\n"
                 "    printf '{\"workflow_runs\":[{\"path\":\"%s\",\"id\":888,\"run_attempt\":1,"
                 "\"created_at\":\"2026-01-01T00:00:00Z\",\"event\":\"pull_request\","
                 "\"head_sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
                 "\"repository\":{\"id\":1,\"full_name\":\"octo/widgets\"},"
-                "\"pull_requests\":[{\"number\":4}],\"status\":\"completed\","
-                "\"conclusion\":\"success\"}]}\\n' \"$workflow\" ;;\n"
+                "\"pull_requests\":%s,\"status\":\"completed\","
+                "\"conclusion\":\"success\"}]}\\n' \"$workflow\" \"$pulls\" ;;\n"
                 "  repos/octo/widgets/commits/*/statuses*)\n"
                 "    bot='other-app'\n"
                 "    if test -f release-check; then bot='ci-app'; fi\n"
@@ -188,7 +199,8 @@ class ManagedTaskIpcTest final : public QObject {
                 "  apps/ci-app) echo '{\"slug\":\"ci-app\",\"id\":42}' ;;\n"
                 "  apps/other-app) echo '{\"slug\":\"other-app\",\"id\":43}' ;;\n"
                 "  repos/octo/widgets/commits/*/check-runs*)\n"
-                "    if test -f app-status; then echo '{\"check_runs\":[]}'; exit 0; fi\n"
+                "    if test -f app-status && ! test -f same-name; then "
+                "echo '{\"check_runs\":[]}'; exit 0; fi\n"
                 "    echo '{\"check_runs\":[{\"name\":\"required-ci\",\"head_sha\":"
                 "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"app\":{\"id\":42},"
                 "\"status\":\"completed\",\"conclusion\":\"success\"}]}' ;;\n"
@@ -215,6 +227,10 @@ class ManagedTaskIpcTest final : public QObject {
             if (requiredWorkflow || requiredAppStatus) {
                 QFile rule(directory.filePath(requiredWorkflow ? "workflow-rule" : "app-status"));
                 QVERIFY(rule.open(QIODevice::WriteOnly));
+            }
+            if (requireWorkflowAssociation || sameName) {
+                QFile regression(directory.filePath(sameName ? "same-name" : "no-workflow-pr"));
+                QVERIFY(regression.open(QIODevice::WriteOnly));
             }
             qputenv("PATH", QFile::encodeName(cwd) + ':' + previousPath);
         }
@@ -428,6 +444,7 @@ class ManagedTaskIpcTest final : public QObject {
                      terminal.value("completion_event_id"));
             QCOMPARE(tasks().size(), 1);
             if (deliverGithub) {
+                QCOMPARE(details.value("outcome"), "success");
                 host.sessions_["owner"].stored.state = "ready";
                 const auto eventId = terminal.value("completion_event_id");
                 if (policy == "resume") {
