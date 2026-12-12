@@ -506,7 +506,9 @@ class TeamStorageTest final : public QObject {
         for (const QJsonValue& row : storage().value("worktrees").toArray())
             QVERIFY(!row.toObject().contains("removal"));
         // A run after the restart is numbered above the one before it, so a desktop that
-        // dismissed the old summary still shows the new one.
+        // dismissed the old summary still shows the new one. The manual cleanup counter
+        // resets to the wall clock after restart, so allow the next millisecond to begin.
+        QTRY_VERIFY(QDateTime::currentMSecsSinceEpoch() > started.value("run").toInteger());
         host_.holdAnswers = false;
         const QJsonObject next = cleanup({first});
         QVERIFY(next.value("run").toInteger() > started.value("run").toInteger());
