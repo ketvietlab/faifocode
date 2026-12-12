@@ -441,6 +441,8 @@ const teams::Task* SessionHost::planningDeliveryTask(const AgentMessageRecord& m
 bool SessionHost::teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const {
     if (!managedPlanningAssignment(message))
         return false;
+    if (teams_ && teams_->dependencyResumeWaitsForTask(message.toSession, message.id))
+        return true;
     const auto* task = planningDeliveryTask(message);
     const auto session = sessions_.constFind(message.toSession);
     return task && session != sessions_.cend() && !task->worktree.isEmpty() &&

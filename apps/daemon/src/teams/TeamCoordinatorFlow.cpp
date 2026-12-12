@@ -40,6 +40,16 @@ TeamMessage heldMessage(const Team& team, const QJsonObject& json) {
             .planningAssignment = json.value(QStringLiteral("planning_assignment")).toBool()};
 }
 
+bool resumeWaitsForOtherTask(const Team& team, const QJsonObject& entry) {
+    if (entry.value("kind") != "dependency_resume")
+        return false;
+    const auto owner = entry.value("to").toString();
+    const auto target = entry.value("task_id").toString();
+    return std::any_of(team.tasks.cbegin(), team.tasks.cend(), [&](const Task& task) {
+        return task.owner == owner && task.id != target && task.state == state::inProgress;
+    });
+}
+
 // T-9: what the leader's own session did needs nothing from it. The user's, a developer's, a
 // reviewer's and the daemon's updates stay actionable, as does a former leader's after a
 // handover: only the leader at the time of sending is skipped.
@@ -371,7 +381,7 @@ void TeamCoordinator::sendFromOutbox() {
             if (waiting.contains(session))
                 continue;
             if (outboxBackoff_.contains(entry.value("id").toString()) ||
-                holdForQuiet(*team, entry)) {
+                resumeWaitsForOtherTask(*team, entry) || holdForQuiet(*team, entry)) {
                 waiting.insert(session);
                 continue;
             }
@@ -461,6 +471,18 @@ QString TeamCoordinator::planningAssignmentTask(const QString& sessionId,
             return entry.value("task_id").toString();
         }
     return {};
+}
+
+bool TeamCoordinator::dependencyResumeWaitsForTask(const QString& sessionId,
+                                                   const QString& messageId) const {
+    const auto* current = teamOf(sessionId);
+    return current && !messageId.isEmpty() &&
+           std::any_of(
+               current->outbox.cbegin(), current->outbox.cend(), [&](const QJsonValue& value) {
+                   const auto entry = value.toObject();
+                   return entry.value("id") == messageId && entry.value("to") == sessionId &&
+                          resumeWaitsForOtherTask(*current, entry);
+               });
 }
 
 bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& message) const {

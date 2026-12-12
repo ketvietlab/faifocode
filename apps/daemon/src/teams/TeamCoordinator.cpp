@@ -446,8 +446,11 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
                 wait != waits_.cend() && wait->taskId == update.taskId)
                 cancelWait(session);
         }
-        scheduleOutbox();
     }
+    if (resumesQueued || (!team.outbox.isEmpty() &&
+                          std::any_of(committedUpdates.cbegin(), committedUpdates.cend(),
+                                      [](const Update& update) { return update.kind == "state"; })))
+        scheduleOutbox();
     if (team.reviewsWaiting())
         pumpReviews(team.id);
     return std::nullopt;
