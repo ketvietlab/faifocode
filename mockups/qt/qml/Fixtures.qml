@@ -59,13 +59,21 @@ QtObject {
         + "Out of scope: the account flow and pricing."
     readonly property var pullRequests: [
         { repo: "cinder-labs/cinder-trail", number: 418, title: "Show pending sync in settings",
-          state: "Open", checks: "Running", task: "T-6", team: "release", conversations: ["4821", "8215"] },
-        { repo: "cinder-labs/cinder-trail", number: 421, title: "Verify queued uploads after reconnecting",
+          state: "Open", draft: true, checks: "Running", task: "T-6", team: "release", conversations: ["4821", "8215"] },
+        { repo: "cinder-labs/cinder-trail", number: 421,
+          title: "Verify queued uploads after reconnecting to the offline field library",
           state: "Open", checks: "Failed", task: "T-5", team: "release", conversations: ["4821", "8213"] },
         { repo: "cinder-labs/cinder-trail", number: 405, title: "Restore a saved note after restart",
-          state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821"] }
+          state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821", "2035"] }
     ]
     readonly property var pullRequestsInterrupted: ["8213"]
+    function pullRequestsFor(teamId, conversationNumber) {
+        return pullRequests.filter(request => teamId ? request.team === teamId
+                                      : request.conversations.includes(conversationNumber))
+    }
+    function hasOpenPullRequests(teamId, conversationNumber) {
+        return pullRequestsFor(teamId, conversationNumber).some(request => request.state === "Open")
+    }
 
     readonly property var repositories: [
         {

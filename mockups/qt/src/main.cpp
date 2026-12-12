@@ -93,6 +93,26 @@ QQuickItem* findVisibleItem(QQuickItem* root, const QString& name) {
     return nullptr;
 }
 
+bool checkPullRequestRow(QQuickWindow* window, int number, bool wraps = false) {
+    const auto find = [window, number](const char* prefix) {
+        return findVisibleItem(window->contentItem(),
+                               QString::fromLatin1(prefix) + QString::number(number));
+    };
+    return QTest::qWaitFor(
+        [&] {
+            const auto* row = find("pullRequestRow");
+            const auto* summary = find("pullRequestSummary");
+            const auto* github = find("pullRequestGitHub");
+            const auto* title = find("pullRequestTitle");
+            return row && summary && github && title && summary->width() > 0 &&
+                   github->width() >= github->implicitWidth() &&
+                   summary->x() + summary->width() < github->x() &&
+                   qAbs(github->x() + github->width() - row->width()) <= 1 &&
+                   (!wraps || title->property("lineCount").toInt() >= 2);
+        },
+        1000);
+}
+
 bool checkPullRequests(QQuickWindow* window) {
     const auto failed = [](const char* step) {
         qWarning("Pull requests fixture check failed at %s", step);
@@ -120,18 +140,21 @@ bool checkPullRequests(QQuickWindow* window) {
         return QMetaObject::invokeMethod(window, "openPullRequestConversation",
                                          Q_ARG(QVariant, QString::fromLatin1(number)));
     };
-    if (!click("workspacePullRequests") || !click("workspacePullRequests"))
+    if (!find("workspacePullRequestsDot") || !click("workspacePullRequests") ||
+        !click("workspacePullRequests"))
         return failed("workspace toolbar");
     const auto* details = find("workspaceDetailsPane");
     if (!details || details->property("tabCount").toInt() != 1)
         return failed("duplicate tab");
     if (!QTest::qWaitFor(
             [&] {
-                return hasText("pullRequestChecks418", "CI: Running") &&
+                return hasText("pullRequestState418", "Draft") &&
+                       hasText("pullRequestChecks418", "CI: Running") &&
                        hasText("pullRequestChecks421", "CI: Failed");
             },
             1000) ||
-        find("pullRequestChecks405"))
+        find("pullRequestChecks405") || !checkPullRequestRow(window, 418) ||
+        !checkPullRequestRow(window, 421))
         return failed("Open filter");
     auto* filter = find("pullRequestFilter");
     if (!filter)
@@ -166,8 +189,22 @@ bool checkPullRequests(QQuickWindow* window) {
                 return empty && empty->isVisible();
             },
             1000) ||
-        find("pullRequestChecks418"))
+        find("pullRequestChecks418") || find("workspacePullRequestsDot"))
         return failed("empty conversation");
+    if (!selectConversation("2035") || find("workspacePullRequestsDot"))
+        return failed("conversation with only a merged PR");
+    filter = find("pullRequestFilter");
+    if (!filter)
+        return failed("merged conversation filter");
+    filter->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_End);
+    if (!QTest::qWaitFor([&] { return hasText("pullRequestState405", "Merged"); }, 1000) ||
+        find("workspacePullRequestsDot") || !checkPullRequestRow(window, 405))
+        return failed("merged PR in All filter");
+    if (!selectConversation("8215") ||
+        !QTest::qWaitFor([&] { return hasText("pullRequestState418", "Draft"); }, 1000) ||
+        !find("workspacePullRequestsDot") || find("pullRequestChecks421"))
+        return failed("conversation with only an open draft");
     if (!selectConversation("8213") ||
         !QTest::qWaitFor([&] { return hasText("pullRequestChecks421", "CI: Failed"); }, 1000) ||
         !click("retryPullRequests") || !hasText("pullRequestChecks421", "CI: Passed"))
@@ -178,7 +215,7 @@ bool checkPullRequests(QQuickWindow* window) {
         return failed("Work report and PR tab reselection");
     if (!QMetaObject::invokeMethod(window, "openTeam",
                                    Q_ARG(QVariant, QStringLiteral("release"))) ||
-        !click("teamPullRequests") || !click("teamPullRequests"))
+        !find("teamPullRequestsDot") || !click("teamPullRequests") || !click("teamPullRequests"))
         return failed("team toolbar");
     auto* teamDetails = find("teamDetailsPane");
     const auto* teamPane =
@@ -192,7 +229,8 @@ bool checkPullRequests(QQuickWindow* window) {
     return QTest::qWaitFor(
                [&] {
                    const auto* empty = find("emptyPullRequests");
-                   return empty && empty->isVisible() && !find("pullRequestReference418");
+                   return empty && empty->isVisible() && !find("pullRequestReference418") &&
+                          !find("teamPullRequestsDot");
                },
                1000) ||
            failed("empty team");
@@ -399,11 +437,22 @@ int main(int argc, char* argv[]) {
                                    controller.initialState == QLatin1String("decision");
         const bool checkRequests = controller.initialScreen == QLatin1String("workspace") &&
                                    controller.initialState == QLatin1String("pull-requests-test");
+        const bool checkNarrowRequestRows =
+            window->width() == 1024 &&
+            ((controller.initialScreen == QLatin1String("workspace") &&
+              controller.initialState == QLatin1String("pull-requests-all")) ||
+             (controller.initialScreen == QLatin1String("teams") &&
+              controller.initialState == QLatin1String("pull-requests")));
         QTimer::singleShot(
-            1200, window, [window, evidenceValid, checkLanguage, checkDecision, checkRequests] {
+            1200, window,
+            [window, evidenceValid, checkLanguage, checkDecision, checkRequests,
+             checkNarrowRequestRows] {
                 const bool languageValid = !checkLanguage || checkTeamLanguages(window);
                 const bool decisionValid = !checkDecision || checkDecisionKeys(window);
-                const bool requestsValid = !checkRequests || checkPullRequests(window);
+                const bool requestsValid =
+                    (!checkRequests || checkPullRequests(window)) &&
+                    (!checkNarrowRequestRows ||
+                     (checkPullRequestRow(window, 418) && checkPullRequestRow(window, 421, true)));
                 if (!decisionValid)
                     qWarning("Decision fixture keyboard check failed");
                 if (!requestsValid)

@@ -53,7 +53,11 @@ interrupted updates. Retry simulates the next CI result. Select a conversation
 in the sidebar to see its own PRs. Use `--screen=teams --state=pull-requests`
 for PRs identified by team task.
 
-Open on GitHub previews the destination for the fictional repository.
+The toolbar dot indicates an open PR in the selected scope, including drafts.
+Open on GitHub sits at the right of each row and previews the destination for
+the fictional repository. In a narrow pane, the right-aligned arrow retains
+the action label as its tooltip and accessible name. Use
+`--size=1024x640 --zoom=1.25` to review title wrapping.
 Run the toolbar, tab, filter, scope, retry and Work report checks in both themes:
 
 ```sh

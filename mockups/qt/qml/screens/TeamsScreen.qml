@@ -1060,6 +1060,7 @@ Item {
             PageHeading {
                 width: parent.width
                 wrapTitle: teamDetails.visible || !!(screen.team && screen.team.planningDemo)
+                stackActions: teamDetails.visible && width < screen.px(410)
                 eyebrow: screen.team && screen.team.paused ? screen.copy("TEAM · PAUSED") : screen.copy("TEAM")
                 title: screen.team ? screen.team.name : ""
                 FaifoButton {
@@ -1069,12 +1070,10 @@ Item {
                     enabled: !screen.full
                     onClicked: addMemberDialog.open()
                 }
-                FaifoIconButton {
+                PullRequestsButton {
                     objectName: "teamPullRequests"
                     anchors.verticalCenter: parent.verticalCenter
-                    iconName: "pull-request"
-                    text: "Pull requests"
-                    Accessible.name: text
+                    hasOpenPullRequests: Fixtures.hasOpenPullRequests(screen.pullRequestTeamId, "")
                     onClicked: screen.openPullRequests()
                 }
                 FaifoIconButton {
