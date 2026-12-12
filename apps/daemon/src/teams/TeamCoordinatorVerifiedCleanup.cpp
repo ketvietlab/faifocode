@@ -14,18 +14,56 @@ constexpr int maxAttempts = 3;
 constexpr int pollMs = 2000;
 } // namespace
 
+void TeamCoordinator::noteCleanupExecutionContext(const QString& sessionId,
+                                                  const QString& worktree) {
+    const Team* board = teamOf(sessionId);
+    const auto owner = board ? host_->teamConversation(sessionId) : std::nullopt;
+    if (!owner || owner->provider.isEmpty() || worktree.isEmpty() || owner->worktree != worktree)
+        return;
+    Team* team = mutableTeam(board->id);
+    for (auto& task : team->tasks) {
+        if (task.state != state::inProgress || task.owner != sessionId ||
+            task.worktree != owner->worktree)
+            continue;
+        const QJsonObject context{{"owner", sessionId},
+                                  {"generation", owner->generation},
+                                  {"provider", owner->provider},
+                                  {"model", owner->model},
+                                  {"worktree", task.worktree}};
+        if (task.cleanupExecutionContext != context) {
+            const Team before = *team;
+            task.cleanupExecutionContext = context;
+            (void)commit(*team, before, QStringLiteral("daemon"), {});
+        }
+        return;
+    }
+}
+
 QJsonObject TeamCoordinator::verifiedWorktreeIntent(const Team& team, const Task& task,
-                                                    const QJsonObject& evidence) const {
+                                                    const QJsonObject& evidence,
+                                                    const QString& before) const {
     auto intent = evidence;
     intent.insert("path", task.worktree);
     intent.insert("repository", taskScope(team, task).repository);
     intent.insert("identity", host_->cleanupWorktreeIdentity(task.worktree));
-    if (const auto owner = host_->teamConversation(task.owner)) {
-        intent.insert("provider", owner->provider);
-        intent.insert("model", owner->model);
-        intent.insert("owner", owner->sessionId);
-        intent.insert("generation", owner->generation);
+    auto context = task.cleanupExecutionContext;
+    if (context.value("owner") != task.owner || context.value("worktree") != task.worktree) {
+        context = {};
+        if (const auto owner = host_->teamConversation(task.owner)) {
+            const auto cutoff = before.isEmpty()
+                                    ? QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)
+                                    : before;
+            const auto provider = journal_->turnProviderInCheckout(
+                owner->sessionId, owner->generation, task.worktree, cutoff, owner->provider);
+            if (!provider.isEmpty())
+                context = {{"owner", owner->sessionId},
+                           {"generation", owner->generation},
+                           {"provider", provider}};
+        }
     }
+    for (const auto key : {"owner", "generation", "provider", "model"})
+        if (context.contains(key))
+            intent.insert(key, context.value(key));
     intent.insert("state", "queued");
     return intent;
 }
@@ -68,7 +106,7 @@ void TeamCoordinator::recoverVerifiedWorktreeCleanup(qint64 teamId) {
                 host_->completionRepository(snapshot, task) != repository ||
                 host_->taskCommit(scope, task) != task.headCommit)
                 break;
-            const auto intent = verifiedWorktreeIntent(snapshot, task, evidence);
+            const auto intent = verifiedWorktreeIntent(snapshot, task, evidence, entry->at);
             const auto identity = intent.value("identity").toString();
             bool dated = false;
             const auto born = identity.section(QLatin1Char('|'), -1).toLongLong(&dated);
@@ -124,7 +162,10 @@ void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString
                            error.message.contains("did not answer in time") ||
                            error.message.contains("is busy before Git removal") ||
                            error.message.contains("using this worktree as its working directory");
-    if (!journalFailure && (!transient || attempt >= maxAttempts)) {
+    const QFileInfo checkout(task->worktree);
+    const bool reconcile = !checkout.exists() && !checkout.isSymLink() &&
+                           !previous.value("reconcile_only").toBool() && attempt > 0;
+    if (!journalFailure && !reconcile && (!transient || attempt >= maxAttempts)) {
         finishVerifiedWorktreeCleanup(teamId, taskId, QStringLiteral("kept"), error.message);
         return;
     }
@@ -132,6 +173,8 @@ void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString
     // After Git may have succeeded, recovery must reconcile the same dispatch.
     if (!journalFailure || QFileInfo(task->worktree).isDir())
         next.insert("state", "ready");
+    if (reconcile)
+        next.insert("reconcile_only", true);
     next.insert("reason", error.message);
     next.insert("retry_at",
                 QDateTime::currentMSecsSinceEpoch() + (5000LL << std::max(0, attempt - 1)));
@@ -172,7 +215,6 @@ void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& 
         intent.value("pull_request") != task->pullRequest ||
         intent.value("accepted_head") != task->headCommit ||
         intent.value("accepted_branch") != task->branch ||
-        (!QFileInfo(path).isDir() && intent.value("git_attempt").toInt() == 0) ||
         intent.value("identity").toString().isEmpty()) {
         finishVerifiedWorktreeCleanup(
             teamId, taskId, QStringLiteral("kept"),
@@ -195,7 +237,18 @@ void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& 
         later();
         return;
     }
-    if (status == "ready" || status == "removing") {
+    const QFileInfo checkout(path);
+    if (!checkout.exists() && !checkout.isSymLink() && !intent.value("reconcile_only").toBool()) {
+        auto next = intent;
+        next.insert("state", "ready");
+        next.insert("reconcile_only", true);
+        if (!updateVerifiedWorktreeCleanup(teamId, taskId, intent, next)) {
+            later();
+            return;
+        }
+        intent = next;
+    }
+    if (intent.value("state") == "ready" || intent.value("state") == "removing") {
         if (const auto refusal = removalRefusal(teamId, taskId, QStringLiteral("daemon"))) {
             finishVerifiedWorktreeCleanup(teamId, taskId, QStringLiteral("kept"), refusal->message);
             return;
@@ -250,6 +303,10 @@ void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& 
                 next.insert("state", "ready");
                 next.remove("reason");
                 next.remove("retry_at");
+            } else if (result == "capacity") {
+                // Admission did not create a job. Preserve its request key and model slot.
+                next.insert("reason", detail);
+                next.insert("retry_at", QDateTime::currentMSecsSinceEpoch() + 5000);
             } else {
                 const int attempt = intent.value("attempt").toInt();
                 const bool retry = result == "retry" && attempt < maxAttempts;

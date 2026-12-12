@@ -89,6 +89,11 @@ model. Duplicates are skipped. Three attempts rotate through available choices w
 5- and 10-second backoffs. Provider or owner context loss and known sign-in failures keep
 the worktree with a reason. The workflow never changes provider. A missing catalog or
 temporary model failure may retry within the same attempt limit.
+The task records the provider and model from its owner's turn in the task worktree.
+For older tasks, the daemon checks the journal for a turn in that checkout before
+the merge and derives its provider from the recorded switch history. When it
+cannot establish that context, it keeps the checkout with a reason. A full managed
+queue delays admission with the same request key and model slot.
 
 The task shows the durable cleanup phase and last reason in its details payload.
 A daemon restart reconciles the last managed attempt using its request key, or the
@@ -97,6 +102,9 @@ from complete daemon PR evidence and a matching checkout that predates the merge
 An idle checkout can proceed after a busy conversation ends. Git timeouts and worktree
 processes have bounded retries. A rejected relocation, changed identity, protection
 refusal or exhausted attempts keep the worktree available for manual inspection.
+The Git worker rechecks the origin and checks for processes after reading the branch
+and head. If a checkout disappears before dispatch or during the last retry, the
+saved registration can still be reconciled through the scoped missing-checkout path.
 
 After a verified squash or rebase, the remote source ref can disappear. Automatic PR
 cleanup can remove its linked checkout while the original accepted source branch

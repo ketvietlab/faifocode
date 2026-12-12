@@ -146,11 +146,9 @@ void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& rep
                         bool reconcileMissing) {
     pool.start([receiver = QPointer<QObject>(receiver), repository, worktree, identity, merged,
                 reconcileMissing, done = std::move(done)]() mutable {
-        const QFileInfo folder(worktree);
-        QString error = reconcileMissing && !folder.exists()
-                            ? faifocode::git::reconcileMissingLinkedWorktree(repository, worktree,
-                                                                             identity, merged)
-                            : removeWorktree(repository, worktree, identity, merged);
+        QString error = reconcileMissing ? faifocode::git::reconcileMissingLinkedWorktree(
+                                               repository, worktree, identity, merged)
+                                         : removeWorktree(repository, worktree, identity, merged);
         if (!receiver)
             return;
         QMetaObject::invokeMethod(

@@ -1,11 +1,49 @@
 #include "storage/LocalJournal.h"
 
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <limits>
 
 namespace faifocode::daemon {
+
+QString LocalJournal::turnProviderInCheckout(const QString& sessionId, qint64 generation,
+                                             const QString& path, const QString& before,
+                                             const QString& currentProvider) const {
+    const auto canonical = QFileInfo(path).canonicalFilePath();
+    if (canonical.isEmpty())
+        return {};
+    QSqlQuery query(database_);
+    // The first provider switch after a recorded turn names the adapter that ran it.
+    query.prepare(QStringLiteral(
+        "SELECT (SELECT json_extract(s.payload, '$.from') FROM replay_events s "
+        "WHERE s.session_id=c.session_id AND s.generation=c.generation AND s.cursor>c.cursor "
+        "AND s.event_type='session.provider_changed' ORDER BY s.cursor LIMIT 1), "
+        "c.context_revision,c.cursor "
+        "FROM transcript_turn_checkouts c JOIN replay_events p ON p.session_id=c.session_id "
+        "AND p.generation=c.generation AND p.cursor=c.cursor "
+        "WHERE c.session_id=? AND c.generation=? AND c.path=? AND c.checkout_identity<>'' "
+        "AND julianday(p.sent_at)<=julianday(?) AND EXISTS (SELECT 1 FROM replay_events t "
+        "WHERE t.session_id=p.session_id AND t.generation=p.generation "
+        "AND t.turn_sequence=p.turn_sequence AND t.event_type='turn.started' AND t.cursor>p.cursor "
+        "AND julianday(t.sent_at)<=julianday(?)) ORDER BY c.cursor DESC LIMIT 1"));
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    query.addBindValue(canonical);
+    query.addBindValue(before);
+    query.addBindValue(before);
+    if (!query.exec() || !query.next())
+        return {};
+    const auto provider = query.value(0).isNull() ? currentProvider : query.value(0).toString();
+    const auto revision = query.value(1).toLongLong();
+    const auto cursor = query.value(2).toLongLong();
+    query.finish();
+    StoredSession owner;
+    owner.id = sessionId;
+    owner.generation = generation;
+    return recordedTurnCheckoutRoot(owner, revision, cursor) == canonical ? provider : QString{};
+}
 
 QJsonObject LocalJournal::decisionTurnEvent(const QString& sessionId, qint64 generation,
                                             qint64 turn, const QString& type) const {

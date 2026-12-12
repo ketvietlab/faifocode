@@ -36,7 +36,7 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         servers.append(agentServer);
     servers = sessionMcpServers(servers);
     const auto bind = [this, faifocodeSessionId, callback = std::move(callback), model, strictMode,
-                       browserInjected, agentsInjected = !agentServer.isEmpty(),
+                       verifiedCleanup, browserInjected, agentsInjected = !agentServer.isEmpty(),
                        computerInjected = computer.has_value(),
                        turnEndFile](const QJsonObject& result, const QString& error) {
         if (cancelledPreparations_.contains(faifocodeSessionId)) {
@@ -76,8 +76,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         faifocodeByAcp_.insert(acpId, faifocodeSessionId);
         prepareSessionModel(
             acpId, model, result,
-            [this, callback, acpId, faifocodeSessionId, turnEndFile,
-             strictMode](const QJsonObject&, const QString& error) {
+            [this, callback, acpId, faifocodeSessionId, turnEndFile, strictMode,
+             verifiedCleanup](const QJsonObject&, const QString& error) {
                 if (cancelledPreparations_.contains(faifocodeSessionId)) {
                     browserSessions_.remove(faifocodeSessionId);
                     if (!turnEndFile.isEmpty())
@@ -100,6 +100,10 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                 const QString mode =
                     sessionPermissionMode(permissionBySession_.value(faifocodeSessionId));
                 if (mode.isEmpty()) {
+                    if (verifiedCleanup) {
+                        callback({}, QStringLiteral("The provider has no read-only mode."));
+                        return;
+                    }
                     callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
                     return;
                 }

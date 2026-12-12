@@ -462,6 +462,7 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] const Team* team(qint64 teamId) const;
     [[nodiscard]] const Team* teamOf(const QString& sessionId) const;
     [[nodiscard]] bool isMember(const QString& sessionId) const { return teamOf(sessionId); }
+    void noteCleanupExecutionContext(const QString& sessionId, const QString& worktree);
     // ADR 0114 §2: one automatic turn of a member that a teammate's message starts, counted
     // against the team's budget like a turn the team starts. Empty when it may start;
     // "team_paused" or "team_budget" (the budget is used up: the team pauses and asks) when
@@ -1082,7 +1083,8 @@ class TeamCoordinator : public QObject {
     void queueMergedRemoval(qint64 teamId, const QString& taskId);
     void removeMergedWorktrees(qint64 teamId);
     [[nodiscard]] QJsonObject verifiedWorktreeIntent(const Team& team, const Task& task,
-                                                     const QJsonObject& evidence) const;
+                                                     const QJsonObject& evidence,
+                                                     const QString& before = {}) const;
     void recoverVerifiedWorktreeCleanup(qint64 teamId);
     void pollVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId);
     bool updateVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,

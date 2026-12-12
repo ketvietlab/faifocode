@@ -149,7 +149,7 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
             QStringLiteral("The task no longer matches the verified merge and worktree."));
     // T-90: the worktree belongs to the repository the task worked in.
     const QString repository = taskScope(*team, *task).repository;
-    const bool recovering = automatic && verified.value("git_attempt").toInt() > 0;
+    const bool recovering = automatic && verified.value("reconcile_only").toBool();
     if (path.isEmpty() || (!QFileInfo(path).isDir() && !recovering))
         return notRemoved(QStringLiteral("%1 has no worktree on disk.").arg(taskId));
     if (canonical(path) == canonical(repository))

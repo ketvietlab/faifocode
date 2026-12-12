@@ -52,7 +52,12 @@ QPair<QString, QString> cleanupModel(const QString& provider, const QString& con
 void reportCleanupAttempt(const QJsonObject& reply,
                           const std::function<void(const QString&, const QString&)>& done) {
     if (!reply.value("ok").toBool()) {
-        done(QStringLiteral("retry"), reply.value("error_code").toString("admission_failed"));
+        const auto code = reply.value("error_code").toString("admission_failed");
+        if (code == "resource_exhausted") {
+            done(QStringLiteral("capacity"), QStringLiteral("The managed task queue is full."));
+            return;
+        }
+        done(QStringLiteral("retry"), code);
         return;
     }
     const auto task = reply.value("task").toObject();
@@ -102,7 +107,6 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
     const auto provider = request.value("provider").toString();
     const auto owner = host_->sessions_.constFind(intent.owner.sessionId);
     if (owner == host_->sessions_.cend() || owner->stored.generation != intent.owner.generation ||
-        owner->stored.adapter != provider ||
         (provider != "codex" && provider != "claude" && provider != "cursor")) {
         done(QStringLiteral("unavailable"),
              QStringLiteral("The task's provider context is unavailable."));
@@ -131,8 +135,7 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
             }
             const auto owner = self->host_->sessions_.constFind(intent.owner.sessionId);
             if (owner == self->host_->sessions_.cend() ||
-                owner->stored.generation != intent.owner.generation ||
-                owner->stored.adapter != provider) {
+                owner->stored.generation != intent.owner.generation) {
                 done(QStringLiteral("unavailable"),
                      QStringLiteral("The task's provider context changed."));
                 return;

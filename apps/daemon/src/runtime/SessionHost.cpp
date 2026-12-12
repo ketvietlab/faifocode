@@ -3092,6 +3092,8 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     // This emits the existing question.expired event, so live and replayed clients agree.
     if (type == "turn.completed" || type == "runtime.stopped" || type == "user.message")
         approvals_->expireAssistantQuestions(sessionId, generation);
+    if (!alive.isNull() && teams_ && type == QStringLiteral("turn.started"))
+        teams_->noteCleanupExecutionContext(sessionId, current->submittedExecutionDirectory);
     if (!alive.isNull() && agents_ != nullptr)
         agents_->noteEvent(sessionId, generation, type, contextualPayload);
     // ADR 0114 §7: the leader's digest waits for the end of its turn.

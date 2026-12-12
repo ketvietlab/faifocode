@@ -4,6 +4,7 @@
 #include "runtime/ApprovalBroker.h"
 #include "runtime/SessionHost.h"
 #include "runtime/TeamWorktreeRemoval.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamRules.h"
 
 #include "LinkedWorktreeRemoval.h"
@@ -73,15 +74,21 @@ void SessionHost::removeTeamWorktree(const QString& repository, const QString& w
     const QString canonical = QFileInfo(worktree).canonicalFilePath();
     const QString key = QDir::cleanPath(canonical.isEmpty() ? worktree : canonical);
     workspaceWorktreesBeingRemoved_.insert(key);
+    faifocode::git::VerifiedMergedHead merged{verified.value("accepted_branch").toString(),
+                                              verified.value("accepted_head").toString()};
+    if (!verified.isEmpty()) {
+        const auto origin = verified.value("repository_id").toString();
+        merged.matchesOrigin = [origin](const QString& url) {
+            return !origin.isEmpty() && teams::completion::repositoryId(url) == origin;
+        };
+    }
     team_git::removeInBackground(
         teamWorktreeRemovals_, this, repository, worktree,
         [this, key, done = std::move(done)](const QString& error) {
             workspaceWorktreesBeingRemoved_.remove(key);
             done(error);
         },
-        verified.value("identity").toString(),
-        {verified.value("accepted_branch").toString(), verified.value("accepted_head").toString()},
-        verified.value("git_attempt").toInt() > 0);
+        verified.value("identity").toString(), merged, verified.value("reconcile_only").toBool());
 }
 
 QString SessionHost::conversationRunningIn(const QString& path) const {

@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include <functional>
+
 namespace faifocode::git {
 
 // Whether a removal keeps a checkout with ignored files (a build directory). The desktop and the
@@ -13,6 +15,7 @@ enum class IgnoredFiles { Keep, Remove };
 struct VerifiedMergedHead final {
     QString branch;
     QString commit;
+    std::function<bool(const QString&)> matchesOrigin;
 };
 
 // A linked checkout and its Git registration must still name each other.

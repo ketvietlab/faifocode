@@ -82,17 +82,25 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("claude") << "claude" << 1 << "haiku";
         QTest::newRow("claude-fallback") << "claude" << 2 << "sonnet";
         QTest::newRow("cursor") << "cursor" << 1 << "auto";
+        QTest::newRow("cursor-reject-mode") << "cursor" << 1 << "auto";
+        QTest::newRow("capacity") << "codex" << 1 << "gpt-5.6-luna";
+        QTest::newRow("owner-switched") << "codex" << 1 << "gpt-5.6-luna";
     }
 
     void verifiedCleanupUsesAnIsolatedReadOnlyChild() {
         QFETCH(QString, provider);
         QFETCH(int, attempt);
         QFETCH(QString, model);
+        const auto scenario = QByteArray(QTest::currentDataTag());
+        const bool rejectMode = scenario == "cursor-reject-mode";
+        if (rejectMode)
+            qputenv("FAIFOCODE_FAKE_CURSOR_REJECT_ASK", "1");
         qputenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG", "1");
         qputenv("FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG", "1");
         const auto clearCatalog = qScopeGuard([] {
             qunsetenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG");
             qunsetenv("FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG");
+            qunsetenv("FAIFOCODE_FAKE_CURSOR_REJECT_ASK");
         });
         QTemporaryDir directory(QDir::tempPath() + "/kp-cleanup-XXXXXX");
         QVERIFY(directory.isValid());
@@ -108,10 +116,15 @@ class ManagedTaskIpcTest final : public QObject {
         owner.id = "owner";
         owner.generation = 1;
         owner.worktreePath = directory.path();
-        owner.adapter = provider;
+        owner.adapter = scenario == "owner-switched" ? QStringLiteral("claude") : provider;
         owner.state = "ready";
         owner.executionPolicy = "full";
         QVERIFY(journal.upsertSession(owner));
+        if (scenario == "capacity") {
+            auto filler = owner;
+            filler.id = "filler";
+            QVERIFY(journal.upsertSession(filler));
+        }
         CodexAdapter adapter(executable);
         ClaudeAdapter claude(claudePath);
         CursorAdapter cursor(cursorPath);
@@ -122,12 +135,37 @@ class ManagedTaskIpcTest final : public QObject {
             cursor.stop();
         });
         auto ledger = journal.backgroundTasks();
-        const QJsonObject context{{"owner", owner.id},         {"generation", owner.generation},
-                                  {"provider", owner.adapter}, {"model", "unknown-model"},
-                                  {"attempt", attempt},        {"path", "private-task-checkout"}};
+        const QJsonObject context{{"owner", owner.id},    {"generation", owner.generation},
+                                  {"provider", provider}, {"model", "unknown-model"},
+                                  {"attempt", attempt},   {"path", "private-task-checkout"}};
         const QString key = QStringLiteral("verified-cleanup/1/T-1/test/1");
         QString result;
         const auto observe = [&](const QString& state, const QString&) { result = state; };
+        if (scenario == "capacity") {
+            // Fill the actual ledger queue with jobs that are independent of the cleanup owner.
+            QString last;
+            for (int index = 0; index < 100; ++index) {
+                BackgroundTaskIntent filler{{"filler", 1, {}},
+                                            QString::number(index),
+                                            "process",
+                                            "Queue fixture",
+                                            QByteArray::number(index),
+                                            60000,
+                                            {}};
+                const auto job = ledger.create(filler);
+                QVERIFY(job.value("ok").toBool());
+                last = job.value("task").toObject().value("task_id").toString();
+            }
+            for (int poll = 0; poll < 4; ++poll) {
+                result.clear();
+                host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
+                QTRY_COMPARE(result, QStringLiteral("capacity"));
+            }
+            BackgroundTaskChange released;
+            released.state = "cancelled";
+            released.neverLaunched = true;
+            QVERIFY(ledger.change(last, 1, released).value("ok").toBool());
+        }
         host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
         QTRY_COMPARE(result, QStringLiteral("running"));
         const auto jobs = [&] { return ledger.list({owner.id, 1, {}}).value("tasks").toArray(); };
@@ -139,13 +177,18 @@ class ManagedTaskIpcTest final : public QObject {
             QCOMPARE(execution.value("effort"), QJsonValue("medium"));
         QCOMPARE(execution.value("origin_execution_policy"), QJsonValue("read-only"));
         const auto id = job.value("task_id").toString();
-        QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "completed", 8000);
+        QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"),
+                                  QJsonValue(rejectMode ? "failed" : "completed"), 8000);
         host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
-        QCOMPARE(result, QStringLiteral("completed"));
+        QCOMPARE(result, rejectMode ? QStringLiteral("retry") : QStringLiteral("completed"));
         QCOMPARE(jobs().size(), 1);
         QFile log(logPath);
         QVERIFY(log.open(QIODevice::ReadOnly));
         const auto calls = log.readAll();
+        if (rejectMode) {
+            QVERIFY(calls.contains("set_mode:ask"));
+            QVERIFY(!calls.contains("prompt:"));
+        }
         if (provider == "codex")
             QVERIFY(calls.contains("readOnly"));
         QVERIFY(!calls.contains("private-task-checkout"));
