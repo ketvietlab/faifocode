@@ -140,8 +140,10 @@ QString renderTranscript(const QJsonArray& events) {
             continue;
         }
         if (type == QStringLiteral("runtime.error")) {
-            out.append(QStringLiteral("- Error: %1")
-                           .arg(clipped(data.value(QStringLiteral("message")).toString(), 300)));
+            if (!data.value(QStringLiteral("will_retry")).toBool())
+                out.append(
+                    QStringLiteral("- Error: %1")
+                        .arg(clipped(data.value(QStringLiteral("message")).toString(), 300)));
             continue;
         }
         if (type == QStringLiteral("turn.completed")) {
