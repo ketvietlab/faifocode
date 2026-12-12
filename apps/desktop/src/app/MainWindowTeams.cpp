@@ -143,8 +143,6 @@ MainWindow::takeSidebarTeams(const QString& repository,
             if (role == QStringLiteral("leader") && folder.openDecisions > 0 &&
                 !row.value(QStringLiteral("running")).toBool())
                 row.insert(QStringLiteral("needsInput"), true);
-            if (folder.activity.isEmpty() && row.value(QStringLiteral("running")).toBool())
-                folder.activity = tr("A team member is working");
             folder.members.append(row);
         }
         folders.append(folder);
