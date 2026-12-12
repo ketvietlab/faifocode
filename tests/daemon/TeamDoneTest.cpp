@@ -1,21 +1,27 @@
 // ADR 0118: a task is done when its pull request is merged on the remote, or when the leader
 // closes it by hand. The coordinator cases use a fake runtime and a fake remote; the probe and
 // the git cases a temporary repository and a stand-in for the GitHub tool. No network.
+#include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
 #include "runtime/TeamGit.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
+#include "runtime/WorkspacePullRequests.h"
 #include "storage/LocalJournal.h"
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QProcess>
+#include <QScopeGuard>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 
@@ -465,7 +471,10 @@ class TeamDoneTest final : public QObject {
             R"({"state":"MERGED","mergeCommit":{"oid":"0123456789abcdef0123456789abcdef01234567"}})");
         QCOMPARE(merged.state, QStringLiteral("merged"));
         QCOMPARE(merged.mergeCommit, mergeCommit);
-        const auto open = team_pull_requests::parse(R"({"state":"OPEN","mergeCommit":null})");
+        const auto open = team_pull_requests::parse(
+            R"({"state":"OPEN","mergeCommit":null,"title":"Draft docs","isDraft":true})");
+        QCOMPARE(open.title, QStringLiteral("Draft docs"));
+        QVERIFY(open.draft);
         QCOMPARE(open.state, QStringLiteral("open"));
         QVERIFY(open.mergeCommit.isEmpty());
         QCOMPARE(team_pull_requests::parse(R"({"state":"CLOSED"})").state,
@@ -473,6 +482,103 @@ class TeamDoneTest final : public QObject {
         const auto garbage = team_pull_requests::parse("not json");
         QVERIFY(garbage.state.isEmpty());
         QVERIFY(!garbage.error.isEmpty());
+    }
+
+    void workspaceProjectionRequiresCommitAndRepositoryIdentity() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        QTemporaryDir checkout;
+        QVERIFY(checkout.isValid());
+        QCOMPARE(git(checkout.path(), {"init", "-q", "-b", "draft-docs"}), QString{});
+        QCOMPARE(git(checkout.path(), {"commit", "-q", "--allow-empty", "-m", "Docs"}), QString{});
+        QCOMPARE(git(checkout.path(), {"remote", "add", "origin",
+                                       "https://github.com/cinder-labs/cinder-trail.git"}),
+                 QString{});
+        const auto head = git(checkout.path(), {"rev-parse", "HEAD"});
+        const QString route =
+            QStringLiteral("https://github.com/cinder-labs/cinder-trail/pull/418");
+        const QString foreign = QStringLiteral("https://github.com/another/cinder-trail/pull/418");
+        QFile gh(checkout.filePath("gh"));
+        QVERIFY(gh.open(QIODevice::WriteOnly));
+        const QByteArray script = QStringLiteral(R"(#!/bin/sh
+case "$1 $2" in
+  'pr list')
+    printf '%s\n' '[{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false},{"url":"%2","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false}]'
+    ;;
+  'pr view')
+    printf '%s\n' '{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","state":"OPEN","title":"Draft docs","isDraft":true,"statusCheckRollup":[{"status":"IN_PROGRESS"}]}'
+    ;;
+  *) printf '%s\n' '{"workflow_runs":[]}' ;;
+esac
+)")
+                                      .arg(route, foreign, head)
+                                      .toUtf8();
+        QCOMPARE(gh.write(script), script.size());
+        gh.close();
+        QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                  QFileDevice::ExeOwner));
+
+        using workspace_pull_requests::Link;
+        const auto team = workspace_pull_requests::read(
+            {},
+            {Link{route, checkout.path(), "draft-docs", "integration", "T-1", {}},
+             Link{route, checkout.path(), "draft-docs", "integration", "T-2", {}},
+             Link{foreign, checkout.path(), "draft-docs", "integration", "T-3", {}}},
+            nullptr, gh.fileName());
+        const auto rows = team.value("rows").toArray();
+        QCOMPARE(rows.size(), 1);
+        const auto row = rows.first().toObject();
+        QCOMPARE(row.value("tasks").toArray(), (QJsonArray{"T-1", "T-2"}));
+        QCOMPARE(row.value("head_commit").toString(), head);
+        QCOMPARE(row.value("ci").toString(), QStringLiteral("running"));
+        QVERIFY(row.value("draft").toBool());
+
+        const auto conversation =
+            workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
+        const auto direct = conversation.value("rows").toArray();
+        QCOMPARE(direct.size(), 1);
+        QVERIFY(direct.first().toObject().value("tasks").toArray().isEmpty());
+
+        // Exercise the authenticated desktop read model through the real SessionHost.
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", checkout.path().toUtf8() + ':' + path);
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        QVERIFY(fixture.journal->upsertSession(
+            {"draft-session", checkout.path(), "codex", {}, {}, "ready"}));
+        QVERIFY(fixture.journal->upsertSession(
+            {"other-session", directory_.path(), "codex", {}, {}, "ready"}));
+        fixture.restart();
+        const auto readScope = [&](const QString& id, const QString& client = "desktop-test") {
+            QJsonObject reply;
+            fixture.host->handleCommandDeferred(
+                agent_test::request("pull_requests.get", {{"scope", "conversation"}, {"id", id}}),
+                client, [&](const auto& result) { reply = result; });
+            return reply;
+        };
+        QSignalSpy notices(fixture.host.get(), &SessionHost::noticeReady);
+        QCOMPARE(readScope("draft-session", "cloud-control-v2").value("error_code").toString(),
+                 QStringLiteral("forbidden"));
+        QCOMPARE(readScope("draft-session").value("freshness").toString(),
+                 QStringLiteral("loading"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::any_of(notices.cbegin(), notices.cend(),
+                                             [](const auto& args) {
+                                                 return args.first().toString() ==
+                                                            QStringLiteral(
+                                                                "pull_requests.changed") &&
+                                                        args.last().toJsonObject().value("id") ==
+                                                            QStringLiteral("draft-session");
+                                             }),
+                                 12000);
+        QCOMPARE(readScope("draft-session").value("rows").toArray(), direct);
+        QVERIFY(readScope("other-session").value("rows").toArray().isEmpty());
+        QCOMPARE(git(checkout.path(), {"commit", "-q", "--allow-empty", "-m", "Later"}), QString{});
+        const auto obsolete =
+            workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
+        QVERIFY(obsolete.value("rows").toArray().isEmpty());
+#endif
     }
 
     // T-3: a pull request a workflow opened from the task's branch is recorded on that task

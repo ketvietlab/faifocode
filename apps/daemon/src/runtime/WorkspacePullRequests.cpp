@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "runtime/WorkspacePullRequests.h"
+
+#include "runtime/TeamGit.h"
+#include "runtime/TeamPullRequestStreams.h"
+#include "runtime/TeamPullRequests.h"
+
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QUrl>
+
+#include <algorithm>
+#include <optional>
+
+namespace faifocode::daemon::workspace_pull_requests {
+namespace {
+
+constexpr qsizetype maxDiscoveryOutput = 128 * 1024;
+constexpr int lookupMs = 5000;
+constexpr int readMs = 12000;
+
+bool validHead(const QString& head) {
+    static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
+    return sha.match(head).hasMatch();
+}
+
+QString repoFromRoute(const QString& route) {
+    const QUrl url(route);
+    return url.host() == QStringLiteral("github.com") ? url.path().section(u'/', 1, 2).toLower()
+                                                      : QString{};
+}
+
+QString ciState(const QJsonObject& counts) {
+    if (counts.value("failed").toInt() || counts.value("cancelled").toInt())
+        return QStringLiteral("failed");
+    if (counts.value("pending").toInt())
+        return QStringLiteral("running");
+    if (counts.value("succeeded").toInt() && !counts.value("unknown").toInt())
+        return QStringLiteral("passed");
+    return QStringLiteral("unknown");
+}
+
+std::optional<QList<Link>> discover(const QString& checkout, const std::atomic_bool* cancelled,
+                                    const QString& program) {
+    const auto origin = team_pull_requests::pinnedRepository(checkout);
+    const QString repo = origin.value("repository").toString();
+    if (origin.value("host").toString() != QStringLiteral("github.com") || repo.isEmpty())
+        return std::nullopt;
+    const auto branch = team_git::output(checkout, {"symbolic-ref", "--quiet", "--short", "HEAD"});
+    const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
+    if (!branch || !head || !validHead(head->trimmed()))
+        return std::nullopt;
+    const QString tool = program.isEmpty() ? team_pull_requests::findGh() : program;
+    if (tool.isEmpty() || (cancelled && cancelled->load()))
+        return std::nullopt;
+    QProcess process;
+    process.setWorkingDirectory(checkout);
+    process.setProcessEnvironment(team_pull_requests::ghEnvironment());
+    process.setStandardErrorFile(QProcess::nullDevice());
+    process.start(tool, {"pr", "list", "--repo", QStringLiteral("github.com/") + repo, "--head",
+                         branch->trimmed(), "--state", "all", "--limit", "25", "--json",
+                         "url,headRefName,headRefOid,baseRefName,isCrossRepository"});
+    QElapsedTimer clock;
+    clock.start();
+    QByteArray output;
+    while (process.state() != QProcess::NotRunning && clock.elapsed() < lookupMs &&
+           !(cancelled && cancelled->load())) {
+        process.waitForFinished(100);
+        output += process.readAllStandardOutput();
+        if (output.size() > maxDiscoveryOutput)
+            break;
+    }
+    if (process.state() != QProcess::NotRunning) {
+        process.kill();
+        process.waitForFinished(1000);
+        return std::nullopt;
+    }
+    output += process.readAllStandardOutput();
+    if (output.size() > maxDiscoveryOutput || process.exitStatus() != QProcess::NormalExit ||
+        process.exitCode() != 0)
+        return std::nullopt;
+    const auto document = QJsonDocument::fromJson(output);
+    if (!document.isArray())
+        return std::nullopt;
+    QList<Link> links;
+    for (const auto& entry : document.array()) {
+        const auto info = entry.toObject();
+        const QString route = TeamPullRequestStreams::route(info.value("url").toString());
+        const QString base = info.value("baseRefName").toString();
+        if (base.isEmpty() || info.value("isCrossRepository").toBool(true) ||
+            info.value("headRefName").toString() != branch->trimmed() ||
+            info.value("headRefOid").toString() != head->trimmed() || repoFromRoute(route) != repo)
+            continue;
+        links.append({route, checkout, branch->trimmed(), base, {}, head->trimmed()});
+    }
+    return links;
+}
+
+} // namespace
+
+QStringList scopeKey(const QString& checkout, const QList<Link>& links) {
+    QStringList parts{checkout};
+    for (const auto& link : links)
+        parts.append({link.url, link.repository, link.branch, link.base, link.taskId});
+    return parts;
+}
+
+QList<Link> teamLinks(const teams::Team& team) {
+    QList<Link> links;
+    for (const auto& task : team.tasks) {
+        if (task.pullRequest.trimmed().isEmpty())
+            continue;
+        const auto context = teams::taskScope(team, task);
+        links.append({task.pullRequest.trimmed(),
+                      context.repository,
+                      task.branch,
+                      context.integrationBranch,
+                      task.id,
+                      {}});
+    }
+    return links;
+}
+
+QList<Link> pinLinks(const QList<Link>& links) {
+    QHash<QString, QString> repositories;
+    QList<Link> pinned;
+    for (const auto& link : links) {
+        const QString route = TeamPullRequestStreams::route(link.url);
+        const auto repo = repoFromRoute(route);
+        if (repo.isEmpty() || link.branch.isEmpty() || link.base.isEmpty())
+            continue;
+        if (!repositories.contains(link.repository)) {
+            const auto origin = team_pull_requests::pinnedRepository(link.repository);
+            repositories.insert(link.repository, origin.value("host").toString() == "github.com"
+                                                     ? origin.value("repository").toString()
+                                                     : QString{});
+        }
+        if (repositories.value(link.repository) != repo)
+            continue;
+        auto canonical = link;
+        canonical.url = route;
+        pinned.append(std::move(canonical));
+    }
+    return pinned;
+}
+
+QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_bool* cancelled,
+                 const QString& program) {
+    if (!checkout.isEmpty()) {
+        const auto discovered = discover(checkout, cancelled, program);
+        if (!discovered)
+            return {{"freshness", "unavailable"}};
+        links = *discovered;
+    }
+
+    QStringList urls;
+    team_pull_requests::MonitoredBranches expectations;
+    const auto pinned = pinLinks(links);
+    for (const auto& link : pinned) {
+        if (!expectations.contains(link.url))
+            urls.append(link.url);
+        expectations.insert(link.url, {.branch = link.branch, .integration = link.base});
+    }
+
+    const auto facts =
+        team_pull_requests::ask(checkout, urls, program, {.requestMs = lookupMs, .batchMs = readMs},
+                                cancelled, expectations);
+    if (!checkout.isEmpty() && !links.isEmpty()) {
+        const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
+        const auto branch =
+            team_git::output(checkout, {"symbolic-ref", "--quiet", "--short", "HEAD"});
+        if (!head || !branch || head->trimmed() != links.front().pinnedHead ||
+            branch->trimmed() != links.front().branch)
+            return {{"freshness", "loading"}};
+    }
+    const auto rows = project(pinned, facts);
+    const bool missing = (!links.isEmpty() && urls.isEmpty()) || rows.size() < urls.size();
+    return {{"rows", rows}, {"freshness", missing ? "stale" : "current"}};
+}
+
+QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRequestFact>& facts) {
+    QMultiHash<QString, Link> linked;
+    for (const auto& link : pinned)
+        linked.insert(TeamPullRequestStreams::route(link.url), link);
+    auto routes = linked.uniqueKeys();
+    routes.sort();
+    QJsonArray rows;
+    for (const auto& route : routes) {
+        auto found = facts.constFind(route);
+        if (found == facts.cend())
+            found = std::find_if(facts.cbegin(), facts.cend(), [&route](const auto& fact) {
+                return TeamPullRequestStreams::route(fact.url) == route;
+            });
+        if (found == facts.cend())
+            continue;
+        const auto& fact = *found;
+        if (route.isEmpty() || !fact.error.isEmpty() || fact.state.isEmpty() ||
+            !validHead(fact.headCommit) || TeamPullRequestStreams::route(fact.url) != route)
+            continue;
+        QStringList matchedTasks;
+        bool matches = false;
+        for (const auto& link : linked.values(route)) {
+            if (link.branch != fact.headBranch || link.base != fact.baseBranch ||
+                (!link.pinnedHead.isEmpty() && link.pinnedHead != fact.headCommit))
+                continue;
+            matches = true;
+            if (!link.taskId.isEmpty())
+                matchedTasks.append(link.taskId);
+        }
+        if (!matches)
+            continue;
+        matchedTasks.sort();
+        matchedTasks.removeDuplicates();
+        QJsonArray tasks;
+        for (const auto& task : matchedTasks)
+            tasks.append(task);
+        const auto number = QUrl(route).path().section(u'/', -1).toLongLong();
+        rows.append(QJsonObject{{"repository", repoFromRoute(route)},
+                                {"number", number},
+                                {"title", fact.title},
+                                {"state", fact.state},
+                                {"draft", fact.draft},
+                                {"head_commit", fact.headCommit},
+                                {"ci", ciState(fact.checkRollup)},
+                                {"tasks", tasks}});
+    }
+    return rows;
+}
+
+} // namespace faifocode::daemon::workspace_pull_requests

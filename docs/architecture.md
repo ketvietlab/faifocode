@@ -660,6 +660,18 @@ replace these defaults for the window (in points, so they follow the zoom), shar
 Git: opening or switching files, switching conversations and resizing keep them, and a window too
 narrow for them narrows the conversation before it drops the explorer.
 
+Pull requests opens one reusable tab for the selected conversation. A team's
+Pull requests button opens the same list beside its board, with task IDs.
+The local desktop reads `pull_requests.get` for a team or conversation ID
+and refreshes its selected snapshot on `pull_requests.changed`. The Engine
+projects the verified GitHub monitor facts for recorded team links. For a
+conversation it performs a bounded lookup of the Engine-owned checkout's
+GitHub origin, branch and exact head. The snapshot identifies a PR by its
+repository, number and head and carries independent pull request and CI
+states. The desktop marks paused updates and discards responses that arrive
+after the user changes scope. Work report is available in Open content and
+from its transcript card.
+
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its
 paginated QListWidget model and paints visible rows from treeItemRecipe; search,

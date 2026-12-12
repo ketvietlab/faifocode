@@ -127,6 +127,8 @@ using TaskDiffDone = std::function<void(const std::optional<TaskDiff>&)>;
 // "closed"; empty with `error` set when the remote could not tell.
 struct PullRequestFact final {
     QString state;
+    QString title;
+    bool draft{false};
     QString mergeCommit;
     QString error;
     QString headCommit;
