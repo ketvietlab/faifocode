@@ -13,6 +13,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <memory>
+
 using namespace agent_test;
 
 namespace {
@@ -219,6 +221,85 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(protocol::features(1).contains("teams/1"));
         QVERIFY(protocol::features(1).contains("teams.planning/1"));
         QVERIFY(!protocol::features(0).contains("teams.planning/1"));
+        QVERIFY(protocol::features(1).contains("teams.plan_document/1"));
+    }
+
+    void planIsSharedMarkdownWithoutATaskGate() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto created = command(fixture, "team.create",
+                                     {{"repository", fixture.directory.path()},
+                                      {"name", "Checkout"},
+                                      {"integration_branch", "integration"},
+                                      {"plan", plan()},
+                                      {"planning", true},
+                                      {"planning_mode", "document"}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto team = created.value("team").toObject();
+        QVERIFY(team.value("planning_document_mode").toBool());
+        QVERIFY(!team.value("planning").toBool());
+        const auto id = team.value("id");
+        const auto call = [&](const QString& type, QJsonObject payload,
+                              const QString& actor = "desktop-test") {
+            payload.insert("team_id", id);
+            const auto answer = std::make_shared<QJsonObject>();
+            fixture.host->handleCommandDeferred(
+                request(type, payload), actor,
+                [answer](const QJsonObject& reply) { *answer = reply; });
+            (void)QTest::qWaitFor([answer] { return !answer->isEmpty(); });
+            return *answer;
+        };
+        const auto planArgs = [](qint64 revision, const QString& body) {
+            return QJsonObject{{"expected_revision", revision}, {"markdown", body}};
+        };
+        const auto before = call("team.plan.get", {});
+        QVERIFY(before.value("ok").toBool());
+        QCOMPARE(before.value("revision").toInteger(), 0);
+        const QString ownerDraft = "# Plan\n\n- Measure inbox latency";
+        const auto saved = call("team.plan.save", planArgs(0, ownerDraft));
+        QVERIFY(saved.value("ok").toBool());
+        QCOMPARE(saved.value("revision").toInteger(), 1);
+        QCOMPARE(call("team.get", {}).value("team").toObject().value("revision"),
+                 team.value("revision"));
+        QCOMPARE(call("team.plan.save", planArgs(0, "# Stale")).value("error_code"),
+                 QJsonValue("stale_revision"));
+        QVERIFY(!call("team.plan.get", {}, "cloud-control-v2").value("ok").toBool());
+
+        QString leader, developer;
+        for (const auto& value : team.value("members").toArray()) {
+            const auto member = value.toObject();
+            if (member.value("role") == "leader")
+                leader = member.value("session_id").toString();
+            if (member.value("role") == "developer")
+                developer = member.value("session_id").toString();
+        }
+        const auto agent = [&](const QString& session, const QString& operation,
+                               const QJsonObject& payload = QJsonObject{}) {
+            const auto answer = std::make_shared<QJsonObject>();
+            fixture.host->handleAgentCommandDeferred(
+                fixture.host->agentToken(session), operation, payload,
+                [answer](const QJsonObject& reply) { *answer = reply; });
+            (void)QTest::qWaitFor([answer] { return !answer->isEmpty(); });
+            return *answer;
+        };
+        QCOMPARE(agent(leader, "agents.team_plan_read").value("markdown"), QJsonValue(ownerDraft));
+        QCOMPARE(agent(developer, "agents.team_plan_read").value("error_code"),
+                 QJsonValue("forbidden"));
+        const QString leaderDraft = ownerDraft + "\n- Measure first usable row";
+        QVERIFY(
+            agent(leader, "agents.team_plan_write", planArgs(1, leaderDraft)).value("ok").toBool());
+        const auto task = agent(leader, "agents.team_task_create", {{"title", "Measure inbox"}});
+        QVERIFY2(task.value("ok").toBool(), qPrintable(text(task)));
+        fixture.restart();
+        QCOMPARE(call("team.plan.get", {}).value("markdown"), QJsonValue(leaderDraft));
+        QVERIFY(!command(fixture, "team.get", {{"team_id", id}})
+                     .value("team")
+                     .toObject()
+                     .contains("plan_markdown"));
+        const auto cleared = call("team.plan.save", planArgs(2, {}));
+        QVERIFY(cleared.value("ok").toBool());
+        QCOMPARE(cleared.value("revision").toInteger(), 3);
+        QCOMPARE(call("team.plan.get", {}).value("markdown").toString(), QString{});
     }
 
     // A path that was no repository when it was first asked about is asked again (#473): its

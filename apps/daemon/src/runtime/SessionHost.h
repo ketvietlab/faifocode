@@ -35,6 +35,8 @@
 
 namespace faifocode::daemon {
 
+class TeamPullRequestStreams;
+
 class ApprovalBroker;
 class ClaudeAdapter;
 class ClaudeAccountUsage;
@@ -493,6 +495,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] std::optional<bool> hasUncommittedWork(const QString& worktree) const override;
     void askTasks(const teams::Team& team, const QList<teams::Task>& tasks,
                   teams::TaskQuestion question, teams::TaskFactsDone done) override;
+    TeamPullRequestStreams* githubStreams();
+    void watchPullRequests(const teams::Team& team) override;
     void askPullRequests(const teams::Team& team, const QStringList& urls,
                          teams::PullRequestsDone done) override;
     void askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
@@ -603,13 +607,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                const QJsonObject& payload, CommandCallback done);
     void planningTool(const QString& sessionId, qint64 generation, const QString& action,
                       const QJsonObject& payload, CommandCallback done);
-    void planningHostAction(qint64 teamId, const QString& action, const QString& actor,
-                            const QJsonObject& payload, CommandCallback done);
+    void finalizePlanning(qint64 teamId, const QJsonObject& payload, CommandCallback done);
     void applyPlanningMergePreflight(const teams::Team& scope,
-                                     const teams::planning::Round& snapshot, const QString& actor,
+                                     const teams::planning::Round& snapshot,
                                      const teams::planning::PullRequest& fact,
                                      CommandCallback done);
     void readDesktopPlan(qint64 teamId, const QJsonObject& payload, CommandCallback done);
+    void teamPlanDocument(qint64 teamId, const QString& actor, bool write,
+                          const QJsonObject& payload, CommandCallback done);
     QSet<qint64> planningOperations_;
     // The member a leader names by its conversation number; empty when it is not on the team.
     [[nodiscard]] QString teamMemberByNumber(const teams::Team& team, const QString& number) const;
@@ -936,6 +941,20 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // ADR 0118: the remote's pull requests, apart from git, so a slow network holds no merge
     // check, review diff or worktree. Set when the host stops, to end a batch early.
     QThreadPool teamRemote_;
+    TeamPullRequestStreams* pullRequestStreams_{};
+    struct WorkspacePullRequestSnapshot final {
+        QStringList source;
+        QJsonObject result;
+        QDateTime checkedAt;
+        quint64 request{};
+        bool reading{};
+    };
+    QHash<QString, WorkspacePullRequestSnapshot> workspacePullRequests_;
+    quint64 nextWorkspacePullRequestRead_{0};
+    int workspacePullRequestReads_{0};
+    void readWorkspacePullRequests(const QJsonObject& payload, CommandCallback done);
+    void updateWorkspaceTeamPullRequests(const teams::Team& team, const QStringList& urls,
+                                         const QJsonArray& rows);
     // session.worktrees listings, apart from the team's git so a picker never waits on a team.
     static constexpr int worktreeListingThreads = 2;
     QThreadPool worktreeListingReads_;

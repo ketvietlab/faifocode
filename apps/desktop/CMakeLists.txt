@@ -67,6 +67,10 @@ add_library(faifocode_desktop_support STATIC
     src/app/RepositoryRouter.h
     src/app/SpotlightDialog.cpp
     src/app/SpotlightDialog.h
+    src/app/PullRequestsPane.cpp
+    src/app/PullRequestsPane.h
+    src/app/WorkspacePullRequestFeed.cpp
+    src/app/WorkspacePullRequestFeed.h
     src/app/WaitingBadge.cpp
     src/app/WaitingBadge.h
     src/workspace/ActivityBar.cpp
@@ -117,6 +121,7 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamDialogs.h
     src/teams/TeamPage.cpp
     src/teams/TeamPagePlanning.cpp
+    src/teams/TeamPagePlanDocument.cpp
     src/teams/TeamPage.h
     src/teams/TeamPageParts.cpp
     src/teams/TeamPageParts.h
@@ -232,6 +237,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowConversationActions.cpp
     src/app/ConversationMenu.cpp
     src/app/MainWindowTeams.cpp
+    src/app/MainWindowPlanning.cpp
     src/app/MainWindowSchedules.cpp
     src/app/MainWindowTranscriptLinks.cpp
     src/app/TranscriptFileType.cpp
@@ -245,6 +251,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPanels.cpp
     src/app/MainWindowDetailActions.cpp
     src/app/MainWindowWorkReport.cpp
+    src/app/MainWindowPullRequests.cpp
     src/app/MainWindowMachine.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp

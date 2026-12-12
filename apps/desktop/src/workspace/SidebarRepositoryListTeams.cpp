@@ -2,7 +2,10 @@
 // conversations. Its chevron folds it, its name opens the team page, and while a decision waits it
 // shows the needs-input mark and a semibold name. A conversation dragged onto a team of its own
 // repository joins as a developer.
+#include "FaifoAnimationClock.h"
+#include "FaifoAppearance.h"
 #include "FaifoButton.h"
+#include "FaifoConversationRecipes.h"
 #include "FaifoIcons.h"
 #include "FaifoSidebarTree.h"
 #include "teams/TeamMenus.h"
@@ -13,12 +16,14 @@
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QHBoxLayout>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QSettings>
 #include <QVBoxLayout>
 
@@ -35,6 +40,53 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
                         ? QCoreApplication::translate("SidebarRepositoryList", "Add member")
                         : refusal);
 }
+
+class TeamSpinner final : public QWidget {
+  public:
+    explicit TeamSpinner(QWidget* parent) : QWidget(parent) {
+        setObjectName(QStringLiteral("productTeamSpinner"));
+        auto& appearance = faifo::Appearance::instance();
+        const auto resize = [this] {
+            const int side = qRound(faifo::Appearance::instance().scaled(16));
+            setFixedSize(side, side);
+        };
+        resize();
+        connect(&appearance, &faifo::Appearance::zoomChanged, this, resize);
+        connect(&appearance, &faifo::Appearance::themeChanged, this, qOverload<>(&QWidget::update));
+    }
+
+    void setActivity(const QString& text) {
+        setAccessibleName(text);
+        setToolTip(text);
+        setVisible(!text.isEmpty());
+    }
+
+  protected:
+    void showEvent(QShowEvent* event) override {
+        QWidget::showEvent(event);
+        faifo::AnimationClock::instance().subscribe(this, [this] { update(); });
+    }
+
+    void hideEvent(QHideEvent* event) override {
+        faifo::AnimationClock::instance().unsubscribe(this);
+        QWidget::hideEvent(event);
+    }
+
+    void paintEvent(QPaintEvent*) override {
+        const auto recipe = faifo::conversationStatusRecipe(faifo::ConversationStatus::Working,
+                                                            faifo::Appearance::instance().theme());
+        const qreal side = width() * 0.81;
+        const auto icon =
+            faifo::Icons::pixmap(recipe.icon, side, devicePixelRatioF(), recipe.iconColor);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.translate(width() / 2.0, height() / 2.0);
+        if (recipe.spinMs > 0)
+            painter.rotate(360.0 * (faifo::AnimationClock::instance().elapsed() % recipe.spinMs) /
+                           recipe.spinMs);
+        painter.drawPixmap(QPointF(-side / 2, -side / 2), icon);
+    }
+};
 
 const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
 
@@ -162,7 +214,14 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     menu->setToolTip(tr("Team actions"));
     connect(branch, &faifo::SidebarTeamBranch::menuTriggered, this,
             [this, id = team.id] { emit teamMenuRequested(id); });
-    layout->addWidget(branch);
+    auto* header = new QHBoxLayout;
+    header->setContentsMargins(0, 0, 0, 0);
+    header->setSpacing(0);
+    header->addWidget(branch, 1);
+    auto* spinner = new TeamSpinner(folder);
+    spinner->setActivity(team.activity);
+    header->addWidget(spinner, 0, Qt::AlignVCenter);
+    layout->addLayout(header);
 
     auto* members = new faifo::SidebarTreeGuide(1, folder);
     members->setObjectName(QStringLiteral("productTeamMembers"));
@@ -190,6 +249,9 @@ void SidebarRepositoryList::updateTeamFolders(const QVector<SidebarRepository>& 
                     applyAddRefusal(branch, team.addRefusal);
                     branch->setMemberCount(static_cast<int>(team.members.size()));
                     branch->setDecisionCount(team.openDecisions);
+                    auto* spinner = folder->findChild<QWidget*>(
+                        QStringLiteral("productTeamSpinner"), Qt::FindDirectChildrenOnly);
+                    static_cast<TeamSpinner*>(spinner)->setActivity(team.activity);
                 }
             }
     }

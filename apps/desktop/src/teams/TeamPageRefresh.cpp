@@ -86,6 +86,7 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                             L("directory"),
                             L("planning_round"),
                             L("last_merged_plan"),
+                            L("planning_handoff"),
                             L("tasks_total"),
                             L("shared_paths")})
             heading.remove(key);
@@ -102,7 +103,10 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                            {L("members"), members(team, {L("role")})}};
     case Section::Planning:
         return QJsonObject{{L("planning"), team.value(L("planning"))},
+                           {L("planning_document_mode"), team.value(L("planning_document_mode"))},
                            {L("online"), teams_->isAvailable()},
+                           {L("paused"), team.value(L("paused"))},
+                           {L("planning_handoff"), team.value(L("planning_handoff"))},
                            {L("planning_round"), team.value(L("planning_round"))},
                            {L("last_merged_plan"), team.value(L("last_merged_plan"))},
                            {L("merge_policy"), team.value(L("merge_policy"))},

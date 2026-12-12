@@ -155,7 +155,8 @@ QString digestText(const Team& team, const QList<TeamUpdateRecord>& updates,
                  ? QStringLiteral(
                        "Act on the [needs you] lines within current task scope. "
                        "While Planning is open, keep already-running work in its old scope. "
-                       "After merge, unstarted tasks wait for the owner's release or assignment.")
+                       "After merge, tasks held by that round wait for the owner's release or "
+                       "assignment. New tasks created after the merge can be assigned normally.")
                  : QStringLiteral("Act on the [needs you] lines: plan, assign, hand over, change a "
                                   "lane or raise a decision. Read a task with team_tasks."));
     return text.join(QLatin1Char('\n'));
@@ -451,11 +452,9 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
         (host_->teamMessagePosted(message.id) &&
          (!message.planningAssignment || !host_->teamMessagePending(message.id))))
         return false;
-    if (message.kind == "planning_review") {
-        const auto* plan = current->activePlanningRound();
-        return plan && plan->state == planning::State::waitingReview &&
-               plan->reviewRequest == message.id && plan->reviewer == message.toSession;
-    }
+    if (message.kind == "planning_review" || (current->planningDocument && message.kind == "team" &&
+                                              current->planningRoundById(message.id)))
+        return false; // A legacy Planning review or merge handoff may still be queued.
     if (message.kind == "assignment") {
         const auto* task = current->task(message.taskId);
         return task &&

@@ -25,8 +25,10 @@ QJsonObject PushSignals::message(const QJsonObject& event) {
     if (!signalKind(kind) || !pattern.match(session).hasMatch() || !cursor.isDouble() ||
         cursor.toInteger() <= 0)
         return {};
+    const QJsonObject payload = event.value("payload").toObject();
     // ADR 0139: the daemon compacts a resting conversation on its own; nobody waits on its end.
-    if (event.value("payload").toObject().contains("compaction"))
+    if (payload.contains("compaction") ||
+        (kind == "runtime.error" && payload.value("will_retry").toBool()))
         return {};
     return {{"type", "push.signal"},
             {"sessionId", session},

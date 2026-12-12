@@ -349,6 +349,23 @@ QList<TeamUpdateRecord> LocalJournal::teamUpdates(const qint64 teamId, const boo
     return updates;
 }
 
+QSet<QString> LocalJournal::tasksCreatedAfterPlanningMerge(const qint64 teamId,
+                                                           const QString& roundId) const {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral(
+        "SELECT task_id FROM team_updates WHERE team_id = ? AND kind = 'task_created' "
+        "AND id > (SELECT MAX(id) FROM team_updates WHERE team_id = ? AND kind = 'planning_merged' "
+        "AND json_extract(data, '$.round_id') = ?)"));
+    query.addBindValue(teamId);
+    query.addBindValue(teamId);
+    query.addBindValue(roundId);
+    QSet<QString> tasks;
+    if (query.exec())
+        while (query.next())
+            tasks.insert(query.value(0).toString());
+    return tasks;
+}
+
 bool LocalJournal::teamQuestionWasDigested(const qint64 teamId, const QString& taskId,
                                            const QString& leader, const QString& key) const {
     QSqlQuery query(database_);

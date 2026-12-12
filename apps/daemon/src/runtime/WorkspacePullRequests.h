@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MPL-2.0
+#pragma once
+
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <atomic>
+
+namespace faifocode::daemon::teams {
+struct PullRequestFact;
+struct Team;
+} // namespace faifocode::daemon::teams
+
+namespace faifocode::daemon::workspace_pull_requests {
+
+struct Link final {
+    QString url;
+    QString repository;
+    QString branch;
+    QString base;
+    QString taskId;
+    QString pinnedHead;
+};
+
+// A team passes its recorded links, each tethered to the owning task's checkout.
+// A conversation passes a checkout and uses exact-head GitHub discovery.
+[[nodiscard]] QJsonObject read(const QString& checkout, QList<Link> links,
+                               const std::atomic_bool* cancelled, const QString& program = {});
+[[nodiscard]] QStringList scopeKey(const QString& checkout, const QList<Link>& links);
+[[nodiscard]] QList<Link> teamLinks(const teams::Team& team);
+[[nodiscard]] QList<Link> pinLinks(const QList<Link>& links);
+// The monitor supplies only links whose repository, branch and base it pinned.
+[[nodiscard]] QJsonArray project(const QList<Link>& pinned,
+                                 const QHash<QString, teams::PullRequestFact>& facts);
+[[nodiscard]] QJsonArray mergeRows(const QJsonArray& previous, const QJsonArray& updates);
+[[nodiscard]] QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& links,
+                                           const QStringList& queried, const QJsonArray& rows);
+
+} // namespace faifocode::daemon::workspace_pull_requests

@@ -82,6 +82,160 @@ bool checkDecisionKeys(QQuickWindow* window) {
            card->property("response") == card->property("decline");
 }
 
+QQuickItem* findVisibleItem(QQuickItem* root, const QString& name) {
+    if (!root->isVisible())
+        return nullptr;
+    if (root->objectName() == name)
+        return root;
+    for (auto* child : root->childItems())
+        if (auto* match = findVisibleItem(child, name))
+            return match;
+    return nullptr;
+}
+
+bool checkPullRequestRow(QQuickWindow* window, int number, bool wraps = false) {
+    const auto find = [window, number](const char* prefix) {
+        return findVisibleItem(window->contentItem(),
+                               QString::fromLatin1(prefix) + QString::number(number));
+    };
+    return QTest::qWaitFor(
+        [&] {
+            const auto* row = find("pullRequestRow");
+            const auto* summary = find("pullRequestSummary");
+            const auto* github = find("pullRequestGitHub");
+            const auto* title = find("pullRequestTitle");
+            return row && summary && github && title && summary->width() > 0 &&
+                   github->width() >= github->implicitWidth() &&
+                   summary->x() + summary->width() < github->x() &&
+                   qAbs(github->x() + github->width() - row->width()) <= 1 &&
+                   (!wraps || title->property("lineCount").toInt() >= 2);
+        },
+        1000);
+}
+
+bool checkPullRequests(QQuickWindow* window) {
+    const auto failed = [](const char* step) {
+        qWarning("Pull requests fixture check failed at %s", step);
+        return false;
+    };
+    const auto find = [window](const char* name) {
+        return findVisibleItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto click = [window, &find](const char* name) {
+        auto* item = find(name);
+        if (!item || !item->isVisible()) {
+            qWarning("Pull requests check: cannot click %s", name);
+            return false;
+        }
+        const QPointF center(item->width() / 2, item->height() / 2);
+        QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(center).toPoint(), 20);
+        QCoreApplication::processEvents();
+        return true;
+    };
+    const auto hasText = [&find](const char* name, const char* text) {
+        const auto* item = find(name);
+        return item && item->isVisible() && item->property("text") == QString::fromUtf8(text);
+    };
+    const auto selectConversation = [window](const char* number) {
+        return QMetaObject::invokeMethod(window, "openPullRequestConversation",
+                                         Q_ARG(QVariant, QString::fromLatin1(number)));
+    };
+    if (!find("workspacePullRequestsDot") || !click("workspacePullRequests") ||
+        !click("workspacePullRequests"))
+        return failed("workspace toolbar");
+    const auto* details = find("workspaceDetailsPane");
+    if (!details || details->property("tabCount").toInt() != 1)
+        return failed("duplicate tab");
+    if (!QTest::qWaitFor(
+            [&] {
+                return hasText("pullRequestState418", "Draft") &&
+                       hasText("pullRequestChecks418", "CI: Running") &&
+                       hasText("pullRequestChecks421", "CI: Failed");
+            },
+            1000) ||
+        find("pullRequestChecks405") || !checkPullRequestRow(window, 418) ||
+        !checkPullRequestRow(window, 421))
+        return failed("Open filter");
+    auto* filter = find("pullRequestFilter");
+    if (!filter)
+        return failed("filter focus");
+    filter->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_End);
+    if (!QTest::qWaitFor([&] { return hasText("pullRequestChecks405", "CI: Passed"); }, 1000))
+        return failed("All filter");
+    QTest::keyClick(window, Qt::Key_Home);
+    if (!QTest::qWaitFor([&] { return !find("pullRequestChecks405"); }, 1000))
+        return failed("Open filter restored");
+    auto* github = find("pullRequestGitHub418");
+    if (!github)
+        return failed("GitHub action");
+    github->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Space);
+    if (!QTest::qWaitFor(
+            [window] {
+                const auto* preview =
+                    window->findChild<QObject*>(QStringLiteral("pullRequestGitHubPreview"));
+                return preview && preview->property("visible").toBool() &&
+                       preview->property("destination") ==
+                           QStringLiteral("https://github.com/cinder-labs/cinder-trail/pull/418");
+            },
+            1200))
+        return failed("GitHub destination");
+    QTest::keyClick(window, Qt::Key_Escape);
+    if (!selectConversation("9410") ||
+        !QTest::qWaitFor(
+            [&] {
+                const auto* empty = find("emptyPullRequests");
+                return empty && empty->isVisible();
+            },
+            1000) ||
+        find("pullRequestChecks418") || find("workspacePullRequestsDot"))
+        return failed("empty conversation");
+    if (!selectConversation("2035") || find("workspacePullRequestsDot"))
+        return failed("conversation with only a merged PR");
+    filter = find("pullRequestFilter");
+    if (!filter)
+        return failed("merged conversation filter");
+    filter->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_End);
+    if (!QTest::qWaitFor([&] { return hasText("pullRequestState405", "Merged"); }, 1000) ||
+        find("workspacePullRequestsDot") || !checkPullRequestRow(window, 405))
+        return failed("merged PR in All filter");
+    if (!selectConversation("8215") ||
+        !QTest::qWaitFor([&] { return hasText("pullRequestState418", "Draft"); }, 1000) ||
+        !find("workspacePullRequestsDot") || find("pullRequestChecks421"))
+        return failed("conversation with only an open draft");
+    if (!selectConversation("8213") ||
+        !QTest::qWaitFor([&] { return hasText("pullRequestChecks421", "CI: Failed"); }, 1000) ||
+        !click("retryPullRequests") || !hasText("pullRequestChecks421", "CI: Passed"))
+        return failed("paused conversation and retry");
+    if (!click("openContentButton") || !click("openWorkReportItem") ||
+        details->property("tab") != QStringLiteral("report") || !click("workspacePullRequests") ||
+        details->property("tabCount").toInt() != 2)
+        return failed("Work report and PR tab reselection");
+    if (!QMetaObject::invokeMethod(window, "openTeam",
+                                   Q_ARG(QVariant, QStringLiteral("release"))) ||
+        !find("teamPullRequestsDot") || !click("teamPullRequests") || !click("teamPullRequests"))
+        return failed("team toolbar");
+    auto* teamDetails = find("teamDetailsPane");
+    const auto* teamPane =
+        teamDetails ? findVisibleItem(teamDetails, QStringLiteral("pullRequestsPane")) : nullptr;
+    if (!teamPane || !teamPane->isVisible() || teamDetails->property("tabCount").toInt() != 1 ||
+        teamPane->property("scope") != QStringLiteral("Team · Cinder Trail 1.4") ||
+        !hasText("pullRequestReference418", "T-6 · cinder-labs/cinder-trail #418"))
+        return failed("team scope and task link");
+    if (!QMetaObject::invokeMethod(window, "openTeam", Q_ARG(QVariant, QStringLiteral("docs"))))
+        return failed("open another team");
+    return QTest::qWaitFor(
+               [&] {
+                   const auto* empty = find("emptyPullRequests");
+                   return empty && empty->isVisible() && !find("pullRequestReference418") &&
+                          !find("teamPullRequestsDot");
+               },
+               1000) ||
+           failed("empty team");
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -281,14 +435,33 @@ int main(int argc, char* argv[]) {
                                    controller.initialState.startsWith(QLatin1String("vi"));
         const bool checkDecision = controller.initialScreen == QLatin1String("workspace") &&
                                    controller.initialState == QLatin1String("decision");
-        QTimer::singleShot(1200, window, [window, evidenceValid, checkLanguage, checkDecision] {
-            const bool languageValid = !checkLanguage || checkTeamLanguages(window);
-            const bool decisionValid = !checkDecision || checkDecisionKeys(window);
-            if (!decisionValid)
-                qWarning("Decision fixture keyboard check failed");
-            QApplication::exit(
-                evidenceValid() && languageValid && decisionValid && qmlProblems == 0 ? 0 : 1);
-        });
+        const bool checkRequests = controller.initialScreen == QLatin1String("workspace") &&
+                                   controller.initialState == QLatin1String("pull-requests-test");
+        const bool checkNarrowRequestRows =
+            window->width() == 1024 &&
+            ((controller.initialScreen == QLatin1String("workspace") &&
+              controller.initialState == QLatin1String("pull-requests-all")) ||
+             (controller.initialScreen == QLatin1String("teams") &&
+              controller.initialState == QLatin1String("pull-requests")));
+        QTimer::singleShot(
+            1200, window,
+            [window, evidenceValid, checkLanguage, checkDecision, checkRequests,
+             checkNarrowRequestRows] {
+                const bool languageValid = !checkLanguage || checkTeamLanguages(window);
+                const bool decisionValid = !checkDecision || checkDecisionKeys(window);
+                const bool requestsValid =
+                    (!checkRequests || checkPullRequests(window)) &&
+                    (!checkNarrowRequestRows ||
+                     (checkPullRequestRow(window, 418) && checkPullRequestRow(window, 421, true)));
+                if (!decisionValid)
+                    qWarning("Decision fixture keyboard check failed");
+                if (!requestsValid)
+                    qWarning("Pull requests fixture interaction check failed");
+                QApplication::exit(evidenceValid() && languageValid && decisionValid &&
+                                           requestsValid && qmlProblems == 0
+                                       ? 0
+                                       : 1);
+            });
         return QApplication::exec();
     }
 

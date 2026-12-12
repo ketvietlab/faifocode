@@ -62,6 +62,7 @@ struct BackgroundTaskChange final {
     bool groupVerified{false};
     std::optional<qint64> outputSize;
     std::optional<bool> outputTruncated;
+    QJsonObject result;
 };
 
 // The cleanup evidence an executor result carries. Native process-group evidence is a weaker

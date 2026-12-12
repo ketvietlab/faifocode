@@ -6,6 +6,7 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 
+#include <QCryptographicHash>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QScopeGuard>
@@ -771,6 +772,78 @@ class TurnAcceptanceTest final : public QObject {
         QVERIFY(!prompts().last().contains("[FaifoCode handoff]"));
         QCOMPARE(eventCount(journal.eventsAfter(seed.id, 1, 0), "session.provider_changed"), 1);
     }
+    void codexReconnectPreservesTurnAndStagedImage() {
+        QTemporaryDir dir;
+        const auto executable = dir.filePath(fixtureName("fake-codex"));
+        const auto providerLog = dir.filePath("provider.log");
+        QVERIFY(writeFakeCodex(executable, providerLog));
+        LocalJournal journal(dir.filePath("journal.sqlite3"));
+        StoredSession seed;
+        seed.id = "reconnecting";
+        seed.generation = 1;
+        seed.worktreePath = dir.path();
+        seed.adapter = "codex";
+        seed.state = "idle";
+        QVERIFY(journal.upsertSession(seed));
+        const QString attachmentId = "screenshot";
+        const auto png = QByteArray::fromBase64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0"
+                                                "lEQVR42mP8/x8AAwMCAO+aWQ0AAAAASUVORK5CYII=");
+        const auto digest =
+            QString::fromLatin1(QCryptographicHash::hash(png, QCryptographicHash::Sha256).toHex());
+        QVERIFY(journal.beginAttachment(seed.id, 1, attachmentId, 0, "test.png", "image/png",
+                                        png.size(), 1, digest));
+        QVERIFY(journal.appendAttachmentChunk(seed.id, 1, attachmentId, 1, 0, png, digest));
+        QVERIFY(journal.commitAttachment(seed.id, 1, attachmentId, 1));
+        CodexAdapter adapter(executable);
+        SessionHost host(&journal, &adapter);
+        const auto stop = qScopeGuard([&] { adapter.stop(); });
+
+        QJsonObject reconnect;
+        QString imagePath;
+        connect(&host, &SessionHost::eventReady, &host, [&](const QJsonObject& event) {
+            if (event.value("event_type") == "turn.completed") {
+                // Completion is published before cleanup. This checks that the reconnect
+                // left the original image available until the provider finished.
+                QVERIFY(QFileInfo::exists(imagePath));
+                QCOMPARE(journal.attachment(seed.id, 1, attachmentId).status, QString("ready"));
+                QCOMPARE(event.value("payload").toObject().value("status"),
+                         QJsonValue("completed"));
+            }
+            if (event.value("event_type") != "runtime.error")
+                return;
+            reconnect = event.value("payload").toObject();
+            QCOMPARE(reconnect.value("will_retry"), QJsonValue(true));
+            QCOMPARE(journal.sessions().first().state, QString("running"));
+            QCOMPARE(journal.attachment(seed.id, 1, attachmentId).status, QString("ready"));
+            QFile log(providerLog);
+            QVERIFY(log.open(QIODevice::ReadOnly));
+            for (const auto& line : log.readAll().split('\n'))
+                if (line.startsWith("image:"))
+                    imagePath = QString::fromUtf8(line.mid(6));
+            QFile image(imagePath);
+            QVERIFY(image.open(QIODevice::ReadOnly));
+            QCOMPARE(image.readAll(), png);
+            QSqlQuery running(journalConnection(journal.databasePath()));
+            QVERIFY(
+                running.exec("SELECT running FROM activity_items WHERE item_id='running-tool'"));
+            QVERIFY(running.next());
+            QCOMPARE(running.value(0).toInt(), 1);
+        });
+        auto submitted = request("original-message", seed.id);
+        submitted.insert("payload", QJsonObject{{"prompt", "reconnect-image"},
+                                                {"attachment_ids", QJsonArray{attachmentId}}});
+        QVERIFY(host.handleCommand(submitted, "desktop-test").value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(journal.sessions().first().state, QString("ready"), 5000);
+        QVERIFY(!reconnect.isEmpty());
+        QVERIFY(!imagePath.isEmpty());
+        QVERIFY(!QFileInfo::exists(imagePath));
+        QVERIFY(journal.attachment(seed.id, 1, attachmentId).id.isEmpty());
+        const auto history = journal.eventsAfter(seed.id, 1, 0);
+        QCOMPARE(eventCount(history, "user.message"), 1);
+        QCOMPARE(eventCount(history, "runtime.error"), 1);
+        QCOMPARE(eventCount(history, "turn.completed"), 1);
+    }
+
     void finalErrorEndsItsApprovals() {
         QTemporaryDir dir;
         const auto executable = dir.filePath(fixtureName("fake-codex"));
@@ -818,6 +891,7 @@ class TurnAcceptanceTest final : public QObject {
         error(active.turnId, true);
         error("earlier-turn", false);
         QCOMPARE(pending().size(), qsizetype(1));
+        QCOMPARE(eventCount(journal.eventsAfter(seed.id, 1, 0), "runtime.error"), 1);
         // The final error ends the turn without turn/completed; its approval ends with it, so
         // a client answering as soon as it hears of the error is refused.
         QJsonObject atError;

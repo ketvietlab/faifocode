@@ -1,20 +1,27 @@
 // ADR 0118: a task is done when its pull request is merged on the remote, or when the leader
 // closes it by hand. The coordinator cases use a fake runtime and a fake remote; the probe and
 // the git cases a temporary repository and a stand-in for the GitHub tool. No network.
+#include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
+#include "runtime/WorkspacePullRequests.h"
 #include "storage/LocalJournal.h"
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QProcess>
+#include <QScopeGuard>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 
@@ -464,7 +471,10 @@ class TeamDoneTest final : public QObject {
             R"({"state":"MERGED","mergeCommit":{"oid":"0123456789abcdef0123456789abcdef01234567"}})");
         QCOMPARE(merged.state, QStringLiteral("merged"));
         QCOMPARE(merged.mergeCommit, mergeCommit);
-        const auto open = team_pull_requests::parse(R"({"state":"OPEN","mergeCommit":null})");
+        const auto open = team_pull_requests::parse(
+            R"({"state":"OPEN","mergeCommit":null,"title":"Draft docs","isDraft":true})");
+        QCOMPARE(open.title, QStringLiteral("Draft docs"));
+        QVERIFY(open.draft);
         QCOMPARE(open.state, QStringLiteral("open"));
         QVERIFY(open.mergeCommit.isEmpty());
         QCOMPARE(team_pull_requests::parse(R"({"state":"CLOSED"})").state,
@@ -472,6 +482,174 @@ class TeamDoneTest final : public QObject {
         const auto garbage = team_pull_requests::parse("not json");
         QVERIFY(garbage.state.isEmpty());
         QVERIFY(!garbage.error.isEmpty());
+    }
+
+    void workspaceProjectionRequiresCommitAndRepositoryIdentity() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        QTemporaryDir checkout;
+        QVERIFY(checkout.isValid());
+        QCOMPARE(git(checkout.path(), {"init", "-q", "-b", "draft-docs"}), QString{});
+        QCOMPARE(git(checkout.path(), {"commit", "-q", "--allow-empty", "-m", "Docs"}), QString{});
+        QCOMPARE(git(checkout.path(), {"remote", "add", "origin",
+                                       "https://github.com/cinder-labs/cinder-trail.git"}),
+                 QString{});
+        const auto head = git(checkout.path(), {"rev-parse", "HEAD"});
+        const QString route =
+            QStringLiteral("https://github.com/cinder-labs/cinder-trail/pull/418");
+        const QString foreign = QStringLiteral("https://github.com/another/cinder-trail/pull/418");
+        const QString other =
+            QStringLiteral("https://github.com/cinder-labs/cinder-trail/pull/419");
+        QFile gh(checkout.filePath("gh"));
+        QVERIFY(gh.open(QIODevice::WriteOnly));
+        const QByteArray script = QStringLiteral(R"(#!/bin/sh
+case "$1 $2" in
+  'pr list')
+    printf '%s\n' '[{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false},{"url":"%2","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false}]'
+    ;;
+  'pr view')
+    case "$3" in
+      '%1') base=integration ;;
+      '%4') base=develop ;;
+      *) exit 1 ;;
+    esac
+    printf '%s\n' '{"url":"'"$3"'","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"'"$base"'","state":"OPEN","title":"Draft docs","isDraft":true,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}'
+    ;;
+  *) exec cat "$(dirname "$0")/runs.json" ;;
+esac
+)")
+                                      .arg(route, foreign, head, other)
+                                      .toUtf8();
+        QCOMPARE(gh.write(script), script.size());
+        gh.close();
+        QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                  QFileDevice::ExeOwner));
+
+        const auto writeRun = [&](const QString& status, const QString& conclusion) {
+            const QJsonObject run{
+                {"id", 74},
+                {"run_attempt", 2},
+                {"head_sha", head},
+                {"status", status},
+                {"conclusion", conclusion},
+                {"pull_requests", QJsonArray{QJsonObject{{"number", 418}}}},
+                {"repository", QJsonObject{{"full_name", "cinder-labs/cinder-trail"}}},
+                {"updated_at", "2026-12-12T07:10:45Z"}};
+            auto unassociated = run;
+            unassociated.insert("id", 75);
+            unassociated.insert("pull_requests", QJsonArray{});
+            unassociated.insert("status", "completed");
+            unassociated.insert("conclusion", "failure");
+            const auto body =
+                QJsonDocument(QJsonObject{{"workflow_runs", QJsonArray{run, unassociated}}})
+                    .toJson();
+            QFile file(checkout.filePath("runs.json"));
+            return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
+        };
+        QVERIFY(writeRun("in_progress", {}));
+
+        using workspace_pull_requests::Link;
+        const QList<Link> links{{route, checkout.path(), "draft-docs", "integration", "T-1", {}},
+                                {route, checkout.path(), "draft-docs", "integration", "T-2", {}},
+                                {foreign, checkout.path(), "draft-docs", "integration", "T-3", {}},
+                                {other, checkout.path(), "draft-docs", "develop", "T-4", {}}};
+        const auto teamRows = [&] {
+            return workspace_pull_requests::read({}, links, nullptr, gh.fileName())
+                .value("rows")
+                .toArray();
+        };
+        const auto rows = teamRows();
+        QCOMPARE(rows.size(), 2);
+        const auto row = rows.first().toObject();
+        QCOMPARE(row.value("tasks").toArray(), (QJsonArray{"T-1", "T-2"}));
+        QCOMPARE(row.value("head_commit").toString(), head);
+        QCOMPARE(row.value("ci").toString(), QStringLiteral("running"));
+        QVERIFY(row.value("draft").toBool());
+        const auto otherRow = rows.last().toObject();
+        QCOMPARE(otherRow.value("number").toInt(), 419);
+        QCOMPARE(otherRow.value("head_commit").toString(), head);
+        QCOMPARE(otherRow.value("ci").toString(), QStringLiteral("passed"));
+
+        const auto conversation =
+            workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
+        const auto direct = conversation.value("rows").toArray();
+        QCOMPARE(direct.size(), 1);
+        QVERIFY(direct.first().toObject().value("tasks").toArray().isEmpty());
+
+        // Exercise the authenticated desktop read model through the real SessionHost.
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", checkout.path().toUtf8() + ':' + path);
+        const auto restore = qScopeGuard([&] { qputenv("PATH", path); });
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        QVERIFY(fixture.journal->upsertSession(
+            {"draft-session", checkout.path(), "codex", {}, {}, "ready"}));
+        QVERIFY(fixture.journal->upsertSession(
+            {"other-session", directory_.path(), "codex", {}, {}, "ready"}));
+        fixture.restart();
+        const auto readScope = [&](const QString& id, const QString& client = "desktop-test") {
+            QJsonObject reply;
+            fixture.host->handleCommandDeferred(
+                agent_test::request("pull_requests.get", {{"scope", "conversation"}, {"id", id}}),
+                client, [&](const auto& result) { reply = result; });
+            return reply;
+        };
+        QSignalSpy notices(fixture.host.get(), &SessionHost::noticeReady);
+        QCOMPARE(readScope("draft-session", "cloud-control-v2").value("error_code").toString(),
+                 QStringLiteral("forbidden"));
+        QCOMPARE(readScope("draft-session").value("freshness").toString(),
+                 QStringLiteral("loading"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::any_of(notices.cbegin(), notices.cend(),
+                                             [](const auto& args) {
+                                                 return args.first().toString() ==
+                                                            QStringLiteral(
+                                                                "pull_requests.changed") &&
+                                                        args.last().toJsonObject().value("id") ==
+                                                            QStringLiteral("draft-session");
+                                             }),
+                                 12000);
+        QCOMPARE(readScope("draft-session").value("rows").toArray(), direct);
+        QVERIFY(readScope("other-session").value("rows").toArray().isEmpty());
+        QVERIFY(writeRun("completed", "failure"));
+        const auto completed =
+            workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName())
+                .value("rows")
+                .toArray();
+        QCOMPARE(completed.size(), 1);
+        auto failed = direct.first().toObject();
+        failed.insert("ci", "failed");
+        QCOMPARE(completed.first().toObject(), failed);
+        auto failedTeamRow = row;
+        failedTeamRow.insert("ci", "failed");
+        QCOMPARE(teamRows(), (QJsonArray{failedTeamRow, otherRow}));
+
+        QCOMPARE(git(checkout.path(), {"commit", "-q", "--allow-empty", "-m", "Later"}), QString{});
+        const auto obsolete =
+            workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
+        QVERIFY(obsolete.value("rows").toArray().isEmpty());
+#endif
+    }
+
+    void partialMonitorUpdatesKeepUnverifiedTeamRowsStale() {
+        using namespace workspace_pull_requests;
+        const QString firstUrl = "https://github.com/octo/widgets/pull/4";
+        const QString secondUrl = "https://github.com/octo/widgets/pull/5";
+        const QList<Link> links{{.url = firstUrl}, {.url = secondUrl}};
+        const QJsonObject first{{"repository", "octo/widgets"}, {"number", 4}, {"state", "open"}};
+        const QJsonObject second{{"repository", "octo/widgets"}, {"number", 5}, {"state", "open"}};
+        const QJsonObject initial{{"freshness", "current"}, {"rows", QJsonArray{first, second}}};
+        auto merged = first;
+        merged.insert("state", "merged");
+
+        const auto failed = mergeTeamMonitor(initial, links, {firstUrl, secondUrl}, {merged});
+        QCOMPARE(failed.value("freshness").toString(), QStringLiteral("stale"));
+        QCOMPARE(failed.value("rows").toArray(), (QJsonArray{merged, second}));
+        QCOMPARE(mergeTeamMonitor(failed, links, {firstUrl}, {merged}), failed);
+        QCOMPARE(mergeTeamMonitor(failed, links, {firstUrl, secondUrl}, {merged, second})
+                     .value("freshness")
+                     .toString(),
+                 QStringLiteral("current"));
     }
 
     // T-3: a pull request a workflow opened from the task's branch is recorded on that task
@@ -600,6 +778,170 @@ class TeamDoneTest final : public QObject {
                     .isEmpty());
     }
 
+    void streamWakesPinnedPrAndReadsActionsOnReconnect() {
+        FAIFOCODE_SKIP_ON_WINDOWS("The fake gh fixture uses a POSIX shell.");
+        QTemporaryDir bin;
+        const QString tool = bin.filePath("gh");
+        QFile program(tool);
+        QVERIFY(program.open(QIODevice::WriteOnly));
+        program.write(
+            "#!/bin/sh\n"
+            "cd \"$(dirname \"$0\")\" || exit 1\n"
+            "case \"$1\" in\n"
+            "event)\n"
+            "    printf '%s\\n' \"$4\" >> routes\n"
+            "    echo 'Listening for events.' >&2\n"
+            "    echo "
+            "'{\"id\":\"one\",\"type\":\"com.github.pull_request.check_suite.status.changed.v1\","
+            "\"data\":{\"api_url\":\"https://example.invalid/never\"}}'\n"
+            "    echo "
+            "'{\"id\":\"one\",\"type\":\"com.github.pull_request.check_suite.status.changed.v1\"}'"
+            "\n"
+            "    echo '{\"id\":\"two\",\"type\":\"com.github.pull_request.state.changed.v1\"}'\n"
+            "    if test -f detached; then\n"
+            "        echo 'Listening for events on a new subscription.' >&2\n"
+            "        exec sleep 30\n"
+            "    fi\n"
+            "    touch detached\n"
+            "    exit 1\n"
+            "    ;;\n"
+            "pr)\n"
+            "    case \"$5\" in *statusCheckRollup*)\n"
+            "        test ! -f checks-offline || exit 1\n"
+            "        if test -f pr-new.json; then exec cat pr-new.json; fi\n"
+            "    ;; esac\n"
+            "    exec cat pr.json\n"
+            "    ;;\n"
+            "api)\n"
+            "    test \"$4\" = "
+            "'repos/octo/widgets/actions/"
+            "runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&per_page=100' || exit 1\n"
+            "    exec cat runs.json\n"
+            "    ;;\n"
+            "esac\n");
+        program.close();
+        QVERIFY(program.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto write = [&](const QString& name, const QByteArray& body) {
+            QFile file(bin.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
+        };
+        const QString url = QStringLiteral("https://github.com/octo/widgets/pull/4");
+        QVERIFY(write("pr.json",
+                      "{\"state\":\"CLOSED\",\"headRefName\":\"feat/"
+                      "a\",\"baseRefName\":\"integration\",\"headRefOid\":"
+                      "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"url\":\"https://github.com/"
+                      "octo/widgets/pull/"
+                      "4\",\"statusCheckRollup\":[{\"status\":\"IN_PROGRESS\"},{\"state\":"
+                      "\"SUCCESS\"},{\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"}]}"));
+        QVERIFY(write("runs.json",
+                      "{\"workflow_runs\":[\n            "
+                      "{\"id\":111,\"run_attempt\":2,\"head_sha\":"
+                      "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"completed\","
+                      "\"conclusion\":\"cancelled\",\"updated_at\":\"2026-01-01T00:00:00Z\","
+                      "\"repository\":{\"full_name\":\"octo/widgets\"}},\n            "
+                      "{\"id\":112,\"run_attempt\":1,\"head_sha\":"
+                      "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"queued\","
+                      "\"updated_at\":\"2026-01-01T00:00:00Z\",\"repository\":{\"full_name\":"
+                      "\"octo/widgets\"}},\n            "
+                      "{\"id\":113,\"run_attempt\":1,\"head_sha\":"
+                      "\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"status\":\"completed\","
+                      "\"conclusion\":\"success\",\"updated_at\":\"2026-01-01T00:00:00Z\","
+                      "\"repository\":{\"full_name\":\"octo/widgets\"}}\n        ]}"));
+        QList<qint64> wakes;
+        PullRequestFact result;
+        TeamPullRequestStreams stream(
+            [&](qint64 teamId, const QString& route) {
+                QCOMPARE(route, url);
+                wakes.append(teamId);
+                if (teamId == 1)
+                    result = team_pull_requests::ask(bin.path(), {route}, tool, {}, nullptr,
+                                                     {{route, {"feat/a", "integration"}}})
+                                 .value(route);
+            },
+            nullptr, tool);
+        stream.watch(1, {url});
+        stream.watch(2, {url});
+        QTRY_VERIFY_WITH_TIMEOUT(wakes.count(1) >= 4, 5000); // Attach, two events, disconnect.
+        QTRY_COMPARE_WITH_TIMEOUT(wakes.count(2), 6, 8000);  // Reattach and renewed subscription.
+        QCOMPARE(wakes.count(1), 6);
+        stream.watch(1, {});
+        stream.watch(2, {});
+        QFile calls(bin.filePath("routes"));
+        QVERIFY(calls.open(QIODevice::ReadOnly));
+        QCOMPARE(calls.readAll().count('\n'), 2); // One listener shared by the two teams.
+
+        QCOMPARE(result.state, QStringLiteral("closed"));
+        QCOMPARE(result.workflowRuns.size(), 2);
+        QCOMPARE(result.workflowRuns.first().toObject().value("attempt").toInt(), 2);
+        QCOMPARE(result.workflowRuns.first().toObject().value("conclusion").toString(),
+                 QStringLiteral("cancelled"));
+        QCOMPARE(result.checkRollup.value("pending").toInt(), 1);
+        QCOMPARE(result.checkRollup.value("failed").toInt(), 1);
+        const auto wrongBase = team_pull_requests::ask(bin.path(), {url}, tool, {}, nullptr,
+                                                       {{url, {"feat/a", "other"}}});
+        QVERIFY(wrongBase.value(url).workflowRuns.isEmpty());
+        QVERIFY(wrongBase.value(url).checkRollup.isEmpty());
+        QVERIFY(write("pr-new.json",
+                      "{\"state\":\"OPEN\",\"headRefName\":\"feat/a\","
+                      "\"baseRefName\":\"integration\",\"headRefOid\":"
+                      "\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"url\":"
+                      "\"https://github.com/octo/widgets/pull/4\",\"statusCheckRollup\":[]}"));
+        const auto changedHead = team_pull_requests::ask(bin.path(), {url}, tool, {}, nullptr,
+                                                         {{url, {"feat/a", "integration"}}})
+                                     .value(url);
+        QCOMPARE(changedHead.headCommit, QString(40, u'b'));
+        QVERIFY(changedHead.workflowRuns.isEmpty());
+        QVERIFY(write("checks-offline", {}));
+        QVERIFY(write("pr.json", "{\"state\":\"MERGED\",\"headRefName\":\"feat/a\","
+                                 "\"baseRefName\":\"integration\",\"headRefOid\":"
+                                 "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"url\":"
+                                 "\"https://github.com/octo/widgets/pull/4\",\"mergeCommit\":"
+                                 "{\"oid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}"));
+        const auto merged = team_pull_requests::ask(bin.path(), {url}, tool, {}, nullptr,
+                                                    {{url, {"feat/a", "integration"}}})
+                                .value(url);
+        QCOMPARE(merged.state, QStringLiteral("merged"));
+        QCOMPARE(merged.mergeCommit, QString(40, u'b'));
+        QVERIFY(merged.checkRollup.isEmpty());
+    }
+
+    void workflowObservationsRejectRegressionAndKeepReruns() {
+        const QString id = task("Cart");
+        recordPullRequest(id);
+        bringTo(id, state::inProgress);
+        auto& fact = host_.pullRequests[pullRequest];
+        fact = {.state = "open",
+                .headCommit = QString(40, u'a'),
+                .headBranch = get(id).branch,
+                .baseBranch = taskScope(team(), get(id)).integrationBranch,
+                .url = pullRequest};
+        const auto run = [](QString id, int attempt, QString status, QString conclusion,
+                            QString at) {
+            return QJsonObject{{"run_id", id},
+                               {"attempt", attempt},
+                               {"status", status},
+                               {"conclusion", conclusion},
+                               {"updated_at", at}};
+        };
+        const auto queued = run("100", 1, "queued", {}, "2026-01-01");
+        const auto finished = run("100", 1, "completed", "failure", "2026-01-02");
+        fact.workflowRuns = {queued, run("101", 1, "in_progress", {}, "2026-01-01")};
+        teams_->checkPullRequests(team_);
+        QCOMPARE(updates("workflow_run"), 2);
+        fact.workflowRuns = {run("100", 1, "requested", {}, "2026-01-01"), queued};
+        teams_->checkPullRequests(team_);
+        QCOMPARE(updates("workflow_run"), 2);
+        fact.workflowRuns = {run("100", 1, "pending", {}, "2026-01-01"), queued};
+        teams_->checkPullRequests(team_);
+        QCOMPARE(updates("workflow_run"), 3);
+        fact.workflowRuns = {finished, queued};
+        teams_->checkPullRequests(team_);
+        QCOMPARE(updates("workflow_run"), 4);
+        fact.workflowRuns = {run("100", 2, "queued", {}, "2026-01-03"), finished};
+        teams_->checkPullRequests(team_);
+        QCOMPARE(updates("workflow_run"), 5);
+    }
+
     void theProbeRunsTheToolOncePerPullRequestAndReportsItsFailure() {
         FAIFOCODE_SKIP_ON_WINDOWS(
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
@@ -622,7 +964,7 @@ class TeamDoneTest final : public QObject {
         QCOMPARE(facts.value(one).state, QStringLiteral("merged"));
         QCOMPARE(facts.value(one).mergeCommit, QStringLiteral("abc1234"));
         QVERIFY(facts.value(two).state.isEmpty());
-        QVERIFY(facts.value(two).error.contains("could not resolve"));
+        QCOMPARE(facts.value(two).error, QStringLiteral("gh could not read the pull request."));
         QFile calls(bin.filePath("calls"));
         QVERIFY(calls.open(QIODevice::ReadOnly));
         QCOMPARE(calls.readAll().count('\n'), 2);

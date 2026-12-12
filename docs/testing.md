@@ -310,6 +310,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Atlas renderer consent | `faifocode_managed_atlas_viewers_tests`, `faifocode_atlas_workspace_tests` | Per-launch consent from both desktop entry points, plain-text command details, static fallback, contract/path changes, pending Stop and reopen/recreated-registry isolation; fake CLI/URL handler, no real browser/provider |
 | Agent message cards | `faifocode_agent_tests` (`incomingAgentCardsClampAndExpand`, `sentAgentMessageReadsAsTheMockNote`, team block tests) | Incoming agent/system/team and outgoing cards share a selectable four-line preview; Expand/Collapse anchors the reader, expanded team blocks keep task actions; only owner input remains a bubble |
 | Agent Workspace | `faifocode_agent_tests` | transport, sessions, rendering, interaction, history, fork menus |
+| Workspace pull requests | `faifocode_agent_tests`, `faifocode_agent_shell_tests`, `faifocode_team_page_refresh_tests`, `faifocode_team_done_tests`, Qt mock `mock_pull_requests_*` | toolbar badge, accessible name and focus, tab reuse, scope/filter changes, draft and merged PRs, narrow rows, and real desktop-to-Engine IPC with distinct local and Engine IDs. Temporary Git checkouts and a fake GitHub CLI exercise partial monitor reads and a workflow rerun that starts and fails while the rollup stays green. |
 | Inline file diffs | `faifocode_agent_tests` (`fileStepsOpenTheirDiffInline`) | an opened file step draws its diff below it, a created file as every line added, 400 lines at most with the full diff a click away; the code is coloured in the language the file name gives (`.cpp`, `.h`) and a plain-text file stays plain. `FAIFOCODE_FILE_DIFF_CAPTURE=<prefix>` saves `<prefix>-light.png` and `<prefix>-dark.png` with two diffs open |
 | Copilot desktop presentation | `faifocode_copilot_presentation_tests` | platform setup guides, daemon discovery/provider identity, transcript names, Teams availability, model permissions and missing/older-daemon states; native QML offscreen at wide and narrow zoomed layouts; `FAIFOCODE_COPILOT_CAPTURE` saves the wide picker screenshot; no provider invocation |
 | Sidebar attention | `faifocode_conversation_attention_tests` | background blocking/async questions and confirmations, answer/expiry transitions and spinner lifecycle; fake provider only |
@@ -628,6 +629,13 @@ The Agent Workspace View suite checks the locked control with both the configure
 branch and a different actual checkout. Shared daemon and Desktop changes use
 the full Pro build and suite.
 
+Team plan document changes run `faifocode_team_protocol_tests` for owner and
+leader access, stale edits, persistence, and task creation without approval.
+Run `faifocode_team_task_tests` for migration of held assignments and normal
+task dependencies and transitions after restart. The Team Page suite exercises
+opening and editing the Markdown from the production board with a fake daemon.
+The shared daemon and Desktop contract uses the full Pro build and suite.
+
 Team Planning round changes additionally run `faifocode_team_task_tests` for owner
 authentication, typed fences, replay after journal restart, and the legacy flag bypass
 refusal. A managed round with unrecognized persisted metadata must not load as legacy.
@@ -639,15 +647,14 @@ content reads, fresh PR preflight, SHA-fenced merge, follow-up host confirmation
 idempotent verification of an already merged PR. The fake host simulates changed base before
 and during the request and a head change rejected at the request. Coordinator tests cover
 the persisted owner prompt, retry and restart/replay, and refusal to release work after an
-observed wrong-target merge. They also cover revoked authorization after host preflight,
-the target hold across a revised and re-approved draft, and assignment retry after an
-unsuccessful or unconfirmed checkout switch. Protocol fixtures block reviewer conversation
-deletion during fake-host submission and confirm that two releases for one developer
-start different turns in their respective worktrees. The handover fixture holds delivery
+observed wrong-target merge. They also cover owner-only approval and finalization, the target hold across a revised
+draft, and assignment retry after an unsuccessful or unconfirmed checkout switch.
+Protocol fixtures confirm that reviewer deletion is independent of owner finalization
+and that two releases for one developer start different turns in their respective worktrees. The handover fixture holds delivery
 on the wrong branch or detached HEAD, restores the expected checkout, and restarts around
 the turn claim to check both retry and duplicate prevention. A narrow-fetch clone leaves a verified merged checkout
 without discarding dirty or unpublished work. Task coordinator fixtures also cover a
-missing review journal record, the retired legacy gate, and restart before the broker
+retired legacy gate and restart before the broker
 records a released or directly assigned task. Git fixtures also cover late origin
 registration without changing a draft's branch, base or content. No provider quota or hosted API is used. The shared daemon and
 Team contract change retains the full Pro build and unfiltered CTest suite.
@@ -666,6 +673,11 @@ the original path returns and checks a new turn in a same-path replacement
 without revalidating links from the old checkout. The
 desktop fixture checks that literal hash and percent characters in read-card
 file paths reach the editor unchanged.
+
+The Agent Workspace View suite exercises the current revision controls in the
+leader conversation, including a revised draft, unresolved impacts and a different
+member. The task coordinator fixture also checks legacy round recovery and the
+verified merge message to the leader.
 
 The native desktop Planning fixtures in the Team Dialogs and Team Page suites
 use fake daemon replies. They cover capability negotiation, reopening, current
@@ -1155,6 +1167,12 @@ permission, and allowing `faifocode_agents` tools only when the daemon injected 
 server. Conversation navigation tests cover background approvals followed by
 Confirm or Stop. Cursor adapter tests cover provider-specific permission option IDs
 and cancellation while a permission is pending.
+
+For Codex reconnect handling, run `faifocode_turn_acceptance_tests`,
+`faifocode_daemon_activity_groups_tests`, `faifocode_provider_compatibility_tests`,
+`faifocode_provider_handoff_tests` and `faifocode_daemon_push_signal_tests` alongside
+the provider transcript checks. FakeCodex reconnects during an open tool step with a
+staged image. The same turn completes once and releases the image at the end.
 
 Claude Team skill changes run the sidecar permission and query-option fixtures
 plus the pinned SDK prompt fixture. Point `FAIFOCODE_CLAUDE_SDK_DIRECTORY` at the
@@ -2461,6 +2479,21 @@ If Qt 6.11 stalls while loading a cached QML dynamic plugin, a diagnostic re-run
 can use `QML_DISABLE_DISK_CACHE=1`; this changes test-run cache behavior, not the
 application's scheme persistence or publication. See Qt's [disk-cache
 configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
+
+## Team GitHub Event Streams
+
+Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup,
+workflow attempts and existing accepted-head completion regressions. Run the
+team store, tasks, reviews and protocol targets as well. Shared daemon header
+and CMake wiring changes require a full Pro build and unfiltered CTest suite.
+Run the managed job IPC, host, origin host, ledger, and agent background-tool
+suites for changes to the typed wait. The IPC fixture covers fake GitHub CLI
+reads, pinned rerun attempts, a PR with multiple checks and preview fallback,
+start retry, Stop and deadline during and between reads, and failed reads.
+The draft PR fixtures exercise delayed app-specific check runs, app-authored
+commit statuses with and without a same-name check run, ruleset-required workflows
+with absent PR association, and background resume and notify delivery. Use fake
+CLI and provider fixtures without live provider opt-ins.
 
 ## Evidence-gated team routing (ADR 0129)
 

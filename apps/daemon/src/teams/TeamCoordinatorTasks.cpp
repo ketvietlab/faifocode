@@ -114,9 +114,11 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
         if (!team->task(dependency))
             return {.error = taskNotFound(dependency)};
     Task task;
-    if (const auto* plan = team->lastMergedPlan()) {
+    if (const auto* plan = team->lastMergedPlan(); plan && !team->planningDocument) {
         task.planningRound = plan->id;
         task.planningRevision = plan->revision;
+        // This task was created after the merge and was never held by this round.
+        task.planningRelease = plan->id;
     }
     task.id = QStringLiteral("T-%1").arg(team->nextTask++);
     task.title = draft.title.trimmed();
@@ -188,7 +190,7 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
     const bool scope = relink || changes.contains("title") || changes.contains("description") ||
                        changes.contains("lane") || changes.contains("depends_on") ||
                        changes.contains("branch_type") || changes.contains("branch_slug");
-    if (scope) {
+    if (scope && !team->planningDocument) {
         const auto requested = changes.value("planning_round_id").toString();
         if (const auto invalid = planningScopeEdit(*team, *task, requested))
             return restore(*invalid);

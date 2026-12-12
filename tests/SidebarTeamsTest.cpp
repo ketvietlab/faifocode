@@ -232,6 +232,17 @@ class SidebarTeamsTest final : public QObject {
         list.setRepositories({repository("/repo", 0)});
         QCOMPARE(list.findChild<QWidget*>("productTeamFolder"), folder);
         QCOMPARE(branch->decisionCount(), 0);
+        auto* spinner = folder->findChild<QWidget*>("productTeamSpinner");
+        QVERIFY(spinner && spinner->isHidden());
+        auto working = repository("/repo", 1);
+        working.teams.first().activity = "Finalizing plan";
+        list.setRepositories({working});
+        QCOMPARE(list.findChild<QWidget*>("productTeamFolder"), folder);
+        QCOMPARE(branch->decisionCount(), 1);
+        QVERIFY(spinner->isVisibleTo(&list));
+        QCOMPARE(spinner->accessibleName(), QStringLiteral("Finalizing plan"));
+        list.setRepositories({repository("/repo", 0)});
+        QVERIFY(spinner->isHidden());
         auto* lead = rowsIn(folder).first();
         QVERIFY(lead->isVisibleTo(&list));
         folder->findChild<QAbstractButton*>("productTeamFolderFold")->click();

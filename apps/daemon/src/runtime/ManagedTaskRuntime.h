@@ -4,7 +4,9 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QThreadPool>
 #include <QTimer>
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -34,6 +36,12 @@ class ManagedTaskRuntime final : public QObject {
     // How long the daemon keeps verifying and signalling a job's processes before it ends the
     // job without confirmation.
     void setCleanupWindow(qint64 milliseconds) { cleanupWindowMs_ = milliseconds; }
+    struct GitHubMonitor {
+        std::function<QJsonObject(const QJsonObject&, const std::atomic_bool*)> read;
+        std::function<void(const QString&, const QJsonObject&, std::function<void()>)> watch;
+        std::function<void(const QString&)> unwatch;
+    };
+    void setGitHubMonitor(GitHubMonitor monitor);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void start(const BackgroundTaskIntent& intent, const QJsonObject& execution, Done done);
     QJsonObject stop(const QString& taskId, const BackgroundTaskOwner& owner,
@@ -57,6 +65,15 @@ class ManagedTaskRuntime final : public QObject {
 
   private:
     QJsonObject accept(const BackgroundTaskIntent& intent, const QJsonObject& execution);
+    struct GitHubWatch {
+        std::shared_ptr<std::atomic_bool> cancelled{std::make_shared<std::atomic_bool>(false)};
+        qint64 nextRead{};
+        qint64 lastRead{};
+        int failures{};
+        bool reading{};
+        bool woken{};
+        std::optional<BackgroundTaskChange> terminalResult;
+    };
     struct LiveTask {
         QJsonObject record;
         QJsonObject execution;
@@ -67,9 +84,16 @@ class ManagedTaskRuntime final : public QObject {
         qint64 settlingSince{0};
         // The ledger holds this job's queued notice; it is not asked again.
         bool queuedNoticed{false};
+        std::optional<GitHubWatch> github;
     };
     bool apply(const QString& taskId, const BackgroundTaskChange& change);
     void pump();
+    void startGitHub(const QString& taskId);
+    void pumpGitHub(const QString& taskId, qint64 now);
+    void githubRead(const QString& taskId, const QJsonObject& result);
+    void finishGitHub(const QString& taskId, const BackgroundTaskChange& change);
+    void finishStoppedGitHub(const QString& taskId, const QString& reason);
+    void shutdownGitHub();
     void startProcess(const QString& taskId);
     void observeProcess(const QString& taskId, const QJsonObject& event);
     void reconcileProcess(const QString& taskId);
@@ -83,6 +107,8 @@ class ManagedTaskRuntime final : public QObject {
     BackgroundTaskLedger ledger_;
     QString directory_;
     QString executor_;
+    QThreadPool githubReaders_;
+    GitHubMonitor githubMonitor_;
     QHash<QString, std::shared_ptr<LiveTask>> live_;
     QTimer timer_;
     QTimer maintenance_;

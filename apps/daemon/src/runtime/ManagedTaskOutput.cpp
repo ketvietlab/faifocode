@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QSqlError>
 #include <QUuid>
 
@@ -38,6 +39,17 @@ QJsonObject ManagedTaskRuntime::output(const QString& id, const BackgroundTaskOw
     const auto authorized = ledger_.get(id, owner, localAdministration);
     if (!authorized.value("ok").toBool())
         return authorized;
+    const auto task = authorized.value("task").toObject();
+    if (task.value("kind") == "github" && task.value("result").isObject()) {
+        const auto result = task.value("result").toObject();
+        return {{"ok", true},
+                {"result", result},
+                {"output", cursor.isEmpty() ? QString::fromUtf8(QJsonDocument(result).toJson(
+                                                  QJsonDocument::Compact))
+                                            : QString{}},
+                {"next_cursor", QStringLiteral("result")},
+                {"truncated", false}};
+    }
     if (const auto remote = runner::entry::remoteOutput(ledger_.database(), id, cursor, authorized))
         return *remote;
     const auto path = directory_ + '/' + id + "/output.sqlite";

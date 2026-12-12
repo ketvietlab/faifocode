@@ -455,7 +455,31 @@ class TeamPageTest final : public QObject {
         QVERIFY(banner->message().contains("external event"));
     }
 
-    // The user ends planning from the team page; the leader then creates the tasks.
+    void opensAndSavesTheSharedMarkdownPlan() {
+        QJsonObject data = fixture();
+        data.insert("planning_document_mode", true);
+        start(data);
+        daemon_.answers.insert("team.plan.get",
+                               {{"ok", true}, {"revision", 3}, {"markdown", "# Next work"}});
+        daemon_.answers.insert("team.plan.save",
+                               {{"ok", true}, {"revision", 4}, {"markdown", "# Revised plan"}});
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(720, 640);
+        page.show();
+        auto* open = page.findChild<QAbstractButton*>("teamPlanDocumentOpen");
+        QVERIFY(open);
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningLockScope"));
+        open->click();
+        QTRY_VERIFY(page.findChild<QTextEdit*>("teamPlanMarkdown"));
+        auto* markdown = page.findChild<QTextEdit*>("teamPlanMarkdown");
+        QCOMPARE(markdown->toPlainText(), QString("# Next work"));
+        markdown->setPlainText("# Revised plan");
+        page.findChild<QAbstractButton*>("teamPlanSave")->click();
+        QCOMPARE(daemon_.last("team.plan.save").value("expected_revision"), QJsonValue(3));
+        QCOMPARE(daemon_.last("team.plan.save").value("markdown"), QJsonValue("# Revised plan"));
+    }
+
+    // Legacy owner and client compatibility.
     void planningBannerEndsPlanning() {
         QJsonObject data = fixture(1, 1, false, false);
         data.insert("planning", true);
@@ -504,6 +528,43 @@ class TeamPageTest final : public QObject {
         QCOMPARE(daemon_.last("team.planning.start"), command);
         QTRY_VERIFY(!page.findChild<QAbstractButton*>("teamPlanningStart"));
         QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningEnd"));
+    }
+
+    void mergedPlanningShowsHandoffAndMissingOwnerImpact() {
+        auto data = fixture(7, 1, false, false);
+        QJsonObject round{{"id", "round"},
+                          {"number", 1},
+                          {"state", "merged"},
+                          {"revision", 10},
+                          {"impact_options", QJsonArray{"T-1", "T-2"}}};
+        data.insert("last_merged_plan", round);
+        data.insert("planning_handoff", "preparing");
+        start(data);
+        teams_->setPlanningSupported(true);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        auto* progress = page.findChild<faifo::Banner*>("teamPlanningProgress");
+        QVERIFY(progress);
+        QVERIFY(progress->title().contains("Preparing the leader"));
+        auto* apply = page.findChild<QAbstractButton*>("teamPlanningApply_T-1");
+        QVERIFY(apply);
+        QVERIFY(page.findChild<QAbstractButton*>("teamPlanningKeep_T-2"));
+        apply->click();
+        const auto request = daemon_.last("team.planning.impact");
+        QCOMPARE(request.value("expected_revision").toInt(), 10);
+        QCOMPARE(request.value("task_id").toString(), "T-1");
+        QCOMPARE(request.value("decision").toString(), "apply");
+
+        data.insert("planning_handoff", "notified");
+        daemon_.answers["team.get"].insert("team", data);
+        QTRY_COMPARE(page.findChild<faifo::Banner*>("teamPlanningProgress")->title(),
+                     QStringLiteral("Plan merged. Leader notified."));
+        round.insert("impact_options", QJsonArray{"T-2"});
+        data.insert("last_merged_plan", round);
+        data.insert("revision", 8);
+        daemon_.answers["team.get"].insert("team", data);
+        teams_->applyEvent("team.changed", {{"team", data}});
+        QTRY_VERIFY(!page.findChild<QAbstractButton*>("teamPlanningApply_T-1"));
+        QVERIFY(page.findChild<QAbstractButton*>("teamPlanningKeep_T-2"));
     }
 
     void managedPlanningUsesCurrentGatesWithoutArtifactNavigation() {
@@ -591,7 +652,9 @@ class TeamPageTest final : public QObject {
         page.resize(1024, 800);
         page.show();
         QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
-        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningMerge"));
+        auto* finalize = page.findChild<QAbstractButton*>("teamPlanningMerge");
+        QVERIFY(finalize);
+        QCOMPARE(finalize->text(), "Finalize Plan");
         const auto publish = [&] {
             data.insert("planning_round", round);
             data.insert("revision", data.value("revision").toInt() + 1);
@@ -821,7 +884,7 @@ class TeamPageTest final : public QObject {
                                  columns);
                     auto* facts = page.findChild<QWidget*>("teamPlanningFacts");
                     const auto labels = facts->findChildren<team_page::Text*>();
-                    QCOMPARE(labels.size(), 16);
+                    QCOMPARE(labels.size(), 12);
                     for (auto* item : labels) {
                         const auto rect = QRect(item->mapTo(facts, QPoint()), item->size());
                         QVERIFY(facts->rect().contains(rect));

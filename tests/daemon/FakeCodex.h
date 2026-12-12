@@ -181,6 +181,18 @@ for line in sys.stdin:
             'threadId': thread_id, 'turn': {'id': turn_id}}})
         if text == 'hang':
             continue
+        if text == 'reconnect-image':
+            image = next(block['path'] for block in message['params']['input']
+                         if block['type'] == 'localImage')
+            log('image:' + image)
+            emit({'method': 'item/started', 'params': {'threadId': thread_id, 'turnId': turn_id,
+                'item': {'id': 'running-tool', 'type': 'commandExecution', 'command': 'echo'}}})
+            emit({'method': 'error', 'params': {
+                'threadId': thread_id, 'turnId': turn_id, 'willRetry': True,
+                'error': {'message': 'Reconnecting... 2/5',
+                          'codexErrorInfo': {'responseStreamDisconnected': {'httpStatusCode': None}}}}})
+            finish(thread_id, turn_id)
+            continue
         if text == 'big-context':
             emit({'method': 'thread/tokenUsage/updated', 'params': {
                 'threadId': thread_id, 'turnId': turn_id,

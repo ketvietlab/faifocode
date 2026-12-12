@@ -1,11 +1,14 @@
 // ADR 0114 §6: the task side of teams in the session runtime — the task's worktree, the
 // owner's conversation, team messages, and the teams.tasks/1 requests.
 #include "runtime/SessionHost.h"
+#include "runtime/WorkspacePullRequests.h"
 
 #include "protocol/DaemonProtocol.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
 #include "teams/TeamBranchNames.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -263,16 +266,76 @@ void SessionHost::askTasks(const teams::Team& team, const QList<teams::Task>& ta
     });
 }
 
+namespace {
+team_pull_requests::MonitoredBranches
+monitoredBranches(const teams::Team& team, const std::function<QString(const teams::Task&)>& origin,
+                  const QStringList& urls = {}) {
+    team_pull_requests::MonitoredBranches branches;
+    QHash<QString, QString> origins;
+    for (const auto& task : team.tasks) {
+        if (task.state == teams::state::done || task.branch.isEmpty() ||
+            (!urls.isEmpty() && !urls.contains(task.pullRequest.trimmed())))
+            continue;
+        const QString route = TeamPullRequestStreams::route(task.pullRequest.trimmed());
+        if (route.isEmpty())
+            continue;
+        const auto scope = teams::taskScope(team, task);
+        if (!origins.contains(scope.repository))
+            origins.insert(scope.repository, origin(task));
+        if (origins.value(scope.repository) == teams::completion::repositoryId(route))
+            branches.insert(route, {.branch = task.branch, .integration = scope.integrationBranch});
+    }
+    return branches;
+}
+} // namespace
+
+void SessionHost::watchPullRequests(const teams::Team& team) {
+    const auto branches = monitoredBranches(
+        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); });
+    QSet<QString> routes;
+    for (auto it = branches.keyBegin(); it != branches.keyEnd(); ++it)
+        routes.insert(*it);
+    if (pullRequestStreams_ || !routes.isEmpty())
+        githubStreams()->watch(team.id, routes);
+}
+
+TeamPullRequestStreams* SessionHost::githubStreams() {
+    if (!pullRequestStreams_) {
+        pullRequestStreams_ = new TeamPullRequestStreams(
+            [this](qint64 teamId, const QString& route) {
+                if (teams_)
+                    teams_->wakePullRequest(teamId, route);
+            },
+            this);
+    }
+    return pullRequestStreams_;
+}
+
 // ADR 0118: the remote is asked on its own worker, bounded per request and per batch, so a
 // slow network holds no question to git and no client.
 void SessionHost::askPullRequests(const teams::Team& team, const QStringList& urls,
                                   teams::PullRequestsDone done) {
-    teamRemote_.start([guard = QPointer<SessionHost>(this), directory = team.repository, urls,
-                       stopping = teamRemoteStopping_, done = std::move(done)]() mutable {
+    auto branches = monitoredBranches(
+        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); },
+        urls);
+    QList<workspace_pull_requests::Link> links;
+    if (workspacePullRequests_.contains(QStringLiteral("team:") + QString::number(team.id))) {
+        links = workspace_pull_requests::teamLinks(team);
+        links.removeIf([&urls](const auto& link) { return !urls.contains(link.url); });
+    }
+    teamRemote_.start([guard = QPointer<SessionHost>(this), team, urls, links = std::move(links),
+                       branches = std::move(branches), stopping = teamRemoteStopping_,
+                       done = std::move(done)]() mutable {
+        const auto pinned = workspace_pull_requests::pinLinks(links);
         QHash<QString, teams::PullRequestFact> facts =
-            team_pull_requests::ask(directory, urls, {}, {}, stopping.get());
+            team_pull_requests::ask(team.repository, urls, {}, {}, stopping.get(), branches);
+        const auto rows = workspace_pull_requests::project(pinned, facts);
         QMetaObject::invokeMethod(
-            guard, [done = std::move(done), facts = std::move(facts)] { done(facts); },
+            guard,
+            [guard, team, urls, rows, done = std::move(done), facts = std::move(facts)] {
+                guard->updateWorkspaceTeamPullRequests(team, urls, rows);
+                done(facts);
+            },
             Qt::QueuedConnection);
     });
 }
@@ -360,11 +423,10 @@ bool SessionHost::teamLimitsMessage(const AgentMessageRecord& message) const {
 
 bool SessionHost::teamDeliveryAllowed(const AgentMessageRecord& message) const {
     const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
-    if (message.kind == "planning_review") {
-        const auto* plan = team ? team->activePlanningRound() : nullptr;
-        return plan && plan->state == teams::planning::State::waitingReview &&
-               plan->reviewer == message.toSession && plan->reviewRequest == message.id;
-    }
+    if (message.kind == "planning_review" ||
+        (team && team->planningDocument && message.kind == "team" &&
+         team->planningRoundById(message.id)))
+        return false; // A legacy Planning review or merge handoff may already be in the broker.
     return !managedPlanningAssignment(message) ||
            (planningDeliveryTask(message) && !teamAssignmentWaitsForCheckout(message));
 }

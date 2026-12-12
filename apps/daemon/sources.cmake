@@ -49,6 +49,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/executor/NativeProcessIdentity.cpp
     src/runtime/executor/NativeJobControlAddress.cpp
     src/runtime/ManagedTaskRuntime.cpp
+    src/runtime/ManagedTaskGitHub.cpp
     src/runtime/ManagedTaskProcesses.cpp
     src/runtime/ManagedTaskOutput.cpp
     src/runtime/ManagedTaskSpec.cpp
@@ -251,6 +252,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorAssign.cpp
     src/teams/TeamCoordinatorAttribution.cpp
     src/teams/TeamCoordinatorDecisions.cpp
+    src/teams/TeamPlanDocument.cpp
     src/teams/TeamCoordinatorFlow.cpp
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp
@@ -290,6 +292,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamsRemote.cpp
     src/runtime/SessionHostTeamStorage.cpp
     src/runtime/SessionHostTeamTasks.cpp
+    src/runtime/SessionHostWorkspacePullRequests.cpp
     src/runtime/SessionHostLeaderCheckout.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
@@ -298,8 +301,12 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamGit.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h
+    src/runtime/TeamPullRequestStreams.cpp
     src/runtime/TeamPullRequests.cpp
+    src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
+    src/runtime/WorkspacePullRequests.cpp
+    src/runtime/WorkspacePullRequests.h
     src/runtime/SessionHostTeamAgents.cpp
     src/runtime/SessionHostTeamPlanning.cpp
     src/runtime/SessionHostTeamInterrupt.cpp

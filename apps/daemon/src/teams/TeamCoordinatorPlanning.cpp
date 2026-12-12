@@ -40,6 +40,8 @@ TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJson
     if (!team || actorRole(*team, actor) != QStringLiteral("user"))
         return {.error = TeamError{"forbidden",
                                    "Only the authenticated owner releases a Planning task."}};
+    if (team->planningDocument)
+        return {.error = TeamError{"planning_retired", "Team tasks can be assigned directly."}};
     const auto* merged = team->lastMergedPlan();
     if (!merged || team->planning || merged->id != payload.value("round_id").toString() ||
         merged->revision != payload.value("expected_revision").toInteger(-1))
@@ -78,11 +80,23 @@ std::optional<TeamError> TeamCoordinator::planningScopeEdit(const Team& team, co
     const auto* merged = team.lastMergedPlan();
     if (!merged || !task.hasStarted() || task.planningRound == merged->id)
         return std::nullopt;
-    if (requestedPlan == merged->id && merged->impacts.value(task.id) == QStringLiteral("apply"))
-        return std::nullopt;
+    const auto impact = merged->impacts.value(task.id).toString();
+    if (impact == "apply") {
+        if (requestedPlan == merged->id)
+            return std::nullopt;
+        return TeamError{"planning_impact_required",
+                         "The owner approved the scope change. Specify the latest merged round "
+                         "and revision when updating the task."};
+    }
+    if (impact == "keep")
+        return TeamError{"planning_impact_required",
+                         "The owner kept this task's scope for the merged plan."};
+    if (team.canDecideMergedImpact(task, *merged))
+        return TeamError{"planning_impact_required",
+                         "The owner can record this task's impact in Planning on the team board. "
+                         "After approval, update the task with the latest merged plan reference."};
     return TeamError{"planning_impact_required",
-                     "Changing running work requires the owner's recorded "
-                     "impact decision and the new merged plan reference."};
+                     "The latest merged plan does not authorize changing this task's scope."};
 }
 
 TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject& input,
@@ -94,6 +108,9 @@ TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject
     if (actorRole(*team, actor) != QStringLiteral("user"))
         return {.error = TeamError{QStringLiteral("forbidden"),
                                    QStringLiteral("Only the user starts a Planning round.")}};
+    if (team->planningDocument)
+        return {.error =
+                    TeamError{"planning_retired", "Open the team's Markdown plan on the board."}};
     const auto expected = input.value(QStringLiteral("expected_team_revision")).toInteger(-1);
     const auto requestId = input.value(QStringLiteral("request_id")).toString();
     if (expected < 0 || requestId.isEmpty() || requestId.size() > 128 ||
@@ -228,6 +245,8 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     const bool planning = value.toBool();
     if (planning == team.planning)
         return std::nullopt;
+    if (team.planningDocument)
+        return TeamError{"planning_retired", "Open the team's Markdown plan on the board."};
     if (team.hasManagedPlanning())
         return TeamError{QStringLiteral("planning_conflict"),
                          QStringLiteral("Use the Planning commands. An active round ends only "

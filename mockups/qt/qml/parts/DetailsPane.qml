@@ -9,12 +9,18 @@ import FaifoCodeMock.Native
 // One editor-style tab per open document/session, scoped to the conversation.
 Rectangle {
     id: pane
+    objectName: "workspaceDetailsPane"
 
     required property var window
     property var session: null
     property var planRun: null
+    property string pullRequestTeam: ""
+    property string pullRequestConversation: ""
+    property string pullRequestScope: ""
+    property bool pullRequestsOnly: false
     property bool reportEvidence: false
     readonly property var document: session ? session.current : null
+    readonly property int tabCount: session ? session.tabs.length : 0
     readonly property string tab: document ? document.kind : ""
     // The close action: hides the pane beside the conversation, or leaves the Editor view.
     property string closeText: "Hide content pane"
@@ -22,7 +28,7 @@ Rectangle {
     signal planRequested()
     function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     function icon(kind) {
-        return ({ terminal: "terminal", plan: "check-all", report: "view-list", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
+        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
     }
     // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
     function openFile(name, path) {
@@ -38,9 +44,11 @@ Rectangle {
         else if (kind === "plan") session.open("plan", "conversation-plan", "Plan", "")
         else if (kind === "atlas") session.open("atlas", "first-field-entry.ketatlas", "first-field-entry.ketatlas", "")
         else if (kind === "report") session.open("report", "conversation-report", "Report", "")
+        else if (kind === "pullRequests") session.open("pullRequests", "pull-requests", "Pull requests", "")
         else session.open("changes", "conversation-changes", "Changes", "")
     }
     function openTabMenu() { tabMenu.popup(allTabsButton, 0, allTabsButton.height) }
+    function showAllPullRequests() { pullRequestsLoader.item.showAll = true }
 
     color: FaifoTheme.t.panelBg
 
@@ -82,10 +90,14 @@ Rectangle {
                         closable: true
                         width: implicitWidth
                         onClicked: pane.session.select(modelData.id)
-                        onCloseRequested: pane.session.close(modelData.id)
+                        onCloseRequested: {
+                            pane.session.close(modelData.id)
+                            if (pane.pullRequestsOnly && pane.tabCount === 0)
+                                pane.closeRequested()
+                        }
                         Keys.onLeftPressed: event => { documentTabs.selectRelative(-1); event.accepted = true }
                         Keys.onRightPressed: event => { documentTabs.selectRelative(1); event.accepted = true }
-                        FaifoToolTip { visible: documentTab.hovered; text: modelData.kind === "terminal" ? modelData.title : modelData.path }
+                        FaifoToolTip { visible: documentTab.hovered; text: ["terminal", "pullRequests"].includes(modelData.kind) ? modelData.title : modelData.path }
                     }
                 }
             }
@@ -99,10 +111,23 @@ Rectangle {
                 Row {
                     id: actions
                     anchors.centerIn: parent
-                    FaifoIconButton { id: addButton; iconName: "plus"; text: "Open content"; onClicked: addMenu.popup(addButton, 0, addButton.height) }
+                    FaifoIconButton { id: addButton; objectName: "openContentButton"; visible: !pane.pullRequestsOnly; iconName: "plus"; text: "Open content"; onClicked: addMenu.popup(addButton, 0, addButton.height) }
                     FaifoIconButton { id: allTabsButton; iconName: "chevron-down"; text: "Open tabs"; onClicked: pane.openTabMenu() }
                     FaifoIconButton { iconName: "panel-right-close"; text: pane.closeText; onClicked: pane.closeRequested() }
                 }
+            }
+        }
+
+        Loader {
+            id: pullRequestsLoader
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: pane.tab === "pullRequests"
+            visible: active
+            sourceComponent: PullRequestsPane {
+                scope: pane.pullRequestScope
+                teamId: pane.pullRequestTeam
+                conversationNumber: pane.pullRequestConversation
             }
         }
 
@@ -228,7 +253,7 @@ Rectangle {
         FaifoMenuItem { text: "TrailRow.qml"; iconName: "file-code"; onTriggered: pane.openFile("TrailRow.qml") }
         FaifoMenuItem { text: "Conversation plan"; iconName: "check-all"; enabled: !!pane.planRun; onTriggered: pane.planRequested() }
         FaifoMenuItem { text: "Changes"; iconName: "compare"; onTriggered: pane.openContent("changes") }
-        FaifoMenuItem { text: "Work report"; iconName: "view-list"; onTriggered: pane.openContent("report") }
+        FaifoMenuItem { objectName: "openWorkReportItem"; text: "Work report"; iconName: "view-list"; onTriggered: pane.openContent("report") }
         FaifoMenuItem { text: "first-field-entry.ketatlas"; iconName: "layers"; onTriggered: pane.openContent("atlas") }
     }
     FaifoMenu {

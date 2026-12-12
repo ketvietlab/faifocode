@@ -31,6 +31,13 @@ workspace root, then under `build/` and its immediate subdirectories. To choose 
 specific preset when several exist, put a copy or link to its database at the
 workspace root. Each linked Git worktree uses its own database.
 
+## Team GitHub monitoring
+
+Sign in to the GitHub CLI on the machine running FaifoEngine. A team's recorded
+GitHub.com PR can use Event Streams with GitHub CLI 2.105.0 or later and GitHub
+preview access. The daemon keeps using its periodic checks when the stream is
+unavailable. See [Team pull request monitoring](decisions/2026-12-12-team-github-event-streams.md).
+
 ## Windows
 
 The Windows build uses MSVC (Visual Studio 2022 Build Tools, x64), Ninja and

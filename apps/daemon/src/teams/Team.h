@@ -403,15 +403,23 @@ struct Team final {
     // The user plans the work with the leader first: until the user ends planning, the
     // leader discusses and creates no task.
     bool planning{false};
+    // Current teams use one shared Markdown document. Explicit legacy clients can still
+    // use the old wire contract while they upgrade.
+    bool planningDocument{false};
+    bool draftPlanAtStart{false};
+    qint64 planRevision{0};
+    QString planMarkdown;
     // Preserve a managed journal entry even if a newer or damaged record cannot be decoded.
     // It must never fall through to the legacy "end planning" path.
     QList<planning::Round> planningRounds;
     QJsonValue unreadablePlanningRounds{QJsonValue::Undefined};
     [[nodiscard]] bool hasManagedPlanning() const {
-        return !planningRounds.isEmpty() || !unreadablePlanningRounds.isUndefined();
+        return !planningDocument &&
+               (!planningRounds.isEmpty() || !unreadablePlanningRounds.isUndefined());
     }
     [[nodiscard]] const planning::Round* activePlanningRound() const {
-        if (planningRounds.isEmpty() || planningRounds.last().state == planning::State::merged)
+        if (planningDocument || planningRounds.isEmpty() ||
+            planningRounds.last().state == planning::State::merged)
             return nullptr;
         return &planningRounds.last();
     }
@@ -427,6 +435,11 @@ struct Team final {
                 return &round;
         return nullptr;
     }
+    [[nodiscard]] bool canDecideMergedImpact(const Task& task, const planning::Round& round) const {
+        return !planning && task.hasStarted() && task.state != state::done &&
+               task.planningRound != round.id && round.continuingTasks.contains(task.id) &&
+               !round.impacts.contains(task.id);
+    }
     [[nodiscard]] bool planningHolds(const Task& task) const {
         if (const auto* round = activePlanningRound())
             return !round->continuingTasks.contains(task.id);
@@ -434,7 +447,8 @@ struct Team final {
     }
     [[nodiscard]] bool planningRequiresRelease(const Task& task) const {
         const auto* merged = lastMergedPlan();
-        return merged && !task.hasStarted() && task.planningRelease != merged->id;
+        return !planningDocument && merged && !task.hasStarted() &&
+               task.planningRelease != merged->id;
     }
     bool paused{false};
     QString pausedReason;

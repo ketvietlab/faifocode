@@ -70,6 +70,7 @@ struct PullRequest final {
     bool mergeRequested{false};
 };
 
+[[nodiscard]] bool matchesPullRequest(const Round& round, qint64 teamId, const PullRequest& fact);
 [[nodiscard]] bool matches(const Round& round, qint64 teamId, const PullRequest& fact);
 [[nodiscard]] bool approved(const Round& round);
 void invalidateReview(Round& round);

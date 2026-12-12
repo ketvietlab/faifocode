@@ -58,13 +58,12 @@ QJsonObject tool(const QString& name, const QString& description, const QJsonObj
 
 const QStringList& names() {
     static const QStringList value{QStringLiteral("team_get"),
+                                   QStringLiteral("team_plan_read"),
+                                   QStringLiteral("team_plan_write"),
                                    QStringLiteral("team_planning_prepare"),
                                    QStringLiteral("team_planning_write"),
                                    QStringLiteral("team_planning_present"),
-                                   QStringLiteral("team_planning_review"),
                                    QStringLiteral("team_planning_read"),
-                                   QStringLiteral("team_planning_verdict"),
-                                   QStringLiteral("team_planning_merge"),
                                    QStringLiteral("team_tasks"),
                                    QStringLiteral("team_task_route_verify"),
                                    QStringLiteral("team_task_route_decide"),
@@ -100,14 +99,6 @@ QJsonArray teamTools() {
         "affected_tasks", QJsonObject{{"type", "array"},
                                       {"maxItems", 32},
                                       {"items", text("A running task whose scope would change.")}});
-    auto verdictProperties = planFence;
-    verdictProperties.insert("review_request", text("The daemon-issued review request ID."));
-    verdictProperties.insert("commit", text("The exact commit read for this review request."));
-    verdictProperties.insert("passed", flag("True only for a review with no findings."));
-    verdictProperties.insert("findings",
-                             QJsonObject{{"type", "array"},
-                                         {"maxItems", 12},
-                                         {"items", text("A bounded finding on the Markdown.")}});
     // T-93 (ADR 0123 §9): the branch `<type>/<slug>-t<n>` a task's worktree gets.
     const QJsonObject branchType{
         {QStringLiteral("type"), QStringLiteral("string")},
@@ -162,6 +153,16 @@ QJsonArray teamTools() {
              QStringLiteral("Your team: its goal, settings, members with roles and lanes, and "
                             "your own role and lane."),
              {}),
+        tool(QStringLiteral("team_plan_read"),
+             QStringLiteral("Leader: read the team's shared Markdown plan and its revision "
+                            "before splitting planned work into tasks."),
+             {}),
+        tool(QStringLiteral("team_plan_write"),
+             QStringLiteral("Leader: update the shared Markdown plan. Task assignment and "
+                            "execution follow the ordinary team workflow."),
+             {{"expected_revision", number("The revision from team_plan_read.", 0)},
+              {"markdown", text("Complete Markdown content, up to 64 KiB.")}},
+             {"expected_revision", "markdown"}),
         tool(QStringLiteral("team_planning_write"),
              QStringLiteral(
                  "Planning leader only: commit English Markdown to the registered "
@@ -176,30 +177,14 @@ QJsonArray teamTools() {
              QStringLiteral("Planning leader: check or retry registration of the active checkout."),
              {{"round_id", text("The active Planning round ID.")}}, {"round_id"}),
         tool(QStringLiteral("team_planning_present"),
-             QStringLiteral(
-                 "Leader: present the exact drafted plan for the owner's scope decision."),
+             QStringLiteral("Leader: present the exact draft and list every continuing task whose "
+                            "scope will change for the owner's impact decision."),
              presentProperties, planRequired),
-        tool(QStringLiteral("team_planning_review"),
-             QStringLiteral(
-                 "Leader: publish the scoped revision and request independent Planning review."),
-             planFence, planRequired),
         tool(QStringLiteral("team_planning_read"),
-             QStringLiteral(
-                 "Read the exact current Markdown as the leader or assigned Planning reviewer."),
+             QStringLiteral("Planning leader: read the exact current Markdown."),
              {{"round_id", text("The active Planning round ID.")},
-              {"expected_revision", number("The exact Planning revision.", 0)},
-              {"review_request", text("Required for the independently assigned reviewer.")}},
+              {"expected_revision", number("The exact Planning revision.", 0)}},
              {"round_id", "expected_revision"}),
-        tool(QStringLiteral("team_planning_verdict"),
-             QStringLiteral(
-                 "Assigned Planning reviewer: record findings or a pass for the exact request."),
-             verdictProperties,
-             planRequired + QStringList{"review_request", "commit", "passed", "findings"}),
-        tool(QStringLiteral("team_planning_merge"),
-             QStringLiteral(
-                 "Leader only when merge policy allows it: request a head-fenced merge of the "
-                 "approved plan PR. A changed destination requires owner action."),
-             planFence, planRequired),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(
                  "Without task_id: one short row per task (id, title, state, round, owner, "
@@ -278,8 +263,8 @@ QJsonArray teamTools() {
                            "turn again after "
                            "`minutes` so you check. Call it, then end your turn; do not poll and "
                            "do not end the turn without it. For a build, a test, CI or pull "
-                           "request checks, start a job with background_task_start (gh run "
-                           "watch --exit-status, gh pr checks --watch). Continue on an inline "
+                           "request checks, use background_task_start (kind github for CI and PR "
+                           "checks). Continue on an inline "
                            "result. On a background reply, end the turn and let the job wake you."),
             {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
              {QStringLiteral("minutes"),

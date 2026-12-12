@@ -11,6 +11,17 @@ class ProviderHandoffTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void reconnectsAreOmittedFromHandoff() {
+        const auto transcript = provider_handoff::renderTranscript(
+            {QJsonObject{
+                 {"event_type", "runtime.error"},
+                 {"payload", QJsonObject{{"message", "Reconnecting..."}, {"will_retry", true}}}},
+             QJsonObject{{"event_type", "runtime.error"},
+                         {"payload", QJsonObject{{"message", "Terminal failure"}}}}});
+        QVERIFY(!transcript.contains("Reconnecting..."));
+        QVERIFY(transcript.contains("- Error: Terminal failure"));
+    }
+
     void everyRetiredThreadRemainsReachableForDeletion() {
         QJsonObject threads;
         provider_handoff::rememberThread(threads, "codex", "A1");

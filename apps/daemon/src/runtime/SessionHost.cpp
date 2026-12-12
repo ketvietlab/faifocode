@@ -1709,6 +1709,13 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                          .arg(round->id)
                          .arg(round->revision)
                          .arg(round->branch(planTeam->id), round->path())}});
+        } else if (leaderTeam && leaderTeam->planningDocument) {
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text", QStringLiteral("This team's plan is a shared Markdown document. Read "
+                                        "team_plan_read before splitting planned work. Update it "
+                                        "with team_plan_write when the plan changes. Create, "
+                                        "assign and update tasks through the usual team tools.")}});
         }
     }
 
@@ -1873,8 +1880,6 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
                      QStringLiteral("Stop the active turn before deleting this conversation."));
     }
     const QString threadId = session->stored.threadId;
-    if (const auto refused = teams_->planningMergeReviewerRemovalRefusal(sessionId))
-        return error(refused->code, refused->message);
     if (hasLiveBackgroundTasks(*session))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("Stop background tasks before deleting this conversation."));
@@ -2122,6 +2127,15 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     const auto type = request.value("message_type").toString();
+    if (type == QStringLiteral("pull_requests.get")) {
+        if (localClient(clientId))
+            readWorkspacePullRequests(request.value("payload").toObject(), std::move(done));
+        else
+            done(error(
+                QStringLiteral("forbidden"),
+                QStringLiteral("Pull request snapshots are available to local desktop clients.")));
+        return;
+    }
     if (localClient(clientId) &&
         (type == "workspace.repository.preview" || type == "workspace.repository.remove")) {
         workspaceRepositoryRemoval(type, request.value("payload").toObject(), std::move(done));
@@ -2163,6 +2177,12 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        if (type == "team.plan.get" || type == "team.plan.save") {
+            const auto payload = request.value("payload").toObject();
+            teamPlanDocument(payload.value("team_id").toString().toLongLong(), "user",
+                             type == "team.plan.save", payload, std::move(done));
+            return;
+        }
         if (type == QStringLiteral("team.planning.artifact.get")) {
             const auto payload = request.value(QStringLiteral("payload")).toObject();
             readDesktopPlan(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
@@ -2171,9 +2191,8 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         }
         if (type == QStringLiteral("team.planning.merge")) {
             const auto payload = request.value(QStringLiteral("payload")).toObject();
-            planningHostAction(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
-                               QStringLiteral("merge"), QStringLiteral("user"), payload,
-                               std::move(done));
+            finalizePlanning(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
+                             payload, std::move(done));
             return;
         }
         // T-10: a team deleted with its done tasks' worktrees answers once they are removed.
@@ -2617,22 +2636,21 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         appendProviderEvent(
             *session, QStringLiteral("turn.completed"),
             turnCompletion(*session, turn.value(QStringLiteral("status")).toString()));
-        for (const QString& path : std::exchange(session->materializedAttachments, {}))
-            QFile::remove(path);
-        for (const QString& id : std::exchange(session->stagedAttachmentIds, {}))
-            (void)journal_->cancelAttachment(session->stored.id, session->stored.generation, id, 1);
+        releaseTurnAttachments(*session);
         closeTurnBrowserSessions(*session);
         refreshProviderTitle(session->stored.id, session->stored.generation);
         followRecreatedWorktree(*session);
         return;
     }
     if (method == QStringLiteral("error")) {
+        if (!eventTurnId.isEmpty() &&
+            ((!session->stored.turnId.isEmpty() && eventTurnId != session->stored.turnId) ||
+             eventTurnId == session->completedTurnId))
+            return;
+        const bool willRetry = params.value(QStringLiteral("willRetry")).toBool();
         // A final error ends the turn even when turn/completed never follows, so its approvals
         // end with it, before the error is published, and later requests for it are declined.
-        // A retried error, or one naming an earlier turn, leaves the running turn alone.
-        const QString turnId = params.value(QStringLiteral("turnId")).toString();
-        if (!params.value(QStringLiteral("willRetry")).toBool() &&
-            (turnId.isEmpty() || turnId == session->stored.turnId)) {
+        if (!willRetry) {
             session->mutationOrigin.revoke();
             if (managedTasks_)
                 managedTasks_->releaseStartReplies(
@@ -2647,11 +2665,11 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         const QJsonValue info = providerError.value(QStringLiteral("codexErrorInfo"));
         if (!info.isUndefined() && !info.isNull())
             failure.insert(QStringLiteral("provider_info"), info);
+        if (willRetry)
+            failure.insert(QStringLiteral("will_retry"), true);
         appendProviderEvent(*session, QStringLiteral("runtime.error"), failure);
-        for (const QString& path : std::exchange(session->materializedAttachments, {}))
-            QFile::remove(path);
-        for (const QString& id : std::exchange(session->stagedAttachmentIds, {}))
-            (void)journal_->cancelAttachment(session->stored.id, session->stored.generation, id, 1);
+        if (!willRetry)
+            releaseTurnAttachments(*session);
     }
 }
 

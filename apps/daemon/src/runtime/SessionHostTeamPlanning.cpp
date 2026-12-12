@@ -32,7 +32,67 @@ QJsonObject result(const teams::TeamCoordinator& coordinator, const teams::TeamR
     return {{"ok", true}, {"team", team ? coordinator.teamJson(*team) : QJsonObject{}}};
 }
 
+QJsonObject planDocument(const teams::Team& team) {
+    return {{"ok", true},
+            {"revision", team.planRevision},
+            {"markdown", team.planMarkdown},
+            {"file_name", "team-plan.md"}};
+}
+
 } // namespace
+
+void SessionHost::teamPlanDocument(qint64 teamId, const QString& actor, bool write,
+                                   const QJsonObject& payload, CommandCallback done) {
+    const auto* team = teams_ ? teams_->team(teamId) : nullptr;
+    if (!team || !team->planningDocument) {
+        done(refused("plan_unavailable", "This team has no Markdown plan."));
+        return;
+    }
+    const auto* member = team->member(actor);
+    if (actor != "user" && (!member || member->role != teams::role::leader)) {
+        done(refused("forbidden", "Only the owner and the leader can access the plan."));
+        return;
+    }
+    if (write) {
+        if (!payload.value("markdown").isString()) {
+            done(refused("invalid_payload", "Supply plan Markdown."));
+            return;
+        }
+        const auto applied =
+            teams_->savePlanDocument(teamId, payload.value("expected_revision").toInteger(-1),
+                                     payload.value("markdown").toString(), actor);
+        done(applied.ok() ? planDocument(*teams_->team(teamId))
+                          : refused(applied.error->code, applied.error->message));
+        return;
+    }
+    if (team->planRevision == 0) {
+        for (auto it = team->planningRounds.crbegin(); it != team->planningRounds.crend(); ++it) {
+            if (it->commit.isEmpty() || it->repository.isEmpty())
+                continue;
+            readDesktopPlan(
+                teamId, {{"round_id", it->id}, {"expected_revision", it->revision}},
+                [this, teamId, actor, done](const QJsonObject& previous) {
+                    const auto* current = teams_->team(teamId);
+                    const auto* member = current ? current->member(actor) : nullptr;
+                    if (!current || !current->planningDocument ||
+                        (actor != "user" && (!member || member->role != teams::role::leader))) {
+                        done(refused("forbidden", "The plan or team membership changed."));
+                        return;
+                    }
+                    auto document = planDocument(*current);
+                    if (current->planRevision == 0) {
+                        if (previous.value("ok").toBool())
+                            document.insert("markdown", previous.value("markdown"));
+                        else
+                            document.insert("previous_unavailable", true);
+                    }
+                    done(document);
+                });
+            return;
+        }
+    }
+    done(planDocument(*team));
+}
 
 void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 generation,
                                         const QJsonObject& payload, CommandCallback done) {
@@ -144,12 +204,13 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         done(refused("forbidden", "The Planning member session expired."));
         return;
     }
-    if (action == "write") {
-        writePlanningArtifact(sessionId, generation, payload, std::move(done));
+    if (team->planningDocument) {
+        done(refused("planning_retired", "Read or update the shared plan with team_plan_read "
+                                         "or team_plan_write. Task commands apply directly."));
         return;
     }
-    if (action == "review" || action == "merge") {
-        planningHostAction(team->id, action, sessionId, payload, std::move(done));
+    if (action == "write") {
+        writePlanningArtifact(sessionId, generation, payload, std::move(done));
         return;
     }
     if (action == "prepare") {
@@ -168,7 +229,7 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
               {"round", teams::planning::summary(*round, team->id)}});
         return;
     }
-    if (action == "present" || action == "verdict") {
+    if (action == "present") {
         if (planningOperations_.contains(team->id))
             done(refused("planning_conflict", "Wait for the pending Planning operation."));
         else
@@ -180,16 +241,14 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         return;
     }
     const auto* round = team->activePlanningRound();
-    const QString role = team->member(sessionId)->role;
-    const auto mayRead = [&](const teams::planning::Round& plan) {
-        return role == teams::role::leader ||
-               (plan.state == teams::planning::State::waitingReview && plan.reviewer == sessionId &&
-                plan.reviewRequest == payload.value("review_request").toString());
-    };
-    if (!round || !mayRead(*round) || round->id != payload.value("round_id").toString() ||
+    if (team->member(sessionId)->role != teams::role::leader) {
+        done(refused("forbidden", "Only the active round's leader reads the plan as an agent."));
+        return;
+    }
+    if (!round || round->id != payload.value("round_id").toString() ||
         round->revision != payload.value("expected_revision").toInteger(-1) ||
         round->commit.isEmpty()) {
-        done(refused("stale_revision", "Use the current Planning or assigned review revision."));
+        done(refused("stale_revision", "Use the current Planning revision."));
         return;
     }
     const teams::Team scope{.id = team->id,
@@ -211,7 +270,8 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
                 if (!markdown || caller == guard->sessions_.cend() ||
                     caller->stored.generation != generation || !round || team->id != scope.id ||
                     round->id != snapshot.id || round->revision != snapshot.revision ||
-                    round->reviewRequest != snapshot.reviewRequest) {
+                    round->commit != snapshot.commit ||
+                    team->member(sessionId)->role != teams::role::leader) {
                     done(refused("stale_revision",
                                  "The exact Planning artifact could not be read."));
                     return;
@@ -229,74 +289,46 @@ bool SessionHost::canResumePlanningMerge(const qint64 teamId) const {
     return !planningOperations_.contains(teamId);
 }
 
-void SessionHost::planningHostAction(const qint64 teamId, const QString& action,
-                                     const QString& actor, const QJsonObject& payload,
-                                     CommandCallback done) {
+void SessionHost::finalizePlanning(const qint64 teamId, const QJsonObject& payload,
+                                   CommandCallback done) {
     if (!teams_ || planningOperations_.contains(teamId)) {
         done(refused("planning_conflict", "Wait for the pending Planning operation."));
         return;
     }
-    // planningAction publishes the new state synchronously. Mark the operation live
-    // first so observers never mistake that initial merging event for a restart.
+    // Mark the operation live before publishing the durable merge intent.
     planningOperations_.insert(teamId);
-    bool replayed = false;
-    const auto preflight =
-        teams_->planningAction(teamId, action, payload, actor, std::nullopt, &replayed);
-    if (!preflight.ok()) {
-        planningOperations_.remove(teamId);
-        done(result(*teams_, preflight));
-        return;
-    }
+    const auto preflight = teams_->planningAction(teamId, "merge", payload, "user");
     const auto* team = teams_->team(teamId);
     const auto* round = team ? team->activePlanningRound() : nullptr;
-    const bool publishing = action == "review";
-    const bool validState =
-        round && (publishing ? (round->state == teams::planning::State::waitingOwner ||
-                                round->state == teams::planning::State::waitingReview)
-                             : round->state == teams::planning::State::merging);
-    if ((replayed && publishing) || !round || round->id != payload.value("round_id").toString() ||
-        round->revision != payload.value("expected_revision").toInteger(-1) || !validState) {
+    if (!preflight.ok() || !round || round->id != payload.value("round_id").toString() ||
+        round->revision != payload.value("expected_revision").toInteger(-1) ||
+        round->state != teams::planning::State::merging) {
         planningOperations_.remove(teamId);
         done(result(*teams_, preflight));
         return;
     }
     const teams::Team scope{
         .id = teamId, .repository = team->repository, .integrationBranch = team->integrationBranch};
-    teamGit_.start([guard = QPointer<SessionHost>(this), scope, snapshot = *round, publishing,
-                    payload, actor, done = std::move(done)] {
-        const auto fact = publishing ? team_git::publishPlanningPullRequest(scope, snapshot)
-                                     : team_git::readPlanningMergePreflight(scope, snapshot);
-        QMetaObject::invokeMethod(
-            guard,
-            [guard, scope, snapshot, publishing, payload, actor, fact, done] {
-                if (!guard)
-                    return;
-                if (!publishing) {
-                    guard->applyPlanningMergePreflight(scope, snapshot, actor, fact, done);
-                    return;
-                }
-                guard->planningOperations_.remove(scope.id);
-                if (!fact.error.isEmpty()) {
-                    done(refused("planning_host_unavailable", fact.error));
-                    return;
-                }
-                const auto applied =
-                    guard->teams_->planningAction(scope.id, "review", payload, actor, fact);
-                done(result(*guard->teams_, applied));
-            },
-            Qt::QueuedConnection);
-    });
+    teamGit_.start(
+        [guard = QPointer<SessionHost>(this), scope, snapshot = *round, done = std::move(done)] {
+            const auto fact = team_git::readPlanningMergePreflight(scope, snapshot);
+            QMetaObject::invokeMethod(
+                guard,
+                [guard, scope, snapshot, fact, done] {
+                    if (guard)
+                        guard->applyPlanningMergePreflight(scope, snapshot, fact, done);
+                },
+                Qt::QueuedConnection);
+        });
 }
 
 void SessionHost::applyPlanningMergePreflight(const teams::Team& scope,
                                               const teams::planning::Round& snapshot,
-                                              const QString& actor,
                                               const teams::planning::PullRequest& fact,
                                               CommandCallback done) {
-    // The owner can change permissions while the read is in flight. Recheck the live
-    // team now, then fence the local authorization only through submission and its receipt.
+    // Save the discovered PR identity before any merge request can reach the host.
     if (const auto error =
-            teams_->beginPlanningMergeSubmission(scope.id, snapshot.id, snapshot.revision, actor)) {
+            teams_->beginPlanningMergeSubmission(scope.id, snapshot.id, snapshot.revision, fact)) {
         planningOperations_.remove(scope.id);
         auto observed = fact;
         observed.error = error->message;
@@ -318,12 +350,15 @@ void SessionHost::applyPlanningMergePreflight(const teams::Team& scope,
         guard->planningOperations_.remove(scope.id);
         done(result(*guard->teams_, applied));
     };
-    if (fact.state != "open" || !teams::planning::matches(snapshot, scope.id, fact)) {
+    auto pinned = snapshot;
+    if (pinned.pullRequest.isEmpty())
+        pinned.pullRequest = fact.url;
+    if (fact.state != "open" || !teams::planning::matches(pinned, scope.id, fact)) {
         finish(fact);
         return;
     }
-    teamGit_.start([guard = QPointer<SessionHost>(this), scope, snapshot, fact, finish] {
-        const auto outcome = team_git::submitPlanningMerge(scope, snapshot, fact);
+    teamGit_.start([guard = QPointer<SessionHost>(this), scope, pinned, fact, finish] {
+        const auto outcome = team_git::submitPlanningMerge(scope, pinned, fact);
         QMetaObject::invokeMethod(
             guard, [finish, outcome] { finish(outcome); }, Qt::QueuedConnection);
     });

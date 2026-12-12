@@ -84,6 +84,7 @@ class SettingsDialog;
 class SettingsWorkspacePage;
 class TeamDirectory;
 class TeamPage;
+class WorkspacePullRequestFeed;
 class ScheduleWindows;
 class ComposerSchedule;
 struct AtlasDescriptor;
@@ -305,6 +306,8 @@ class MainWindow final : public QMainWindow {
                      QHash<QString, QVariantList>& conversationsByRepository) const;
     // Each member conversation's role for the Agent Workspace header (#467).
     void updateTeamRoles();
+    void actOnOwnerPlanning(const QString& action, const QString& teamId, const QString& roundId,
+                            qint64 revision, const QString& taskId);
     void showTeamMenu(const QString& teamId);
     void openTeam(const QString& teamId);
     // #466: the team page in the workspace, or the empty page of a repository without one.
@@ -343,6 +346,8 @@ class MainWindow final : public QMainWindow {
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();
+    void openAgentPullRequestsTab();
+    void syncPullRequestScope();
     void openAgentChangesTab();
     void installAgentDetailActions();
     void hideAgentDetailPane();
@@ -542,6 +547,7 @@ class MainWindow final : public QMainWindow {
     ComposerSchedule* composerSchedule_{nullptr};
     void attachComposerSchedule();
     QPointer<TeamPage> teamPage_;
+    WorkspacePullRequestFeed* pullRequestFeed_{nullptr};
     QStringList remoteMachineIds_;
     QString selectedMachineId_{QStringLiteral("local")};
     MachineComposition* machines_{nullptr};

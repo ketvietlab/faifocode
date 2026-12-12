@@ -1,9 +1,34 @@
 # Team Planning engine
 
-This is the backend contract for the approved [Qt Planning mock](../mockups/qt/team-planning.md).
-It extends [Planning first](decisions/2026-12-09-team-planning-first.md) and
-[Agent Teams](decisions/0114-agent-teams.md). Planning is a team phase, not a synthetic
-task, a task review, or an idle conversation that needs a nudge.
+The owner and the leader share one editable Markdown plan per team. Open it from
+**Planning → Open plan** on the Team board. The owner can edit it there or export it
+as `team-plan.md`. The leader can read and write it with `team_plan_read` and
+`team_plan_write` and use the document to split work into ordinary tasks. The
+optional drafting prompt at team creation asks the leader to start the document.
+
+The `teams.plan_document/1` capability selects this contract. Desktop sends
+`planning_mode: "document"` at creation and uses the authenticated local commands
+`team.plan.get` and `team.plan.save`. Read and save return the Markdown and its
+revision. Save requires `expected_revision` so simultaneous edits cannot silently
+overwrite each other and uses a revision independent of the board. Current Markdown is stored in the private team journal and
+excluded from team lists and broadcasts. It is independent of Git, task state,
+task dependencies, task review, and assignment. Saving or exporting it never
+creates tasks or starts a turn.
+
+On upgrade, teams recorded by earlier engines use the document workflow. The
+engine dismisses open first-plan prompts and restores delivery of assignments
+held solely by Planning. It keeps task owners, dependencies, and ordinary task
+states. Until the first save, a read can recover the latest committed Markdown
+from an older round when that artifact is available. The old round history and
+Git refs remain available for inspection.
+
+## Compatibility workflow for Planning rounds
+
+The following contract applies to teams explicitly created through older
+clients using the previous Planning protocol. See
+[Shared Markdown plan](decisions/2026-12-12-team-plan-document.md) for the
+current workflow and [Planning first](decisions/2026-12-09-team-planning-first.md)
+for the earlier design.
 
 ## Identity and artifact
 
@@ -15,13 +40,13 @@ body is English Markdown at `docs/team-plans/<round-id>.md`. Atlas and decisions
 references, never approvals. Team storage holds metadata and history, not the Markdown body.
 
 The daemon registers a linked worktree for that exact branch and repository and verifies its
-ownership on reuse. A local-only draft can continue without a hosted origin. Before review,
+ownership on reuse. A local-only draft can continue without a hosted origin. Before finalization,
 a fresh leader turn can pin the first matching fetch and push origin whose Integration
 history contains the draft's pinned base. A later origin cannot replace an existing pin. Do not substitute the user's checkout, accept caller-supplied paths, or
 sync this branch as the coordination branch. An active turn keeps its checkout. A managed
 authoring command writes only the regular artifact file, with no traversal or symbolic links
 in its path. Planning does not grant a leader general write access to the repository.
-Before review and merge, verify a single-parent chain from the pinned base and the full tree delta of
+Before publication and merge, verify a single-parent chain from the pinned base and the full tree delta of
 every commit, not a filtered file list or just the final tree. Reject product-code changes, gitlinks, symlinks, binary or oversized content and
 detected secrets, host-local paths and transcript material. Artifact hygiene is not a claim
 that a detector recognizes every possible encoding of sensitive data.
@@ -31,20 +56,18 @@ that a detector recognizes every possible encoding of sensitive data.
 | State | Transition and authority |
 | --- | --- |
 | `empty`, `draft` | The owner opts in at team creation or explicitly opens a new round. The leader authors the plan in its registered round. The daemon records the verified commit as a new plan revision. |
-| `waiting_owner` | The leader presents the revision. The owner locks scope for that revision and resolves any running-task impact. |
-| `waiting_review` | The host confirms a plan PR from the registered branch into the pinned integration branch, at that exact commit. A team reviewer distinct from the author receives a Planning-specific review request. |
-| `changes_requested` | The assigned reviewer records findings for the request. The leader revises and presents the replacement, which needs a fresh owner lock and independent review. The team's review-pass limit applies to the round, not to each edit. |
-| `approved` | Current owner lock and reviewer pass both match the plan revision and PR head. The team's merge policy determines whether the leader can request merge or the owner has to authorize it. |
-| `merging`, `merge_failed` | The daemon checks the merge. Host failure/offline remains retryable. A closed PR, edited head, different base or mismatched repository does not complete the round. |
+| `waiting_owner` | The leader presents the revision. The owner reads the exact plan, resolves running-task impacts and locks the scope. |
+| `approved` | Owner scope is locked for the exact revision. The owner can finalize it. |
+| `merging`, `merge_failed` | The daemon publishes and verifies the plan PR and checks the merge. Host failure/offline remains retryable. A closed PR, edited head, different base or mismatched repository does not complete the round. |
 | `merged` | Trusted host facts confirm that exact PR/head merged into integration. The daemon closes the round, returns the leader to coordination when safe, and wakes the leader to publish task changes without scheduling them. |
 
-Editing the commit, scope, or impact invalidates the old grants. A grant is bound to round
-identity and plan revision. Review and merge additionally bind repository, PR, base, branch,
-and head. Changing the reviewer or PR cannot transfer the old verdict. No caller supplies
-its own role or a host receipt as proof. Local desktop commands use the authenticated owner
-path, while agent calls derive the caller from the invoking session. A review pass cannot
-act as owner scope or waive the merge policy, and a PR link or local ancestry alone is not
-proof of a host-verified merge.
+Owner scope is bound to round identity and plan revision. Editing the commit, scope, or
+impact invalidates the lock. Only authenticated local owner commands can finalize or retry
+a plan merge. Agent sessions can write and present the plan. Implementation task review
+and merge policy apply to tasks after Planning. Older rounds waiting for a reviewer resume
+from the existing owner lock if it matches. Rounds that previously received changes
+requested require a new owner lock. Prior findings remain in history. Pending independent
+Planning review messages are retired on delivery.
 
 The host adapter publishes only the validated Planning commit, with no force push, to the
 pinned origin and opens or reuses the PR for that round's branch. Both the PR base and head
@@ -52,11 +75,9 @@ repositories must match the pinned origin. Each authorized merge or retry reads 
 PR from the host. If it is open and its repository, source branch, accepted head and
 pinned integration target still match, the daemon requests the normal GitHub PR merge,
 passing the accepted SHA as the head precondition. GitHub still applies its merge rules.
-After the initial host read, live local approval, reviewer membership and actor permissions
-are checked again. The daemon holds those permissions stable during submission and reads
-the host once more just before attempting the mutation.
-Reviewer removal or conversation deletion is refused during that submission. If permission
-changed during the first read, a confirmed target change is still recorded without a mutation.
+After publication or preflight, the daemon rechecks the active round and owner lock,
+records the verified PR identity, and reads the host once more just before submission.
+The team cannot be deleted while submission is in flight.
 The daemon reads the PR again after the request, even when the request fails or times out.
 Only matching merged host facts (including a merge commit) complete the round. A retry
 that already sees those facts does not send a second mutation.
@@ -87,8 +108,8 @@ The separately authorized plan tool commits only the round Markdown. Other provi
 start managed authoring turns until their protective execution profiles are supported.
 `team.get` and `team.changed` carry `planning_round` (current round or null) and
 `last_merged_plan` (bounded reference or null). A round summary includes `id`, `number`,
-`state`, `revision`, `path`, `commit`, `branch`, `integration_branch`, reviewer identity,
-PR reference, scope lock and reviewer status, the task IDs that retain their prior
+`state`, `revision`, `path`, `commit`, `branch`, `integration_branch`,
+PR reference, owner scope lock, the task IDs that retain their prior
 scope, impact status, and recovery status. It never
 contains plan Markdown, Git command output, unbounded findings, or an internal auth token.
 In active team snapshots (`team.get`, `team.list`, and `team.changed`), a
@@ -97,16 +118,22 @@ true only when there is no live Planning host operation, as after a daemon
 restart with a persisted merge intent. It is not a permission or a merge
 result. The owner retry still requires live approval and fresh host checks.
 Clients that do not receive this flag cannot infer recovery from `merging`.
+After a verified merge, the team snapshot can include `planning_handoff` with
+`preparing`, `held`, `notified`, or `failed`. This is read from the durable
+merge notification and can advance between team revisions. The desktop shows the
+handoff in the board and animates the team header while finalizing or preparing.
 `team.planning.list` pages summaries newest first using an exclusive `before_number`.
 `team.planning.get` reads a round and its bounded latest audit page. Historical artifacts
 open from the recorded commit, not whichever branch is checked out today.
 `team.planning.artifact.get` takes the round ID and expected revision and returns
 `path`, `commit`, `repository`, `markdown` and `read_only: true`. The repository is
 the round's recorded repository, not the current team setting. The desktop Planning
-panel retains workflow actions and the plan PR link. To read the working document,
-the owner follows the Markdown `plan_link` supplied by the leader in chat, using the
-same editor flow as other transcript file links. The link points to the registered
-checkout and is not pinned review or approval evidence. The optional `decision_id`
+panel retains workflow actions and the plan PR link. The local leader conversation
+also shows **Open Plan** for the current committed revision. It reads the recorded
+commit through the artifact endpoint. Once the leader presents that revision, the
+owner can resolve affected running tasks, use **Lock**, then choose **Finalize Plan**
+in the conversation. Both surfaces use the same owner commands and revision checks.
+The optional `decision_id`
 filter on `team.decision.list` reads just the named record within the team.
 
 | Local command | Agent tool | Action |
@@ -118,10 +145,8 @@ filter on `team.decision.list` reads just the named record within the team.
 | — | `team_planning_prepare` | Leader resumes or retries registration of the round checkout. |
 | — | `team_planning_write` | Leader writes the Markdown artifact through the managed path. |
 | — | `team_planning_present` | Leader presents the committed artifact for owner scope. |
-| — | `team_planning_review` | Leader requests independent review of the verified plan PR. |
-| — | `team_planning_read` | Leader or assigned reviewer reads the exact commit without storing the Markdown in the Team journal. |
-| — | `team_planning_verdict` | Assigned reviewer records a verdict and findings for the daemon-issued review request. |
-| `team.planning.merge` | `team_planning_merge` | Owner, or leader under merge policy, requests or retries the head-fenced merge. Only the owner may retry after a target change. |
+| — | `team_planning_read` | Leader reads the exact commit without storing the Markdown in the Team journal. |
+| `team.planning.merge` | — | Owner finalizes or retries the head-fenced merge. |
 
 There is no force-end command for a managed round. Merge confirmation performs completion.
 `team_planning_present` optionally names `affected_tasks`. For each one the owner sends
@@ -129,17 +154,26 @@ There is no force-end command for a managed round. Merge confirmation performs c
 The operation does not edit the task. After the plan merges, an authorized task update can
 bind `planning_round_id` and `planning_revision` to the new plan before changing an affected
 task with an `apply` decision. Old tasks otherwise keep their previous plan references.
+If a continuing task was omitted at presentation, the latest merged plan exposes it
+in `impact_options` while it is still eligible. The owner can use the same
+`team.planning.impact` command from the board against that merged revision. An
+`apply` decision queues a durable message to the leader. Recording a decision
+does not change the task's scope, state, assignee, or release.
 `team.planning.release` takes the merged round ID, revision and one `task_id`. This is an
 owner start instruction, not an agent decision or a new assignment. When the task already
 has an owner, the release and its assignment delivery intent are saved together. Direct
 assignment saves ownership, release and delivery in the same transaction. The durable
 assignment stays queued if the broker cannot record it. A verified
-Planning merge replaces the legacy first-plan gate without releasing any task. An owner can also
-assign the specific task directly once the round is merged. A later round holds every task
-that has not begun work, including previously queued deliveries.
-The existing `team.changed` revision and Team Updates announce transitions; no separate
-event is needed to observe recovery, findings activity, or completion. A successful
-mutation returns the updated summary. With no advertised capability, desktop keeps using
+Planning merge replaces the legacy first-plan gate without releasing tasks held by that
+round. The owner can assign a held task directly once the round is merged. A task created
+after that merge is linked to the merged revision and is immediately assignable by the
+leader. When loading earlier board data, the Engine can recover this eligibility for
+unassigned tasks whose creation is recorded after the exact merge in the team journal.
+A later round holds every task that has not begun work, including previously queued deliveries.
+The existing `team.changed` revision and Team Updates announce transitions.
+A verified merge durably queues the leader's next Planning message with its round and
+revision. Replay does not queue a second message. A successful mutation returns the
+updated summary. With no advertised capability, desktop keeps using
 the legacy flag/banner flow. On a newer daemon a legacy `planning:false` cannot end a
 managed active round. The existing paired-device contract is unchanged and does not offer
 new commands or fields for Planning.
@@ -148,15 +182,13 @@ Use existing wire conventions for `team_id`. Managed mutations require the curre
 `round_id` and `expected_revision` (a nonnegative integer), except `start`, which uses
 `expected_team_revision`. `request_id` is an opaque bounded client idempotency key. Same
 authenticated caller, command, key and payload replays the recorded outcome without another
-PR, verdict, audit entry or wake. Reusing a key with different input is a conflict. Reject
+PR, audit entry or wake. Reusing a key with different input is a conflict. Reject
 wrong JSON types before side effects (`invalid_payload`), stale fences (`stale_revision`),
 wrong actors (`forbidden`), invalid state (`planning_conflict`), and blocked worktree or
 host operations with actionable retry state. The host still rechecks the exact revision
 after asynchronous work before applying results.
 Release is idempotent by task and latest merged round and does not require a request key.
-The current round retains the latest 64 authoring and 64 phase mutation receipts. A
-finished review request that could not deliver a verdict can be retried with a new request
-key without starting a second concurrent review or consuming another pass.
+The current round retains the latest 64 authoring and 64 phase mutation receipts.
 
 ### Desktop examples
 
@@ -172,7 +204,7 @@ The round identifier and revisions here are fixture values. Read fresh values fr
 {"message_type":"team.planning.release","payload":{"team_id":"42","round_id":"cd25d867-8d41-4026-b1ff-8f0bd1562e61","expected_revision":1,"task_id":"T-4"}}
 ```
 
-An owner scope lock is not a merge grant for an agent when the merge policy is `user`.
+An owner scope lock does not authorize an agent to finalize a plan.
 Desktop can display `merge_failed` with the retry command and use read-only history after
 the checkout is removed. A nonempty `merge_block` with `code: "target_changed"` calls for
 an owner prompt. It includes `pull_request`, `expected_base`, `actual_base`, `host_state`,
@@ -182,12 +214,11 @@ after a completed failure and runs fresh preflight checks. If the PR was reporte
 into the wrong branch, show the observed merge and offer **Open PR to investigate** or
 **Keep waiting**. There is no retry or automatic reconciliation of that recorded wrong
 merge. Editing and approving another draft does not clear the hold on the same PR.
-Paired-device screens do not show this capability. The shipping native desktop
-Planning screen is outside this backend change.
+Paired-device screens do not show this capability.
 
 ## Persistence and recovery
 
-Persist round transitions, current grants, review request identity, effect intent and
+Persist round transitions, current scope lock, verified PR identity, effect intent and
 bounded replay records with the team mutation. Plan text stays in Git. Restart resumes
 from recorded state and verifies the live checkout/PR instead of assuming an in-flight
 effect succeeded. A recorded, verified merge attests to the exact published Planning

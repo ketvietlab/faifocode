@@ -151,6 +151,9 @@ target_link_libraries(faifocode_agent_shell_tests PRIVATE
     Qt6::Test
     faifocode_desktop_shell
 )
+target_compile_definitions(faifocode_agent_shell_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_agent_shell_tests faifocode_fixture_daemon)
 
 faifocode_add_gui_test(faifocode_scheme_chat_tests SchemeChatTest.cpp)
 target_link_libraries(faifocode_scheme_chat_tests PRIVATE Qt6::Test Qt6::Quick faifocode_ai FaifoCodeCM::ui)

@@ -290,7 +290,14 @@ which may not be followed by `turn/completed`), without an answer to the provide
 which no longer waits for them. After such an error, a request for that turn (or
 without a turn id while it is still current) is declined as `stale_turn` until the
 provider process stops or reloads.
-They become unanswerable before the completion is published: a client that answers as
+
+A Codex error that the provider will retry is journaled as `runtime.error` with
+`will_retry: true`. The turn keeps its running status, activity groups, pending
+approvals and staged attachments. Desktop shows the reconnect notice and keeps
+the turn active until it receives a terminal outcome. Reconnect notices do not
+trigger failure push signals or appear as errors in provider handoffs.
+
+Approvals become unanswerable before the completion is published: a client that answers as
 soon as it sees `turn.completed`, or any time later, is refused. A Claude or Cursor
 session whose background task is still running keeps its requests, since that task may
 still be waiting. A Codex request that names a turn other than the running one (an ended

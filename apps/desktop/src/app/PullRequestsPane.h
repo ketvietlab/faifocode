@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MPL-2.0
+#pragma once
+
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QWidget>
+
+class QResizeEvent;
+class QVBoxLayout;
+namespace faifo {
+class IconButton;
+}
+
+namespace faifocode {
+
+struct WorkspacePullRequest {
+    enum class State { Open, Merged, Closed };
+    enum class Ci { Unknown, Running, Failed, Passed };
+
+    QString repository;
+    qint64 number{};
+    QString head;
+    QString title;
+    QStringList tasks;
+    State state{State::Open};
+    Ci ci{Ci::Unknown};
+    bool draft{false};
+
+    bool operator==(const WorkspacePullRequest&) const = default;
+};
+
+struct WorkspacePullRequests {
+    enum class Freshness { Loading, Current, Stale, Unavailable };
+
+    QString scope;
+    QString label;
+    QList<WorkspacePullRequest> rows;
+    Freshness freshness{Freshness::Loading};
+
+    [[nodiscard]] bool hasOpen() const;
+    bool operator==(const WorkspacePullRequests&) const = default;
+};
+
+faifo::IconButton* makePullRequestsButton(QWidget* parent);
+void setPullRequestButtonDot(faifo::IconButton* button, bool visible);
+
+class PullRequestsPane final : public QWidget {
+    Q_OBJECT
+
+  public:
+    explicit PullRequestsPane(QWidget* parent = nullptr);
+    void setSnapshot(const WorkspacePullRequests& snapshot);
+
+  protected:
+    void resizeEvent(QResizeEvent* event) override;
+
+  private:
+    void rebuild();
+    void updateActionLabels();
+
+    WorkspacePullRequests snapshot_;
+    QVBoxLayout* rows_;
+    bool showAll_{false};
+};
+
+} // namespace faifocode

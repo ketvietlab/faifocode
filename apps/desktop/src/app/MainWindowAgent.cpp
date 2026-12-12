@@ -131,6 +131,8 @@ void MainWindow::ensureAgentWorkspace() {
             &MainWindow::chooseFolder);
     connect(agentWorkspace_, &AgentWorkspaceView::teamTaskRequested, this,
             &MainWindow::openTeamTask);
+    connect(agentWorkspace_, &AgentWorkspaceView::ownerPlanningRequested, this,
+            &MainWindow::actOnOwnerPlanning);
     auto updateRepositoryName = [this, lastPath = QString()]() mutable {
         const auto path = agentWorkspace_->executionPath();
         if (lastPath == path)
@@ -385,6 +387,14 @@ void MainWindow::ensureAgentWorkspace() {
         openAgentTerminalTab();
     });
     connectAgentWorkReport();
+    connect(agentWorkspace_, &AgentWorkspaceView::pullRequestsRequested, this,
+            &MainWindow::openAgentPullRequestsTab);
+    connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this,
+            &MainWindow::syncPullRequestScope);
+    connect(agentWorkspace_, &AgentWorkspaceView::conversationsChanged, this,
+            &MainWindow::syncPullRequestScope);
+    connect(agentManager_, &AgentSessionManager::messagesReset, this,
+            &MainWindow::syncPullRequestScope);
     connect(agentWorkspace_, &AgentWorkspaceView::settingsRequested, this,
             &MainWindow::showSettingsSection);
     connect(agentWorkspace_, &AgentWorkspaceView::productNavigationRequested, this,
@@ -796,6 +806,7 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
         editorSplit_->show();
         terminalAction_->setEnabled(true);
         agentWorkspaceMode_ = false;
+        syncPullRequestScope();
         const QSignalBlocker blocker(agentWorkspaceAction_);
         agentWorkspaceAction_->setChecked(false);
         applyConversationView();
@@ -839,6 +850,7 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
 
     agentWorkspace_->setActivePath(activePath);
     agentManager_->activate(activePath);
+    syncPullRequestScope();
     refreshAgentWorktrees();
     if (agentDetailTabs_ != nullptr && agentDetailTabs_->count() > 0) {
         updateAgentDetailTabs();

@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
 
 #include <functional>
@@ -37,6 +38,8 @@ class TeamDirectory final : public QObject {
     [[nodiscard]] bool cleanupAvailable() const noexcept { return cleanupAvailable_; }
     void setPlanningSupported(bool supported);
     [[nodiscard]] bool planningSupported() const noexcept { return planningSupported_; }
+    void setPlanDocumentSupported(bool supported);
+    [[nodiscard]] bool planDocumentSupported() const noexcept { return planDocumentSupported_; }
     // The cleanup run of a team whose summary the user closed; a later run shows its own.
     [[nodiscard]] qint64 dismissedCleanup(const QString& teamId) const {
         return dismissedCleanups_.value(teamId, 0);
@@ -73,6 +76,11 @@ class TeamDirectory final : public QObject {
     // The team a conversation (its daemon session id) belongs to.
     [[nodiscard]] std::optional<QJsonObject> teamOf(const QString& sessionId) const;
 
+    struct PlanningProgress {
+        QString text;
+        bool busy{false};
+    };
+    [[nodiscard]] static PlanningProgress planningProgress(const QJsonObject& team);
     [[nodiscard]] static QString normalizedRepository(const QString& path);
     [[nodiscard]] static QJsonObject member(const QJsonObject& team, const QString& sessionId);
     [[nodiscard]] static int count(const QJsonObject& team, const QString& role);
@@ -84,6 +92,7 @@ class TeamDirectory final : public QObject {
     void storageChanged(const QString& teamId);
 
   private:
+    void checkPlanningDelivery();
     void removeTeam(const QString& id);
     void store(const QJsonObject& received);
 
@@ -93,6 +102,7 @@ class TeamDirectory final : public QObject {
     bool stale_{false};
     bool cleanupAvailable_{false};
     bool planningSupported_{false};
+    bool planDocumentSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;
     // A list that failed is asked for again, later each time: the daemon may still be
     // starting, and without the list the sidebar would show a team's members as loose
@@ -101,6 +111,8 @@ class TeamDirectory final : public QObject {
     int listRequest_{0};
     int firstRetry_{firstRetryMs};
     QHash<QString, QJsonObject> teams_;
+    bool planningPollScheduled_{false};
+    QSet<QString> planningRequests_;
 };
 
 } // namespace faifocode

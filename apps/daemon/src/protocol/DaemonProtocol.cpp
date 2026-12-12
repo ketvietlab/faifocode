@@ -111,11 +111,12 @@ QJsonArray features(const int minor) {
             QStringLiteral("session.archive/1"), QStringLiteral("session.tags/1"),
             QStringLiteral("tags.catalog/1"), QStringLiteral("session.work_report/1"),
             QStringLiteral("session.awaiting_reply/1"), QStringLiteral("session.decision_reply/1"),
-            QStringLiteral("teams/1"),
-            QStringLiteral("teams.tasks/1"), QStringLiteral("teams.summary/1"),
-            QStringLiteral("teams.settings/1"), QStringLiteral("teams.storage/1"),
-            QStringLiteral("teams.cleanup/1"), QStringLiteral("schedules/1"),
-            QStringLiteral("teams.planning/1"), QStringLiteral("workspace.repository_remove/1"),
+            QStringLiteral("teams/1"), QStringLiteral("teams.tasks/1"),
+            QStringLiteral("teams.summary/1"), QStringLiteral("teams.settings/1"),
+            QStringLiteral("teams.storage/1"), QStringLiteral("teams.cleanup/1"),
+            QStringLiteral("schedules/1"), QStringLiteral("teams.planning/1"),
+            QStringLiteral("teams.plan_document/1"),
+            QStringLiteral("workspace.repository_remove/1"),
             QStringLiteral("transport.oversized/1")};
 }
 

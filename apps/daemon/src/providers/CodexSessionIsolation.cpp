@@ -110,29 +110,58 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
     auto setup = params;
     setup.remove("managedSessionId");
     setup.remove("managedTransportEpoch");
+    setupIsolatedThread(session, epoch, method, setup, std::move(finish),
+                        std::move(beforeDispatch));
+    return true;
+}
+
+void CodexAdapter::setupIsolatedThread(const QString& session, const QString& epoch,
+                                       const QString& method, const QJsonObject& params,
+                                       Callback done, DispatchGuard beforeDispatch, int attempt) {
+    const auto worker = sessionWorkers_.value(session);
+    if (worker.epoch != epoch || !worker.preparing || !worker.adapter)
+        return;
+    if (worker.adapter->stopping_) {
+        done({}, "Codex app-server is shutting down.");
+        return;
+    }
     const auto expected =
-        method == "thread/resume" ? setup.value("threadId").toString() : QString{};
-    worker->call(
-        method, setup,
-        [this, session, epoch, expected, finish](const QJsonObject& result, const QString& error) {
+        method == "thread/resume" ? params.value("threadId").toString() : QString{};
+    worker.adapter->call(
+        method, params,
+        [this, session, epoch, method, params, expected, done, beforeDispatch,
+         attempt](const QJsonObject& result, const QString& error) {
             auto current = sessionWorkers_.find(session);
             if (current == sessionWorkers_.end() || current->epoch != epoch || !current->preparing)
                 return;
+            // A retiring provider can still be releasing the thread writer. Retry only the
+            // same resume, before dispatching a turn, and within the existing setup deadline.
+            const bool transient = error.contains("already has an active writer") ||
+                                   error.contains("app-server is shutting down");
+            if (!expected.isEmpty() && transient && current->adapter &&
+                !current->adapter->stopping_ && attempt < 5) {
+                QTimer::singleShot(
+                    250 << attempt, this,
+                    [this, session, epoch, method, params, done, beforeDispatch, attempt] {
+                        setupIsolatedThread(session, epoch, method, params, done, beforeDispatch,
+                                            attempt + 1);
+                    });
+                return;
+            }
             if (!error.isEmpty()) {
-                finish({}, error);
+                done({}, error);
                 return;
             }
             const auto thread = result.value("thread").toObject().value("id").toString();
             if (thread.isEmpty() || (!expected.isEmpty() && thread != expected)) {
-                finish({}, "The provider did not restore the requested thread.");
+                done({}, "The provider did not restore the requested thread.");
                 return;
             }
             current->threadId = thread;
             sessionByThread_.insert(thread, session);
-            confirmIsolatedMcp(session, epoch, result, finish);
+            confirmIsolatedMcp(session, epoch, result, done);
         },
-        std::move(beforeDispatch));
-    return true;
+        beforeDispatch);
 }
 
 void CodexAdapter::confirmIsolatedMcp(const QString& session, const QString& epoch,
