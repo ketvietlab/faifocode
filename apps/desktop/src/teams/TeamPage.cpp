@@ -1,4 +1,5 @@
 #include "teams/TeamPage.h"
+#include "app/PullRequestsPane.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoBanner.h"
@@ -25,6 +26,7 @@
 #include <QMenu>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBlock>
 #include <QTextEdit>
@@ -71,14 +73,29 @@ TeamPage::TeamPage(TeamDirectory* teams, const QString& teamId, const QString& r
     decisionSaveTimer_->setInterval(250);
     connect(decisionSaveTimer_, &QTimer::timeout, this, &TeamPage::flushDecisionAnswers);
     setObjectName(QStringLiteral("teamPage"));
-    auto* outer = new QVBoxLayout(this);
+    auto* outer = new QHBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
     scroll_->setObjectName(QStringLiteral("teamPageScroll"));
     scroll_->setWidgetResizable(true);
     scroll_->setFrameShape(QFrame::NoFrame);
     // The page fits its width; nothing is reached by scrolling sideways.
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    outer->addWidget(scroll_);
+    outer->addWidget(scroll_, 3);
+    pullRequestsTabs_ = new QTabWidget(this);
+    pullRequestsTabs_->setObjectName(QStringLiteral("teamPullRequestsTabs"));
+    pullRequestsTabs_->setDocumentMode(true);
+    pullRequestsTabs_->setTabsClosable(true);
+    pullRequestsPane_ = new PullRequestsPane(pullRequestsTabs_);
+    pullRequestsTabs_->addTab(pullRequestsPane_, faifo::Icons::icon(u"pull-request"),
+                              tr("Pull requests"));
+    pullRequestsTabs_->hide();
+    outer->addWidget(pullRequestsTabs_, 2);
+    connect(pullRequestsTabs_, &QTabWidget::tabCloseRequested, this, [this] {
+        pullRequestsTabs_->hide();
+        if (auto* button = findChild<faifo::IconButton*>(QStringLiteral("teamPullRequestsButton")))
+            button->setFocus();
+    });
     // The directory reports every team, often several times while one frame of the daemon is
     // read: the page follows once those are handled, and only a change of its own team.
     connect(teams_, &TeamDirectory::changed, this, [this] {
@@ -394,6 +411,20 @@ void TeamPage::setConversationDirectory(team_goal::ConversationDirectory directo
     rebuild();
 }
 
+void TeamPage::setPullRequests(const WorkspacePullRequests& snapshot) {
+    hasOpenPullRequests_ = snapshot.hasOpen();
+    if (auto* button = findChild<faifo::IconButton*>(QStringLiteral("teamPullRequestsButton")))
+        setPullRequestButtonDot(button, hasOpenPullRequests_);
+    pullRequestsPane_->setSnapshot(snapshot);
+}
+
+void TeamPage::openPullRequests() {
+    pullRequestsTabs_->setCurrentWidget(pullRequestsPane_);
+    pullRequestsTabs_->show();
+}
+
+bool TeamPage::pullRequestsVisible() const { return !pullRequestsTabs_->isHidden(); }
+
 void TeamPage::buildHeading(const QJsonObject& team) {
     auto* row = new QWidget(column_);
     auto* line = new QHBoxLayout(row);
@@ -424,6 +455,13 @@ void TeamPage::buildHeading(const QJsonObject& team) {
     add->setToolTip(full);
     connect(add, &QAbstractButton::clicked, this, [this] { emit addMemberRequested(teamId_); });
     line->addWidget(add, 0, Qt::AlignTop);
+    auto* pullRequests = makePullRequestsButton(row);
+    setPullRequestButtonDot(pullRequests, hasOpenPullRequests_);
+    connect(pullRequests, &QAbstractButton::clicked, this, [this] {
+        openPullRequests();
+        emit pullRequestsRequested();
+    });
+    line->addWidget(pullRequests, 0, Qt::AlignTop);
     auto* more = new faifo::IconButton(faifo::Icons::icon(u"more"), tr("Team actions"), row);
     more->setObjectName(QStringLiteral("teamPageMenu"));
     connect(more, &QAbstractButton::clicked, this,

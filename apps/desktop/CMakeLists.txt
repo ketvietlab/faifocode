@@ -246,6 +246,9 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPanels.cpp
     src/app/MainWindowDetailActions.cpp
     src/app/MainWindowWorkReport.cpp
+    src/app/MainWindowPullRequests.cpp
+    src/app/PullRequestsPane.cpp
+    src/app/WorkspacePullRequestFeed.cpp
     src/app/MainWindowMachine.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp

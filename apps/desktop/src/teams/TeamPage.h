@@ -18,6 +18,7 @@
 class QLabel;
 class QScrollArea;
 class QTableWidget;
+class QTabWidget;
 class QVBoxLayout;
 
 namespace faifo {
@@ -29,6 +30,8 @@ class Dialog;
 namespace faifocode {
 
 class TeamDirectory;
+class PullRequestsPane;
+struct WorkspacePullRequests;
 namespace team_page {
 class TaskRows;
 class Text;
@@ -58,6 +61,9 @@ class TeamPage final : public QWidget {
     void setTaskFilter(const QString& state);
     // Names the goal's mentions and marks the numbers not on this computer.
     void setConversationDirectory(team_goal::ConversationDirectory directory);
+    void setPullRequests(const WorkspacePullRequests& snapshot);
+    void openPullRequests();
+    [[nodiscard]] bool pullRequestsVisible() const;
     // Opens the task dialog (description, criteria, dependencies, history, Hand over…).
     faifo::Dialog* openTask(const QString& taskId);
 
@@ -82,6 +88,7 @@ class TeamPage final : public QWidget {
 
   signals:
     void conversationRequested(const QString& sessionId);
+    void pullRequestsRequested();
     // A mention in the goal: `number` is the conversation's `@agent/` number.
     void mentionRequested(const QString& number);
     void addMemberRequested(const QString& teamId);
@@ -199,6 +206,9 @@ class TeamPage final : public QWidget {
     // The team as it was when the Updates were last read: team.get only after it changes.
     QJsonObject readFor_;
     QScrollArea* scroll_;
+    QTabWidget* pullRequestsTabs_{nullptr};
+    PullRequestsPane* pullRequestsPane_{nullptr};
+    bool hasOpenPullRequests_{false};
     QWidget* content_{nullptr};
     // The column of sections, centred in content_.
     QWidget* column_{nullptr};

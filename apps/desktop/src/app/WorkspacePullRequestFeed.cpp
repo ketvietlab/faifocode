@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "app/WorkspacePullRequestFeed.h"
+
+#include "DaemonClient.h"
+
+#include <QJsonArray>
+#include <QPointer>
+#include <QRegularExpression>
+#include <QTimer>
+
+namespace faifocode {
+namespace {
+
+WorkspacePullRequest::Ci ciState(const QString& value) {
+    using Ci = WorkspacePullRequest::Ci;
+    if (value == QStringLiteral("passed"))
+        return Ci::Passed;
+    if (value == QStringLiteral("failed"))
+        return Ci::Failed;
+    if (value == QStringLiteral("running"))
+        return Ci::Running;
+    return Ci::Unknown;
+}
+
+QList<WorkspacePullRequest> readRows(const QJsonArray& rows) {
+    static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
+    static const QRegularExpression repository(
+        QStringLiteral(R"(\A[A-Za-z0-9-]+/[A-Za-z0-9_.-]+\z)"));
+    QList<WorkspacePullRequest> result;
+    for (const auto& value : rows) {
+        const auto row = value.toObject();
+        const QString state = row.value(QStringLiteral("state")).toString();
+        const auto head = row.value(QStringLiteral("head_commit")).toString();
+        const auto repo = row.value(QStringLiteral("repository")).toString();
+        const qint64 number = row.value(QStringLiteral("number")).toInteger();
+        using State = WorkspacePullRequest::State;
+        if (number <= 0 || !repository.match(repo).hasMatch() || !sha.match(head).hasMatch() ||
+            (state != QStringLiteral("open") && state != QStringLiteral("merged") &&
+             state != QStringLiteral("closed")))
+            continue;
+        WorkspacePullRequest request{.repository = repo,
+                                     .number = number,
+                                     .head = head,
+                                     .title = row.value(QStringLiteral("title")).toString(),
+                                     .state = state == QStringLiteral("open")     ? State::Open
+                                              : state == QStringLiteral("merged") ? State::Merged
+                                                                                  : State::Closed,
+                                     .ci = ciState(row.value(QStringLiteral("ci")).toString()),
+                                     .draft = row.value(QStringLiteral("draft")).toBool()};
+        for (const auto& task : row.value(QStringLiteral("tasks")).toArray())
+            if (task.isString())
+                request.tasks.append(task.toString());
+        if (request.title.isEmpty())
+            request.title = WorkspacePullRequestFeed::tr("Pull request #%1").arg(number);
+        result.append(std::move(request));
+    }
+    return result;
+}
+
+} // namespace
+
+WorkspacePullRequestFeed::WorkspacePullRequestFeed(remote::DaemonClient* daemon, QObject* parent)
+    : QObject(parent), daemon_(daemon) {
+    connect(daemon_, &remote::DaemonClient::readyChanged, this, [this](bool ready) {
+        ++selection_;
+        pending_ = false;
+        if (ready) {
+            refresh();
+        } else if (!id_.isEmpty()) {
+            auto offline = snapshot_;
+            offline.freshness = offline.rows.isEmpty()
+                                    ? WorkspacePullRequests::Freshness::Unavailable
+                                    : WorkspacePullRequests::Freshness::Stale;
+            publish(std::move(offline));
+        }
+    });
+    connect(daemon_, &remote::DaemonClient::noticeReceived, this,
+            [this](const QString& type, const QJsonObject& payload) {
+                if (type == QStringLiteral("pull_requests.changed") &&
+                    payload.value(QStringLiteral("scope")).toString() == kind_ &&
+                    payload.value(QStringLiteral("id")).toString() == id_)
+                    refresh();
+            });
+    auto* timer = new QTimer(this);
+    timer->setInterval(30000);
+    connect(timer, &QTimer::timeout, this, &WorkspacePullRequestFeed::refresh);
+    timer->start();
+}
+
+void WorkspacePullRequestFeed::select(const QString& kind, const QString& id,
+                                      const QString& label) {
+    if (kind_ == kind && id_ == id) {
+        if (snapshot_.label != label) {
+            auto renamed = snapshot_;
+            renamed.label = label;
+            publish(std::move(renamed));
+        }
+        return;
+    }
+    kind_ = kind;
+    id_ = id;
+    ++selection_;
+    pending_ = false;
+    publish({.scope = kind + u':' + id,
+             .label = label,
+             .freshness = daemon_->isReady() && !id.isEmpty()
+                              ? WorkspacePullRequests::Freshness::Loading
+                              : WorkspacePullRequests::Freshness::Unavailable});
+    refresh();
+}
+
+void WorkspacePullRequestFeed::refresh() {
+    if (id_.isEmpty() || pending_ || !daemon_->isReady())
+        return;
+    pending_ = true;
+    daemon_->call(QStringLiteral("pull_requests.get"),
+                  {{QStringLiteral("scope"), kind_}, {QStringLiteral("id"), id_}}, {}, 0,
+                  [guard = QPointer(this), selection = selection_](const QJsonObject& reply,
+                                                                   const QString& error) {
+                      if (!guard || guard->selection_ != selection)
+                          return;
+                      guard->pending_ = false;
+                      auto latest = guard->snapshot_;
+                      using Freshness = WorkspacePullRequests::Freshness;
+                      if (!error.isEmpty()) {
+                          latest.freshness =
+                              latest.rows.isEmpty() ? Freshness::Unavailable : Freshness::Stale;
+                      } else {
+                          latest.rows = readRows(reply.value(QStringLiteral("rows")).toArray());
+                          const QString state = reply.value(QStringLiteral("freshness")).toString();
+                          latest.freshness =
+                              state == QStringLiteral("current")   ? Freshness::Current
+                              : state == QStringLiteral("loading") ? Freshness::Loading
+                              : state == QStringLiteral("stale")   ? Freshness::Stale
+                                                                   : Freshness::Unavailable;
+                      }
+                      guard->publish(std::move(latest));
+                  });
+}
+
+void WorkspacePullRequestFeed::publish(WorkspacePullRequests snapshot) {
+    if (snapshot != snapshot_) {
+        snapshot_ = std::move(snapshot);
+        emit changed();
+    }
+}
+
+} // namespace faifocode

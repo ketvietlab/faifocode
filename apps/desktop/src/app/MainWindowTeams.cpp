@@ -286,6 +286,7 @@ void MainWindow::openConversationNumber(const QString& number) {
 void MainWindow::showTeamPage(const QString& teamId, const QString& repository) {
     if (teams_ == nullptr)
         return;
+    const bool keepPullRequests = teamPage_ != nullptr && teamPage_->pullRequestsVisible();
     hideUtilityWorkspaces();
     setRemoteWorkspaceVisible(false);
     setAtlasWorkspaceVisible(false);
@@ -313,6 +314,9 @@ void MainWindow::showTeamPage(const QString& teamId, const QString& repository) 
             other->hide();
     editorSplit_->hide();
     teamPage_->show();
+    if (keepPullRequests)
+        teamPage_->openPullRequests();
+    syncPullRequestScope();
     workspaceSplit_->show();
     mainSplit_->show();
     QList<int> sizes(workspaceSplit_->count(), 0);

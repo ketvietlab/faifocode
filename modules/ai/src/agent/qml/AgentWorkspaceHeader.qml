@@ -309,12 +309,25 @@ Item {
             onClicked: agentHost.requestTerminal()
         }
         HeaderIconButton {
-            objectName: "headerWorkReportButton"
+            objectName: "headerPullRequestsButton"
             windowPopups: header.windowPopups
             visible: !agentHost.compactMode && !agentHost.compactWindow
-            iconName: "view-list"
-            text: "Work report"
-            onClicked: agentHost.requestWorkReport()
+            iconName: "pull-request"
+            text: "Pull requests"
+            Accessible.description: agentHost.openPullRequests ? "Has open pull requests" : ""
+            onClicked: agentHost.requestPullRequests()
+            Rectangle {
+                objectName: "headerPullRequestsDot"
+                visible: agentHost.openPullRequests
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: FaifoTheme.px(3, FaifoTheme.zoom)
+                width: FaifoTheme.px(6, FaifoTheme.zoom)
+                height: width
+                radius: width / 2
+                color: FaifoTheme.t.accentText
+                Accessible.ignored: true
+            }
         }
     }
 

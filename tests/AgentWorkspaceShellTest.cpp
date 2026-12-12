@@ -14,6 +14,7 @@
 #include "app/AgentWorktreeCreator.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
+#include "app/PullRequestsPane.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitService.h"
@@ -549,6 +550,73 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(QMetaObject::invokeMethod(agent, "requestChanges"));
         QTRY_VERIFY(tabs->isVisible());
         QVERIFY(agent->detailsOpen());
+    }
+    void pullRequestsReusesTabAndFiltersTheCurrentScope() {
+        QTemporaryDir settings;
+        QTemporaryDir workspace;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(workspace.path());
+        window.resize(1440, 900);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        QVERIFY(agent);
+        agent->requestPullRequests();
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
+        QVERIFY(tabs);
+        auto* pane = qobject_cast<faifocode::PullRequestsPane*>(tabs->currentWidget());
+        QVERIFY(pane);
+        agent->requestPullRequests();
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(tabs->currentWidget(), pane);
+
+        using Request = faifocode::WorkspacePullRequest;
+        using Snapshot = faifocode::WorkspacePullRequests;
+        const Request draft{.repository = "cinder-labs/cinder-trail",
+                            .number = 418,
+                            .title = "Show pending sync in settings",
+                            .ci = Request::Ci::Running,
+                            .draft = true};
+        const Request merged{.repository = "cinder-labs/cinder-trail",
+                             .number = 405,
+                             .title = "Restore a saved note after restart",
+                             .state = Request::State::Merged,
+                             .ci = Request::Ci::Passed};
+        const Snapshot conversation{.scope = "conversation:a",
+                                    .label = "Conversation · Release handoff",
+                                    .rows = {draft, draft, merged},
+                                    .freshness = Snapshot::Freshness::Current};
+        QVERIFY(conversation.hasOpen());
+        pane->setSnapshot(conversation);
+        const auto visibleActions = [pane] {
+            QList<QAbstractButton*> actions;
+            for (auto* action :
+                 pane->findChildren<QAbstractButton*>(QStringLiteral("pullRequestGitHub")))
+                if (action->isVisibleTo(pane))
+                    actions.append(action);
+            return actions;
+        };
+        QCOMPARE(visibleActions().size(), 1);
+        QCOMPARE(visibleActions().front()->accessibleName(),
+                 QStringLiteral("Open on GitHub · #418"));
+        auto* filter = pane->findChild<QWidget*>(QStringLiteral("pullRequestsFilter"));
+        QVERIFY(filter);
+        filter->setFocus();
+        QTest::keyClick(filter, Qt::Key_Right);
+        QTRY_COMPARE(visibleActions().size(), 2);
+        pane->setSnapshot({.scope = "conversation:b",
+                           .label = "Conversation · Previous release",
+                           .rows = {merged},
+                           .freshness = Snapshot::Freshness::Current});
+        QCOMPARE(visibleActions().size(), 0);
+        QCOMPARE(tabs->currentWidget(), pane);
+        emit agent->workReportRequested();
+        QVERIFY(qobject_cast<faifocode::WorkReportPane*>(tabs->currentWidget()));
+        agent->requestPullRequests();
+        QCOMPARE(tabs->currentWidget(), pane);
     }
     void agentDetailEditorHasFindAndGoToLine() {
         QTemporaryDir settings;

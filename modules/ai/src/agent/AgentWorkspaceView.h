@@ -62,6 +62,7 @@ class AgentWorkspaceView final : public QWidget {
     // ADR 0106: the running turn's latest work report; empty until the turn reports.
     Q_PROPERTY(QVariantMap turnWorkReport READ turnWorkReport NOTIFY turnWorkReportChanged)
     Q_PROPERTY(int atlasRunningCount READ atlasRunningCount NOTIFY atlasRunningCountChanged)
+    Q_PROPERTY(bool openPullRequests READ hasOpenPullRequests NOTIFY openPullRequestsChanged)
     Q_PROPERTY(bool agentAvailable READ agentAvailable NOTIFY agentAvailableChanged)
     Q_PROPERTY(bool restoring READ restoring NOTIFY restoringChanged)
     Q_PROPERTY(bool motionEnabled READ motionEnabled CONSTANT)
@@ -471,6 +472,13 @@ class AgentWorkspaceView final : public QWidget {
     }
     [[nodiscard]] bool sessionRunning() const noexcept;
     [[nodiscard]] int atlasRunningCount() const noexcept { return atlasRunningCount_; }
+    [[nodiscard]] bool hasOpenPullRequests() const noexcept { return hasOpenPullRequests_; }
+    void setHasOpenPullRequests(bool open) {
+        if (hasOpenPullRequests_ == open)
+            return;
+        hasOpenPullRequests_ = open;
+        emit openPullRequestsChanged();
+    }
     void setAtlasRunningCount(int count) {
         count = std::max(0, count);
         if (atlasRunningCount_ == count)
@@ -513,6 +521,10 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void openTranscriptFileLink(const QString& path, qint64 cursor);
     Q_INVOKABLE void openActivityFileLink(const QString& path, qint64 cursor);
     Q_INVOKABLE void requestTerminal();
+    Q_INVOKABLE void requestPullRequests() {
+        if (!localActionRefused())
+            emit pullRequestsRequested();
+    }
     // ADR 0106: opens the details pane's Report tab for the active conversation.
     Q_INVOKABLE void requestWorkReport() {
         if (!localActionRefused())
@@ -743,6 +755,8 @@ class AgentWorkspaceView final : public QWidget {
     void fileDiffRequested(const QString& relativePath);
     void terminalRequested();
     void workReportRequested();
+    void pullRequestsRequested();
+    void openPullRequestsChanged();
     void turnWorkReportChanged();
     void changesRequested();
     void settingsRequested(const QString& section);
@@ -907,6 +921,7 @@ class AgentWorkspaceView final : public QWidget {
     bool sessionRunning_{false};
     QVariantMap turnWorkReport_;
     int atlasRunningCount_{0};
+    bool hasOpenPullRequests_{false};
     bool findActionsProvided_{false};
     bool agentAvailable_{true};
     bool restoring_{false};
