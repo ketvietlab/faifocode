@@ -10,6 +10,7 @@
 #include "runtime/TeamWorktreeRemoval.h"
 #include "storage/LocalJournal.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -595,6 +596,71 @@ class TeamStorageTest final : public QObject {
         QVERIFY(git(main, {"rev-parse", "--verify", "team/1/T-1"}) != "<failed>");
     }
 
+    void aVerifiedSquashKeepsTheSourceRefAndRejectsAnAdvancedHead() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString remote = root.filePath("remote.git");
+        const QString main = root.filePath("main");
+        const QString worktree = root.filePath("squashed");
+        QVERIFY(git(root.path(), {"init", "--bare", remote}) != "<failed>");
+        QVERIFY(git(root.path(), {"clone", remote, main}) != "<failed>");
+        QVERIFY(git(main, {"commit", "--allow-empty", "-m", "base"}) != "<failed>");
+        QVERIFY(git(main, {"push", "origin", "HEAD:main"}) != "<failed>");
+        QVERIFY(git(main, {"worktree", "add", "-b", "topic", worktree}) != "<failed>");
+        QVERIFY(write(worktree + "/source.txt", "merged content\n"));
+        QVERIFY(git(worktree, {"add", "source.txt"}) != "<failed>");
+        QVERIFY(git(worktree, {"commit", "-m", "source"}) != "<failed>");
+        const auto head = git(worktree, {"rev-parse", "HEAD"});
+        const auto identity = faifocode::git::linkedWorktreeIdentity(worktree);
+        QVERIFY(!identity.isEmpty());
+        QVERIFY(git(worktree, {"push", "origin", "topic"}) != "<failed>");
+        QVERIFY(git(main, {"merge", "--squash", "topic"}) != "<failed>");
+        QVERIFY(git(main, {"commit", "-m", "squash topic"}) != "<failed>");
+        QVERIFY(git(main, {"push", "origin", "main"}) != "<failed>");
+        QVERIFY(git(main, {"push", "origin", "--delete", "topic"}) != "<failed>");
+        QVERIFY(git(main, {"fetch", "--prune", "origin"}) != "<failed>");
+        QVERIFY(team_git::removeWorktree(main, worktree).contains("no remote branch"));
+
+        QVERIFY(git(worktree, {"commit", "--allow-empty", "-m", "later commit"}) != "<failed>");
+        const auto later = git(worktree, {"rev-parse", "HEAD"});
+        QVERIFY(team_git::removeWorktree(main, worktree, identity, {"topic", head})
+                    .contains("verified merged source head"));
+        QCOMPARE(git(worktree, {"rev-parse", "HEAD"}), later);
+        QVERIFY(git(worktree, {"reset", "--hard", head}) != "<failed>");
+        QCOMPARE(team_git::removeWorktree(main, worktree, identity, {"topic", head}), QString{});
+        QVERIFY(!QFileInfo(worktree).exists());
+        QCOMPARE(git(main, {"rev-parse", "refs/heads/topic"}), head);
+    }
+
+    void aMissingVerifiedCheckoutReconcilesOnlyItsRegistration() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString main = root.filePath("repo");
+        const QString worktree = root.filePath("task");
+        const QString unrelated = root.filePath("unrelated");
+        QVERIFY(git(root.path(), {"init", main}) != "<failed>");
+        QVERIFY(git(main, {"commit", "--allow-empty", "-m", "base"}) != "<failed>");
+        const auto head = git(main, {"rev-parse", "HEAD"});
+        QVERIFY(git(main, {"worktree", "add", "-b", "topic", worktree}) != "<failed>");
+        QVERIFY(git(main, {"worktree", "add", "-b", "other", unrelated}) != "<failed>");
+        const auto identity = faifocode::git::linkedWorktreeIdentity(worktree);
+        QVERIFY(!identity.isEmpty());
+        QVERIFY(QDir(worktree).removeRecursively());
+        QVERIFY(QDir(unrelated).removeRecursively());
+        const auto path = QFileInfo(root.path()).canonicalFilePath() + "/task";
+        QCOMPARE(
+            faifocode::git::reconcileMissingLinkedWorktree(main, path, identity, {"topic", head}),
+            QString{});
+        QVERIFY(!git(main, {"worktree", "list"}).contains("/task "));
+        QVERIFY(git(main, {"worktree", "list"}).contains("/unrelated "));
+        QVERIFY(QDir().mkpath(path));
+        QVERIFY(write(path + "/kept", "unrelated data"));
+        QVERIFY(
+            !faifocode::git::reconcileMissingLinkedWorktree(main, path, identity, {"topic", head})
+                 .isEmpty());
+        QVERIFY(QFileInfo(path + "/kept").exists());
+    }
+
     // T-23 criterion 1: deleting a large worktree holds no event loop. The removal the session
     // runtime asks for runs on a pool of its own; a timer on this thread keeps firing while a
     // clean, pushed worktree with 20,000 files is removed without force.
@@ -913,6 +979,134 @@ class TeamStorageTest final : public QObject {
         QCOMPARE(get(id).mergedWorktreeCleanup.value("state").toString(),
                  QStringLiteral("removed"));
         QVERIFY(!QFileInfo(path).exists());
+    }
+
+    void onlyTheExactVerifiedMergeQueuesCleanup_data() {
+        QTest::addColumn<QString>("changed");
+        QTest::newRow("verified") << "none";
+        QTest::newRow("wrong-repository") << "repository";
+        QTest::newRow("wrong-base") << "base";
+        QTest::newRow("wrong-head") << "head";
+        QTest::newRow("closed-unmerged") << "closed";
+    }
+
+    void onlyTheExactVerifiedMergeQueuesCleanup() {
+        QFETCH(QString, changed);
+        QVERIFY(teams_->update(team_, {{"integration_branch", "develop"}}, "user").ok());
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/38");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        merged(id, url);
+        auto& fact = host_.pullRequests[url];
+        QCOMPARE(fact.baseBranch, QStringLiteral("develop"));
+        if (changed == "repository")
+            fact.repositoryId = QString(64, QLatin1Char('b'));
+        else if (changed == "base")
+            fact.baseBranch = "integration";
+        else if (changed == "head")
+            fact.headCommit = QString(40, QLatin1Char('1'));
+        else if (changed == "closed")
+            fact.state = "closed";
+        teams_->checkPullRequests(team_);
+        teams_->checkPullRequests(team_);
+        if (changed == "none") {
+            QCOMPARE(get(id).state, state::done);
+            QTRY_COMPARE(host_.removals.size(), 1);
+            QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        } else {
+            QCoreApplication::processEvents();
+            QVERIFY(get(id).state != state::done);
+            QVERIFY(host_.cleanupAgentCalls.isEmpty());
+            QVERIFY(QFileInfo(path).isDir());
+        }
+    }
+
+    void aVerifiedCleanupAgentHasBoundedRetries_data() {
+        QTest::addColumn<bool>("exhaust");
+        QTest::newRow("recover") << false;
+        QTest::newRow("exhausted") << true;
+    }
+
+    void aVerifiedCleanupAgentHasBoundedRetries() {
+        QFETCH(bool, exhaust);
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/41");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        host_.cleanupAgent = [exhaust](const QString&, const QJsonObject& request,
+                                       TeamHostPort::CleanupAgentAnswer done) {
+            if (exhaust || request.value("attempt").toInt() == 1)
+                done("retry", "Model temporarily unavailable");
+            else
+                done("completed", {});
+        };
+        merged(id, url);
+        teams_->checkPullRequests(team_);
+        QTRY_COMPARE(host_.cleanupAgentCalls.size(), 1);
+        QVERIFY(get(id).mergedWorktreeCleanup.value("retry_at").toInteger() >
+                QDateTime::currentMSecsSinceEpoch());
+        const QString end = exhaust ? QStringLiteral("kept") : QStringLiteral("removed");
+        QTRY_COMPARE_WITH_TIMEOUT(get(id).mergedWorktreeCleanup.value("state").toString(), end,
+                                  24000);
+        QCOMPARE(host_.cleanupAgentCalls.size(), exhaust ? 3 : 2);
+        QVERIFY(host_.cleanupAgentCalls.first().first != host_.cleanupAgentCalls.last().first);
+        QCOMPARE(host_.removals.size(), exhaust ? 0 : 1);
+        QCOMPARE(QFileInfo(path).isDir(), exhaust);
+        if (exhaust)
+            QCOMPARE(get(id).mergedWorktreeCleanup.value("reason").toString(),
+                     QStringLiteral("Model temporarily unavailable"));
+    }
+
+    void verifiesLegacyMergeProofBeforeRecoveringCleanup() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/39");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        host_.runningIn.insert(path, "is running");
+        host_.cleanupIdentities.insert(path, "old-registration|1");
+        merged(id, url);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+
+        const Team before = team();
+        Team legacy = before;
+        legacy.task(id)->mergedWorktreeCleanup = {};
+        QVERIFY(
+            journal_->saveTeam(team_, before.revision, toJson(legacy), legacy.memberSessions()));
+        teams_.reset();
+        host_.runningIn.clear();
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+        QTRY_COMPARE_WITH_TIMEOUT(host_.removals.size(), 1, 10000);
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
+    }
+
+    void aGitTimeoutRetriesWithoutAnotherProviderTurn() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString url = QStringLiteral("https://github.com/o/r/pull/40");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        host_.removalError = "git worktree remove failed: Git did not answer in time.";
+        merged(id, url);
+        teams_->checkPullRequests(team_);
+        QTRY_COMPARE(host_.removals.size(), 1);
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("ready"));
+        QVERIFY(get(id).mergedWorktreeCleanup.value("reason").toString().contains("in time"));
+        host_.removalError.clear();
+        QTRY_COMPARE_WITH_TIMEOUT(host_.removals.size(), 2, 12000);
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
     }
 
     // ADR 0140: a pull request closed without merging keeps the task and its worktree; a task

@@ -2,7 +2,6 @@
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -69,15 +68,16 @@ void reportCleanupAttempt(const QJsonObject& reply,
 } // namespace
 
 void SessionHost::pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
-                                   CleanupAgentAnswer done) {
+                                   CleanupAgentGuard current, CleanupAgentAnswer done) {
     if (!managedTasks_) {
         done(QStringLiteral("retry"), QStringLiteral("The managed runtime is unavailable."));
         return;
     }
-    managedTasks_->pollCleanupAgent(requestKey, intent, std::move(done));
+    managedTasks_->pollCleanupAgent(requestKey, intent, std::move(current), std::move(done));
 }
 
 void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonObject& request,
+                                         std::function<bool()> current,
                                          std::function<void(const QString&, const QString&)> done) {
     if (!runtime_ || !error_.isEmpty()) {
         done(QStringLiteral("retry"), QStringLiteral("The managed runtime is unavailable."));
@@ -86,12 +86,11 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
     BackgroundTaskIntent intent;
     intent.owner = {request.value("owner").toString(), request.value("generation").toInteger(), {}};
     intent.clientRequestId = requestKey;
-    intent.specFingerprint =
-        QCryptographicHash::hash(requestKey.toUtf8(), QCryptographicHash::Sha256);
     intent.kind = QStringLiteral("agent");
     intent.title = QStringLiteral("Verified merge worktree cleanup");
     intent.timeoutMs = 60000;
-    intent.requestPayload = {{"on_completion", "notify"}};
+    intent.requestPayload = {{"on_completion", "notify"}, {"request_key", requestKey}};
+    intent.specFingerprint = backgroundTaskFingerprint(intent.requestPayload, {});
 
     // Look up the same admission before consulting a potentially changed catalog or owner.
     // The runtime recovers interrupted children. Their attempts still count after restart.
@@ -122,9 +121,14 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
     host_->catalogCache_.get(
         provider, [target](auto callback) { target->configurationCatalog(std::move(callback)); },
         [self = QPointer<ManagedTaskBridge>(this), intent, provider, request,
+         current = std::move(current),
          done = std::move(done)](const QJsonObject& result, const QString& error) mutable {
             if (!self)
                 return;
+            if (!current()) {
+                done(QStringLiteral("unavailable"), QStringLiteral("The cleanup intent changed."));
+                return;
+            }
             const auto owner = self->host_->sessions_.constFind(intent.owner.sessionId);
             if (owner == self->host_->sessions_.cend() ||
                 owner->stored.generation != intent.owner.generation ||
@@ -142,17 +146,16 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
                 cleanupModel(provider, request.value("model").toString(),
                              result.value("catalog").toArray(), request.value("attempt").toInt());
             if (model.isEmpty()) {
-                done(QStringLiteral("unavailable"),
+                done(QStringLiteral("retry"),
                      QStringLiteral("No configured cleanup model is available."));
                 return;
             }
             // Give the child an empty, separate directory and no repository or worktree
             // details. Git owns the actual removal and all evidence that it happened.
-            const QFileInfo database(self->host_->journal_->databasePath());
-            const QDir home(self->memoryDirectory_ ? self->memoryDirectory_->path()
-                                                   : database.absolutePath());
-            const QString cwd = home.absoluteFilePath(QStringLiteral("cleanup-agent"));
-            if (!home.mkpath(cwd) || QFileInfo(cwd).isSymLink()) {
+            auto directory = std::make_shared<QTemporaryDir>(
+                QDir::tempPath() + QStringLiteral("/faifocode-cleanup-XXXXXX"));
+            const QString cwd = QFileInfo(directory->path()).canonicalFilePath();
+            if (!directory->isValid() || cwd.isEmpty()) {
                 done(QStringLiteral("retry"),
                      QStringLiteral("The cleanup agent directory is unavailable."));
                 return;
@@ -168,9 +171,16 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
                     "The daemon verified a pull request merge and owns worktree cleanup. "
                     "Acknowledge the cleanup request with one sentence. Do not use tools, "
                     "request input, inspect files or run commands."));
-            self->runtime_->start(intent, execution, [done](const QJsonObject& reply) {
-                reportCleanupAttempt(reply, done);
-            });
+            self->runtime_->start(
+                intent, execution, [self, directory, done](const QJsonObject& reply) {
+                    if (self && reply.value("ok").toBool() && !reply.value("reused").toBool()) {
+                        const QString id =
+                            reply.value("task").toObject().value("task_id").toString();
+                        if (!id.isEmpty())
+                            self->cleanupDirectories_.insert(id, directory);
+                    }
+                    reportCleanupAttempt(reply, done);
+                });
         });
 }
 

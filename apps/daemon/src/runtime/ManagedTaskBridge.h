@@ -19,6 +19,7 @@ class ManagedTaskBridge final : public QObject {
     ~ManagedTaskBridge() override;
     bool initialize(QString* error);
     void pollCleanupAgent(const QString& requestKey, const QJsonObject& request,
+                          std::function<bool()> current,
                           std::function<void(const QString&, const QString&)> done);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void command(const QJsonObject& request, const QString& clientId, Done done, bool agentCaller,
@@ -67,6 +68,7 @@ class ManagedTaskBridge final : public QObject {
     std::unique_ptr<ManagedTaskRuntime> runtime_;
     runner::entry::RemoteJobPort* remoteJobs_{nullptr};
     std::unique_ptr<QTemporaryDir> memoryDirectory_;
+    QHash<QString, std::shared_ptr<QTemporaryDir>> cleanupDirectories_;
     QHash<QString, QPair<QString, QString>> permissions_; // private route -> (task, approval)
     QTimer timer_;
     QString error_;

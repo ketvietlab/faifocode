@@ -516,13 +516,15 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                    const QJsonObject& request, teams::RemovalDone done) override;
     void pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
-                          CleanupAgentAnswer done) override;
+                          CleanupAgentGuard current, CleanupAgentAnswer done) override;
     void schedulesDeleted(const QList<ScheduleRecord>& schedules) override;
     void schedulesChanged() override;
     void scheduledTeamMayStart(qint64 teamId) override;
     [[nodiscard]] QString conversationRunningIn(const QString& path) const override;
     [[nodiscard]] QList<teams::FolderConversation>
     conversationsIn(const QString& path) const override;
+    void removeTeamWorktree(const QString& repository, const QString& worktree,
+                            const QJsonObject& verified, teams::RemovalDone done);
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
     [[nodiscard]] QString taskCommit(const teams::Team& team,
                                      const teams::Task& task) const override;

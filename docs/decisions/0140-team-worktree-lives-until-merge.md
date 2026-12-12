@@ -3,6 +3,8 @@
 Status: accepted
 Date: 2026-12-07
 
+Amended by verified PR cleanup below.
+
 Amends ADR 0114 §10 (nothing removed on its own) and builds on ADR 0118 (a task is done when
 its pull request is merged).
 
@@ -64,6 +66,45 @@ until the user acted.
 Agents still have no tool to remove a worktree, and `team.worktree.remove` and
 `team.worktree.cleanup` still answer only the user; the `daemon` actor is used inside the
 coordinator and is not reachable from a request.
+
+## Verified PR cleanup amendment
+
+ADR 0134 supplies the trigger after the Engine checks the accepted head, source branch,
+repository origin and configured integration target. Polling and other PR signals can ask
+the Engine to verify, and carry no cleanup authority. The verified PR record and cleanup
+intent commit together. Git-only completion still uses the existing daemon queue. A closed
+PR, intentional completion override and incomplete merge evidence do not admit a job.
+
+The intent pins the task's checkout path, Git registration, source head, origin and merge.
+The existing managed runtime runs a read-only child on the task owner's provider from a
+separate directory. It receives a fixed prompt with no task or checkout data and no
+FaifoCode agent, browser or computer tool grant. The job key binds the team, task,
+merge commit and attempt. The daemon checks the managed job lifecycle and performs
+and records removal through Git. Model text has no effect on removal or its result.
+
+Candidates must be present in the current provider catalog. Codex tries GPT-5.6 Luna
+at medium, then GPT-5.6 Terra, then the owner's configured model. Claude tries Haiku,
+Sonnet, then the owner's configured model. Cursor tries Auto, then the owner's configured
+model. Duplicates are skipped. Three attempts rotate through available choices with
+5- and 10-second backoffs. Provider or owner context loss and known sign-in failures keep
+the worktree with a reason. The workflow never changes provider. A missing catalog or
+temporary model failure may retry within the same attempt limit.
+
+The task shows the durable cleanup phase and last reason in its details payload.
+A daemon restart reconciles the last managed attempt using its request key, or the
+Git dispatch using its saved worktree registration. Legacy merged tasks can recover
+from complete daemon PR evidence and a matching checkout that predates the merge.
+An idle checkout can proceed after a busy conversation ends. Git timeouts and worktree
+processes have bounded retries. A rejected relocation, changed identity, protection
+refusal or exhausted attempts keep the worktree available for manual inspection.
+
+After a verified squash or rebase, the remote source ref can disappear. Automatic PR
+cleanup can remove its linked checkout while the original accepted source branch
+still retains the exact accepted commit locally. Git-only and manual cleanup still
+require the normal remote-ref check. No cleanup path deletes the branch. For
+interrupted removal, a missing path is reconciled against the exact registered checkout
+and branch. A matching stale entry is removed by its path without force. This recovery
+does not run a broad prune.
 
 ## Consequences
 

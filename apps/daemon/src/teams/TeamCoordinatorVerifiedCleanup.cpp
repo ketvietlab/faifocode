@@ -1,5 +1,6 @@
 #include "teams/TeamCoordinator.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QPointer>
@@ -121,6 +122,7 @@ void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString
                                 error.message.contains("cleanup dispatch could not be recorded");
     const bool transient = error.message.contains("timed out", Qt::CaseInsensitive) ||
                            error.message.contains("did not answer in time") ||
+                           error.message.contains("is busy before Git removal") ||
                            error.message.contains("using this worktree as its working directory");
     if (!journalFailure && (!transient || attempt >= maxAttempts)) {
         finishVerifiedWorktreeCleanup(teamId, taskId, QStringLiteral("kept"), error.message);
@@ -205,6 +207,12 @@ void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& 
     if (cleanupAgents_.contains(key))
         return;
     if (status == "queued") {
+        if (host_->cleanupWorktreeIdentity(path) != intent.value("identity").toString()) {
+            finishVerifiedWorktreeCleanup(
+                teamId, taskId, QStringLiteral("kept"),
+                QStringLiteral("The verified checkout registration changed."));
+            return;
+        }
         const auto previous = intent;
         intent.insert("state", "agent");
         intent.insert("attempt", previous.value("attempt").toInt() + 1);
@@ -214,11 +222,20 @@ void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& 
         }
     }
     cleanupAgents_.insert(key);
-    const QString requestKey = QStringLiteral("verified-cleanup/%1/%2/%3")
-                                   .arg(key, intent.value("merge_commit").toString(),
+    const QString registration =
+        QString::fromLatin1(QCryptographicHash::hash(intent.value("identity").toString().toUtf8(),
+                                                     QCryptographicHash::Sha256)
+                                .toHex());
+    const QString requestKey = QStringLiteral("verified-cleanup/%1/%2/%3/%4")
+                                   .arg(key, intent.value("merge_commit").toString(), registration,
                                         QString::number(intent.value("attempt").toInt()));
     host_->pollCleanupAgent(
         requestKey, intent,
+        [self = QPointer<TeamCoordinator>(this), teamId, taskId, intent] {
+            const Team* board = self ? self->team(teamId) : nullptr;
+            const Task* task = board ? board->task(taskId) : nullptr;
+            return task && task->state == state::done && task->mergedWorktreeCleanup == intent;
+        },
         [self = QPointer<TeamCoordinator>(this), teamId, taskId, key, intent,
          later](const QString& result, const QString& detail) {
             if (!self)

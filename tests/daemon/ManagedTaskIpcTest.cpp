@@ -1,10 +1,12 @@
 #include "FakeClaude.h"
 #include "FakeCodex.h"
+#include "FakeCursor.h"
 #include "agents/AgentToolLaunch.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
+#include "providers/CursorAdapter.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 #include "storage/BackgroundTaskLedger.h"
@@ -71,6 +73,81 @@ class Client final {
 class ManagedTaskIpcTest final : public QObject {
     Q_OBJECT
   private slots:
+    void verifiedCleanupUsesAnIsolatedReadOnlyChild_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<int>("attempt");
+        QTest::addColumn<QString>("model");
+        QTest::newRow("codex") << "codex" << 1 << "gpt-5.6-luna";
+        QTest::newRow("codex-fallback") << "codex" << 2 << "gpt-5.6-terra";
+        QTest::newRow("claude") << "claude" << 1 << "haiku";
+        QTest::newRow("claude-fallback") << "claude" << 2 << "sonnet";
+        QTest::newRow("cursor") << "cursor" << 1 << "auto";
+    }
+
+    void verifiedCleanupUsesAnIsolatedReadOnlyChild() {
+        QFETCH(QString, provider);
+        QFETCH(int, attempt);
+        QFETCH(QString, model);
+        qputenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG", "1");
+        const auto clearCatalog =
+            qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG"); });
+        QTemporaryDir directory(QDir::tempPath() + "/kp-cleanup-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString executable = directory.filePath("fake-codex");
+        const QString logPath = directory.filePath("provider.log");
+        const QString claudePath = directory.filePath("fake-claude");
+        const QString cursorPath = directory.filePath("fake-cursor");
+        QVERIFY(writeFakeCodex(executable, logPath));
+        QVERIFY(writeFakeClaude(claudePath, logPath));
+        QVERIFY(writeFakeCursor(cursorPath, logPath));
+        LocalJournal journal(directory.filePath("journal.sqlite"));
+        StoredSession owner;
+        owner.id = "owner";
+        owner.generation = 1;
+        owner.worktreePath = directory.path();
+        owner.adapter = provider;
+        owner.state = "ready";
+        owner.executionPolicy = "full";
+        QVERIFY(journal.upsertSession(owner));
+        CodexAdapter adapter(executable);
+        ClaudeAdapter claude(claudePath);
+        CursorAdapter cursor(cursorPath);
+        SessionHost host(&journal, &adapter, &claude, &cursor);
+        const auto cleanup = qScopeGuard([&] {
+            adapter.stop();
+            claude.stop();
+            cursor.stop();
+        });
+        auto ledger = journal.backgroundTasks();
+        const QJsonObject context{{"owner", owner.id},         {"generation", owner.generation},
+                                  {"provider", owner.adapter}, {"model", "unknown-model"},
+                                  {"attempt", attempt},        {"path", "private-task-checkout"}};
+        const QString key = QStringLiteral("verified-cleanup/1/T-1/test/1");
+        QString result;
+        const auto observe = [&](const QString& state, const QString&) { result = state; };
+        host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
+        QTRY_COMPARE(result, QStringLiteral("running"));
+        const auto jobs = [&] { return ledger.list({owner.id, 1, {}}).value("tasks").toArray(); };
+        QCOMPARE(jobs().size(), 1);
+        const auto job = jobs().first().toObject();
+        const auto execution = job.value("execution").toObject();
+        QCOMPARE(execution.value("model").toString(), model);
+        if (model == "gpt-5.6-luna")
+            QCOMPARE(execution.value("effort"), QJsonValue("medium"));
+        QCOMPARE(execution.value("origin_execution_policy"), QJsonValue("read-only"));
+        const auto id = job.value("task_id").toString();
+        QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "completed", 8000);
+        host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
+        QCOMPARE(result, QStringLiteral("completed"));
+        QCOMPARE(jobs().size(), 1);
+        QFile log(logPath);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto calls = log.readAll();
+        if (provider == "codex")
+            QVERIFY(calls.contains("readOnly"));
+        QVERIFY(!calls.contains("private-task-checkout"));
+    }
+
     void mcpStartElectsOneDeliveryRoute_data() {
         QTest::addColumn<QString>("scenario");
         QTest::addColumn<QString>("policy");

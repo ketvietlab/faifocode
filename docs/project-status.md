@@ -249,7 +249,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   and under review, the review points the reviewer's conversation at it, and the daemon queues
   it for removal once the task is done by a merge, waiting for a turn running in it and going
   through the same checks; a pull request closed without merging, or a task the leader closes
-  by hand, keeps it. Agent guidance no longer tells team members to remove it.
+  by hand, keeps it. A verified PR merge records a restart-safe cleanup intent and runs
+  a bounded read-only managed agent on the task's provider. The daemon alone verifies
+  and removes the pinned Git checkout. Task details retain the phase and any reason a
+  checkout was kept. Agent guidance no longer tells team members to remove it.
   Team provider switch (T-2, ADR 0114 "Protocol"): `team.provider.set` moves all or
   chosen members to another installed, signed-in provider with an optional model and
   effort (the new provider's default otherwise). Nothing is interrupted: each member keeps

@@ -47,8 +47,7 @@ void SessionHost::askStorage(const QString& volumePath, const QStringList& workt
 // several gigabytes holds nothing of any team behind it.
 void SessionHost::askRemoveWorktree(const QString& repository, const QString& worktree,
                                     teams::RemovalDone done) {
-    team_git::removeInBackground(teamWorktreeRemovals_, this, repository, worktree,
-                                 [done = std::move(done)](const QString& error) { done(error); });
+    removeTeamWorktree(repository, worktree, {}, std::move(done));
 }
 
 QString SessionHost::cleanupWorktreeIdentity(const QString& path) const {
@@ -62,10 +61,27 @@ void SessionHost::askRemoveVerifiedWorktree(const QString& repository, const QSt
         done(QStringLiteral("The worktree registration was unavailable at merge verification."));
         return;
     }
+    removeTeamWorktree(repository, worktree, request, std::move(done));
+}
+
+void SessionHost::removeTeamWorktree(const QString& repository, const QString& worktree,
+                                     const QJsonObject& verified, teams::RemovalDone done) {
+    if (workspaceWorktreeRemovalPending(worktree) || !conversationRunningIn(worktree).isEmpty()) {
+        done(QStringLiteral("The worktree is busy before Git removal."));
+        return;
+    }
+    const QString canonical = QFileInfo(worktree).canonicalFilePath();
+    const QString key = QDir::cleanPath(canonical.isEmpty() ? worktree : canonical);
+    workspaceWorktreesBeingRemoved_.insert(key);
     team_git::removeInBackground(
-        teamWorktreeRemovals_, this, repository, worktree, std::move(done), identity,
-        {request.value("accepted_branch").toString(), request.value("accepted_head").toString()},
-        request.value("git_attempt").toInt() > 0);
+        teamWorktreeRemovals_, this, repository, worktree,
+        [this, key, done = std::move(done)](const QString& error) {
+            workspaceWorktreesBeingRemoved_.remove(key);
+            done(error);
+        },
+        verified.value("identity").toString(),
+        {verified.value("accepted_branch").toString(), verified.value("accepted_head").toString()},
+        verified.value("git_attempt").toInt() > 0);
 }
 
 QString SessionHost::conversationRunningIn(const QString& path) const {

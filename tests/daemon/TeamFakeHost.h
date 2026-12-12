@@ -250,9 +250,13 @@ class FakeHost final : public TeamHostPort {
         storageAsks.append({volumePath, worktrees});
         done(storageFacts);
     }
+    QHash<QString, QString> cleanupIdentities;
+    QString cleanupWorktreeIdentity(const QString& path) const override {
+        return cleanupIdentities.value(path, path);
+    }
     QList<QPair<QString, QJsonObject>> cleanupAgentCalls;
     std::function<void(const QString&, const QJsonObject&, CleanupAgentAnswer)> cleanupAgent;
-    void pollCleanupAgent(const QString& key, const QJsonObject& intent,
+    void pollCleanupAgent(const QString& key, const QJsonObject& intent, CleanupAgentGuard,
                           CleanupAgentAnswer done) override {
         cleanupAgentCalls.append({key, intent});
         if (cleanupAgent)

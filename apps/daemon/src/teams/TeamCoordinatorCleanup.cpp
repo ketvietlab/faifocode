@@ -243,8 +243,8 @@ void TeamCoordinator::removeMergedWorktrees(const qint64 teamId) {
         *it = still;
     for (const QString& taskId : std::as_const(verified))
         pollVerifiedWorktreeCleanup(teamId, taskId);
-    if (!ready.isEmpty())
-        cleanupWorktrees(teamId, ready, QStringLiteral("daemon"),
+    for (qsizetype start = 0; start < ready.size(); start += maximumWorktrees)
+        cleanupWorktrees(teamId, ready.mid(start, maximumWorktrees), QStringLiteral("daemon"),
                          [](const std::optional<TeamError>&, const QJsonObject&) {});
 }
 

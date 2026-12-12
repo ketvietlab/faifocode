@@ -69,9 +69,13 @@ for line in sys.stdin:
     if method == 'initialize':
         emit({'id': message_id, 'result': {}})
     elif method == 'model/list':
-        emit({'id': message_id, 'result': {'data': [{
+        models = [{
             'model': 'gpt-5.6-luna', 'displayName': 'Luna', 'hidden': False,
-            'defaultReasoningEffort': 'medium', 'supportedReasoningEfforts': []}]}})
+            'defaultReasoningEffort': 'medium', 'supportedReasoningEfforts': []}]
+        if os.environ.get('FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG'):
+            models.append({'model': 'gpt-5.6-terra', 'displayName': 'Terra',
+                           'defaultReasoningEffort': 'medium', 'supportedReasoningEfforts': []})
+        emit({'id': message_id, 'result': {'data': models}})
     elif method == 'account/rateLimits/read':
         emit({'id': message_id, 'result': {'rateLimits': {
             'limitId': 'codex', 'secondary': {'usedPercent': 100 if limit_used else 42,

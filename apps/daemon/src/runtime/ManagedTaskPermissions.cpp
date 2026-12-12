@@ -183,6 +183,7 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
     const auto id = task.value("task_id").toString();
     if (task.value("ended_at").isDouble()) {
         streamedItems_.remove(id);
+        cleanupDirectories_.remove(id);
         finishStartReply(id);
     }
     if (task.value("state") != "queued") {

@@ -393,7 +393,9 @@ class TeamHostPort {
         askRemoveWorktree(repository, worktree, std::move(done));
     }
     using CleanupAgentAnswer = std::function<void(const QString& status, const QString& detail)>;
-    virtual void pollCleanupAgent(const QString&, const QJsonObject&, CleanupAgentAnswer done) {
+    using CleanupAgentGuard = std::function<bool()>;
+    virtual void pollCleanupAgent(const QString&, const QJsonObject&, CleanupAgentGuard,
+                                  CleanupAgentAnswer done) {
         done(QStringLiteral("unavailable"), QStringLiteral("The cleanup agent is unavailable."));
     }
     // A conversation in `path` or a folder under it that is not idle, as "“title” is running a
