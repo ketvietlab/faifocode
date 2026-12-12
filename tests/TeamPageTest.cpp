@@ -591,7 +591,9 @@ class TeamPageTest final : public QObject {
         page.resize(1024, 800);
         page.show();
         QVERIFY(!page.findChild<QWidget*>("teamPlanningTargetChanged"));
-        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningMerge"));
+        auto* finalize = page.findChild<QAbstractButton*>("teamPlanningMerge");
+        QVERIFY(finalize);
+        QCOMPARE(finalize->text(), "Finalize Plan");
         const auto publish = [&] {
             data.insert("planning_round", round);
             data.insert("revision", data.value("revision").toInt() + 1);
@@ -821,7 +823,7 @@ class TeamPageTest final : public QObject {
                                  columns);
                     auto* facts = page.findChild<QWidget*>("teamPlanningFacts");
                     const auto labels = facts->findChildren<team_page::Text*>();
-                    QCOMPARE(labels.size(), 16);
+                    QCOMPARE(labels.size(), 12);
                     for (auto* item : labels) {
                         const auto rect = QRect(item->mapTo(facts, QPoint()), item->size());
                         QVERIFY(facts->rect().contains(rect));

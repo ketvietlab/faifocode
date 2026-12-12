@@ -819,8 +819,9 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                        "The owner opened managed Planning. Discuss scope, write the "
                        "English Markdown artifact with team_planning_write, and present it "
                        "with team_planning_present. Share the plan Markdown link in this chat. "
-                       "Then wait for owner scope and request "
-                       "owner finalization. Do not create or assign implementation tasks "
+                       "Then wait for the owner to lock and finalize the plan in chat. Do not "
+                       "create "
+                       "or assign implementation tasks "
                        "before the verified plan PR merge.")
              : team->planning
                  ? QStringLiteral("The user plans the work with you first. Discuss the goal: "

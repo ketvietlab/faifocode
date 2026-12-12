@@ -177,8 +177,7 @@ after a completed failure and runs fresh preflight checks. If the PR was reporte
 into the wrong branch, show the observed merge and offer **Open PR to investigate** or
 **Keep waiting**. There is no retry or automatic reconciliation of that recorded wrong
 merge. Editing and approving another draft does not clear the hold on the same PR.
-Paired-device screens do not show this capability. The shipping native desktop
-Planning screen is outside this backend change.
+Paired-device screens do not show this capability.
 
 ## Persistence and recovery
 

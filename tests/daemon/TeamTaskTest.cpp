@@ -516,7 +516,7 @@ class TeamTaskTest final : public QObject {
         QVERIFY(teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
         QVERIFY(!action("merge", "lead", "leader-cannot-finalize").ok());
         QVERIFY(!action("merge", "rev", "reviewer-cannot-finalize").ok());
-        QVERIFY(teams_->removeMember(team_, "rev", "user").ok());
+        QVERIFY(teams_->team(team_)->activePlanningRound()->reviewer.isEmpty());
         QVERIFY(action("merge", "user", "merge-1").ok());
         reopen();
         QCOMPARE(teams_->team(team_)->activePlanningRound()->state, planning::State::merging);
@@ -1134,7 +1134,8 @@ class TeamTaskProtocolTest final : public QObject {
         QVERIFY2(deleted.value("ok").toBool(), qPrintable(agent_test::text(deleted)));
         QVERIFY(save("release"));
         QTRY_VERIFY_WITH_TIMEOUT(!response->isEmpty(), 6000);
-        QVERIFY(response->value("ok").toBool());
+        QVERIFY2(response->value("ok").toBool(), qPrintable(agent_test::text(*response)));
+        QCOMPARE(currentPlan().value("state"), QJsonValue("merge_failed"));
 #endif
     }
 
