@@ -1,3 +1,4 @@
+#include "DaemonClient.h"
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
 #include "FaifoDialog.h"
@@ -16,12 +17,11 @@
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
 #include "app/PullRequestsPane.h"
+#include "daemon/FakeCodex.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitService.h"
 #include "git/GitTypes.h"
-#include "service/DaemonService.h"
-#include "storage/LocalJournal.h"
 #include "ui/FindReplaceBar.h"
 #include "ui/Theme.h"
 #include "workspace/AtlasIndex.h"
@@ -71,6 +71,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <memory>
 
 namespace {
 
@@ -673,7 +674,7 @@ class AgentWorkspaceShellTest final : public QObject {
             {"FAIFOCODE_DAEMON_SOCKET", socket.toUtf8()},
             {"FAIFOCODE_DAEMON_STATE", state.toUtf8()},
             {"FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8()},
-            {"FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8()}};
+            {"FAIFOCODE_DAEMON_EXECUTABLE", QByteArray(FAIFOCODE_TEST_DAEMON)}};
         QList<std::pair<const char*, QByteArray>> previous;
         for (const auto& [name, value] : variables) {
             previous.append({name, qgetenv(name)});
@@ -689,35 +690,60 @@ class AgentWorkspaceShellTest final : public QObject {
         });
 
         const QString path = QFileInfo(checkout).canonicalFilePath();
-        {
-            faifocode::daemon::LocalJournal journal(state);
-            QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
-            QVERIFY(journal.upsertSession({.id = "engine-docs",
-                                           .worktreePath = checkout,
-                                           .adapter = "codex",
-                                           .state = "ready",
-                                           .conversationPath = path}));
-            QVERIFY(journal.upsertSession({.id = "engine-other",
-                                           .worktreePath = other,
-                                           .adapter = "codex",
-                                           .state = "ready",
-                                           .conversationPath = path}));
-        }
-        faifocode::daemon::DaemonService service({state, token, socket, {}});
-        QVERIFY2(service.start(), qPrintable(service.errorString()));
+        const QString otherPath = QFileInfo(other).canonicalFilePath();
+        const QString fakeProvider = fixture.filePath("fake-codex");
+        QVERIFY(writeFakeCodex(fakeProvider, fixture.filePath("codex.log")));
+        QProcess engine;
+        engine.start(
+            QStringLiteral(FAIFOCODE_TEST_DAEMON),
+            {"--socket", socket, "--state", state, "--token-file", token, "--codex", fakeProvider});
+        QVERIFY(engine.waitForStarted());
+        const auto stop = qScopeGuard([&] {
+            engine.terminate();
+            if (!engine.waitForFinished(2000)) {
+                engine.kill();
+                engine.waitForFinished(2000);
+            }
+        });
+        QTRY_VERIFY(QFileInfo::exists(token));
+        QSet<QString> completed;
+        faifocode::remote::DaemonClient client;
+        QTRY_VERIFY(client.isReady());
+        connect(&client, &faifocode::remote::DaemonClient::eventReceived, this,
+                [&completed](const QJsonObject& envelope) {
+                    if (envelope.value("payload").toObject().value("event_type") ==
+                        "turn.completed")
+                        completed.insert(envelope.value("session_id").toString());
+                });
+        const auto createSession = [&](const QString& id, const QString& worktree) {
+            const auto reply = std::make_shared<QPair<bool, QString>>();
+            client.call("session.start_turn", {{"prompt", "Fixture"}, {"worktree_path", worktree}},
+                        id, 1, [reply](const QJsonObject& result, const QString& failure) {
+                            *reply = {result.value("ok").toBool(), failure};
+                        });
+            QTRY_VERIFY(reply->first || !reply->second.isEmpty());
+            QVERIFY2(reply->first, qPrintable(reply->second));
+            QTRY_VERIFY(completed.contains(id));
+        };
+        createSession("engine-docs", path);
+        if (QTest::currentTestFailed())
+            return;
+        createSession("engine-other", otherPath);
+        if (QTest::currentTestFailed())
+            return;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                            fixture.filePath("settings"));
-        QSettings().setValue(
-            faifocode::agent_message::persistedKey(path),
-            QVariantMap{{"path", path},
-                        {"activeId", "desktop-docs"},
-                        {"conversations", QVariantList{QVariantMap{{"id", "desktop-docs"},
-                                                                   {"threadId", "engine-docs"},
-                                                                   {"title", "Docs"}},
-                                                       QVariantMap{{"id", "desktop-other"},
-                                                                   {"threadId", "engine-other"},
-                                                                   {"title", "Other"}}}}});
+        const auto remember = [](const QString& worktree, const QString& local, const QString& id) {
+            QSettings().setValue(
+                faifocode::agent_message::persistedKey(worktree),
+                QVariantMap{
+                    {"path", worktree},
+                    {"activeId", local},
+                    {"conversations", QVariantList{QVariantMap{{"id", local}, {"threadId", id}}}}});
+        };
+        remember(path, "desktop-docs", "engine-docs");
+        remember(otherPath, "desktop-other", "engine-other");
 
         faifocode::ThemeManager theme(*qApp);
         faifocode::MainWindow window(theme);
@@ -731,15 +757,17 @@ class AgentWorkspaceShellTest final : public QObject {
         QVERIFY(view && manager && sidebar);
         QCOMPARE(manager->activeConversationId(path), QStringLiteral("desktop-docs"));
         view->requestPullRequests();
-        auto* pane = window.findChild<faifocode::PullRequestsPane*>();
+        const auto pane = QPointer(window.findChild<faifocode::PullRequestsPane*>());
         QVERIFY(pane);
         QTRY_VERIFY_WITH_TIMEOUT(view->hasOpenPullRequests(), 12000);
         QTRY_VERIFY(pane->findChild<QAbstractButton*>("pullRequestGitHub"));
 
-        emit sidebar->conversationRequested(path, "desktop-other");
-        QCOMPARE(manager->activeConversationId(path), QStringLiteral("desktop-other"));
+        emit sidebar->conversationRequested(otherPath, "desktop-other");
+        QCOMPARE(manager->activeConversationId(otherPath), QStringLiteral("desktop-other"));
         QTRY_VERIFY(!view->hasOpenPullRequests());
         const auto showsEmpty = [pane] {
+            if (!pane)
+                return false;
             for (const auto* label : pane->findChildren<QLabel*>())
                 if (label->isVisibleTo(pane) && label->text() == "No open pull requests")
                     return true;
