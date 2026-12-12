@@ -185,13 +185,8 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
     const bool verified = actor == QStringLiteral("daemon") && !cleanup.isEmpty();
     if (verified) {
         const auto before = cleanup;
-        if (host_->completionRepository(*team, *task) !=
-            cleanup.value("repository_id").toString()) {
-            done({.error = notRemoved(QStringLiteral("The verified repository origin changed.")),
-                  .teamId = teamId},
-                 {});
-            return;
-        }
+        // The removal worker probes the verified origin. Record the attempt first so a
+        // timed-out probe can use the same bounded retry as the other Git checks.
         cleanup.insert("state", "removing");
         if (before.value("state") != "removing")
             cleanup.insert("git_attempt", before.value("git_attempt").toInt() + 1);

@@ -51,8 +51,9 @@ a fake-host policy pass alone does not validate the runtime origin adapter.
 Verified PR cleanup (ADR 0140) runs the Team Engine completion, Git-only merge,
 team storage, managed task IPC, worktree activity and Codex, Claude and Cursor
 adapter fixtures. Cover the accepted source branch after a squash and remote
-ref deletion, a later local head, delayed or repeated provider delivery,
-interrupted removal, scoped reconciliation and path reuse. Provider tests use
+ref deletion, a later local or detached head immediately before Git removal,
+delayed or repeated provider delivery, interrupted removal, scoped reconciliation,
+origin and common-directory probe timeouts, and path reuse. Provider tests use
 scripted fakes. Shared host and provider wiring requires the full Pro build
 and suite in addition to the focused tests.
 

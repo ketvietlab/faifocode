@@ -639,14 +639,17 @@ class TeamStorageTest final : public QObject {
         QCOMPARE(git(main, {"rev-parse", "refs/heads/topic"}), head);
     }
 
-    void verifiedRemovalRechecksWhileGitReadsTheBranch_data() {
+    void verifiedRemovalRechecksBeforeGitDispatch_data() {
         QTest::addColumn<QString>("event");
         QTest::newRow("late-process") << "process";
         QTest::newRow("late-origin") << "origin";
+        QTest::newRow("late-detached-head") << "head";
+        QTest::newRow("late-branch-head") << "branch-head";
+        QTest::newRow("origin-timeout") << "origin-timeout";
         QTest::newRow("branch-timeout") << "timeout";
     }
 
-    void verifiedRemovalRechecksWhileGitReadsTheBranch() {
+    void verifiedRemovalRechecksBeforeGitDispatch() {
         QFETCH(QString, event);
         FAIFOCODE_SKIP_ON_WINDOWS("The Git fixture uses a POSIX shell.");
         QTemporaryDir root;
@@ -658,6 +661,9 @@ class TeamStorageTest final : public QObject {
         QVERIFY(git(main, {"remote", "add", "origin", "https://github.com/o/r.git"}) != "<failed>");
         QVERIFY(git(main, {"worktree", "add", "-b", "topic", checkout}) != "<failed>");
         const auto head = git(checkout, {"rev-parse", "HEAD"});
+        const auto unpublished =
+            git(main, {"commit-tree", "HEAD^{tree}", "-p", head, "-m", "unpublished"});
+        QVERIFY(unpublished != head && unpublished != "<failed>");
         const auto identity = faifocode::git::linkedWorktreeIdentity(checkout);
         QVERIFY(!identity.isEmpty());
         const auto realGit = QStandardPaths::findExecutable("git");
@@ -665,15 +671,27 @@ class TeamStorageTest final : public QObject {
         const auto wrapper = root.filePath("git");
         QVERIFY(write(wrapper, R"SH(#!/bin/sh
 case " $* " in
-  *" symbolic-ref HEAD "*)
+  *" remote get-url origin "*)
     case "$FAIFO_TEST_GIT_EVENT" in
       process)
         touch "$FAIFO_TEST_GIT_GATE"
         while test ! -f "$FAIFO_TEST_GIT_GATE.ready"; do sleep .02; done
         ;;
-      origin) "$FAIFO_TEST_REAL_GIT" remote set-url origin https://github.com/o/other.git ;;
-      timeout) exec sleep 30 ;;
+      head) "$FAIFO_TEST_REAL_GIT" -C "$FAIFO_TEST_CHECKOUT" checkout -q --detach "$FAIFO_TEST_HEAD" || exit 1 ;;
+      origin-timeout) exec sleep 30 ;;
     esac
+    ;;
+  *" ls-files "*)
+    if test "$FAIFO_TEST_GIT_EVENT" = origin; then
+      "$FAIFO_TEST_REAL_GIT" remote set-url origin https://github.com/o/other.git || exit 1
+    fi
+    ;;
+  *" symbolic-ref HEAD "*)
+    if test "$FAIFO_TEST_GIT_EVENT" = timeout; then exec sleep 30; fi
+    if test "$FAIFO_TEST_GIT_EVENT" = branch-head; then
+      "$FAIFO_TEST_REAL_GIT" "$@" || exit 1
+      exec "$FAIFO_TEST_REAL_GIT" update-ref refs/heads/topic "$FAIFO_TEST_HEAD"
+    fi
     ;;
 esac
 exec "$FAIFO_TEST_REAL_GIT" "$@"
@@ -704,11 +722,15 @@ exec sleep 60
             qunsetenv("FAIFO_TEST_GIT_EVENT");
             qunsetenv("FAIFO_TEST_REAL_GIT");
             qunsetenv("FAIFO_TEST_GIT_GATE");
+            qunsetenv("FAIFO_TEST_CHECKOUT");
+            qunsetenv("FAIFO_TEST_HEAD");
         });
         qputenv("PATH", QFile::encodeName(root.path()) + ':' + path);
         qputenv("FAIFO_TEST_GIT_EVENT", event.toUtf8());
         qputenv("FAIFO_TEST_REAL_GIT", QFile::encodeName(realGit));
         qputenv("FAIFO_TEST_GIT_GATE", QFile::encodeName(gate));
+        qputenv("FAIFO_TEST_CHECKOUT", QFile::encodeName(checkout));
+        qputenv("FAIFO_TEST_HEAD", unpublished.toUtf8());
         const auto refusal = team_git::removeWorktree(
             main, checkout, identity, {"topic", head, [](const QString& url) {
                                            return url == "https://github.com/o/r.git";
@@ -717,6 +739,16 @@ exec sleep 60
             QVERIFY2(refusal.contains("using this worktree"), qPrintable(refusal));
         else if (event == "origin")
             QVERIFY2(refusal.contains("origin changed"), qPrintable(refusal));
+        else if (event == "head") {
+            QVERIFY2(refusal.contains("branch could not be read"), qPrintable(refusal));
+            QCOMPARE(git(checkout, {"rev-parse", "HEAD"}), unpublished);
+            QCOMPARE(git(main, {"rev-parse", "refs/heads/topic"}), head);
+        } else if (event == "branch-head") {
+            QVERIFY2(refusal.contains("verified merged source head"), qPrintable(refusal));
+            QCOMPARE(git(checkout, {"rev-parse", "HEAD"}), unpublished);
+        } else if (event == "origin-timeout")
+            QVERIFY2(refusal.contains("origin could not be read") && refusal.contains("in time"),
+                     qPrintable(refusal));
         else
             QVERIFY2(refusal.contains("branch could not be read") && refusal.contains("in time"),
                      qPrintable(refusal));
@@ -739,6 +771,33 @@ exec sleep 60
         QVERIFY(QDir(worktree).removeRecursively());
         QVERIFY(QDir(unrelated).removeRecursively());
         const auto path = QFileInfo(root.path()).canonicalFilePath() + "/task";
+#ifndef Q_OS_WIN
+        {
+            const auto realGit = QStandardPaths::findExecutable("git");
+            QVERIFY(!realGit.isEmpty());
+            const auto wrapper = root.filePath("git");
+            QVERIFY(write(wrapper, R"SH(#!/bin/sh
+case " $* " in
+  *" --git-common-dir "*) exec sleep 30 ;;
+esac
+exec "$FAIFO_TEST_REAL_GIT" "$@"
+)SH"));
+            QVERIFY(QFile::setPermissions(
+                wrapper, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+            const auto originalPath = qgetenv("PATH");
+            const auto resetEnv = qScopeGuard([&] {
+                qputenv("PATH", originalPath);
+                qunsetenv("FAIFO_TEST_REAL_GIT");
+            });
+            qputenv("PATH", QFile::encodeName(root.path()) + ':' + originalPath);
+            qputenv("FAIFO_TEST_REAL_GIT", QFile::encodeName(realGit));
+            const auto refusal = faifocode::git::reconcileMissingLinkedWorktree(
+                main, path, identity, {"topic", head});
+            QVERIFY2(refusal.contains("Git common directory") && refusal.contains("in time"),
+                     qPrintable(refusal));
+            QVERIFY(git(main, {"worktree", "list"}).contains("/task "));
+        }
+#endif
         QCOMPARE(
             faifocode::git::reconcileMissingLinkedWorktree(main, path, identity, {"topic", head}),
             QString{});
@@ -1340,22 +1399,40 @@ exec sleep 60
         QVERIFY(get("T-201").worktree.isEmpty());
     }
 
+    void aGitTimeoutRetriesWithoutAnotherProviderTurn_data() {
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<bool>("missing");
+        QTest::newRow("remove") << "git worktree remove failed: Git did not answer in time."
+                                << false;
+        QTest::newRow("origin")
+            << "The repository origin could not be read: Git did not answer in time." << false;
+        QTest::newRow("missing-common-dir") << "The repository's Git common directory could not be "
+                                               "read: Git did not answer in time."
+                                            << true;
+    }
+
     void aGitTimeoutRetriesWithoutAnotherProviderTurn() {
+        QFETCH(QString, error);
+        QFETCH(bool, missing);
         const QString id = taskWithWorktree("Cart", false);
         const QString url = QStringLiteral("https://github.com/o/r/pull/40");
         QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
         QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
         accept(id);
-        host_.removalError = "git worktree remove failed: Git did not answer in time.";
+        host_.removalError = error;
         merged(id, url);
         teams_->checkPullRequests(team_);
+        if (missing)
+            QVERIFY(QDir(get(id).worktree).removeRecursively());
         QTRY_COMPARE(host_.removals.size(), 1);
         QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("ready"));
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("git_attempt"), QJsonValue(1));
         QVERIFY(get(id).mergedWorktreeCleanup.value("reason").toString().contains("in time"));
         host_.removalError.clear();
         QTRY_COMPARE_WITH_TIMEOUT(host_.removals.size(), 2, 12000);
         QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("git_attempt"), QJsonValue(2));
+        QCOMPARE(host_.cleanupAgentCalls.size(), missing ? 0 : 1);
     }
 
     // ADR 0140: a pull request closed without merging keeps the task and its worktree; a task

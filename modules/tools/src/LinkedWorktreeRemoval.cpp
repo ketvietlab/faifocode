@@ -229,13 +229,15 @@ QString reconcileMissingLinkedWorktree(const QString& repository, const QString&
         return QStringLiteral("The missing checkout's Git registration changed.");
     const QFileInfo registration(expectedIdentity.left(split));
     const auto common =
-        runGit(repository, {"rev-parse", "--path-format=absolute", "--git-common-dir"});
+        runGit(repository, {"rev-parse", "--path-format=absolute", "--git-common-dir"}, 1000);
+    if (!common.error.isEmpty())
+        return QStringLiteral("The repository's Git common directory could not be read: %1")
+            .arg(common.error);
     const QFileInfo registeredCheckout(
         QDir(registration.filePath())
             .filePath(
                 markerLine(QDir(registration.filePath()).filePath(QStringLiteral("gitdir")))));
-    if (!common.error.isEmpty() || !registration.isDir() || registration.isSymLink() ||
-        !registration.birthTime().isValid() ||
+    if (!registration.isDir() || registration.isSymLink() || !registration.birthTime().isValid() ||
         QString::number(registration.birthTime().toMSecsSinceEpoch()) !=
             expectedIdentity.mid(split + 1) ||
         registration.canonicalPath() !=
@@ -311,13 +313,19 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
 
     if (const auto refusal = worktreeRefusal(path, ignored, merged); !refusal.isEmpty())
         return refusal;
+    if (const auto refusal = originRefusal(root, merged); !refusal.isEmpty())
+        return refusal;
+    if (!expectedIdentity.isEmpty() && linkedWorktreeIdentity(worktree) != expectedIdentity)
+        return QStringLiteral("The worktree changed since it was selected.");
+    if (const auto blocker = processBlocker(path); !blocker.isEmpty())
+        return blocker;
     if (!merged.commit.isEmpty()) {
         const QString ref = QStringLiteral("refs/heads/") + merged.branch;
         const auto branch = runGit(path, {QStringLiteral("symbolic-ref"), QStringLiteral("HEAD")});
         if (!branch.error.isEmpty())
             return QStringLiteral("The worktree branch could not be read: %1").arg(branch.error);
         const auto head =
-            runGit(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"), ref});
+            runGit(path, {QStringLiteral("rev-parse"), QStringLiteral("--verify"), "HEAD"});
         if (!head.error.isEmpty())
             return QStringLiteral("The worktree head could not be read: %1").arg(head.error);
         if (expectedIdentity.isEmpty() || branch.output.trimmed() != ref.toUtf8() ||
@@ -325,12 +333,6 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
             return QStringLiteral(
                 "The worktree no longer retains the verified merged source head.");
     }
-    if (const auto refusal = originRefusal(root, merged); !refusal.isEmpty())
-        return refusal;
-    if (!expectedIdentity.isEmpty() && linkedWorktreeIdentity(worktree) != expectedIdentity)
-        return QStringLiteral("The worktree changed since it was selected.");
-    if (const auto blocker = processBlocker(path); !blocker.isEmpty())
-        return blocker;
     const auto removed = runGit(root,
                                 {QStringLiteral("worktree"), QStringLiteral("remove"),
                                  QStringLiteral("--"), registeredPath},
