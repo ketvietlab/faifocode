@@ -662,15 +662,18 @@ narrow for them narrows the conversation before it drops the explorer.
 
 Pull requests opens one reusable tab for the selected conversation. A team's
 Pull requests button opens the same list beside its board, with task IDs.
-The local desktop reads `pull_requests.get` for a team or conversation ID
-and refreshes its selected snapshot on `pull_requests.changed`. The Engine
-projects the verified GitHub monitor facts for recorded team links. For a
-conversation it performs a bounded lookup of the Engine-owned checkout's
+The local desktop reads `pull_requests.get` for a team ID or the selected
+conversation's Engine session ID, and refreshes its snapshot on
+`pull_requests.changed`. The Engine projects verified GitHub monitor facts for
+recorded team links. The full reads keep their own refresh interval so a
+monitor update can refresh one PR while other rows are still due. For a
+conversation the Engine performs a bounded lookup of its checkout's
 GitHub origin, branch and exact head. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI
-states. The desktop marks paused updates and discards responses that arrive
-after the user changes scope. Work report is available in Open content and
-from its transcript card.
+states. An active workflow run verified for that head appears as running even
+if the check rollup still reports a pass. The desktop marks paused updates
+and discards responses that arrive after the user changes scope. Work report
+is available in Open content and from its transcript card.
 
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its

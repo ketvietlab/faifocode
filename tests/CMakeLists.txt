@@ -150,6 +150,7 @@ faifocode_add_gui_test(faifocode_agent_shell_tests AgentWorkspaceShellTest.cpp)
 target_link_libraries(faifocode_agent_shell_tests PRIVATE
     Qt6::Test
     faifocode_desktop_shell
+    faifocode_daemon_core
 )
 
 faifocode_add_gui_test(faifocode_scheme_chat_tests SchemeChatTest.cpp)

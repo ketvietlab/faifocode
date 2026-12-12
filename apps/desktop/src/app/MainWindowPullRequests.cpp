@@ -67,7 +67,7 @@ void MainWindow::syncPullRequestScope() {
     }
     if (agentWorkspaceMode_ && agentWorkspace_ && agentManager_) {
         const QString path = agentWorkspace_->activePath();
-        const QString id = agentManager_->activeConversationId(path);
+        const QString id = conversationSessionId(path, agentManager_->activeConversationId(path));
         const QString title = agentManager_->title(path);
         const QString label =
             title.isEmpty() ? tr("Conversation") : tr("Conversation · %1").arg(title);

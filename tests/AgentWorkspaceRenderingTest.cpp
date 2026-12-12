@@ -18,6 +18,7 @@
 #include "ModelProviderSelectProbe.h"
 #include <QAbstractItemModelTester>
 #include <QAbstractTextDocumentLayout>
+#include <QAccessible>
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
@@ -1345,10 +1346,20 @@ void AgentWorkspaceViewTest::composerPlaceholderTracksCaret() {
     auto* pullRequests = root->findChild<QQuickItem*>("headerPullRequestsButton");
     auto* dot = root->findChild<QQuickItem*>("headerPullRequestsDot");
     QVERIFY(pullRequests && dot && !dot->isVisible());
+    auto* accessible = QAccessible::queryAccessibleInterface(pullRequests);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Pull requests"));
+    pullRequests->forceActiveFocus(Qt::TabFocusReason);
+    QVERIFY(pullRequests->hasFocus());
     view.setHasOpenPullRequests(true);
     QTRY_VERIFY(dot->isVisible());
+    QCOMPARE(accessible->text(QAccessible::Name),
+             QStringLiteral("Pull requests, has open pull requests"));
+    QVERIFY(pullRequests->hasFocus());
     view.setHasOpenPullRequests(false);
     QTRY_VERIFY(!dot->isVisible());
+    QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Pull requests"));
+    QVERIFY(pullRequests->hasFocus());
     QSignalSpy pullRequestsRequested(&view, &faifocode::AgentWorkspaceView::pullRequestsRequested);
     QVERIFY(QMetaObject::invokeMethod(pullRequests, "clicked"));
     QCOMPARE(pullRequestsRequested.count(), 1);

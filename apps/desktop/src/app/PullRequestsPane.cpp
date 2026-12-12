@@ -108,6 +108,7 @@ faifo::IconButton* makePullRequestsButton(QWidget* parent) {
     auto* button = new faifo::IconButton(faifo::Icons::icon(u"pull-request"),
                                          PullRequestsPane::tr("Pull requests"), parent);
     button->setObjectName(QStringLiteral("teamPullRequestsButton"));
+    button->setAccessibleName(PullRequestsPane::tr("Pull requests"));
     auto* dot = new PullRequestsDot(button);
     dot->hide();
     QObject::connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, dot,
@@ -117,8 +118,9 @@ faifo::IconButton* makePullRequestsButton(QWidget* parent) {
 
 void setPullRequestButtonDot(faifo::IconButton* button, bool visible) {
     button->findChild<QWidget*>(QStringLiteral("teamPullRequestsDot"))->setVisible(visible);
-    button->setAccessibleDescription(visible ? PullRequestsPane::tr("Has open pull requests")
-                                             : QString{});
+    button->setAccessibleName(visible
+                                  ? PullRequestsPane::tr("Pull requests, has open pull requests")
+                                  : PullRequestsPane::tr("Pull requests"));
 }
 
 PullRequestsPane::PullRequestsPane(QWidget* parent) : QWidget(parent) {

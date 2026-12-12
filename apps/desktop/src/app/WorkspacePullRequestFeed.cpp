@@ -95,6 +95,8 @@ void WorkspacePullRequestFeed::select(const QString& kind, const QString& id,
             renamed.label = label;
             publish(std::move(renamed));
         }
+        if (snapshot_.freshness == WorkspacePullRequests::Freshness::Unavailable)
+            refresh();
         return;
     }
     kind_ = kind;

@@ -943,7 +943,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     quint64 nextWorkspacePullRequestRead_{0};
     int workspacePullRequestReads_{0};
     void readWorkspacePullRequests(const QJsonObject& payload, CommandCallback done);
-    void updateWorkspaceTeamPullRequests(const teams::Team& team, const QJsonArray& rows);
+    void updateWorkspaceTeamPullRequests(const teams::Team& team, const QStringList& urls,
+                                         const QJsonArray& rows);
     // session.worktrees listings, apart from the team's git so a picker never waits on a team.
     static constexpr int worktreeListingThreads = 2;
     QThreadPool worktreeListingReads_;

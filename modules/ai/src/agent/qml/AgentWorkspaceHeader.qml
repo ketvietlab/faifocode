@@ -314,7 +314,7 @@ Item {
             visible: !agentHost.compactMode && !agentHost.compactWindow
             iconName: "pull-request"
             text: "Pull requests"
-            Accessible.description: agentHost.openPullRequests ? "Has open pull requests" : ""
+            Accessible.name: agentHost.openPullRequests ? "Pull requests, has open pull requests" : text
             onClicked: agentHost.requestPullRequests()
             Rectangle {
                 objectName: "headerPullRequestsDot"

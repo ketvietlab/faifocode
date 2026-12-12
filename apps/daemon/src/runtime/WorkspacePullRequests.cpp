@@ -8,8 +8,10 @@
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSet>
 #include <QUrl>
 
 #include <algorithm>
@@ -33,7 +35,19 @@ QString repoFromRoute(const QString& route) {
                                                       : QString{};
 }
 
-QString ciState(const QJsonObject& counts) {
+QString linkKey(const Link& link) {
+    const QString route = TeamPullRequestStreams::route(link.url);
+    return route.isEmpty() ? link.url : route;
+}
+
+QString ciState(const teams::PullRequestFact& fact) {
+    for (const auto& entry : fact.workflowRuns) {
+        const auto run = entry.toObject();
+        if (run.value("head_commit").toString() == fact.headCommit &&
+            run.value("status").toString() != QStringLiteral("completed"))
+            return QStringLiteral("running");
+    }
+    const auto& counts = fact.checkRollup;
     if (counts.value("failed").toInt() || counts.value("cancelled").toInt())
         return QStringLiteral("failed");
     if (counts.value("pending").toInt())
@@ -177,7 +191,10 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
             return {{"freshness", "loading"}};
     }
     const auto rows = project(pinned, facts);
-    const bool missing = (!links.isEmpty() && urls.isEmpty()) || rows.size() < urls.size();
+    QSet<QString> expected;
+    for (const auto& link : links)
+        expected.insert(linkKey(link));
+    const bool missing = rows.size() < expected.size();
     return {{"rows", rows}, {"freshness", missing ? "stale" : "current"}};
 }
 
@@ -224,10 +241,49 @@ QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRe
                                 {"state", fact.state},
                                 {"draft", fact.draft},
                                 {"head_commit", fact.headCommit},
-                                {"ci", ciState(fact.checkRollup)},
+                                {"ci", ciState(fact)},
                                 {"tasks", tasks}});
     }
     return rows;
+}
+
+QJsonArray mergeRows(const QJsonArray& previous, const QJsonArray& updates) {
+    QMap<QString, QJsonObject> combined;
+    for (const auto* rows : {&previous, &updates}) {
+        for (const auto& value : *rows) {
+            const auto row = value.toObject();
+            const QString key = row.value("repository").toString().toLower() + u'#' +
+                                QString::number(row.value("number").toInteger());
+            combined.insert(key, row);
+        }
+    }
+    QJsonArray result;
+    for (const auto& row : combined)
+        result.append(row);
+    return result;
+}
+
+QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& links,
+                             const QStringList& queried, const QJsonArray& rows) {
+    QSet<QString> expected;
+    QSet<QString> requested;
+    for (const auto& link : links) {
+        const QString key = linkKey(link);
+        expected.insert(key);
+        if (queried.contains(link.url))
+            requested.insert(key);
+    }
+    if (requested.isEmpty())
+        return snapshot;
+
+    if (rows.size() == requested.size() && requested == expected)
+        return {{"rows", rows}, {"freshness", "current"}};
+
+    auto result = snapshot;
+    result.insert("rows", mergeRows(snapshot.value("rows").toArray(), rows));
+    if (rows.size() < requested.size() || snapshot.isEmpty())
+        result.insert("freshness", "stale");
+    return result;
 }
 
 } // namespace faifocode::daemon::workspace_pull_requests

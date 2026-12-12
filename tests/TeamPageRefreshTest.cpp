@@ -461,6 +461,7 @@ class TeamPageRefreshTest final : public QObject {
         QVERIFY(tabs);
         auto* button = page.findChild<QAbstractButton*>(QStringLiteral("teamPullRequestsButton"));
         QVERIFY(button);
+        QCOMPARE(button->accessibleName(), QStringLiteral("Pull requests, has open pull requests"));
         button->click();
         button->click();
         QTRY_VERIFY(tabs->isVisible());
@@ -494,12 +495,18 @@ class TeamPageRefreshTest final : public QObject {
         auto merged = draft;
         merged.state = Request::State::Merged;
         merged.draft = false;
+        button = page.findChild<QAbstractButton*>(QStringLiteral("teamPullRequestsButton"));
+        QVERIFY(button);
+        button->setFocus();
+        QTRY_VERIFY(button->hasFocus());
         page.setPullRequests({.scope = "team:7",
                               .label = "Team · Cinder Trail",
                               .rows = {merged},
                               .freshness = Snapshot::Freshness::Current});
         auto* dot = page.findChild<QWidget*>(QStringLiteral("teamPullRequestsDot"));
         QVERIFY(dot && !dot->isVisible());
+        QCOMPARE(button->accessibleName(), QStringLiteral("Pull requests"));
+        QVERIFY(button->hasFocus());
         QVERIFY(tabs->isVisible());
     }
 

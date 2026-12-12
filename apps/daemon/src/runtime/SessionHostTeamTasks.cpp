@@ -332,8 +332,8 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
         const auto rows = workspace_pull_requests::project(pinned, facts);
         QMetaObject::invokeMethod(
             guard,
-            [guard, team, rows, done = std::move(done), facts = std::move(facts)] {
-                guard->updateWorkspaceTeamPullRequests(team, rows);
+            [guard, team, urls, rows, done = std::move(done), facts = std::move(facts)] {
+                guard->updateWorkspaceTeamPullRequests(team, urls, rows);
                 done(facts);
             },
             Qt::QueuedConnection);

@@ -507,9 +507,9 @@ case "$1 $2" in
     printf '%s\n' '[{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false},{"url":"%2","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","isCrossRepository":false}]'
     ;;
   'pr view')
-    printf '%s\n' '{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","state":"OPEN","title":"Draft docs","isDraft":true,"statusCheckRollup":[{"status":"IN_PROGRESS"}]}'
+    printf '%s\n' '{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","state":"OPEN","title":"Draft docs","isDraft":true,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}'
     ;;
-  *) printf '%s\n' '{"workflow_runs":[]}' ;;
+  *) printf '%s\n' '{"workflow_runs":[{"id":74,"run_attempt":2,"head_sha":"%3","status":"in_progress","repository":{"full_name":"cinder-labs/cinder-trail"},"updated_at":"2026-12-12T07:10:45Z"}]}' ;;
 esac
 )")
                                       .arg(route, foreign, head)
@@ -579,6 +579,27 @@ esac
             workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
         QVERIFY(obsolete.value("rows").toArray().isEmpty());
 #endif
+    }
+
+    void partialMonitorUpdatesKeepUnverifiedTeamRowsStale() {
+        using namespace workspace_pull_requests;
+        const QString firstUrl = "https://github.com/octo/widgets/pull/4";
+        const QString secondUrl = "https://github.com/octo/widgets/pull/5";
+        const QList<Link> links{{.url = firstUrl}, {.url = secondUrl}};
+        const QJsonObject first{{"repository", "octo/widgets"}, {"number", 4}, {"state", "open"}};
+        const QJsonObject second{{"repository", "octo/widgets"}, {"number", 5}, {"state", "open"}};
+        const QJsonObject initial{{"freshness", "current"}, {"rows", QJsonArray{first, second}}};
+        auto merged = first;
+        merged.insert("state", "merged");
+
+        const auto failed = mergeTeamMonitor(initial, links, {firstUrl, secondUrl}, {merged});
+        QCOMPARE(failed.value("freshness").toString(), QStringLiteral("stale"));
+        QCOMPARE(failed.value("rows").toArray(), (QJsonArray{merged, second}));
+        QCOMPARE(mergeTeamMonitor(failed, links, {firstUrl}, {merged}), failed);
+        QCOMPARE(mergeTeamMonitor(failed, links, {firstUrl, secondUrl}, {merged, second})
+                     .value("freshness")
+                     .toString(),
+                 QStringLiteral("current"));
     }
 
     // T-3: a pull request a workflow opened from the task's branch is recorded on that task

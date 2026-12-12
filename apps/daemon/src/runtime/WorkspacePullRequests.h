@@ -36,5 +36,8 @@ struct Link final {
 // The monitor supplies only links whose repository, branch and base it pinned.
 [[nodiscard]] QJsonArray project(const QList<Link>& pinned,
                                  const QHash<QString, teams::PullRequestFact>& facts);
+[[nodiscard]] QJsonArray mergeRows(const QJsonArray& previous, const QJsonArray& updates);
+[[nodiscard]] QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& links,
+                                           const QStringList& queried, const QJsonArray& rows);
 
 } // namespace faifocode::daemon::workspace_pull_requests

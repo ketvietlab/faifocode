@@ -3,7 +3,6 @@
 #include "runtime/WorkspacePullRequests.h"
 
 #include <QJsonArray>
-#include <QMap>
 #include <QPointer>
 
 namespace faifocode::daemon {
@@ -20,36 +19,26 @@ QJsonObject refused() {
             {"error_message", "The selected team or conversation is unavailable."}};
 }
 
-QString rowKey(const QJsonObject& row) {
-    return row.value("repository").toString().toLower() + u'#' +
-           QString::number(row.value("number").toInteger());
-}
-
 } // namespace
 
-void SessionHost::updateWorkspaceTeamPullRequests(const teams::Team& team, const QJsonArray& rows) {
+void SessionHost::updateWorkspaceTeamPullRequests(const teams::Team& team, const QStringList& urls,
+                                                  const QJsonArray& rows) {
     const QString id = QString::number(team.id);
     const auto entry = workspacePullRequests_.find(QStringLiteral("team:") + id);
-    if (entry == workspacePullRequests_.end() || entry->reading || rows.isEmpty())
+    if (entry == workspacePullRequests_.end() || entry->reading)
         return;
-    auto source = workspace_pull_requests::scopeKey({}, workspace_pull_requests::teamLinks(team));
+    const auto links = workspace_pull_requests::teamLinks(team);
+    auto source = workspace_pull_requests::scopeKey({}, links);
     source.append(QStringLiteral("0"));
     if (entry->source != source)
         return;
 
-    QMap<QString, QJsonObject> combined;
-    for (const auto& existing : entry->result.value("rows").toArray())
-        combined.insert(rowKey(existing.toObject()), existing.toObject());
-    for (const auto& updated : rows)
-        combined.insert(rowKey(updated.toObject()), updated.toObject());
-    QJsonArray result;
-    for (const auto& row : combined)
-        result.append(row);
-    entry->checkedAt = QDateTime::currentDateTimeUtc();
-    const bool changed = result != entry->result.value("rows").toArray();
-    entry->result.insert("rows", result);
-    if (changed)
+    // Only a full scope read resets checkedAt. Monitor batches may cover a subset of PRs.
+    const auto result = workspace_pull_requests::mergeTeamMonitor(entry->result, links, urls, rows);
+    if (result != entry->result) {
+        entry->result = result;
         emit noticeReady(QStringLiteral("pull_requests.changed"), {{"scope", "team"}, {"id", id}});
+    }
 }
 
 void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandCallback done) {
@@ -128,9 +117,14 @@ void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandC
                         }
                     }
                     auto snapshot = result;
-                    if (snapshot.value("freshness") != QStringLiteral("current") &&
-                        snapshot.value("rows").toArray().isEmpty() &&
-                        !current->result.value("rows").toArray().isEmpty()) {
+                    if (scope == QStringLiteral("team") &&
+                        snapshot.value("freshness") == QStringLiteral("stale")) {
+                        snapshot.insert("rows", workspace_pull_requests::mergeRows(
+                                                    current->result.value("rows").toArray(),
+                                                    snapshot.value("rows").toArray()));
+                    } else if (snapshot.value("freshness") != QStringLiteral("current") &&
+                               snapshot.value("rows").toArray().isEmpty() &&
+                               !current->result.value("rows").toArray().isEmpty()) {
                         snapshot.insert("rows", current->result.value("rows"));
                         snapshot.insert("freshness", "stale");
                     }
