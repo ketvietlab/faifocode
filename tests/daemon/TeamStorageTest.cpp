@@ -1278,7 +1278,7 @@ exec sleep 60
         teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
         teams_->load();
         if (lastTimeout) {
-            QCOMPARE(get(id).mergedWorktreeCleanup.value("git_attempt"), QJsonValue(3));
+            QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("git_attempt"), QJsonValue(3));
             QVERIFY(QDir(path).removeRecursively());
             host_.removalError.clear();
             host_.holdAnswers = false;

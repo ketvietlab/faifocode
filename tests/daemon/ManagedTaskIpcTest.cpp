@@ -162,7 +162,8 @@ class ManagedTaskIpcTest final : public QObject {
                 QTRY_COMPARE(result, QStringLiteral("capacity"));
             }
             BackgroundTaskChange released;
-            released.state = "cancelled";
+            released.state = "failed";
+            released.reason = "permission_denied";
             released.neverLaunched = true;
             QVERIFY(ledger.change(last, 1, released).value("ok").toBool());
         }
@@ -177,8 +178,21 @@ class ManagedTaskIpcTest final : public QObject {
             QCOMPARE(execution.value("effort"), QJsonValue("medium"));
         QCOMPARE(execution.value("origin_execution_policy"), QJsonValue("read-only"));
         const auto id = job.value("task_id").toString();
-        QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"),
-                                  QJsonValue(rejectMode ? "failed" : "completed"), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ledger.runtimeTask(id).value("ended_at").isDouble(), 8000);
+        const auto terminal = ledger.runtimeTask(id);
+        const auto child = terminal.value("execution_identity").toObject();
+        const auto events = journal.eventsAfter(child.value("child_session_id").toString(),
+                                                child.value("child_generation").toInteger(), 0, 30);
+        QStringList errors;
+        for (const auto& value : events) {
+            const auto event = value.toObject();
+            const auto body = event.value("payload").toObject();
+            for (const auto key : {"message", "error"})
+                if (body.value(key).isString())
+                    errors.append(body.value(key).toString());
+        }
+        QVERIFY2(terminal.value("state") == (rejectMode ? "failed" : "completed"),
+                 qPrintable(terminal.value("reason").toString() + ": " + errors.join(", ")));
         host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
         QCOMPARE(result, rejectMode ? QStringLiteral("retry") : QStringLiteral("completed"));
         QCOMPARE(jobs().size(), 1);
