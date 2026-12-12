@@ -647,15 +647,19 @@ class AgentWorkspaceShellTest final : public QObject {
 
         QFile gh(fixture.filePath("gh"));
         QVERIFY(gh.open(QIODevice::WriteOnly));
-        const QByteArray script = R"(#!/bin/sh
-head=$(git rev-parse HEAD)
-case "$1 $2 $6" in
-  'pr list docs') printf '[{"url":"https://github.com/octo/docs/pull/4","headRefName":"docs","headRefOid":"%s","baseRefName":"integration","isCrossRepository":false}]\n' "$head" ;;
-  'pr list other') printf '[]\n' ;;
-  'pr view ') printf '{"url":"https://github.com/octo/docs/pull/4","headRefName":"docs","headRefOid":"%s","baseRefName":"integration","state":"OPEN","isDraft":true,"title":"Draft docs"}\n' "$head" ;;
-  *) printf '{"workflow_runs":[]}\n' ;;
-esac
-)";
+        const QByteArray script =
+            "#!/bin/sh\n"
+            "head=$(git rev-parse HEAD)\n"
+            "case \"$1 $2 $6\" in\n"
+            "  'pr list docs') printf '[{\"url\":\"https://github.com/octo/docs/pull/4\","
+            "\"headRefName\":\"docs\",\"headRefOid\":\"%s\",\"baseRefName\":\"integration\","
+            "\"isCrossRepository\":false}]\\n' \"$head\" ;;\n"
+            "  'pr list other') printf '[]\\n' ;;\n"
+            "  'pr view ') printf '{\"url\":\"https://github.com/octo/docs/pull/4\","
+            "\"headRefName\":\"docs\",\"headRefOid\":\"%s\",\"baseRefName\":\"integration\","
+            "\"state\":\"OPEN\",\"isDraft\":true,\"title\":\"Draft docs\"}\\n' \"$head\" ;;\n"
+            "  *) printf '{\"workflow_runs\":[]}\\n' ;;\n"
+            "esac\n";
         QCOMPARE(gh.write(script), script.size());
         gh.close();
         QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
