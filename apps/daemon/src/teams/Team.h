@@ -438,6 +438,13 @@ struct Team final {
         const auto* merged = lastMergedPlan();
         return merged && !task.hasStarted() && task.planningRelease != merged->id;
     }
+    [[nodiscard]] bool dependenciesDone(const Task& task) const {
+        for (const QString& id : task.dependsOn)
+            if (const Task* dependency = this->task(id);
+                dependency && dependency->state != state::done)
+                return false;
+        return true;
+    }
     bool paused{false};
     QString pausedReason;
     QString quiescedReason;

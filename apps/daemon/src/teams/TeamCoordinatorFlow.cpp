@@ -446,6 +446,23 @@ void TeamCoordinator::sendFromOutbox() {
     }
 }
 
+QString TeamCoordinator::planningAssignmentTask(const QString& sessionId,
+                                                const QString& messageId) const {
+    const auto* current = teamOf(sessionId);
+    if (current && !messageId.isEmpty())
+        for (const auto& value : current->outbox) {
+            const auto entry = value.toObject();
+            if (!entry.value("planning_assignment").toBool() || entry.value("id") != messageId ||
+                entry.value("to") != sessionId)
+                continue;
+            if (entry.value("kind") == "dependency_resume" &&
+                !stillDelivers(current->id, heldMessage(*current, entry)))
+                return {};
+            return entry.value("task_id").toString();
+        }
+    return {};
+}
+
 bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& message) const {
     const Team* current = team(teamId);
     if (!current || !current->member(message.toSession) ||
@@ -454,6 +471,13 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
         return false;
     if (message.kind == "planning_review")
         return false; // An older Engine may have queued an independent Planning review.
+    if (message.kind == "dependency_resume") {
+        const auto* task = current->task(message.taskId);
+        return task && task->owner == message.toSession && task->worktree == message.pointAt &&
+               task->state == state::blocked && task->reviewBlock.isEmpty() &&
+               task->externalWaitQuestion.isEmpty() && current->dependenciesDone(*task) &&
+               !current->planningHolds(*task) && !current->planningRequiresRelease(*task);
+    }
     if (message.kind == "assignment") {
         const auto* task = current->task(message.taskId);
         return task &&

@@ -398,7 +398,7 @@ QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {
         message.body, message.expectReply, &id, message.id);
     // T-1: the turn that delivers the message reads which task it is about. Delivery waits
     // for the broker's timer, so the hint is kept before any turn can take the message.
-    if (error.isEmpty() && !message.taskId.isEmpty())
+    if (error.isEmpty() && !message.taskId.isEmpty() && message.kind != "dependency_resume")
         teamWakeTasks_.insert(id, {.sessionId = message.toSession, .taskId = message.taskId});
     return error;
 }
