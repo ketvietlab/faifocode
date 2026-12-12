@@ -109,6 +109,9 @@ class CodexAdapter final : public ProviderAdapter {
                          const QString& message = {});
     bool isolatedWorkersIdle() const;
     void stopSessionWorkers();
+    void setupIsolatedThread(const QString& session, const QString& epoch, const QString& method,
+                             const QJsonObject& params, Callback done, DispatchGuard beforeDispatch,
+                             int attempt = 0);
     void confirmIsolatedMcp(const QString& session, const QString& epoch, const QJsonObject& setup,
                             Callback done);
     struct SessionProcess {

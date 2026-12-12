@@ -106,6 +106,20 @@ void TeamCoordinator::load() {
         Team team = teamFromJson(document);
         if (team.id <= 0)
             continue;
+        if (const auto* plan = team.lastMergedPlan(); plan && !team.planning) {
+            const auto needsReleaseRepair = [plan](const Task& task) {
+                return task.state == state::todo && task.owner.isEmpty() &&
+                       task.planningRound == plan->id && task.planningRelease.isEmpty();
+            };
+            if (std::any_of(team.tasks.cbegin(), team.tasks.cend(), needsReleaseRepair)) {
+                // Earlier versions held even newly created tasks. The journal orders creation
+                // and merge by event ID, including tasks that were edited after creation.
+                const auto created = journal_->tasksCreatedAfterPlanningMerge(team.id, plan->id);
+                for (Task& task : team.tasks)
+                    if (needsReleaseRepair(task) && created.contains(task.id))
+                        task.planningRelease = plan->id;
+            }
+        }
         for (const Member& member : team.members)
             teamBySession_.insert(member.sessionId, team.id);
         teams_.insert(team.id, std::move(team));
