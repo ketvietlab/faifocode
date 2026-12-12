@@ -451,11 +451,8 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
         (host_->teamMessagePosted(message.id) &&
          (!message.planningAssignment || !host_->teamMessagePending(message.id))))
         return false;
-    if (message.kind == "planning_review") {
-        const auto* plan = current->activePlanningRound();
-        return plan && plan->state == planning::State::waitingReview &&
-               plan->reviewRequest == message.id && plan->reviewer == message.toSession;
-    }
+    if (message.kind == "planning_review")
+        return false; // An older Engine may have queued an independent Planning review.
     if (message.kind == "assignment") {
         const auto* task = current->task(message.taskId);
         return task &&

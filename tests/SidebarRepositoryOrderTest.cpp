@@ -558,7 +558,7 @@ class SidebarRepositoryOrderTest final : public QObject {
                             {"worktree_path", execution},
                             {"sidebar_repository_path", origin},
                             {"title", QStringLiteral("Stable ") + QLatin1String(id)},
-                            {"state", "idle"}});
+                            {"state", QLatin1String(id) == "origin-dev" ? "running" : "idle"}});
         for (const QString& root : {linkedPath, execution})
             emit server->daemonSessionDiscovered(
                 QJsonObject{{"session_id", root == linkedPath ? "legacy-solo" : "other-solo"},
@@ -578,6 +578,26 @@ class SidebarRepositoryOrderTest final : public QObject {
         QCOMPARE(folderOfTeam()->property("repositoryPath").toString(), origin);
         QCOMPARE(folderOfTeam()->findChildren<QAbstractButton*>("productConversationButton").size(),
                  2);
+        const auto developerRow = [&]() -> faifo::SidebarRow* {
+            for (auto* row : folderOfTeam()->findChildren<faifo::SidebarRow*>())
+                if (row->property("conversationId").toString() == "origin-dev")
+                    return row;
+            return nullptr;
+        };
+        QTRY_VERIFY(developerRow() &&
+                    developerRow()->status() == faifo::ConversationStatus::Working);
+        auto* spinner = folderOfTeam()->findChild<QWidget*>("productTeamSpinner");
+        QVERIFY(spinner && spinner->isHidden());
+
+        team.insert("planning_round", QJsonObject{{"state", "merging"}});
+        directory->applyEvent("team.changed", {{"team", team}});
+        QTRY_VERIFY(!spinner->isHidden());
+        team.remove("planning_round");
+        team.insert("planning_handoff", "notified");
+        directory->applyEvent("team.changed", {{"team", team}});
+        QTRY_VERIFY(spinner->isHidden());
+        QCOMPARE(developerRow()->status(), faifo::ConversationStatus::Working);
+
         QTRY_VERIFY(headerOf(*list, origin) && headerOf(*list, execution));
         QVERIFY(!shownOrder(*list).contains(linkedPath));
         QCOMPARE(headerOf(*list, origin)->toolTip(), origin);

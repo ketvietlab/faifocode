@@ -1610,6 +1610,7 @@ Item {
                 spacing: 0
 
                 AgentWorkspaceHeader {
+                    id: workspaceHeader
                     workspace: root
                     // faifocode#598: a remote conversation's host shows its own title bar. In the
                     // Editor and Git views the shell's header bar spans the window instead.
@@ -1834,6 +1835,15 @@ Item {
                         enabled: !agentHost.sessionRunning && !agentHost.unsentTurn.retrying
                         onClicked: agentHost.actOnUnsentTurn(agentHost.unsentTurn.id, false)
                     }
+                }
+
+                AgentPlanningActions {
+                    member: workspaceHeader.teamRole || ({})
+                    visible: available && !agentHost.transcriptOnly
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
+                    Layout.preferredHeight: implicitHeight
+                    Layout.bottomMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
                 }
 
                 AgentComposer {

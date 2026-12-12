@@ -37,11 +37,7 @@ bool fullObjectId(const QString& value) {
 } // namespace
 
 TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& action,
-                                           const QJsonObject& payload, const QString& actor,
-                                           const std::optional<planning::PullRequest>& fact,
-                                           bool* replayed) {
-    if (replayed)
-        *replayed = false;
+                                           const QJsonObject& payload, const QString& actor) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return refusal("team_not_found", "The team no longer exists.");
@@ -49,10 +45,8 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     const bool owner = role == QStringLiteral("user");
     const bool leader = role == role::leader;
     const bool allowed =
-        ((action == "scope" || action == "impact") && owner) ||
-        ((action == "present" || action == "review") && leader) ||
-        (action == "verdict" && role == role::reviewer) ||
-        (action == "merge" && (owner || (leader && team->mergePolicy == "leader")));
+        (owner && (action == "scope" || action == "impact" || action == "merge")) ||
+        (leader && action == "present");
     if (!allowed)
         return refusal("forbidden", "This actor cannot take that Planning action.");
 
@@ -64,7 +58,7 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
         return refusal("invalid_payload", "Supply the round ID, exact revision and request ID.");
     if (const auto* active = team->activePlanningRound();
         action == "merge" && active && active->id == roundId && !active->mergeBlock.isEmpty()) {
-        if (active->mergeBlock.value("host_state") == "merged" || !owner)
+        if (active->mergeBlock.value("host_state") == "merged")
             return refusal("planning_merge_target_changed", active->mergeError);
     }
     const auto hash = fingerprint(payload);
@@ -78,26 +72,25 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
                 continue;
             if (item.value("fingerprint") != hash)
                 return conflict("The request ID was already used.");
-            if (replayed)
-                *replayed = true;
             return {.teamId = teamId};
         }
         break;
     }
     const auto* active = team->activePlanningRound();
+    if (!active && !team->planning && action == "impact")
+        active = team->lastMergedPlan();
     if (!active || active->id != roundId || active->revision != expected)
         return refusal("stale_revision", "The Planning round or revision changed.");
     if (active->commit.isEmpty())
         return conflict("The leader has not committed the plan for this revision.");
-    // Role and payload are validated before doing anything. The review worker calls this
-    // once without and once with its independently obtained PR evidence.
+    const bool mergedImpact = active->state == State::merged;
     const Team before = *team;
     auto& round = team->planningRounds.last();
     QString event;
     QString message;
     QJsonObject audit{{"round_id", round.id}, {"revision", round.revision}, {"head", round.commit}};
     if (action == "present") {
-        if (round.state != State::draft && round.state != State::changesRequested)
+        if (round.state != State::draft)
             return conflict("Only a current draft can be presented for owner scope.");
         const auto affected = payload.value("affected_tasks");
         const auto list = affected.toArray();
@@ -137,6 +130,7 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
                 if (impact == QStringLiteral("pending"))
                     return conflict("Decide the impact on each running task before locking scope.");
             round.scopeCommit = round.commit;
+            round.state = State::approved;
         }
         event = QStringLiteral("planning_scope");
         audit.insert("approved", approved);
@@ -149,107 +143,47 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
         if (id.isEmpty() || (decision != "keep" && decision != "apply"))
             return refusal("invalid_payload",
                            "Supply the impacted task and a keep or apply decision.");
-        if (round.state != State::waitingOwner || !round.impacts.contains(id))
+        const bool merged = round.state == State::merged;
+        if (merged) {
+            const auto* task = std::as_const(*team).task(id);
+            if (!task || !team->canDecideMergedImpact(*task, round))
+                return conflict(
+                    "This merged revision does not await an impact decision for that task.");
+        } else if (round.state == State::waitingOwner && round.impacts.contains(id)) {
+            round.scopeCommit.clear();
+        } else {
             return conflict("This revision does not await that running task's impact decision.");
+        }
         round.impacts.insert(id, decision);
-        round.scopeCommit.clear();
+        if (merged && decision == "apply") {
+            if (const auto* leader = team->memberWithRole(role::leader))
+                enqueuePlanningWake(
+                    *team,
+                    {.teamId = teamId,
+                     .teamName = team->name,
+                     .toSession = leader->sessionId,
+                     .kind = QStringLiteral("team"),
+                     .body = QStringLiteral(
+                                 "The owner approved applying Planning round %1, revision %2 "
+                                 "to existing task %3. Use its plan reference when updating "
+                                 "scope. Preserve its current assignment and state.")
+                                 .arg(round.id)
+                                 .arg(round.revision)
+                                 .arg(id),
+                     .id = QUuid::createUuid().toString(QUuid::WithoutBraces)});
+        }
         audit.insert("task_id", id);
         audit.insert("decision", decision);
         event = QStringLiteral("planning_impact");
         message = QStringLiteral("The owner recorded a running task scope decision.");
-    } else if (action == "review") {
-        const auto prior = round.state == State::waitingReview
-                               ? journal_->agentMessage(round.reviewRequest)
-                               : std::nullopt;
-        const auto conversation =
-            round.reviewer.isEmpty() ? std::nullopt : host_->teamConversation(round.reviewer);
-        const auto pending = [&](const QJsonArray& queue) {
-            return std::any_of(queue.cbegin(), queue.cend(), [&](const QJsonValue& entry) {
-                return entry.toObject().value("id").toString() == round.reviewRequest;
-            });
-        };
-        const bool lost = !prior && !pending(team->held) && !pending(team->outbox);
-        const bool retry =
-            round.state == State::waitingReview &&
-            (!team->member(round.reviewer) || lost ||
-             (prior && (prior->state == "failed" || prior->state == "expired" ||
-                        (prior->state == "delivered" && conversation && conversation->idle))));
-        if ((round.state != State::waitingOwner && !retry) || round.scopeCommit != round.commit ||
-            round.author != actor)
-            return conflict("The current author needs an exact owner scope lock.");
-        if (round.repositoryId.isEmpty())
-            return conflict("Configure a matching hosted origin and start a new leader turn "
-                            "to register it before requesting review.");
-        if (!retry && round.reviewPasses >= team->maxRounds)
-            return refusal("review_limit", "The Planning round has reached Max review passes.");
-        const auto* reviewer = team->member(round.reviewer);
-        if (!reviewer || reviewer->role != role::reviewer)
-            reviewer = team->memberWithRole(role::reviewer);
-        if (!reviewer || reviewer->sessionId == actor)
-            return conflict("An independent team reviewer is required.");
-        if (!fact)
-            return {.teamId = teamId};
-        if (fact->state != "open" || !planning::matches(round, teamId, *fact))
-            return conflict("The host did not confirm an open plan PR for the exact revision.");
-        round.pullRequest = fact->url;
-        round.reviewer = reviewer->sessionId;
-        round.reviewRequest = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        if (!retry)
-            ++round.reviewPasses;
-        round.state = State::waitingReview;
-        event = QStringLiteral("planning_review_requested");
-        message = QStringLiteral("Independent Planning review requested.");
-        audit.insert("pull_request", round.pullRequest);
-        audit.insert("review_request", round.reviewRequest);
-        audit.insert("review_pass", round.reviewPasses);
-        audit.insert("retry", retry);
-        enqueuePlanningWake(*team,
-                            {.teamId = team->id,
-                             .teamName = team->name,
-                             .toSession = round.reviewer,
-                             .kind = QStringLiteral("planning_review"),
-                             .body = QStringLiteral("Review the Planning artifact recorded at %1, "
-                                                    "revision %2 and commit %3. Read it with "
-                                                    "team_planning_read. Submit the verdict with "
-                                                    "team_planning_verdict using round %4 and "
-                                                    "review request %5. This is not a task review.")
-                                         .arg(round.pullRequest)
-                                         .arg(round.revision)
-                                         .arg(round.commit, round.id, round.reviewRequest),
-                             .id = round.reviewRequest});
-    } else if (action == "verdict") {
-        const auto passed = payload.value("passed");
-        const auto findings = payload.value("findings");
-        if (!passed.isBool() || !findings.isArray() || findings.toArray().size() > 12 ||
-            (passed.toBool() != findings.toArray().isEmpty()))
-            return refusal("invalid_payload",
-                           "Use an empty findings list for a pass or 1–12 findings for changes.");
-        if (round.state != State::waitingReview || round.reviewer != actor ||
-            round.author == actor || round.scopeCommit != round.commit ||
-            payload.value("review_request").toString() != round.reviewRequest ||
-            payload.value("commit").toString() != round.commit)
-            return conflict("Use the assigned review request for exactly this scoped revision.");
-        for (const auto& finding : findings.toArray())
-            if (!finding.isString() || finding.toString().trimmed().isEmpty() ||
-                finding.toString().toUtf8().size() > 512)
-                return refusal("invalid_payload", "Each finding is text of at most 512 bytes.");
-        round.findings = findings.toArray();
-        round.reviewedCommit = passed.toBool() ? round.commit : QString{};
-        round.state = passed.toBool() ? State::approved : State::changesRequested;
-        event = QStringLiteral("planning_verdict");
-        audit.insert("review_request", round.reviewRequest);
-        audit.insert("passed", passed);
-        audit.insert("findings", round.findings);
-        message = passed.toBool()
-                      ? QStringLiteral("Independent Planning review passed.")
-                      : QStringLiteral("Independent Planning review requested changes.");
     } else if (action == "merge") {
-        const auto* reviewer = team->member(round.reviewer);
         if ((round.state != State::approved && round.state != State::mergeFailed &&
              round.state != State::merging) ||
-            !planning::approved(round) || !reviewer || reviewer->role != role::reviewer)
+            !planning::approved(round))
+            return conflict("Lock the scope of the current revision before finalizing it.");
+        if (round.repositoryId.isEmpty())
             return conflict(
-                "Merge requires the current owner scope and independent reviewer pass.");
+                "The leader must prepare a matching hosted origin before finalization.");
         round.state = State::merging;
         if (round.mergeBlock.isEmpty())
             round.mergeError.clear();
@@ -264,43 +198,36 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     if (const auto failed =
             commit(*team, before, actor, {{.kind = event, .text = message, .data = audit}}, true))
         return {.error = failed};
-    scheduleOutbox();
+    if (mergedImpact)
+        scheduleOutbox();
     return {.teamId = teamId};
 }
 
-std::optional<TeamError> TeamCoordinator::beginPlanningMergeSubmission(const qint64 teamId,
-                                                                       const QString& roundId,
-                                                                       const qint64 revision,
-                                                                       const QString& actor) {
+std::optional<TeamError>
+TeamCoordinator::beginPlanningMergeSubmission(const qint64 teamId, const QString& roundId,
+                                              const qint64 revision,
+                                              const planning::PullRequest& fact) {
     const auto* current = team(teamId);
     const auto* round = current ? current->activePlanningRound() : nullptr;
     if (!round || round->id != roundId || round->revision != revision ||
         round->state != State::merging || !planning::approved(*round))
         return TeamError{"stale_revision", "The Planning merge no longer applies."};
-    const auto actorKind = actorRole(*current, actor);
-    if (actorKind != "user" && (actorKind != role::leader || current->mergePolicy != "leader" ||
-                                !round->mergeBlock.isEmpty()))
-        return TeamError{"forbidden", "Current Planning merge policy requires the owner."};
-    const auto* reviewer = current->member(round->reviewer);
-    if (!reviewer || reviewer->role != role::reviewer)
-        return TeamError{"planning_conflict", "The approved Planning reviewer changed."};
     if (planningMergeSubmissions_.contains(teamId))
         return TeamError{"planning_conflict", "Wait for the Planning merge to finish."};
+    if (round->pullRequest.isEmpty() && fact.head == round->commit &&
+        planning::matchesPullRequest(*round, teamId, fact)) {
+        auto* live = mutableTeam(teamId);
+        const Team before = *live;
+        live->planningRounds.last().pullRequest = fact.url;
+        if (const auto failed = commit(*live, before, QStringLiteral("daemon"), {}, true))
+            return failed;
+    }
     planningMergeSubmissions_.insert(teamId);
     return std::nullopt;
 }
 
 void TeamCoordinator::endPlanningMergeSubmission(const qint64 teamId) {
     planningMergeSubmissions_.remove(teamId);
-}
-
-std::optional<TeamError>
-TeamCoordinator::planningMergeReviewerRemovalRefusal(const QString& sessionId) const {
-    const auto* current = teamOf(sessionId);
-    const auto* round = current ? current->activePlanningRound() : nullptr;
-    if (round && round->reviewer == sessionId && planningMergeSubmissions_.contains(current->id))
-        return TeamError{"planning_conflict", "Wait for the Planning merge to finish."};
-    return std::nullopt;
 }
 
 TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QString& roundId,
@@ -315,9 +242,7 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
         fact.url == active->pullRequest && fact.repositoryId == active->repositoryId &&
         !fact.baseBranch.isEmpty() && fact.baseBranch != active->integrationBranch;
     const bool pending = active->state == State::merging;
-    const auto* reviewer = team->member(active->reviewer);
-    const bool currentApproval =
-        planning::approved(*active) && reviewer && reviewer->role == role::reviewer;
+    const bool currentApproval = planning::approved(*active);
     // A read can reveal a retarget even when local authorization was revoked while awaiting it.
     // Preserve that observation, but never accept a merge without the live grant.
     if ((!pending || (authorized && !currentApproval)) && !targetChanged)
@@ -385,19 +310,21 @@ TeamResult TeamCoordinator::planningMergeResult(const qint64 teamId, const QStri
             }
         }
         if (const auto* leader = team->memberWithRole(role::leader))
-            enqueuePlanningWake(*team,
-                                {.teamId = teamId,
-                                 .teamName = team->name,
-                                 .toSession = leader->sessionId,
-                                 .kind = QStringLiteral("team"),
-                                 .body = QStringLiteral("Planning round %1, revision %2 merged. "
-                                                        "Create or update the agreed tasks with "
-                                                        "this plan reference. Wait for the owner "
-                                                        "to name the tasks to run. Do not assign "
-                                                        "or start them now.")
-                                             .arg(round.id)
-                                             .arg(round.revision),
-                                 .id = round.id});
+            enqueuePlanningWake(
+                *team, {.teamId = teamId,
+                        .teamName = team->name,
+                        .toSession = leader->sessionId,
+                        .kind = QStringLiteral("team"),
+                        .body = QStringLiteral("Planning round %1, revision %2 merged. "
+                                               "Create or update the agreed tasks with "
+                                               "this plan reference. Existing task scope "
+                                               "changes require the owner's impact "
+                                               "decision on the team board. Wait for the owner "
+                                               "to name the tasks to run. Do not assign "
+                                               "or start them now.")
+                                    .arg(round.id)
+                                    .arg(round.revision),
+                        .id = round.id});
     }
     const auto event = merged          ? QStringLiteral("planning_merged")
                        : targetChanged ? QStringLiteral("planning_merge_target_changed")

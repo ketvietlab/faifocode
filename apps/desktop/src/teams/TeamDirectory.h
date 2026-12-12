@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
 
 #include <functional>
@@ -73,6 +74,11 @@ class TeamDirectory final : public QObject {
     // The team a conversation (its daemon session id) belongs to.
     [[nodiscard]] std::optional<QJsonObject> teamOf(const QString& sessionId) const;
 
+    struct PlanningProgress {
+        QString text;
+        bool busy{false};
+    };
+    [[nodiscard]] static PlanningProgress planningProgress(const QJsonObject& team);
     [[nodiscard]] static QString normalizedRepository(const QString& path);
     [[nodiscard]] static QJsonObject member(const QJsonObject& team, const QString& sessionId);
     [[nodiscard]] static int count(const QJsonObject& team, const QString& role);
@@ -84,6 +90,7 @@ class TeamDirectory final : public QObject {
     void storageChanged(const QString& teamId);
 
   private:
+    void checkPlanningDelivery();
     void removeTeam(const QString& id);
     void store(const QJsonObject& received);
 
@@ -101,6 +108,8 @@ class TeamDirectory final : public QObject {
     int listRequest_{0};
     int firstRetry_{firstRetryMs};
     QHash<QString, QJsonObject> teams_;
+    bool planningPollScheduled_{false};
+    QSet<QString> planningRequests_;
 };
 
 } // namespace faifocode

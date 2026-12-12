@@ -10,6 +10,10 @@ head as a precondition and checks the pinned destination before and after. A cha
 destination keeps Planning open for the owner. These checks are not an atomic
 destination fence.
 
+The owner finalization workflow in [Team Planning engine](../team-planning-engine.md)
+supersedes this decision's independent Planning reviewer requirement. The existing
+review policy continues to apply to implementation tasks.
+
 ## Problem
 
 A new team's leader is told to plan the work and create tasks at once. A user who wants to

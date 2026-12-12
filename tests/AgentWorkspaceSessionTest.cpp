@@ -499,6 +499,68 @@ void AgentWorkspaceViewTest::promotesConversationWhenAgentStarts() {
     QCOMPARE(view.conversations().first().toMap().value("id").toString(), QStringLiteral("first"));
 }
 
+void AgentWorkspaceViewTest::leaderChatOffersCurrentOwnerPlanningActions() {
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.resize(360, 680);
+    view.setConversations(
+        {QVariantMap{{"id", "leader-chat"}, {"sessionId", "leader"}, {"active", true}}});
+    view.show();
+    QTRY_VERIFY(view.quickView()->rootObject());
+    auto* root = view.quickView()->rootObject();
+    const auto item = [root](const char* name) { return root->findChild<QQuickItem*>(name); };
+    auto* card = item("agentPlanningActions");
+    auto* lock = item("agentPlanningLock");
+    auto* open = item("agentPlanningOpen");
+    auto* finalize = item("agentPlanningFinalize");
+    QVERIFY(card && lock && open && finalize);
+    QVERIFY(!card->isVisible());
+
+    QVariantMap plan{{"id", "round"}, {"revision", 8}, {"state", "waiting_owner"}};
+    const auto showRevision = [&] {
+        view.setTeamRoles({{"leader", QVariantMap{{"team_id", "61"}, {"owner_planning", plan}}}});
+    };
+    QSignalSpy requests(&view, &faifocode::AgentWorkspaceView::ownerPlanningRequested);
+    showRevision();
+    QTRY_VERIFY(card->isVisible() && lock->isVisible() && lock->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
+    QCOMPARE(requests.size(), 1);
+    QCOMPARE(requests.takeFirst(), QVariantList({"open", "61", "round", qint64(8), QString{}}));
+
+    plan.insert("action_pending", true);
+    showRevision();
+    QTRY_VERIFY(!lock->isEnabled());
+    plan.insert("action_pending", false);
+    plan.insert("scope_locked", true);
+    plan.insert("state", "approved");
+    showRevision();
+    QTRY_VERIFY(!lock->isVisible() && finalize->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(finalize, "clicked"));
+    QCOMPARE(requests.size(), 1);
+    QCOMPARE(requests.takeFirst(), QVariantList({"finalize", "61", "round", qint64(8), QString{}}));
+
+    plan.insert("scope_locked", false);
+    plan.insert("revision", 9);
+    plan.insert("state", "draft");
+    showRevision();
+    QVERIFY(open->isVisible());
+    QVERIFY(lock->isVisible() && !lock->isEnabled());
+    plan.insert("state", "waiting_owner");
+    plan.insert("pending_task", "T-3");
+    showRevision();
+    QTRY_VERIFY(lock->isVisible() && !lock->isEnabled());
+    plan.remove("pending_task");
+    showRevision();
+    QTRY_VERIFY(lock->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(lock, "clicked"));
+    QCOMPARE(requests.size(), 1);
+    QCOMPARE(requests.takeFirst(), QVariantList({"lock", "61", "round", qint64(9), QString{}}));
+
+    view.setConversations(
+        {QVariantMap{{"id", "reviewer-chat"}, {"sessionId", "reviewer"}, {"active", true}}});
+    QTRY_VERIFY(!card->isVisible());
+}
+
 void AgentWorkspaceViewTest::workingIndicatorClockLifecycle() {
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());

@@ -656,6 +656,14 @@ void TeamPage::buildPlanning(const QJsonObject& team) {
             });
         }
     }
+    if (teams_->isAvailable()) {
+        const auto progress = TeamDirectory::planningProgress(team);
+        if (!progress.text.isEmpty()) {
+            auto* banner = new faifo::Banner(faifo::BannerTone::Info, progress.text, {}, column_);
+            banner->setObjectName(QStringLiteral("teamPlanningProgress"));
+            layout_->addWidget(banner);
+        }
+    }
     buildPlanningEntry(team);
     const auto activeRound = team.value("planning_round").toObject();
     const auto lastMerged = team.value("last_merged_plan").toObject();

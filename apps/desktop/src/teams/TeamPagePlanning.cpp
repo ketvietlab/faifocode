@@ -143,9 +143,8 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     const auto roundId = round.value("id").toString();
     const QString revisionLabel = tr("Revision %1").arg(revision);
     const bool locked = round.value("scope_locked").toBool();
-    const bool approved = round.value("review_approved").toBool();
     const auto hostState = mergeBlock.value("host_state").toString();
-    const bool canRetry = canRequest && revision > 0 && approved && locked;
+    const bool canRetry = canRequest && revision > 0 && locked;
     const QJsonObject targetPrompt{{"id", roundId}, {"revision", revision}, {"block", mergeBlock}};
     if (!showTargetHold || deferredPlanningTarget_ != targetPrompt)
         deferredPlanningTarget_ = {};
@@ -181,21 +180,12 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
             ? tr("%1\nLast reported target: %2").arg(pr, actual)
             : (expected.isEmpty() ? pr : tr("%1\nPinned target: %2").arg(pr, expected));
     facts->add(tr("Plan PR"), pr.isEmpty() ? tr("Not opened") : prFact, "teamPlanningPR");
-    const auto reviewer = round.value("reviewer").toString();
-    const auto reviewerName = TeamDirectory::member(team, reviewer).value("name").toString();
-    facts->add(tr("Reviewer"),
-               reviewer.isEmpty()       ? tr("Not assigned")
-               : reviewerName.isEmpty() ? reviewer
-                                        : reviewerName,
-               "teamPlanningReviewer");
     facts->add(tr("Worktree"),
                round.value("checkout_ready").toBool() ? tr("Registered by FaifoEngine")
                                                       : tr("Not registered yet"),
                "teamPlanningWorktree");
     facts->add(tr("Owner scope"), locked ? revisionLabel : tr("Not locked"),
                "teamPlanningOwnerScope");
-    facts->add(tr("Reviewer approval"), approved ? revisionLabel : tr("Not yet approved"),
-               "teamPlanningApproval");
     facts->fit(0);
     body->addWidget(facts);
 
@@ -231,9 +221,9 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         if (locked && state != "merged" && state != "merging")
             ownerAction(tr("Withdraw scope"), "teamPlanningWithdrawScope", "scope",
                         {{"approved", false}});
-        if (approved && mergeBlock.isEmpty()) {
-            if (state == "approved" && team.value("merge_policy").toString() == "user")
-                ownerAction(tr("Merge approved plan"), "teamPlanningMerge", "merge");
+        if (locked && mergeBlock.isEmpty()) {
+            if (state == "approved")
+                ownerAction(tr("Finalize Plan"), "teamPlanningMerge", "merge");
             if (state == "merge_failed")
                 ownerAction(tr("Retry merge"), "teamPlanningMerge", "merge");
         }
@@ -243,6 +233,7 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     QStringList continuing;
     QStringList held;
     QStringList linked;
+    QStringList missingImpacts;
     for (const auto& entry : round.value("continuing_tasks").toArray())
         continuing.append(entry.toString());
     for (const auto& entry : team.value("tasks").toArray()) {
@@ -251,9 +242,10 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         if (state != "merged" && round.contains("continuing_tasks") && !continuing.contains(id) &&
             task.value("state").toString() != "done")
             held.append(id);
-        if (task.value("planning_round_id").toString() == roundId &&
-            task.value("planning_revision").toInteger(-1) == revision)
-            linked.append(id);
+        if (task.value("planning_round_id").toString() == roundId) {
+            if (task.value("planning_revision").toInteger(-1) == revision)
+                linked.append(id);
+        }
     }
     if (state != "merged") {
         if (!continuing.isEmpty())
@@ -273,19 +265,27 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
     if (const auto error = round.value("merge_error").toString();
         !targetChanged && !error.isEmpty())
         body->addWidget(new Text(error, panel));
-    if (state == "waiting_owner" && canRequest && revision > 0) {
-        for (auto it = impacts.constBegin(); it != impacts.constEnd(); ++it) {
-            const auto id = it.key();
-            if (it.value() != "pending")
-                continue;
-            body->addWidget(new Text(tr("%1 is already running. Decide whether the new plan may "
-                                        "change its scope after merge.")
-                                         .arg(id),
-                                     panel));
-            ownerAction(tr("Keep %1 scope").arg(id), "teamPlanningKeep_" + id, "impact",
-                        {{"task_id", id}, {"decision", "keep"}});
-            ownerAction(tr("Allow changes to %1").arg(id), "teamPlanningApply_" + id, "impact",
-                        {{"task_id", id}, {"decision", "apply"}});
+    if (state == "merged") {
+        for (const auto& entry : round.value("impact_options").toArray())
+            missingImpacts.append(entry.toString());
+    } else if (state == "waiting_owner") {
+        for (auto it = impacts.constBegin(); it != impacts.constEnd(); ++it)
+            if (it.value() == "pending")
+                missingImpacts.append(it.key());
+    }
+    if (!missingImpacts.isEmpty()) {
+        auto* impact = new Text(
+            tr("Changing scope for %1 requires an owner decision.").arg(missingImpacts.join(", ")),
+            panel);
+        impact->setObjectName(QStringLiteral("teamPlanningImpactNeeded"));
+        body->addWidget(impact);
+        if (canRequest && revision > 0) {
+            for (const auto& id : missingImpacts) {
+                ownerAction(tr("Keep %1 scope").arg(id), "teamPlanningKeep_" + id, "impact",
+                            {{"task_id", id}, {"decision", "keep"}});
+                ownerAction(tr("Allow changes to %1").arg(id), "teamPlanningApply_" + id, "impact",
+                            {{"task_id", id}, {"decision", "apply"}});
+            }
         }
     }
     if (!flow->isEmpty())

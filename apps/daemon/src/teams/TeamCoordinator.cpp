@@ -199,9 +199,42 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
         json.insert(QStringLiteral("planning_round"), QJsonValue(QJsonValue::Null));
     }
     const auto* merged = team.lastMergedPlan();
-    json.insert(QStringLiteral("last_merged_plan"),
-                merged ? QJsonValue(planning::summary(*merged, team.id))
-                       : QJsonValue(QJsonValue::Null));
+    json.insert(QStringLiteral("last_merged_plan"), QJsonValue(QJsonValue::Null));
+    if (merged) {
+        auto summary = planning::summary(*merged, team.id);
+        if (!activeRound) {
+            QJsonArray options;
+            for (const Task& task : team.tasks)
+                if (team.canDecideMergedImpact(task, *merged))
+                    options.append(task.id);
+            summary.insert(QStringLiteral("impact_options"), options);
+        }
+        json.insert(QStringLiteral("last_merged_plan"), summary);
+    }
+    if (!activeRound && merged) {
+        const auto inQueue = [merged](const QJsonArray& queue) {
+            return std::any_of(queue.begin(), queue.end(), [merged](const auto& value) {
+                return value.toObject().value("id").toString() == merged->id;
+            });
+        };
+        QString handoff;
+        if (const auto message = journal_->agentMessage(merged->id)) {
+            if (message->state == "delivered" || message->state == "answered")
+                handoff = QStringLiteral("notified");
+            else if (message->state == "held")
+                handoff = QStringLiteral("held");
+            else if (message->state == "failed" || message->state == "expired")
+                handoff = QStringLiteral("failed");
+            else
+                handoff = QStringLiteral("preparing");
+        } else if (inQueue(team.held)) {
+            handoff = QStringLiteral("held");
+        } else if (inQueue(team.outbox)) {
+            handoff = QStringLiteral("preparing");
+        }
+        if (!handoff.isEmpty())
+            json.insert(QStringLiteral("planning_handoff"), handoff);
+    }
     // The daemon's own bookkeeping: clients see what was sent as the members' turns.
     json.remove(QStringLiteral("outbox"));
     QJsonArray members;
@@ -558,10 +591,6 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     QList<Update> updates;
-    if (planningMergeSubmissions_.contains(teamId) &&
-        changes.contains(QStringLiteral("merge_policy")) &&
-        changes.value(QStringLiteral("merge_policy")) != team->mergePolicy)
-        return {.error = TeamError{"planning_conflict", "Wait for the Planning merge to finish."}};
     if (team->hasManagedPlanning() && team->planning &&
         (changes.contains(QStringLiteral("repository")) ||
          changes.contains(QStringLiteral("integration_branch"))))
@@ -823,8 +852,9 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                        "The owner opened managed Planning. Discuss scope, write the "
                        "English Markdown artifact with team_planning_write, and present it "
                        "with team_planning_present. Share the plan Markdown link in this chat. "
-                       "Then wait for owner scope and request "
-                       "independent review. Do not create or assign implementation tasks "
+                       "Then wait for the owner to lock and finalize the plan in chat. Do not "
+                       "create "
+                       "or assign implementation tasks "
                        "before the verified plan PR merge.")
              : team->planning
                  ? QStringLiteral("The user plans the work with you first. Discuss the goal: "
@@ -1014,8 +1044,6 @@ TeamResult TeamCoordinator::removeMember(const qint64 teamId, const QString& ses
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
-    if (const auto refused = planningMergeReviewerRemovalRefusal(sessionId))
-        return {.error = refused};
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     if (auto refused = rules::canRemoveMember(*team, sessionId))

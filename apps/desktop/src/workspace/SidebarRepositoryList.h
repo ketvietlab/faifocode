@@ -35,6 +35,7 @@ struct SidebarTeam final {
     // T-89: why the branch's + takes no member (team_roles::fullReason), or empty when it can.
     QString addRefusal;
     QVariantList members;
+    QString activity;
 
     friend bool operator==(const SidebarTeam&, const SidebarTeam&) = default;
 };

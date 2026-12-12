@@ -88,16 +88,6 @@ bool TeamCoordinator::rebalanceReviewQueues(Team& team) {
 }
 
 void TeamCoordinator::reviewerLeft(Team& team, const QString& sessionId) {
-    if (const auto* active = team.activePlanningRound();
-        active && active->reviewer == sessionId &&
-        (active->state == planning::State::approved || active->state == planning::State::merging ||
-         active->state == planning::State::mergeFailed)) {
-        auto& round = team.planningRounds.last();
-        round.reviewer.clear();
-        round.reviewRequest.clear();
-        round.reviewedCommit.clear();
-        round.state = planning::State::waitingOwner;
-    }
     const ReviewSlot* leaving = team.reviewSlot(sessionId);
     if (!leaving)
         return;

@@ -22,4 +22,11 @@ void AgentWorkspaceView::requestTeamTask(const QString& teamName, const QString&
         emit teamTaskRequested(teamId, taskId);
 }
 
+void AgentWorkspaceView::requestOwnerPlanning(const QString& action, const QString& teamId,
+                                              const QString& roundId, const qint64 revision,
+                                              const QString& taskId) {
+    if (!localActionRefused())
+        emit ownerPlanningRequested(action, teamId, roundId, revision, taskId);
+}
+
 } // namespace faifocode

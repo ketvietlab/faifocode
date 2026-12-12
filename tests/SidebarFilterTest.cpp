@@ -81,16 +81,20 @@ QStringList verticalLayoutProblems(const SidebarRepositoryList& list) {
         int bottom = margins.top();
         bool first = true;
         for (int index = 0; index < layout->count(); ++index) {
-            const auto* part = layout->itemAt(index)->widget();
-            if (!part || !part->isVisible())
+            auto* item = layout->itemAt(index);
+            const auto* part = item->widget();
+            const auto* row = item->layout();
+            if ((!part && !row) || item->isEmpty())
                 continue;
+            const QRect bounds = part ? part->geometry() : row->geometry();
+            const auto name = part ? part->objectName() : QStringLiteral("layout %1").arg(index);
             const int expected = bottom + (first ? 0 : layout->spacing());
-            if (part->y() != expected)
+            if (bounds.top() != expected)
                 problems.append(QStringLiteral("%1/%2 y=%3 expected=%4")
-                                    .arg(container->objectName(), part->objectName())
-                                    .arg(part->y())
+                                    .arg(container->objectName(), name)
+                                    .arg(bounds.top())
                                     .arg(expected));
-            bottom = part->y() + part->height();
+            bottom = bounds.top() + bounds.height();
             first = false;
         }
         if (container->height() != bottom + margins.bottom())
@@ -345,7 +349,11 @@ class SidebarFilterTest final : public QObject {
         for (const bool remote : {false, true}) {
             ActivityBar sidebar;
             sidebar.setRemoteMachineSelected(remote);
-            sidebar.setRepositories(fixture());
+            auto repositories = fixture();
+            for (auto& repository : repositories)
+                for (auto& team : repository.teams)
+                    team.activity = QStringLiteral("Finalizing plan");
+            sidebar.setRepositories(repositories);
             sidebar.resize(240, 1400);
             sidebar.show();
             QVERIFY(QTest::qWaitForWindowExposed(&sidebar));

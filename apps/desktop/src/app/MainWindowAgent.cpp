@@ -131,6 +131,8 @@ void MainWindow::ensureAgentWorkspace() {
             &MainWindow::chooseFolder);
     connect(agentWorkspace_, &AgentWorkspaceView::teamTaskRequested, this,
             &MainWindow::openTeamTask);
+    connect(agentWorkspace_, &AgentWorkspaceView::ownerPlanningRequested, this,
+            &MainWindow::actOnOwnerPlanning);
     auto updateRepositoryName = [this, lastPath = QString()]() mutable {
         const auto path = agentWorkspace_->executionPath();
         if (lastPath == path)

@@ -360,11 +360,8 @@ bool SessionHost::teamLimitsMessage(const AgentMessageRecord& message) const {
 
 bool SessionHost::teamDeliveryAllowed(const AgentMessageRecord& message) const {
     const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
-    if (message.kind == "planning_review") {
-        const auto* plan = team ? team->activePlanningRound() : nullptr;
-        return plan && plan->state == teams::planning::State::waitingReview &&
-               plan->reviewer == message.toSession && plan->reviewRequest == message.id;
-    }
+    if (message.kind == "planning_review")
+        return false; // An older Engine may have queued an independent Planning review.
     return !managedPlanningAssignment(message) ||
            (planningDeliveryTask(message) && !teamAssignmentWaitsForCheckout(message));
 }

@@ -61,10 +61,7 @@ const QStringList& names() {
                                    QStringLiteral("team_planning_prepare"),
                                    QStringLiteral("team_planning_write"),
                                    QStringLiteral("team_planning_present"),
-                                   QStringLiteral("team_planning_review"),
                                    QStringLiteral("team_planning_read"),
-                                   QStringLiteral("team_planning_verdict"),
-                                   QStringLiteral("team_planning_merge"),
                                    QStringLiteral("team_tasks"),
                                    QStringLiteral("team_task_route_verify"),
                                    QStringLiteral("team_task_route_decide"),
@@ -100,14 +97,6 @@ QJsonArray teamTools() {
         "affected_tasks", QJsonObject{{"type", "array"},
                                       {"maxItems", 32},
                                       {"items", text("A running task whose scope would change.")}});
-    auto verdictProperties = planFence;
-    verdictProperties.insert("review_request", text("The daemon-issued review request ID."));
-    verdictProperties.insert("commit", text("The exact commit read for this review request."));
-    verdictProperties.insert("passed", flag("True only for a review with no findings."));
-    verdictProperties.insert("findings",
-                             QJsonObject{{"type", "array"},
-                                         {"maxItems", 12},
-                                         {"items", text("A bounded finding on the Markdown.")}});
     // T-93 (ADR 0123 §9): the branch `<type>/<slug>-t<n>` a task's worktree gets.
     const QJsonObject branchType{
         {QStringLiteral("type"), QStringLiteral("string")},
@@ -176,30 +165,14 @@ QJsonArray teamTools() {
              QStringLiteral("Planning leader: check or retry registration of the active checkout."),
              {{"round_id", text("The active Planning round ID.")}}, {"round_id"}),
         tool(QStringLiteral("team_planning_present"),
-             QStringLiteral(
-                 "Leader: present the exact drafted plan for the owner's scope decision."),
+             QStringLiteral("Leader: present the exact draft and list every continuing task whose "
+                            "scope will change for the owner's impact decision."),
              presentProperties, planRequired),
-        tool(QStringLiteral("team_planning_review"),
-             QStringLiteral(
-                 "Leader: publish the scoped revision and request independent Planning review."),
-             planFence, planRequired),
         tool(QStringLiteral("team_planning_read"),
-             QStringLiteral(
-                 "Read the exact current Markdown as the leader or assigned Planning reviewer."),
+             QStringLiteral("Planning leader: read the exact current Markdown."),
              {{"round_id", text("The active Planning round ID.")},
-              {"expected_revision", number("The exact Planning revision.", 0)},
-              {"review_request", text("Required for the independently assigned reviewer.")}},
+              {"expected_revision", number("The exact Planning revision.", 0)}},
              {"round_id", "expected_revision"}),
-        tool(QStringLiteral("team_planning_verdict"),
-             QStringLiteral(
-                 "Assigned Planning reviewer: record findings or a pass for the exact request."),
-             verdictProperties,
-             planRequired + QStringList{"review_request", "commit", "passed", "findings"}),
-        tool(QStringLiteral("team_planning_merge"),
-             QStringLiteral(
-                 "Leader only when merge policy allows it: request a head-fenced merge of the "
-                 "approved plan PR. A changed destination requires owner action."),
-             planFence, planRequired),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(
                  "Without task_id: one short row per task (id, title, state, round, owner, "
