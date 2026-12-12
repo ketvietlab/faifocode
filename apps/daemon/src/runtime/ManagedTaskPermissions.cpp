@@ -19,11 +19,14 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
         runtime_->cancelOwner(owner, "owner_invalid");
         return;
     }
-    const auto policy =
-        task.value("execution").toObject().value("origin_execution_policy").toString();
-    if (task.value("execution").toObject().value("verified_cleanup") == true &&
-        policy == "read-only" && execution.value("verified_cleanup") == true &&
-        execution.value("provider") == current->stored.adapter) {
+    const auto recorded = task.value("execution").toObject();
+    const auto policy = recorded.value("origin_execution_policy").toString();
+    // The daemon admitted this read-only cleanup under the task's recorded provider.
+    // The conversation can switch providers without changing the verified job.
+    if (task.value("kind") == "agent" && recorded.value("verified_cleanup") == true &&
+        policy == "read-only" && execution.value("origin_execution_policy") == policy &&
+        execution.value("verified_cleanup") == true &&
+        recorded.value("provider") == execution.value("provider")) {
         runtime_->permissionResolved(id, true);
         return;
     }
