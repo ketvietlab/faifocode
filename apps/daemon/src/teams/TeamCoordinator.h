@@ -536,6 +536,8 @@ class TeamCoordinator : public QObject {
     void endPlanningMergeSubmission(qint64 teamId);
     [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
                                                  const QString& messageId) const;
+    [[nodiscard]] bool dependencyResumeWaitsForTask(const QString& sessionId,
+                                                    const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
@@ -837,6 +839,7 @@ class TeamCoordinator : public QObject {
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
+    bool enqueueDependencyResumes(Team& team, const Team& before, QList<Update>& updates);
     void enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor,
                                    bool handover = false, const QString& reason = {});
     std::optional<TeamError> planningScopeEdit(const Team& team, const Task& task,

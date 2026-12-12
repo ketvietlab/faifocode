@@ -400,6 +400,8 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     team.changedAt = nowIso();
     // A commit that changes what a Ready task was accepted for withdraws that acceptance.
     QList<Update> committedUpdates = updates;
+    const bool resumesQueued = enqueueDependencyResumes(team, before, committedUpdates);
+    const bool atomicJournal = atomicUpdates || resumesQueued;
     refreshAcceptances(team, committedUpdates);
     rebalanceReviewQueues(team);
     stampChanges(team, before);
@@ -420,7 +422,7 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     }
     QString error;
     if (!journal_->saveTeam(team.id, before.revision, toJson(team), team.memberSessions(), &error,
-                            atomicUpdates ? records : QList<TeamUpdateRecord>{})) {
+                            atomicJournal ? records : QList<TeamUpdateRecord>{})) {
         team = before;
         return journalError(error);
     }
@@ -429,12 +431,26 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
         teamBySession_.remove(session);
     for (const QString& session : team.memberSessions())
         teamBySession_.insert(session, team.id);
-    if (!atomicUpdates)
+    if (!atomicJournal)
         for (const auto& record : records)
             (void)journal_->appendTeamUpdate(record);
     emit teamChanged(directoryJson(team));
     if (actionable)
         scheduleDigest(team.id);
+    if (resumesQueued) {
+        for (const auto& update : committedUpdates) {
+            if (update.kind != "dependencies_ready")
+                continue;
+            const auto session = update.data.value("session_id").toString();
+            if (const auto wait = waits_.constFind(session);
+                wait != waits_.cend() && wait->taskId == update.taskId)
+                cancelWait(session);
+        }
+    }
+    if (resumesQueued || (!team.outbox.isEmpty() &&
+                          std::any_of(committedUpdates.cbegin(), committedUpdates.cend(),
+                                      [](const Update& update) { return update.kind == "state"; })))
+        scheduleOutbox();
     if (team.reviewsWaiting())
         pumpReviews(team.id);
     return std::nullopt;

@@ -134,6 +134,17 @@ in `impact_options` while it is still eligible. The owner can use the same
 `team.planning.impact` command from the board against that merged revision. An
 `apply` decision queues a durable message to the leader. Recording a decision
 does not change the task's scope, state, assignee, or release.
+
+After Planning, the leader can edit only `depends_on` without rebinding the task
+to the merged plan. The change is audited with the previous and new dependencies.
+An explicit owner decision to keep the task's scope still applies, and combined
+edits to scope still require the normal Planning authorization. When the last
+dependency clears, an assigned, dependency-blocked task gets one durable resume
+message in its existing checkout. The message waits while the developer has another
+task in progress. The developer checks any remaining blocker and re-enters In
+progress through the normal transition. External and review blockers retain their
+own resolution flow.
+
 `team.planning.release` takes the merged round ID, revision and one `task_id`. This is an
 owner start instruction, not an agent decision or a new assignment. When the task already
 has an owner, the release and its assignment delivery intent are saved together. Direct

@@ -6,19 +6,6 @@
 
 namespace faifocode::daemon::teams {
 
-QString TeamCoordinator::planningAssignmentTask(const QString& sessionId,
-                                                const QString& messageId) const {
-    const auto* current = teamOf(sessionId);
-    if (current && !messageId.isEmpty())
-        for (const auto& value : current->outbox) {
-            const auto entry = value.toObject();
-            if (entry.value("planning_assignment").toBool() && entry.value("id") == messageId &&
-                entry.value("to") == sessionId)
-                return entry.value("task_id").toString();
-        }
-    return {};
-}
-
 void TeamCoordinator::enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor,
                                                 const bool handover, const QString& reason) {
     enqueuePlanningWake(
