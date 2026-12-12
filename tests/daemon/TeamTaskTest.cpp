@@ -417,16 +417,54 @@ class TeamTaskTest final : public QObject {
     }
 
     void unreadableManagedPlanningRecordCannotBecomeLegacy() {
-        const auto legacy = teamFromJson(QJsonObject{{"planning", true}});
+        const auto legacy =
+            teamFromJson(QJsonObject{{"planning", true}, {"planning_document_mode", false}});
         QVERIFY(legacy.planning);
         QVERIFY(!legacy.hasManagedPlanning());
         const QJsonArray unknown{QJsonObject{{"id", "unknown"}, {"state", "new_state"}}};
-        const auto unreadable =
-            teamFromJson(QJsonObject{{"planning", false}, {"planning_rounds", unknown}});
+        const auto unreadable = teamFromJson(QJsonObject{
+            {"planning", false}, {"planning_rounds", unknown}, {"planning_document_mode", false}});
         QVERIFY(unreadable.planning);
         QVERIFY(unreadable.hasManagedPlanning());
         QVERIFY(!unreadable.activePlanningRound());
         QCOMPARE(toJson(unreadable).value("planning_rounds").toArray(), unknown);
+    }
+
+    void anExistingPlanningRoundStopsBlockingTheBoard() {
+        const auto prerequisite = task("Shared changes");
+        const auto first = task("Optimization", {prerequisite});
+        QVERIFY(teams_->assignTask(team_, first, "dev1", "lead").ok());
+        Team older = *teams_->team(team_);
+        older.planning = true;
+        older.planApproved = false;
+        older.task(first)->assignmentHeld = true;
+        auto round = planning::create(1, older.integrationBranch);
+        round.state = planning::State::waitingOwner;
+        round.commit = QString(40, u'a');
+        older.planningRounds.append(round);
+        QJsonObject document = toJson(older);
+        document.remove("planning_document_mode");
+        QVERIFY(journal_->saveTeam(team_, older.revision, document, older.memberSessions()));
+
+        reopen();
+        const auto* loaded = teams_->team(team_);
+        QVERIFY(loaded->planningDocument);
+        QVERIFY(loaded->planApproved);
+        QVERIFY(!loaded->activePlanningRound());
+        const auto* archived = loaded->planningRoundById(round.id);
+        QVERIFY(archived);
+        QCOMPARE(archived->commit, round.commit);
+        QVERIFY(!get(first).assignmentHeld);
+        QCOMPARE(loaded->outbox.size(), 1);
+        const auto oldPlanAction = teams_->startPlanning(
+            team_, {{"expected_team_revision", loaded->revision}, {"request_id", "legacy-action"}},
+            "user");
+        QVERIFY(!oldPlanAction.ok());
+        QVERIFY(teams_->updateTask(team_, first, {{"depends_on", QJsonArray{}}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, first, state::inProgress, "dev1").ok());
+        const int queued = teams_->team(team_)->outbox.size();
+        reopen();
+        QCOMPARE(teams_->team(team_)->outbox.size(), queued);
     }
 
     void retiredPlanningReviewsReturnToOwner() {

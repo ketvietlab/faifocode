@@ -121,6 +121,7 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamDialogs.h
     src/teams/TeamPage.cpp
     src/teams/TeamPagePlanning.cpp
+    src/teams/TeamPagePlanDocument.cpp
     src/teams/TeamPage.h
     src/teams/TeamPageParts.cpp
     src/teams/TeamPageParts.h

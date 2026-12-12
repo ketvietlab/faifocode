@@ -539,6 +539,8 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
                                                  const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
+    TeamResult savePlanDocument(qint64 teamId, qint64 expectedRevision, const QString& markdown,
+                                const QString& actor);
     std::optional<TeamError> remove(qint64 teamId);
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
     // kept in the journal. Only `turn_budget` for now; changing it changes no team.
@@ -839,6 +841,7 @@ class TeamCoordinator : public QObject {
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
+    void restoreDocumentPlanning(qint64 teamId);
     void enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor,
                                    bool handover = false, const QString& reason = {});
     std::optional<TeamError> planningScopeEdit(const Team& team, const Task& task,

@@ -58,6 +58,8 @@ QJsonObject tool(const QString& name, const QString& description, const QJsonObj
 
 const QStringList& names() {
     static const QStringList value{QStringLiteral("team_get"),
+                                   QStringLiteral("team_plan_read"),
+                                   QStringLiteral("team_plan_write"),
                                    QStringLiteral("team_planning_prepare"),
                                    QStringLiteral("team_planning_write"),
                                    QStringLiteral("team_planning_present"),
@@ -151,6 +153,16 @@ QJsonArray teamTools() {
              QStringLiteral("Your team: its goal, settings, members with roles and lanes, and "
                             "your own role and lane."),
              {}),
+        tool(QStringLiteral("team_plan_read"),
+             QStringLiteral("Leader: read the team's shared Markdown plan and its revision "
+                            "before splitting planned work into tasks."),
+             {}),
+        tool(QStringLiteral("team_plan_write"),
+             QStringLiteral("Leader: update the shared Markdown plan. Task assignment and "
+                            "execution follow the ordinary team workflow."),
+             {{"expected_revision", number("The revision from team_plan_read.", 0)},
+              {"markdown", text("Complete Markdown content, up to 64 KiB.")}},
+             {"expected_revision", "markdown"}),
         tool(QStringLiteral("team_planning_write"),
              QStringLiteral(
                  "Planning leader only: commit English Markdown to the registered "

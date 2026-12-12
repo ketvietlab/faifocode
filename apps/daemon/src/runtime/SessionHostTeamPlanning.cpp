@@ -32,7 +32,67 @@ QJsonObject result(const teams::TeamCoordinator& coordinator, const teams::TeamR
     return {{"ok", true}, {"team", team ? coordinator.teamJson(*team) : QJsonObject{}}};
 }
 
+QJsonObject planDocument(const teams::Team& team) {
+    return {{"ok", true},
+            {"revision", team.planRevision},
+            {"markdown", team.planMarkdown},
+            {"file_name", "team-plan.md"}};
+}
+
 } // namespace
+
+void SessionHost::teamPlanDocument(qint64 teamId, const QString& actor, bool write,
+                                   const QJsonObject& payload, CommandCallback done) {
+    const auto* team = teams_ ? teams_->team(teamId) : nullptr;
+    if (!team || !team->planningDocument) {
+        done(refused("plan_unavailable", "This team has no Markdown plan."));
+        return;
+    }
+    const auto* member = team->member(actor);
+    if (actor != "user" && (!member || member->role != teams::role::leader)) {
+        done(refused("forbidden", "Only the owner and the leader can access the plan."));
+        return;
+    }
+    if (write) {
+        if (!payload.value("markdown").isString()) {
+            done(refused("invalid_payload", "Supply plan Markdown."));
+            return;
+        }
+        const auto applied =
+            teams_->savePlanDocument(teamId, payload.value("expected_revision").toInteger(-1),
+                                     payload.value("markdown").toString(), actor);
+        done(applied.ok() ? planDocument(*teams_->team(teamId))
+                          : refused(applied.error->code, applied.error->message));
+        return;
+    }
+    if (team->planRevision == 0) {
+        for (auto it = team->planningRounds.crbegin(); it != team->planningRounds.crend(); ++it) {
+            if (it->commit.isEmpty() || it->repository.isEmpty())
+                continue;
+            readDesktopPlan(
+                teamId, {{"round_id", it->id}, {"expected_revision", it->revision}},
+                [this, teamId, actor, done](const QJsonObject& previous) {
+                    const auto* current = teams_->team(teamId);
+                    const auto* member = current ? current->member(actor) : nullptr;
+                    if (!current || !current->planningDocument ||
+                        (actor != "user" && (!member || member->role != teams::role::leader))) {
+                        done(refused("forbidden", "The plan or team membership changed."));
+                        return;
+                    }
+                    auto document = planDocument(*current);
+                    if (current->planRevision == 0) {
+                        if (previous.value("ok").toBool())
+                            document.insert("markdown", previous.value("markdown"));
+                        else
+                            document.insert("previous_unavailable", true);
+                    }
+                    done(document);
+                });
+            return;
+        }
+    }
+    done(planDocument(*team));
+}
 
 void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 generation,
                                         const QJsonObject& payload, CommandCallback done) {
@@ -142,6 +202,11 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
     if (conversation == sessions_.cend() || conversation->stored.generation != generation ||
         !team) {
         done(refused("forbidden", "The Planning member session expired."));
+        return;
+    }
+    if (team->planningDocument) {
+        done(refused("planning_retired", "Read or update the shared plan with team_plan_read "
+                                         "or team_plan_write. Task commands apply directly."));
         return;
     }
     if (action == "write") {

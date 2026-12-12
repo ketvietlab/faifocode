@@ -1,5 +1,7 @@
 # A team can plan with the user before the leader creates tasks
 
+Superseded for current teams by the [shared Markdown plan](2026-12-12-team-plan-document.md). The round contract remains for older clients.
+
 Status: accepted. Amends [ADR 0114](0114-agent-teams.md) (how the leader starts).
 
 This describes the legacy Planning flag. The repository-backed round contract is

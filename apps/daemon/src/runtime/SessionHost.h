@@ -605,6 +605,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                      const teams::planning::PullRequest& fact,
                                      CommandCallback done);
     void readDesktopPlan(qint64 teamId, const QJsonObject& payload, CommandCallback done);
+    void teamPlanDocument(qint64 teamId, const QString& actor, bool write,
+                          const QJsonObject& payload, CommandCallback done);
     QSet<qint64> planningOperations_;
     // The member a leader names by its conversation number; empty when it is not on the team.
     [[nodiscard]] QString teamMemberByNumber(const teams::Team& team, const QString& number) const;

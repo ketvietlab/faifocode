@@ -548,6 +548,13 @@ QJsonObject toJson(const Team& team) {
     }
     if (team.sidebarRepository)
         json.insert(QStringLiteral("sidebar_repository"), *team.sidebarRepository);
+    json.insert("planning_document_mode", team.planningDocument);
+    if (team.planningDocument) {
+        json.insert("draft_plan_at_start", team.draftPlanAtStart);
+        json.insert("plan_revision", team.planRevision);
+        if (team.planRevision > 0)
+            json.insert("plan_markdown", team.planMarkdown);
+    }
     if (!team.unreadablePlanningRounds.isUndefined()) {
         json.insert(QStringLiteral("planning_rounds"), team.unreadablePlanningRounds);
     } else if (!team.planningRounds.isEmpty()) {
@@ -603,6 +610,12 @@ Team teamFromJson(const QJsonObject& json) {
         }
         team.planning = !valid || team.activePlanningRound();
     }
+    team.planningDocument = json.value("planning_document_mode").toBool(true);
+    team.draftPlanAtStart = json.value("draft_plan_at_start").toBool();
+    team.planRevision = json.value("plan_revision").toInteger();
+    team.planMarkdown = json.value("plan_markdown").toString();
+    if (team.planningDocument)
+        team.planning = false;
     team.paused = json.value(QStringLiteral("paused")).toBool();
     team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();

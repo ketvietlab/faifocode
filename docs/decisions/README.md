@@ -52,3 +52,4 @@ decision, retain the old record and link both documents.
 - [The leader is woken at once; a reviewer keeps one context per pull request](2026-12-09-leader-woken-at-once-reviewer-context-per-pr.md)
 - [The Pro desktop reaches Windows users through the Microsoft Store as an MSIX](2026-12-08-windows-store-msix.md)
 - [A team can plan with the user before the leader creates tasks](2026-12-09-team-planning-first.md)
+- [Team Planning is a shared Markdown document](2026-12-12-team-plan-document.md)

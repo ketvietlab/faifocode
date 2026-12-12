@@ -40,6 +40,8 @@ TeamResult TeamCoordinator::releasePlanningTask(const qint64 teamId, const QJson
     if (!team || actorRole(*team, actor) != QStringLiteral("user"))
         return {.error = TeamError{"forbidden",
                                    "Only the authenticated owner releases a Planning task."}};
+    if (team->planningDocument)
+        return {.error = TeamError{"planning_retired", "Team tasks can be assigned directly."}};
     const auto* merged = team->lastMergedPlan();
     if (!merged || team->planning || merged->id != payload.value("round_id").toString() ||
         merged->revision != payload.value("expected_revision").toInteger(-1))
@@ -106,6 +108,9 @@ TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject
     if (actorRole(*team, actor) != QStringLiteral("user"))
         return {.error = TeamError{QStringLiteral("forbidden"),
                                    QStringLiteral("Only the user starts a Planning round.")}};
+    if (team->planningDocument)
+        return {.error =
+                    TeamError{"planning_retired", "Open the team's Markdown plan on the board."}};
     const auto expected = input.value(QStringLiteral("expected_team_revision")).toInteger(-1);
     const auto requestId = input.value(QStringLiteral("request_id")).toString();
     if (expected < 0 || requestId.isEmpty() || requestId.size() > 128 ||
@@ -240,6 +245,8 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     const bool planning = value.toBool();
     if (planning == team.planning)
         return std::nullopt;
+    if (team.planningDocument)
+        return TeamError{"planning_retired", "Open the team's Markdown plan on the board."};
     if (team.hasManagedPlanning())
         return TeamError{QStringLiteral("planning_conflict"),
                          QStringLiteral("Use the Planning commands. An active round ends only "

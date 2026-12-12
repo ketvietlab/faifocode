@@ -41,6 +41,8 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     Team* team = mutableTeam(teamId);
     if (!team)
         return refusal("team_not_found", "The team no longer exists.");
+    if (team->planningDocument)
+        return refusal("planning_retired", "Use the team's shared Markdown plan.");
     const auto role = actorRole(*team, actor);
     const bool owner = role == QStringLiteral("user");
     const bool leader = role == role::leader;

@@ -298,9 +298,13 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     planning_->setObjectName(QStringLiteral("teamPlanningFirst"));
     planning_->setWordWrap(true);
     const auto updatePlanningCopy = [this] {
-        planning_->setText(teams_->planningSupported()
-                               ? tr("Plan with the leader first")
-                               : tr("Plan with the leader first (legacy: end Planning manually)"));
+        if (teams_->planDocumentSupported())
+            planning_->setText(tr("Ask the leader to draft a Markdown plan"));
+        else
+            planning_->setText(
+                teams_->planningSupported()
+                    ? tr("Plan with the leader first")
+                    : tr("Plan with the leader first (legacy: end Planning manually)"));
     };
     connect(teams_, &TeamDirectory::planningSupportChanged, this, updatePlanningCopy);
     updatePlanningCopy();
@@ -411,7 +415,9 @@ QJsonObject NewTeamForm::payload() const {
                        {QStringLiteral("plan"),
                         QJsonObject{{QStringLiteral("leader"), agents_.value(leader).json()},
                                     {QStringLiteral("developers"), developers}}}};
-    if (teams_->planningSupported())
+    if (teams_->planDocumentSupported())
+        result.insert(QStringLiteral("planning_mode"), QStringLiteral("document"));
+    else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
     // T-23: two reviewers go as "reviewers", both on the reviewer's agent; one stays "reviewer".
     QJsonObject plan = result.value(QStringLiteral("plan")).toObject();
