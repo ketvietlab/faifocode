@@ -43,8 +43,6 @@ void scheduleFlush(QTimer& timer, int delay) {
 } // namespace
 
 SessionHost::~SessionHost() {
-    delete pullRequestStreams_;
-    pullRequestStreams_ = nullptr;
     stopScheduleRunner();
     deltaFlush_.stop();
     // Questions to git nobody will read: the ones not started are dropped; the pool's own
@@ -76,6 +74,8 @@ SessionHost::~SessionHost() {
     // child cleanup runs after C++ members have already been destroyed.
     delete managedTasks_;
     managedTasks_ = nullptr;
+    delete pullRequestStreams_;
+    pullRequestStreams_ = nullptr;
 }
 
 bool SessionHost::deferJournalEvent(Session& session, const QString& type,

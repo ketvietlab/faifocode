@@ -1,6 +1,7 @@
 // ADR 0118: the pull request probe. `gh` is the tool the app's agents already use and sign in
 // with; without it, or offline, every pull request is unknown and nothing is marked done.
 #include "runtime/TeamPullRequests.h"
+#include "runtime/TeamGit.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "teams/TeamCompletionPolicy.h"
 
@@ -12,6 +13,7 @@
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -81,21 +83,14 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
     return parse(process.readAllStandardOutput());
 }
 
-QJsonArray readWorkflowRuns(const QString& program, const QString& route, const QString& head,
-                            int timeoutMs, const std::atomic_bool* cancelled) {
+QJsonObject readActions(const QString& program, const QString& host, const QString& endpoint,
+                        int timeoutMs, const std::atomic_bool* cancelled) {
     if (timeoutMs <= 0 || (cancelled && cancelled->load()))
         return {};
-    static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
-    if (!sha.match(head).hasMatch())
-        return {};
-    const QString slug = route.section(u'/', 3, 4);
     QProcess process;
     process.setProcessEnvironment(ghEnvironment());
     process.setStandardErrorFile(QProcess::nullDevice());
-    process.start(
-        program,
-        {QStringLiteral("api"), QStringLiteral("--hostname"), QStringLiteral("github.com"),
-         QStringLiteral("repos/%1/actions/runs?head_sha=%2&per_page=100").arg(slug, head)});
+    process.start(program, {QStringLiteral("api"), QStringLiteral("--hostname"), host, endpoint});
     QElapsedTimer elapsed;
     elapsed.start();
     QByteArray body;
@@ -113,33 +108,57 @@ QJsonArray readWorkflowRuns(const QString& program, const QString& route, const 
     if (body.size() > 4 * 1024 * 1024 || process.exitStatus() != QProcess::NormalExit ||
         process.exitCode() != 0)
         return {};
+    return QJsonDocument::fromJson(body).object();
+}
+
+bool validHead(const QString& head) {
+    static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
+    return sha.match(head).hasMatch();
+}
+
+QJsonObject workflowRun(const QJsonObject& run, const QString& slug) {
+    const QString head = run.value("head_sha").toString();
+    if (!validHead(head) ||
+        run.value("repository").toObject().value("full_name").toString().toLower() != slug)
+        return {};
+    const qint64 id = run.value("id").toInteger();
+    const int attempt = run.value("run_attempt").toInt();
+    const QString status = run.value("status").toString();
+    const QString conclusion = run.value("conclusion").toString();
+    static const QSet<QString> statuses{"requested", "waiting",     "pending",
+                                        "queued",    "in_progress", "completed"};
+    static const QSet<QString> conclusions{"success",         "failure", "cancelled",
+                                           "neutral",         "skipped", "timed_out",
+                                           "action_required", "stale",   "startup_failure"};
+    const QDateTime updated =
+        QDateTime::fromString(run.value("updated_at").toString(), Qt::ISODate);
+    if (id <= 0 || attempt <= 0 || !statuses.contains(status) || !updated.isValid())
+        return {};
+    return {{"run_id", QString::number(id)},
+            {"attempt", attempt},
+            {"head_commit", head},
+            {"status", status},
+            {"conclusion", conclusions.contains(conclusion) ? conclusion : QString{}},
+            {"updated_at", updated.toUTC().toString(Qt::ISODateWithMs)}};
+}
+
+QJsonArray readWorkflowRuns(const QString& program, const QString& route, const QString& head,
+                            int timeoutMs, const std::atomic_bool* cancelled) {
+    if (!validHead(head))
+        return {};
+    const QString slug = route.section(u'/', 3, 4);
     const auto runs =
-        QJsonDocument::fromJson(body).object().value(QStringLiteral("workflow_runs")).toArray();
+        readActions(
+            program, QStringLiteral("github.com"),
+            QStringLiteral("repos/%1/actions/runs?head_sha=%2&per_page=100").arg(slug, head),
+            timeoutMs, cancelled)
+            .value("workflow_runs")
+            .toArray();
     QJsonArray result;
     for (const auto& value : runs) {
-        const auto run = value.toObject();
-        if (run.value("head_sha").toString() != head ||
-            run.value("repository").toObject().value("full_name").toString().toLower() != slug)
-            continue;
-        const qint64 id = run.value("id").toInteger();
-        const int attempt = run.value("run_attempt").toInt();
-        const QString status = run.value("status").toString();
-        const QString conclusion = run.value("conclusion").toString();
-        static const QSet<QString> statuses{"requested", "waiting",     "pending",
-                                            "queued",    "in_progress", "completed"};
-        static const QSet<QString> conclusions{"success",         "failure", "cancelled",
-                                               "neutral",         "skipped", "timed_out",
-                                               "action_required", "stale",   "startup_failure"};
-        const QDateTime updated =
-            QDateTime::fromString(run.value("updated_at").toString(), Qt::ISODate);
-        if (id <= 0 || attempt <= 0 || !statuses.contains(status) || !updated.isValid())
-            continue;
-        result.append(
-            QJsonObject{{"run_id", QString::number(id)},
-                        {"attempt", attempt},
-                        {"status", status},
-                        {"conclusion", conclusions.contains(conclusion) ? conclusion : QString{}},
-                        {"updated_at", updated.toUTC().toString(Qt::ISODateWithMs)}});
+        const auto run = workflowRun(value.toObject(), slug);
+        if (run.value("head_commit") == head)
+            result.append(run);
     }
     return result;
 }
@@ -148,22 +167,26 @@ QJsonObject summarizeChecks(const QJsonValue& value) {
     QJsonObject counts;
     if (!value.isArray())
         return counts;
-    counts = {{"pending", 0}, {"succeeded", 0}, {"failed", 0}, {"other", 0}};
+    counts = {{"pending", 0},   {"succeeded", 0}, {"failed", 0},
+              {"cancelled", 0}, {"other", 0},     {"unknown", 0}};
     for (const auto& item : value.toArray()) {
         const auto check = item.toObject();
         const QString state = check.value("state").toString();
         const QString status = check.value("status").toString();
         const QString conclusion = check.value("conclusion").toString();
-        QString key = QStringLiteral("other");
+        QString key = QStringLiteral("unknown");
         if ((!status.isEmpty() && status != "COMPLETED") || state == "PENDING" ||
             state == "EXPECTED")
             key = QStringLiteral("pending");
         else if (state == "SUCCESS" || conclusion == "SUCCESS")
             key = QStringLiteral("succeeded");
+        else if (conclusion == "CANCELLED")
+            key = QStringLiteral("cancelled");
+        else if (conclusion == "SKIPPED" || conclusion == "NEUTRAL")
+            key = QStringLiteral("other");
         else if (state == "ERROR" || state == "FAILURE" || conclusion == "FAILURE" ||
-                 conclusion == "CANCELLED" || conclusion == "TIMED_OUT" ||
-                 conclusion == "ACTION_REQUIRED" || conclusion == "STARTUP_FAILURE" ||
-                 conclusion == "STALE")
+                 conclusion == "TIMED_OUT" || conclusion == "ACTION_REQUIRED" ||
+                 conclusion == "STARTUP_FAILURE" || conclusion == "STALE")
             key = QStringLiteral("failed");
         counts.insert(key, counts.value(key).toInt() + 1);
     }
@@ -243,6 +266,70 @@ QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStri
         stopped = timedOut;
     }
     return facts;
+}
+
+QJsonObject pinnedRepository(const QString& directory) {
+    auto origin =
+        team_git::output(directory, {"remote", "get-url", "origin"}).value_or(QString{}).trimmed();
+    if (teams::completion::repositoryId(origin).isEmpty())
+        return {};
+    if (origin.startsWith("git@") && !origin.contains("://"))
+        origin = QStringLiteral("ssh://") + origin.replace(u':', u'/');
+    const QUrl url(origin);
+    const auto parts = url.path().split(u'/', Qt::SkipEmptyParts);
+    static const QRegularExpression hostPattern(QStringLiteral(R"(\A[a-zA-Z0-9][a-zA-Z0-9.-]*\z)"));
+    if (parts.size() != 2 || !hostPattern.match(url.host()).hasMatch())
+        return {};
+    QString name = parts[1];
+    if (name.endsWith(".git"))
+        name.chop(4);
+    return {{"host", url.host().toLower()}, {"repository", (parts[0] + u'/' + name).toLower()}};
+}
+
+QString jobPullRequest(const QJsonObject& execution) {
+    if (!execution.contains("pull_request"))
+        return {};
+    return QStringLiteral("https://%1/%2/pull/%3")
+        .arg(execution.value("host").toString(), execution.value("repository").toString(),
+             QString::number(execution.value("pull_request").toInteger()));
+}
+
+QJsonObject readJob(const QJsonObject& execution, const QString& tool,
+                    const std::atomic_bool* cancelled) {
+    const QString program = tool.isEmpty() ? findGh() : tool;
+    if (program.isEmpty() || (cancelled && cancelled->load()))
+        return {};
+    const QString host = execution.value("host").toString();
+    const QString slug = execution.value("repository").toString();
+    const QString route = jobPullRequest(execution);
+    if (!route.isEmpty()) {
+        bool timedOut = false;
+        const auto fact = askOne(execution.value("cwd").toString(), program, route, 7000, cancelled,
+                                 &timedOut, true);
+        if (fact.url.compare(route, Qt::CaseInsensitive) != 0 || !validHead(fact.headCommit) ||
+            fact.checkRollup.isEmpty())
+            return {};
+        QJsonObject result{{"host", host},
+                           {"repository", slug},
+                           {"pull_request", execution.value("pull_request")},
+                           {"head_commit", fact.headCommit},
+                           {"checks", fact.checkRollup},
+                           {"pr_state", fact.state}};
+        if (fact.headCommit != execution.value("head_commit"))
+            result.insert("outcome", "head_changed");
+        return result;
+    }
+    const QString id = execution.value("run_id").toString();
+    const int attempt = execution.value("attempt").toInt();
+    QString endpoint = QStringLiteral("repos/%1/actions/runs/%2").arg(slug, id);
+    if (attempt > 0)
+        endpoint += QStringLiteral("/attempts/%1").arg(attempt);
+    auto run = workflowRun(readActions(program, host, endpoint, 7000, cancelled), slug);
+    if (run.value("run_id") != id || (attempt > 0 && run.value("attempt") != attempt))
+        return {};
+    run.insert("host", host);
+    run.insert("repository", slug);
+    return run;
 }
 
 QString parseLink(const QByteArray& json) {

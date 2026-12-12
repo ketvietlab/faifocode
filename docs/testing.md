@@ -2469,7 +2469,11 @@ Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup
 workflow attempts and existing accepted-head completion regressions. Run the
 team store, tasks, reviews and protocol targets as well. Shared daemon header
 and CMake wiring changes require a full Pro build and unfiltered CTest suite.
-Use fake CLI and provider fixtures without live provider opt-ins.
+Run the managed job IPC, host, origin host, ledger, and agent background-tool
+suites for changes to the typed wait. The IPC fixture covers fake GitHub CLI
+reads, pinned rerun attempts, a PR with multiple checks and preview fallback,
+start retry, Stop, deadline and failed reads. Use fake CLI and provider
+fixtures without live provider opt-ins.
 
 ## Evidence-gated team routing (ADR 0129)
 

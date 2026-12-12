@@ -640,14 +640,27 @@ class TeamDoneTest final : public QObject {
             return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
         };
         const QString url = QStringLiteral("https://github.com/octo/widgets/pull/4");
-        QVERIFY(write(
-            "pr.json",
-            R"({"state":"CLOSED","headRefName":"feat/a","baseRefName":"integration","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","url":"https://github.com/octo/widgets/pull/4","statusCheckRollup":[{"status":"IN_PROGRESS"},{"state":"SUCCESS"},{"status":"COMPLETED","conclusion":"FAILURE"}]})"));
-        QVERIFY(write("runs.json", R"({"workflow_runs":[
-            {"id":111,"run_attempt":2,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"completed","conclusion":"cancelled","updated_at":"2026-01-01T00:00:00Z","repository":{"full_name":"octo/widgets"}},
-            {"id":112,"run_attempt":1,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"queued","updated_at":"2026-01-01T00:00:00Z","repository":{"full_name":"octo/widgets"}},
-            {"id":113,"run_attempt":1,"head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","status":"completed","conclusion":"success","updated_at":"2026-01-01T00:00:00Z","repository":{"full_name":"octo/widgets"}}
-        ]})"));
+        QVERIFY(write("pr.json",
+                      "{\"state\":\"CLOSED\",\"headRefName\":\"feat/"
+                      "a\",\"baseRefName\":\"integration\",\"headRefOid\":"
+                      "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"url\":\"https://github.com/"
+                      "octo/widgets/pull/"
+                      "4\",\"statusCheckRollup\":[{\"status\":\"IN_PROGRESS\"},{\"state\":"
+                      "\"SUCCESS\"},{\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"}]}"));
+        QVERIFY(write("runs.json",
+                      "{\"workflow_runs\":[\n            "
+                      "{\"id\":111,\"run_attempt\":2,\"head_sha\":"
+                      "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"completed\","
+                      "\"conclusion\":\"cancelled\",\"updated_at\":\"2026-01-01T00:00:00Z\","
+                      "\"repository\":{\"full_name\":\"octo/widgets\"}},\n            "
+                      "{\"id\":112,\"run_attempt\":1,\"head_sha\":"
+                      "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"queued\","
+                      "\"updated_at\":\"2026-01-01T00:00:00Z\",\"repository\":{\"full_name\":"
+                      "\"octo/widgets\"}},\n            "
+                      "{\"id\":113,\"run_attempt\":1,\"head_sha\":"
+                      "\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"status\":\"completed\","
+                      "\"conclusion\":\"success\",\"updated_at\":\"2026-01-01T00:00:00Z\","
+                      "\"repository\":{\"full_name\":\"octo/widgets\"}}\n        ]}"));
         QList<qint64> wakes;
         TeamPullRequestStreams stream(
             [&](qint64 teamId, const QString& route) {

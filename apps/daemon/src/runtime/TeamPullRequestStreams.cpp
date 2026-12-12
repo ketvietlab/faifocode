@@ -51,10 +51,26 @@ void TeamPullRequestStreams::watch(const qint64 teamId, const QSet<QString>& rou
     refresh();
 }
 
+void TeamPullRequestStreams::watchJob(const QString& id, const QString& url,
+                                      std::function<void()> wake) {
+    const QString pinned = route(url);
+    if (!pinned.isEmpty()) {
+        jobs_.insert(id, {pinned, std::move(wake)});
+        refresh();
+    }
+}
+
+void TeamPullRequestStreams::unwatchJob(const QString& id) {
+    if (jobs_.remove(id))
+        refresh();
+}
+
 void TeamPullRequestStreams::refresh() {
     QSet<QString> wanted;
     for (const auto& routes : std::as_const(routes_))
         wanted.unite(routes);
+    for (const auto& job : std::as_const(jobs_))
+        wanted.insert(job.route);
     int running = 0;
     for (auto it = subscriptions_.begin(); it != subscriptions_.end();) {
         if (!wanted.contains(it.key())) {
@@ -183,6 +199,9 @@ void TeamPullRequestStreams::wake(const QString& route) {
     for (auto it = routes_.cbegin(); it != routes_.cend(); ++it)
         if (it->contains(route))
             wake_(it.key(), route);
+    for (const auto& job : std::as_const(jobs_))
+        if (job.route == route)
+            job.wake();
 }
 
 } // namespace faifocode::daemon

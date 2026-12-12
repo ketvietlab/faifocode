@@ -44,6 +44,8 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
         record.insert("output_size", *change.outputSize);
     if (change.outputTruncated)
         record.insert("output_truncated", *change.outputTruncated);
+    if (terminal(change.state) && record.value("kind") == "github" && !change.result.isEmpty())
+        record.insert("result", change.result);
     if (!change.errorCode.isEmpty())
         record.insert("error", change.errorCode);
     if (change.state == "running") {
@@ -119,7 +121,7 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
                             {"summary", change.summary.left(512)},
                             {"output_reference", id}};
         for (const auto* key :
-             {"exit_code", "error", "reason", "output_size", "output_truncated"}) {
+             {"exit_code", "error", "reason", "output_size", "output_truncated", "result"}) {
             const auto value = record.value(QLatin1String(key));
             if (!value.isNull() && !value.isUndefined() && value != QStringLiteral(""))
                 payload.insert(QLatin1String(key), value);

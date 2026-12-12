@@ -19,6 +19,8 @@ class TeamPullRequestStreams final : public QObject {
 
     static QString route(const QString& url);
     void watch(qint64 teamId, const QSet<QString>& routes);
+    void watchJob(const QString& id, const QString& route, std::function<void()> wake);
+    void unwatchJob(const QString& id);
 
   private:
     struct Subscription {
@@ -42,6 +44,11 @@ class TeamPullRequestStreams final : public QObject {
     Wake wake_;
     QString program_;
     QHash<qint64, QSet<QString>> routes_;
+    struct JobWatch {
+        QString route;
+        std::function<void()> wake;
+    };
+    QHash<QString, JobWatch> jobs_;
     QHash<QString, Subscription> subscriptions_;
     qint64 unsupportedUntil_{};
 };

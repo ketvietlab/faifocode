@@ -1,5 +1,6 @@
 // ADR 0114: the session runtime's side of agent teams.
 #include "runtime/SessionHost.h"
+#include "runtime/TeamPullRequestStreams.h"
 
 #include "agents/AgentInstructions.h"
 #include "protocol/DaemonProtocol.h"
@@ -200,6 +201,10 @@ void SessionHost::loadTeams() {
 
 void SessionHost::startTeams() {
     teams_ = new teams::TeamCoordinator(journal_, static_cast<teams::TeamHostPort*>(this), this);
+    connect(teams_, &teams::TeamCoordinator::teamRemoved, this, [this](const QString& id) {
+        if (pullRequestStreams_)
+            githubStreams()->watch(id.toLongLong(), {});
+    });
     // T-28: a team command is answered before the git and the messages it sets off.
     teams_->setDeferSending(true);
     loadTeams();

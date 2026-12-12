@@ -35,6 +35,12 @@ ask(const QString& directory, const QStringList& urls, const QString& program = 
     Limits limits = {}, const std::atomic_bool* cancelled = nullptr,
     const MonitoredBranches& branches = {});
 
+// Typed managed jobs resolve origin from the owner's authorized Git directory.
+[[nodiscard]] QJsonObject pinnedRepository(const QString& directory);
+[[nodiscard]] QString jobPullRequest(const QJsonObject& execution);
+[[nodiscard]] QJsonObject readJob(const QJsonObject& execution, const QString& tool,
+                                  const std::atomic_bool* cancelled);
+
 // T-3: where to look for the pull request opened from a task's branch.
 struct Lookup final {
     QString taskId;

@@ -52,6 +52,18 @@ inline QJsonArray tools() {
          {"effort", string("Optional supported effort; defaults to the owner.")},
          {"cwd", string("Optional existing directory within the owner's workspace.")}},
         {"prompt"});
+    auto github =
+        object({{"run_id", string("GitHub Actions run ID as a decimal string.")},
+                {"attempt", QJsonObject{{"type", "integer"},
+                                        {"minimum", 1},
+                                        {"description", "Pin a known workflow attempt."}}},
+                {"pull_request", QJsonObject{{"type", "integer"}, {"minimum", 1}}},
+                {"head_commit", string("Full SHA of the pull request head to wait for.")},
+                {"cwd", string("Optional Git directory within the owner's workspace.")}},
+               {});
+    github.insert("oneOf",
+                  QJsonArray{QJsonObject{{"required", QJsonArray{"run_id"}}},
+                             QJsonObject{{"required", QJsonArray{"pull_request", "head_commit"}}}});
     const QJsonObject runsOn{
         {"type", "array"},
         {"minItems", 1},
@@ -67,7 +79,7 @@ inline QJsonArray tools() {
     return {
         tool(
             "background_task_start",
-            "Start FaifoEngine-owned background work. Choose kind process or agent and its "
+            "Start FaifoEngine-owned background work. Choose kind process, agent or github and its "
             "matching "
             "execution_spec. "
             "Use one stable client_request_id per intended job and reuse the exact spec when "
@@ -81,10 +93,10 @@ inline QJsonArray tools() {
             object(
                 {{"client_request_id",
                   string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
-                 {"kind",
-                  QJsonObject{{"type", "string"}, {"enum", QJsonArray{"process", "agent"}}}},
+                 {"kind", QJsonObject{{"type", "string"},
+                                      {"enum", QJsonArray{"process", "agent", "github"}}}},
                  {"title", string("Short description, at most 256 UTF-8 bytes.")},
-                 {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent}}}},
+                 {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent, github}}}},
                  {"runs_on", runsOn},
                  {"on_completion",
                   QJsonObject{{"type", "string"},
@@ -161,9 +173,10 @@ inline QString instructions() {
         "Do not poll, sleep or "
         "ask a watchdog to infer completion. A job that can wake you can also send one notice "
         "when it is still queued well before its timeout. Start long builds and tests as jobs. "
-        "For CI runs and pull request checks, run a command that waits for "
-        "the result, such as `gh run watch <run-id> --exit-status` or `gh pr checks <number> "
-        "--watch`, as a background_task_start process job with a timeout longer than the run. "
+        "For CI runs and pull request checks, wait for the result via background_task_start with "
+        "kind github. Use execution_spec with "
+        "run_id (a string) and optional attempt, or pull_request and head_commit. "
+        "The Engine pins the repository from the authorized workspace's Git origin. "
         "Handle an inline result now or end the turn on a background reply. Never schedule "
         "a later look at CI. "
         "A permission request, user Stop "

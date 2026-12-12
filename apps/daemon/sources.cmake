@@ -49,6 +49,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/executor/NativeProcessIdentity.cpp
     src/runtime/executor/NativeJobControlAddress.cpp
     src/runtime/ManagedTaskRuntime.cpp
+    src/runtime/ManagedTaskGitHub.cpp
     src/runtime/ManagedTaskProcesses.cpp
     src/runtime/ManagedTaskOutput.cpp
     src/runtime/ManagedTaskSpec.cpp

@@ -1,5 +1,6 @@
 #include "runtime/ManagedTaskSpec.h"
 #include "runner/entry/RunsOnRequest.h"
+#include "runtime/TeamPullRequests.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -41,8 +42,8 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
         context.owner.generation <= 0)
         return fail("invalid_request", "A typed task spec, title and request key are required.");
     const auto kind = payload.value("kind").toString();
-    if (kind != "process" && kind != "agent")
-        return fail("invalid_request", "The task kind must be process or agent.");
+    if (kind != "process" && kind != "agent" && kind != "github")
+        return fail("invalid_request", "The task kind must be process, agent or github.");
     if (payload.contains("on_completion")) {
         const auto policy = payload.value("on_completion");
         if (policy != "resume" && policy != "notify" && policy != "resume_on_failure")
@@ -110,6 +111,30 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
                 QCryptographicHash::hash(QJsonDocument(execution).toJson(QJsonDocument::Compact),
                                          QCryptographicHash::Sha256)
                     .toHex()));
+    } else if (kind == "github") {
+        const bool run = execution.contains("run_id");
+        const auto attempt = execution.value("attempt");
+        const auto pull = execution.value("pull_request");
+        static const QRegularExpression runId(QStringLiteral(R"(\A[1-9][0-9]{0,17}\z)"));
+        static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-fA-F]{40}\z)"));
+        if (runsOn.runsOn || timeout > 24 * 60 * 60 * 1000 ||
+            (run && (!keysAllowed(execution, {"cwd", "run_id", "attempt"}) ||
+                     !runId.match(execution.value("run_id").toString()).hasMatch() ||
+                     (!attempt.isUndefined() && attempt.toInt(0) <= 0))) ||
+            (!run && (!keysAllowed(execution, {"cwd", "pull_request", "head_commit"}) ||
+                      pull.toInt(0) <= 0 ||
+                      !sha.match(execution.value("head_commit").toString()).hasMatch())))
+            return fail("invalid_execution",
+                        "A GitHub job needs a run ID with optional attempt, or a PR and its "
+                        "full head SHA, and a timeout of at most 24 hours.");
+        const auto pin = team_pull_requests::pinnedRepository(cwd);
+        if (pin.isEmpty())
+            return fail("repository_unavailable", "The workspace has no usable Git origin.");
+        for (auto it = pin.begin(); it != pin.end(); ++it)
+            execution.insert(it.key(), it.value());
+        if (!run)
+            execution.insert("head_commit", execution.value("head_commit").toString().toLower());
+        metadata = execution;
     } else {
         if (!keysAllowed(execution, {"provider", "model", "effort", "prompt", "cwd"}) ||
             !text(execution.value("prompt"), 64 * 1024) ||

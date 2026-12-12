@@ -95,6 +95,7 @@ bool ManagedTaskBridge::initialize(QString* error) {
                                createChild(task, execution);
                            },
                            [this](const QJsonObject& task) { stopChild(task); });
+    runtime_->setGitHubMonitor(host_->githubStreams());
     if (!runtime_->initialize(&error_)) {
         *error = error_;
         return false;

@@ -245,7 +245,8 @@ QJsonObject BackgroundTaskLedger::create(const BackgroundTaskIntent& intent) {
         return failure("invalid_labels", "The runner labels are not valid.");
     if (intent.owner.sessionId.isEmpty() || intent.owner.generation <= 0 ||
         intent.clientRequestId.isEmpty() || intent.specFingerprint.isEmpty() ||
-        (intent.kind != "process" && intent.kind != "agent") || intent.timeoutMs <= 0)
+        (intent.kind != "process" && intent.kind != "agent" && intent.kind != "github") ||
+        intent.timeoutMs <= 0)
         return failure("invalid_request", "Incomplete accepted task intent.");
     const auto existing = retry(intent);
     if (!existing.value("ok").toBool() || !existing.value("task").isNull())

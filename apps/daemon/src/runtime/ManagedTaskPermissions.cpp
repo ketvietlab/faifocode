@@ -21,6 +21,11 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
     }
     const auto policy =
         task.value("execution").toObject().value("origin_execution_policy").toString();
+    const bool github = task.value("kind") == "github";
+    if (policy == "read-only" && github) {
+        runtime_->permissionResolved(id, true);
+        return;
+    }
     if (policy != "ask" && policy != "full") {
         // Missing snapshots (including pre-migration pending intents) cannot
         // borrow broader current-owner policy or be upgraded by manual approval.
@@ -37,6 +42,10 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
         "managed-task-permission:" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     permissions_.insert(route, {id, {}});
     auto preview = execution.value("shell_command").toString();
+    if (github)
+        preview =
+            QStringLiteral("Read GitHub status for %1/%2.")
+                .arg(execution.value("host").toString(), execution.value("repository").toString());
     if (preview.isEmpty())
         preview = QString::fromUtf8(
             QJsonDocument(execution.value("argv").toArray()).toJson(QJsonDocument::Compact));

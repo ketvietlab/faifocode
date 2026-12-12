@@ -294,15 +294,20 @@ void SessionHost::watchPullRequests(const teams::Team& team) {
     QSet<QString> routes;
     for (auto it = branches.keyBegin(); it != branches.keyEnd(); ++it)
         routes.insert(*it);
-    if (!pullRequestStreams_ && !routes.isEmpty()) {
+    if (pullRequestStreams_ || !routes.isEmpty())
+        githubStreams()->watch(team.id, routes);
+}
+
+TeamPullRequestStreams* SessionHost::githubStreams() {
+    if (!pullRequestStreams_) {
         pullRequestStreams_ = new TeamPullRequestStreams(
-            [this](qint64 teamId, const QString& route) { teams_->wakePullRequest(teamId, route); },
+            [this](qint64 teamId, const QString& route) {
+                if (teams_)
+                    teams_->wakePullRequest(teamId, route);
+            },
             this);
-        connect(teams_, &teams::TeamCoordinator::teamRemoved, pullRequestStreams_,
-                [this](const QString& id) { pullRequestStreams_->watch(id.toLongLong(), {}); });
     }
-    if (pullRequestStreams_)
-        pullRequestStreams_->watch(team.id, routes);
+    return pullRequestStreams_;
 }
 
 // ADR 0118: the remote is asked on its own worker, bounded per request and per batch, so a
