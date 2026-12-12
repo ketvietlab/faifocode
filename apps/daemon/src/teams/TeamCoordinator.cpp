@@ -904,6 +904,8 @@ std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
     delete digestTimers_.take(teamId);
     delete stallTimers_.take(teamId);
     stalls_.remove(teamId);
+    pullRequestCi_.remove(teamId);
+    pullRequestWakes_.remove(teamId);
     emit teamRemoved(QString::number(teamId), repository);
     return std::nullopt;
 }

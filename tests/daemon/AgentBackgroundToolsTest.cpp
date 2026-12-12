@@ -57,9 +57,20 @@ class AgentBackgroundToolsTest final : public QObject {
             if (name == "background_task_start") {
                 QVERIFY(schema.value("required").toArray().contains("client_request_id"));
                 const auto execution = properties.value("execution_spec").toObject();
-                QCOMPARE(execution.value("oneOf").toArray().size(), 2);
-                QVERIFY(!execution.value("oneOf")
-                             .toArray()[1]
+                const auto variants = execution.value("oneOf").toArray();
+                QCOMPARE(variants.size(), 3);
+                QVERIFY(
+                    properties.value("kind").toObject().value("enum").toArray().contains("github"));
+                const auto github = variants[2].toObject();
+                const auto fields = github.value("properties").toObject();
+                QVERIFY(fields.contains("run_id"));
+                QVERIFY(fields.contains("attempt"));
+                QVERIFY(fields.contains("pull_request"));
+                QVERIFY(fields.contains("head_commit"));
+                QVERIFY(!fields.contains("host"));
+                QVERIFY(!fields.contains("repository"));
+                QCOMPARE(github.value("oneOf").toArray().size(), 2);
+                QVERIFY(!variants[1]
                              .toObject()
                              .value("properties")
                              .toObject()
@@ -79,7 +90,7 @@ class AgentBackgroundToolsTest final : public QObject {
         QVERIFY(instructions.contains("delivery=inline, continue this turn"));
         QVERIFY(instructions.contains("delivery=background"));
         // CI is waited on by a job that ends with it, not by a timed look.
-        QVERIFY(instructions.contains("gh run watch <run-id> --exit-status"));
+        QVERIFY(instructions.contains("background_task_start with kind github"));
         QVERIFY(instructions.contains("never schedule a later look at CI", Qt::CaseInsensitive));
         QVERIFY(instructions.contains("Do not schedule a check of work a command can wait on"));
     }

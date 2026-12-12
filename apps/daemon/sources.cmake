@@ -49,6 +49,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/executor/NativeProcessIdentity.cpp
     src/runtime/executor/NativeJobControlAddress.cpp
     src/runtime/ManagedTaskRuntime.cpp
+    src/runtime/ManagedTaskGitHub.cpp
     src/runtime/ManagedTaskProcesses.cpp
     src/runtime/ManagedTaskOutput.cpp
     src/runtime/ManagedTaskSpec.cpp
@@ -296,7 +297,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamGit.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h
+    src/runtime/TeamPullRequestStreams.cpp
     src/runtime/TeamPullRequests.cpp
+    src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
     src/runtime/SessionHostTeamAgents.cpp
     src/runtime/SessionHostTeamPlanning.cpp

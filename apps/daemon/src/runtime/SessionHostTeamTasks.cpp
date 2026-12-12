@@ -4,8 +4,10 @@
 
 #include "protocol/DaemonProtocol.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
 #include "teams/TeamBranchNames.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -263,14 +265,63 @@ void SessionHost::askTasks(const teams::Team& team, const QList<teams::Task>& ta
     });
 }
 
+namespace {
+team_pull_requests::MonitoredBranches
+monitoredBranches(const teams::Team& team, const std::function<QString(const teams::Task&)>& origin,
+                  const QStringList& urls = {}) {
+    team_pull_requests::MonitoredBranches branches;
+    QHash<QString, QString> origins;
+    for (const auto& task : team.tasks) {
+        if (task.state == teams::state::done || task.branch.isEmpty() ||
+            (!urls.isEmpty() && !urls.contains(task.pullRequest.trimmed())))
+            continue;
+        const QString route = TeamPullRequestStreams::route(task.pullRequest.trimmed());
+        if (route.isEmpty())
+            continue;
+        const auto scope = teams::taskScope(team, task);
+        if (!origins.contains(scope.repository))
+            origins.insert(scope.repository, origin(task));
+        if (origins.value(scope.repository) == teams::completion::repositoryId(route))
+            branches.insert(route, {.branch = task.branch, .integration = scope.integrationBranch});
+    }
+    return branches;
+}
+} // namespace
+
+void SessionHost::watchPullRequests(const teams::Team& team) {
+    const auto branches = monitoredBranches(
+        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); });
+    QSet<QString> routes;
+    for (auto it = branches.keyBegin(); it != branches.keyEnd(); ++it)
+        routes.insert(*it);
+    if (pullRequestStreams_ || !routes.isEmpty())
+        githubStreams()->watch(team.id, routes);
+}
+
+TeamPullRequestStreams* SessionHost::githubStreams() {
+    if (!pullRequestStreams_) {
+        pullRequestStreams_ = new TeamPullRequestStreams(
+            [this](qint64 teamId, const QString& route) {
+                if (teams_)
+                    teams_->wakePullRequest(teamId, route);
+            },
+            this);
+    }
+    return pullRequestStreams_;
+}
+
 // ADR 0118: the remote is asked on its own worker, bounded per request and per batch, so a
 // slow network holds no question to git and no client.
 void SessionHost::askPullRequests(const teams::Team& team, const QStringList& urls,
                                   teams::PullRequestsDone done) {
+    auto branches = monitoredBranches(
+        team, [this, &team](const teams::Task& task) { return completionRepository(team, task); },
+        urls);
     teamRemote_.start([guard = QPointer<SessionHost>(this), directory = team.repository, urls,
-                       stopping = teamRemoteStopping_, done = std::move(done)]() mutable {
+                       branches = std::move(branches), stopping = teamRemoteStopping_,
+                       done = std::move(done)]() mutable {
         QHash<QString, teams::PullRequestFact> facts =
-            team_pull_requests::ask(directory, urls, {}, {}, stopping.get());
+            team_pull_requests::ask(directory, urls, {}, {}, stopping.get(), branches);
         QMetaObject::invokeMethod(
             guard, [done = std::move(done), facts = std::move(facts)] { done(facts); },
             Qt::QueuedConnection);

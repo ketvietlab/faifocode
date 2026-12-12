@@ -7,8 +7,8 @@
 #include "agents/AgentMcpServer.h"
 #include "teams/TeamRules.h"
 
-#include <QProcess>
 #include <QFileInfo>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTest>
@@ -492,8 +492,10 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(reviewer.contains("Call team_get"));
         QVERIFY(reviewer.contains("Verdict: no findings"));
         QVERIFY(reviewer.contains("read-only"));
-        for (const auto& role : {leader, developer})
-            QVERIFY(role.contains("gh pr checks --watch"));
+        for (const auto& role : {leader, developer}) {
+            QVERIFY(role.contains("kind github"));
+            QVERIFY(role.contains("pull_request and head_commit"));
+        }
     }
 
     void memberIdentityDoesNotChangeHostPrefix_data() {

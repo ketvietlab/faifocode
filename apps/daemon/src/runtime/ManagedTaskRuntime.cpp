@@ -53,7 +53,10 @@ void ManagedTaskRuntime::setCallbacks(Changed changed, Permission permission, Ch
     childStop_ = std::move(childStop);
 }
 
-ManagedTaskRuntime::~ManagedTaskRuntime() { setRemoteJobs(nullptr); }
+ManagedTaskRuntime::~ManagedTaskRuntime() {
+    shutdownGitHub();
+    setRemoteJobs(nullptr);
+}
 
 void ManagedTaskRuntime::setRemoteJobs(runner::entry::RemoteJobPort* port) {
     if (remoteJobs_)
@@ -135,6 +138,12 @@ bool ManagedTaskRuntime::initialize(QString* error) {
                 continue;
             if (live->record.value("kind") == "process") {
                 reconcileProcess(id);
+            } else if (live->record.value("kind") == "github") {
+                finishGitHub(id, {.state = "interrupted",
+                                  .reason = "daemon_restarted",
+                                  .cleanupConfirmed = true,
+                                  .neverLaunched = true,
+                                  .result = {{"outcome", "interrupted"}}});
             } else if (childStop_) {
                 // Stop the linked child through the provider pipeline. Its inference
                 // may have started before the crash; never submit its prompt again.
@@ -205,7 +214,10 @@ void ManagedTaskRuntime::start(const BackgroundTaskIntent& intent, const QJsonOb
                          "The managed background executor is not installed."));
             return;
         }
-    } else if (!childStart_ || !childStop_) {
+    } else if (intent.kind == "github" && !githubMonitor_.read) {
+        done(failure("executor_unavailable", "The GitHub monitor is unavailable."));
+        return;
+    } else if (intent.kind == "agent" && (!childStart_ || !childStop_)) {
         done(failure("executor_unavailable", "The managed child executor is unavailable."));
         return;
     }
@@ -340,10 +352,17 @@ void ManagedTaskRuntime::pump() {
             continue;
         const qint64 createdAt = live->record.value("created_at").toInteger();
         const qint64 timeoutMs = live->record.value("timeout_ms").toInteger();
+        if (live->github &&
+            (live->github->terminalResult || live->record.value("state") == "stopping")) {
+            pumpGitHub(id, now);
+            continue;
+        }
         if (now >= createdAt + timeoutMs) {
             stopTask(id, "timed_out");
             continue;
         }
+        if (live->github)
+            pumpGitHub(id, now);
         // An approved job still queued well before its timeout: tell its owner once, and why,
         // instead of leaving it to guess (ADR 0127 §7a).
         if (!live->queuedNoticed && live->record.value("state") == "queued" &&
@@ -365,6 +384,8 @@ void ManagedTaskRuntime::pump() {
         publish(id);
         if (record.value("kind") == "process")
             startProcess(id);
+        else if (record.value("kind") == "github")
+            startGitHub(id);
         else if (childStart_ && !reply.value("resume").toBool())
             childStart_(record, live->execution);
     }
@@ -397,6 +418,14 @@ void ManagedTaskRuntime::stopTask(const QString& id, const QString& reason) {
     change.reason = reason;
     if (!apply(id, change))
         return;
+    if (live->record.value("kind") == "github") {
+        if (live->github)
+            live->github->cancelled->store(true);
+        if (live->github && live->github->reading)
+            return;
+        finishStoppedGitHub(id, reason);
+        return;
+    }
     live->execution = {};
     if (live->executor) {
         live->executor->stop(reason);

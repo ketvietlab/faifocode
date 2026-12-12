@@ -251,8 +251,8 @@ QJsonArray teamTools() {
                            "turn again after "
                            "`minutes` so you check. Call it, then end your turn; do not poll and "
                            "do not end the turn without it. For a build, a test, CI or pull "
-                           "request checks, start a job with background_task_start (gh run "
-                           "watch --exit-status, gh pr checks --watch). Continue on an inline "
+                           "request checks, use background_task_start (kind github for CI and PR "
+                           "checks). Continue on an inline "
                            "result. On a background reply, end the turn and let the job wake you."),
             {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
              {QStringLiteral("minutes"),

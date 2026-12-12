@@ -35,6 +35,8 @@
 
 namespace faifocode::daemon {
 
+class TeamPullRequestStreams;
+
 class ApprovalBroker;
 class ClaudeAdapter;
 class ClaudeAccountUsage;
@@ -492,6 +494,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] std::optional<bool> hasUncommittedWork(const QString& worktree) const override;
     void askTasks(const teams::Team& team, const QList<teams::Task>& tasks,
                   teams::TaskQuestion question, teams::TaskFactsDone done) override;
+    TeamPullRequestStreams* githubStreams();
+    void watchPullRequests(const teams::Team& team) override;
     void askPullRequests(const teams::Team& team, const QStringList& urls,
                          teams::PullRequestsDone done) override;
     void askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
@@ -927,6 +931,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // ADR 0118: the remote's pull requests, apart from git, so a slow network holds no merge
     // check, review diff or worktree. Set when the host stops, to end a batch early.
     QThreadPool teamRemote_;
+    TeamPullRequestStreams* pullRequestStreams_{};
     // session.worktrees listings, apart from the team's git so a picker never waits on a team.
     static constexpr int worktreeListingThreads = 2;
     QThreadPool worktreeListingReads_;

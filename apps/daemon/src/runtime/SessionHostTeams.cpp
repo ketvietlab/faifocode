@@ -1,5 +1,6 @@
 // ADR 0114: the session runtime's side of agent teams.
 #include "runtime/SessionHost.h"
+#include "runtime/TeamPullRequestStreams.h"
 
 #include "agents/AgentInstructions.h"
 #include "protocol/DaemonProtocol.h"
@@ -200,6 +201,10 @@ void SessionHost::loadTeams() {
 
 void SessionHost::startTeams() {
     teams_ = new teams::TeamCoordinator(journal_, static_cast<teams::TeamHostPort*>(this), this);
+    connect(teams_, &teams::TeamCoordinator::teamRemoved, this, [this](const QString& id) {
+        if (pullRequestStreams_)
+            githubStreams()->watch(id.toLongLong(), {});
+    });
     // T-28: a team command is answered before the git and the messages it sets off.
     teams_->setDeferSending(true);
     loadTeams();
@@ -220,6 +225,14 @@ void SessionHost::startTeams() {
         });
         // ADR 0114 §2: a review round that ended, or a reviewer that left, frees its scratch.
         scheduleReviewScratchSweep();
+        const qint64 id = team.value(QStringLiteral("id")).toString().toLongLong();
+        QMetaObject::invokeMethod(
+            this,
+            [this, id] {
+                if (const auto* current = teams_->team(id))
+                    watchPullRequests(*current);
+            },
+            Qt::QueuedConnection);
         emit teamEvent(QStringLiteral("team.changed"),
                        {{QStringLiteral("team"), team},
                         {QStringLiteral("revision"), team.value(QStringLiteral("revision"))}});

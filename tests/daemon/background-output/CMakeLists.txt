@@ -97,6 +97,7 @@ if(APPLE)
         ../ManagedTaskRuntimeTest.cpp
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobControlAddress.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskRuntime.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskGitHub.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskProcesses.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskOutput.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobClient.cpp"
@@ -134,6 +135,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET faifocode_linux_job_executo
         ${faifocode_ledger_fixture_sources}
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskOutput.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskRuntime.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskGitHub.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskProcesses.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/ManagedTaskOutput.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobClient.cpp"

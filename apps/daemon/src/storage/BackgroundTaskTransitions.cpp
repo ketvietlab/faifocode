@@ -75,8 +75,11 @@ QJsonObject BackgroundTaskLedger::changeImpl(const QString& id, qint64 expectedR
                 return fail("storage_error", child.lastError().text());
             linkedChild = child.next();
         }
-        allowed = previous == "starting" && change.handshakeCommitted &&
-                  (record.value("kind") == "process" ? processIdentity : linkedChild);
+        const bool githubMonitor =
+            record.value("kind") == "github" && identity.value("github_monitor").toBool();
+        allowed =
+            previous == "starting" && change.handshakeCommitted &&
+            (record.value("kind") == "process" ? processIdentity : linkedChild || githubMonitor);
     } else if (change.state == "stopping")
         allowed = true;
     else if (change.state == "needs_attention")
