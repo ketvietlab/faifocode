@@ -645,6 +645,8 @@ class TeamStorageTest final : public QObject {
         QTest::newRow("late-origin") << "origin";
         QTest::newRow("late-detached-head") << "head";
         QTest::newRow("origin-after-registration-read") << "registration-origin";
+        QTest::newRow("empty-include-origin-after-registration-read") << "registration-include";
+        QTest::newRow("stable-empty-include-origin") << "stable-include";
         QTest::newRow("detached-head-after-registration-read") << "registration-head";
         QTest::newRow("late-branch-head") << "branch-head";
         QTest::newRow("origin-timeout") << "origin-timeout";
@@ -661,6 +663,13 @@ class TeamStorageTest final : public QObject {
         QVERIFY(git(root.path(), {"init", main}) != "<failed>");
         QVERIFY(git(main, {"commit", "--allow-empty", "-m", "base"}) != "<failed>");
         QVERIFY(git(main, {"remote", "add", "origin", "https://github.com/o/r.git"}) != "<failed>");
+        const auto includeFile = QDir(main).filePath(".git/late-origin.inc");
+        if (event.endsWith("-include")) {
+            QVERIFY(write(includeFile, ""));
+            QVERIFY(git(main, {"config", "--add", "include.path", "late-origin.inc"}) !=
+                    "<failed>");
+            QCOMPARE(git(main, {"remote", "get-url", "origin"}), "https://github.com/o/r.git");
+        }
         QVERIFY(git(main, {"worktree", "add", "-b", "topic", checkout}) != "<failed>");
         const auto head = git(checkout, {"rev-parse", "HEAD"});
         const auto unpublished =
@@ -701,6 +710,10 @@ case " $* " in
         registration-origin)
           exec "$FAIFO_TEST_REAL_GIT" remote set-url origin https://github.com/o/other.git
           ;;
+        registration-include)
+          exec "$FAIFO_TEST_REAL_GIT" config --file "$FAIFO_TEST_INCLUDE" \
+            url.https://github.com/o/other.git.insteadOf https://github.com/o/r.git
+          ;;
         registration-head)
           exec "$FAIFO_TEST_REAL_GIT" -C "$FAIFO_TEST_CHECKOUT" checkout -q --detach "$FAIFO_TEST_HEAD"
           ;;
@@ -738,6 +751,7 @@ exec sleep 60
             qunsetenv("FAIFO_TEST_GIT_GATE");
             qunsetenv("FAIFO_TEST_CHECKOUT");
             qunsetenv("FAIFO_TEST_HEAD");
+            qunsetenv("FAIFO_TEST_INCLUDE");
         });
         qputenv("PATH", QFile::encodeName(root.path()) + ':' + path);
         qputenv("FAIFO_TEST_GIT_EVENT", event.toUtf8());
@@ -745,11 +759,21 @@ exec sleep 60
         qputenv("FAIFO_TEST_GIT_GATE", QFile::encodeName(gate));
         qputenv("FAIFO_TEST_CHECKOUT", QFile::encodeName(checkout));
         qputenv("FAIFO_TEST_HEAD", unpublished.toUtf8());
+        qputenv("FAIFO_TEST_INCLUDE", QFile::encodeName(includeFile));
         const auto refusal = team_git::removeWorktree(
             main, checkout, identity, {"topic", head, [](const QString& url) {
                                            return url == "https://github.com/o/r.git";
                                        }});
-        if (event == "process")
+        if (event == "stable-include") {
+            QCOMPARE(refusal, QString{});
+            QVERIFY(!QFileInfo(checkout).exists());
+            return;
+        }
+        if (event == "registration-include") {
+            QCOMPARE(git(main, {"remote", "get-url", "origin"}), "https://github.com/o/other.git");
+            QVERIFY2(QFileInfo(checkout).isDir(), "The changed include must keep the checkout.");
+            QVERIFY2(refusal.contains("origin changed"), qPrintable(refusal));
+        } else if (event == "process")
             QVERIFY2(refusal.contains("using this worktree"), qPrintable(refusal));
         else if (event == "origin" || event == "registration-origin")
             QVERIFY2(refusal.contains("origin changed"), qPrintable(refusal));
