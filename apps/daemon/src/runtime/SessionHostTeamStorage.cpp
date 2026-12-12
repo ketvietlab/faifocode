@@ -6,6 +6,8 @@
 #include "runtime/TeamWorktreeRemoval.h"
 #include "teams/TeamRules.h"
 
+#include "LinkedWorktreeRemoval.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -47,6 +49,23 @@ void SessionHost::askRemoveWorktree(const QString& repository, const QString& wo
                                     teams::RemovalDone done) {
     team_git::removeInBackground(teamWorktreeRemovals_, this, repository, worktree,
                                  [done = std::move(done)](const QString& error) { done(error); });
+}
+
+QString SessionHost::cleanupWorktreeIdentity(const QString& path) const {
+    return faifocode::git::linkedWorktreeIdentity(path);
+}
+
+void SessionHost::askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
+                                            const QJsonObject& request, teams::RemovalDone done) {
+    const QString identity = request.value("identity").toString();
+    if (identity.isEmpty()) {
+        done(QStringLiteral("The worktree registration was unavailable at merge verification."));
+        return;
+    }
+    team_git::removeInBackground(
+        teamWorktreeRemovals_, this, repository, worktree, std::move(done), identity,
+        {request.value("accepted_branch").toString(), request.value("accepted_head").toString()},
+        request.value("git_attempt").toInt() > 0);
 }
 
 QString SessionHost::conversationRunningIn(const QString& path) const {

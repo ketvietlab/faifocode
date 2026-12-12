@@ -436,8 +436,17 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
             callback(result, error);
         };
     }
-    QJsonObject providerParams = browser_tools::withCodexBrowserInstructions(
-        method, params, !launchedBrowserArguments_.isEmpty());
+    QJsonObject providerParams = params;
+    if (providerParams.take("verifiedCleanup").toBool()) {
+        auto config = providerParams.value("config").toObject();
+        config.insert("mcp_servers.faifocode_browser.enabled", false);
+        config.insert("mcp_servers.faifocode_computer.enabled", false);
+        config.insert("mcp_servers.faifocode_agents.enabled", false);
+        providerParams.insert("config", config);
+    } else {
+        providerParams = browser_tools::withCodexBrowserInstructions(
+            method, params, !launchedBrowserArguments_.isEmpty());
+    }
     if (method == QStringLiteral("thread/start") || method == QStringLiteral("thread/resume")) {
         // ADR 0106: the work report needs the thread's faifocode_agents server.
         const bool workReport = providerParams.value(QStringLiteral("config"))

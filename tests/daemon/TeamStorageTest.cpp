@@ -879,6 +879,42 @@ class TeamStorageTest final : public QObject {
         QCOMPARE(host_.removals.size(), 1);
     }
 
+    void aVerifiedMergeRestartsWhileItsCleanupAgentIsPending() {
+        const QString id = taskWithWorktree("Cart", false);
+        const QString path = get(id).worktree;
+        const QString url = QStringLiteral("https://github.com/o/r/pull/37");
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        TeamHostPort::CleanupAgentAnswer late;
+        host_.cleanupAgent = [&late](const QString&, const QJsonObject&,
+                                     TeamHostPort::CleanupAgentAnswer done) {
+            late = std::move(done);
+        };
+        merged(id, url);
+        teams_->checkPullRequests(team_);
+        QTRY_VERIFY(late);
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        QCOMPARE(host_.cleanupAgentCalls.first().second.value("path").toString(), path);
+        QVERIFY(host_.removals.isEmpty());
+        teams_->checkPullRequests(team_);
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+
+        teams_.reset();
+        host_.cleanupAgent = {};
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+        late("completed", {});
+        QTRY_COMPARE(host_.removals.size(), 1);
+        QCOMPARE(host_.cleanupAgentCalls.size(), 2);
+        QCOMPARE(host_.cleanupAgentCalls.first().first, host_.cleanupAgentCalls.last().first);
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("state").toString(),
+                 QStringLiteral("removed"));
+        QVERIFY(!QFileInfo(path).exists());
+    }
+
     // ADR 0140: a pull request closed without merging keeps the task and its worktree; a task
     // the user closes by hand keeps it too, offered on the team page for the user to remove.
     void aClosedPullRequestKeepsTheWorktree() {

@@ -182,6 +182,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool attachedToProvider{false};
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
+        bool verifiedCleanupChild{false};
         qint64 submittedContextRevision{0};
         qint64 submittedSourceCursor{0};
         QString submittedExecutionDirectory;
@@ -511,6 +512,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                     teams::StorageDone done) override;
     void askRemoveWorktree(const QString& repository, const QString& worktree,
                            teams::RemovalDone done) override;
+    [[nodiscard]] QString cleanupWorktreeIdentity(const QString& path) const override;
+    void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
+                                   const QJsonObject& request, teams::RemovalDone done) override;
+    void pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
+                          CleanupAgentAnswer done) override;
     void schedulesDeleted(const QList<ScheduleRecord>& schedules) override;
     void schedulesChanged() override;
     void scheduledTeamMayStart(qint64 teamId) override;

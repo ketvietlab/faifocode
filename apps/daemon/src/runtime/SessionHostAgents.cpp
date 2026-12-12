@@ -267,7 +267,8 @@ std::optional<agent_tools::Launch> SessionHost::agentLaunch(const QString& sessi
     if (agentSocket_.isEmpty() || agentExecutable_.isEmpty())
         return std::nullopt;
     const auto current = sessions_.constFind(sessionId);
-    if (current == sessions_.cend() || current->stored.generation != generation)
+    if (current == sessions_.cend() || current->stored.generation != generation ||
+        current->verifiedCleanupChild)
         return std::nullopt;
     const auto bootstrap = current->mutationOrigin.bootstrap();
     return agent_tools::Launch{agentExecutable_, agentSocket_,

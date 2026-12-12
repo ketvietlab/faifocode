@@ -86,6 +86,7 @@ Task taskFromJson(const QJsonObject& json) {
     }
     task.routingDecision = risk::fromJson(json.value(QStringLiteral("routing_decision")));
     task.acceptance = completion::fromJson(json.value(QStringLiteral("completion_acceptance")));
+    task.mergedWorktreeCleanup = json.value(QStringLiteral("merged_worktree_cleanup")).toObject();
     if (task.routingDecision && (task.routingDecision->taskId != task.id ||
                                  task.routingDecision->route == risk::Route::LeaderDirect))
         task.routingDecision.reset();
@@ -383,6 +384,8 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
         json.insert(QStringLiteral("routing_decision"), risk::toJson(*task.routingDecision));
     if (task.acceptance)
         json.insert(QStringLiteral("completion_acceptance"), completion::toJson(*task.acceptance));
+    if (!task.mergedWorktreeCleanup.isEmpty())
+        json.insert(QStringLiteral("merged_worktree_cleanup"), task.mergedWorktreeCleanup);
     if (task.arbitratedRound > 0) {
         json.insert(QStringLiteral("arbitrated_round"), task.arbitratedRound);
         json.insert(QStringLiteral("arbitration_head"), task.arbitrationHead);

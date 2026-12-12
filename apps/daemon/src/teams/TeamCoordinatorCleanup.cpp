@@ -117,6 +117,14 @@ void TeamCoordinator::pumpCleanup(const qint64 teamId) {
         // At its turn: a conversation may have started in the folder since it was asked for.
         if (const auto refused = removalRefusal(teamId, taskId, actor)) {
             it->kept.append({.taskId = taskId, .text = refused->message});
+            if (actor == QStringLiteral("daemon")) {
+                if (const Task* task = team(teamId)->task(taskId);
+                    task && !host_->conversationRunningIn(task->worktree).isEmpty())
+                    queueMergedRemoval(teamId, taskId);
+                else
+                    finishVerifiedWorktreeCleanup(teamId, taskId, QStringLiteral("kept"),
+                                                  refused->message);
+            }
             continue;
         }
         const Task* task = team(teamId)->task(taskId);
@@ -124,8 +132,8 @@ void TeamCoordinator::pumpCleanup(const qint64 teamId) {
         it->removing = taskId;
         emit storageChanged(teamId);
         removeWorktree(teamId, taskId, actor,
-                       [guard = QPointer<TeamCoordinator>(this), teamId, taskId,
-                        bytes](const TeamResult& result, const QString& note) {
+                       [guard = QPointer<TeamCoordinator>(this), teamId, taskId, bytes,
+                        actor](const TeamResult& result, const QString& note) {
                            if (!guard)
                                return;
                            auto now = guard->cleanups_.find(teamId);
@@ -137,6 +145,8 @@ void TeamCoordinator::pumpCleanup(const qint64 teamId) {
                                    {.taskId = taskId, .text = note, .bytes = bytes});
                            else
                                now->kept.append({.taskId = taskId, .text = result.error->message});
+                           if (!result.ok() && actor == QStringLiteral("daemon"))
+                               guard->verifiedWorktreeRemovalFailed(teamId, taskId, *result.error);
                            guard->pumpCleanup(teamId);
                        });
         return;
@@ -206,8 +216,13 @@ void TeamCoordinator::removeMergedWorktrees(const qint64 teamId) {
     }
     QStringList ready;
     QStringList still;
+    QStringList verified;
     for (const QString& taskId : std::as_const(*it)) {
         const Task* task = team->task(taskId);
+        if (task && !task->mergedWorktreeCleanup.isEmpty()) {
+            verified.append(taskId);
+            continue;
+        }
         // A task that is not done (its change was not stored) or has no folder: nothing to do.
         if (!task || task->state != state::done || task->worktree.isEmpty() ||
             !QFileInfo(task->worktree).isDir())
@@ -226,6 +241,8 @@ void TeamCoordinator::removeMergedWorktrees(const qint64 teamId) {
         mergedRemovals_.erase(it);
     else
         *it = still;
+    for (const QString& taskId : std::as_const(verified))
+        pollVerifiedWorktreeCleanup(teamId, taskId);
     if (!ready.isEmpty())
         cleanupWorktrees(teamId, ready, QStringLiteral("daemon"),
                          [](const std::optional<TeamError>&, const QJsonObject&) {});

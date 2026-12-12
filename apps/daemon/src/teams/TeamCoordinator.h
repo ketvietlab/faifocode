@@ -380,6 +380,22 @@ class TeamHostPort {
         (void)worktree;
         done(QStringLiteral("Worktrees cannot be removed here."));
     }
+    [[nodiscard]] virtual QString cleanupWorktreeIdentity(const QString& path) const {
+        return path;
+    }
+    virtual void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
+                                           const QJsonObject& request, RemovalDone done) {
+        const QString identity = request.value("identity").toString();
+        if (identity.isEmpty() || cleanupWorktreeIdentity(worktree) != identity) {
+            done(QStringLiteral("The worktree registration changed after merge verification."));
+            return;
+        }
+        askRemoveWorktree(repository, worktree, std::move(done));
+    }
+    using CleanupAgentAnswer = std::function<void(const QString& status, const QString& detail)>;
+    virtual void pollCleanupAgent(const QString&, const QJsonObject&, CleanupAgentAnswer done) {
+        done(QStringLiteral("unavailable"), QStringLiteral("The cleanup agent is unavailable."));
+    }
     // A conversation in `path` or a folder under it that is not idle, as "“title” is running a
     // turn" (storage::busy); empty when there is none.
     [[nodiscard]] virtual QString conversationRunningIn(const QString& path) const {
@@ -1063,6 +1079,18 @@ class TeamCoordinator : public QObject {
     QHash<qint64, QStringList> mergedRemovals_;
     void queueMergedRemoval(qint64 teamId, const QString& taskId);
     void removeMergedWorktrees(qint64 teamId);
+    [[nodiscard]] QJsonObject verifiedWorktreeIntent(const Team& team, const Task& task,
+                                                     const QJsonObject& evidence) const;
+    void recoverVerifiedWorktreeCleanup(qint64 teamId);
+    void pollVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId);
+    bool updateVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
+                                       const QJsonObject& previous, const QJsonObject& next);
+    void finishVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId, const QString& status,
+                                       const QString& reason);
+    void verifiedWorktreeRemovalFailed(qint64 teamId, const QString& taskId,
+                                       const TeamError& error);
+    QSet<QString> cleanupAgents_;
+    QSet<qint64> cleanupPolls_;
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,

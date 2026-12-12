@@ -291,6 +291,8 @@ struct Task final {
     QString pullRequest;
     std::optional<risk::Decision> routingDecision;
     std::optional<TaskAcceptance> acceptance;
+    // Daemon-owned workflow state, first written with verified PR completion.
+    QJsonObject mergedWorktreeCleanup;
     // Structured findings of the last completed review; never a permission token.
     std::optional<review_policy::Record> reviewFindings;
     // T-90 (ADR 0123): the repository and integration branch the task works in when they are

@@ -107,7 +107,7 @@ class AcpAdapter : public ProviderAdapter {
     void interruptTurn(const QJsonObject& params, Callback callback);
     void ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                           const QString& resume, const QString& model, bool strictMode,
-                          Callback callback);
+                          bool verifiedCleanup, Callback callback);
     void applyConfigOptions(const QString& acpSessionId, QList<QPair<QString, QString>> options,
                             std::function<void()> done);
     QString sendPrompt(const TurnState& turn, const QJsonObject& params,

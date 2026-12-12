@@ -8,6 +8,13 @@ namespace faifocode::git {
 // repository removal keep them; a team's own task cleanup removes them with the checkout.
 enum class IgnoredFiles { Keep, Remove };
 
+// Trusted only from independently verified PR completion. The branch must still retain this
+// exact source head when the remote source ref has disappeared after a squash or rebase.
+struct VerifiedMergedHead final {
+    QString branch;
+    QString commit;
+};
+
 // A linked checkout and its Git registration must still name each other.
 [[nodiscard]] QString linkedWorktreeIdentity(const QString& worktree);
 
@@ -23,6 +30,14 @@ enum class IgnoredFiles { Keep, Remove };
 // logged, because the directory is already gone. Empty when the directory was removed.
 [[nodiscard]] QString removeLinkedWorktree(const QString& repository, const QString& worktree,
                                            const QString& expectedIdentity = {},
-                                           IgnoredFiles ignored = IgnoredFiles::Keep);
+                                           IgnoredFiles ignored = IgnoredFiles::Keep,
+                                           const VerifiedMergedHead& merged = {});
+
+// After a verified removal was dispatched, reconcile an absent checkout without pruning other
+// registrations. A remaining registration must match the original worktree, branch and head.
+[[nodiscard]] QString reconcileMissingLinkedWorktree(const QString& repository,
+                                                     const QString& worktree,
+                                                     const QString& expectedIdentity,
+                                                     const VerifiedMergedHead& merged);
 
 } // namespace faifocode::git

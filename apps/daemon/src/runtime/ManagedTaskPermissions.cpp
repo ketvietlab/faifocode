@@ -21,6 +21,12 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
     }
     const auto policy =
         task.value("execution").toObject().value("origin_execution_policy").toString();
+    if (task.value("execution").toObject().value("verified_cleanup") == true &&
+        policy == "read-only" && execution.value("verified_cleanup") == true &&
+        execution.value("provider") == current->stored.adapter) {
+        runtime_->permissionResolved(id, true);
+        return;
+    }
     if (policy != "ask" && policy != "full") {
         // Missing snapshots (including pre-migration pending intents) cannot
         // borrow broader current-owner policy or be upgraded by manual approval.

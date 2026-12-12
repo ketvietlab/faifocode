@@ -1,0 +1,177 @@
+#include "providers/ProviderAdapter.h"
+#include "runtime/ManagedTaskBridge.h"
+#include "runtime/SessionHost.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QPointer>
+
+#include <algorithm>
+
+namespace faifocode::daemon {
+namespace {
+
+QPair<QString, QString> cleanupModel(const QString& provider, const QString& configured,
+                                     const QJsonArray& catalog, int attempt) {
+    QStringList order;
+    if (provider == "codex")
+        order = {"gpt-5.6-luna", "gpt-5.6-terra"};
+    else if (provider == "claude")
+        order = {"haiku", "sonnet"};
+    else if (provider == "cursor")
+        order = {"auto"};
+    else
+        return {};
+    if (!configured.isEmpty() && !order.contains(configured))
+        order.append(configured);
+
+    QHash<QString, QJsonObject> available;
+    for (const auto item : catalog) {
+        const auto entry = item.toObject();
+        const auto id = entry.value("id").toString();
+        if (!id.isEmpty())
+            available.insert(id, entry);
+    }
+    order.removeIf([&available](const QString& id) { return !available.contains(id); });
+    if (order.isEmpty())
+        return {};
+    const QString id = order.at((attempt - 1) % order.size());
+    const auto entry = available.value(id);
+    QString effort;
+    if (id == "gpt-5.6-luna") {
+        if (entry.value("default_effort") == "medium")
+            effort = QStringLiteral("medium");
+        for (const auto value : entry.value("efforts").toArray())
+            if (value.toObject().value("id") == "medium")
+                effort = QStringLiteral("medium");
+    }
+    return {id, effort};
+}
+
+void reportCleanupAttempt(const QJsonObject& reply,
+                          const std::function<void(const QString&, const QString&)>& done) {
+    if (!reply.value("ok").toBool()) {
+        done(QStringLiteral("retry"), reply.value("error_code").toString("admission_failed"));
+        return;
+    }
+    const auto task = reply.value("task").toObject();
+    if (task.value("state") == "completed") {
+        done(QStringLiteral("completed"), {});
+    } else if (task.value("ended_at").isDouble()) {
+        done(QStringLiteral("retry"), task.value("reason").toString("agent_failed"));
+    } else {
+        done(QStringLiteral("running"), {});
+    }
+}
+
+} // namespace
+
+void SessionHost::pollCleanupAgent(const QString& requestKey, const QJsonObject& intent,
+                                   CleanupAgentAnswer done) {
+    if (!managedTasks_) {
+        done(QStringLiteral("retry"), QStringLiteral("The managed runtime is unavailable."));
+        return;
+    }
+    managedTasks_->pollCleanupAgent(requestKey, intent, std::move(done));
+}
+
+void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonObject& request,
+                                         std::function<void(const QString&, const QString&)> done) {
+    if (!runtime_ || !error_.isEmpty()) {
+        done(QStringLiteral("retry"), QStringLiteral("The managed runtime is unavailable."));
+        return;
+    }
+    BackgroundTaskIntent intent;
+    intent.owner = {request.value("owner").toString(), request.value("generation").toInteger(), {}};
+    intent.clientRequestId = requestKey;
+    intent.specFingerprint =
+        QCryptographicHash::hash(requestKey.toUtf8(), QCryptographicHash::Sha256);
+    intent.kind = QStringLiteral("agent");
+    intent.title = QStringLiteral("Verified merge worktree cleanup");
+    intent.timeoutMs = 60000;
+    intent.requestPayload = {{"on_completion", "notify"}};
+
+    // Look up the same admission before consulting a potentially changed catalog or owner.
+    // The runtime recovers interrupted children. Their attempts still count after restart.
+    const auto prior = ledger_.retry(intent);
+    if (!prior.value("ok").toBool() || !prior.value("task").isNull()) {
+        reportCleanupAttempt(prior, done);
+        return;
+    }
+    const auto provider = request.value("provider").toString();
+    const auto owner = host_->sessions_.constFind(intent.owner.sessionId);
+    if (owner == host_->sessions_.cend() || owner->stored.generation != intent.owner.generation ||
+        owner->stored.adapter != provider ||
+        (provider != "codex" && provider != "claude" && provider != "cursor")) {
+        done(QStringLiteral("unavailable"),
+             QStringLiteral("The task's provider context is unavailable."));
+        return;
+    }
+    auto* target = host_->availableProvider(provider);
+    if (!target) {
+        done(QStringLiteral("unavailable"), QStringLiteral("The task's provider is unavailable."));
+        return;
+    }
+    if (const auto blocker = host_->providerNotReady(provider); !blocker.isEmpty()) {
+        done(QStringLiteral("unavailable"), blocker.value("error_message").toString());
+        return;
+    }
+
+    host_->catalogCache_.get(
+        provider, [target](auto callback) { target->configurationCatalog(std::move(callback)); },
+        [self = QPointer<ManagedTaskBridge>(this), intent, provider, request,
+         done = std::move(done)](const QJsonObject& result, const QString& error) mutable {
+            if (!self)
+                return;
+            const auto owner = self->host_->sessions_.constFind(intent.owner.sessionId);
+            if (owner == self->host_->sessions_.cend() ||
+                owner->stored.generation != intent.owner.generation ||
+                owner->stored.adapter != provider) {
+                done(QStringLiteral("unavailable"),
+                     QStringLiteral("The task's provider context changed."));
+                return;
+            }
+            if (!error.isEmpty()) {
+                done(QStringLiteral("retry"),
+                     QStringLiteral("The provider catalog is unavailable."));
+                return;
+            }
+            const auto [model, effort] =
+                cleanupModel(provider, request.value("model").toString(),
+                             result.value("catalog").toArray(), request.value("attempt").toInt());
+            if (model.isEmpty()) {
+                done(QStringLiteral("unavailable"),
+                     QStringLiteral("No configured cleanup model is available."));
+                return;
+            }
+            // Give the child an empty, separate directory and no repository or worktree
+            // details. Git owns the actual removal and all evidence that it happened.
+            const QFileInfo database(self->host_->journal_->databasePath());
+            const QDir home(self->memoryDirectory_ ? self->memoryDirectory_->path()
+                                                   : database.absolutePath());
+            const QString cwd = home.absoluteFilePath(QStringLiteral("cleanup-agent"));
+            if (!home.mkpath(cwd) || QFileInfo(cwd).isSymLink()) {
+                done(QStringLiteral("retry"),
+                     QStringLiteral("The cleanup agent directory is unavailable."));
+                return;
+            }
+            intent.executionMetadata = {
+                {"verified_cleanup", true}, {"origin_execution_policy", "read-only"},
+                {"provider", provider},     {"model", model},
+                {"effort", effort},         {"cwd", cwd}};
+            auto execution = intent.executionMetadata;
+            execution.insert(
+                "prompt",
+                QStringLiteral(
+                    "The daemon verified a pull request merge and owns worktree cleanup. "
+                    "Acknowledge the cleanup request with one sentence. Do not use tools, "
+                    "request input, inspect files or run commands."));
+            self->runtime_->start(intent, execution, [done](const QJsonObject& reply) {
+                reportCleanupAttempt(reply, done);
+            });
+        });
+}
+
+} // namespace faifocode::daemon

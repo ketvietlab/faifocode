@@ -1,0 +1,254 @@
+#include "teams/TeamCoordinator.h"
+
+#include <QDateTime>
+#include <QFileInfo>
+#include <QPointer>
+#include <QTimer>
+
+#include <algorithm>
+
+namespace faifocode::daemon::teams {
+namespace {
+constexpr int maxAttempts = 3;
+constexpr int pollMs = 2000;
+} // namespace
+
+QJsonObject TeamCoordinator::verifiedWorktreeIntent(const Team& team, const Task& task,
+                                                    const QJsonObject& evidence) const {
+    auto intent = evidence;
+    intent.insert("path", task.worktree);
+    intent.insert("repository", taskScope(team, task).repository);
+    intent.insert("identity", host_->cleanupWorktreeIdentity(task.worktree));
+    if (const auto owner = host_->teamConversation(task.owner)) {
+        intent.insert("provider", owner->provider);
+        intent.insert("model", owner->model);
+        intent.insert("owner", owner->sessionId);
+        intent.insert("generation", owner->generation);
+    }
+    intent.insert("state", "queued");
+    return intent;
+}
+
+void TeamCoordinator::recoverVerifiedWorktreeCleanup(qint64 teamId) {
+    const Team* board = team(teamId);
+    if (!board)
+        return;
+    const auto snapshot = *board;
+    for (const Task& task : snapshot.tasks) {
+        if (task.state != state::done || task.worktree.isEmpty())
+            continue;
+        if (!task.mergedWorktreeCleanup.isEmpty()) {
+            queueMergedRemoval(teamId, task.id);
+            continue;
+        }
+        const auto scope = taskScope(snapshot, task);
+        for (auto entry = task.history.crbegin(); entry != task.history.crend(); ++entry) {
+            if (entry->kind == "user_completion_override" || entry->kind == "closed" ||
+                (entry->kind == "state" && entry->data.value("to") == state::done))
+                break;
+            if (entry->kind != "merged")
+                continue;
+            const auto evidence = entry->data;
+            const auto merge = evidence.value("merge_commit").toString();
+            const auto repository = evidence.value("repository_id").toString();
+            if (entry->actor != "daemon" || !risk::evidenceId(repository) ||
+                !recordsPullRequest(task) || evidence.value("pull_request") != task.pullRequest ||
+                merge.size() != 40 ||
+                !std::ranges::all_of(
+                    merge,
+                    [](QChar value) {
+                        return (value >= QLatin1Char('0') && value <= QLatin1Char('9')) ||
+                               (value >= QLatin1Char('a') && value <= QLatin1Char('f'));
+                    }) ||
+                evidence.value("accepted_head") != task.headCommit ||
+                evidence.value("accepted_branch") != task.branch ||
+                evidence.value("integration_branch") != scope.integrationBranch ||
+                evidence.value("acceptance_source").toString().isEmpty() ||
+                host_->completionRepository(snapshot, task) != repository ||
+                host_->taskCommit(scope, task) != task.headCommit)
+                break;
+            const auto intent = verifiedWorktreeIntent(snapshot, task, evidence);
+            const auto identity = intent.value("identity").toString();
+            bool dated = false;
+            const auto born = identity.section(QLatin1Char('|'), -1).toLongLong(&dated);
+            const auto mergedAt = QDateTime::fromString(entry->at, Qt::ISODateWithMs);
+            // Legacy records lack a registration identity. A checkout created after the
+            // merge cannot be the one the task worked in, even at the same branch and head.
+            if (dated && mergedAt.isValid() && born <= mergedAt.toMSecsSinceEpoch() &&
+                updateVerifiedWorktreeCleanup(teamId, task.id, {}, intent))
+                queueMergedRemoval(teamId, task.id);
+            break;
+        }
+    }
+}
+
+bool TeamCoordinator::updateVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
+                                                    const QJsonObject& previous,
+                                                    const QJsonObject& next) {
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return false;
+    const Team before = *team;
+    Task* task = team->task(taskId);
+    if (!task || task->state != state::done || task->mergedWorktreeCleanup != previous)
+        return false;
+    task->mergedWorktreeCleanup = next;
+    return !commit(*team, before, QStringLiteral("daemon"), {});
+}
+
+void TeamCoordinator::finishVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
+                                                    const QString& status, const QString& reason) {
+    const Team* team = this->team(teamId);
+    const Task* task = team ? team->task(taskId) : nullptr;
+    if (!task || task->mergedWorktreeCleanup.isEmpty())
+        return;
+    const QJsonObject previous = task->mergedWorktreeCleanup;
+    auto next = previous;
+    next.insert("state", status);
+    next.insert("reason", reason);
+    (void)updateVerifiedWorktreeCleanup(teamId, taskId, previous, next);
+}
+
+void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString& taskId,
+                                                    const TeamError& error) {
+    const Team* board = team(teamId);
+    const Task* task = board ? board->task(taskId) : nullptr;
+    if (!task || task->mergedWorktreeCleanup.isEmpty())
+        return;
+    const auto previous = task->mergedWorktreeCleanup;
+    const int attempt = previous.value("git_attempt").toInt();
+    const bool journalFailure = error.code != "worktree_not_removed" ||
+                                error.message.contains("cleanup dispatch could not be recorded");
+    const bool transient = error.message.contains("timed out", Qt::CaseInsensitive) ||
+                           error.message.contains("did not answer in time") ||
+                           error.message.contains("using this worktree as its working directory");
+    if (!journalFailure && (!transient || attempt >= maxAttempts)) {
+        finishVerifiedWorktreeCleanup(teamId, taskId, QStringLiteral("kept"), error.message);
+        return;
+    }
+    auto next = previous;
+    // After Git may have succeeded, recovery must reconcile the same dispatch.
+    if (!journalFailure || QFileInfo(task->worktree).isDir())
+        next.insert("state", "ready");
+    next.insert("reason", error.message);
+    next.insert("retry_at",
+                QDateTime::currentMSecsSinceEpoch() + (5000LL << std::max(0, attempt - 1)));
+    (void)updateVerifiedWorktreeCleanup(teamId, taskId, previous, next);
+    queueMergedRemoval(teamId, taskId);
+}
+
+void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId) {
+    const Team* team = this->team(teamId);
+    const Task* task = team ? team->task(taskId) : nullptr;
+    if (!task || task->state != state::done)
+        return;
+    QJsonObject intent = task->mergedWorktreeCleanup;
+    const auto status = intent.value("state").toString();
+    if (status != "queued" && status != "agent" && status != "ready" && status != "removing")
+        return;
+    const auto scope = taskScope(*team, *task);
+    const QString path = task->worktree;
+    const QString key = QString::number(teamId) + '/' + taskId;
+    const auto later = [this, teamId, taskId] {
+        auto& waiting = mergedRemovals_[teamId];
+        if (!waiting.contains(taskId))
+            waiting.append(taskId);
+        if (cleanupPolls_.contains(teamId))
+            return;
+        cleanupPolls_.insert(teamId);
+        QTimer::singleShot(pollMs, this, [this, teamId] {
+            cleanupPolls_.remove(teamId);
+            removeMergedWorktrees(teamId);
+        });
+    };
+    if (worktreeRemovals_.contains(path)) {
+        later();
+        return;
+    }
+    if (intent.value("path") != path || intent.value("repository") != scope.repository ||
+        intent.value("integration_branch") != scope.integrationBranch ||
+        intent.value("pull_request") != task->pullRequest ||
+        intent.value("accepted_head") != task->headCommit ||
+        intent.value("accepted_branch") != task->branch ||
+        (!QFileInfo(path).isDir() && intent.value("git_attempt").toInt() == 0) ||
+        intent.value("identity").toString().isEmpty()) {
+        finishVerifiedWorktreeCleanup(
+            teamId, taskId, QStringLiteral("kept"),
+            QStringLiteral("The verified worktree is no longer available."));
+        return;
+    }
+    const bool moving = std::ranges::any_of(
+        team->relocations, [&path](const Relocation& move) { return move.from == path; });
+    const QString busy = host_->conversationRunningIn(path);
+    if (moving || !busy.isEmpty()) {
+        auto waiting = intent;
+        waiting.insert("reason", moving ? QStringLiteral("A conversation move is pending.") : busy);
+        if (waiting != intent)
+            (void)updateVerifiedWorktreeCleanup(teamId, taskId, intent, waiting);
+        later();
+        return;
+    }
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (intent.value("retry_at").toInteger() > now) {
+        later();
+        return;
+    }
+    if (status == "ready" || status == "removing") {
+        if (const auto refusal = removalRefusal(teamId, taskId, QStringLiteral("daemon"))) {
+            finishVerifiedWorktreeCleanup(teamId, taskId, QStringLiteral("kept"), refusal->message);
+            return;
+        }
+        cleanupWorktrees(teamId, {taskId}, QStringLiteral("daemon"),
+                         [](const std::optional<TeamError>&, const QJsonObject&) {});
+        return;
+    }
+    if (cleanupAgents_.contains(key))
+        return;
+    if (status == "queued") {
+        const auto previous = intent;
+        intent.insert("state", "agent");
+        intent.insert("attempt", previous.value("attempt").toInt() + 1);
+        if (!updateVerifiedWorktreeCleanup(teamId, taskId, previous, intent)) {
+            later();
+            return;
+        }
+    }
+    cleanupAgents_.insert(key);
+    const QString requestKey = QStringLiteral("verified-cleanup/%1/%2/%3")
+                                   .arg(key, intent.value("merge_commit").toString(),
+                                        QString::number(intent.value("attempt").toInt()));
+    host_->pollCleanupAgent(
+        requestKey, intent,
+        [self = QPointer<TeamCoordinator>(this), teamId, taskId, key, intent,
+         later](const QString& result, const QString& detail) {
+            if (!self)
+                return;
+            self->cleanupAgents_.remove(key);
+            auto next = intent;
+            if (result == "running") {
+                later();
+                return;
+            }
+            if (result == "completed") {
+                next.insert("state", "ready");
+                next.remove("reason");
+                next.remove("retry_at");
+            } else {
+                const int attempt = intent.value("attempt").toInt();
+                const bool retry = result == "retry" && attempt < maxAttempts;
+                next.insert("state", retry ? "queued" : "kept");
+                next.insert("reason", detail);
+                if (retry)
+                    next.insert("retry_at",
+                                QDateTime::currentMSecsSinceEpoch() + (5000LL << (attempt - 1)));
+            }
+            if (!self->updateVerifiedWorktreeCleanup(teamId, taskId, intent, next)) {
+                later();
+                return;
+            }
+            if (next.value("state") != "kept")
+                later();
+        });
+}
+
+} // namespace faifocode::daemon::teams
