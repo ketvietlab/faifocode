@@ -607,26 +607,32 @@ class TeamDoneTest final : public QObject {
         const QString tool = bin.filePath("gh");
         QFile program(tool);
         QVERIFY(program.open(QIODevice::WriteOnly));
-        program.write(R"SH(#!/bin/sh
-cd "$(dirname "$0")" || exit 1
-case "$1" in
-event)
-    printf '%s\n' "$4" >> routes
-    echo 'Listening for events.' >&2
-    echo '{"id":"one","type":"com.github.pull_request.check_suite.status.changed.v1","data":{"api_url":"https://example.invalid/never"}}'
-    echo '{"id":"one","type":"com.github.pull_request.check_suite.status.changed.v1"}'
-    echo '{"id":"two","type":"com.github.pull_request.state.changed.v1"}'
-    if test -f detached; then exec sleep 30; fi
-    touch detached
-    exit 1
-    ;;
-pr) exec cat pr.json ;;
-api)
-    test "$4" = 'repos/octo/widgets/actions/runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&per_page=100' || exit 1
-    exec cat runs.json
-    ;;
-esac
-)SH");
+        program.write(
+            "#!/bin/sh\n"
+            "cd \"$(dirname \"$0\")\" || exit 1\n"
+            "case \"$1\" in\n"
+            "event)\n"
+            "    printf '%s\\n' \"$4\" >> routes\n"
+            "    echo 'Listening for events.' >&2\n"
+            "    echo "
+            "'{\"id\":\"one\",\"type\":\"com.github.pull_request.check_suite.status.changed.v1\","
+            "\"data\":{\"api_url\":\"https://example.invalid/never\"}}'\n"
+            "    echo "
+            "'{\"id\":\"one\",\"type\":\"com.github.pull_request.check_suite.status.changed.v1\"}'"
+            "\n"
+            "    echo '{\"id\":\"two\",\"type\":\"com.github.pull_request.state.changed.v1\"}'\n"
+            "    if test -f detached; then exec sleep 30; fi\n"
+            "    touch detached\n"
+            "    exit 1\n"
+            "    ;;\n"
+            "pr) exec cat pr.json ;;\n"
+            "api)\n"
+            "    test \"$4\" = "
+            "'repos/octo/widgets/actions/"
+            "runs?head_sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&per_page=100' || exit 1\n"
+            "    exec cat runs.json\n"
+            "    ;;\n"
+            "esac\n");
         program.close();
         QVERIFY(program.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         const auto write = [&](const QString& name, const QByteArray& body) {
