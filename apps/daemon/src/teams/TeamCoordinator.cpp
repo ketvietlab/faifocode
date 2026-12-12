@@ -106,7 +106,8 @@ void TeamCoordinator::load() {
         Team team = teamFromJson(document);
         if (team.id <= 0)
             continue;
-        if (const auto* plan = team.lastMergedPlan(); plan && !team.planning) {
+        if (const auto* plan = team.lastMergedPlan();
+            plan && !team.planning && !team.planningDocument) {
             const auto needsReleaseRepair = [plan](const Task& task) {
                 return task.state == state::todo && task.owner.isEmpty() &&
                        task.planningRound == plan->id && task.planningRelease.isEmpty();
@@ -125,6 +126,8 @@ void TeamCoordinator::load() {
         teams_.insert(team.id, std::move(team));
     }
     const QList<qint64> ids = teams_.keys();
+    for (const qint64 id : ids)
+        restoreDocumentPlanning(id);
     // The broker's in-memory turn origins are gone after restart. A delivered request
     // cannot finish, so release its slot through the normal interrupted-review path.
     for (const qint64 id : ids) {
@@ -202,6 +205,8 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
     json.remove(QStringLiteral("planning_rounds"));
+    json.remove(QStringLiteral("plan_markdown"));
+    json.remove(QStringLiteral("draft_plan_at_start"));
     const auto* activeRound = team.activePlanningRound();
     if (activeRound) {
         auto round = planning::summary(*activeRound, team.id);
@@ -212,7 +217,7 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     } else {
         json.insert(QStringLiteral("planning_round"), QJsonValue(QJsonValue::Null));
     }
-    const auto* merged = team.lastMergedPlan();
+    const auto* merged = team.planningDocument ? nullptr : team.lastMergedPlan();
     json.insert(QStringLiteral("last_merged_plan"), QJsonValue(QJsonValue::Null));
     if (merged) {
         auto summary = planning::summary(*merged, team.id);
@@ -861,7 +866,12 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                                "(agents_send). Creating the team sent them nothing.");
     }
     body << QString{}
-         << (team->activePlanningRound()
+         << (team->draftPlanAtStart && team->planningDocument
+                 ? QStringLiteral("Discuss the goal with the user and record the next work in the "
+                                  "team Markdown plan using team_plan_read and team_plan_write. "
+                                  "Use the plan to split the work into ordinary tasks and assign "
+                                  "them using the team's usual task tools.")
+             : team->activePlanningRound()
                  ? QStringLiteral(
                        "The owner opened managed Planning. Discuss scope, write the "
                        "English Markdown artifact with team_planning_write, and present it "

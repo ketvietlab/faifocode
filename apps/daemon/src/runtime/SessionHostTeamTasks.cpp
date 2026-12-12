@@ -423,8 +423,10 @@ bool SessionHost::teamLimitsMessage(const AgentMessageRecord& message) const {
 
 bool SessionHost::teamDeliveryAllowed(const AgentMessageRecord& message) const {
     const auto* team = teams_ ? teams_->teamOf(message.toSession) : nullptr;
-    if (message.kind == "planning_review")
-        return false; // An older Engine may have queued an independent Planning review.
+    if (message.kind == "planning_review" ||
+        (team && team->planningDocument && message.kind == "team" &&
+         team->planningRoundById(message.id)))
+        return false; // A legacy Planning review or merge handoff may already be in the broker.
     return !managedPlanningAssignment(message) ||
            (planningDeliveryTask(message) && !teamAssignmentWaitsForCheckout(message));
 }

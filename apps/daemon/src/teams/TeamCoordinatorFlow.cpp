@@ -452,8 +452,9 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
         (host_->teamMessagePosted(message.id) &&
          (!message.planningAssignment || !host_->teamMessagePending(message.id))))
         return false;
-    if (message.kind == "planning_review")
-        return false; // An older Engine may have queued an independent Planning review.
+    if (message.kind == "planning_review" || (current->planningDocument && message.kind == "team" &&
+                                              current->planningRoundById(message.id)))
+        return false; // A legacy Planning review or merge handoff may still be queued.
     if (message.kind == "assignment") {
         const auto* task = current->task(message.taskId);
         return task &&

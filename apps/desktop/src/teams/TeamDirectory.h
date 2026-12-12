@@ -38,6 +38,8 @@ class TeamDirectory final : public QObject {
     [[nodiscard]] bool cleanupAvailable() const noexcept { return cleanupAvailable_; }
     void setPlanningSupported(bool supported);
     [[nodiscard]] bool planningSupported() const noexcept { return planningSupported_; }
+    void setPlanDocumentSupported(bool supported);
+    [[nodiscard]] bool planDocumentSupported() const noexcept { return planDocumentSupported_; }
     // The cleanup run of a team whose summary the user closed; a later run shows its own.
     [[nodiscard]] qint64 dismissedCleanup(const QString& teamId) const {
         return dismissedCleanups_.value(teamId, 0);
@@ -100,6 +102,7 @@ class TeamDirectory final : public QObject {
     bool stale_{false};
     bool cleanupAvailable_{false};
     bool planningSupported_{false};
+    bool planDocumentSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;
     // A list that failed is asked for again, later each time: the daemon may still be
     // starting, and without the list the sidebar would show a team's members as loose

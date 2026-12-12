@@ -446,10 +446,16 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     const auto planning = payload.value(QStringLiteral("planning"));
     const auto planningMode = payload.value(QStringLiteral("planning_mode"));
     if ((!planning.isUndefined() && !planning.isBool()) ||
-        (!planningMode.isUndefined() && planningMode.toString() != QStringLiteral("rounds")))
+        (!planningMode.isUndefined() && planningMode.toString() != QStringLiteral("rounds") &&
+         planningMode.toString() != QStringLiteral("document")))
         return failure(QStringLiteral("invalid_payload"),
                        QStringLiteral("Invalid Planning option."));
-    draft.planning = planning.toBool();
+    // A missing mode is the older unversioned contract. New Desktop explicitly asks for
+    // a document even when it goes straight to implementation.
+    draft.planningDocument = planningMode == QStringLiteral("document");
+    draft.draftPlanAtStart = draft.planningDocument && planning.toBool();
+    draft.planApproved = draft.planningDocument;
+    draft.planning = !draft.planningDocument && planning.toBool();
     if (draft.planning && planningMode.toString() == QStringLiteral("rounds")) {
         if (draft.repository.isEmpty() || draft.integrationBranch.isEmpty())
             return failure(

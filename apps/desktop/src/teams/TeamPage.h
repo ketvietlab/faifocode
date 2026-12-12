@@ -133,6 +133,8 @@ class TeamPage final : public QWidget {
     void buildHeading(const QJsonObject& team);
     void buildBanners(const QJsonObject& team);
     void buildPlanning(const QJsonObject& team);
+    void buildPlanDocument();
+    void openPlanDocument();
     void buildPlanningEntry(const QJsonObject& team);
     void buildPlanningRound(const QJsonObject& team, const QJsonObject& round);
     void startPlanning();

@@ -1709,6 +1709,13 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                          .arg(round->id)
                          .arg(round->revision)
                          .arg(round->branch(planTeam->id), round->path())}});
+        } else if (leaderTeam && leaderTeam->planningDocument) {
+            input.append(QJsonObject{
+                {"type", "text"},
+                {"text", QStringLiteral("This team's plan is a shared Markdown document. Read "
+                                        "team_plan_read before splitting planned work. Update it "
+                                        "with team_plan_write when the plan changes. Create, "
+                                        "assign and update tasks through the usual team tools.")}});
         }
     }
 
@@ -2170,6 +2177,12 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        if (type == "team.plan.get" || type == "team.plan.save") {
+            const auto payload = request.value("payload").toObject();
+            teamPlanDocument(payload.value("team_id").toString().toLongLong(), "user",
+                             type == "team.plan.save", payload, std::move(done));
+            return;
+        }
         if (type == QStringLiteral("team.planning.artifact.get")) {
             const auto payload = request.value(QStringLiteral("payload")).toObject();
             readDesktopPlan(payload.value(QStringLiteral("team_id")).toString().toLongLong(),

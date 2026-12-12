@@ -52,6 +52,21 @@ QJsonObject SessionHost::handleAgentCommand(const QString& token, const QString&
 
 void SessionHost::handleAgentCommandDeferred(const QString& token, const QString& type,
                                              const QJsonObject& payload, CommandCallback done) {
+    if (type == "agents.team_plan_read" || type == "agents.team_plan_write") {
+        const auto owner = agents_->sessionForToken(token);
+        const auto conversation = owner ? sessions_.constFind(owner->first) : sessions_.cend();
+        const auto* team = owner && teams_ ? teams_->teamOf(owner->first) : nullptr;
+        if (!team || conversation == sessions_.cend() ||
+            conversation->stored.generation != owner->second) {
+            done({{"ok", false},
+                  {"error_code", "forbidden"},
+                  {"error_message", "An authenticated team member is required."}});
+            return;
+        }
+        teamPlanDocument(team->id, owner->first, type == "agents.team_plan_write", payload,
+                         std::move(done));
+        return;
+    }
     const auto planning = QStringLiteral("agents.team_planning_");
     if (type.startsWith(planning)) {
         const auto owner = agents_->sessionForToken(token);

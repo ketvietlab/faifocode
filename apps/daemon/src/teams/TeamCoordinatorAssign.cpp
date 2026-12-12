@@ -74,7 +74,7 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
         takeWorktree(*team, *task, *made.worktree);
     }
     task->owner = owner;
-    if (actor == "user")
+    if (actor == "user" && !team->planningDocument)
         if (const auto* plan = team->lastMergedPlan())
             task->planningRelease = plan->id;
     addHistory(*task, actor, QStringLiteral("owner"),
@@ -82,7 +82,7 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                    .arg(member->name, actorName(*team, actor)),
                {{QStringLiteral("from"), QString{}}, {QStringLiteral("to"), owner}});
     const QString name = member->name;
-    const bool planningAssignment = team->lastMergedPlan() != nullptr;
+    const bool planningAssignment = !team->planningDocument && team->lastMergedPlan();
     if (planningAssignment)
         enqueuePlanningAssignment(*team, *task, actor);
     if (auto failed =

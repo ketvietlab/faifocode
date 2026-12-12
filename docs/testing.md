@@ -620,6 +620,13 @@ The Agent Workspace View suite checks the locked control with both the configure
 branch and a different actual checkout. Shared daemon and Desktop changes use
 the full Pro build and suite.
 
+Team plan document changes run `faifocode_team_protocol_tests` for owner and
+leader access, stale edits, persistence, and task creation without approval.
+Run `faifocode_team_task_tests` for migration of held assignments and normal
+task dependencies and transitions after restart. The Team Page suite exercises
+opening and editing the Markdown from the production board with a fake daemon.
+The shared daemon and Desktop contract uses the full Pro build and suite.
+
 Team Planning round changes additionally run `faifocode_team_task_tests` for owner
 authentication, typed fences, replay after journal restart, and the legacy flag bypass
 refusal. A managed round with unrecognized persisted metadata must not load as legacy.

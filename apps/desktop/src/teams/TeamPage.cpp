@@ -663,6 +663,10 @@ void TeamPage::buildPlanningEntry(const QJsonObject& team) {
 }
 
 void TeamPage::buildPlanning(const QJsonObject& team) {
+    if (team.value("planning_document_mode").toBool()) {
+        buildPlanDocument();
+        return;
+    }
     if (!teams_->isAvailable() &&
         (team.value("planning").toBool() || team.value("planning_round").isObject() ||
          team.value("last_merged_plan").isObject() || teams_->planningSupported())) {

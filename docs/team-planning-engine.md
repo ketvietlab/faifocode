@@ -1,9 +1,34 @@
 # Team Planning engine
 
-This is the backend contract for the approved [Qt Planning mock](../mockups/qt/team-planning.md).
-It extends [Planning first](decisions/2026-12-09-team-planning-first.md) and
-[Agent Teams](decisions/0114-agent-teams.md). Planning is a team phase, not a synthetic
-task, a task review, or an idle conversation that needs a nudge.
+The owner and the leader share one editable Markdown plan per team. Open it from
+**Planning → Open plan** on the Team board. The owner can edit it there or export it
+as `team-plan.md`. The leader can read and write it with `team_plan_read` and
+`team_plan_write` and use the document to split work into ordinary tasks. The
+optional drafting prompt at team creation asks the leader to start the document.
+
+The `teams.plan_document/1` capability selects this contract. Desktop sends
+`planning_mode: "document"` at creation and uses the authenticated local commands
+`team.plan.get` and `team.plan.save`. Read and save return the Markdown and its
+revision. Save requires `expected_revision` so simultaneous edits cannot silently
+overwrite each other and uses a revision independent of the board. Current Markdown is stored in the private team journal and
+excluded from team lists and broadcasts. It is independent of Git, task state,
+task dependencies, task review, and assignment. Saving or exporting it never
+creates tasks or starts a turn.
+
+On upgrade, teams recorded by earlier engines use the document workflow. The
+engine dismisses open first-plan prompts and restores delivery of assignments
+held solely by Planning. It keeps task owners, dependencies, and ordinary task
+states. Until the first save, a read can recover the latest committed Markdown
+from an older round when that artifact is available. The old round history and
+Git refs remain available for inspection.
+
+## Compatibility workflow for Planning rounds
+
+The following contract applies to teams explicitly created through older
+clients using the previous Planning protocol. See
+[Shared Markdown plan](decisions/2026-12-12-team-plan-document.md) for the
+current workflow and [Planning first](decisions/2026-12-09-team-planning-first.md)
+for the earlier design.
 
 ## Identity and artifact
 

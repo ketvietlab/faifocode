@@ -455,7 +455,31 @@ class TeamPageTest final : public QObject {
         QVERIFY(banner->message().contains("external event"));
     }
 
-    // The user ends planning from the team page; the leader then creates the tasks.
+    void opensAndSavesTheSharedMarkdownPlan() {
+        QJsonObject data = fixture();
+        data.insert("planning_document_mode", true);
+        start(data);
+        daemon_.answers.insert("team.plan.get",
+                               {{"ok", true}, {"revision", 3}, {"markdown", "# Next work"}});
+        daemon_.answers.insert("team.plan.save",
+                               {{"ok", true}, {"revision", 4}, {"markdown", "# Revised plan"}});
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(720, 640);
+        page.show();
+        auto* open = page.findChild<QAbstractButton*>("teamPlanDocumentOpen");
+        QVERIFY(open);
+        QVERIFY(!page.findChild<QAbstractButton*>("teamPlanningLockScope"));
+        open->click();
+        QTRY_VERIFY(page.findChild<QTextEdit*>("teamPlanMarkdown"));
+        auto* markdown = page.findChild<QTextEdit*>("teamPlanMarkdown");
+        QCOMPARE(markdown->toPlainText(), QString("# Next work"));
+        markdown->setPlainText("# Revised plan");
+        page.findChild<QAbstractButton*>("teamPlanSave")->click();
+        QCOMPARE(daemon_.last("team.plan.save").value("expected_revision"), QJsonValue(3));
+        QCOMPARE(daemon_.last("team.plan.save").value("markdown"), QJsonValue("# Revised plan"));
+    }
+
+    // Legacy owner and client compatibility.
     void planningBannerEndsPlanning() {
         QJsonObject data = fixture(1, 1, false, false);
         data.insert("planning", true);

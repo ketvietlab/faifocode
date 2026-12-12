@@ -77,7 +77,7 @@ QSet<QString> SessionHost::busyIntegrationCheckouts() const {
 }
 
 bool SessionHost::leaderCheckoutMatches(const Session& session, const teams::Team& team) const {
-    if (!team.unreadablePlanningRounds.isUndefined())
+    if (!team.planningDocument && !team.unreadablePlanningRounds.isUndefined())
         return false;
     const auto& path = session.stored.worktreePath;
     const auto* round = team.activePlanningRound();
@@ -92,7 +92,7 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
         return {};
     }
     const auto* round = team->activePlanningRound();
-    if (!team->unreadablePlanningRounds.isUndefined())
+    if (!team->planningDocument && !team->unreadablePlanningRounds.isUndefined())
         return refusal("planning_conflict",
                        QStringLiteral("The Planning round could not be read."));
     const auto roundId = round ? round->id : QString{};

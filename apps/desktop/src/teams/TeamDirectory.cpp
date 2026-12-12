@@ -87,6 +87,13 @@ void TeamDirectory::setPlanningSupported(bool supported) {
     emit planningSupportChanged();
 }
 
+void TeamDirectory::setPlanDocumentSupported(bool supported) {
+    if (planDocumentSupported_ == supported)
+        return;
+    planDocumentSupported_ = supported;
+    emit planningSupportChanged();
+}
+
 TeamCommands* TeamDirectory::commands() {
     if (commands_ == nullptr)
         commands_ = new TeamCommands(this);
