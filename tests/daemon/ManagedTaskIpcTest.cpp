@@ -378,6 +378,11 @@ class ManagedTaskIpcTest final : public QObject {
                     }
                     return turns;
                 };
+                if (policy == "resume") {
+                    // The outbox is delivered before the accepted wake starts the provider.
+                    QTRY_COMPARE_WITH_TIMEOUT(providerTurns(), 1, 12000);
+                    QTRY_COMPARE(host.sessions_.value("owner").stored.state, "ready");
+                }
                 QCOMPARE(providerTurns(), policy == "resume" ? 1 : 0);
                 int notifications = 0;
                 for (const auto& value : journal.eventsAfter("owner", 1, 0)) {
