@@ -294,7 +294,8 @@ provider process stops or reloads.
 A Codex error that the provider will retry is journaled as `runtime.error` with
 `will_retry: true`. The turn keeps its running status, activity groups, pending
 approvals and staged attachments. Desktop shows the reconnect notice and keeps
-the turn active until it receives a terminal outcome.
+the turn active until it receives a terminal outcome. Reconnect notices do not
+trigger failure push signals or appear as errors in provider handoffs.
 
 Approvals become unanswerable before the completion is published: a client that answers as
 soon as it sees `turn.completed`, or any time later, is refused. A Claude or Cursor

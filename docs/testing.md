@@ -1148,10 +1148,10 @@ Confirm or Stop. Cursor adapter tests cover provider-specific permission option 
 and cancellation while a permission is pending.
 
 For Codex reconnect handling, run `faifocode_turn_acceptance_tests`,
-`faifocode_daemon_activity_groups_tests`, `faifocode_provider_compatibility_tests` and
-`faifocode_provider_handoff_tests` alongside the provider transcript checks. FakeCodex
-reconnects during an open tool step with a staged image. The same turn completes once
-and releases the image at the end.
+`faifocode_daemon_activity_groups_tests`, `faifocode_provider_compatibility_tests`,
+`faifocode_provider_handoff_tests` and `faifocode_daemon_push_signal_tests` alongside
+the provider transcript checks. FakeCodex reconnects during an open tool step with a
+staged image. The same turn completes once and releases the image at the end.
 
 Claude Team skill changes run the sidecar permission and query-option fixtures
 plus the pinned SDK prompt fixture. Point `FAIFOCODE_CLAUDE_SDK_DIRECTORY` at the
