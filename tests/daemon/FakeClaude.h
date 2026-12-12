@@ -14,7 +14,7 @@ inline bool writeFakeClaude(const QString& path, const QString& logPath) {
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
-import hashlib, json, sys, threading
+import hashlib, json, os, sys, threading
 
 log_path = '%1'
 turns = 0
