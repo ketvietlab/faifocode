@@ -90,23 +90,25 @@ void TeamPage::openPlanDocument() {
             auto* commands = alive->teams_->commands();
             const auto saveKey = TeamCommands::key(teamId, "plan-document-write");
             commands->bind(save, saveKey);
+            commands->bindStatus(status, saveKey);
             connect(save, &QAbstractButton::clicked, dialog,
-                    [commands, saveKey, teamId, revision, editor, liveDialog, status] {
-                        commands->send(
+                    [commands, saveKey, teamId, revision, editor, liveDialog] {
+                        editor->setReadOnly(true);
+                        const bool started = commands->send(
                             saveKey, {}, "team.plan.save",
                             {{"team_id", teamId},
                              {"expected_revision", revision},
                              {"markdown", editor->toPlainText()}},
-                            [liveDialog, status](const QJsonObject&, const QString& failure) {
+                            [liveDialog, editor](const QJsonObject&, const QString& failure) {
                                 if (!liveDialog)
                                     return;
                                 if (failure.isEmpty())
                                     liveDialog->accept();
-                                else {
-                                    status->setText(failure);
-                                    status->show();
-                                }
+                                else
+                                    editor->setReadOnly(false);
                             });
+                        if (!started)
+                            editor->setReadOnly(false);
                     });
             dialog->open();
         });

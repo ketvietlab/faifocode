@@ -24,10 +24,10 @@ TeamResult TeamCoordinator::savePlanDocument(qint64 teamId, qint64 expectedRevis
                     TeamError{"stale_revision", "The plan changed. Read it before saving again."}};
     if (team->planRevision == std::numeric_limits<qint64>::max())
         return {.error = TeamError{"plan_unavailable", "The plan revision limit was reached."}};
-    if (!markdown.trimmed().isEmpty())
-        if (const auto error = team_git::planningMarkdownError(markdown); !error.isEmpty())
-            return {.error = TeamError{"invalid_payload", error}};
     const auto body = markdown.trimmed().isEmpty() ? QString{} : markdown;
+    if (!body.isEmpty())
+        if (const auto error = team_git::planningMarkdownError(body); !error.isEmpty())
+            return {.error = TeamError{"invalid_payload", error}};
     if (team->planRevision > 0 && team->planMarkdown == body)
         return {.teamId = teamId};
 
