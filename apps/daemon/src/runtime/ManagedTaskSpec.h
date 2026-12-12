@@ -23,6 +23,7 @@ struct ManagedTaskContext final {
     std::function<bool(const QString&)> authorizeCwd;
     std::function<bool(const QString&, const QString&, const QString&)> authorizeAgent;
     QString executionPolicy{"ask"};
+    std::function<QJsonObject(const QString&)> pinGitHubRepository{};
 };
 
 ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,

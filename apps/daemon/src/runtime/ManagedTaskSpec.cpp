@@ -1,6 +1,5 @@
 #include "runtime/ManagedTaskSpec.h"
 #include "runner/entry/RunsOnRequest.h"
-#include "runtime/TeamPullRequests.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -127,7 +126,8 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
             return fail("invalid_execution",
                         "A GitHub job needs a run ID with optional attempt, or a PR and its "
                         "full head SHA, and a timeout of at most 24 hours.");
-        const auto pin = team_pull_requests::pinnedRepository(cwd);
+        const auto pin =
+            context.pinGitHubRepository ? context.pinGitHubRepository(cwd) : QJsonObject{};
         if (pin.isEmpty())
             return fail("repository_unavailable", "The workspace has no usable Git origin.");
         for (auto it = pin.begin(); it != pin.end(); ++it)

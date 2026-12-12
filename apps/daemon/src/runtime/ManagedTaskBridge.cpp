@@ -4,6 +4,7 @@
 #include "runner/entry/RunsOnRequest.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/SessionHost.h"
+#include "runtime/TeamPullRequests.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -257,6 +258,7 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                                },
                                {}};
     context.executionPolicy = policy;
+    context.pinGitHubRepository = team_pull_requests::pinnedRepository;
     // One timer spans asynchronous admission and the accepted job's remaining grace.
     auto pending = std::make_shared<Done>(std::move(done));
     const auto answer = [pending](const QJsonObject& reply) {
