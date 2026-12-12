@@ -41,14 +41,19 @@ QString linkKey(const Link& link) {
 }
 
 QString ciState(const teams::PullRequestFact& fact) {
+    static const QSet<QString> failedConclusions{"failure",         "cancelled", "timed_out",
+                                                 "action_required", "stale",     "startup_failure"};
+    bool workflowFailed = false;
     for (const auto& entry : fact.workflowRuns) {
         const auto run = entry.toObject();
-        if (run.value("head_commit").toString() == fact.headCommit &&
-            run.value("status").toString() != QStringLiteral("completed"))
+        if (run.value("head_commit").toString() != fact.headCommit)
+            continue;
+        if (run.value("status").toString() != QStringLiteral("completed"))
             return QStringLiteral("running");
+        workflowFailed |= failedConclusions.contains(run.value("conclusion").toString());
     }
     const auto& counts = fact.checkRollup;
-    if (counts.value("failed").toInt() || counts.value("cancelled").toInt())
+    if (workflowFailed || counts.value("failed").toInt() || counts.value("cancelled").toInt())
         return QStringLiteral("failed");
     if (counts.value("pending").toInt())
         return QStringLiteral("running");

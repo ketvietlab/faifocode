@@ -670,7 +670,8 @@ monitor update can refresh one PR while other rows are still due. For a
 conversation the Engine performs a bounded lookup of its checkout's
 GitHub origin, branch and exact head. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI
-states. An active workflow run verified for that head appears as running even
+states. Active workflow runs verified for that head take priority in the CI
+badge. When the runs finish, unsuccessful conclusions show as failed even
 if the check rollup still reports a pass. The desktop marks paused updates
 and discards responses that arrive after the user changes scope. Work report
 is available in Open content and from its transcript card.

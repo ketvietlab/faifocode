@@ -509,7 +509,7 @@ case "$1 $2" in
   'pr view')
     printf '%s\n' '{"url":"%1","headRefName":"draft-docs","headRefOid":"%3","baseRefName":"integration","state":"OPEN","title":"Draft docs","isDraft":true,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}'
     ;;
-  *) printf '%s\n' '{"workflow_runs":[{"id":74,"run_attempt":2,"head_sha":"%3","status":"in_progress","repository":{"full_name":"cinder-labs/cinder-trail"},"updated_at":"2026-12-12T07:10:45Z"}]}' ;;
+  *) exec cat "$(dirname "$0")/runs.json" ;;
 esac
 )")
                                       .arg(route, foreign, head)
@@ -518,6 +518,22 @@ esac
         gh.close();
         QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                   QFileDevice::ExeOwner));
+
+        const auto writeRun = [&](const QString& status, const QString& conclusion) {
+            const QJsonObject run{
+                {"id", 74},
+                {"run_attempt", 2},
+                {"head_sha", head},
+                {"status", status},
+                {"conclusion", conclusion},
+                {"repository", QJsonObject{{"full_name", "cinder-labs/cinder-trail"}}},
+                {"updated_at", "2026-12-12T07:10:45Z"}};
+            const auto body =
+                QJsonDocument(QJsonObject{{"workflow_runs", QJsonArray{run}}}).toJson();
+            QFile file(checkout.filePath("runs.json"));
+            return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
+        };
+        QVERIFY(writeRun("in_progress", {}));
 
         using workspace_pull_requests::Link;
         const auto team = workspace_pull_requests::read(
@@ -574,6 +590,16 @@ esac
                                  12000);
         QCOMPARE(readScope("draft-session").value("rows").toArray(), direct);
         QVERIFY(readScope("other-session").value("rows").toArray().isEmpty());
+        QVERIFY(writeRun("completed", "failure"));
+        const auto completed =
+            workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName())
+                .value("rows")
+                .toArray();
+        QCOMPARE(completed.size(), 1);
+        auto failed = direct.first().toObject();
+        failed.insert("ci", "failed");
+        QCOMPARE(completed.first().toObject(), failed);
+
         QCOMPARE(git(checkout.path(), {"commit", "-q", "--allow-empty", "-m", "Later"}), QString{});
         const auto obsolete =
             workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
