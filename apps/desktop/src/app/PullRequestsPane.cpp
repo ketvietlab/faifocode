@@ -16,6 +16,7 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSet>
+#include <QStyle>
 #include <QUrl>
 
 #include <algorithm>
@@ -27,6 +28,9 @@ using team_page::px;
 using team_page::Text;
 using State = WorkspacePullRequest::State;
 using Ci = WorkspacePullRequest::Ci;
+constexpr int paneInset = 16;
+constexpr int rowSpacing = 12;
+constexpr int minimumSummaryWidth = 120;
 
 class PullRequestsDot final : public QWidget {
   public:
@@ -157,7 +161,8 @@ void PullRequestsPane::rebuild() {
         }
         delete item;
     }
-    rows_->setContentsMargins(px(16), px(16), px(16), px(16));
+    const int inset = px(paneInset);
+    rows_->setContentsMargins(inset, inset, inset, inset);
     rows_->setSpacing(px(12));
     auto* content = rows_->parentWidget();
     auto* scope = new Text(snapshot_.label, content);
@@ -197,7 +202,7 @@ void PullRequestsPane::rebuild() {
         auto* row = new team_page::Row(content, true);
         auto* line = new QHBoxLayout(row);
         line->setContentsMargins(0, px(8), 0, 0);
-        line->setSpacing(px(12));
+        line->setSpacing(px(rowSpacing));
         auto* summary = new QVBoxLayout();
         summary->setSpacing(px(4));
         auto* title = new Text(request.title, row);
@@ -221,6 +226,7 @@ void PullRequestsPane::rebuild() {
         action->setObjectName(QStringLiteral("pullRequestGitHub"));
         action->setProperty("pullRequestNumber", request.number);
         action->setIcon(faifo::Icons::icon(u"arrow-up-right"));
+        action->setProperty("fullWidth", action->sizeHint().width());
         action->setAccessibleName(tr("Open on GitHub · #%1").arg(request.number));
         action->setToolTip(tr("Open on GitHub"));
         connect(action, &QAbstractButton::clicked, row, [url] { QDesktopServices::openUrl(url); });
@@ -245,8 +251,14 @@ void PullRequestsPane::resizeEvent(QResizeEvent* event) {
 
 void PullRequestsPane::updateActionLabels() {
     const auto actions = findChildren<faifo::Button*>(QStringLiteral("pullRequestGitHub"));
-    for (auto* action : actions)
-        action->setText(width() < px(300) ? QString{} : tr("Open on GitHub"));
+    for (auto* action : actions) {
+        const int fullWidth = action->property("fullWidth").toInt();
+        const int room =
+            width() - 2 * px(paneInset) - style()->pixelMetric(QStyle::PM_ScrollBarExtent);
+        action->setText(room < fullWidth + px(minimumSummaryWidth + rowSpacing)
+                            ? QString{}
+                            : tr("Open on GitHub"));
+    }
 }
 
 } // namespace faifocode

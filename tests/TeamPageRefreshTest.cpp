@@ -474,9 +474,14 @@ class TeamPageRefreshTest final : public QObject {
                     visibleAction = action;
             QVERIFY(visibleAction);
             QCOMPARE(visibleAction->accessibleName(), QStringLiteral("Open on GitHub · #418"));
-            QVERIFY(visibleAction->x() > visibleAction->parentWidget()->width() / 2);
-            QCOMPARE(visibleAction->x() + visibleAction->width(),
-                     visibleAction->parentWidget()->width());
+            QWidget* row = visibleAction->parentWidget();
+            const auto labels = row->findChildren<QLabel*>();
+            QVERIFY(!labels.isEmpty());
+            for (const auto* label : labels) {
+                const int right = label->mapTo(row, QPoint(label->width(), 0)).x();
+                QVERIFY(right < visibleAction->x());
+            }
+            QCOMPARE(visibleAction->x() + visibleAction->width(), row->width());
         };
         appearance.setMode(faifo::Appearance::Mode::Light);
         appearance.setZoom(1);
