@@ -210,12 +210,15 @@ QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnaps
         return unavailable;
     for (qsizetype index = 0; index + 1 < fields.size(); index += 2) {
         const auto& origin = fields.at(index);
+        const auto& entry = fields.at(index + 1);
+        // runGit supplies this one override. It cannot affect the origin.
+        if (origin == "command line:" && entry == "core.fsmonitor\nfalse")
+            continue;
         if (!origin.startsWith("file:"))
             return unavailable;
         const auto source = QDir(root).absoluteFilePath(QFile::decodeName(origin.mid(5)));
         if (!files.capture(source))
             return unavailable;
-        const auto& entry = fields.at(index + 1);
         const auto separator = entry.indexOf('\n');
         const auto key = entry.left(separator);
         // Conditional includes can become active through inputs outside this snapshot.
