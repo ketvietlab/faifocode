@@ -572,7 +572,16 @@ class AgentWorkspaceShellTest final : public QObject {
         agent->requestPullRequests();
         QCOMPARE(tabs->count(), 1);
         QCOMPARE(tabs->currentWidget(), pane);
+        emit agent->workReportRequested();
+        QVERIFY(qobject_cast<faifocode::WorkReportPane*>(tabs->currentWidget()));
+        agent->requestPullRequests();
+        QCOMPARE(tabs->currentWidget(), pane);
 
+        // Use a standalone presenter for deterministic data. The window's pane follows its
+        // authenticated Engine connection and may refresh while the event loop is running.
+        faifocode::PullRequestsPane presenter;
+        presenter.resize(420, 420);
+        presenter.show();
         using Request = faifocode::WorkspacePullRequest;
         using Snapshot = faifocode::WorkspacePullRequests;
         const Request draft{.repository = "cinder-labs/cinder-trail",
@@ -590,33 +599,28 @@ class AgentWorkspaceShellTest final : public QObject {
                                     .rows = {draft, draft, merged},
                                     .freshness = Snapshot::Freshness::Current};
         QVERIFY(conversation.hasOpen());
-        pane->setSnapshot(conversation);
-        const auto visibleActions = [pane] {
+        presenter.setSnapshot(conversation);
+        const auto visibleActions = [&presenter] {
             QList<QAbstractButton*> actions;
             for (auto* action :
-                 pane->findChildren<QAbstractButton*>(QStringLiteral("pullRequestGitHub")))
-                if (action->isVisibleTo(pane))
+                 presenter.findChildren<QAbstractButton*>(QStringLiteral("pullRequestGitHub")))
+                if (action->isVisibleTo(&presenter))
                     actions.append(action);
             return actions;
         };
-        QCOMPARE(visibleActions().size(), 1);
+        QTRY_COMPARE(visibleActions().size(), 1);
         QCOMPARE(visibleActions().front()->accessibleName(),
                  QStringLiteral("Open on GitHub · #418"));
-        auto* filter = pane->findChild<QWidget*>(QStringLiteral("pullRequestsFilter"));
+        auto* filter = presenter.findChild<QWidget*>(QStringLiteral("pullRequestsFilter"));
         QVERIFY(filter);
         filter->setFocus();
         QTest::keyClick(filter, Qt::Key_Right);
         QTRY_COMPARE(visibleActions().size(), 2);
-        pane->setSnapshot({.scope = "conversation:b",
-                           .label = "Conversation · Previous release",
-                           .rows = {merged},
-                           .freshness = Snapshot::Freshness::Current});
-        QCOMPARE(visibleActions().size(), 0);
-        QCOMPARE(tabs->currentWidget(), pane);
-        emit agent->workReportRequested();
-        QVERIFY(qobject_cast<faifocode::WorkReportPane*>(tabs->currentWidget()));
-        agent->requestPullRequests();
-        QCOMPARE(tabs->currentWidget(), pane);
+        presenter.setSnapshot({.scope = "conversation:b",
+                               .label = "Conversation · Previous release",
+                               .rows = {merged},
+                               .freshness = Snapshot::Freshness::Current});
+        QTRY_COMPARE(visibleActions().size(), 0);
     }
     void agentDetailEditorHasFindAndGoToLine() {
         QTemporaryDir settings;
