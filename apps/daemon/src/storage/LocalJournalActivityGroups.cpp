@@ -350,6 +350,9 @@ bool LocalJournal::updateActivityGroups(const QString& session, qint64 generatio
     // A step the transcript leaves out neither joins, opens nor ends a group.
     if (remote::transcript_visibility::hidden(type, payload))
         return true;
+    // Codex reconnects within the same turn, including while a tool is running.
+    if (type == "runtime.error" && payload.value("will_retry").toBool())
+        return true;
     // A session still being indexed indexes this event later, after every earlier one.
     if (!activityCatchUp_) {
         bool deferred = false;

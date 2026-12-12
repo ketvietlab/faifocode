@@ -79,6 +79,12 @@ class PushSignalsTest final : public QObject {
         }
     }
 
+    void reconnectsRaiseNothing() {
+        auto event = journalEvent("runtime.error");
+        event.insert("payload", QJsonObject{{"will_retry", true}});
+        QVERIFY(PushSignals::message(event).isEmpty());
+    }
+
     void sendsOnlyWhileEnabled() {
         Harness h;
         h.open = true;

@@ -2617,22 +2617,21 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         appendProviderEvent(
             *session, QStringLiteral("turn.completed"),
             turnCompletion(*session, turn.value(QStringLiteral("status")).toString()));
-        for (const QString& path : std::exchange(session->materializedAttachments, {}))
-            QFile::remove(path);
-        for (const QString& id : std::exchange(session->stagedAttachmentIds, {}))
-            (void)journal_->cancelAttachment(session->stored.id, session->stored.generation, id, 1);
+        releaseTurnAttachments(*session);
         closeTurnBrowserSessions(*session);
         refreshProviderTitle(session->stored.id, session->stored.generation);
         followRecreatedWorktree(*session);
         return;
     }
     if (method == QStringLiteral("error")) {
+        if (!eventTurnId.isEmpty() &&
+            ((!session->stored.turnId.isEmpty() && eventTurnId != session->stored.turnId) ||
+             eventTurnId == session->completedTurnId))
+            return;
+        const bool willRetry = params.value(QStringLiteral("willRetry")).toBool();
         // A final error ends the turn even when turn/completed never follows, so its approvals
         // end with it, before the error is published, and later requests for it are declined.
-        // A retried error, or one naming an earlier turn, leaves the running turn alone.
-        const QString turnId = params.value(QStringLiteral("turnId")).toString();
-        if (!params.value(QStringLiteral("willRetry")).toBool() &&
-            (turnId.isEmpty() || turnId == session->stored.turnId)) {
+        if (!willRetry) {
             session->mutationOrigin.revoke();
             if (managedTasks_)
                 managedTasks_->releaseStartReplies(
@@ -2647,11 +2646,11 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         const QJsonValue info = providerError.value(QStringLiteral("codexErrorInfo"));
         if (!info.isUndefined() && !info.isNull())
             failure.insert(QStringLiteral("provider_info"), info);
+        if (willRetry)
+            failure.insert(QStringLiteral("will_retry"), true);
         appendProviderEvent(*session, QStringLiteral("runtime.error"), failure);
-        for (const QString& path : std::exchange(session->materializedAttachments, {}))
-            QFile::remove(path);
-        for (const QString& id : std::exchange(session->stagedAttachmentIds, {}))
-            (void)journal_->cancelAttachment(session->stored.id, session->stored.generation, id, 1);
+        if (!willRetry)
+            releaseTurnAttachments(*session);
     }
 }
 

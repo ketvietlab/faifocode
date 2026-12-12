@@ -138,7 +138,8 @@ QJsonObject SessionHost::noteProviderOutcome(const Session& session, const QStri
             readiness_.observe(adapter, QStringLiteral("ready"));
         return payload;
     }
-    if (type != QStringLiteral("runtime.error"))
+    if (type != QStringLiteral("runtime.error") ||
+        payload.value(QStringLiteral("will_retry")).toBool())
         return payload;
     QJsonObject classified = payload;
     const QString message = payload.value(QStringLiteral("message")).toString();
