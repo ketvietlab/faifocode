@@ -369,15 +369,22 @@ class ManagedTaskIpcTest final : public QObject {
                     QCOMPARE(terminal.value("completion").toObject().value("reason"),
                              "notify_only");
                 }
-                int wakes = 0;
+                const auto providerTurns = [&] {
+                    QFile log(directory.filePath("provider.log"));
+                    int turns = 0;
+                    if (log.open(QIODevice::ReadOnly)) {
+                        for (const auto& line : log.readAll().split('\n'))
+                            turns += line.startsWith("turn:");
+                    }
+                    return turns;
+                };
+                QCOMPARE(providerTurns(), policy == "resume" ? 1 : 0);
                 int notifications = 0;
                 for (const auto& value : journal.eventsAfter("owner", 1, 0)) {
                     const auto payload = value.toObject().value("payload").toObject();
-                    wakes += payload.value("background_task_event_id") == eventId;
                     for (const auto& changed : payload.value("tasks").toArray())
                         notifications += changed.toObject().value("completion_event_id") == eventId;
                 }
-                QCOMPARE(wakes, policy == "resume" ? 1 : 0);
                 if (policy == "notify")
                     QCOMPARE(notifications, 1);
             }
