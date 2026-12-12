@@ -102,10 +102,12 @@ from complete daemon PR evidence and a matching checkout that predates the merge
 An idle checkout can proceed after a busy conversation ends. Git timeouts and worktree
 processes have bounded retries. A rejected relocation, changed identity, protection
 refusal or exhausted attempts keep the worktree available for manual inspection.
-The Git worker checks the origin and processes before a final read of the checkout's
-branch and actual HEAD. Origin and Git common-directory probes share the bounded
-Git retry budget. If a checkout disappears before dispatch or during the last retry, the
-saved registration can still be reconciled through the scoped missing-checkout path.
+The Git worker reads the checked-out branch, checks the origin, then confirms the
+branch and actual HEAD from the current Git worktree registration. It checks the
+checkout identity and running processes before dispatch. Origin and Git common-directory
+probes share the bounded Git retry budget. If a checkout disappears before dispatch
+or during the last retry, the saved registration can still be reconciled through the
+scoped missing-checkout path.
 
 After a verified squash or rebase, the remote source ref can disappear. Automatic PR
 cleanup can remove its linked checkout while the original accepted source branch

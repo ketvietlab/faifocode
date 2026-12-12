@@ -673,25 +673,23 @@ class TeamStorageTest final : public QObject {
 case " $* " in
   *" remote get-url origin "*)
     case "$FAIFO_TEST_GIT_EVENT" in
-      process)
-        touch "$FAIFO_TEST_GIT_GATE"
-        while test ! -f "$FAIFO_TEST_GIT_GATE.ready"; do sleep .02; done
-        ;;
       head) "$FAIFO_TEST_REAL_GIT" -C "$FAIFO_TEST_CHECKOUT" checkout -q --detach "$FAIFO_TEST_HEAD" || exit 1 ;;
       origin-timeout) exec sleep 30 ;;
     esac
     ;;
-  *" ls-files "*)
-    if test "$FAIFO_TEST_GIT_EVENT" = origin; then
-      "$FAIFO_TEST_REAL_GIT" remote set-url origin https://github.com/o/other.git || exit 1
-    fi
-    ;;
   *" symbolic-ref HEAD "*)
-    if test "$FAIFO_TEST_GIT_EVENT" = timeout; then exec sleep 30; fi
-    if test "$FAIFO_TEST_GIT_EVENT" = branch-head; then
-      "$FAIFO_TEST_REAL_GIT" "$@" || exit 1
-      exec "$FAIFO_TEST_REAL_GIT" update-ref refs/heads/topic "$FAIFO_TEST_HEAD"
-    fi
+    case "$FAIFO_TEST_GIT_EVENT" in
+      process)
+        touch "$FAIFO_TEST_GIT_GATE"
+        while test ! -f "$FAIFO_TEST_GIT_GATE.ready"; do sleep .02; done
+        ;;
+      origin) "$FAIFO_TEST_REAL_GIT" remote set-url origin https://github.com/o/other.git || exit 1 ;;
+      timeout) exec sleep 30 ;;
+      branch-head)
+        "$FAIFO_TEST_REAL_GIT" "$@" || exit 1
+        exec "$FAIFO_TEST_REAL_GIT" update-ref refs/heads/topic "$FAIFO_TEST_HEAD"
+        ;;
+    esac
     ;;
 esac
 exec "$FAIFO_TEST_REAL_GIT" "$@"
@@ -740,7 +738,7 @@ exec sleep 60
         else if (event == "origin")
             QVERIFY2(refusal.contains("origin changed"), qPrintable(refusal));
         else if (event == "head") {
-            QVERIFY2(refusal.contains("branch could not be read"), qPrintable(refusal));
+            QVERIFY2(refusal.contains("verified merged source head"), qPrintable(refusal));
             QCOMPARE(git(checkout, {"rev-parse", "HEAD"}), unpublished);
             QCOMPARE(git(main, {"rev-parse", "refs/heads/topic"}), head);
         } else if (event == "branch-head") {
