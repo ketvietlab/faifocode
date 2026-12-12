@@ -479,10 +479,20 @@ class TeamTaskTest final : public QObject {
             payload.insert("request_id", request);
             return teams_->planningAction(team_, kind, payload, actor, fact);
         };
+        const auto authorNotices = [&](const QString& content) {
+            return std::count_if(
+                host_.messages.cbegin(), host_.messages.cend(), [&](const TeamMessage& message) {
+                    return message.toSession == "lead" && message.body.contains(content);
+                });
+        };
         QVERIFY(action("present", "lead", "present-1").ok());
         QVERIFY(!action("scope", "lead", "scope-1", {{"approved", true}}).ok());
         QVERIFY(!action("review", "lead", "review-1").ok());
         QVERIFY(action("scope", "user", "scope-1", {{"approved", true}}).ok());
+        QVERIFY(action("scope", "user", "scope-1", {{"approved", true}}).ok());
+        QVERIFY(action("scope", "user", "scope-1-second-click", {{"approved", true}}).ok());
+        reopen();
+        QTRY_COMPARE(authorNotices("revision 1, commit " + initial), 1);
         QVERIFY(!action("review", "lead", "missing-origin").ok());
         QVERIFY(teams_->recordPlanningCheckout(team_, id, "/different", base, repositoryId));
         QVERIFY(!teams_->recordPlanningCheckout(team_, id, "/fixture-only", base, repositoryId));
@@ -517,7 +527,9 @@ class TeamTaskTest final : public QObject {
                                   {"findings", QJsonArray{"Clarify scope."}}};
         QVERIFY(!action("verdict", "lead", "verdict-1", changes).ok());
         QVERIFY(action("verdict", "rev", "verdict-1", changes).ok());
+        reopen();
         QVERIFY(action("verdict", "rev", "verdict-1", changes).ok());
+        QTRY_COMPARE(authorNotices("1. Clarify scope."), 1);
         QVERIFY(!action("merge", "user", "merge-1").ok());
 
         QVERIFY(!teams_->recordPlanningWrite(team_, "lead", id, 1, amended, {}));
@@ -540,6 +552,7 @@ class TeamTaskTest final : public QObject {
                                {"findings", QJsonArray{}}};
         QVERIFY(!action("verdict", "rev", "stale-verdict", changes).ok());
         QVERIFY(action("verdict", "rev", "verdict-2", pass).ok());
+        QTRY_COMPARE(authorNotices("Independent Planning review passed."), 1);
         QVERIFY(teams_->update(team_, {{"merge_policy", "leader"}}, "user").ok());
         QVERIFY(action("merge", "lead", "revoked-preflight").ok());
         QVERIFY(teams_->update(team_, {{"merge_policy", "user"}}, "user").ok());

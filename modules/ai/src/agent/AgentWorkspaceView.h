@@ -545,6 +545,9 @@ class AgentWorkspaceView final : public QWidget {
     // #468: a team block's Open T-n. The task is of the open conversation's team, or else of
     // the member team named in the block.
     Q_INVOKABLE void requestTeamTask(const QString& teamName, const QString& taskId);
+    Q_INVOKABLE void requestOwnerPlanning(const QString& action, const QString& teamId,
+                                          const QString& roundId, qint64 revision,
+                                          const QString& taskId);
     Q_INVOKABLE void requestProductNavigation(const QString& destination) {
         if (!destination.isEmpty() && !localActionRefused())
             emit productNavigationRequested(destination);
@@ -648,6 +651,8 @@ class AgentWorkspaceView final : public QWidget {
     void scheduleBridgeChanged();
     void teamRolesChanged();
     void teamTaskRequested(const QString& teamId, const QString& taskId);
+    void ownerPlanningRequested(const QString& action, const QString& teamId,
+                                const QString& roundId, qint64 revision, const QString& taskId);
     void activityGroupRequested(const QString& scope, const QString& key, bool expanded);
     void historyStateChanged();
     void findActionsProvidedChanged();

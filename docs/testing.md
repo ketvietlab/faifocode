@@ -658,6 +658,11 @@ without revalidating links from the old checkout. The
 desktop fixture checks that literal hash and percent characters in read-card
 file paths reach the editor unchanged.
 
+The Agent Workspace View suite exercises the current revision controls in the
+leader conversation, including a revised draft, unresolved impacts and a different
+member. The task coordinator fixture checks that lock and review verdict notices
+survive restart and replay without duplicate delivery.
+
 The native desktop Planning fixtures in the Team Dialogs and Team Page suites
 use fake daemon replies. They cover capability negotiation, reopening, current
 revision gates, live read-only Markdown, and the changed-target owner prompt.

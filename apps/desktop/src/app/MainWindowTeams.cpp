@@ -60,6 +60,11 @@ void MainWindow::setupTeams() {
     connect(daemon, &remote::DaemonClient::readyChanged, list, update);
     connect(daemon, &remote::DaemonClient::teamEventReceived, teams_, &TeamDirectory::applyEvent);
     connect(teams_, &TeamDirectory::changed, this, [this] { scheduleSidebarRefresh(); });
+    connect(teams_, &TeamDirectory::planningSupportChanged, this, &MainWindow::updateTeamRoles);
+    connect(teams_->commands(), &TeamCommands::pendingChanged, this, [this](const QString& key) {
+        if (key.endsWith("/planning-action") || key.endsWith("/planning-open"))
+            updateTeamRoles();
+    });
     connect(list, &SidebarRepositoryList::teamRequested, this, &MainWindow::openTeam);
     connect(list, &SidebarRepositoryList::teamMenuRequested, this, &MainWindow::showTeamMenu);
     connect(list, &SidebarRepositoryList::teamAddMemberRequested, this,
@@ -154,21 +159,45 @@ void MainWindow::updateTeamRoles() {
             for (const auto& value : team.value(QStringLiteral("members")).toArray()) {
                 const QJsonObject member = value.toObject();
                 const QString role = member.value(QStringLiteral("role")).toString();
-                roles.insert(
-                    member.value(QStringLiteral("session_id")).toString(),
-                    QVariantMap{
-                        {QStringLiteral("team_id"), team.value(QStringLiteral("id")).toString()},
-                        {QStringLiteral("team_name"),
-                         team.value(QStringLiteral("name")).toString()},
-                        {QStringLiteral("role"), role},
-                        {QStringLiteral("integration_branch"),
-                         role == QStringLiteral("leader") ? integration : QString{}},
-                        {QStringLiteral("leader_branch"),
-                         role == QStringLiteral("leader") && !integration.isEmpty()
-                             ? team.value(QStringLiteral("leader_branch")).toString()
-                             : QString{}},
-                        {QStringLiteral("label"), team_roles::label(role)},
-                        {QStringLiteral("color"), team_roles::color(role).name()}});
+                QVariantMap entry{
+                    {QStringLiteral("team_id"), team.value(QStringLiteral("id")).toString()},
+                    {QStringLiteral("team_name"), team.value(QStringLiteral("name")).toString()},
+                    {QStringLiteral("role"), role},
+                    {QStringLiteral("integration_branch"),
+                     role == QStringLiteral("leader") ? integration : QString{}},
+                    {QStringLiteral("leader_branch"),
+                     role == QStringLiteral("leader") && !integration.isEmpty()
+                         ? team.value(QStringLiteral("leader_branch")).toString()
+                         : QString{}},
+                    {QStringLiteral("label"), team_roles::label(role)},
+                    {QStringLiteral("color"), team_roles::color(role).name()}};
+                const auto round = team.value("planning_round").toObject();
+                if (role == "leader" && teams_->planningSupported() &&
+                    !round.value("commit").toString().isEmpty()) {
+                    QString pendingTask;
+                    const auto impacts = round.value("impacts").toObject();
+                    for (auto impact = impacts.constBegin(); impact != impacts.constEnd();
+                         ++impact) {
+                        if (impact.value() == "pending") {
+                            pendingTask = impact.key();
+                            break;
+                        }
+                    }
+                    const auto id = team.value("id").toString();
+                    entry.insert(
+                        "owner_planning",
+                        QVariantMap{
+                            {"id", round.value("id").toString()},
+                            {"revision", round.value("revision").toInteger()},
+                            {"state", round.value("state").toString()},
+                            {"scope_locked", round.value("scope_locked").toBool()},
+                            {"pending_task", pendingTask},
+                            {"action_pending", teams_->commands()->isPending(
+                                                   TeamCommands::key(id, "planning-action"))},
+                            {"open_pending", teams_->commands()->isPending(
+                                                 TeamCommands::key(id, "planning-open"))}});
+                }
+                roles.insert(member.value("session_id").toString(), entry);
             }
         }
     agentWorkspace_->setTeamRoles(roles);

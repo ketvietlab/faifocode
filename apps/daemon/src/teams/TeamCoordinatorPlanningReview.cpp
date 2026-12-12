@@ -96,6 +96,14 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
     QString event;
     QString message;
     QJsonObject audit{{"round_id", round.id}, {"revision", round.revision}, {"head", round.commit}};
+    const auto notifyAuthor = [&](const QString& body) {
+        enqueuePlanningWake(*team, {.teamId = teamId,
+                                    .teamName = team->name,
+                                    .toSession = round.author,
+                                    .kind = QStringLiteral("team"),
+                                    .body = body,
+                                    .id = QUuid::createUuid().toString(QUuid::WithoutBraces)});
+    };
     if (action == "present") {
         if (round.state != State::draft && round.state != State::changesRequested)
             return conflict("Only a current draft can be presented for owner scope.");
@@ -136,7 +144,16 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
             for (const auto& impact : std::as_const(round.impacts))
                 if (impact == QStringLiteral("pending"))
                     return conflict("Decide the impact on each running task before locking scope.");
-            round.scopeCommit = round.commit;
+            if (round.scopeCommit != round.commit) {
+                round.scopeCommit = round.commit;
+                notifyAuthor(
+                    QStringLiteral("The owner locked Planning round %1, revision %2, commit %3. "
+                                   "If this revision still holds the owner lock, use "
+                                   "team_planning_review to request independent review.")
+                        .arg(round.id)
+                        .arg(round.revision)
+                        .arg(round.commit));
+            }
         }
         event = QStringLiteral("planning_scope");
         audit.insert("approved", approved);
@@ -243,6 +260,25 @@ TeamResult TeamCoordinator::planningAction(const qint64 teamId, const QString& a
         message = passed.toBool()
                       ? QStringLiteral("Independent Planning review passed.")
                       : QStringLiteral("Independent Planning review requested changes.");
+        QString outcome =
+            QStringLiteral("%1 Planning round %2, revision %3, commit %4. Plan PR: %5.")
+                .arg(message, round.id)
+                .arg(round.revision)
+                .arg(round.commit, round.pullRequest);
+        if (passed.toBool()) {
+            outcome += QStringLiteral(
+                " Check the current revision and follow the team's merge policy. "
+                "Implementation remains gated on verified merge and owner task release.");
+        } else {
+            outcome += QStringLiteral(
+                "\nIf this revision is current, revise the plan using the findings below and "
+                "present the new revision for owner scope.\n\nReviewer findings:");
+            for (qsizetype index = 0; index < round.findings.size(); ++index)
+                outcome += QStringLiteral("\n%1. %2")
+                               .arg(index + 1)
+                               .arg(round.findings.at(index).toString());
+        }
+        notifyAuthor(outcome);
     } else if (action == "merge") {
         const auto* reviewer = team->member(round.reviewer);
         if ((round.state != State::approved && round.state != State::mergeFailed &&

@@ -103,10 +103,12 @@ open from the recorded commit, not whichever branch is checked out today.
 `team.planning.artifact.get` takes the round ID and expected revision and returns
 `path`, `commit`, `repository`, `markdown` and `read_only: true`. The repository is
 the round's recorded repository, not the current team setting. The desktop Planning
-panel retains workflow actions and the plan PR link. To read the working document,
-the owner follows the Markdown `plan_link` supplied by the leader in chat, using the
-same editor flow as other transcript file links. The link points to the registered
-checkout and is not pinned review or approval evidence. The optional `decision_id`
+panel retains workflow actions and the plan PR link. The local leader conversation
+also shows **Open Plan** for the current committed revision. It reads the recorded
+commit through the artifact endpoint. Once the leader presents that revision, the
+owner can resolve affected running tasks and use **Lock** in the conversation. The
+buttons use the same owner commands and revision checks as the team page.
+The optional `decision_id`
 filter on `team.decision.list` reads just the named record within the team.
 
 | Local command | Agent tool | Action |
@@ -137,8 +139,11 @@ assignment stays queued if the broker cannot record it. A verified
 Planning merge replaces the legacy first-plan gate without releasing any task. An owner can also
 assign the specific task directly once the round is merged. A later round holds every task
 that has not begun work, including previously queued deliveries.
-The existing `team.changed` revision and Team Updates announce transitions; no separate
-event is needed to observe recovery, findings activity, or completion. A successful
+The existing `team.changed` revision and Team Updates announce transitions. A new
+owner lock and the assigned reviewer's verdict each save a message for the leader in
+the same transaction as the phase change. The verdict message includes the exact
+revision and reviewer findings. Delivery uses the team outbox and respects its
+pause and turn limits. Replaying a recorded action does not queue a second message. A successful
 mutation returns the updated summary. With no advertised capability, desktop keeps using
 the legacy flag/banner flow. On a newer daemon a legacy `planning:false` cannot end a
 managed active round. The existing paired-device contract is unchanged and does not offer

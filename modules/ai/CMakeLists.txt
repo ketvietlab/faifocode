@@ -300,6 +300,7 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
         src/agent/qml/AgentWorkspaceHeaderBar.qml
         src/agent/qml/AgentRunStatus.qml
         src/agent/qml/AgentScopeNotice.qml
+        src/agent/qml/AgentPlanningActions.qml
         src/agent/qml/AgentEmptyState.qml
         src/agent/qml/BackgroundTaskItem.qml
         src/agent/qml/BackgroundTaskFacts.qml

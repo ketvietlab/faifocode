@@ -232,6 +232,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowConversationActions.cpp
     src/app/ConversationMenu.cpp
     src/app/MainWindowTeams.cpp
+    src/app/MainWindowPlanning.cpp
     src/app/MainWindowSchedules.cpp
     src/app/MainWindowTranscriptLinks.cpp
     src/app/TranscriptFileType.cpp
