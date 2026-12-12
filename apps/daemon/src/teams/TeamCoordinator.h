@@ -557,6 +557,8 @@ class TeamCoordinator : public QObject {
     void endPlanningMergeSubmission(qint64 teamId);
     [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
                                                  const QString& messageId) const;
+    [[nodiscard]] bool dependencyResumeWaitsForTask(const QString& sessionId,
+                                                    const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     TeamResult savePlanDocument(qint64 teamId, qint64 expectedRevision, const QString& markdown,
                                 const QString& actor);

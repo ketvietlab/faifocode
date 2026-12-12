@@ -270,6 +270,7 @@ class TeamTaskTest final : public QObject {
         const auto prerequisite = task("Shared design");
         const auto secondDependency = task("Baseline");
         const auto dependent = task("Optimize inbox");
+        const auto other = task("Unrelated work");
         QVERIFY(teams_->assignTask(team_, prerequisite, "dev1", "lead").ok());
         QVERIFY(
             teams_->moveTask(team_, prerequisite, state::blocked, "dev1", "Needs evidence").ok());
@@ -282,6 +283,8 @@ class TeamTaskTest final : public QObject {
                     .ok());
         QVERIFY(
             teams_->moveTask(team_, dependent, state::blocked, "dev2", "Waits for design").ok());
+        QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, other, state::inProgress, "dev2").ok());
         Team persisted = *teams_->team(team_);
         auto plan = planning::create(1, persisted.integrationBranch);
         plan.state = planning::State::merged;
@@ -324,6 +327,12 @@ class TeamTaskTest final : public QObject {
                 host_.messages.cbegin(), host_.messages.cend(),
                 [](const TeamMessage& m) { return m.kind == "dependency_resume"; });
         };
+        const auto queued = teams_->team(team_)->outbox.first().toObject().value("id").toString();
+        QVERIFY(teams_->dependencyResumeWaitsForTask("dev2", queued));
+        QCoreApplication::processEvents();
+        QCOMPARE(resumed(), 0);
+        QVERIFY(
+            teams_->moveTask(team_, other, state::blocked, "dev2", "Awaiting review input").ok());
         QTRY_COMPARE(resumed(), 1);
         const auto delivery =
             std::find_if(host_.messages.cbegin(), host_.messages.cend(),
