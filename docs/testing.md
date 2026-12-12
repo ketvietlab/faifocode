@@ -2473,8 +2473,9 @@ Run the managed job IPC, host, origin host, ledger, and agent background-tool
 suites for changes to the typed wait. The IPC fixture covers fake GitHub CLI
 reads, pinned rerun attempts, a PR with multiple checks and preview fallback,
 start retry, Stop and deadline during and between reads, and failed reads.
-The draft PR fixture exercises a delayed app-specific required check and
-background resume and notify delivery. Use fake CLI and provider fixtures
+The draft PR fixtures exercise delayed app-specific check runs, app-authored
+commit statuses, ruleset-required workflows, and background resume and notify
+delivery. Use fake CLI and provider fixtures
 without live provider opt-ins.
 
 ## Evidence-gated team routing (ADR 0129)

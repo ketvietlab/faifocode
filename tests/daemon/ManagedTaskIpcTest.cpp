@@ -87,6 +87,8 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("github-pr-checks-inline") << "github-pr" << "resume";
         QTest::newRow("github-required-check-resume") << "github-resume" << "resume";
         QTest::newRow("github-required-check-notify") << "github-notify" << "notify";
+        QTest::newRow("github-required-workflow") << "github-required-workflow" << "notify";
+        QTest::newRow("github-required-app-status") << "github-required-app-status" << "notify";
         QTest::newRow("github-timeout") << "github-timeout" << "notify";
         QTest::newRow("github-stop") << "github-stop" << "notify";
         QTest::newRow("github-stop-between-reads") << "github-stop-between" << "notify";
@@ -108,7 +110,10 @@ class ManagedTaskIpcTest final : public QObject {
         QVERIFY(directory.isValid());
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const bool github = scenario.startsWith("github-");
-        const bool deliverGithub = scenario == "github-resume" || scenario == "github-notify";
+        const bool requiredWorkflow = scenario == "github-required-workflow";
+        const bool requiredAppStatus = scenario == "github-required-app-status";
+        const bool deliverGithub = scenario == "github-resume" || scenario == "github-notify" ||
+                                   requiredWorkflow || requiredAppStatus;
         const bool githubStop = scenario.startsWith("github-stop");
         const bool githubTimeout = scenario.startsWith("github-timeout");
         const bool betweenReads = scenario.endsWith("-between");
@@ -135,7 +140,9 @@ class ManagedTaskIpcTest final : public QObject {
                 "  exec sleep 30 ;;\n"
                 "pr)\n"
                 "  required=''\n"
-                "  if test -f release-check; then\n"
+                "  if test -f app-status; then\n"
+                "    required=',{\"context\":\"required-ci\",\"state\":\"SUCCESS\"}'\n"
+                "  elif test -f release-check && ! test -f workflow-rule; then\n"
                 "    "
                 "required=',{\"name\":\"required-ci\",\"status\":\"COMPLETED\",\"conclusion\":"
                 "\"SUCCESS\"}'\n"
@@ -153,12 +160,35 @@ class ManagedTaskIpcTest final : public QObject {
                 "    echo '{\"name\":\"integration\",\"protected\":true,\"protection\":"
                 "{\"required_status_checks\":{\"contexts\":[\"lint\"]}}}' ;;\n"
                 "  repos/octo/widgets/rules/branches/integration*)\n"
-                "    if test -f hold-check; then\n"
+                "    if test -f workflow-rule; then\n"
+                "      echo '[{\"type\":\"workflows\",\"parameters\":{\"workflows\":["
+                "{\"repository_id\":900,\"path\":\".github/workflows/required.yml\","
+                "\"ref\":\"refs/heads/main\"}]}}]'\n"
+                "    elif test -f hold-check; then\n"
                 "      echo '[{\"type\":\"required_status_checks\",\"parameters\":"
                 "{\"required_status_checks\":[{\"context\":\"required-ci\",\"integration_id\":42}]}"
                 "}]'\n"
                 "    else echo '[]'; fi ;;\n"
+                "  repositories/900) echo '{\"id\":900,\"full_name\":\"octo/shared-ci\"}' ;;\n"
+                "  repos/octo/widgets/actions/runs\\?head_sha=*)\n"
+                "    workflow='octo/other/.github/workflows/required.yml@main'\n"
+                "    if test -f release-check; then "
+                "workflow='octo/shared-ci/.github/workflows/required.yml@main'; fi\n"
+                "    printf '{\"workflow_runs\":[{\"path\":\"%s\",\"id\":888,\"run_attempt\":1,"
+                "\"created_at\":\"2026-01-01T00:00:00Z\",\"event\":\"pull_request\","
+                "\"head_sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+                "\"repository\":{\"id\":1,\"full_name\":\"octo/widgets\"},"
+                "\"pull_requests\":[{\"number\":4}],\"status\":\"completed\","
+                "\"conclusion\":\"success\"}]}\\n' \"$workflow\" ;;\n"
+                "  repos/octo/widgets/commits/*/statuses*)\n"
+                "    bot='other-app'\n"
+                "    if test -f release-check; then bot='ci-app'; fi\n"
+                "    printf '[{\"context\":\"required-ci\",\"state\":\"success\","
+                "\"creator\":{\"type\":\"Bot\",\"login\":\"%s[bot]\"}}]\\n' \"$bot\" ;;\n"
+                "  apps/ci-app) echo '{\"slug\":\"ci-app\",\"id\":42}' ;;\n"
+                "  apps/other-app) echo '{\"slug\":\"other-app\",\"id\":43}' ;;\n"
                 "  repos/octo/widgets/commits/*/check-runs*)\n"
+                "    if test -f app-status; then echo '{\"check_runs\":[]}'; exit 0; fi\n"
                 "    echo '{\"check_runs\":[{\"name\":\"required-ci\",\"head_sha\":"
                 "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"app\":{\"id\":42},"
                 "\"status\":\"completed\",\"conclusion\":\"success\"}]}' ;;\n"
@@ -181,6 +211,10 @@ class ManagedTaskIpcTest final : public QObject {
             if (deliverGithub) {
                 QFile hold(directory.filePath("hold-check"));
                 QVERIFY(hold.open(QIODevice::WriteOnly));
+            }
+            if (requiredWorkflow || requiredAppStatus) {
+                QFile rule(directory.filePath(requiredWorkflow ? "workflow-rule" : "app-status"));
+                QVERIFY(rule.open(QIODevice::WriteOnly));
             }
             qputenv("PATH", QFile::encodeName(cwd) + ':' + previousPath);
         }

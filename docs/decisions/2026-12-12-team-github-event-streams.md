@@ -43,8 +43,11 @@ events unavailable on the preview, reconnect gaps, and known runs without a
 PR stream. An empty rollup waits for checks to appear. The wait reads classic
 branch protection and active branch rulesets for required status-check contexts
 on the base branch. Missing required contexts are pending. Where GitHub requires
-a specific app, the wait verifies that app's check on the pinned head. The CI
-result is independent of mergeability, draft state and review requirements.
+a specific app, the wait verifies the check run's app ID or resolves the
+latest commit status's bot account to that app. Ruleset-required workflows stay
+pending until an Actions run on the pinned head matches the configured source
+repository, workflow path and any pinned ref or SHA. The CI result is independent
+of mergeability, draft state and review requirements.
 Unavailable rule reads use the existing read-failure retry path. The result records the
 run and attempt or the PR and head, and distinguishes success, failure, remote
 cancellation, deadline, manual Stop and repeated read failure. It is available

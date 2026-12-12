@@ -280,10 +280,11 @@ QJsonObject readJob(const QJsonObject& execution, const QString& tool,
                            {"checks", fact.checkRollup}};
         if (fact.headCommit != execution.value("head_commit")) {
             result.insert("outcome", "head_changed");
-        } else if (!checks.isEmpty() && fact.checkRollup.value("pending").toInt() == 0 &&
+        } else if (fact.checkRollup.value("pending").toInt() == 0 &&
                    fact.checkRollup.value("unknown").toInt() == 0 && fact.state == "open") {
             QJsonObject required;
-            if (!checkRequirements(program, host, slug, fact, checks, budget, cancelled, required))
+            if (!checkRequirements(program, host, slug, execution.value("pull_request").toInteger(),
+                                   fact, checks, budget, cancelled, required))
                 return {};
             if (!required.isEmpty())
                 result.insert("required_checks", required);

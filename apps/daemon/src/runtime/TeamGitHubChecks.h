@@ -18,8 +18,9 @@ namespace faifocode::daemon::team_pull_requests {
                                        const std::atomic_bool* cancelled);
 [[nodiscard]] QJsonObject summarizeChecks(const QJsonValue& value);
 [[nodiscard]] bool checkRequirements(const QString& program, const QString& host,
-                                     const QString& slug, const teams::PullRequestFact& fact,
-                                     const QJsonArray& checks, QElapsedTimer& budget,
-                                     const std::atomic_bool* cancelled, QJsonObject& counts);
+                                     const QString& slug, qint64 pullRequest,
+                                     const teams::PullRequestFact& fact, const QJsonArray& checks,
+                                     QElapsedTimer& budget, const std::atomic_bool* cancelled,
+                                     QJsonObject& counts);
 
 } // namespace faifocode::daemon::team_pull_requests
