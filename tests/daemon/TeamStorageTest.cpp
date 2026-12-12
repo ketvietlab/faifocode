@@ -644,6 +644,8 @@ class TeamStorageTest final : public QObject {
         QTest::newRow("late-process") << "process";
         QTest::newRow("late-origin") << "origin";
         QTest::newRow("late-detached-head") << "head";
+        QTest::newRow("origin-after-registration-read") << "registration-origin";
+        QTest::newRow("detached-head-after-registration-read") << "registration-head";
         QTest::newRow("late-branch-head") << "branch-head";
         QTest::newRow("origin-timeout") << "origin-timeout";
         QTest::newRow("branch-timeout") << "timeout";
@@ -689,7 +691,21 @@ case " $* " in
         "$FAIFO_TEST_REAL_GIT" "$@" || exit 1
         exec "$FAIFO_TEST_REAL_GIT" update-ref refs/heads/topic "$FAIFO_TEST_HEAD"
         ;;
+      registration-*) touch "$FAIFO_TEST_GIT_GATE" || exit 1 ;;
     esac
+    ;;
+  *" worktree list --porcelain -z "*)
+    if test -f "$FAIFO_TEST_GIT_GATE"; then
+      "$FAIFO_TEST_REAL_GIT" "$@" || exit 1
+      case "$FAIFO_TEST_GIT_EVENT" in
+        registration-origin)
+          exec "$FAIFO_TEST_REAL_GIT" remote set-url origin https://github.com/o/other.git
+          ;;
+        registration-head)
+          exec "$FAIFO_TEST_REAL_GIT" -C "$FAIFO_TEST_CHECKOUT" checkout -q --detach "$FAIFO_TEST_HEAD"
+          ;;
+      esac
+    fi
     ;;
 esac
 exec "$FAIFO_TEST_REAL_GIT" "$@"
@@ -735,12 +751,15 @@ exec sleep 60
                                        }});
         if (event == "process")
             QVERIFY2(refusal.contains("using this worktree"), qPrintable(refusal));
-        else if (event == "origin")
+        else if (event == "origin" || event == "registration-origin")
             QVERIFY2(refusal.contains("origin changed"), qPrintable(refusal));
-        else if (event == "head") {
+        else if (event == "head" || event == "registration-head") {
             QVERIFY2(refusal.contains("verified merged source head"), qPrintable(refusal));
             QCOMPARE(git(checkout, {"rev-parse", "HEAD"}), unpublished);
             QCOMPARE(git(main, {"rev-parse", "refs/heads/topic"}), head);
+            const auto unreachable = git(main, {"fsck", "--no-reflogs", "--unreachable"});
+            QVERIFY(unreachable != "<failed>");
+            QVERIFY(!unreachable.contains("unreachable commit " + unpublished));
         } else if (event == "branch-head") {
             QVERIFY2(refusal.contains("verified merged source head"), qPrintable(refusal));
             QCOMPARE(git(checkout, {"rev-parse", "HEAD"}), unpublished);

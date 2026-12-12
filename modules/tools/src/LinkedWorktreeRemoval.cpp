@@ -1,10 +1,12 @@
 #include "LinkedWorktreeRemoval.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QProcess>
 #include <QProcessEnvironment>
 
@@ -133,6 +135,65 @@ std::optional<RegisteredCheckout> registeredCheckout(const QByteArray& output,
 bool retainsMergedHead(const RegisteredCheckout& checkout, const VerifiedMergedHead& merged) {
     return checkout.head == "HEAD " + merged.commit.toUtf8() &&
            checkout.branch == "branch refs/heads/" + merged.branch.toUtf8();
+}
+
+// Git reads a snapshot in each child process. Re-read the files in this process
+// so a change made after a child collected its output still vetoes removal.
+class GitFileSnapshot {
+  public:
+    bool capture(const QString& path) {
+        if (files_.contains(path))
+            return true;
+        const auto contents = fingerprint(path);
+        if (!contents)
+            return false;
+        files_.insert(path, *contents);
+        return true;
+    }
+
+    bool unchanged() const {
+        for (auto it = files_.cbegin(); it != files_.cend(); ++it) {
+            if (fingerprint(it.key()) != std::optional<QByteArray>(it.value()))
+                return false;
+        }
+        return true;
+    }
+
+  private:
+    static std::optional<QByteArray> fingerprint(const QString& path) {
+        const QFileInfo info(path);
+        if (!info.exists() && !info.isSymLink())
+            return QByteArray{};
+        QFile file(path);
+        if (!info.isFile() || info.size() > 64 * 1024 * 1024 || !file.open(QIODevice::ReadOnly))
+            return std::nullopt;
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if (!hash.addData(&file))
+            return std::nullopt;
+        return hash.result();
+    }
+
+    QHash<QString, QByteArray> files_;
+};
+
+QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnapshot& files) {
+    const auto unavailable = QStringLiteral("The repository origin files could not be read.");
+    if (!files.capture(common.filePath("config")) ||
+        !files.capture(common.filePath("config.worktree")))
+        return unavailable;
+    const auto config =
+        runGit(root, {"config", "--null", "--show-origin", "--name-only", "--list"}, 1000);
+    if (!config.error.isEmpty())
+        return QStringLiteral("The repository origin files could not be read: %1")
+            .arg(config.error);
+    const auto fields = config.output.split('\0');
+    for (qsizetype index = 0; index + 1 < fields.size(); index += 2) {
+        const auto& origin = fields.at(index);
+        if (origin.startsWith("file:") &&
+            !files.capture(QDir(root).absoluteFilePath(QFile::decodeName(origin.mid(5)))))
+            return unavailable;
+    }
+    return {};
 }
 
 } // namespace
@@ -326,6 +387,8 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
 
     if (const auto refusal = worktreeRefusal(path, ignored, merged); !refusal.isEmpty())
         return refusal;
+    GitFileSnapshot headFiles;
+    GitFileSnapshot originFiles;
     if (!merged.commit.isEmpty()) {
         const QString ref = QStringLiteral("refs/heads/") + merged.branch;
         const auto branch = runGit(path, {"symbolic-ref", "HEAD"});
@@ -334,6 +397,21 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
         if (expectedIdentity.isEmpty() || branch.output.trimmed() != ref.toUtf8())
             return QStringLiteral(
                 "The worktree no longer retains the verified merged source head.");
+        const QDir common(QFile::decodeName(sourceCommon.output.trimmed()));
+        const QDir registration(expectedIdentity.section(QLatin1Char('|'), 0, -2));
+        if (linkedWorktreeIdentity(worktree) != expectedIdentity)
+            return QStringLiteral("The worktree changed since it was selected.");
+        if (!headFiles.capture(registration.filePath("HEAD")) ||
+            !headFiles.capture(registration.filePath("reftable/tables.list")) ||
+            !headFiles.capture(common.filePath(ref)) ||
+            !headFiles.capture(common.filePath("packed-refs")) ||
+            !headFiles.capture(common.filePath("reftable/tables.list")))
+            return QStringLiteral("The worktree head files could not be read.");
+        if (merged.matchesOrigin) {
+            if (const auto refusal = captureOriginFiles(root, common, originFiles);
+                !refusal.isEmpty())
+                return refusal;
+        }
     }
     if (const auto refusal = originRefusal(root, merged); !refusal.isEmpty())
         return refusal;
@@ -351,6 +429,10 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
         return QStringLiteral("The worktree changed since it was selected.");
     if (const auto blocker = processBlocker(path); !blocker.isEmpty())
         return blocker;
+    if (!originFiles.unchanged())
+        return QStringLiteral("The verified repository origin changed during cleanup.");
+    if (!headFiles.unchanged())
+        return QStringLiteral("The worktree no longer retains the verified merged source head.");
     const auto removed = runGit(root,
                                 {QStringLiteral("worktree"), QStringLiteral("remove"),
                                  QStringLiteral("--"), registeredPath},
