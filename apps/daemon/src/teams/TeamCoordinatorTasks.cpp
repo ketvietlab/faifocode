@@ -188,9 +188,14 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
     const bool relink =
         changes.contains("planning_round_id") || changes.contains("planning_revision");
     const bool scope = relink || changes.contains("title") || changes.contains("description") ||
-                       changes.contains("lane") || changes.contains("depends_on") ||
-                       changes.contains("branch_type") || changes.contains("branch_slug");
-    if (scope && !team->planningDocument) {
+                       changes.contains("lane") || changes.contains("branch_type") ||
+                       changes.contains("branch_slug");
+    const bool editDependencies = changes.contains("depends_on");
+    const auto* plan =
+        editDependencies && !team->planningDocument ? team->lastMergedPlan() : nullptr;
+    if (!team->planningDocument &&
+        (scope || (editDependencies &&
+                   (team->planning || (plan && plan->impacts.value(taskId) == "keep"))))) {
         const auto requested = changes.value("planning_round_id").toString();
         if (const auto invalid = planningScopeEdit(*team, *task, requested))
             return restore(*invalid);
@@ -230,8 +235,11 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
         task->lane = lane;
     }
     if (changes.contains(QStringLiteral("depends_on"))) {
+        const auto submitted = changes.value(QStringLiteral("depends_on"));
+        if (!submitted.isArray())
+            return restore(refusal("invalid_payload", "Task dependencies must be an array."));
         QStringList dependencies;
-        for (const auto& value : changes.value(QStringLiteral("depends_on")).toArray()) {
+        for (const auto& value : submitted.toArray()) {
             const QString dependency = value.toString();
             if (dependency == task->id || !team->task(dependency))
                 return restore(taskNotFound(dependency));
@@ -252,8 +260,17 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
             if (const Task* other = team->task(next))
                 open.append(other->dependsOn);
         }
-        task = team->task(taskId);
-        task->dependsOn = dependencies;
+        if (task->dependsOn != dependencies) {
+            const QJsonObject audit{{"from", QJsonArray::fromStringList(task->dependsOn)},
+                                    {"to", QJsonArray::fromStringList(dependencies)}};
+            const auto detail =
+                QStringLiteral("%1 changed dependencies from [%2] to [%3].")
+                    .arg(taskId, task->dependsOn.join(", "), dependencies.join(", "));
+            task->dependsOn = dependencies;
+            addHistory(*task, actor, "dependencies_changed", detail, audit);
+            updates.append(
+                {.kind = "dependencies_changed", .text = detail, .taskId = taskId, .data = audit});
+        }
     }
     // T-93: the leader renames the branch while it does not exist yet.
     if (changes.contains(QStringLiteral("branch_type")) ||

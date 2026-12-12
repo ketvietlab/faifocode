@@ -34,7 +34,7 @@ endif()
 
 project(
     FaifoCode
-    VERSION 0.3.14
+    VERSION 0.3.16
     DESCRIPTION "The full FaifoCode desktop product"
     LANGUAGES C CXX
 )

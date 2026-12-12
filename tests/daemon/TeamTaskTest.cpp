@@ -259,6 +259,93 @@ class TeamTaskTest final : public QObject {
                 2); // Blocked + intentional user Done; a state assertion is not Ready.
     }
 
+    void clearingDependenciesResumesTheAssignedTask_data() {
+        QTest::addColumn<bool>("completeDependency");
+        QTest::newRow("leader-edits-dependencies") << false;
+        QTest::newRow("dependency-completes") << true;
+    }
+
+    void clearingDependenciesResumesTheAssignedTask() {
+        QFETCH(bool, completeDependency);
+        const auto prerequisite = task("Shared design");
+        const auto secondDependency = task("Baseline");
+        const auto dependent = task("Optimize inbox");
+        const auto other = task("Unrelated work");
+        QVERIFY(teams_->assignTask(team_, prerequisite, "dev1", "lead").ok());
+        QVERIFY(
+            teams_->moveTask(team_, prerequisite, state::blocked, "dev1", "Needs evidence").ok());
+        QVERIFY(teams_->assignTask(team_, dependent, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, dependent, state::inProgress, "dev2").ok());
+        QVERIFY(teams_
+                    ->updateTask(team_, dependent,
+                                 {{"depends_on", QJsonArray{prerequisite, secondDependency}}},
+                                 "lead")
+                    .ok());
+        QVERIFY(
+            teams_->moveTask(team_, dependent, state::blocked, "dev2", "Waits for design").ok());
+        QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, other, state::inProgress, "dev2").ok());
+        Team persisted = *teams_->team(team_);
+        auto plan = planning::create(1, persisted.integrationBranch);
+        plan.state = planning::State::merged;
+        plan.continuingTasks = {dependent};
+        persisted.planningRounds.append(plan);
+        QVERIFY(journal_->saveTeam(team_, persisted.revision, toJson(persisted),
+                                   persisted.memberSessions()));
+        reopen();
+        host_.messages.clear();
+        const auto checkout = get(dependent).worktree;
+        const auto change = [&](const QJsonArray& dependencies, const QString& actor = "lead") {
+            return teams_->updateTask(team_, dependent, {{"depends_on", dependencies}}, actor);
+        };
+        QVERIFY(!change({}, "dev2").ok());
+        QVERIFY(!teams_
+                     ->updateTask(
+                         team_, dependent,
+                         {{"depends_on", QJsonArray{}}, {"description", "Different scope"}}, "lead")
+                     .ok());
+        QVERIFY(change(QJsonArray{prerequisite}).ok());
+        QVERIFY(teams_->team(team_)->outbox.isEmpty());
+        if (completeDependency)
+            QVERIFY(teams_
+                        ->moveTask(team_, prerequisite, state::done, "user",
+                                   "Synthetic verified completion", {}, true)
+                        .ok());
+        else
+            QVERIFY(change({}).ok());
+        QVERIFY(change(completeDependency ? QJsonArray{prerequisite} : QJsonArray{}).ok());
+        QCOMPARE(teams_->team(team_)->outbox.size(), 1);
+        QCOMPARE(get(dependent).state, state::blocked);
+        QCOMPARE(get(dependent).owner, "dev2");
+        QCOMPARE(get(dependent).worktree, checkout);
+        QCOMPARE(get(prerequisite).state, completeDependency ? state::done : state::blocked);
+
+        // The dependency and its delivery intent survive a restart before dispatch.
+        reopen();
+        const auto resumed = [&] {
+            return std::count_if(
+                host_.messages.cbegin(), host_.messages.cend(),
+                [](const TeamMessage& m) { return m.kind == "dependency_resume"; });
+        };
+        const auto queued = teams_->team(team_)->outbox.first().toObject().value("id").toString();
+        QVERIFY(teams_->dependencyResumeWaitsForTask("dev2", queued));
+        QCoreApplication::processEvents();
+        QCOMPARE(resumed(), 0);
+        QVERIFY(
+            teams_->moveTask(team_, other, state::blocked, "dev2", "Awaiting review input").ok());
+        QTRY_COMPARE(resumed(), 1);
+        const auto delivery =
+            std::find_if(host_.messages.cbegin(), host_.messages.cend(),
+                         [](const TeamMessage& m) { return m.kind == "dependency_resume"; });
+        QCOMPARE(delivery->toSession, "dev2");
+        QCOMPARE(delivery->pointAt, checkout);
+        QCOMPARE(host_.pointed.value("dev2"), checkout);
+        QVERIFY(teams_->moveTask(team_, dependent, state::inProgress, "dev2").ok());
+        reopen();
+        QVERIFY(teams_->team(team_)->outbox.isEmpty());
+        QCOMPARE(resumed(), 1);
+    }
+
     void dependenciesMustBeDoneFirst() {
         const QString first = task("Schema");
         const QString second = task("Endpoint", {first});

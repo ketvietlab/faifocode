@@ -252,6 +252,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorAttribution.cpp
     src/teams/TeamCoordinatorDecisions.cpp
     src/teams/TeamPlanDocument.cpp
+    src/teams/TeamCoordinatorDependencies.cpp
     src/teams/TeamCoordinatorFlow.cpp
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp

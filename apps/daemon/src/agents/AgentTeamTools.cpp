@@ -210,7 +210,8 @@ QJsonArray teamTools() {
                             "set the pull request. Leader, on any task: change its title, "
                             "description or depends_on, add a note, set the pull request, or "
                             "rename its branch with branch_type/branch_slug before its worktree "
-                            "exists. Starts no turn of anybody."),
+                            "exists. Change dependencies separately from scope. Resolving the "
+                            "last dependency of a blocked task queues its owner's next turn."),
              {{QStringLiteral("task_id"), taskId},
               {QStringLiteral("state"),
                QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
