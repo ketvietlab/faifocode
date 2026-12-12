@@ -84,6 +84,7 @@ class SettingsDialog;
 class SettingsWorkspacePage;
 class TeamDirectory;
 class TeamPage;
+class WorkspacePullRequestFeed;
 class ScheduleWindows;
 class ComposerSchedule;
 struct AtlasDescriptor;
@@ -345,6 +346,8 @@ class MainWindow final : public QMainWindow {
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
     void openAgentWorkReportTab();
+    void openAgentPullRequestsTab();
+    void syncPullRequestScope();
     void openAgentChangesTab();
     void installAgentDetailActions();
     void hideAgentDetailPane();
@@ -544,6 +547,7 @@ class MainWindow final : public QMainWindow {
     ComposerSchedule* composerSchedule_{nullptr};
     void attachComposerSchedule();
     QPointer<TeamPage> teamPage_;
+    WorkspacePullRequestFeed* pullRequestFeed_{nullptr};
     QStringList remoteMachineIds_;
     QString selectedMachineId_{QStringLiteral("local")};
     MachineComposition* machines_{nullptr};

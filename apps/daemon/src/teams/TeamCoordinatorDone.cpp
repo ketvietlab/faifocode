@@ -261,6 +261,7 @@ void TeamCoordinator::observePullRequestCi(const Team& team, const Task& task,
         if (!changed)
             continue;
         auto data = run;
+        data.remove(QStringLiteral("pull_request_number"));
         data.insert(QStringLiteral("head_commit"), current.head);
         updates.append({.kind = QStringLiteral("workflow_run"),
                         .text = QStringLiteral("%1: workflow run %2 (attempt %3) is %4.")

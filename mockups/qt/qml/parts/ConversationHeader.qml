@@ -262,10 +262,10 @@ Rectangle {
             text: "Terminal"
             onClicked: header.toggleDetails("terminal")
         }
-        FaifoIconButton {
-            iconName: "view-list"
-            text: "Report"
-            onClicked: header.toggleDetails("report")
+        PullRequestsButton {
+            objectName: "workspacePullRequests"
+            hasOpenPullRequests: Fixtures.hasOpenPullRequests("", header.conversation.number)
+            onClicked: header.toggleDetails("pullRequests")
         }
     }
 

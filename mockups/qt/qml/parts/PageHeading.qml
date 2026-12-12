@@ -11,6 +11,7 @@ Item {
     property string title
     property string description
     property bool wrapTitle: false
+    property bool stackActions: false
     default property alias actions: actionRow.data
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
@@ -19,7 +20,7 @@ Item {
 
     Column {
         id: texts
-        width: parent.width - actionRow.width - heading.px(16)
+        width: heading.stackActions ? parent.width : parent.width - actionRow.width - heading.px(16)
         spacing: heading.px(8)
         Text {
             visible: heading.eyebrow !== ""
@@ -53,7 +54,7 @@ Item {
     Row {
         id: actionRow
         anchors.right: parent.right
-        y: heading.px(12)
+        y: heading.stackActions ? texts.height + heading.px(8) : heading.px(12)
         spacing: heading.px(8)
     }
 }

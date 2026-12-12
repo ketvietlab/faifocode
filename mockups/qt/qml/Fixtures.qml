@@ -57,6 +57,24 @@ QtObject {
         + "Context: the welcome tour was cut in 1.3 and support tickets doubled (see https://cinder-trail.example/issues/139). "
         + "@agent/8213 rebuilt the repository picker and knows where onboarding starts.\n\n"
         + "Out of scope: the account flow and pricing."
+    readonly property var pullRequests: [
+        { repo: "cinder-labs/cinder-trail", number: 418, title: "Show pending sync in settings",
+          state: "Open", draft: true, checks: "Running", task: "T-6", team: "release", conversations: ["4821", "8215"] },
+        { repo: "cinder-labs/cinder-trail", number: 421,
+          title: "Verify queued uploads after reconnecting to the offline field library",
+          state: "Open", checks: "Failed", task: "T-5", team: "release", conversations: ["4821", "8213"] },
+        { repo: "cinder-labs/cinder-trail", number: 405, title: "Restore a saved note after restart",
+          state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821", "2035"] }
+    ]
+    readonly property var pullRequestsInterrupted: ["8213"]
+    function pullRequestsFor(teamId, conversationNumber) {
+        return pullRequests.filter(request => teamId ? request.team === teamId
+                                      : request.conversations.includes(conversationNumber))
+    }
+    function hasOpenPullRequests(teamId, conversationNumber) {
+        return pullRequestsFor(teamId, conversationNumber).some(request => request.state === "Open")
+    }
+
     readonly property var repositories: [
         {
             name: "cinder-trail",
@@ -1320,7 +1338,7 @@ to a local queue and are sent in order when the device reconnects. See
                   criteria: [{ text: "An empty library offers a way to save a trail", done: false }],
                   history: [{ when: "Today, 09:14", text: "@agent/4821 wrote the acceptance criteria" }] },
                 { id: "T-5", title: "Verify an offline note on Linux", owner: "8213", lane: "Offline QA",
-                  state: "blocked", pr: "", branch: "develop", worktree: "", dependsOn: "", decision: "D-1",
+                  state: "blocked", pr: "#421", branch: "test/queued-uploads", worktree: "", dependsOn: "", decision: "D-1",
                   criteria: [
                       { text: "A note saves with the network off", done: false },
                       { text: "The note survives a restart", done: false }],

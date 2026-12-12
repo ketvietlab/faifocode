@@ -18,6 +18,7 @@
 #include "ModelProviderSelectProbe.h"
 #include <QAbstractItemModelTester>
 #include <QAbstractTextDocumentLayout>
+#include <QAccessible>
 #include <QClipboard>
 #include <QDir>
 #include <QFile>
@@ -1325,7 +1326,7 @@ void AgentWorkspaceViewTest::composerPlaceholderTracksCaret() {
         {"headerAtlasButton", "layers"},
         {"headerChangesButton", "compare"},
         {"headerTerminalButton", "terminal"},
-        {"headerWorkReportButton", "view-list"}};
+        {"headerPullRequestsButton", "pull-request"}};
     qreal previousX = -1;
     for (const auto& [name, icon] : actions) {
         // The header settles its actions once the window has laid it out.
@@ -1342,10 +1343,30 @@ void AgentWorkspaceViewTest::composerPlaceholderTracksCaret() {
         QMetaObject::invokeMethod(root->findChild<QQuickItem*>("headerChangesButton"), "clicked"));
     QCOMPARE(changes.count(), 1);
     QCOMPARE(navigated.count(), 0);
+    auto* pullRequests = root->findChild<QQuickItem*>("headerPullRequestsButton");
+    auto* dot = root->findChild<QQuickItem*>("headerPullRequestsDot");
+    QVERIFY(pullRequests && dot && !dot->isVisible());
+    auto* accessible = QAccessible::queryAccessibleInterface(pullRequests);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Pull requests"));
+    pullRequests->forceActiveFocus(Qt::TabFocusReason);
+    QVERIFY(pullRequests->hasFocus());
+    view.setHasOpenPullRequests(true);
+    QTRY_VERIFY(dot->isVisible());
+    QCOMPARE(accessible->text(QAccessible::Name),
+             QStringLiteral("Pull requests, has open pull requests"));
+    QVERIFY(pullRequests->hasFocus());
+    view.setHasOpenPullRequests(false);
+    QTRY_VERIFY(!dot->isVisible());
+    QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Pull requests"));
+    QVERIFY(pullRequests->hasFocus());
+    QSignalSpy pullRequestsRequested(&view, &faifocode::AgentWorkspaceView::pullRequestsRequested);
+    QVERIFY(QMetaObject::invokeMethod(pullRequests, "clicked"));
+    QCOMPARE(pullRequestsRequested.count(), 1);
     // The three openers stay while the details pane is open: they switch its tab.
     view.setDetailsOpen(true);
     for (const char* name :
-         {"headerChangesButton", "headerTerminalButton", "headerWorkReportButton"})
+         {"headerChangesButton", "headerTerminalButton", "headerPullRequestsButton"})
         QTRY_VERIFY2(root->findChild<QQuickItem*>(name)->isVisible(), name);
     QVERIFY(root->findChild<QQuickItem*>("headerAtlasButton") == nullptr ||
             root->findChild<QQuickItem*>("headerAtlasButton")->isVisible());

@@ -171,4 +171,16 @@ if(BUILD_TESTING)
     add_test(NAME mock_decision_keyboard COMMAND $<TARGET_FILE:faifocode_qt_mock>
              --screen=workspace --state=decision --size=1024x640 --zoom=1.25 --check-state)
     set_tests_properties(mock_decision_keyboard PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    foreach(theme light dark)
+        add_test(NAME mock_pull_requests_${theme} COMMAND $<TARGET_FILE:faifocode_qt_mock>
+                 --screen=workspace --state=pull-requests-test --size=1440x900 --${theme} --check-state)
+        set_tests_properties(mock_pull_requests_${theme} PROPERTIES
+                             ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    endforeach()
+    add_test(NAME mock_pull_requests_narrow_workspace COMMAND $<TARGET_FILE:faifocode_qt_mock>
+             --screen=workspace --state=pull-requests-all --size=1024x640 --zoom=1.25 --dark --check-state)
+    add_test(NAME mock_pull_requests_narrow_team COMMAND $<TARGET_FILE:faifocode_qt_mock>
+             --screen=teams --state=pull-requests --size=1024x640 --zoom=1.25 --light --check-state)
+    set_tests_properties(mock_pull_requests_narrow_workspace mock_pull_requests_narrow_team PROPERTIES
+                         ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()

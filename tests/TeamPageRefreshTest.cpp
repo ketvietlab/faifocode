@@ -6,6 +6,7 @@
 #include "FaifoBanner.h"
 #include "FaifoDialog.h"
 #include "FaifoStyle.h"
+#include "app/PullRequestsPane.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamTaskDialog.h"
@@ -20,6 +21,7 @@
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QtTest>
 
@@ -427,6 +429,85 @@ class TeamPageRefreshTest final : public QObject {
         QVERIFY(dialog);
         QVERIFY(dialog->isVisible());
         dialog->reject();
+    }
+
+    void teamPullRequestsKeepTheirTabAndBadgeAcrossAppearanceChanges() {
+        auto& appearance = faifo::Appearance::instance();
+        const auto oldMode = appearance.mode();
+        const auto oldZoom = appearance.zoom();
+        const auto restore = qScopeGuard([&] {
+            appearance.setMode(oldMode);
+            appearance.setZoom(oldZoom);
+        });
+        start();
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(840, 650);
+        page.show();
+        settle();
+
+        using Request = WorkspacePullRequest;
+        using Snapshot = WorkspacePullRequests;
+        const Request draft{.repository = "cinder-labs/cinder-trail",
+                            .number = 418,
+                            .title = "Show pending sync after reconnecting to the offline library",
+                            .tasks = {"T-1"},
+                            .ci = Request::Ci::Failed,
+                            .draft = true};
+        page.setPullRequests({.scope = "team:7",
+                              .label = "Team · Cinder Trail",
+                              .rows = {draft},
+                              .freshness = Snapshot::Freshness::Current});
+        auto* tabs = page.findChild<QTabWidget*>(QStringLiteral("teamPullRequestsTabs"));
+        QVERIFY(tabs);
+        auto* button = page.findChild<QAbstractButton*>(QStringLiteral("teamPullRequestsButton"));
+        QVERIFY(button);
+        QCOMPARE(button->accessibleName(), QStringLiteral("Pull requests, has open pull requests"));
+        button->click();
+        button->click();
+        QTRY_VERIFY(tabs->isVisible());
+        QCOMPARE(tabs->count(), 1);
+        const auto verify = [&] {
+            auto* dot = page.findChild<QWidget*>(QStringLiteral("teamPullRequestsDot"));
+            QVERIFY(dot && dot->isVisible());
+            QAbstractButton* visibleAction = nullptr;
+            for (auto* action : tabs->findChildren<QAbstractButton*>("pullRequestGitHub"))
+                if (action->isVisible())
+                    visibleAction = action;
+            QVERIFY(visibleAction);
+            QCOMPARE(visibleAction->accessibleName(), QStringLiteral("Open on GitHub · #418"));
+            QWidget* row = visibleAction->parentWidget();
+            const auto labels = row->findChildren<QLabel*>();
+            QVERIFY(!labels.isEmpty());
+            for (const auto* label : labels) {
+                const int right = label->mapTo(row, QPoint(label->width(), 0)).x();
+                QVERIFY(right < visibleAction->x());
+            }
+            QCOMPARE(visibleAction->x() + visibleAction->width(), row->width());
+        };
+        appearance.setMode(faifo::Appearance::Mode::Light);
+        appearance.setZoom(1);
+        settle();
+        verify();
+        appearance.setMode(faifo::Appearance::Mode::Dark);
+        appearance.setZoom(1.25);
+        settle();
+        verify();
+        auto merged = draft;
+        merged.state = Request::State::Merged;
+        merged.draft = false;
+        button = page.findChild<QAbstractButton*>(QStringLiteral("teamPullRequestsButton"));
+        QVERIFY(button);
+        button->setFocus();
+        QTRY_VERIFY(button->hasFocus());
+        page.setPullRequests({.scope = "team:7",
+                              .label = "Team · Cinder Trail",
+                              .rows = {merged},
+                              .freshness = Snapshot::Freshness::Current});
+        auto* dot = page.findChild<QWidget*>(QStringLiteral("teamPullRequestsDot"));
+        QVERIFY(dot && !dot->isVisible());
+        QCOMPARE(button->accessibleName(), QStringLiteral("Pull requests"));
+        QVERIFY(button->hasFocus());
+        QVERIFY(tabs->isVisible());
     }
 
     // Criterion 4: the theme (light, dark, following the system) and every zoom step still

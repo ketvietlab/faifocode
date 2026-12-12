@@ -1,3 +1,4 @@
+#include "DaemonClient.h"
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
 #include "FaifoDialog.h"
@@ -6,6 +7,7 @@
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
 #include "SidebarDestinations.h"
+#include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
@@ -14,6 +16,8 @@
 #include "app/AgentWorktreeCreator.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
+#include "app/PullRequestsPane.h"
+#include "daemon/FakeCodex.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitService.h"
@@ -67,6 +71,7 @@
 #include <QtTest>
 
 #include <algorithm>
+#include <memory>
 
 namespace {
 
@@ -550,6 +555,230 @@ class AgentWorkspaceShellTest final : public QObject {
         QTRY_VERIFY(tabs->isVisible());
         QVERIFY(agent->detailsOpen());
     }
+    void pullRequestsReusesTabAndFiltersTheCurrentScope() {
+        QTemporaryDir settings;
+        QTemporaryDir workspace;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(workspace.path());
+        window.resize(1440, 900);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        QVERIFY(agent);
+        agent->requestPullRequests();
+        auto* tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"));
+        QVERIFY(tabs);
+        auto* pane = qobject_cast<faifocode::PullRequestsPane*>(tabs->currentWidget());
+        QVERIFY(pane);
+        agent->requestPullRequests();
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(tabs->currentWidget(), pane);
+        emit agent->workReportRequested();
+        QVERIFY(qobject_cast<faifocode::WorkReportPane*>(tabs->currentWidget()));
+        agent->requestPullRequests();
+        QCOMPARE(tabs->currentWidget(), pane);
+
+        // Use a standalone presenter for deterministic data. The window's pane follows its
+        // authenticated Engine connection and may refresh while the event loop is running.
+        faifocode::PullRequestsPane presenter;
+        presenter.resize(420, 420);
+        presenter.show();
+        using Request = faifocode::WorkspacePullRequest;
+        using Snapshot = faifocode::WorkspacePullRequests;
+        const Request draft{.repository = "cinder-labs/cinder-trail",
+                            .number = 418,
+                            .title = "Show pending sync in settings",
+                            .ci = Request::Ci::Running,
+                            .draft = true};
+        const Request merged{.repository = "cinder-labs/cinder-trail",
+                             .number = 405,
+                             .title = "Restore a saved note after restart",
+                             .state = Request::State::Merged,
+                             .ci = Request::Ci::Passed};
+        const Snapshot conversation{.scope = "conversation:a",
+                                    .label = "Conversation · Release handoff",
+                                    .rows = {draft, draft, merged},
+                                    .freshness = Snapshot::Freshness::Current};
+        QVERIFY(conversation.hasOpen());
+        presenter.setSnapshot(conversation);
+        const auto visibleActions = [&presenter] {
+            QList<QAbstractButton*> actions;
+            for (auto* action :
+                 presenter.findChildren<QAbstractButton*>(QStringLiteral("pullRequestGitHub")))
+                if (action->isVisibleTo(&presenter))
+                    actions.append(action);
+            return actions;
+        };
+        QTRY_COMPARE(visibleActions().size(), 1);
+        QCOMPARE(visibleActions().front()->accessibleName(),
+                 QStringLiteral("Open on GitHub · #418"));
+        auto* filter = presenter.findChild<QWidget*>(QStringLiteral("pullRequestsFilter"));
+        QVERIFY(filter);
+        filter->setFocus();
+        QTest::keyClick(filter, Qt::Key_Right);
+        QTRY_COMPARE(visibleActions().size(), 2);
+        presenter.setSnapshot({.scope = "conversation:b",
+                               .label = "Conversation · Previous release",
+                               .rows = {merged},
+                               .freshness = Snapshot::Freshness::Current});
+        QTRY_COMPARE(visibleActions().size(), 0);
+    }
+
+    void pullRequestsReadTheEngineSessionOfTheSelectedConversation() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        QTemporaryDir fixture(QDir::tempPath() + QStringLiteral("/kp-pr-XXXXXX"));
+        QVERIFY(fixture.isValid());
+        const QString checkout = fixture.filePath("checkout");
+        const QString other = fixture.filePath("other");
+        QVERIFY(QDir().mkpath(checkout));
+        const auto git = [&checkout](const QStringList& arguments) {
+            return QProcess::execute("git", QStringList{"-C", checkout} + arguments);
+        };
+        QCOMPARE(git({"init", "-qb", "docs"}), 0);
+        QCOMPARE(git({"-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit",
+                      "-qm", "Initial", "--allow-empty"}),
+                 0);
+        QCOMPARE(git({"remote", "add", "origin", "https://github.com/octo/docs.git"}), 0);
+        QCOMPARE(git({"worktree", "add", "-qb", "other", other}), 0);
+
+        QFile gh(fixture.filePath("gh"));
+        QVERIFY(gh.open(QIODevice::WriteOnly));
+        const QByteArray script =
+            "#!/bin/sh\n"
+            "head=$(git rev-parse HEAD)\n"
+            "case \"$1 $2 $6\" in\n"
+            "  'pr list docs') printf '[{\"url\":\"https://github.com/octo/docs/pull/4\","
+            "\"headRefName\":\"docs\",\"headRefOid\":\"%s\",\"baseRefName\":\"integration\","
+            "\"isCrossRepository\":false}]\\n' \"$head\" ;;\n"
+            "  'pr list other') printf '[]\\n' ;;\n"
+            "  'pr view ') printf '{\"url\":\"https://github.com/octo/docs/pull/4\","
+            "\"headRefName\":\"docs\",\"headRefOid\":\"%s\",\"baseRefName\":\"integration\","
+            "\"state\":\"OPEN\",\"isDraft\":true,\"title\":\"Draft docs\"}\\n' \"$head\" ;;\n"
+            "  *) printf '{\"workflow_runs\":[]}\\n' ;;\n"
+            "esac\n";
+        QCOMPARE(gh.write(script), script.size());
+        gh.close();
+        QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                  QFileDevice::ExeOwner));
+
+        const QString socket = fixture.filePath("daemon.sock");
+        const QString state = fixture.filePath("journal.sqlite3");
+        const QString token = fixture.filePath("local.token");
+        const QList<std::pair<const char*, QByteArray>> variables{
+            {"PATH", fixture.path().toUtf8() + ':' + qgetenv("PATH")},
+            {"FAIFOCODE_DAEMON_SOCKET", socket.toUtf8()},
+            {"FAIFOCODE_DAEMON_STATE", state.toUtf8()},
+            {"FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8()},
+            {"FAIFOCODE_DAEMON_EXECUTABLE", QByteArray(FAIFOCODE_TEST_DAEMON)}};
+        QList<std::pair<const char*, QByteArray>> previous;
+        for (const auto& [name, value] : variables) {
+            previous.append({name, qgetenv(name)});
+            qputenv(name, value);
+        }
+        const auto restore = qScopeGuard([&] {
+            for (const auto& [name, value] : previous) {
+                if (value.isNull())
+                    qunsetenv(name);
+                else
+                    qputenv(name, value);
+            }
+        });
+
+        const QString path = QFileInfo(checkout).canonicalFilePath();
+        const QString otherPath = QFileInfo(other).canonicalFilePath();
+        const QString fakeProvider = fixture.filePath("fake-codex");
+        QVERIFY(writeFakeCodex(fakeProvider, fixture.filePath("codex.log")));
+        QProcess engine;
+        engine.start(
+            QStringLiteral(FAIFOCODE_TEST_DAEMON),
+            {"--socket", socket, "--state", state, "--token-file", token, "--codex", fakeProvider});
+        QVERIFY(engine.waitForStarted());
+        const auto stop = qScopeGuard([&] {
+            engine.terminate();
+            if (!engine.waitForFinished(2000)) {
+                engine.kill();
+                engine.waitForFinished(2000);
+            }
+        });
+        QTRY_VERIFY(QFileInfo::exists(token));
+        QSet<QString> completed;
+        faifocode::remote::DaemonClient client;
+        QTRY_VERIFY(client.isReady());
+        connect(&client, &faifocode::remote::DaemonClient::eventReceived, this,
+                [&completed](const QJsonObject& envelope) {
+                    if (envelope.value("payload").toObject().value("event_type") ==
+                        "turn.completed")
+                        completed.insert(envelope.value("session_id").toString());
+                });
+        const auto createSession = [&](const QString& id, const QString& worktree) {
+            const auto reply = std::make_shared<QPair<bool, QString>>();
+            client.call("session.start_turn", {{"prompt", "Fixture"}, {"worktree_path", worktree}},
+                        id, 1, [reply](const QJsonObject& result, const QString& failure) {
+                            *reply = {result.value("ok").toBool(), failure};
+                        });
+            QTRY_VERIFY(reply->first || !reply->second.isEmpty());
+            QVERIFY2(reply->first, qPrintable(reply->second));
+            QTRY_VERIFY(completed.contains(id));
+        };
+        createSession("engine-docs", path);
+        if (QTest::currentTestFailed())
+            return;
+        createSession("engine-other", otherPath);
+        if (QTest::currentTestFailed())
+            return;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                           fixture.filePath("settings"));
+        const auto remember = [](const QString& worktree, const QString& local, const QString& id) {
+            QSettings().setValue(
+                faifocode::agent_message::persistedKey(worktree),
+                QVariantMap{
+                    {"path", worktree},
+                    {"activeId", local},
+                    {"conversations", QVariantList{QVariantMap{{"id", local}, {"threadId", id}}}}});
+        };
+        remember(path, "desktop-docs", "engine-docs");
+        remember(otherPath, "desktop-other", "engine-other");
+
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.openFolder(path);
+        window.resize(1440, 900);
+        window.show();
+        QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+        auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+        auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+        auto* sidebar = window.findChild<faifocode::ActivityBar*>("activityBar");
+        QVERIFY(view && manager && sidebar);
+        QCOMPARE(manager->activeConversationId(path), QStringLiteral("desktop-docs"));
+        view->requestPullRequests();
+        const auto pane = QPointer(window.findChild<faifocode::PullRequestsPane*>());
+        QVERIFY(pane);
+        QTRY_VERIFY_WITH_TIMEOUT(view->hasOpenPullRequests(), 12000);
+        QTRY_VERIFY(pane->findChild<QAbstractButton*>("pullRequestGitHub"));
+
+        emit sidebar->conversationRequested(otherPath, "desktop-other");
+        QCOMPARE(manager->activeConversationId(otherPath), QStringLiteral("desktop-other"));
+        QTRY_VERIFY(!view->hasOpenPullRequests());
+        const auto showsEmpty = [pane] {
+            if (!pane)
+                return false;
+            for (const auto* label : pane->findChildren<QLabel*>())
+                if (label->isVisibleTo(pane) && label->text() == "No open pull requests")
+                    return true;
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(showsEmpty(), 12000);
+        emit sidebar->conversationRequested(path, "desktop-docs");
+        QTRY_VERIFY(view->hasOpenPullRequests());
+#endif
+    }
+
     void agentDetailEditorHasFindAndGoToLine() {
         QTemporaryDir settings;
         QTemporaryDir workspace;

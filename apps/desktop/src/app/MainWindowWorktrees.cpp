@@ -40,6 +40,7 @@ void MainWindow::hideUtilityWorkspaces() {
         teamPage_->hide();
         teamPage_->deleteLater();
         teamPage_.clear();
+        syncPullRequestScope();
     }
     setSettingsWorkspaceVisible(false);
 }

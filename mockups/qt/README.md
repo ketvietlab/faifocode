@@ -43,6 +43,28 @@ and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
 
 ## Product screenshot scenes
 
+### Pull requests
+
+Use `--screen=workspace --state=pull-requests-all` for the Agent Workspace
+with all three fixture PRs visible. `pull-requests` opens the Open filter,
+`pull-requests-empty` opens a conversation with no linked PRs, and
+`pull-requests-paused` shows the last known checks for a conversation with
+interrupted updates. Retry simulates the next CI result. Select a conversation
+in the sidebar to see its own PRs. Use `--screen=teams --state=pull-requests`
+for PRs identified by team task.
+
+The toolbar dot indicates an open PR in the selected scope, including drafts.
+Open on GitHub sits at the right of each row and previews the destination for
+the fictional repository. In a narrow pane, the right-aligned arrow retains
+the action label as its tooltip and accessible name. Use
+`--size=1024x640 --zoom=1.25` to review title wrapping.
+Run the toolbar, tab, filter, scope, retry and Work report checks in both themes:
+
+```sh
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock \
+  -R '^mock_pull_requests_' --output-on-failure
+```
+
 ### Inline conversation decision
 
 Use `--screen=workspace --state=decision` for a synthetic request to merge

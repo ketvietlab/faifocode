@@ -62,8 +62,10 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
         {QStringLiteral("pr"), QStringLiteral("view"), url, QStringLiteral("--json"),
          monitored
              ? QStringLiteral(
-                   "state,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup")
-             : QStringLiteral("state,mergeCommit,headRefOid,headRefName,baseRefName,url")});
+                   "state,title,isDraft,mergeCommit,headRefOid,headRefName,baseRefName,url,"
+                   "statusCheckRollup")
+             : QStringLiteral(
+                   "state,title,isDraft,mergeCommit,headRefOid,headRefName,baseRefName,url")});
     if (!process.waitForStarted(5000))
         return failure(QStringLiteral("gh could not be started."));
     // In short steps, so a daemon that stops does not wait for the network.
@@ -123,6 +125,7 @@ QJsonArray readWorkflowRuns(const QString& program, const QString& route, const 
     if (!validHead(head))
         return {};
     const QString slug = route.section(u'/', 3, 4);
+    const qint64 number = route.section(u'/', -1).toLongLong();
     const auto runs =
         readGitHub(program, QStringLiteral("github.com"),
                    QStringLiteral("repos/%1/actions/runs?head_sha=%2&per_page=100").arg(slug, head),
@@ -132,9 +135,17 @@ QJsonArray readWorkflowRuns(const QString& program, const QString& route, const 
             .toArray();
     QJsonArray result;
     for (const auto& value : runs) {
-        const auto run = workflowRun(value.toObject(), slug);
-        if (run.value("head_commit") == head)
-            result.append(run);
+        const auto source = value.toObject();
+        auto run = workflowRun(source, slug);
+        if (run.value("head_commit") != head)
+            continue;
+        // Keep head-level observations for the monitor and qualify PR badge evidence.
+        const auto pulls = source.value("pull_requests").toArray();
+        if (number > 0 && std::any_of(pulls.cbegin(), pulls.cend(), [number](const auto& pull) {
+                return pull.toObject().value("number").toInteger() == number;
+            }))
+            run.insert("pull_request_number", number);
+        result.append(run);
     }
     return result;
 }
@@ -157,6 +168,8 @@ teams::PullRequestFact parse(const QByteArray& json) {
                                .value(QStringLiteral("oid"))
                                .toString();
     return {.state = state,
+            .title = object.value(QStringLiteral("title")).toString(),
+            .draft = object.value(QStringLiteral("isDraft")).toBool(),
             .mergeCommit = state == QStringLiteral("merged") ? commit : QString{},
             .error = {},
             .headCommit = object.value(QStringLiteral("headRefOid")).toString(),

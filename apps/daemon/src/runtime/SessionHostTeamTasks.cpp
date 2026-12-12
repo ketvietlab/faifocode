@@ -1,6 +1,7 @@
 // ADR 0114 §6: the task side of teams in the session runtime — the task's worktree, the
 // owner's conversation, team messages, and the teams.tasks/1 requests.
 #include "runtime/SessionHost.h"
+#include "runtime/WorkspacePullRequests.h"
 
 #include "protocol/DaemonProtocol.h"
 #include "runtime/TeamGit.h"
@@ -317,13 +318,24 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
     auto branches = monitoredBranches(
         team, [this, &team](const teams::Task& task) { return completionRepository(team, task); },
         urls);
-    teamRemote_.start([guard = QPointer<SessionHost>(this), directory = team.repository, urls,
+    QList<workspace_pull_requests::Link> links;
+    if (workspacePullRequests_.contains(QStringLiteral("team:") + QString::number(team.id))) {
+        links = workspace_pull_requests::teamLinks(team);
+        links.removeIf([&urls](const auto& link) { return !urls.contains(link.url); });
+    }
+    teamRemote_.start([guard = QPointer<SessionHost>(this), team, urls, links = std::move(links),
                        branches = std::move(branches), stopping = teamRemoteStopping_,
                        done = std::move(done)]() mutable {
+        const auto pinned = workspace_pull_requests::pinLinks(links);
         QHash<QString, teams::PullRequestFact> facts =
-            team_pull_requests::ask(directory, urls, {}, {}, stopping.get(), branches);
+            team_pull_requests::ask(team.repository, urls, {}, {}, stopping.get(), branches);
+        const auto rows = workspace_pull_requests::project(pinned, facts);
         QMetaObject::invokeMethod(
-            guard, [done = std::move(done), facts = std::move(facts)] { done(facts); },
+            guard,
+            [guard, team, urls, rows, done = std::move(done), facts = std::move(facts)] {
+                guard->updateWorkspaceTeamPullRequests(team, urls, rows);
+                done(facts);
+            },
             Qt::QueuedConnection);
     });
 }

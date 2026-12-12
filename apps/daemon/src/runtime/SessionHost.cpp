@@ -2120,6 +2120,15 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     const auto type = request.value("message_type").toString();
+    if (type == QStringLiteral("pull_requests.get")) {
+        if (localClient(clientId))
+            readWorkspacePullRequests(request.value("payload").toObject(), std::move(done));
+        else
+            done(error(
+                QStringLiteral("forbidden"),
+                QStringLiteral("Pull request snapshots are available to local desktop clients.")));
+        return;
+    }
     if (localClient(clientId) &&
         (type == "workspace.repository.preview" || type == "workspace.repository.remove")) {
         workspaceRepositoryRemoval(type, request.value("payload").toObject(), std::move(done));

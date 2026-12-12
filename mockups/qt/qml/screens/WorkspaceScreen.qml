@@ -104,6 +104,12 @@ Item {
     // Header actions toggle: the open document's own action closes the pane. The Editor view
     // always shows its content, so there they only open it; from Git they open the Editor.
     function toggleContent(kind) {
+        if (kind === "pullRequests") {
+            if (sideChat)
+                setViewMode("chat")
+            openContent(kind)
+            return
+        }
         if (sideChat) {
             setViewMode("editor")
             openContent(kind)
@@ -118,6 +124,7 @@ Item {
         detailsPane.openContent(kind)
         detailsOpen = true
     }
+    function showAllPullRequests() { detailsPane.showAllPullRequests() }
     function openContentDemo(kind) {
         contentSession.tabs = []; contentSession.currentId = ""; contentSession.terminalSerial = 0
         detailsPane.openFile("TrailList.qml")
@@ -139,7 +146,13 @@ Item {
         if (model.status === "paused") return FaifoTheme.ConversationStatus.Stopped
         return FaifoTheme.ConversationStatus.NeedsInput
     }
-    onConversationChanged: { detailsOpen = false; syncPlan() }
+    onConversationChanged: {
+        const keepPullRequests = detailsOpen && detailsTab === "pullRequests"
+        detailsOpen = false
+        syncPlan()
+        if (keepPullRequests)
+            openContent("pullRequests")
+    }
     Component.onCompleted: syncPlan()
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
@@ -375,6 +388,8 @@ Item {
         window: screen.window
         planRun: screen.planRun
         session: screen.contentSession
+        pullRequestConversation: screen.conversation.number
+        pullRequestScope: "Conversation · #" + screen.conversation.number + " " + screen.conversation.title
         closeText: screen.editorView ? "Back to the chat view" : "Hide content pane"
         onPlanRequested: screen.openPlan("")
         onCloseRequested: {

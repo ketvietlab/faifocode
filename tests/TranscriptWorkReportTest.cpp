@@ -180,7 +180,7 @@ void AgentWorkspaceViewTest::turnEndShowsTheTurnsWorkReport() {
     };
     countCards(countCards, root);
     QCOMPARE(cards, 1);
-    // The card's footer and the header's Work report button open the Report tab.
+    // The card's footer opens the Report tab.
     QSignalSpy opened(&view, &faifocode::AgentWorkspaceView::workReportRequested);
     const auto click = [&](QQuickItem* item) {
         QVERIFY(item != nullptr && item->isVisible());
@@ -189,8 +189,6 @@ void AgentWorkspaceViewTest::turnEndShowsTheTurnsWorkReport() {
     };
     click(findVisibleItem(card, "workReportFooter"));
     QTRY_COMPARE(opened.count(), 1);
-    click(findVisibleItem(root, "headerWorkReportButton"));
-    QTRY_COMPARE(opened.count(), 2);
     const auto capture = qEnvironmentVariable("FAIFOCODE_WORK_REPORT_CAPTURE");
     if (!capture.isEmpty()) {
         card->setProperty("openItem", "c");

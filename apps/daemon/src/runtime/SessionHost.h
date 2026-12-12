@@ -932,6 +932,19 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // check, review diff or worktree. Set when the host stops, to end a batch early.
     QThreadPool teamRemote_;
     TeamPullRequestStreams* pullRequestStreams_{};
+    struct WorkspacePullRequestSnapshot final {
+        QStringList source;
+        QJsonObject result;
+        QDateTime checkedAt;
+        quint64 request{};
+        bool reading{};
+    };
+    QHash<QString, WorkspacePullRequestSnapshot> workspacePullRequests_;
+    quint64 nextWorkspacePullRequestRead_{0};
+    int workspacePullRequestReads_{0};
+    void readWorkspacePullRequests(const QJsonObject& payload, CommandCallback done);
+    void updateWorkspaceTeamPullRequests(const teams::Team& team, const QStringList& urls,
+                                         const QJsonArray& rows);
     // session.worktrees listings, apart from the team's git so a picker never waits on a team.
     static constexpr int worktreeListingThreads = 2;
     QThreadPool worktreeListingReads_;

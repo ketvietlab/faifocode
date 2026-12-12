@@ -21,6 +21,21 @@ Item {
     property var teams: Fixtures.teams.concat([ScheduleSamples.waitingTeam(Fixtures.teams[0])])
     property int teamIndex: 0
     readonly property var team: teams[teamIndex] || null
+    property bool pullRequestsOpen: false
+    readonly property string pullRequestTeamId: team ? team.id : ""
+    property var pullRequestSession: null
+    ContentTabsStore { id: pullRequestTabs }
+    function syncPullRequestSession() {
+        pullRequestSession = pullRequestTeamId ? pullRequestTabs.get(pullRequestTeamId) : null
+        if (pullRequestsOpen && pullRequestSession && teamDetails)
+            teamDetails.openContent("pullRequests")
+    }
+    onPullRequestTeamIdChanged: syncPullRequestSession()
+    Component.onCompleted: syncPullRequestSession()
+    function openPullRequests() {
+        teamDetails.openContent("pullRequests")
+        pullRequestsOpen = true
+    }
     readonly property var planningDocuments: Planning.documents(teams)
     property int nextPlanningPullRequest: 300
     // The Tasks filter: a task state, or "" for every task.
@@ -1023,6 +1038,7 @@ Item {
         id: scroll
         visible: !!screen.team
         anchors.fill: parent
+        anchors.rightMargin: teamDetails.visible ? teamDetails.width + 1 : 0
         contentWidth: availableWidth
         contentHeight: content.y + content.height
         // --scroll: start part of the way down, for review captures.
@@ -1043,7 +1059,8 @@ Item {
 
             PageHeading {
                 width: parent.width
-                wrapTitle: !!(screen.team && screen.team.planningDemo)
+                wrapTitle: teamDetails.visible || !!(screen.team && screen.team.planningDemo)
+                stackActions: teamDetails.visible && width < screen.px(410)
                 eyebrow: screen.team && screen.team.paused ? screen.copy("TEAM · PAUSED") : screen.copy("TEAM")
                 title: screen.team ? screen.team.name : ""
                 FaifoButton {
@@ -1052,6 +1069,12 @@ Item {
                     iconName: "plus"
                     enabled: !screen.full
                     onClicked: addMemberDialog.open()
+                }
+                PullRequestsButton {
+                    objectName: "teamPullRequests"
+                    anchors.verticalCenter: parent.verticalCenter
+                    hasOpenPullRequests: Fixtures.hasOpenPullRequests(screen.pullRequestTeamId, "")
+                    onClicked: screen.openPullRequests()
                 }
                 FaifoIconButton {
                     id: moreButton
@@ -1118,7 +1141,8 @@ Item {
             }
 
             // Where the team works, and how far it is.
-            Row {
+            Flow {
+                width: parent.width
                 spacing: screen.px(18)
                 Row {
                     spacing: screen.px(6)
@@ -1861,6 +1885,29 @@ Item {
                 Label { text: screen.copy("These woke nobody. The leader gets them as one digest when its turn ends."); color: FaifoTheme.t.textMuted; font.pixelSize: screen.px(12) }
             }
         }
+    }
+
+    Rectangle {
+        anchors.right: teamDetails.left
+        height: parent.height
+        width: 1
+        visible: teamDetails.visible
+        color: FaifoTheme.t.panelBorder
+    }
+
+    DetailsPane {
+        id: teamDetails
+        objectName: "teamDetailsPane"
+        anchors.right: parent.right
+        width: Math.floor(parent.width * 0.4)
+        height: parent.height
+        visible: !!screen.team && screen.pullRequestsOpen && tab === "pullRequests"
+        window: screen.window
+        session: screen.pullRequestSession
+        pullRequestsOnly: true
+        pullRequestTeam: screen.pullRequestTeamId
+        pullRequestScope: screen.team ? "Team · " + screen.team.name : ""
+        onCloseRequested: screen.pullRequestsOpen = false
     }
 
     FaifoMenu {
