@@ -22,15 +22,20 @@ namespace {
 struct GitAnswer {
     QByteArray output;
     QString error;
+    QByteArray stderrOutput{};
+    int exitCode = -1;
 };
 
-GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000) {
+GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000,
+                 bool cLocale = false) {
     QProcess process;
     auto environment = QProcessEnvironment::systemEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    if (cLocale)
+        environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process.setProcessEnvironment(environment);
     process.setWorkingDirectory(directory);
     process.start(QStringLiteral("git"),
@@ -43,8 +48,12 @@ GitAnswer runGit(const QString& directory, const QStringList& arguments, int tim
         return {{}, QStringLiteral("Git could not start or did not answer in time.")};
     }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        const auto error = QString::fromUtf8(process.readAllStandardError()).trimmed();
-        return {{}, error.isEmpty() ? QStringLiteral("Git failed.") : error};
+        const auto stderrOutput = process.readAllStandardError();
+        const auto error = QString::fromUtf8(stderrOutput).trimmed();
+        return {{},
+                error.isEmpty() ? QStringLiteral("Git failed.") : error,
+                stderrOutput,
+                process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1};
     }
     return {process.readAllStandardOutput(), {}};
 }
@@ -176,6 +185,44 @@ class GitFileSnapshot {
     QHash<QString, QByteArray> files_;
 };
 
+bool captureConfigPath(const QByteArray& bytes, GitFileSnapshot& files) {
+    const auto path = QFile::decodeName(bytes);
+    return !bytes.contains('\0') && QFile::encodeName(path) == bytes &&
+           QDir::isAbsolutePath(path) && files.capture(path);
+}
+
+bool captureLegacyStandardConfig(const QString& root, GitFileSnapshot& files) {
+    // Older Git exposes the system file through scoped config reads. An explicit missing-file
+    // error also names it. Require that lexical path so a changed symlink can veto removal.
+    const auto system =
+        runGit(root, {"config", "--system", "--no-includes", "--null", "--show-origin", "--list"},
+               1000, true);
+    QByteArray systemPath;
+    if (system.error.isEmpty()) {
+        const auto fields = system.output.split('\0');
+        if (fields.size() < 3 || !fields.front().startsWith("file:"))
+            return false;
+        systemPath = fields.front().mid(5);
+    } else {
+        const QByteArray prefix = "fatal: unable to read config file '";
+        const QByteArray suffix = "': No such file or directory";
+        const auto diagnostic = system.stderrOutput.trimmed();
+        if (system.exitCode != 128 || !diagnostic.startsWith(prefix) ||
+            !diagnostic.endsWith(suffix))
+            return false;
+        systemPath =
+            diagnostic.mid(prefix.size(), diagnostic.size() - prefix.size() - suffix.size());
+        if (systemPath.contains('\n') || systemPath.contains('\r'))
+            return false;
+    }
+    // runGit clears Git-specific overrides. Git then reads both the XDG and home configs.
+    const auto home = qgetenv("HOME");
+    const auto xdg = qgetenv("XDG_CONFIG_HOME");
+    return !home.isEmpty() && captureConfigPath(systemPath, files) &&
+           captureConfigPath(home + "/.gitconfig", files) &&
+           captureConfigPath((xdg.isEmpty() ? home + "/.config" : xdg) + "/git/config", files);
+}
+
 QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnapshot& files) {
     const auto unavailable = QStringLiteral("The repository origin files could not be read.");
     if (!files.capture(common.filePath("config")))
@@ -191,12 +238,16 @@ QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnaps
     for (const auto& name :
          {QStringLiteral("GIT_CONFIG_SYSTEM"), QStringLiteral("GIT_CONFIG_GLOBAL")}) {
         const auto paths = runGit(root, {"var", name}, 1000);
+        if (paths.exitCode == 129) {
+            if (!captureLegacyStandardConfig(root, files))
+                return unavailable;
+            break;
+        }
         if (!paths.error.isEmpty())
             return QStringLiteral("The repository origin files could not be read: %1")
                 .arg(paths.error);
         for (const auto& path : paths.output.split('\n')) {
-            if (!path.isEmpty() && (!QDir::isAbsolutePath(QFile::decodeName(path)) ||
-                                    !files.capture(QFile::decodeName(path))))
+            if (!path.isEmpty() && !captureConfigPath(path, files))
                 return unavailable;
         }
     }

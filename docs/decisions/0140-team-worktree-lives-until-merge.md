@@ -111,8 +111,11 @@ or during the last retry, the saved registration can still be reconciled through
 scoped missing-checkout path.
 
 The origin check includes declared Git include files even when they are empty or
-missing. Conditional includes and config sources the worker cannot verify keep the
-checkout for manual inspection.
+missing. Older Git versions use scoped config reads to locate the system config and
+the standard home and XDG paths for global config. A scoped read can identify a
+missing system file but may leave the path of an empty system file unknown.
+Conditional includes and config sources the worker cannot verify keep the checkout
+for manual inspection.
 
 After a verified squash or rebase, the remote source ref can disappear. Automatic PR
 cleanup can remove its linked checkout while the original accepted source branch

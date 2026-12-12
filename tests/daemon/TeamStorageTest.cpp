@@ -652,11 +652,22 @@ class TeamStorageTest final : public QObject {
         QTest::newRow("late-branch-head") << "branch-head";
         QTest::newRow("origin-timeout") << "origin-timeout";
         QTest::newRow("branch-timeout") << "timeout";
+        QTest::newRow("legacy-git-missing-system-config") << "legacy-clean";
+        QTest::newRow("legacy-git-present-system-config") << "legacy-present-system";
+        QTest::newRow("legacy-git-unverifiable-system-config") << "legacy-empty-system";
+        QTest::newRow("legacy-git-empty-include-origin-after-registration-read")
+            << "legacy-registration-include";
+        QTest::newRow("legacy-git-system-origin-after-registration-read")
+            << "legacy-registration-system";
+        QTest::newRow("legacy-git-xdg-origin-after-registration-read") << "legacy-registration-xdg";
     }
 
     void verifiedRemovalRechecksBeforeGitDispatch() {
         QFETCH(QString, event);
         FAIFOCODE_SKIP_ON_WINDOWS("The Git fixture uses a POSIX shell.");
+        const bool legacyGit = event.startsWith("legacy-");
+        if (legacyGit)
+            event.remove(0, 7);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const auto main = root.filePath("repo");
@@ -665,6 +676,14 @@ class TeamStorageTest final : public QObject {
         QVERIFY(git(main, {"commit", "--allow-empty", "-m", "base"}) != "<failed>");
         QVERIFY(git(main, {"remote", "add", "origin", "https://github.com/o/r.git"}) != "<failed>");
         const auto includeFile = QDir(main).filePath(".git/late-origin.inc");
+        const auto systemConfig = root.filePath("system/gitconfig");
+        const auto xdgConfig = root.filePath("xdg/git/config");
+        QVERIFY(QDir().mkpath(QFileInfo(systemConfig).absolutePath()));
+        QVERIFY(QDir().mkpath(QFileInfo(xdgConfig).absolutePath()));
+        if (event == "empty-system")
+            QVERIFY(write(systemConfig, ""));
+        if (event == "present-system")
+            QVERIFY(write(systemConfig, "[user]\n\tname = Test\n"));
         if (event.endsWith("-include")) {
             QVERIFY(write(includeFile, ""));
             const QString key = event == "conditional-include"
@@ -684,6 +703,12 @@ class TeamStorageTest final : public QObject {
         QVERIFY(!realGit.isEmpty());
         const auto wrapper = root.filePath("git");
         QVERIFY(write(wrapper, R"SH(#!/bin/sh
+if test -n "$FAIFO_TEST_LEGACY_GIT"; then
+  export GIT_CONFIG_SYSTEM="$FAIFO_TEST_SYSTEM_CONFIG"
+  case " $* " in
+    *" var GIT_CONFIG_SYSTEM "*|*" var GIT_CONFIG_GLOBAL "*) exit 129 ;;
+  esac
+fi
 case " $* " in
   *" remote get-url origin "*)
     case "$FAIFO_TEST_GIT_EVENT" in
@@ -717,6 +742,14 @@ case " $* " in
           exec "$FAIFO_TEST_REAL_GIT" config --file "$FAIFO_TEST_INCLUDE" \
             url.https://github.com/o/other.git.insteadOf https://github.com/o/r.git
           ;;
+        registration-system|registration-xdg)
+          config="$FAIFO_TEST_SYSTEM_CONFIG"
+          if test "$FAIFO_TEST_GIT_EVENT" = registration-xdg; then
+            config="$XDG_CONFIG_HOME/git/config"
+          fi
+          exec "$FAIFO_TEST_REAL_GIT" config --file "$config" \
+            url.https://github.com/o/other.git.insteadOf https://github.com/o/r.git
+          ;;
         registration-head)
           exec "$FAIFO_TEST_REAL_GIT" -C "$FAIFO_TEST_CHECKOUT" checkout -q --detach "$FAIFO_TEST_HEAD"
           ;;
@@ -747,8 +780,15 @@ exec sleep 60
             }
         });
         const auto path = qgetenv("PATH");
-        const auto resetEnv = qScopeGuard([&path] {
+        const auto xdg = qgetenv("XDG_CONFIG_HOME");
+        const auto resetEnv = qScopeGuard([&] {
             qputenv("PATH", path);
+            if (xdg.isNull())
+                qunsetenv("XDG_CONFIG_HOME");
+            else
+                qputenv("XDG_CONFIG_HOME", xdg);
+            qunsetenv("FAIFO_TEST_LEGACY_GIT");
+            qunsetenv("FAIFO_TEST_SYSTEM_CONFIG");
             qunsetenv("FAIFO_TEST_GIT_EVENT");
             qunsetenv("FAIFO_TEST_REAL_GIT");
             qunsetenv("FAIFO_TEST_GIT_GATE");
@@ -757,6 +797,11 @@ exec sleep 60
             qunsetenv("FAIFO_TEST_INCLUDE");
         });
         qputenv("PATH", QFile::encodeName(root.path()) + ':' + path);
+        if (legacyGit) {
+            qputenv("FAIFO_TEST_LEGACY_GIT", "1");
+            qputenv("FAIFO_TEST_SYSTEM_CONFIG", QFile::encodeName(systemConfig));
+            qputenv("XDG_CONFIG_HOME", QFile::encodeName(root.filePath("xdg")));
+        }
         qputenv("FAIFO_TEST_GIT_EVENT", event.toUtf8());
         qputenv("FAIFO_TEST_REAL_GIT", QFile::encodeName(realGit));
         qputenv("FAIFO_TEST_GIT_GATE", QFile::encodeName(gate));
@@ -767,14 +812,17 @@ exec sleep 60
             main, checkout, identity, {"topic", head, [](const QString& url) {
                                            return url == "https://github.com/o/r.git";
                                        }});
-        if (event == "stable-include") {
+        if (event == "stable-include" || event == "clean" || event == "present-system") {
             QCOMPARE(refusal, QString{});
             QVERIFY(!QFileInfo(checkout).exists());
             return;
         }
         if (event == "conditional-include") {
             QVERIFY2(refusal.contains("conditional Git include"), qPrintable(refusal));
-        } else if (event == "registration-include") {
+        } else if (event == "empty-system") {
+            QVERIFY2(refusal.contains("origin files could not be read"), qPrintable(refusal));
+        } else if (event == "registration-include" || event == "registration-system" ||
+                   event == "registration-xdg") {
             QCOMPARE(git(main, {"remote", "get-url", "origin"}), "https://github.com/o/other.git");
             QVERIFY2(QFileInfo(checkout).isDir(), "The changed include must keep the checkout.");
             QVERIFY2(refusal.contains("origin changed"), qPrintable(refusal));
