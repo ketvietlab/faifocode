@@ -2463,6 +2463,14 @@ can use `QML_DISABLE_DISK_CACHE=1`; this changes test-run cache behavior, not th
 application's scheme persistence or publication. See Qt's [disk-cache
 configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
 
+## Team GitHub Event Streams
+
+Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup,
+workflow attempts and existing accepted-head completion regressions. Run the
+team store, tasks, reviews and protocol targets as well. Shared daemon header
+and CMake wiring changes require a full Pro build and unfiltered CTest suite.
+Use fake CLI and provider fixtures without live provider opt-ins.
+
 ## Evidence-gated team routing (ADR 0129)
 
 `faifocode_team_risk_policy_tests` exercises the daemon coordinator with a temporary

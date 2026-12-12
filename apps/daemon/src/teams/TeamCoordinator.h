@@ -134,6 +134,8 @@ struct PullRequestFact final {
     QString baseBranch;
     QString url;
     QString repositoryId;
+    QJsonObject checkRollup;
+    QJsonArray workflowRuns;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
 // T-3: the pull request the remote has for a task's branch, by task id: an unknown task has
@@ -200,6 +202,7 @@ class TeamHostPort {
     // ADR 0118: asks the remote about the pull requests, by URL, and answers `done` on the
     // caller's thread. Without a way to ask, every one is unknown and the leader closes the
     // task by hand.
+    virtual void watchPullRequests(const Team&) {}
     virtual void askPullRequests(const Team& team, const QStringList& urls, PullRequestsDone done) {
         (void)team;
         QHash<QString, PullRequestFact> facts;
@@ -676,6 +679,7 @@ class TeamCoordinator : public QObject {
     static constexpr int defaultPullRequestGapMs = 60 * 1000;
     static constexpr int maxPullRequestsPerCheck = 20;
     void checkPullRequests(qint64 teamId);
+    void wakePullRequest(qint64 teamId, const QString& route);
     // Whether the task records a pull request URL: then only the pull request says it is done.
     [[nodiscard]] static bool recordsPullRequest(const Task& task);
     // T-38 (TeamCoordinatorAttribution.cpp): whether `branchHead`, the commit the task's branch
@@ -1020,6 +1024,19 @@ class TeamCoordinator : public QObject {
     QSet<qint64> mergeChecks_;
     QSet<qint64> mergeChecksAgain_;
     QSet<qint64> pullRequestChecks_;
+    QHash<qint64, QStringList> pullRequestWakes_;
+    QSet<qint64> pullRequestWakeTimers_;
+    struct PullRequestCi final {
+        QString url;
+        QString head;
+        QString oldestUpdate;
+        QJsonObject checks;
+        QHash<QString, QJsonObject> runs;
+    };
+    QHash<qint64, QHash<QString, PullRequestCi>> pullRequestCi_;
+    void schedulePullRequestWake(qint64 teamId);
+    void observePullRequestCi(const Team& team, const Task& task, const PullRequestFact& fact,
+                              QHash<QString, PullRequestCi>& observations, QList<Update>& updates);
     QSet<qint64> pullRequestLinks_;
     QHash<qint64, qint64> pullRequestCheckedAt_;
     // Per team, the pull request the next check starts at: the one after the last asked, so

@@ -56,6 +56,31 @@ void TeamCoordinator::setPullRequestPeriod(const int periodMs, const int minimum
         pullRequestTimer_->setInterval(periodMs);
 }
 
+void TeamCoordinator::wakePullRequest(const qint64 teamId, const QString& route) {
+    const Team* current = team(teamId);
+    if (!current)
+        return;
+    auto& pending = pullRequestWakes_[teamId];
+    for (const auto& task : current->tasks) {
+        const auto url = task.pullRequest.trimmed();
+        if (task.state != state::done && url.compare(route, Qt::CaseInsensitive) == 0 &&
+            !pending.contains(url))
+            pending.append(url);
+    }
+    schedulePullRequestWake(teamId);
+}
+
+void TeamCoordinator::schedulePullRequestWake(const qint64 teamId) {
+    if (pullRequestWakes_.value(teamId).isEmpty() || pullRequestChecks_.contains(teamId) ||
+        pullRequestWakeTimers_.contains(teamId))
+        return;
+    pullRequestWakeTimers_.insert(teamId);
+    QTimer::singleShot(3000, this, [this, teamId] {
+        pullRequestWakeTimers_.remove(teamId);
+        checkPullRequests(teamId);
+    });
+}
+
 void TeamCoordinator::checkPullRequests(const qint64 teamId) {
     if (!pullRequestTimer_) {
         // One timer for every team: a merge made while nobody reads the team is still seen.
@@ -73,6 +98,7 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
     const Team* team = this->team(teamId);
     if (!team || pullRequestChecks_.contains(teamId))
         return;
+    host_->watchPullRequests(*team);
     QStringList urls;
     for (const Task& task : team->tasks)
         if (task.state != state::done && isPullRequestUrl(task.pullRequest) &&
@@ -84,14 +110,23 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
         if (task.state != state::done && task.state != state::todo &&
             task.pullRequest.trimmed().isEmpty() && !task.branch.trimmed().isEmpty())
             unlinked.append(task);
+    auto& pending = pullRequestWakes_[teamId];
+    pending.removeIf([&urls](const QString& url) { return !urls.contains(url); });
+    QStringList priority;
+    while (!pending.isEmpty() && priority.size() < maxPullRequestsPerCheck)
+        priority.append(pending.takeFirst());
+    if (pending.isEmpty())
+        pullRequestWakes_.remove(teamId);
     if (urls.isEmpty() && unlinked.isEmpty())
         return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const auto last = pullRequestCheckedAt_.constFind(teamId);
-    if (last != pullRequestCheckedAt_.cend() && now - *last < pullRequestGap_)
+    const bool poll = last == pullRequestCheckedAt_.cend() || now - *last >= pullRequestGap_;
+    if (!poll && priority.isEmpty())
         return;
-    pullRequestCheckedAt_.insert(teamId, now);
-    if (!unlinked.isEmpty() && !pullRequestLinks_.contains(teamId)) {
+    if (poll)
+        pullRequestCheckedAt_.insert(teamId, now);
+    if (poll && !unlinked.isEmpty() && !pullRequestLinks_.contains(teamId)) {
         pullRequestLinks_.insert(teamId);
         host_->askPullRequestLinks(
             *team, unlinked,
@@ -114,15 +149,20 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
     const int start =
         static_cast<int>(std::lower_bound(urls.cbegin(), urls.cend(), cursor) - urls.cbegin()) %
         static_cast<int>(urls.size());
-    QStringList page;
-    for (int i = 0; i < std::min<int>(maxPullRequestsPerCheck, urls.size()); ++i)
-        page.append(urls.at((start + i) % urls.size()));
-    // The one after the page, for a batch that asks every one of it.
-    const QString afterPage = urls.at((start + page.size()) % urls.size());
+    QStringList page = priority;
+    int scanned = 0;
+    if (poll) {
+        for (; scanned < urls.size() && page.size() < maxPullRequestsPerCheck; ++scanned) {
+            const QString& url = urls.at((start + scanned) % urls.size());
+            if (!page.contains(url))
+                page.append(url);
+        }
+    }
+    const QString afterPage = urls.at((start + scanned) % urls.size());
     pullRequestChecks_.insert(teamId);
     host_->askPullRequests(*team, page,
-                           [self = QPointer<TeamCoordinator>(this), teamId, page,
-                            afterPage](const QHash<QString, PullRequestFact>& facts) {
+                           [self = QPointer<TeamCoordinator>(this), teamId, page, afterPage,
+                            poll](const QHash<QString, PullRequestFact>& facts) {
                                if (!self)
                                    return;
                                self->pullRequestChecks_.remove(teamId);
@@ -134,8 +174,10 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
                                        next = url;
                                        break;
                                    }
-                               self->pullRequestCursor_.insert(teamId, next);
+                               if (poll)
+                                   self->pullRequestCursor_.insert(teamId, next);
                                self->applyPullRequestFacts(teamId, facts);
+                               self->schedulePullRequestWake(teamId);
                            });
 }
 
@@ -172,6 +214,66 @@ void TeamCoordinator::askToCloseMerged(Team& team, const Task& task, const PullR
          .data = {{QStringLiteral("decision_id"), id}}});
 }
 
+void TeamCoordinator::observePullRequestCi(const Team& team, const Task& task,
+                                           const PullRequestFact& fact,
+                                           QHash<QString, PullRequestCi>& observations,
+                                           QList<Update>& updates) {
+    if ((fact.checkRollup.isEmpty() && fact.workflowRuns.isEmpty()) ||
+        fact.url.compare(task.pullRequest.trimmed(), Qt::CaseInsensitive) != 0 ||
+        fact.headCommit.size() != 40 || !isCommit(fact.headCommit) ||
+        fact.headBranch != task.branch ||
+        fact.baseBranch != taskScope(team, task).integrationBranch)
+        return;
+    auto& current = observations[task.id];
+    if (current.url != fact.url || current.head != fact.headCommit)
+        current = {.url = fact.url, .head = fact.headCommit};
+    if (!fact.checkRollup.isEmpty() && fact.checkRollup != current.checks) {
+        current.checks = fact.checkRollup;
+        updates.append({.kind = QStringLiteral("pull_request_checks"),
+                        .text = QStringLiteral("%1: pull request checks changed.").arg(task.id),
+                        .taskId = task.id,
+                        .data = {{QStringLiteral("head_commit"), current.head},
+                                 {QStringLiteral("counts"), current.checks}}});
+    }
+
+    for (const auto& entry : fact.workflowRuns) {
+        const QJsonObject run = entry.toObject();
+        const QString id = run.value("run_id").toString();
+        const int attempt = run.value("attempt").toInt();
+        const QString updated = run.value("updated_at").toString();
+        const QString status = run.value("status").toString();
+        const QJsonObject previous = current.runs.value(id);
+        const int prevAttempt = previous.value("attempt").toInt();
+        const QString prevStatus = previous.value("status").toString();
+        const QString prevUpdated = previous.value("updated_at").toString();
+        if (attempt < prevAttempt || (previous.isEmpty() && updated <= current.oldestUpdate) ||
+            (attempt == prevAttempt &&
+             (updated < prevUpdated || (prevStatus == "completed" && status != "completed") ||
+              (prevStatus == "in_progress" && status != "in_progress" && status != "completed"))))
+            continue;
+        const bool changed = attempt != prevAttempt || status != prevStatus ||
+                             run.value("conclusion") != previous.value("conclusion");
+        current.runs.insert(id, run);
+        if (!changed)
+            continue;
+        auto data = run;
+        data.insert(QStringLiteral("head_commit"), current.head);
+        updates.append({.kind = QStringLiteral("workflow_run"),
+                        .text = QStringLiteral("%1: workflow run %2 (attempt %3) is %4.")
+                                    .arg(task.id, id, QString::number(attempt), status),
+                        .taskId = task.id,
+                        .data = std::move(data)});
+    }
+    while (current.runs.size() > 256) {
+        const auto oldest = std::min_element(
+            current.runs.cbegin(), current.runs.cend(), [](const auto& left, const auto& right) {
+                return left.value("updated_at").toString() < right.value("updated_at").toString();
+            });
+        current.oldestUpdate = oldest->value("updated_at").toString();
+        current.runs.erase(oldest);
+    }
+}
+
 void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                                             const QHash<QString, PullRequestFact>& facts) {
     Team* team = mutableTeam(teamId);
@@ -181,10 +283,12 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
     const Team before = *team;
     QList<Update> updates;
     bool finished = false;
+    auto observations = pullRequestCi_.value(teamId);
     for (Task& task : team->tasks) {
         const auto fact = facts.constFind(task.pullRequest.trimmed());
         if (task.state == state::done || fact == facts.cend())
             continue;
+        observePullRequestCi(*team, task, *fact, observations, updates);
         if (fact->state == QStringLiteral("merged")) {
             // Do not retain a Team copy across finishTask(): it shares tasks;
             // a later mutable traversal would detach and strand the audit entry.
@@ -271,8 +375,15 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                         .taskId = task.id,
                         .actionable = fact->state == QStringLiteral("closed")});
     }
-    if (updates.isEmpty())
+    observations.removeIf([team](const auto& entry) {
+        const auto* task = std::as_const(*team).task(entry.key());
+        return !task || task->state == state::done ||
+               task->pullRequest.trimmed().compare(entry.value().url, Qt::CaseInsensitive) != 0;
+    });
+    if (updates.isEmpty()) {
+        pullRequestCi_.insert(teamId, std::move(observations));
         return;
+    }
     if (finished) {
         offerMerges(*team, updates);
         noteGoalReached(*team, updates);
@@ -280,6 +391,8 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
     if (commit(*team, before, QStringLiteral("daemon"), updates))
         qWarning("Unable to record the pull requests of team %lld.",
                  static_cast<long long>(teamId));
+    else
+        pullRequestCi_.insert(teamId, std::move(observations));
 }
 
 void TeamCoordinator::applyPullRequestLinks(const qint64 teamId,

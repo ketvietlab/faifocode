@@ -220,6 +220,14 @@ void SessionHost::startTeams() {
         });
         // ADR 0114 §2: a review round that ended, or a reviewer that left, frees its scratch.
         scheduleReviewScratchSweep();
+        const qint64 id = team.value(QStringLiteral("id")).toString().toLongLong();
+        QMetaObject::invokeMethod(
+            this,
+            [this, id] {
+                if (const auto* current = teams_->team(id))
+                    watchPullRequests(*current);
+            },
+            Qt::QueuedConnection);
         emit teamEvent(QStringLiteral("team.changed"),
                        {{QStringLiteral("team"), team},
                         {QStringLiteral("revision"), team.value(QStringLiteral("revision"))}});

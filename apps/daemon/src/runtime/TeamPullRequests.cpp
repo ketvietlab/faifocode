@@ -1,13 +1,16 @@
 // ADR 0118: the pull request probe. `gh` is the tool the app's agents already use and sign in
 // with; without it, or offline, every pull request is unknown and nothing is marked done.
 #include "runtime/TeamPullRequests.h"
+#include "runtime/TeamPullRequestStreams.h"
 #include "teams/TeamCompletionPolicy.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -19,6 +22,8 @@ teams::PullRequestFact failure(const QString& error) {
     return {.state = {}, .mergeCommit = {}, .error = error};
 }
 
+} // namespace
+
 QString findGh() {
     QString found = QStandardPaths::findExecutable(QStringLiteral("gh"));
     // A daemon started by the desktop app may not have the shell's path.
@@ -29,21 +34,33 @@ QString findGh() {
     return found;
 }
 
-// Nothing in `timedOut` when it answered, even with an error; set when it did not answer.
-teams::PullRequestFact askOne(const QString& directory, const QString& program, const QString& url,
-                              const int timeoutMs, const std::atomic_bool* cancelled,
-                              bool* timedOut) {
-    QProcess process;
-    if (!directory.isEmpty())
-        process.setWorkingDirectory(directory);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+QProcessEnvironment ghEnvironment() {
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.remove(QStringLiteral("GH_DEBUG"));
+    environment.remove(QStringLiteral("GH_FORCE_TTY"));
     environment.insert(QStringLiteral("GH_PROMPT_DISABLED"), QStringLiteral("1"));
     environment.insert(QStringLiteral("GH_NO_UPDATE_NOTIFIER"), QStringLiteral("1"));
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    process.setProcessEnvironment(environment);
-    process.start(program,
-                  {QStringLiteral("pr"), QStringLiteral("view"), url, QStringLiteral("--json"),
-                   QStringLiteral("state,mergeCommit,headRefOid,headRefName,baseRefName,url")});
+    return environment;
+}
+
+namespace {
+
+// Nothing in `timedOut` when it answered, even with an error; set when it did not answer.
+teams::PullRequestFact askOne(const QString& directory, const QString& program, const QString& url,
+                              const int timeoutMs, const std::atomic_bool* cancelled,
+                              bool* timedOut, const bool monitored) {
+    QProcess process;
+    if (!directory.isEmpty())
+        process.setWorkingDirectory(directory);
+    process.setProcessEnvironment(ghEnvironment());
+    process.start(
+        program,
+        {QStringLiteral("pr"), QStringLiteral("view"), url, QStringLiteral("--json"),
+         monitored
+             ? QStringLiteral(
+                   "state,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup")
+             : QStringLiteral("state,mergeCommit,headRefOid,headRefName,baseRefName,url")});
     if (!process.waitForStarted(5000))
         return failure(QStringLiteral("gh could not be started."));
     // In short steps, so a daemon that stops does not wait for the network.
@@ -59,12 +76,98 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
         *timedOut = true;
         return failure(QStringLiteral("gh did not answer in time."));
     }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        const QString message =
-            QString::fromUtf8(process.readAllStandardError()).trimmed().section(u'\n', 0, 0);
-        return failure(message.isEmpty() ? QStringLiteral("gh failed.") : message.left(200));
-    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+        return failure(QStringLiteral("gh could not read the pull request."));
     return parse(process.readAllStandardOutput());
+}
+
+QJsonArray readWorkflowRuns(const QString& program, const QString& route, const QString& head,
+                            int timeoutMs, const std::atomic_bool* cancelled) {
+    if (timeoutMs <= 0 || (cancelled && cancelled->load()))
+        return {};
+    static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
+    if (!sha.match(head).hasMatch())
+        return {};
+    const QString slug = route.section(u'/', 3, 4);
+    QProcess process;
+    process.setProcessEnvironment(ghEnvironment());
+    process.setStandardErrorFile(QProcess::nullDevice());
+    process.start(
+        program,
+        {QStringLiteral("api"), QStringLiteral("--hostname"), QStringLiteral("github.com"),
+         QStringLiteral("repos/%1/actions/runs?head_sha=%2&per_page=100").arg(slug, head)});
+    QElapsedTimer elapsed;
+    elapsed.start();
+    QByteArray body;
+    while (process.state() != QProcess::NotRunning && elapsed.elapsed() < timeoutMs &&
+           !(cancelled && cancelled->load()) && body.size() <= 4 * 1024 * 1024) {
+        process.waitForReadyRead(100);
+        body += process.readAllStandardOutput();
+    }
+    if (process.state() != QProcess::NotRunning) {
+        process.kill();
+        process.waitForFinished(1000);
+        return {};
+    }
+    body += process.readAllStandardOutput();
+    if (body.size() > 4 * 1024 * 1024 || process.exitStatus() != QProcess::NormalExit ||
+        process.exitCode() != 0)
+        return {};
+    const auto runs =
+        QJsonDocument::fromJson(body).object().value(QStringLiteral("workflow_runs")).toArray();
+    QJsonArray result;
+    for (const auto& value : runs) {
+        const auto run = value.toObject();
+        if (run.value("head_sha").toString() != head ||
+            run.value("repository").toObject().value("full_name").toString().toLower() != slug)
+            continue;
+        const qint64 id = run.value("id").toInteger();
+        const int attempt = run.value("run_attempt").toInt();
+        const QString status = run.value("status").toString();
+        const QString conclusion = run.value("conclusion").toString();
+        static const QSet<QString> statuses{"requested", "waiting",     "pending",
+                                            "queued",    "in_progress", "completed"};
+        static const QSet<QString> conclusions{"success",         "failure", "cancelled",
+                                               "neutral",         "skipped", "timed_out",
+                                               "action_required", "stale",   "startup_failure"};
+        const QDateTime updated =
+            QDateTime::fromString(run.value("updated_at").toString(), Qt::ISODate);
+        if (id <= 0 || attempt <= 0 || !statuses.contains(status) || !updated.isValid())
+            continue;
+        result.append(
+            QJsonObject{{"run_id", QString::number(id)},
+                        {"attempt", attempt},
+                        {"status", status},
+                        {"conclusion", conclusions.contains(conclusion) ? conclusion : QString{}},
+                        {"updated_at", updated.toUTC().toString(Qt::ISODateWithMs)}});
+    }
+    return result;
+}
+
+QJsonObject summarizeChecks(const QJsonValue& value) {
+    QJsonObject counts;
+    if (!value.isArray())
+        return counts;
+    counts = {{"pending", 0}, {"succeeded", 0}, {"failed", 0}, {"other", 0}};
+    for (const auto& item : value.toArray()) {
+        const auto check = item.toObject();
+        const QString state = check.value("state").toString();
+        const QString status = check.value("status").toString();
+        const QString conclusion = check.value("conclusion").toString();
+        QString key = QStringLiteral("other");
+        if ((!status.isEmpty() && status != "COMPLETED") || state == "PENDING" ||
+            state == "EXPECTED")
+            key = QStringLiteral("pending");
+        else if (state == "SUCCESS" || conclusion == "SUCCESS")
+            key = QStringLiteral("succeeded");
+        else if (state == "ERROR" || state == "FAILURE" || conclusion == "FAILURE" ||
+                 conclusion == "CANCELLED" || conclusion == "TIMED_OUT" ||
+                 conclusion == "ACTION_REQUIRED" || conclusion == "STARTUP_FAILURE" ||
+                 conclusion == "STALE")
+            key = QStringLiteral("failed");
+        counts.insert(key, counts.value(key).toInt() + 1);
+    }
+    return counts;
 }
 
 } // namespace
@@ -91,12 +194,14 @@ teams::PullRequestFact parse(const QByteArray& json) {
             .headBranch = object.value(QStringLiteral("headRefName")).toString(),
             .baseBranch = object.value(QStringLiteral("baseRefName")).toString(),
             .url = object.value(QStringLiteral("url")).toString(),
-            .repositoryId = teams::completion::repositoryId(object.value("url").toString())};
+            .repositoryId = teams::completion::repositoryId(object.value("url").toString()),
+            .checkRollup = summarizeChecks(object.value("statusCheckRollup"))};
 }
 
 QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStringList& urls,
                                            const QString& program, const Limits limits,
-                                           const std::atomic_bool* cancelled) {
+                                           const std::atomic_bool* cancelled,
+                                           const MonitoredBranches& branches) {
     QHash<QString, teams::PullRequestFact> facts;
     const QString tool = program.isEmpty() ? findGh() : program;
     QElapsedTimer clock;
@@ -116,9 +221,25 @@ QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStri
         if (stopped)
             break;
         bool timedOut = false;
-        facts.insert(url, askOne(directory, tool, url,
-                                 static_cast<int>(std::min<qint64>(limits.requestMs, left)),
-                                 cancelled, &timedOut));
+        const QString route = TeamPullRequestStreams::route(url);
+        const auto scopes = branches.values(route);
+        auto fact =
+            askOne(directory, tool, url, static_cast<int>(std::min<qint64>(limits.requestMs, left)),
+                   cancelled, &timedOut, !scopes.isEmpty());
+        const bool matches =
+            !route.isEmpty() && TeamPullRequestStreams::route(fact.url) == route &&
+            std::any_of(scopes.cbegin(), scopes.cend(), [&fact](const auto& scope) {
+                return fact.headBranch == scope.branch && fact.baseBranch == scope.integration;
+            });
+        if (matches) {
+            fact.workflowRuns = readWorkflowRuns(
+                tool, route, fact.headCommit,
+                static_cast<int>(std::min<qint64>(5000, limits.batchMs - clock.elapsed())),
+                cancelled);
+        } else {
+            fact.checkRollup = {};
+        }
+        facts.insert(url, std::move(fact));
         stopped = timedOut;
     }
     return facts;

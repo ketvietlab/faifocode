@@ -1,6 +1,7 @@
 #include "protocol/DaemonProtocol.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
+#include "runtime/TeamPullRequestStreams.h"
 
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -42,6 +43,8 @@ void scheduleFlush(QTimer& timer, int delay) {
 } // namespace
 
 SessionHost::~SessionHost() {
+    delete pullRequestStreams_;
+    pullRequestStreams_ = nullptr;
     stopScheduleRunner();
     deltaFlush_.stop();
     // Questions to git nobody will read: the ones not started are dropped; the pool's own
