@@ -158,7 +158,15 @@ PullRequest readPlanningMergePreflight(const teams::Team& team,
     const auto repo = pinnedOrigin(team, round);
     if (!repo || !teams::planning::approved(round))
         return failure(QStringLiteral("The Planning origin or approval changed."));
-    return read(*repo, round.pullRequest);
+    if (round.pullRequest.isEmpty())
+        return publishPlanningPullRequest(team, round);
+    const auto current = read(*repo, round.pullRequest);
+    // A revised draft may reuse the round's open PR after the owner locks it again.
+    if (round.mergeBlock.isEmpty() && current.state == "open" && current.head != round.commit &&
+        current.baseBranch == round.integrationBranch &&
+        teams::planning::matchesPullRequest(round, team.id, current))
+        return publishPlanningPullRequest(team, round);
+    return current;
 }
 
 PullRequest submitPlanningMerge(const teams::Team& team, const teams::planning::Round& round,

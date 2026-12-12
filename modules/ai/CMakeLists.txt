@@ -160,7 +160,7 @@ set_source_files_properties(
     src/agent/qml/AgentProductNavigation.qml
     PROPERTIES QT_RESOURCE_ALIAS "AgentProductNavigation.qml"
 )
-foreach(component AgentWorkspaceHeader AgentWorkspaceHeaderBar AgentRunStatus AgentScopeNotice AgentEmptyState
+foreach(component AgentWorkspaceHeader AgentWorkspaceHeaderBar AgentRunStatus AgentScopeNotice AgentPlanningActions AgentEmptyState
         BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts AgentComposer ComposerSchedulePopover AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip)
     set_source_files_properties(src/agent/qml/${component}.qml
         PROPERTIES QT_RESOURCE_ALIAS "${component}.qml"

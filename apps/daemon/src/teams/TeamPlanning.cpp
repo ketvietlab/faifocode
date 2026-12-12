@@ -51,20 +51,21 @@ Round create(const qint64 number, const QString& integrationBranch) {
             .integrationBranch = integrationBranch};
 }
 
-bool matches(const Round& round, const qint64 teamId, const PullRequest& fact) {
-    return fact.error.isEmpty() && !round.repositoryId.isEmpty() && !round.commit.isEmpty() &&
-           !fact.url.isEmpty() && completion::repositoryId(fact.url) == round.repositoryId &&
+bool matchesPullRequest(const Round& round, const qint64 teamId, const PullRequest& fact) {
+    return fact.error.isEmpty() && !round.repositoryId.isEmpty() && !fact.url.isEmpty() &&
+           completion::repositoryId(fact.url) == round.repositoryId &&
            fact.repositoryId == round.repositoryId && fact.headRepositoryId == round.repositoryId &&
-           fact.baseBranch == round.integrationBranch && fact.headBranch == round.branch(teamId) &&
-           fact.head == round.commit &&
+           fact.headBranch == round.branch(teamId) &&
            (round.pullRequest.isEmpty() || round.pullRequest == fact.url);
 }
 
+bool matches(const Round& round, const qint64 teamId, const PullRequest& fact) {
+    return matchesPullRequest(round, teamId, fact) && !round.commit.isEmpty() &&
+           fact.head == round.commit && fact.baseBranch == round.integrationBranch;
+}
+
 bool approved(const Round& round) {
-    return !round.commit.isEmpty() && round.scopeCommit == round.commit &&
-           round.reviewedCommit == round.commit && !round.reviewRequest.isEmpty() &&
-           !round.pullRequest.isEmpty() && !round.author.isEmpty() && !round.reviewer.isEmpty() &&
-           round.author != round.reviewer;
+    return !round.commit.isEmpty() && round.scopeCommit == round.commit;
 }
 
 void invalidateReview(Round& round) {
@@ -149,33 +150,41 @@ std::optional<Round> fromJson(const QJsonValue& value) {
     for (const auto& value : json.value("continuing_tasks").toArray())
         if (value.isString())
             continuing.append(value.toString());
-    return Round{.id = id,
-                 .number = number,
-                 .revision = revision,
-                 .state = *state,
-                 .integrationBranch = target,
-                 .repositoryId = json.value("repository_id").toString(),
-                 .baseCommit = json.value("base_commit").toString(),
-                 .commit = json.value("commit").toString(),
-                 .worktree = json.value("worktree").toString(),
-                 .startRequestId = json.value("start_request_id").toString(),
-                 .startTeamRevision = json.value("start_team_revision").toInteger(-1),
-                 .writeReceipts = json.value("write_receipts").toArray(),
-                 .scopeCommit = json.value("scope_commit").toString(),
-                 .author = json.value("author").toString(),
-                 .reviewer = json.value("reviewer").toString(),
-                 .pullRequest = json.value("pull_request").toString(),
-                 .reviewRequest = json.value("review_request").toString(),
-                 .reviewPasses = json.value("review_passes").toInt(),
-                 .reviewedCommit = json.value("reviewed_commit").toString(),
-                 .findings = json.value("findings").toArray(),
-                 .mergeCommit = json.value("merge_commit").toString(),
-                 .mergeError = json.value("merge_error").toString(),
-                 .mergeBlock = json.value("merge_block").toObject(),
-                 .actionReceipts = json.value("action_receipts").toArray(),
-                 .continuingTasks = continuing,
-                 .impacts = json.value("impacts").toObject(),
-                 .repository = json.value("repository").toString()};
+    Round round{.id = id,
+                .number = number,
+                .revision = revision,
+                .state = *state,
+                .integrationBranch = target,
+                .repositoryId = json.value("repository_id").toString(),
+                .baseCommit = json.value("base_commit").toString(),
+                .commit = json.value("commit").toString(),
+                .worktree = json.value("worktree").toString(),
+                .startRequestId = json.value("start_request_id").toString(),
+                .startTeamRevision = json.value("start_team_revision").toInteger(-1),
+                .writeReceipts = json.value("write_receipts").toArray(),
+                .scopeCommit = json.value("scope_commit").toString(),
+                .author = json.value("author").toString(),
+                .reviewer = json.value("reviewer").toString(),
+                .pullRequest = json.value("pull_request").toString(),
+                .reviewRequest = json.value("review_request").toString(),
+                .reviewPasses = json.value("review_passes").toInt(),
+                .reviewedCommit = json.value("reviewed_commit").toString(),
+                .findings = json.value("findings").toArray(),
+                .mergeCommit = json.value("merge_commit").toString(),
+                .mergeError = json.value("merge_error").toString(),
+                .mergeBlock = json.value("merge_block").toObject(),
+                .actionReceipts = json.value("action_receipts").toArray(),
+                .continuingTasks = continuing,
+                .impacts = json.value("impacts").toObject(),
+                .repository = json.value("repository").toString()};
+    // Legacy review requests have no role in finalization. Keep their findings for history.
+    if (round.state == State::changesRequested) {
+        round.scopeCommit.clear();
+        round.state = State::waitingOwner;
+    } else if (round.state == State::waitingReview || round.state == State::waitingOwner) {
+        round.state = approved(round) ? State::approved : State::waitingOwner;
+    }
+    return round;
 }
 
 } // namespace faifocode::daemon::teams::planning

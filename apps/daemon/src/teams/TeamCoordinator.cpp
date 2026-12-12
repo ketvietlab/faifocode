@@ -558,10 +558,6 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     QList<Update> updates;
-    if (planningMergeSubmissions_.contains(teamId) &&
-        changes.contains(QStringLiteral("merge_policy")) &&
-        changes.value(QStringLiteral("merge_policy")) != team->mergePolicy)
-        return {.error = TeamError{"planning_conflict", "Wait for the Planning merge to finish."}};
     if (team->hasManagedPlanning() && team->planning &&
         (changes.contains(QStringLiteral("repository")) ||
          changes.contains(QStringLiteral("integration_branch"))))
@@ -824,7 +820,7 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                        "English Markdown artifact with team_planning_write, and present it "
                        "with team_planning_present. Share the plan Markdown link in this chat. "
                        "Then wait for owner scope and request "
-                       "independent review. Do not create or assign implementation tasks "
+                       "owner finalization. Do not create or assign implementation tasks "
                        "before the verified plan PR merge.")
              : team->planning
                  ? QStringLiteral("The user plans the work with you first. Discuss the goal: "
@@ -1014,8 +1010,6 @@ TeamResult TeamCoordinator::removeMember(const qint64 teamId, const QString& ses
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
-    if (const auto refused = planningMergeReviewerRemovalRefusal(sessionId))
-        return {.error = refused};
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     if (auto refused = rules::canRemoveMember(*team, sessionId))

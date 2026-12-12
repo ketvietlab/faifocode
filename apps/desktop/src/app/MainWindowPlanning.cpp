@@ -67,13 +67,18 @@ void MainWindow::actOnOwnerPlanning(const QString& action, const QString& teamId
             });
         return;
     }
-    if (round.value("state") != "waiting_owner" || round.value("scope_locked").toBool())
-        return;
+    const auto state = round.value("state").toString();
+    const bool locked = round.value("scope_locked").toBool();
     QString operation;
-    if (action == "lock") {
+    if (action == "finalize" && locked &&
+        (state == "approved" || state == "merge_failed" ||
+         (state == "merging" && round.value("merge_recovery_available").toBool())) &&
+        round.value("merge_block").toObject().value("host_state") != "merged") {
+        operation = "team.planning.merge";
+    } else if (state == "waiting_owner" && !locked && action == "lock") {
         operation = "team.planning.scope";
         payload.insert("approved", true);
-    } else if ((action == "keep" || action == "apply") &&
+    } else if (state == "waiting_owner" && !locked && (action == "keep" || action == "apply") &&
                round.value("impacts").toObject().value(taskId) == "pending") {
         operation = "team.planning.impact";
         payload.insert("task_id", taskId);

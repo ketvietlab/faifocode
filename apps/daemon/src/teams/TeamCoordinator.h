@@ -524,16 +524,13 @@ class TeamCoordinator : public QObject {
                                                  const QString& roundId, qint64 revision,
                                                  const QString& commit, QJsonObject receipt);
     TeamResult planningAction(qint64 teamId, const QString& action, const QJsonObject& payload,
-                              const QString& actor,
-                              const std::optional<planning::PullRequest>& fact = std::nullopt,
-                              bool* replayed = nullptr);
+                              const QString& actor);
     TeamResult planningMergeResult(qint64 teamId, const QString& roundId, qint64 revision,
                                    const planning::PullRequest& fact, bool authorized = true);
     std::optional<TeamError> beginPlanningMergeSubmission(qint64 teamId, const QString& roundId,
-                                                          qint64 revision, const QString& actor);
+                                                          qint64 revision,
+                                                          const planning::PullRequest& fact);
     void endPlanningMergeSubmission(qint64 teamId);
-    [[nodiscard]] std::optional<TeamError>
-    planningMergeReviewerRemovalRefusal(const QString& sessionId) const;
     [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
                                                  const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);

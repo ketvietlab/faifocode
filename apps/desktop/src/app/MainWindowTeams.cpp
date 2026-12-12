@@ -192,6 +192,10 @@ void MainWindow::updateTeamRoles() {
                             {"state", round.value("state").toString()},
                             {"scope_locked", round.value("scope_locked").toBool()},
                             {"pending_task", pendingTask},
+                            {"merge_recovery", round.value("merge_recovery_available").toBool()},
+                            {"wrong_target_merge",
+                             round.value("merge_block").toObject().value("host_state") == "merged"},
+                            {"merge_error", round.value("merge_error").toString()},
                             {"action_pending", teams_->commands()->isPending(
                                                    TeamCommands::key(id, "planning-action"))},
                             {"open_pending", teams_->commands()->isPending(

@@ -630,15 +630,14 @@ content reads, fresh PR preflight, SHA-fenced merge, follow-up host confirmation
 idempotent verification of an already merged PR. The fake host simulates changed base before
 and during the request and a head change rejected at the request. Coordinator tests cover
 the persisted owner prompt, retry and restart/replay, and refusal to release work after an
-observed wrong-target merge. They also cover revoked authorization after host preflight,
-the target hold across a revised and re-approved draft, and assignment retry after an
-unsuccessful or unconfirmed checkout switch. Protocol fixtures block reviewer conversation
-deletion during fake-host submission and confirm that two releases for one developer
-start different turns in their respective worktrees. The handover fixture holds delivery
+observed wrong-target merge. They also cover owner-only approval and finalization, the target hold across a revised
+draft, and assignment retry after an unsuccessful or unconfirmed checkout switch.
+Protocol fixtures confirm that reviewer deletion is independent of owner finalization
+and that two releases for one developer start different turns in their respective worktrees. The handover fixture holds delivery
 on the wrong branch or detached HEAD, restores the expected checkout, and restarts around
 the turn claim to check both retry and duplicate prevention. A narrow-fetch clone leaves a verified merged checkout
 without discarding dirty or unpublished work. Task coordinator fixtures also cover a
-missing review journal record, the retired legacy gate, and restart before the broker
+retired legacy gate and restart before the broker
 records a released or directly assigned task. Git fixtures also cover late origin
 registration without changing a draft's branch, base or content. No provider quota or hosted API is used. The shared daemon and
 Team contract change retains the full Pro build and unfiltered CTest suite.
@@ -660,8 +659,8 @@ file paths reach the editor unchanged.
 
 The Agent Workspace View suite exercises the current revision controls in the
 leader conversation, including a revised draft, unresolved impacts and a different
-member. The task coordinator fixture checks that lock and review verdict notices
-survive restart and replay without duplicate delivery.
+member. The task coordinator fixture also checks legacy round recovery and the
+verified merge message to the leader.
 
 The native desktop Planning fixtures in the Team Dialogs and Team Page suites
 use fake daemon replies. They cover capability negotiation, reopening, current

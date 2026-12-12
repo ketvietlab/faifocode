@@ -512,7 +512,8 @@ void AgentWorkspaceViewTest::leaderChatOffersCurrentOwnerPlanningActions() {
     auto* card = item("agentPlanningActions");
     auto* lock = item("agentPlanningLock");
     auto* open = item("agentPlanningOpen");
-    QVERIFY(card && lock && open);
+    auto* finalize = item("agentPlanningFinalize");
+    QVERIFY(card && lock && open && finalize);
     QVERIFY(!card->isVisible());
 
     QVariantMap plan{{"id", "round"}, {"revision", 8}, {"state", "waiting_owner"}};
@@ -531,8 +532,12 @@ void AgentWorkspaceViewTest::leaderChatOffersCurrentOwnerPlanningActions() {
     QTRY_VERIFY(!lock->isEnabled());
     plan.insert("action_pending", false);
     plan.insert("scope_locked", true);
+    plan.insert("state", "approved");
     showRevision();
-    QTRY_VERIFY(!lock->isVisible());
+    QTRY_VERIFY(!lock->isVisible() && finalize->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(finalize, "clicked"));
+    QCOMPARE(requests.size(), 1);
+    QCOMPARE(requests.takeFirst(), QVariantList({"finalize", "61", "round", qint64(8), QString{}}));
 
     plan.insert("scope_locked", false);
     plan.insert("revision", 9);
