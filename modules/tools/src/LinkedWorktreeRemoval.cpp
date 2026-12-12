@@ -1,12 +1,16 @@
 #include "LinkedWorktreeRemoval.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QProcess>
 #include <QProcessEnvironment>
+
+#include <optional>
 
 #ifdef Q_OS_UNIX
 #include <unistd.h>
@@ -18,15 +22,20 @@ namespace {
 struct GitAnswer {
     QByteArray output;
     QString error;
+    QByteArray stderrOutput{};
+    int exitCode = -1;
 };
 
-GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000) {
+GitAnswer runGit(const QString& directory, const QStringList& arguments, int timeoutMs = 15000,
+                 bool cLocale = false) {
     QProcess process;
     auto environment = QProcessEnvironment::systemEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    if (cLocale)
+        environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process.setProcessEnvironment(environment);
     process.setWorkingDirectory(directory);
     process.start(QStringLiteral("git"),
@@ -39,8 +48,12 @@ GitAnswer runGit(const QString& directory, const QStringList& arguments, int tim
         return {{}, QStringLiteral("Git could not start or did not answer in time.")};
     }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        const auto error = QString::fromUtf8(process.readAllStandardError()).trimmed();
-        return {{}, error.isEmpty() ? QStringLiteral("Git failed.") : error};
+        const auto stderrOutput = process.readAllStandardError();
+        const auto error = QString::fromUtf8(stderrOutput).trimmed();
+        return {{},
+                error.isEmpty() ? QStringLiteral("Git failed.") : error,
+                stderrOutput,
+                process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1};
     }
     return {process.readAllStandardOutput(), {}};
 }
@@ -98,6 +111,192 @@ QString markerLine(const QString& path) {
     return QFile::decodeName(line);
 }
 
+QString originRefusal(const QString& repository, const VerifiedMergedHead& merged) {
+    if (!merged.matchesOrigin)
+        return {};
+    const auto origin = runGit(repository, {"remote", "get-url", "origin"}, 1000);
+    if (!origin.error.isEmpty())
+        return QStringLiteral("The repository origin could not be read: %1").arg(origin.error);
+    if (origin.output.size() > 4096 ||
+        !merged.matchesOrigin(QString::fromUtf8(origin.output).trimmed()))
+        return QStringLiteral("The verified repository origin changed.");
+    return {};
+}
+
+struct RegisteredCheckout {
+    QByteArray head;
+    QByteArray branch;
+};
+
+std::optional<RegisteredCheckout> registeredCheckout(const QByteArray& output,
+                                                     const QString& worktree) {
+    const auto entries = output.split('\0');
+    // The first entry is the main checkout.
+    for (qsizetype index = 1; index + 2 < entries.size(); ++index) {
+        const auto& entry = entries.at(index);
+        if (entry.startsWith("worktree ") &&
+            QDir::cleanPath(QFile::decodeName(entry.mid(9))) == QDir::cleanPath(worktree))
+            return RegisteredCheckout{entries.at(index + 1), entries.at(index + 2)};
+    }
+    return std::nullopt;
+}
+
+bool retainsMergedHead(const RegisteredCheckout& checkout, const VerifiedMergedHead& merged) {
+    return checkout.head == "HEAD " + merged.commit.toUtf8() &&
+           checkout.branch == "branch refs/heads/" + merged.branch.toUtf8();
+}
+
+// Git reads a snapshot in each child process. Re-read the files in this process
+// so a change made after a child collected its output still vetoes removal.
+class GitFileSnapshot {
+  public:
+    bool capture(const QString& path) {
+        if (files_.contains(path))
+            return true;
+        const auto contents = fingerprint(path);
+        if (!contents)
+            return false;
+        files_.insert(path, *contents);
+        return true;
+    }
+
+    bool unchanged() const {
+        for (auto it = files_.cbegin(); it != files_.cend(); ++it) {
+            if (fingerprint(it.key()) != std::optional<QByteArray>(it.value()))
+                return false;
+        }
+        return true;
+    }
+
+  private:
+    static std::optional<QByteArray> fingerprint(const QString& path) {
+        const QFileInfo info(path);
+        if (!info.exists() && !info.isSymLink())
+            return QByteArray{};
+        QFile file(path);
+        if (!info.isFile() || info.size() > 64 * 1024 * 1024 || !file.open(QIODevice::ReadOnly))
+            return std::nullopt;
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if (!hash.addData(&file))
+            return std::nullopt;
+        return hash.result();
+    }
+
+    QHash<QString, QByteArray> files_;
+};
+
+bool captureConfigPath(const QByteArray& bytes, GitFileSnapshot& files) {
+    const auto path = QFile::decodeName(bytes);
+    return !bytes.contains('\0') && QFile::encodeName(path) == bytes &&
+           QDir::isAbsolutePath(path) && files.capture(path);
+}
+
+bool captureLegacyStandardConfig(const QString& root, GitFileSnapshot& files) {
+    // Older Git exposes the system file through scoped config reads. An explicit missing-file
+    // error also names it. Require that lexical path so a changed symlink can veto removal.
+    const auto system =
+        runGit(root, {"config", "--system", "--no-includes", "--null", "--show-origin", "--list"},
+               1000, true);
+    QByteArray systemPath;
+    if (system.error.isEmpty()) {
+        const auto fields = system.output.split('\0');
+        if (fields.size() < 3 || !fields.front().startsWith("file:"))
+            return false;
+        systemPath = fields.front().mid(5);
+    } else {
+        const QByteArray prefix = "fatal: unable to read config file '";
+        const QByteArray suffix = "': No such file or directory";
+        const auto diagnostic = system.stderrOutput.trimmed();
+        if (system.exitCode != 128 || !diagnostic.startsWith(prefix) ||
+            !diagnostic.endsWith(suffix))
+            return false;
+        systemPath =
+            diagnostic.mid(prefix.size(), diagnostic.size() - prefix.size() - suffix.size());
+        if (systemPath.contains('\n') || systemPath.contains('\r'))
+            return false;
+    }
+    // runGit clears Git-specific overrides. Git then reads both the XDG and home configs.
+    const auto home = qgetenv("HOME");
+    const auto xdg = qgetenv("XDG_CONFIG_HOME");
+    return !home.isEmpty() && captureConfigPath(systemPath, files) &&
+           captureConfigPath(home + "/.gitconfig", files) &&
+           captureConfigPath((xdg.isEmpty() ? home + "/.config" : xdg) + "/git/config", files);
+}
+
+QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnapshot& files) {
+    const auto unavailable = QStringLiteral("The repository origin files could not be read.");
+    if (!files.capture(common.filePath("config")))
+        return unavailable;
+    const auto worktreeConfig = runGit(
+        root, {"rev-parse", "--path-format=absolute", "--git-path", "config.worktree"}, 1000);
+    if (!worktreeConfig.error.isEmpty())
+        return QStringLiteral("The repository origin files could not be read: %1")
+            .arg(worktreeConfig.error);
+    if (!files.capture(QFile::decodeName(worktreeConfig.output.chopped(1))))
+        return unavailable;
+    // A standard config file can start empty or missing, just like an included file.
+    for (const auto& name :
+         {QStringLiteral("GIT_CONFIG_SYSTEM"), QStringLiteral("GIT_CONFIG_GLOBAL")}) {
+        const auto paths = runGit(root, {"var", name}, 1000);
+        if (paths.exitCode == 129) {
+            if (!captureLegacyStandardConfig(root, files))
+                return unavailable;
+            break;
+        }
+        if (!paths.error.isEmpty())
+            return QStringLiteral("The repository origin files could not be read: %1")
+                .arg(paths.error);
+        for (const auto& path : paths.output.split('\n')) {
+            if (!path.isEmpty() && !captureConfigPath(path, files))
+                return unavailable;
+        }
+    }
+    const QStringList listConfig{"config", "--includes", "--null", "--show-origin", "--list"};
+    const auto config = runGit(root, listConfig, 1000);
+    if (!config.error.isEmpty())
+        return QStringLiteral("The repository origin files could not be read: %1")
+            .arg(config.error);
+    const auto fields = config.output.split('\0');
+    if (fields.size() % 2 != 1 || !fields.last().isEmpty())
+        return unavailable;
+    for (qsizetype index = 0; index + 1 < fields.size(); index += 2) {
+        const auto& origin = fields.at(index);
+        const auto& entry = fields.at(index + 1);
+        // runGit supplies this one override. It cannot affect the origin.
+        if (origin == "command line:" && entry == "core.fsmonitor\nfalse")
+            continue;
+        if (!origin.startsWith("file:"))
+            return unavailable;
+        const auto source = QDir(root).absoluteFilePath(QFile::decodeName(origin.mid(5)));
+        if (!files.capture(source))
+            return unavailable;
+        const auto separator = entry.indexOf('\n');
+        const auto key = entry.left(separator);
+        // Conditional includes can become active through inputs outside this snapshot.
+        if (key.startsWith("includeif."))
+            return QStringLiteral("The repository origin depends on a conditional Git include.");
+        if (key != "include.path")
+            continue;
+        if (separator < 0)
+            return unavailable;
+        auto path = QFile::decodeName(entry.mid(separator + 1));
+        if (path.startsWith("~/"))
+            path = QDir::home().absoluteFilePath(path.mid(2));
+        if (path.isEmpty() || path.startsWith('~') || path.startsWith("%("))
+            return QStringLiteral("The repository origin has an unresolved Git include path.");
+        if (!files.capture(QFileInfo(source).dir().absoluteFilePath(path)))
+            return unavailable;
+    }
+    // Ensure the include graph did not change while gathering the file fingerprints.
+    const auto current = runGit(root, listConfig, 1000);
+    if (!current.error.isEmpty())
+        return QStringLiteral("The repository origin files could not be read: %1")
+            .arg(current.error);
+    if (current.output != config.output || !files.unchanged())
+        return QStringLiteral("The verified repository origin changed during cleanup.");
+    return {};
+}
+
 } // namespace
 
 QString linkedWorktreeIdentity(const QString& worktree) {
@@ -124,7 +323,8 @@ QString linkedWorktreeIdentity(const QString& worktree) {
     return directory + QLatin1Char('|') + QString::number(created.toMSecsSinceEpoch());
 }
 
-QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored) {
+static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
+                               const VerifiedMergedHead& merged) {
     const bool keepIgnored = ignored == IgnoredFiles::Keep;
     // Listing ignored files can take long in a large build directory.
     const int timeoutMs = keepIgnored ? 15000 : 30000;
@@ -172,16 +372,70 @@ QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored) {
     if (!unpushed.error.isEmpty() || !validCount)
         return QStringLiteral("Its commits could not be compared with the remote branches: %1")
             .arg(unpushed.error);
-    if (commits != 0)
+    if (commits != 0 && merged.commit.isEmpty())
         return QStringLiteral("The worktree has %1 on no remote branch. Push them, then remove it "
                               "again.")
             .arg(commits == 1 ? QStringLiteral("1 commit")
                               : QStringLiteral("%1 commits").arg(commits));
-    return processBlocker(path);
+    return {};
+}
+
+QString linkedWorktreeRefusal(const QString& path, const IgnoredFiles ignored) {
+    const auto refusal = worktreeRefusal(path, ignored, {});
+    return refusal.isEmpty() ? processBlocker(path) : refusal;
+}
+
+QString reconcileMissingLinkedWorktree(const QString& repository, const QString& worktree,
+                                       const QString& expectedIdentity,
+                                       const VerifiedMergedHead& merged) {
+    const QFileInfo checkout(worktree);
+    if (!checkout.isAbsolute() || checkout.exists() || checkout.isSymLink() ||
+        expectedIdentity.isEmpty() || merged.branch.isEmpty() || merged.commit.isEmpty())
+        return QStringLiteral("The previously selected checkout cannot be reconciled.");
+
+    const auto list = runGit(repository, {"worktree", "list", "--porcelain", "-z"});
+    if (!list.error.isEmpty())
+        return QStringLiteral("The repository's worktrees could not be read: %1").arg(list.error);
+    const auto registered = registeredCheckout(list.output, worktree);
+    if (!registered)
+        return originRefusal(repository, merged);
+    const qsizetype split = expectedIdentity.lastIndexOf(QLatin1Char('|'));
+    if (split <= 0 || !retainsMergedHead(*registered, merged))
+        return QStringLiteral("The missing checkout's Git registration changed.");
+    const QFileInfo registration(expectedIdentity.left(split));
+    const auto common =
+        runGit(repository, {"rev-parse", "--path-format=absolute", "--git-common-dir"}, 1000);
+    if (!common.error.isEmpty())
+        return QStringLiteral("The repository's Git common directory could not be read: %1")
+            .arg(common.error);
+    const QFileInfo checkoutBacklink(
+        QDir(registration.filePath())
+            .filePath(
+                markerLine(QDir(registration.filePath()).filePath(QStringLiteral("gitdir")))));
+    if (!registration.isDir() || registration.isSymLink() || !registration.birthTime().isValid() ||
+        QString::number(registration.birthTime().toMSecsSinceEpoch()) !=
+            expectedIdentity.mid(split + 1) ||
+        registration.canonicalPath() !=
+            QFileInfo(QDir(QFile::decodeName(common.output.trimmed())).filePath("worktrees"))
+                .canonicalFilePath() ||
+        QDir::cleanPath(checkoutBacklink.absoluteFilePath()) !=
+            QDir::cleanPath(QDir(worktree).absoluteFilePath(".git")))
+        return QStringLiteral("The missing checkout's Git registration changed.");
+
+    if (const auto refusal = originRefusal(repository, merged); !refusal.isEmpty())
+        return refusal;
+    const QFileInfo latest(worktree);
+    if (latest.exists() || latest.isSymLink())
+        return QStringLiteral("The previously selected path is in use again.");
+    const auto removed = runGit(repository, {"worktree", "remove", "--", worktree}, 120000);
+    if (!removed.error.isEmpty())
+        return QStringLiteral("git worktree remove failed: %1").arg(removed.error);
+    return {};
 }
 
 QString removeLinkedWorktree(const QString& repository, const QString& worktree,
-                             const QString& expectedIdentity, const IgnoredFiles ignored) {
+                             const QString& expectedIdentity, const IgnoredFiles ignored,
+                             const VerifiedMergedHead& merged) {
     const QFileInfo candidate(worktree);
     const QString path = candidate.canonicalFilePath();
     const QFileInfo source(repository);
@@ -226,14 +480,60 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
     const auto sourceCommon =
         runGit(root, {QStringLiteral("rev-parse"), QStringLiteral("--path-format=absolute"),
                       QStringLiteral("--git-common-dir")});
-    if (!worktreeCommon.error.isEmpty() || !sourceCommon.error.isEmpty() ||
-        worktreeCommon.output != sourceCommon.output)
+    if (!worktreeCommon.error.isEmpty() || !sourceCommon.error.isEmpty())
+        return QStringLiteral("The worktree repository could not be read: %1")
+            .arg(worktreeCommon.error.isEmpty() ? sourceCommon.error : worktreeCommon.error);
+    if (worktreeCommon.output != sourceCommon.output)
         return QStringLiteral("The path no longer belongs to the selected repository.");
 
-    if (const auto refusal = linkedWorktreeRefusal(path, ignored); !refusal.isEmpty())
+    if (const auto refusal = worktreeRefusal(path, ignored, merged); !refusal.isEmpty())
         return refusal;
+    GitFileSnapshot headFiles;
+    GitFileSnapshot originFiles;
+    if (!merged.commit.isEmpty()) {
+        const QString ref = QStringLiteral("refs/heads/") + merged.branch;
+        const auto branch = runGit(path, {"symbolic-ref", "HEAD"});
+        if (!branch.error.isEmpty())
+            return QStringLiteral("The worktree branch could not be read: %1").arg(branch.error);
+        if (expectedIdentity.isEmpty() || branch.output.trimmed() != ref.toUtf8())
+            return QStringLiteral(
+                "The worktree no longer retains the verified merged source head.");
+        const QDir common(QFile::decodeName(sourceCommon.output.trimmed()));
+        const QDir registration(expectedIdentity.section(QLatin1Char('|'), 0, -2));
+        if (linkedWorktreeIdentity(worktree) != expectedIdentity)
+            return QStringLiteral("The worktree changed since it was selected.");
+        if (!headFiles.capture(registration.filePath("HEAD")) ||
+            !headFiles.capture(registration.filePath("reftable/tables.list")) ||
+            !headFiles.capture(common.filePath(ref)) ||
+            !headFiles.capture(common.filePath("packed-refs")) ||
+            !headFiles.capture(common.filePath("reftable/tables.list")))
+            return QStringLiteral("The worktree head files could not be read.");
+        if (merged.matchesOrigin) {
+            if (const auto refusal = captureOriginFiles(root, common, originFiles);
+                !refusal.isEmpty())
+                return refusal;
+        }
+    }
+    if (const auto refusal = originRefusal(root, merged); !refusal.isEmpty())
+        return refusal;
+    if (!merged.commit.isEmpty()) {
+        // Read the registered branch and actual HEAD together after the origin probe.
+        const auto current = runGit(root, {"worktree", "list", "--porcelain", "-z"}, 1000);
+        if (!current.error.isEmpty())
+            return QStringLiteral("The worktree head could not be read: %1").arg(current.error);
+        const auto checkout = registeredCheckout(current.output, registeredPath);
+        if (!checkout || !retainsMergedHead(*checkout, merged))
+            return QStringLiteral(
+                "The worktree no longer retains the verified merged source head.");
+    }
     if (!expectedIdentity.isEmpty() && linkedWorktreeIdentity(worktree) != expectedIdentity)
         return QStringLiteral("The worktree changed since it was selected.");
+    if (const auto blocker = processBlocker(path); !blocker.isEmpty())
+        return blocker;
+    if (!originFiles.unchanged())
+        return QStringLiteral("The verified repository origin changed during cleanup.");
+    if (!headFiles.unchanged())
+        return QStringLiteral("The worktree no longer retains the verified merged source head.");
     const auto removed = runGit(root,
                                 {QStringLiteral("worktree"), QStringLiteral("remove"),
                                  QStringLiteral("--"), registeredPath},

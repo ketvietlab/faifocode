@@ -429,6 +429,8 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
                                 const QString& reason, QList<Update>& updates) {
     const QString from = task.state;
     task.state = to;
+    if (from == state::done && to != state::done)
+        task.mergedWorktreeCleanup = {};
     if (to == state::inProgress)
         task.beganWork = true;
     if (to != state::blocked) {

@@ -352,6 +352,8 @@ QString RoutingEvidence::semanticRevision(const Team& team, const Task& task,
                                           const QString& revision) {
     auto work = toJson(task, false);
     work.remove(QStringLiteral("changed_revision"));
+    work.remove(QStringLiteral("merged_worktree_cleanup"));
+    work.remove(QStringLiteral("cleanup_execution_context"));
     // Reporting the already-proven head does not change the proof. A different
     // reported head, and the reviewed baseline used by finding recipes, do.
     if (!task.reviewFindings && (task.headCommit.isEmpty() || task.headCommit == revision))
@@ -370,6 +372,8 @@ QString RoutingEvidence::semanticRevision(const Team& team, const Task& task,
     for (const auto& id : task.dependsOn) {
         auto dependency = team.task(id) ? toJson(*team.task(id), false) : QJsonObject{};
         dependency.remove(QStringLiteral("changed_revision"));
+        dependency.remove(QStringLiteral("merged_worktree_cleanup"));
+        dependency.remove(QStringLiteral("cleanup_execution_context"));
         dependencies.append(QJsonObject{{"id", id}, {"task", dependency}});
     }
     const auto scope = taskScope(team, task);

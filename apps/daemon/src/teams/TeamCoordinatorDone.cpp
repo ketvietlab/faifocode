@@ -330,20 +330,21 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                 continue;
             }
             const QString commit = fact->mergeCommit;
+            const QJsonObject evidence{{"pull_request", task.pullRequest},
+                                       {"merge_commit", commit},
+                                       {"accepted_head", task.headCommit},
+                                       {"accepted_branch", task.branch},
+                                       {"integration_branch", integration},
+                                       {"repository_id", task.acceptance->repositoryId},
+                                       {"acceptance_source", task.acceptance->source}};
+            if (!task.worktree.isEmpty())
+                task.mergedWorktreeCleanup = verifiedWorktreeIntent(*team, task, evidence);
             finishTask(
                 *team, task, QStringLiteral("daemon"),
                 commit.isEmpty()
                     ? QStringLiteral("%1 is merged").arg(task.pullRequest)
                     : QStringLiteral("%1 is merged as %2").arg(task.pullRequest, commit.left(12)),
-                QStringLiteral("merged"),
-                {{QStringLiteral("pull_request"), task.pullRequest},
-                 {QStringLiteral("merge_commit"), commit},
-                 {QStringLiteral("accepted_head"), task.headCommit},
-                 {QStringLiteral("accepted_branch"), task.branch},
-                 {QStringLiteral("integration_branch"), integration},
-                 {QStringLiteral("repository_id"), task.acceptance->repositoryId},
-                 {QStringLiteral("acceptance_source"), task.acceptance->source}},
-                updates);
+                QStringLiteral("merged"), evidence, updates);
             finished = true;
             continue;
         }
@@ -529,8 +530,9 @@ void TeamCoordinator::finishTask(Team& team, Task& task, const QString& actor,
                         .actionable = waitedFor || !openLeft,
                         .actor = actor});
         // ADR 0140: the worktree stayed through the review; the merged work no longer needs it.
-        if (!task.worktree.isEmpty())
+        if (!task.worktree.isEmpty()) {
             queueMergedRemoval(team.id, task.id);
+        }
     }
     addHistory(task, actor, kind, reason, data);
     // T-90: the owner does not stay in the worktree of work that is in. It moves to its task

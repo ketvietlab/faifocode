@@ -136,9 +136,21 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
         return notRemoved(
             QStringLiteral("%1 is not done; only a done task's worktree is removed.").arg(taskId));
     const QString path = task->worktree;
+    const QJsonObject verified = task->mergedWorktreeCleanup;
+    const bool automatic = actor == QStringLiteral("daemon") && !verified.isEmpty();
+    if (automatic &&
+        ((verified.value("state") != "ready" && verified.value("state") != "removing") ||
+         verified.value("path") != path || verified.value("accepted_head") != task->headCommit ||
+         verified.value("accepted_branch") != task->branch ||
+         verified.value("pull_request") != task->pullRequest ||
+         verified.value("repository") != taskScope(*team, *task).repository ||
+         verified.value("integration_branch") != taskScope(*team, *task).integrationBranch))
+        return notRemoved(
+            QStringLiteral("The task no longer matches the verified merge and worktree."));
     // T-90: the worktree belongs to the repository the task worked in.
     const QString repository = taskScope(*team, *task).repository;
-    if (path.isEmpty() || !QFileInfo(path).isDir())
+    const bool recovering = automatic && verified.value("reconcile_only").toBool();
+    if (path.isEmpty() || (!QFileInfo(path).isDir() && !recovering))
         return notRemoved(QStringLiteral("%1 has no worktree on disk.").arg(taskId));
     if (canonical(path) == canonical(repository))
         return notRemoved(QStringLiteral("%1 is the repository's main checkout, which is "
@@ -150,11 +162,12 @@ std::optional<TeamError> TeamCoordinator::removalRefusal(const qint64 teamId, co
     if (worktreeRemovals_.contains(path))
         return notRemoved(QStringLiteral("%1 is being removed already.").arg(path));
     // An open task in the same folder has work that is not merged.
-    for (const Task& other : team->tasks)
-        if (other.id != taskId && other.state != state::done && !other.worktree.isEmpty() &&
-            canonical(other.worktree) == canonical(path))
-            return notRemoved(
-                QStringLiteral("%1 also works in %2 and is not done.").arg(other.id, path));
+    for (const Team& board : teams_)
+        for (const Task& other : board.tasks)
+            if ((board.id != teamId || other.id != taskId) && other.state != state::done &&
+                !other.worktree.isEmpty() && canonical(other.worktree) == canonical(path))
+                return notRemoved(
+                    QStringLiteral("%1 also works in %2 and is not done.").arg(other.id, path));
     return std::nullopt;
 }
 
@@ -168,21 +181,46 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
     const Task* task = team->task(taskId);
     const QString path = task->worktree;
     const QString repository = taskScope(*team, *task).repository;
+    auto cleanup = task->mergedWorktreeCleanup;
+    const bool verified = actor == QStringLiteral("daemon") && !cleanup.isEmpty();
+    if (verified) {
+        const auto before = cleanup;
+        // The removal worker probes the verified origin. Record the attempt first so a
+        // timed-out probe can use the same bounded retry as the other Git checks.
+        cleanup.insert("state", "removing");
+        if (before.value("state") != "removing")
+            cleanup.insert("git_attempt", before.value("git_attempt").toInt() + 1);
+        if (!updateVerifiedWorktreeCleanup(teamId, taskId, before, cleanup)) {
+            done(
+                {.error = notRemoved(QStringLiteral("The cleanup dispatch could not be recorded.")),
+                 .teamId = teamId},
+                {});
+            return;
+        }
+    }
     worktreeRemovals_.insert(path);
-    host_->askRemoveWorktree(repository, path,
-                             [guard = QPointer<TeamCoordinator>(this), teamId, taskId, path, actor,
-                              done = std::move(done)](const QString& error) {
-                                 if (!guard)
-                                     return;
-                                 guard->worktreeRemovals_.remove(path);
-                                 if (!error.isEmpty()) {
-                                     done({.error = notRemoved(error), .teamId = teamId}, {});
-                                     return;
-                                 }
-                                 guard->worktreeSizes_.remove(path);
-                                 guard->worktreeRemoved(teamId, taskId, path, actor,
-                                                        std::move(done));
-                             });
+    auto onRemoved = [guard = QPointer<TeamCoordinator>(this), teamId, taskId, path, actor,
+                      done = std::move(done)](const QString& error) {
+        if (!guard)
+            return;
+        if (!error.isEmpty()) {
+            guard->worktreeRemovals_.remove(path);
+            done({.error = notRemoved(error), .teamId = teamId}, {});
+            return;
+        }
+        guard->worktreeSizes_.remove(path);
+        guard->worktreeRemoved(
+            teamId, taskId, path, actor,
+            [guard, path, done = std::move(done)](const TeamResult& result, const QString& note) {
+                if (guard)
+                    guard->worktreeRemovals_.remove(path);
+                done(result, note);
+            });
+    };
+    if (verified)
+        host_->askRemoveVerifiedWorktree(repository, path, cleanup, std::move(onRemoved));
+    else
+        host_->askRemoveWorktree(repository, path, std::move(onRemoved));
 }
 
 // The folder is gone. An idle conversation still in it, such as the developer of the team's
@@ -226,6 +264,11 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
         }
         const Team before = *now;
         removed->worktree.clear();
+        if (!removed->mergedWorktreeCleanup.isEmpty()) {
+            removed->mergedWorktreeCleanup.insert(QStringLiteral("state"),
+                                                  QStringLiteral("removed"));
+            removed->mergedWorktreeCleanup.remove(QStringLiteral("reason"));
+        }
         const bool automatic = actor == QStringLiteral("daemon");
         QString text =
             (automatic

@@ -19,10 +19,17 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
         runtime_->cancelOwner(owner, "owner_invalid");
         return;
     }
-    const auto policy =
-        task.value("execution").toObject().value("origin_execution_policy").toString();
+    const auto recorded = task.value("execution").toObject();
+    const auto policy = recorded.value("origin_execution_policy").toString();
     const bool github = task.value("kind") == "github";
-    if (policy == "read-only" && github) {
+    // The daemon admitted this read-only cleanup under the task's recorded provider.
+    // The conversation can switch providers without changing the verified job.
+    const bool verifiedCleanup = task.value("kind") == "agent" &&
+                                 recorded.value("verified_cleanup") == true &&
+                                 execution.value("origin_execution_policy") == policy &&
+                                 execution.value("verified_cleanup") == true &&
+                                 recorded.value("provider") == execution.value("provider");
+    if (policy == "read-only" && (github || verifiedCleanup)) {
         runtime_->permissionResolved(id, true);
         return;
     }
@@ -186,6 +193,7 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
     const auto id = task.value("task_id").toString();
     if (task.value("ended_at").isDouble()) {
         streamedItems_.remove(id);
+        cleanupDirectories_.remove(id);
         finishStartReply(id);
     }
     if (task.value("state") != "queued") {

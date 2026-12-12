@@ -162,8 +162,10 @@ void TeamCoordinator::load() {
         pumpReviews(id);
     }
     // ADR 0118: work merged while the daemon was stopped is reconciled now.
-    for (const qint64 id : ids)
+    for (const qint64 id : ids) {
+        recoverVerifiedWorktreeCleanup(id);
         checkPullRequests(id);
+    }
     // T-28: what was decided before the daemon stopped and not sent yet is sent now.
     for (const qint64 id : ids)
         if (const Team* team = this->team(id); team && !team->outbox.isEmpty())

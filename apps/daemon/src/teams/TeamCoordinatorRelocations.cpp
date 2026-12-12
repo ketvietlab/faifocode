@@ -127,6 +127,16 @@ void TeamCoordinator::settleStep(const qint64 teamId, const QString& sessionId, 
             if (!self)
                 return;
             if (!error.isEmpty()) {
+                if (const Team* current = self->team(teamId)) {
+                    QStringList affected;
+                    for (const Task& task : current->tasks)
+                        if (task.worktree == move.from && task.state == state::done &&
+                            task.mergedWorktreeCleanup.value("state") == "queued")
+                            affected.append(task.id);
+                    for (const QString& id : affected)
+                        self->finishVerifiedWorktreeCleanup(teamId, id, QStringLiteral("kept"),
+                                                            error);
+                }
                 done(error);
                 return;
             }

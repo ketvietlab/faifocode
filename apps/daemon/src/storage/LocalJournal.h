@@ -320,6 +320,9 @@ class LocalJournal final {
     bool recordTurnCheckout(const StoredSession& session, qint64 cursor, const QString& path);
     bool recordSessionContext(const StoredSession& session);
     [[nodiscard]] QJsonArray sessionContexts(const QString& sessionId, qint64 generation) const;
+    [[nodiscard]] QString turnProviderInCheckout(const QString& sessionId, qint64 generation,
+                                                 const QString& path, const QString& before,
+                                                 const QString& currentProvider) const;
     [[nodiscard]] QString recordedTurnCheckoutRoot(const StoredSession& session, qint64 revision,
                                                    qint64 acceptedCursor) const;
     [[nodiscard]] QString transcriptCheckoutRoot(const StoredSession& session, qint64 revision,
