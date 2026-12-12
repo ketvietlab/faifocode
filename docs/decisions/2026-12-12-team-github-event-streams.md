@@ -17,8 +17,10 @@ fails. The remaining configuration is the team's repository, branch and
 integration target already used for PR tracking.
 
 Events trigger a fresh read of the pinned PR. This also happens when the stream
-attaches or reconnects. GitHub event payloads and URLs are discarded. The PR
-check rollup reflects PR checks and legacy status contexts. The Actions runs
+attaches, reconnects or renews its subscription. GitHub event payloads and URLs
+are discarded. The verified PR state is read independently of CI so a failed
+check query cannot hide a merge. The PR check rollup reflects PR checks and
+legacy status contexts. The Actions runs
 snapshot reads up to 100 recent runs for the observed head. Team updates record
 workflow run ID, attempt, status and conclusion per head, with deduplication
 within the daemon lifetime. A PR state change uses the existing verified
@@ -38,7 +40,10 @@ successful read if the caller omitted it. A PR wait shares the team's stream
 when available and reconciles with the PR check rollup for the selected head.
 A head change ends that wait with a distinct result. Periodic reads cover
 events unavailable on the preview, reconnect gaps, and known runs without a
-PR stream. An empty rollup waits for checks to appear. The result records the
+PR stream. An empty rollup waits for checks to appear. An all-green PR rollup
+only completes successfully when GitHub reports a clean merge state for the
+same head. A blocked or unknown merge state can include required checks that
+have yet to report, and can remain blocked by other branch rules. The result records the
 run and attempt or the PR and head, and distinguishes success, failure, remote
 cancellation, deadline, manual Stop and repeated read failure. It is available
 through the existing managed job reply and output tool.

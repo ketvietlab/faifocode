@@ -61,7 +61,8 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
         {QStringLiteral("pr"), QStringLiteral("view"), url, QStringLiteral("--json"),
          monitored
              ? QStringLiteral(
-                   "state,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup")
+                   "state,mergeCommit,headRefOid,headRefName,baseRefName,url,statusCheckRollup,"
+                   "mergeStateStatus")
              : QStringLiteral("state,mergeCommit,headRefOid,headRefName,baseRefName,url")});
     if (!process.waitForStarted(5000))
         return failure(QStringLiteral("gh could not be started."));
@@ -218,7 +219,8 @@ teams::PullRequestFact parse(const QByteArray& json) {
             .baseBranch = object.value(QStringLiteral("baseRefName")).toString(),
             .url = object.value(QStringLiteral("url")).toString(),
             .repositoryId = teams::completion::repositoryId(object.value("url").toString()),
-            .checkRollup = summarizeChecks(object.value("statusCheckRollup"))};
+            .checkRollup = summarizeChecks(object.value("statusCheckRollup")),
+            .mergeStateStatus = object.value("mergeStateStatus").toString()};
 }
 
 QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStringList& urls,
@@ -248,13 +250,25 @@ QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStri
         const auto scopes = branches.values(route);
         auto fact =
             askOne(directory, tool, url, static_cast<int>(std::min<qint64>(limits.requestMs, left)),
-                   cancelled, &timedOut, !scopes.isEmpty());
+                   cancelled, &timedOut, false);
         const bool matches =
             !route.isEmpty() && TeamPullRequestStreams::route(fact.url) == route &&
             std::any_of(scopes.cbegin(), scopes.cend(), [&fact](const auto& scope) {
                 return fact.headBranch == scope.branch && fact.baseBranch == scope.integration;
             });
         if (matches) {
+            const qint64 checkBudget = limits.batchMs - clock.elapsed();
+            if (checkBudget > 0 && !(cancelled && cancelled->load())) {
+                bool checksTimedOut = false;
+                const auto checked =
+                    askOne(directory, tool, route,
+                           static_cast<int>(std::min<qint64>(limits.requestMs, checkBudget)),
+                           cancelled, &checksTimedOut, true);
+                if (TeamPullRequestStreams::route(checked.url) == route &&
+                    checked.headCommit == fact.headCommit &&
+                    checked.headBranch == fact.headBranch && checked.baseBranch == fact.baseBranch)
+                    fact.checkRollup = checked.checkRollup;
+            }
             fact.workflowRuns = readWorkflowRuns(
                 tool, route, fact.headCommit,
                 static_cast<int>(std::min<qint64>(5000, limits.batchMs - clock.elapsed())),
@@ -314,7 +328,8 @@ QJsonObject readJob(const QJsonObject& execution, const QString& tool,
                            {"pull_request", execution.value("pull_request")},
                            {"head_commit", fact.headCommit},
                            {"checks", fact.checkRollup},
-                           {"pr_state", fact.state}};
+                           {"pr_state", fact.state},
+                           {"merge_state", fact.mergeStateStatus}};
         if (fact.headCommit != execution.value("head_commit"))
             result.insert("outcome", "head_changed");
         return result;

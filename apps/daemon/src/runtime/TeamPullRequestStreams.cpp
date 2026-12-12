@@ -17,7 +17,6 @@ constexpr int maxStreams = 4;
 constexpr int maxEventBytes = 64 * 1024;
 constexpr int maxSeen = 256;
 constexpr qint64 retryUnavailable = 30 * 60 * 1000;
-constexpr auto readyLine = "Listening for events.";
 const QStringList eventTypes{
     QStringLiteral("com.github.pull_request.check_suite.status.changed.v1"),
     QStringLiteral("com.github.pull_request.head.changed.v1"),
@@ -156,7 +155,8 @@ void TeamPullRequestStreams::readDiagnostics(const QString& route) {
     while ((end = subscription.diagnostics.indexOf('\n')) >= 0) {
         const QByteArray line = subscription.diagnostics.left(end).trimmed().toLower();
         subscription.diagnostics.remove(0, end + 1);
-        if (line == QByteArray(readyLine).toLower()) {
+        if (line == "listening for events." ||
+            line == "listening for events on a new subscription.") {
             subscription.attached = true;
             subscription.failures = 0;
             wake(route);

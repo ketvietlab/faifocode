@@ -621,11 +621,17 @@ class TeamDoneTest final : public QObject {
             "'{\"id\":\"one\",\"type\":\"com.github.pull_request.check_suite.status.changed.v1\"}'"
             "\n"
             "    echo '{\"id\":\"two\",\"type\":\"com.github.pull_request.state.changed.v1\"}'\n"
-            "    if test -f detached; then exec sleep 30; fi\n"
+            "    if test -f detached; then\n"
+            "        echo 'Listening for events on a new subscription.' >&2\n"
+            "        exec sleep 30\n"
+            "    fi\n"
             "    touch detached\n"
             "    exit 1\n"
             "    ;;\n"
-            "pr) exec cat pr.json ;;\n"
+            "pr)\n"
+            "    case \"$5\" in *statusCheckRollup*) test ! -f checks-offline || exit 1 ;; esac\n"
+            "    exec cat pr.json\n"
+            "    ;;\n"
             "api)\n"
             "    test \"$4\" = "
             "'repos/octo/widgets/actions/"
@@ -662,26 +668,28 @@ class TeamDoneTest final : public QObject {
                       "\"conclusion\":\"success\",\"updated_at\":\"2026-01-01T00:00:00Z\","
                       "\"repository\":{\"full_name\":\"octo/widgets\"}}\n        ]}"));
         QList<qint64> wakes;
+        PullRequestFact result;
         TeamPullRequestStreams stream(
             [&](qint64 teamId, const QString& route) {
                 QCOMPARE(route, url);
                 wakes.append(teamId);
+                if (teamId == 1)
+                    result = team_pull_requests::ask(bin.path(), {route}, tool, {}, nullptr,
+                                                     {{route, {"feat/a", "integration"}}})
+                                 .value(route);
             },
             nullptr, tool);
         stream.watch(1, {url});
         stream.watch(2, {url});
         QTRY_VERIFY_WITH_TIMEOUT(wakes.count(1) >= 4, 5000); // Attach, two events, disconnect.
-        QTRY_COMPARE_WITH_TIMEOUT(wakes.count(2), 5, 8000);  // Reattach, previously seen IDs.
-        QCOMPARE(wakes.count(1), 5);
+        QTRY_COMPARE_WITH_TIMEOUT(wakes.count(2), 6, 8000);  // Reattach and renewed subscription.
+        QCOMPARE(wakes.count(1), 6);
         stream.watch(1, {});
         stream.watch(2, {});
         QFile calls(bin.filePath("routes"));
         QVERIFY(calls.open(QIODevice::ReadOnly));
         QCOMPARE(calls.readAll().count('\n'), 2); // One listener shared by the two teams.
 
-        const auto facts = team_pull_requests::ask(bin.path(), {url}, tool, {}, nullptr,
-                                                   {{url, {"feat/a", "integration"}}});
-        const auto result = facts.value(url);
         QCOMPARE(result.state, QStringLiteral("closed"));
         QCOMPARE(result.workflowRuns.size(), 2);
         QCOMPARE(result.workflowRuns.first().toObject().value("attempt").toInt(), 2);
@@ -693,6 +701,18 @@ class TeamDoneTest final : public QObject {
                                                        {{url, {"feat/a", "other"}}});
         QVERIFY(wrongBase.value(url).workflowRuns.isEmpty());
         QVERIFY(wrongBase.value(url).checkRollup.isEmpty());
+        QVERIFY(write("checks-offline", {}));
+        QVERIFY(write("pr.json", "{\"state\":\"MERGED\",\"headRefName\":\"feat/a\","
+                                 "\"baseRefName\":\"integration\",\"headRefOid\":"
+                                 "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"url\":"
+                                 "\"https://github.com/octo/widgets/pull/4\",\"mergeCommit\":"
+                                 "{\"oid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}"));
+        const auto merged = team_pull_requests::ask(bin.path(), {url}, tool, {}, nullptr,
+                                                    {{url, {"feat/a", "integration"}}})
+                                .value(url);
+        QCOMPARE(merged.state, QStringLiteral("merged"));
+        QCOMPARE(merged.mergeCommit, QString(40, u'b'));
+        QVERIFY(merged.checkRollup.isEmpty());
     }
 
     void workflowObservationsRejectRegressionAndKeepReruns() {
@@ -716,6 +736,9 @@ class TeamDoneTest final : public QObject {
         const auto queued = run("100", 1, "queued", {}, "2026-01-01");
         const auto finished = run("100", 1, "completed", "failure", "2026-01-02");
         fact.workflowRuns = {queued, run("101", 1, "in_progress", {}, "2026-01-01")};
+        teams_->checkPullRequests(team_);
+        QCOMPARE(updates("workflow_run"), 2);
+        fact.workflowRuns = {run("100", 1, "requested", {}, "2026-01-01"), queued};
         teams_->checkPullRequests(team_);
         QCOMPARE(updates("workflow_run"), 2);
         fact.workflowRuns = {finished, queued};

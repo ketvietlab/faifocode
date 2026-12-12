@@ -20,7 +20,8 @@ QString outcome(const QJsonObject& result, bool pullRequest) {
                 return QStringLiteral("failure");
             if (checks.value("cancelled").toInt() > 0)
                 return QStringLiteral("cancelled");
-            if (checks.value("succeeded").toInt() > 0 || checks.value("other").toInt() > 0)
+            if (result.value("merge_state") == "CLEAN" &&
+                (checks.value("succeeded").toInt() > 0 || checks.value("other").toInt() > 0))
                 return QStringLiteral("success");
         }
         if (result.value("pr_state") != "open")
@@ -83,11 +84,14 @@ void ManagedTaskRuntime::pumpGitHub(const QString& id, const qint64 now) {
         return;
     if (live->record.value("state") == "stopping") {
         const auto reason = live->record.value("terminal_target").toString();
+        auto result = live->execution;
+        result.remove("cwd");
+        result.insert("outcome", reason);
         finishGitHub(id, {.state = reason,
                           .reason = reason,
                           .cleanupConfirmed = true,
                           .neverLaunched = true,
-                          .result = {{"outcome", reason}}});
+                          .result = result});
         return;
     }
     if (now < watch.nextRead || live->record.value("state") != "running")

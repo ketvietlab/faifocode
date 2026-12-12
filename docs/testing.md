@@ -2472,7 +2472,9 @@ and CMake wiring changes require a full Pro build and unfiltered CTest suite.
 Run the managed job IPC, host, origin host, ledger, and agent background-tool
 suites for changes to the typed wait. The IPC fixture covers fake GitHub CLI
 reads, pinned rerun attempts, a PR with multiple checks and preview fallback,
-start retry, Stop, deadline and failed reads. Use fake CLI and provider
+start retry, Stop, deadline and failed reads. The blocked-to-clean PR fixture
+exercises a delayed required check and background resume and notify delivery.
+Use fake CLI and provider
 fixtures without live provider opt-ins.
 
 ## Evidence-gated team routing (ADR 0129)

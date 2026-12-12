@@ -85,6 +85,8 @@ class ManagedTaskIpcTest final : public QObject {
 #ifndef Q_OS_WIN
         QTest::newRow("github-rerun-inline") << "github-rerun" << "resume";
         QTest::newRow("github-pr-checks-inline") << "github-pr" << "resume";
+        QTest::newRow("github-required-check-resume") << "github-resume" << "resume";
+        QTest::newRow("github-required-check-notify") << "github-notify" << "notify";
         QTest::newRow("github-timeout") << "github-timeout" << "notify";
         QTest::newRow("github-stop") << "github-stop" << "notify";
         QTest::newRow("github-stream-unavailable") << "github-offline" << "resume_on_failure";
@@ -104,6 +106,7 @@ class ManagedTaskIpcTest final : public QObject {
         QVERIFY(directory.isValid());
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const bool github = scenario.startsWith("github-");
+        const bool deliverGithub = scenario == "github-resume" || scenario == "github-notify";
         const QByteArray previousPath = qgetenv("PATH");
         const auto restorePath = qScopeGuard([&] { qputenv("PATH", previousPath); });
         if (github) {
@@ -117,13 +120,22 @@ class ManagedTaskIpcTest final : public QObject {
             QVERIFY(cli.open(QIODevice::WriteOnly));
             cli.write(
                 "#!/bin/sh\n"
+                "cd \"$(dirname \"$0\")\" || exit 1\n"
                 "case \"$1\" in\n"
-                "event) echo 'unknown command event' >&2; exit 1 ;;\n"
-                "pr) echo "
-                "'{\"state\":\"OPEN\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
-                "\"url\":\"https://github.com/octo/widgets/pull/"
-                "4\",\"statusCheckRollup\":[{\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"},{"
-                "\"state\":\"SUCCESS\"}]}' ;;\n"
+                "event)\n"
+                "  if ! test -f hold-check; then echo 'unknown command event' >&2; exit 1; fi\n"
+                "  while ! test -f release-check; do sleep .05; done\n"
+                "  echo '{\"id\":\"check\",\"type\":"
+                "\"com.github.pull_request.check_suite.status.changed.v1\"}'\n"
+                "  exec sleep 30 ;;\n"
+                "pr)\n"
+                "  merge_state=CLEAN\n"
+                "  if test -f hold-check && ! test -f release-check; then merge_state=BLOCKED; fi\n"
+                "  printf '{\"state\":\"OPEN\",\"mergeStateStatus\":\"%s\","
+                "\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+                "\"url\":\"https://github.com/octo/widgets/pull/4\","
+                "\"statusCheckRollup\":[{\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"},"
+                "{\"state\":\"SUCCESS\"}]}\\n' \"$merge_state\" ;;\n"
                 "api) case \"$4\" in\n"
                 "  repos/octo/widgets/actions/runs/101/attempts/2) echo "
                 "'{\"id\":101,\"run_attempt\":2,\"head_sha\":"
@@ -136,6 +148,10 @@ class ManagedTaskIpcTest final : public QObject {
                 "esac\n");
             cli.close();
             QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+            if (deliverGithub) {
+                QFile hold(directory.filePath("hold-check"));
+                QVERIFY(hold.open(QIODevice::WriteOnly));
+            }
             qputenv("PATH", QFile::encodeName(cwd) + ':' + previousPath);
         }
         const auto executable = directory.filePath("fake-codex");
@@ -207,11 +223,11 @@ class ManagedTaskIpcTest final : public QObject {
             QJsonObject target{{"run_id", "102"}};
             if (scenario == "github-timeout")
                 spec.insert("timeout_ms", 1200);
-            if (scenario == "github-stop" || scenario == "github-offline")
+            if (scenario == "github-stop" || scenario == "github-offline" || deliverGithub)
                 host.managedTasks_->startReplyGraceMs_ = 500;
             if (scenario == "github-rerun")
                 target = {{"run_id", "101"}, {"attempt", 2}};
-            if (scenario == "github-pr")
+            if (scenario == "github-pr" || deliverGithub)
                 target = {{"pull_request", 4}, {"head_commit", QString(40, u'a')}};
             if (scenario == "github-offline")
                 target = {{"run_id", "999"}};
@@ -310,6 +326,13 @@ class ManagedTaskIpcTest final : public QObject {
                 QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "failed", 20000);
                 QCOMPARE(ledger.runtimeTask(id).value("completion").toObject().value("status"),
                          "pending");
+            } else if (deliverGithub) {
+                QCOMPARE(reply.value("delivery"), "background");
+                QCOMPARE(initial.value("state"), "running");
+                QFile release(directory.filePath("release-check"));
+                QVERIFY(release.open(QIODevice::WriteOnly));
+                QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "completed",
+                                          12000);
             } else {
                 QCOMPARE(reply.value("delivery"), "inline");
                 QCOMPARE(initial.value("state"), "completed");
@@ -323,6 +346,9 @@ class ManagedTaskIpcTest final : public QObject {
             const auto terminal = ledger.runtimeTask(id);
             const auto details = terminal.value("result").toObject();
             QVERIFY(details.value("outcome").isString());
+            QCOMPARE(details.value("repository"), "octo/widgets");
+            if (scenario == "github-stop" || scenario == "github-timeout")
+                QCOMPARE(details.value("run_id"), "102");
             const auto output = inspector.call(request("session.task.output", {{"task_id", id}}));
             QCOMPARE(output.value("result"), QJsonValue(details));
             QVERIFY(callStart(mcp, 3));
@@ -332,6 +358,29 @@ class ManagedTaskIpcTest final : public QObject {
             QCOMPARE(replay.value("task").toObject().value("completion_event_id"),
                      terminal.value("completion_event_id"));
             QCOMPARE(tasks().size(), 1);
+            if (deliverGithub) {
+                host.sessions_["owner"].stored.state = "ready";
+                const auto eventId = terminal.value("completion_event_id");
+                if (policy == "resume") {
+                    QTRY_COMPARE_WITH_TIMEOUT(
+                        ledger.runtimeTask(id).value("completion").toObject().value("status"),
+                        "delivered", 12000);
+                } else {
+                    QCOMPARE(terminal.value("completion").toObject().value("reason"),
+                             "notify_only");
+                }
+                int wakes = 0;
+                int notifications = 0;
+                for (const auto& value : journal.eventsAfter("owner", 1, 0)) {
+                    const auto payload = value.toObject().value("payload").toObject();
+                    wakes += payload.value("background_task_event_id") == eventId;
+                    for (const auto& changed : payload.value("tasks").toArray())
+                        notifications += changed.toObject().value("completion_event_id") == eventId;
+                }
+                QCOMPARE(wakes, policy == "resume" ? 1 : 0);
+                if (policy == "notify")
+                    QCOMPARE(notifications, 1);
+            }
             return;
         }
         const auto resolve = [&] {
