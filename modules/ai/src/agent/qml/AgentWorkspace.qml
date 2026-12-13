@@ -313,6 +313,48 @@ Item {
         return preferred === "copilot" ? null : anyMatch
     }
 
+    // ADR 0114 T-2: the agent the team moves this member to (team.provider.set). It takes
+    // over with the member's next turn: an idle member's composer already shows it, a working
+    // member's says it comes after this turn.
+    readonly property var teamPendingSwitch: {
+        let sessionId = ""
+        for (const conversation of agentHost.conversations || [])
+            if (conversation.active)
+                sessionId = conversation.sessionId || ""
+        const role = sessionId ? (agentHost.teamRoles || {})[sessionId] : null
+        return role && role.pending_switch && role.pending_switch.provider ? role.pending_switch : null
+    }
+    readonly property bool teamSwitchWaits: !!teamPendingSwitch && agentHost.sessionRunning
+    readonly property string teamSwitchKey: teamPendingSwitch
+        ? [teamPendingSwitch.provider, teamPendingSwitch.model || "", teamPendingSwitch.effort || "", teamSwitchWaits].join("/")
+        : ""
+    onTeamSwitchKeyChanged: applyConversationConfiguration()
+    function teamSwitchModel(change) {
+        // An empty model is the provider's default.
+        let fallback = null
+        for (let candidate of agentHost.models) {
+            if (candidate.provider !== change.provider || candidate.hidden) continue
+            if (change.model) {
+                if (modelMatchesId(candidate, change.model)) return candidate
+            } else if (candidate.isDefault) {
+                return candidate
+            } else if (!fallback) {
+                fallback = candidate
+            }
+        }
+        return change.model ? null : fallback
+    }
+    function teamSwitchText() {
+        const change = teamPendingSwitch
+        if (!change) return ""
+        const model = teamSwitchModel(change)
+        const name = model ? model.displayName : (change.model || "")
+        const provider = providerTitle(change.provider)
+        const prefix = new RegExp("^" + provider + "\\s+", "i")
+        const shortName = name.replace(prefix, "")
+        return provider + (shortName ? " · " + shortName : "")
+    }
+
     function providerTitle(provider) {
         if (provider === "claude") return "Claude"
         if (provider === "cursor") return "Cursor"
@@ -325,7 +367,8 @@ Item {
         const prefix = new RegExp("^" + provider + "\\s+", "i")
         name = name.replace(prefix, "")
         if (!name) name = "Default"
-        return provider + " · " + name + (root.selectedEffort ? "   " + root.effortLabel(root.selectedEffort) : "")
+        const text = provider + " · " + name + (root.selectedEffort ? "   " + root.effortLabel(root.selectedEffort) : "")
+        return root.teamSwitchWaits ? text + "  →  " + root.providerTitle(root.teamPendingSwitch.provider) + " after this turn" : text
     }
     function composerModelTooltip() {
         const provider = providerTitle(root.selectedProvider)
@@ -333,9 +376,11 @@ Item {
         const prefix = new RegExp("^" + provider + "\\s+", "i")
         name = name.replace(prefix, "")
         const effort = root.selectedEffort ? " · " + root.effortLabel(root.selectedEffort) : ""
+        const waiting = root.teamSwitchWaits
+            ? "\nThe team moves this member to " + root.teamSwitchText() + " after this turn." : ""
         if (root.selectedProvider === "cursor" && (root.selectedModel === "auto" || name.toLowerCase() === "auto"))
-            return provider + " · Auto" + effort + " — Cursor chooses the model for this turn"
-        return provider + " · " + name + effort
+            return provider + " · Auto" + effort + " — Cursor chooses the model for this turn" + waiting
+        return provider + " · " + name + effort + waiting
     }
 
     function publishConversationConfiguration() {
@@ -346,9 +391,13 @@ Item {
 
     function applyConversationConfiguration() {
         applyingConversationConfiguration = true
-        const configuredModel = agentHost.conversationModel || ""
-        const configuredProvider = (agentHost.conversationProvider || "").toLowerCase()
-        const model = modelForId(configuredModel)
+        // An idle member's next turn runs on the agent its team switched it to.
+        const switched = teamPendingSwitch && !teamSwitchWaits ? teamPendingSwitch : null
+        const switchedModel = switched ? teamSwitchModel(switched) : null
+        const configuredModel = switched ? (switchedModel ? switchedModel.model : (switched.model || ""))
+                                         : (agentHost.conversationModel || "")
+        const configuredProvider = switched ? switched.provider : (agentHost.conversationProvider || "").toLowerCase()
+        const model = switchedModel || modelForId(configuredModel)
         if (model && (!configuredProvider || model.provider === configuredProvider)) {
             selectModel(model, false)
         } else if (configuredModel) {
@@ -360,8 +409,9 @@ Item {
         } else if (configuredProvider) {
             selectedProvider = configuredProvider
         }
-        selectedEffort = agentHost.conversationEffort || (model ? (defaultEffort || selectedEffort) : selectedEffort) || ""
-        if (!agentHost.conversationEffort && model) {
+        const configuredEffort = switched ? (switched.effort || "") : (agentHost.conversationEffort || "")
+        selectedEffort = configuredEffort || (model ? (defaultEffort || selectedEffort) : selectedEffort) || ""
+        if (!configuredEffort && model) {
             for (let effort of (model.efforts || [])) {
                 if (effort.model === configuredModel) {
                     selectedEffort = effort.id

@@ -131,6 +131,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void answersAgentQuestionsSequentially();
     void questionCardSingleClickAndFreeText();
     void decisionCardUsesOneExplicitActionAndKeepsComposer();
+    void teamDecisionCardShowsTheBoardDecision();
     void directModeAutoApprovesOnlyInjectedBrowserTools();
     void preservesQuestionDraftsAcrossScope();
     void presentsStateAxesIndependently();
@@ -215,6 +216,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void hiddenConversationReferenceTakesNoKeyFocus();
     void agentMentionsCompleteConversations();
     void teamMemberHeaderHasNoRole();
+    void composerNamesTheTeamsProviderSwitch();
     void headerKeepsTitleAndBranchOnly_data();
     void headerKeepsTitleAndBranchOnly();
     void selectsModelsInUnifiedPicker();

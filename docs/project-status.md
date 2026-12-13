@@ -267,7 +267,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   turn, and each member's result once sent. On a move to Codex without the team's Full
   access, a checkbox gives the team Full access so the reviewer moves too; left clear,
   the reviewer stays on its provider. The member list shows each
-  member's provider and a pending switch. Not yet in the phone UI.
+  member's provider and a pending switch. The member's composer names the switch as soon
+  as the team records it: an idle member's shows the new agent and model, a working
+  member's keeps the current one with "→ <agent> after this turn". Not yet in the phone UI.
   Per-task review (#460): a task entering In review is queued for the team's reviewer,
   first in first out, as an ADR 0067 `review` message with its criteria and the diff of
   its branch against the integration branch; `no findings` makes it Ready, findings go
