@@ -13,6 +13,7 @@
 namespace faifocode::daemon::teams {
 namespace {
 constexpr int maxAttempts = 3;
+constexpr int maxJournalRetries = 3;
 constexpr int pollMs = 2000;
 } // namespace
 
@@ -82,6 +83,10 @@ void TeamCoordinator::recoverVerifiedWorktreeCleanup(qint64 teamId) {
             queueMergedRemoval(teamId, task.id);
             continue;
         }
+        const QString key = QString::number(teamId) + '/' + task.id;
+        if (cleanupJournalWaiting_.contains(key) ||
+            cleanupJournalFailures_.value(key) > maxJournalRetries)
+            continue;
         const auto scope = taskScope(snapshot, task);
         for (auto entry = task.history.crbegin(); entry != task.history.crend(); ++entry) {
             if (entry->kind == "user_completion_override" || entry->kind == "closed" ||
@@ -125,7 +130,7 @@ void TeamCoordinator::recoverVerifiedWorktreeCleanup(qint64 teamId) {
 
 bool TeamCoordinator::updateVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
                                                     const QJsonObject& previous,
-                                                    const QJsonObject& next) {
+                                                    const QJsonObject& next, bool retryWrite) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return false;
@@ -133,8 +138,37 @@ bool TeamCoordinator::updateVerifiedWorktreeCleanup(qint64 teamId, const QString
     Task* task = team->task(taskId);
     if (!task || task->state != state::done || task->mergedWorktreeCleanup != previous)
         return false;
+    if (previous == next)
+        return true;
     task->mergedWorktreeCleanup = next;
-    return !commit(*team, before, QStringLiteral("daemon"), {});
+    if (!commit(*team, before, QStringLiteral("daemon"), {}))
+        return true;
+    retryVerifiedCleanupJournal(teamId, taskId, [this, teamId, taskId, previous, next, retryWrite] {
+        if (previous.isEmpty()) {
+            recoverVerifiedWorktreeCleanup(teamId);
+        } else if (!retryWrite ||
+                   updateVerifiedWorktreeCleanup(teamId, taskId, previous, next, true)) {
+            pollVerifiedWorktreeCleanup(teamId, taskId);
+        }
+    });
+    return false;
+}
+
+bool TeamCoordinator::retryVerifiedCleanupJournal(qint64 teamId, const QString& taskId,
+                                                  std::function<void()> retry) {
+    const QString key = QString::number(teamId) + '/' + taskId;
+    auto& failures = cleanupJournalFailures_[key];
+    if (failures >= maxJournalRetries) {
+        failures = maxJournalRetries + 1;
+        return false;
+    }
+    const int delay = 250 << failures++;
+    cleanupJournalWaiting_.insert(key);
+    QTimer::singleShot(delay, this, [this, key, retry = std::move(retry)] {
+        cleanupJournalWaiting_.remove(key);
+        retry();
+    });
+    return true;
 }
 
 void TeamCoordinator::finishVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
@@ -147,7 +181,7 @@ void TeamCoordinator::finishVerifiedWorktreeCleanup(qint64 teamId, const QString
     auto next = previous;
     next.insert("state", status);
     next.insert("reason", reason);
-    (void)updateVerifiedWorktreeCleanup(teamId, taskId, previous, next);
+    (void)updateVerifiedWorktreeCleanup(teamId, taskId, previous, next, true);
 }
 
 void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString& taskId,
@@ -158,8 +192,10 @@ void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString
         return;
     const auto previous = task->mergedWorktreeCleanup;
     const int attempt = previous.value("git_attempt").toInt();
-    const bool journalFailure = error.code != "worktree_not_removed" ||
-                                error.message.contains("cleanup dispatch could not be recorded");
+    // The receipt handler owns the kept transition for its exact dispatch. The journal
+    // failure paths own their retries, so neither result should start another Git attempt.
+    if (error.code == "journal_error" || error.code == "worktree_path_reused")
+        return;
     const bool transient = error.message.contains("timed out", Qt::CaseInsensitive) ||
                            error.message.contains("did not answer in time") ||
                            error.message.contains("is busy before Git removal") ||
@@ -167,21 +203,20 @@ void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString
     const QFileInfo checkout(task->worktree);
     const bool reconcile = !checkout.exists() && !checkout.isSymLink() &&
                            !previous.value("reconcile_only").toBool() && attempt > 0;
-    if (!journalFailure && !reconcile && (!transient || attempt >= maxAttempts)) {
+    if (!reconcile && (!transient || attempt >= maxAttempts)) {
         finishVerifiedWorktreeCleanup(teamId, taskId, QStringLiteral("kept"), error.message);
         return;
     }
     auto next = previous;
     // After Git may have succeeded, recovery must reconcile the same dispatch.
-    if (!journalFailure || QFileInfo(task->worktree).isDir())
-        next.insert("state", "ready");
+    next.insert("state", "ready");
     if (reconcile)
         next.insert("reconcile_only", true);
     next.insert("reason", error.message);
-    next.insert("retry_at",
-                QDateTime::currentMSecsSinceEpoch() + (5000LL << std::max(0, attempt - 1)));
-    (void)updateVerifiedWorktreeCleanup(teamId, taskId, previous, next);
-    queueMergedRemoval(teamId, taskId);
+    next.insert("retry_at", QDateTime::currentMSecsSinceEpoch() +
+                                (5000LL << std::clamp(attempt - 1, 0, maxAttempts - 1)));
+    if (updateVerifiedWorktreeCleanup(teamId, taskId, previous, next, true))
+        queueMergedRemoval(teamId, taskId);
 }
 
 void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId) {
@@ -196,6 +231,9 @@ void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& 
     const auto scope = taskScope(*team, *task);
     const QString path = task->worktree;
     const QString key = QString::number(teamId) + '/' + taskId;
+    if (cleanupJournalWaiting_.contains(key) ||
+        cleanupJournalFailures_.value(key) > maxJournalRetries)
+        return;
     const auto later = [this, teamId, taskId] {
         auto& waiting = mergedRemovals_[teamId];
         if (!waiting.contains(taskId))
@@ -318,10 +356,8 @@ void TeamCoordinator::pollVerifiedWorktreeCleanup(qint64 teamId, const QString& 
                     next.insert("retry_at",
                                 QDateTime::currentMSecsSinceEpoch() + (5000LL << (attempt - 1)));
             }
-            if (!self->updateVerifiedWorktreeCleanup(teamId, taskId, intent, next)) {
-                later();
+            if (!self->updateVerifiedWorktreeCleanup(teamId, taskId, intent, next, true))
                 return;
-            }
             if (next.value("state") != "kept")
                 later();
         });

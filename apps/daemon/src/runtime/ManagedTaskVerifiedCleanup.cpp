@@ -106,8 +106,19 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
     }
     const auto provider = request.value("provider").toString();
     const auto owner = host_->sessions_.constFind(intent.owner.sessionId);
-    if (owner == host_->sessions_.cend() || owner->stored.generation != intent.owner.generation ||
-        (provider != "codex" && provider != "claude" && provider != "cursor")) {
+    if (owner == host_->sessions_.cend() || owner->stored.generation != intent.owner.generation) {
+        done(QStringLiteral("unavailable"),
+             QStringLiteral("The task's provider context is unavailable."));
+        return;
+    }
+    // Copilot inherits AcpAdapter's empty permission-mode mapping. Its catalog can
+    // advertise models, but cannot establish a read-only mode for a cleanup child.
+    if (provider == "copilot") {
+        done(QStringLiteral("unavailable"),
+             QStringLiteral("GitHub Copilot cannot enforce a read-only cleanup turn."));
+        return;
+    }
+    if (provider != "codex" && provider != "claude" && provider != "cursor") {
         done(QStringLiteral("unavailable"),
              QStringLiteral("The task's provider context is unavailable."));
         return;

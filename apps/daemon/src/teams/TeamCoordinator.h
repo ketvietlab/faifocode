@@ -1107,17 +1107,26 @@ class TeamCoordinator : public QObject {
     void recoverVerifiedWorktreeCleanup(qint64 teamId);
     void pollVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId);
     bool updateVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
-                                       const QJsonObject& previous, const QJsonObject& next);
+                                       const QJsonObject& previous, const QJsonObject& next,
+                                       bool retryWrite = false);
+    bool retryVerifiedCleanupJournal(qint64 teamId, const QString& taskId,
+                                     std::function<void()> retry);
     void finishVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId, const QString& status,
                                        const QString& reason);
     void verifiedWorktreeRemovalFailed(qint64 teamId, const QString& taskId,
                                        const TeamError& error);
     QSet<QString> cleanupAgents_;
     QSet<qint64> cleanupPolls_;
+    QHash<QString, int> cleanupJournalFailures_;
+    QSet<QString> cleanupJournalWaiting_;
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,
                          const QString& actor, RemovalAnswer done);
+    void recordWorktreeRemoval(qint64 teamId, const QString& taskId, const QString& path,
+                               const QString& actor, const QJsonObject& dispatch,
+                               const QStringList& moved, const QStringList& stayed,
+                               RemovalAnswer done);
     // ADR 0114 §10: the size of each done worktree, measured once when it is first listed, so
     // reading the free space again walks no folder.
     QHash<QString, qint64> worktreeSizes_;

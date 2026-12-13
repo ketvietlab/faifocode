@@ -560,6 +560,14 @@ dispatch still being reconciled. `removed` records a Git-confirmed result.
 a kept checkout for manual removal after its blocker is resolved. Resolve rejected
 provider credentials in **Settings → Providers**. The default model order, recovery
 requirements and Git protections are documented in ADR 0140.
+For work done with GitHub Copilot, the checkout is kept because the Copilot ACP
+adapter has no enforceable read-only permission mode. No cleanup child is launched.
+If the cleanup journal write still fails after three retries, restore journal writes
+and restart the daemon to resume from the recorded phase. A failed pre-dispatch
+write prevents Git from starting. After Git succeeds, retries save its receipt
+without invoking Git again. A restart reconciles against the saved registration.
+If the checkout path has already been reused when the daemon records a removal
+receipt, cleanup records `kept` and preserves the replacement checkout.
 
 ## UI and team content language
 

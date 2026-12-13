@@ -18,6 +18,8 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -1394,6 +1396,109 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
         QCOMPARE(host_.cleanupAgentCalls.size(), 1);
         QVERIFY(get(id).worktree.isEmpty());
+    }
+
+    void verifiedCleanupRetriesJournalWrites_data() {
+        QTest::addColumn<bool>("afterGit");
+        QTest::addColumn<bool>("restart");
+        QTest::addColumn<bool>("reusedPath");
+        QTest::newRow("dispatch-recovery") << false << false << false;
+        QTest::newRow("dispatch-exhaustion-restart") << false << true << false;
+        QTest::newRow("receipt-recovery") << true << false << false;
+        QTest::newRow("receipt-exhaustion-restart") << true << true << false;
+        QTest::newRow("receipt-path-reused") << true << false << true;
+    }
+
+    void verifiedCleanupRetriesJournalWrites() {
+        QFETCH(bool, afterGit);
+        QFETCH(bool, restart);
+        QFETCH(bool, reusedPath);
+        const auto id = taskWithWorktree("Cart", false);
+        const auto path = get(id).worktree;
+        const QString url = "https://github.com/o/r/pull/46";
+        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        accept(id);
+        merged(id, url);
+        const QString connection = "cleanup-test-writes";
+        const auto disconnect = qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
+        auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+        database.setDatabaseName(directory_.filePath("journal.sqlite3"));
+        QVERIFY(database.open());
+        QSqlQuery injection(database);
+        if (!afterGit)
+            QVERIFY(injection.exec(
+                "CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
+                "WHEN instr(CAST(NEW.document AS TEXT), '\"state\":\"removing\"') > 0 "
+                "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END"));
+        teams_->checkPullRequests(team_);
+        QCOMPARE(get(id).state, state::done);
+        const auto waiting = afterGit ? QJsonValue("removing") : QJsonValue("ready");
+        if (afterGit) {
+            host_.holdAnswers = true;
+            QTRY_COMPARE(host_.removals.size(), 1);
+            QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
+            QVERIFY(injection.exec("CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
+                                   "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END"));
+            host_.holdAnswers = false;
+            host_.answer();
+        } else {
+            QTRY_VERIFY(!teams_->cleanupJson(team_)
+                             .value("last")
+                             .toObject()
+                             .value("kept")
+                             .toArray()
+                             .isEmpty());
+        }
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
+        QCOMPARE(historyOf(id, "worktree_removed"), 0);
+        QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
+        QCOMPARE(QFileInfo::exists(path), !afterGit);
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+
+        const auto dispatch = get(id).mergedWorktreeCleanup;
+        const auto replacementFile = path + "/replacement.txt";
+        if (reusedPath) {
+            QVERIFY(QDir().mkpath(path));
+            QVERIFY(write(replacementFile, "replacement checkout"));
+            host_.cleanupIdentities.insert(path, "replacement");
+        }
+        if (restart) {
+            // All three delays total 1.75 seconds. The trigger survives them.
+            QTest::qWait(2500);
+            QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
+            QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
+        }
+        QVERIFY(injection.exec("DROP TRIGGER reject_cleanup_write"));
+        if (reusedPath) {
+            auto kept = dispatch;
+            kept.insert("state", "kept");
+            kept.insert("reason", "The removed checkout path has been reused.");
+            QTRY_COMPARE(get(id).mergedWorktreeCleanup, kept);
+            QCOMPARE(get(id).worktree, path);
+            QCOMPARE(historyOf(id, "worktree_removed"), 0);
+            QCOMPARE(host_.removals.size(), 1);
+            QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+            QFile replacement(replacementFile);
+            QVERIFY(replacement.open(QIODevice::ReadOnly));
+            QCOMPARE(replacement.readAll(), QByteArray("replacement checkout"));
+            return;
+        }
+        if (restart) {
+            teams_->checkPullRequests(team_);
+            QTest::qWait(400);
+            QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
+            teams_.reset();
+            teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+            teams_->setQuietPeriod(60 * 60 * 1000);
+            teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+            teams_->load();
+        }
+        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
+        QCOMPARE(host_.removals.size(), afterGit && restart ? 2 : 1);
+        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        QVERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(historyOf(id, "worktree_removed"), 1);
     }
 
     void aMissingCheckoutReconcilesBeforeDispatchOrAfterTheLastTimeout_data() {
