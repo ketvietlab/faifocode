@@ -169,8 +169,10 @@ std::optional<QJsonArray> readAppStatuses(const QString& program, const QString&
                                           const std::atomic_bool* cancelled) {
     QJsonArray results;
     QHash<QString, qint64> apps;
-    QSet<QString> seen;
-    for (int page = 1;; ++page) {
+    auto remaining = expected;
+    QSet<QString> seenContexts;
+    constexpr int maxStatusPages = 10;
+    for (int page = 1; page <= maxStatusPages; ++page) {
         const auto response =
             readGitHub(program, host,
                        QStringLiteral("repos/%1/commits/%2/statuses?per_page=100&page=%3")
@@ -180,11 +182,13 @@ std::optional<QJsonArray> readAppStatuses(const QString& program, const QString&
             return std::nullopt;
         const auto statuses = response.array();
         for (const auto& value : statuses) {
-            auto status = value.toObject();
+            const auto status = value.toObject();
             const QString context = status.value("context").toString();
-            if (!expected.contains(context) || seen.contains(context))
+            auto sources = remaining.find(context);
+            if (sources == remaining.end())
                 continue;
-            seen.insert(context);
+            const bool newestForContext = !seenContexts.contains(context);
+            seenContexts.insert(context);
             const auto creator = status.value("creator").toObject();
             const QString login = creator.value("login").toString();
             static const QRegularExpression bot(QStringLiteral(R"(\A([a-zA-Z0-9-]+)\[bot\]\z)"));
@@ -201,13 +205,22 @@ std::optional<QJsonArray> readAppStatuses(const QString& program, const QString&
                     return std::nullopt;
                 apps.insert(appSlug, app.value("id").toInteger());
             }
-            status.insert("app_id", apps.value(appSlug));
-            status.insert("state", status.value("state").toString().toUpper());
-            results.append(status);
+            const qint64 appId = apps.value(appSlug);
+            if (!sources->remove(appId))
+                continue;
+            const auto state = status.value("state").toString().toUpper();
+            // GitHub documents newest-first ordering, but does not promise that branch
+            // protection falls back to an older success when a newer source took over.
+            if (newestForContext || state != "SUCCESS")
+                results.append(
+                    QJsonObject{{"context", context}, {"app_id", appId}, {"state", state}});
+            if (sources->isEmpty())
+                remaining.erase(sources);
         }
-        if (seen.size() == expected.size() || statuses.size() < 100)
+        if (remaining.isEmpty() || statuses.size() < 100)
             return results;
     }
+    return results;
 }
 
 bool checkWorkflows(const QString& program, const QString& host, const QString& slug,
