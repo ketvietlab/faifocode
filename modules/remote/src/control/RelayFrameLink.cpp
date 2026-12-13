@@ -1,5 +1,7 @@
 #include "control/RelayFrameLink.h"
 
+#include "cloud/ControlEndpoint.h"
+
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,13 +16,16 @@ namespace {
 const QString relayProtocol = QStringLiteral("ketplus.control.v2");
 constexpr int credentialRevokedCode = 4003;
 
+// The relay can sit under a path (https://host/code): /v2/relay is appended to that base path,
+// as every HTTP control request is, never put in its place.
 QUrl socketUrl(const QUrl& origin) {
-    QUrl url = origin;
-    url.setScheme(origin.scheme() == QLatin1String("http") ? QStringLiteral("ws")
-                                                           : QStringLiteral("wss"));
-    url.setPath(QStringLiteral("/v2/relay"));
-    url.setQuery(QString());
-    return url;
+    QUrl base = origin;
+    base.setScheme(origin.scheme() == QLatin1String("http") ? QStringLiteral("ws")
+                                                            : QStringLiteral("wss"));
+    // StripTrailingSlash keeps a lone root "/", which would give //v2/relay.
+    if (base.path() == QLatin1String("/"))
+        base.setPath(QString());
+    return daemon::controlEndpoint(base, QStringLiteral("/v2/relay"));
 }
 
 class QtFrameSocket final : public FrameSocket {
