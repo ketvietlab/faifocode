@@ -44,8 +44,9 @@ PR stream. An empty rollup waits for checks to appear. The wait reads classic
 branch protection and active branch rulesets for required status-check contexts
 on the base branch. Missing required contexts are pending. Where GitHub requires
 a specific app, the wait verifies the check run's app ID and resolves the commit
-status creator's bot account against GitHub App metadata. The REST status list
-is newest first. The first verified record for a context and app determines that
+status creator's bot account against GitHub App metadata. Commit status contexts
+are case-insensitive and the REST status list is newest first. The first
+verified record for a context and app determines that
 app's state within the bounded read (up to ten pages and the shared request
 deadline). GitHub documents the expected-source requirement without promising
 that protection falls back to an older app success when a different source
@@ -72,3 +73,4 @@ References
 - [GitHub protected branches and expected status sources](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging)
 - [GitHub required status check troubleshooting](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 - [GitHub REST commit status ordering](https://docs.github.com/en/rest/commits/statuses#list-commit-statuses-for-a-reference)
+- [GitHub REST commit status context matching](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status)

@@ -229,6 +229,8 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("github-required-app-status") << "github-required-app-status" << "notify";
         QTest::newRow("github-required-app-latest-failure") << "github-app-failure" << "notify";
         QTest::newRow("github-required-same-name") << "github-required-same-name" << "notify";
+        QTest::newRow("github-required-status-context-case") << "github-status-context-case"
+                                                             << "notify";
         QTest::newRow("github-timeout") << "github-timeout" << "notify";
         QTest::newRow("github-stop") << "github-stop" << "notify";
         QTest::newRow("github-stop-between-reads") << "github-stop-between" << "notify";
@@ -252,11 +254,12 @@ class ManagedTaskIpcTest final : public QObject {
         const bool github = scenario.startsWith("github-");
         const bool requireWorkflowAssociation = scenario == "github-required-workflow-pr";
         const bool sameName = scenario == "github-required-same-name";
+        const bool mixedStatusContext = scenario == "github-status-context-case";
         const bool appFailure = scenario == "github-app-failure";
         const bool requiredWorkflow =
             scenario == "github-required-workflow" || requireWorkflowAssociation;
-        const bool requiredAppStatus =
-            scenario == "github-required-app-status" || sameName || appFailure;
+        const bool requiredAppStatus = scenario == "github-required-app-status" || sameName ||
+                                       appFailure || mixedStatusContext;
         const bool deliverGithub = scenario == "github-resume" || scenario == "github-notify" ||
                                    requiredWorkflow || requiredAppStatus;
         const bool githubStop = scenario.startsWith("github-stop");
@@ -287,6 +290,9 @@ class ManagedTaskIpcTest final : public QObject {
                 "  required=''\n"
                 "  if test -f app-status; then\n"
                 "    required=',{\"context\":\"required-ci\",\"state\":\"SUCCESS\"}'\n"
+                "    if test -f mixed-status-context && test -f release-check; then\n"
+                "      required=',{\"context\":\"REQUIRED-CI\",\"state\":\"SUCCESS\"}'\n"
+                "    fi\n"
                 "    if test -f same-name; then\n"
                 "      required=\"$required\",'{\"name\":\"required-ci\","
                 "\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}'\n"
@@ -333,19 +339,25 @@ class ManagedTaskIpcTest final : public QObject {
                 "\"conclusion\":\"success\"}]}\\n' \"$workflow\" \"$pulls\" ;;\n"
                 "  repos/octo/widgets/commits/*/statuses*)\n"
                 "    status() {\n"
-                "      printf '{\"context\":\"required-ci\",\"state\":\"%s\","
-                "\"creator\":{\"type\":\"%s\",\"login\":\"%s\"}}' \"$1\" \"$2\" \"$3\"\n"
+                "      printf '{\"context\":\"%s\",\"state\":\"%s\","
+                "\"creator\":{\"type\":\"%s\",\"login\":\"%s\"}}' \"${4:-required-ci}\" \"$1\" "
+                "\"$2\" \"$3\"\n"
                 "    }\n"
                 "    printf '['\n"
                 "    if test -f release-check && ! test -f app-failure; then\n"
                 "      status success Bot 'ci-app[bot]'; printf ','\n"
                 "    fi\n"
-                "    status success User somebody\n"
-                "    printf ','; status success Bot 'other-app[bot]'\n"
+                "    if test -f mixed-status-context; then\n"
+                "      status success User somebody REQUIRED-CI\n"
+                "    else\n"
+                "      status success User somebody\n"
+                "      printf ','; status success Bot 'other-app[bot]'\n"
+                "    fi\n"
                 "    if test -f release-check && test -f app-failure; then\n"
                 "      printf ','; status failure Bot 'ci-app[bot]'\n"
                 "    fi\n"
-                "    if test -f same-name || test -f app-failure; then\n"
+                "    if test -f same-name || test -f app-failure || test -f mixed-status-context; "
+                "then\n"
                 "      printf ','; status success Bot 'ci-app[bot]'\n"
                 "    fi\n"
                 "    printf ']\\n' ;;\n"
@@ -387,6 +399,10 @@ class ManagedTaskIpcTest final : public QObject {
             }
             if (appFailure) {
                 QFile regression(directory.filePath("app-failure"));
+                QVERIFY(regression.open(QIODevice::WriteOnly));
+            }
+            if (mixedStatusContext) {
+                QFile regression(directory.filePath("mixed-status-context"));
                 QVERIFY(regression.open(QIODevice::WriteOnly));
             }
             qputenv("PATH", QFile::encodeName(cwd) + ':' + previousPath);

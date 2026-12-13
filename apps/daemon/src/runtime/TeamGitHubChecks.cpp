@@ -183,7 +183,7 @@ std::optional<QJsonArray> readAppStatuses(const QString& program, const QString&
         const auto statuses = response.array();
         for (const auto& value : statuses) {
             const auto status = value.toObject();
-            const QString context = status.value("context").toString();
+            const QString context = status.value("context").toString().toCaseFolded();
             auto sources = remaining.find(context);
             if (sources == remaining.end())
                 continue;
@@ -335,18 +335,22 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
         return false;
     QSet<QString> reportedRuns;
     QSet<QString> reportedStatuses;
-    QHash<QString, QSet<qint64>> expectedStatuses;
     for (const auto& value : checks) {
         const auto check = value.toObject();
         if (const QString name = check.value("name").toString(); !name.isEmpty())
             reportedRuns.insert(name);
-        if (const QString context = check.value("context").toString(); !context.isEmpty()) {
-            reportedStatuses.insert(context);
-            auto sources = required->checks.value(context);
-            sources.remove(0);
-            sources.remove(-1);
-            if (!sources.isEmpty())
-                expectedStatuses.insert(context, sources);
+        if (const QString context = check.value("context").toString(); !context.isEmpty())
+            reportedStatuses.insert(context.toCaseFolded());
+    }
+    // GitHub commit status contexts are case-insensitive. Keep CheckRun names as reported.
+    QHash<QString, QSet<qint64>> expectedStatuses;
+    for (auto entry = required->checks.cbegin(); entry != required->checks.cend(); ++entry) {
+        const QString context = entry.key().toCaseFolded();
+        if (!reportedStatuses.contains(context))
+            continue;
+        for (const qint64 app : entry.value()) {
+            if (app > 0)
+                expectedStatuses[context].insert(app);
         }
     }
     const auto statuses = expectedStatuses.isEmpty()
@@ -357,7 +361,8 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
         return false;
     for (auto entry = required->checks.cbegin(); entry != required->checks.cend(); ++entry) {
         const bool hasRun = reportedRuns.contains(entry.key());
-        const bool hasStatus = reportedStatuses.contains(entry.key());
+        const QString context = entry.key().toCaseFolded();
+        const bool hasStatus = reportedStatuses.contains(context);
         if (!hasRun && !hasStatus) {
             addRequiredResults(counts, {});
             continue;
@@ -370,7 +375,7 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
                 for (const auto& value : *statuses) {
                     const auto status = value.toObject();
                     if (status.value("app_id").toInteger() == app &&
-                        status.value("context") == entry.key())
+                        status.value("context") == context)
                         authoredStatuses.append(status);
                 }
                 addRequiredResults(counts, authoredStatuses);
