@@ -1423,18 +1423,22 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         database.setDatabaseName(directory_.filePath("journal.sqlite3"));
         QVERIFY(database.open());
         QSqlQuery injection(database);
-        const auto rejectedState =
-            afterGit ? QStringLiteral("removed") : QStringLiteral("removing");
-        QVERIFY(injection.exec(
-            QStringLiteral("CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
-                           "WHEN instr(CAST(NEW.document AS TEXT), '\"state\":\"%1\"') > 0 "
-                           "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END")
-                .arg(rejectedState)));
+        if (!afterGit)
+            QVERIFY(injection.exec(
+                "CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
+                "WHEN instr(CAST(NEW.document AS TEXT), '\"state\":\"removing\"') > 0 "
+                "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END"));
         teams_->checkPullRequests(team_);
         QCOMPARE(get(id).state, state::done);
         const auto waiting = afterGit ? QJsonValue("removing") : QJsonValue("ready");
         if (afterGit) {
+            host_.holdAnswers = true;
             QTRY_COMPARE(host_.removals.size(), 1);
+            QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
+            QVERIFY(injection.exec("CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
+                                   "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END"));
+            host_.holdAnswers = false;
+            host_.answer();
         } else {
             QTRY_VERIFY(!teams_->cleanupJson(team_)
                              .value("last")
