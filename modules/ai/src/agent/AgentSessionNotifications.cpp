@@ -185,7 +185,7 @@ void AgentSessionManager::handleUserInputRequest(const QJsonValue& requestId,
 void AgentSessionManager::answerDecision(const QString& worktreePath, const QString& messageKey,
                                          const QString& choiceId) {
     const auto session = sessions_.value(normalizedPath(worktreePath));
-    if (!session || session->running)
+    if (!session)
         return;
     for (int i = session->messages.size() - 1; i >= 0; --i) {
         auto row = session->messages.at(i);
@@ -195,6 +195,9 @@ void AgentSessionManager::answerDecision(const QString& worktreePath, const QStr
         if (state != "open" && state != "error")
             return;
         const auto data = QJsonObject::fromVariantMap(row.value("decisionData").toMap());
+        // A chat reply waits for the turn to end; a team decision is answered as on the board.
+        if (session->running && !data.contains("team_decision_id"))
+            return;
         const auto item = row.value("itemId").toString();
         const auto generation = data.value("session_generation").toInteger();
         if (data.value("session_id") != session->threadId || generation < 1)
@@ -217,6 +220,15 @@ void AgentSessionManager::answerDecision(const QString& worktreePath, const QStr
                 if (current.value("status") != "pending")
                     return; // The journal echo is authoritative and may arrive first.
                 const auto code = response.value("error_code").toString();
+                // A team decision answers at once, or was answered already on the board.
+                if (const auto receipt = response.value("receipt").toObject(); !receipt.isEmpty()) {
+                    auto data = current.value("decisionData").toMap();
+                    data.insert("receipt", receipt.toVariantMap());
+                    current.insert("decisionData", data);
+                    current.insert("status", "answered");
+                    updateMessage(session, index, current);
+                    return;
+                }
                 const bool expired = code == "stale_decision" || code == "stale_generation" ||
                                      code == "decision_already_answered" ||
                                      code == "session_not_found";
@@ -366,6 +378,9 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
             auto data = row.value("decisionData").toMap();
             if ((!requestId.isEmpty() && data.value("request_id") != requestId) ||
                 (followingTurn > 0 && data.value("turn_sequence").toLongLong() >= followingTurn))
+                continue;
+            // A team decision is settled by the team's answer, not by the leader's next turn.
+            if (data.contains("team_decision_id"))
                 continue;
             const bool answered =
                 (receipt.value("source") == "owner" &&

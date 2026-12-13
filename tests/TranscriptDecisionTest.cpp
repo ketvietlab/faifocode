@@ -145,3 +145,76 @@ void AgentWorkspaceViewTest::decisionCardUsesOneExplicitActionAndKeepsComposer()
     QCOMPARE(typed.size(), 1);
     QCOMPARE(replies.size(), 1);
 }
+
+// A leader's card for a team decision reads as the board: the decision's id, its context and
+// every choice in full with the recommendation. It stays open across the leader's turns while
+// the decision is, and can be answered while the leader works.
+void AgentWorkspaceViewTest::teamDecisionCardShowsTheBoardDecision() {
+    const QString standard =
+        QStringLiteral("Standard flow: review #93, leader merges into integration, the owner "
+                       "promotes integration to develop, then cut release/0.3.4 for staging");
+    const QJsonObject request{
+        {"request_id", "team-decision"},
+        {"revision", 1},
+        {"turn_sequence", 1},
+        {"team_decision_id", "D-11"},
+        {"summary", "Which path takes Cinder Trail #93 to staging?"},
+        {"context", "PR #93 adds offline trail restoration to the trail picker."},
+        {"choices", QJsonArray{QJsonObject{{"id", "choice-1"},
+                                           {"label", standard},
+                                           {"reply", standard},
+                                           {"recommended", true}},
+                               QJsonObject{{"id", "choice-2"},
+                                           {"label", "Hotfix from staging"},
+                                           {"reply", "Hotfix from staging"},
+                                           {"recommended", false}}}}};
+    const auto page = [&](const QJsonObject& receipt) {
+        // Not the leader's current request: the team decision itself keeps it open.
+        QJsonObject data{{"decision_request", request}, {"status", "completed"}};
+        if (receipt.isEmpty())
+            data.insert("decision_open", true);
+        else
+            data.insert("decision_resolution", receipt);
+        return daemonWindowMessages(
+                   {{"events", QJsonArray{QJsonObject{{"turn_sequence", 1},
+                                                      {"cursor", 5},
+                                                      {"event_type", "turn.completed"},
+                                                      {"payload", data}}}}})
+            .first()
+            .toMap();
+    };
+    const auto open = page({});
+    QCOMPARE(open.value("status").toString(), "open");
+    const auto answered = page({{"source", "team"},
+                                {"request_id", "team-decision"},
+                                {"choice_id", "choice-1"},
+                                {"label", standard},
+                                {"sent_at", "2026-12-13T05:33:00.000Z"}});
+    QCOMPARE(answered.value("status").toString(), "answered");
+
+    faifocode::AgentWorkspaceView view;
+    view.resize(1024, 700);
+    view.setSessionState("Lead", "Working…", true);
+    view.resetMessages({open}, "team-decision");
+    view.show();
+    auto* root = view.quickView()->rootObject();
+    QQuickItem* card = nullptr;
+    QTRY_VERIFY((card = findVisibleItem(root, "agentDecisionCard")) != nullptr);
+    QCOMPARE(card->property("label").toString(), QStringLiteral("Team decision D-11"));
+    auto* context = findVisibleItem(root, "decisionContext");
+    QVERIFY(context);
+    QCOMPARE(context->property("text").toString(), request.value("context").toString());
+    auto* recommended = findVisibleItem(root, "decisionChoice-choice-1");
+    QVERIFY(recommended);
+    QCOMPARE(recommended->property("text").toString(), standard + " · Recommended");
+    // Answerable while the leader's turn runs, as on the board.
+    QVERIFY(recommended->isEnabled());
+    view.updateMessage(0, answered);
+    QTRY_VERIFY(!findVisibleItem(root, "decisionChoice-choice-1")->isEnabled());
+    QCOMPARE(findVisibleItem(root, "decisionChoice-choice-1")->property("text").toString(),
+             "✓ " + standard + " · Recommended");
+    QVERIFY(!findVisibleItem(root, "decisionChoice-choice-2")
+                 ->property("text")
+                 .toString()
+                 .startsWith("✓"));
+}

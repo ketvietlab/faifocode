@@ -177,6 +177,12 @@ void MainWindow::updateTeamRoles() {
                          : QString{}},
                     {QStringLiteral("label"), team_roles::label(role)},
                     {QStringLiteral("color"), team_roles::color(role).name()}};
+                // The agent the team moves this member to on its next turn (team.provider.set):
+                // the composer names it at once instead of after that turn.
+                if (const QJsonObject pending =
+                        member.value(QStringLiteral("pending_switch")).toObject();
+                    !pending.value(QStringLiteral("provider")).toString().isEmpty())
+                    entry.insert(QStringLiteral("pending_switch"), pending.toVariantMap());
                 const auto round = team.value("planning_round").toObject();
                 if (role == "leader" && teams_->planningSupported() &&
                     !round.value("commit").toString().isEmpty()) {

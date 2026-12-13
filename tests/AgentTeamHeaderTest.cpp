@@ -1,6 +1,7 @@
 #include "AgentWorkspaceViewTest.h"
 #include "FaifoAppearance.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
 
 #include <QAccessible>
 #include <QQuickView>
@@ -148,4 +149,71 @@ void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
     QVERIFY(qAbs(chip->width() - cap) <= 1);
     QVERIFY(title->mapToItem(root, QPointF(title->width(), 0)).x() <=
             chip->mapToItem(root, QPointF()).x());
+}
+
+// T-2: a team's provider switch shows in the member's composer as soon as the team records it.
+// An idle member's next turn runs on the new agent, so the composer names it; a working member
+// keeps its agent for this turn, and the composer says the new one comes after it.
+void AgentWorkspaceViewTest::composerNamesTheTeamsProviderSwitch() {
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.setActivePath(QDir::tempPath());
+    view.resize(1200, 700);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    const auto model = [](const QString& id, const QString& name, const QString& provider,
+                          bool preferred) {
+        return QVariantMap{{"provider", provider},
+                           {"model", id},
+                           {"id", id},
+                           {"displayName", name},
+                           {"isDefault", preferred},
+                           {"defaultReasoningEffort", QString{}},
+                           {"supportedReasoningEfforts", QVariantList{}},
+                           {"permissions", faifocode::CodexAppServer::permissionProfiles()},
+                           {"defaultPermission", "workspace-write"}};
+    };
+    view.setConversations({conversation("s-dev")});
+    view.setConversationConfiguration({{"model", "astra"},
+                                       {"effort", ""},
+                                       {"permission", "workspace-write"},
+                                       {"provider", "codex"}});
+    view.setModels({model("astra", "GPT-6-Astra", "codex", true),
+                    model("sonnet", "Claude Sonnet", "claude", false),
+                    model("opus", "Claude Opus", "claude", true)});
+    QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("codex"));
+    const auto label = [root] {
+        QVariant text;
+        QMetaObject::invokeMethod(root, "composerModelText", Qt::DirectConnection,
+                                  Q_RETURN_ARG(QVariant, text));
+        return text.toString();
+    };
+    QVERIFY2(label().startsWith("Codex · "), qPrintable(label()));
+
+    // The member is working: this turn stays on Codex.
+    view.setSessionState("Cart", "Working…", true);
+    QVariantMap role{{"team_id", "7"}, {"role", "developer"}};
+    role.insert("pending_switch", QVariantMap{{"provider", "claude"}, {"model", ""}});
+    view.setTeamRoles({{"s-dev", role}});
+    QTRY_VERIFY2(label().endsWith("→  Claude after this turn"), qPrintable(label()));
+    QVERIFY2(label().startsWith("Codex · "), qPrintable(label()));
+    QCOMPARE(root->property("selectedProvider").toString(), QStringLiteral("codex"));
+
+    // The turn ended: the next one runs on Claude's default model.
+    view.setSessionState("Cart", "Ready", false);
+    QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("claude"));
+    QCOMPARE(root->property("selectedModel").toString(), QStringLiteral("opus"));
+    QVERIFY2(label().startsWith("Claude · Opus"), qPrintable(label()));
+    QVERIFY(!label().contains("after this turn"));
+
+    // The switch took effect: the conversation's own settings say Claude now.
+    view.setConversationConfiguration({{"model", "opus"},
+                                       {"effort", ""},
+                                       {"permission", "workspace-write"},
+                                       {"provider", "claude"}});
+    view.setTeamRoles({{"s-dev", QVariantMap{{"team_id", "7"}, {"role", "developer"}}}});
+    QTRY_COMPARE(root->property("selectedModel").toString(), QStringLiteral("opus"));
+    QCOMPARE(root->property("selectedProvider").toString(), QStringLiteral("claude"));
 }

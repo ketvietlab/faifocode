@@ -11,10 +11,12 @@ namespace faifocode::sidebar_list {
 
 // Conversations a repository shows before "Show N more".
 inline constexpr int kPreviewConversationCount = 5;
-// Newest rows stay first. Running and selected conversations keep a slot even when that pushes
-// the visible set past five. All of them with `showAll`.
+// The five newest, plus every running or selected conversation and every one in `revealed`:
+// those are added, never take one of the five, so selecting a conversation further down does
+// not hide the fifth row. All of them with `showAll`.
 [[nodiscard]] QSet<QString> previewedConversationIds(const QVariantList& conversations,
-                                                     bool showAll);
+                                                     bool showAll,
+                                                     const QSet<QString>& revealed = {});
 
 // A conversation's state as the sidebar shows it.
 [[nodiscard]] faifo::ConversationStatus conversationStatus(const QVariantMap& conversation);

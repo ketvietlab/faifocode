@@ -58,12 +58,16 @@ QJsonObject decisionTool() {
         {"description",
          "Call before your final answer when work needs an owner decision. Include explicit "
          "choices for a scoped approval, including a way to decline. Without choices, the "
-         "owner replies in chat as usual. A choice sends a chat reply only. This is not a team "
-         "decision, provider approval, or permission to act before the owner replies."},
+         "owner replies in chat as usual. A choice sends a chat reply only. It is not a provider "
+         "approval or permission to act before the owner replies. A team leader asking about "
+         "one of its open team decisions passes team_decision_id and no choices: the owner then "
+         "sees the decision as the board shows it and answers it once, here or on the board."},
         {"inputSchema",
          schema({{"summary",
                   boundedText(QStringLiteral("What needs a decision and its exact scope."), 600)},
-                 {"choices", choices}},
+                 {"choices", choices},
+                 {"team_decision_id",
+                  boundedText(QStringLiteral("An open decision of your team, such as D-11."), 32)}},
                 {QStringLiteral("summary")})}};
 }
 

@@ -188,6 +188,8 @@ class SidebarRepositoryList final : public QWidget {
     QPoint pressPosition_;
     bool teamsAvailable_{false};
     QSet<QString> showAllPaths_;
+    // Conversations selected while the window was open; their rows stay in the preview.
+    QSet<QString> revealedIds_;
     // Completion is new until the user opens that conversation during this application session.
     QSet<QString> seenConversationIds_;
     bool built_{false};

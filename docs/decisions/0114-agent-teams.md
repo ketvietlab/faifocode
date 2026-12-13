@@ -288,6 +288,22 @@ individually with `team.decision.answer`. Batch submission for paired devices is
 separate follow-up. If several budget or stall answers are submitted together, a
 pause answer takes precedence over a resume answer regardless of their order.
 
+*Amended (2026-12-13)*: the leader asks the user about a team decision in its own
+conversation as that decision, not as a copy. `request_user_decision` takes
+`team_decision_id` (`D-N`, at most 32 characters of `[A-Za-z0-9_-]`) with no choices; a
+summary that starts with an open decision's id links it the same way. The decision must be
+open and the caller the team's leader, or the call is refused with `invalid_payload`. The
+card then carries the board's question as its summary, its context, and every choice in
+full with the recommendation. Answering the card answers the board's decision through the
+same path as `team.decision.answer` (actor `user`), even while the leader's turn runs, and
+sends no chat reply: the leader learns the answer once, from the team's `decision`
+message. The answer comes back as a receipt `{source: "team", request_id, choice_id,
+label, sent_at}`; a second answer gets `decision_already_answered` with the first one's
+receipt, and a withdrawn decision `stale_decision`. The transcript window marks a linked
+card `decision_open` while its decision is open and adds the receipt once it is answered,
+on the card or on the board. A card open in the window when the board answers it shows
+the answer when the window is read again.
+
 ### 4. A lane is a name; the leader renames it (decided, amended by T-10)
 
 A developer's lane is a name for its part of the work, such as "Web" or "Payments". The

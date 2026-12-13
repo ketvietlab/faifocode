@@ -22,6 +22,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMetaObject>
+#include <QPointer>
 #include <QProgressBar>
 #include <QSet>
 #include <QSettings>
@@ -361,7 +362,7 @@ void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
 
     QVariantList conversations;
-    for (int index = 0; index < 7; ++index) {
+    for (int index = 0; index < 9; ++index) {
         conversations.append(QVariantMap{{"id", QStringLiteral("thread-%1").arg(index)},
                                          {"title", QStringLiteral("Conversation %1").arg(index)},
                                          {"status", QStringLiteral("Completed")},
@@ -372,11 +373,15 @@ void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
                                          {"path", QStringLiteral("/repo/develop")}});
     }
     faifocode::ActivityBar bar;
-    bar.setRepositories({{QStringLiteral("/repo"), QStringLiteral("repo"), true, conversations},
-                         {QStringLiteral("/other"), QStringLiteral("other"), false, {}}});
-    // Only the five previewed rows are built until "Show 2 more" adds the rest.
+    const auto present = [&bar](const QVariantList& listed) {
+        bar.setRepositories({{QStringLiteral("/repo"), QStringLiteral("repo"), true, listed},
+                             {QStringLiteral("/other"), QStringLiteral("other"), false, {}}});
+    };
+    present(conversations);
+    // The five newest, then the running and the selected conversation further down, are built
+    // until "Show 2 more" adds the rest. Those two are added: they never take one of the five.
     QCOMPARE(bar.findChildren<QAbstractButton*>(QStringLiteral("productConversationButton")).size(),
-             5);
+             7);
     const auto visibleIds = [&bar] {
         QSet<QString> ids;
         for (auto* row :
@@ -386,19 +391,44 @@ void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
         }
         return ids;
     };
-    QCOMPARE(visibleIds().size(), 5);
-    QVERIFY(visibleIds().contains(QStringLiteral("thread-0")));
-    QVERIFY(visibleIds().contains(QStringLiteral("thread-5")));
-    QVERIFY(visibleIds().contains(QStringLiteral("thread-6")));
-    QVERIFY(!visibleIds().contains(QStringLiteral("thread-3")));
-    QVERIFY(!visibleIds().contains(QStringLiteral("thread-4")));
+    QSet<QString> shown;
+    for (int index = 0; index < 7; ++index)
+        shown.insert(QStringLiteral("thread-%1").arg(index));
+    QCOMPARE(visibleIds(), shown);
+
+    // Opening another conversation moves no row: the one left keeps its place, the five stay.
+    const auto row = [&bar](const QString& id) -> QAbstractButton* {
+        for (auto* found :
+             bar.findChildren<QAbstractButton*>(QStringLiteral("productConversationButton")))
+            if (found->property("conversationId").toString() == id && found->isVisibleTo(&bar))
+                return found;
+        return nullptr;
+    };
+    QPointer<QAbstractButton> fourth = row(QStringLiteral("thread-4"));
+    QPointer<QAbstractButton> left = row(QStringLiteral("thread-6"));
+    QVERIFY(fourth && left);
+    const auto reselect = [&conversations](const QString& id) {
+        QVariantList listed;
+        for (QVariant value : std::as_const(conversations)) {
+            QVariantMap conversation = value.toMap();
+            conversation.insert("selected", conversation.value("id").toString() == id);
+            listed.append(conversation);
+        }
+        return listed;
+    };
+    present(reselect({})); // the switch passes through a refresh with nothing selected
+    present(reselect(QStringLiteral("thread-0")));
+    QCOMPARE(visibleIds(), shown);
+    QCOMPARE(row(QStringLiteral("thread-4")), fourth.data());
+    QCOMPARE(row(QStringLiteral("thread-6")), left.data());
 
     auto* showMore =
         bar.findChild<QAbstractButton*>(QStringLiteral("productShowMoreConversations"));
     QVERIFY(showMore);
     QVERIFY(!showMore->isHidden());
+    QCOMPARE(showMore->text(), QStringLiteral("Show 2 more"));
     showMore->click();
-    QCOMPARE(visibleIds().size(), 7);
+    QCOMPARE(visibleIds().size(), 9);
     QVERIFY(showMore->isHidden());
 
     const auto groups =
@@ -415,7 +445,8 @@ void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
              QStringList{QStringLiteral("/repo")});
     groups.at(1)->click();
     QCOMPARE(activation.count(), 0);
-    QCOMPARE(visibleIds().size(), 5);
+    // Folding ends "Show more"; the conversations opened or running keep their rows.
+    QCOMPARE(visibleIds(), shown);
     QVERIFY(groups.at(1)->accessibleDescription().startsWith(QStringLiteral("Expanded, ")));
     groups.at(0)->click();
     QCOMPARE(activation.count(), 1);

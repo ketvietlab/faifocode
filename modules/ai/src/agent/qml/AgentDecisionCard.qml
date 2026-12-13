@@ -12,9 +12,24 @@ Kit.FaifoQuestionCard {
     signal choiceSubmitted(string choiceId)
 
     readonly property var receipt: decision.receipt || ({})
+    // A team decision shows as the board does: its question, context and every choice in full.
+    readonly property string teamDecisionId: decision.team_decision_id || ""
     readonly property bool editable: actionsEnabled && (decisionStatus === "open" || decisionStatus === "error")
-    label: qsTr("Reply requested")
+    label: teamDecisionId.length > 0 ? qsTr("Team decision %1").arg(teamDecisionId) : qsTr("Reply requested")
     question: decision.summary || ""
+
+    Text {
+        objectName: "decisionContext"
+        width: parent.width
+        visible: text.length > 0
+        text: root.decision.context || ""
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        color: Kit.FaifoTheme.t.textSecondary
+        font.family: Kit.FaifoTheme.fontFamily
+        font.pixelSize: Kit.FaifoTheme.px(13, Kit.FaifoTheme.zoom)
+        lineHeight: 1.2
+    }
 
     Flow {
         width: parent.width
@@ -25,8 +40,9 @@ Kit.FaifoQuestionCard {
             Kit.FaifoButton {
                 id: choice
                 required property var modelData
+                readonly property bool chosen: root.decisionStatus === "answered" && root.receipt.choice_id === modelData.id
                 objectName: "decisionChoice-" + modelData.id
-                text: modelData.label
+                text: (chosen ? "✓ " : "") + modelData.label + (modelData.recommended ? qsTr(" · Recommended") : "")
                 Accessible.description: qsTr("Sends: %1").arg(modelData.reply)
                 activeFocusOnTab: true
                 enabled: root.editable
@@ -55,6 +71,8 @@ Kit.FaifoQuestionCard {
         model: root.editable ? (root.decision.choices || []) : []
         Text {
             required property var modelData
+            // A team decision's choice is its own answer: nothing else is sent.
+            visible: modelData.reply !== modelData.label
             width: parent.width
             text: qsTr("%1 sends “%2”").arg(modelData.label).arg(modelData.reply)
             textFormat: Text.PlainText
@@ -81,7 +99,9 @@ Kit.FaifoQuestionCard {
             }
             case "expired": return qsTr("This request is no longer active.");
             case "error": return root.decision.error || qsTr("Reply not confirmed. Try again or use the composer.");
-            default: return qsTr("Choose a reply or write your own below.");
+            default: return root.teamDecisionId.length > 0
+                     ? qsTr("Your answer here also closes %1 on the team board.").arg(root.teamDecisionId)
+                     : qsTr("Choose a reply or write your own below.");
             }
         }
         color: Kit.FaifoTheme.t.textSecondary

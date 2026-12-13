@@ -3,8 +3,10 @@
 #include "ui/Theme.h"
 
 #include <QAbstractTextDocumentLayout>
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QFile>
+#include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickTextDocument>
 #include <QQuickView>
@@ -91,6 +93,71 @@ class ChatMarkdownTest final : public QObject {
         auto* reveal = menu->findChild<QObject*>("revealTranscriptFileMenuItem");
         QVERIFY(reveal);
         QVERIFY(reveal->property("visible").toBool());
+        // A file link's own menu: open, reveal and copy its path; not the conversation's items.
+        const auto shown = [menu](const char* name) {
+            auto* item = menu->findChild<QObject*>(QString::fromLatin1(name));
+            return item != nullptr && item->property("visible").toBool();
+        };
+        QVERIFY(shown("openTranscriptFileMenuItem"));
+        QVERIFY(shown("copyTranscriptFilePathMenuItem"));
+        QVERIFY(!shown("openTranscriptLinkMenuItem"));
+        QVERIFY(!shown("copyTranscriptConversationMenuItem"));
+        QVERIFY(!shown("forkTranscriptConversationMenuItem"));
+        QVERIFY(QMetaObject::invokeMethod(
+            menu->findChild<QObject*>("copyTranscriptFilePathMenuItem"), "triggered"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), QFileInfo(file).canonicalFilePath());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // A web link's: open it and copy its address.
+        const QString web = QStringLiteral("https://example.com/pull/2796");
+        view.resetMessages(
+            {QVariantMap{{"kind", "assistant"}, {"body", "PR [ready](" + web + ") now."}}});
+        QTRY_VERIFY((body = findItem(view.quickView()->rootObject(), "messageBody")) != nullptr);
+        QTRY_VERIFY(qvariant_cast<QQuickTextDocument*>(body->property("textDocument"))
+                        ->textDocument()
+                        ->toPlainText()
+                        .contains("ready"));
+        document =
+            qvariant_cast<QQuickTextDocument*>(body->property("textDocument"))->textDocument();
+        const int webPosition = document->toPlainText().indexOf("ready");
+        QTest::qWait(100);
+        const auto webBlock = document->findBlock(webPosition);
+        const auto webLine =
+            webBlock.layout()->lineForTextPosition(webPosition - webBlock.position());
+        const auto webRect = document->documentLayout()->blockBoundingRect(webBlock);
+        const QPointF webPoint(webRect.left() +
+                                   webLine.cursorToX(webPosition - webBlock.position() + 1),
+                               webRect.top() + webLine.y() + webLine.height() / 2);
+        QTest::mouseClick(view.quickView(), Qt::RightButton, Qt::NoModifier,
+                          body->mapToScene(webPoint).toPoint());
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(menu->property("linkHref").toString(), web);
+        QVERIFY(shown("openTranscriptLinkMenuItem"));
+        QVERIFY(shown("copyTranscriptLinkMenuItem"));
+        QVERIFY(!shown("openTranscriptFileMenuItem"));
+        QVERIFY(!shown("revealTranscriptFileMenuItem"));
+        QVERIFY(!shown("copyTranscriptConversationMenuItem"));
+        QVERIFY(QMetaObject::invokeMethod(menu->findChild<QObject*>("copyTranscriptLinkMenuItem"),
+                                          "triggered"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), web);
+        QDesktopServices::setUrlHandler("https", this, "captureUrl");
+        openedUrls_.clear();
+        QVERIFY(QMetaObject::invokeMethod(menu->findChild<QObject*>("openTranscriptLinkMenuItem"),
+                                          "triggered"));
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(openedUrls_, QList<QUrl>{QUrl(web)});
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // Anywhere else the conversation's own items are back.
+        QTest::mouseClick(
+            view.quickView(), Qt::RightButton, Qt::NoModifier,
+            body->mapToScene(QPointF(body->width() / 2, body->height() + 24)).toPoint());
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(shown("copyTranscriptConversationMenuItem"));
+        QVERIFY(!shown("openTranscriptLinkMenuItem"));
+        QMetaObject::invokeMethod(menu, "close");
         QVERIFY(view.revealableFilePath("https://example.com/file.csv").isEmpty());
         QVERIFY(view.revealableFilePath(directory.filePath("missing.csv")).isEmpty());
         QCOMPARE(view.revealableFilePath(file.fileName() + ":12:3"),

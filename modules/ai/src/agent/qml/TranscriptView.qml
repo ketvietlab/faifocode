@@ -154,6 +154,8 @@ Flickable {
             const focused = transcript.Window.activeFocusItem;
             transcriptContextMenu.selectionItem = focused && typeof focused.selectedText === "string" && focused.selectedText.length > 0 ? focused : null;
             transcriptContextMenu.fileTarget = "";
+            transcriptContextMenu.linkHref = "";
+            transcriptContextMenu.linkCursor = 0;
             const pos = eventPoint.position;
             const row = transcript.itemAtIndex(transcript.indexAt(pos.x, pos.y + transcript.contentY));
             const body = row ? row.readingTextItem : null;
@@ -161,6 +163,8 @@ Flickable {
                 const local = body.mapFromItem(transcript, pos.x, pos.y);
                 if (local.x >= 0 && local.y >= 0 && local.x < body.width && local.y < body.height) {
                     const href = transcript.host.messageLinkAt(body.textDocument, body.positionAt(local.x, local.y));
+                    transcriptContextMenu.linkHref = href;
+                    transcriptContextMenu.linkCursor = row.resourceEventCursor || 0;
                     transcriptContextMenu.fileTarget = transcript.host.revealableFilePath(href);
                 }
             }

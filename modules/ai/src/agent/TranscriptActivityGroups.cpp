@@ -118,12 +118,29 @@ void ActivityTally::addServer(const QString& server, const int steps) {
 QString activityGroupLatest(const QVariantMap& row) {
     QString title = row.value(QStringLiteral("title")).toString().trimmed();
     const QString subtype = row.value(QStringLiteral("subtype")).toString();
-    if (subtype == QStringLiteral("command") && (title.startsWith(QStringLiteral("Running: ")) ||
-                                                 title.startsWith(QStringLiteral("Ran: ")))) {
+    const QString description =
+        row.value(QStringLiteral("commandDescription")).toString().simplified();
+    if (subtype == QStringLiteral("command") && !description.isEmpty()) {
+        // What the agent said the command is for: the step it is on, in its own words.
+        title = description;
+    } else if (subtype == QStringLiteral("command") &&
+               (title.startsWith(QStringLiteral("Running: ")) ||
+                title.startsWith(QStringLiteral("Ran: ")))) {
+        const bool running = row.value(QStringLiteral("running")).toBool() ||
+                             title.startsWith(QStringLiteral("Running: "));
+        const QString command = row.value(QStringLiteral("command")).toString().trimmed();
+        // Until its input arrives a tool call names only the tool ("Bash"), not a program.
+        const QString tool = row.value(QStringLiteral("sanitizedPayload"))
+                                 .toMap()
+                                 .value(QStringLiteral("tool"))
+                                 .toString();
         const QString executable =
-            commandExecutable(row.value(QStringLiteral("command")).toString());
-        if (!executable.isEmpty())
-            title = QStringLiteral("Ran %1").arg(executable);
+            command.isEmpty() || command == tool ? QString{} : commandExecutable(command);
+        title =
+            executable.isEmpty()
+                ? (running ? QStringLiteral("Running a command") : QStringLiteral("Ran a command"))
+                : (running ? QStringLiteral("Running %1") : QStringLiteral("Ran %1"))
+                      .arg(executable);
     } else if (subtype == QStringLiteral("fileRead") &&
                (title.startsWith(QStringLiteral("Read: ")) ||
                 title.startsWith(QStringLiteral("Reading: ")))) {

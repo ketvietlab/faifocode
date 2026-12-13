@@ -622,8 +622,10 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
             continue;
         if (type == "turn.completed") {
             const auto request = data.value("decision_request").toObject();
+            // A team decision stays answerable from any turn while the team's is open.
             const bool active =
-                page.value("active_decision_request_id") == request.value("request_id");
+                page.value("active_decision_request_id") == request.value("request_id") ||
+                data.value("decision_open").toBool();
             const auto card =
                 decisionCard(request, active, data.value("decision_resolution").toObject());
             if (!card.isEmpty())

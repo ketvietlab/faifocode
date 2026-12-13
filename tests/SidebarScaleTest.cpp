@@ -93,8 +93,8 @@ class SidebarScaleTest final : public QObject {
         QVERIFY(!more->isVisibleTo(&list));
     }
 
-    // A running conversation far down the history keeps one of the five slots, so its row is
-    // built.
+    // A running conversation far down the history is built as a row of its own, after the five
+    // it does not displace: the rows above it keep their places.
     void aRunningConversationOutsideThePreviewIsBuilt() {
         SidebarRepositoryList list;
         SidebarRepository alpha = repository("alpha", 50);
@@ -103,8 +103,11 @@ class SidebarScaleTest final : public QObject {
         old.insert("running", true);
         alpha.conversations[30] = old;
         list.setRepositories({alpha});
-        QCOMPARE(rowTitles(groupOf(list, "alpha")).size(), 5);
+        QCOMPARE(rowTitles(groupOf(list, "alpha")).size(), 6);
         QVERIFY(rowTitles(groupOf(list, "alpha")).contains("Title alpha30"));
+        for (int index = 0; index < 5; ++index)
+            QVERIFY(rowTitles(groupOf(list, "alpha"))
+                        .contains(QStringLiteral("Title alpha%1").arg(index)));
     }
 
     // A title changing in one repository rebuilds that group only, and a title further down the
