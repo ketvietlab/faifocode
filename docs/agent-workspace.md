@@ -934,10 +934,11 @@ The live test explicitly selects `gpt-5.6-luna` with medium reasoning effort.
 
 ## Composer and provider capabilities
 
-Desktop shows a sent message from the current daemon's journal, not from a
-local optimistic copy. If a stopped provider is still settling and refuses a
-send before journaling it, the conversation shows **Unsent message** above
-the composer. **Retry message** sends the same command ID, content, attachments
+Desktop shows a sent message at once, as a local row carrying the send's client
+message ID. The daemon journals the prompt and echoes that ID; the echo claims the
+row, and a window reloaded before the echo keeps it at the end. If a stopped provider
+is still settling and refuses a send before journaling it, the local row is removed
+and the conversation shows **Unsent message** above the composer. **Retry message** sends the same command ID, content, attachments
 and execution context. The owner can also discard the unsent message. A newer
 draft and its attachments are independent of the retry. Desktop remembers the
 unsent message for the lifetime of its session manager and never resends it

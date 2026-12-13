@@ -905,10 +905,9 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     // being appended as a second copy of the same prompt.
     session->pendingClientMessageId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     userMessage.insert(QStringLiteral("clientMessageId"), session->pendingClientMessageId);
-    // Current daemons publish the user row only after journal admission. Keep the
-    // local projection for providers without a transcript window.
-    if (!server_->hasDaemonTranscriptWindow())
-        appendMessage(session, userMessage);
+    // Shown at once. The daemon journals the prompt and echoes this id, which claims the row;
+    // a refused prompt loses it again and waits under Unsent message instead.
+    appendMessage(session, userMessage);
     if (configurationChanged) {
         persistWorkspace(session->path);
         emitConfiguration(session);

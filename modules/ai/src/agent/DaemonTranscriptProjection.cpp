@@ -879,8 +879,12 @@ QVariantList daemonWindowMessages(const QJsonObject& page) {
             }
         } else
             continue; // Includes command output and non-transcript lifecycle events.
-        if (type == "user.message")
+        if (type == "user.message") {
             entry.insert("timestamp", event.value("sent_at").toString());
+            // A reloaded window recognises the prompt Desktop showed before the echo.
+            if (const auto id = data.value("client_message_id").toString(); !id.isEmpty())
+                entry.insert("clientMessageId", id);
+        }
         if (type == "item.completed")
             entry.insert("resourceEventCursor", event.value("cursor").toInteger());
         entry.insert("itemId", itemId);

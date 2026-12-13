@@ -700,6 +700,17 @@ AgentSessionManager::PreparedDaemonWindow AgentSessionManager::prepareDaemonWind
                 live.append(message);
         if (!live.isEmpty())
             projected = mergeDaemonHistory(projected, live);
+        // A prompt shown before the journal echoed it stays at the end until the echo claims it.
+        QSet<QString> journaled;
+        for (const auto& value : std::as_const(projected))
+            if (const auto id = value.toMap().value("clientMessageId").toString(); !id.isEmpty())
+                journaled.insert(id);
+        for (const auto& message : basis) {
+            const auto id = message.value("clientMessageId").toString();
+            if (message.value("kind") == "user" && message.value("itemId").toString().isEmpty() &&
+                !id.isEmpty() && !journaled.contains(id))
+                projected.append(message);
+        }
     } else if (newer)
         projected = mergeDaemonHistory(current, projected);
     else

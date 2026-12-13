@@ -371,6 +371,8 @@ class AgentSessionManager final : public QObject {
     void callBackgroundTask(const QString& worktreePath, const QString& taskId,
                             const QString& action, const QJsonObject& parameters = {});
     int appendMessage(const SessionPtr& session, QVariantMap message);
+    // Removes the local copy of a sent prompt the daemon never journaled.
+    void removeLocalUserMessage(const SessionPtr& session, const QString& clientMessageId);
     [[nodiscard]] int messageIndexForItem(const SessionPtr& session, const QString& itemId);
     void updateMessage(const SessionPtr& session, int index, QVariantMap message);
     void appendAgentDelta(const SessionPtr& session, const QString& itemId, const QString& delta);

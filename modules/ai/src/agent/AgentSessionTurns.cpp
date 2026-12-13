@@ -213,6 +213,10 @@ void AgentSessionManager::dispatchTurn(const SessionPtr& session, const QJsonObj
                        // A journal echo can settle this retry before the IPC reply arrives.
                        if (retrying && session->unsentTurn.isEmpty())
                            return;
+                       // Nothing was journaled: the prompt's local row goes, whether it
+                       // waits under Unsent message or the turn failed.
+                       removeLocalUserMessage(session,
+                                              params.value("clientMessageId").toString());
                        const auto retry = result.value("retryStart").toObject();
                        if (!retry.isEmpty() || retrying) {
                            session->unsentTurn = params;
