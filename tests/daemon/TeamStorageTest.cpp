@@ -1448,6 +1448,7 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
                              .isEmpty());
         }
         QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
+        QCOMPARE(historyOf(id, "worktree_removed"), 0);
         QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
         QCOMPARE(QFileInfo::exists(path), !afterGit);
         QCOMPARE(host_.cleanupAgentCalls.size(), 1);
@@ -1473,6 +1474,7 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QCOMPARE(host_.removals.size(), afterGit && restart ? 2 : 1);
         QCOMPARE(host_.cleanupAgentCalls.size(), 1);
         QVERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(historyOf(id, "worktree_removed"), 1);
     }
 
     void aMissingCheckoutReconcilesBeforeDispatchOrAfterTheLastTimeout_data() {

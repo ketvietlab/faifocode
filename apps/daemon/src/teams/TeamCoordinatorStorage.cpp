@@ -278,7 +278,13 @@ void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId
                                             const QJsonObject& dispatch, const QStringList& moved,
                                             const QStringList& stayed, RemovalAnswer done) {
     Team* now = mutableTeam(teamId);
-    Task* removed = now ? now->task(taskId) : nullptr;
+    if (!now) {
+        done({.error = std::nullopt, .teamId = teamId}, {});
+        return;
+    }
+    // Snapshot before taking a mutable task pointer so QList detaches on lookup.
+    const Team before = *now;
+    Task* removed = now->task(taskId);
     const QString note =
         stayed.isEmpty()
             ? QString{}
@@ -291,7 +297,6 @@ void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId
         done({.error = std::nullopt, .teamId = teamId}, note);
         return;
     }
-    const Team before = *now;
     removed->worktree.clear();
     if (!removed->mergedWorktreeCleanup.isEmpty()) {
         removed->mergedWorktreeCleanup.insert(QStringLiteral("state"), QStringLiteral("removed"));
