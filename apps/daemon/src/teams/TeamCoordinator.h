@@ -557,6 +557,8 @@ class TeamCoordinator : public QObject {
     void endPlanningMergeSubmission(qint64 teamId);
     [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
                                                  const QString& messageId) const;
+    [[nodiscard]] bool dependencyResumeWaitsForTask(const QString& sessionId,
+                                                    const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     TeamResult savePlanDocument(qint64 teamId, qint64 expectedRevision, const QString& markdown,
                                 const QString& actor);
@@ -861,6 +863,7 @@ class TeamCoordinator : public QObject {
     void planningEnded(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
     void restoreDocumentPlanning(qint64 teamId);
+    bool enqueueDependencyResumes(Team& team, const Team& before, QList<Update>& updates);
     void enqueuePlanningAssignment(Team& team, const Task& task, const QString& actor,
                                    bool handover = false, const QString& reason = {});
     std::optional<TeamError> planningScopeEdit(const Team& team, const Task& task,
