@@ -173,21 +173,60 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     auto* codexBadge = codex->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"));
     QCOMPARE(codexBadge->text(), QStringLiteral("Update required"));
     QCOMPARE(codexBadge->tone(), faifo::BadgeTone::Danger);
-    QCOMPARE(codex->findChild<QLabel*>(QStringLiteral("providerRuntimeUpdate"))->text(),
+    // The update command is a button that copies it, not a row of its own.
+    auto* update = codex->findChild<QAbstractButton*>(QStringLiteral("providerRuntimeUpdate"));
+    QVERIFY(update);
+    QCOMPARE(update->property("command").toString(),
              QStringLiteral("npm install -g @openai/codex@latest"));
+    update->click();
+    QCOMPARE(QApplication::clipboard()->text(),
+             QStringLiteral("npm install -g @openai/codex@latest"));
+    // An outdated version says which versions work, and why it needs updating.
+    QVERIFY(codex->findChild<QLabel*>(QStringLiteral("providerRuntimeRange"))
+                ->text()
+                .contains(QStringLiteral("0.142.1 or newer")));
+    QCOMPARE(codex->findChild<QLabel*>(QStringLiteral("providerRuntimePath"))->text(),
+             QStringLiteral("/test/bin/codex"));
+    QVERIFY(codex->findChild<QLabel*>(QStringLiteral("settingsWorkspaceFieldLabel")) == nullptr);
     auto* claude = page.findChild<QWidget*>(QStringLiteral("providerRuntime-claude"));
     QVERIFY(claude != nullptr);
     QVERIFY(claude->findChild<QLabel*>(QStringLiteral("providerRuntimeVersion"))
                 ->text()
                 .contains(QStringLiteral("Claude Code 2.1.1")));
-    QVERIFY(claude->findChild<QLabel*>(QStringLiteral("providerRuntimeUpdate")) == nullptr);
+    QVERIFY(claude->findChild<QWidget*>(QStringLiteral("providerRuntimeUpdate")) == nullptr);
     QCOMPARE(claude->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"))->text(),
              QStringLiteral("Ready")); // the mock's badge for the bundled runtime
     auto* cursor = page.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor"));
     QVERIFY(cursor != nullptr);
     QVERIFY(cursor->findChild<QLabel*>(QStringLiteral("providerRuntimeVersion")) == nullptr);
+    // Not installed is no reason for attention.
     QCOMPARE(page.findChild<QLabel*>(QStringLiteral("providersStatus"))->text(),
-             QStringLiteral("1 provider(s) need attention."));
+             QStringLiteral("1 provider needs attention."));
+
+    // Newer than tested still works: its explanation sits on the badge, the range is not
+    // repeated, and the provider does not need attention.
+    faifocode::SettingsProvidersPage newer([](bool, auto reply) {
+        reply(QJsonArray{QJsonObject{
+                  {"provider", "cursor"},
+                  {"name", "Cursor CLI"},
+                  {"status", "newer"},
+                  {"executable", "/test/bin/agent"},
+                  {"version", "2026.11.11"},
+                  {"minimum", "2026.6.25"},
+                  {"newest_tested", "2026.9.18"},
+                  {"update_command", "agent update"},
+                  {"message", "Cursor CLI 2026.11.11 is newer than the newest version tested."}}},
+              {});
+    });
+    QTRY_COMPARE(newer.findChild<QLabel*>(QStringLiteral("providersStatus"))->text(),
+                 QStringLiteral("All providers are ready."));
+    auto* newerCard = newer.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor"));
+    QVERIFY(newerCard);
+    QVERIFY(newerCard->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"))
+                ->toolTip()
+                .contains(QStringLiteral("newer than the newest version tested")));
+    QVERIFY(newerCard->findChild<QLabel*>(QStringLiteral("providerRuntimeRange")) == nullptr);
+    QVERIFY(newerCard->findChild<QLabel*>(QStringLiteral("settingsWorkspaceHelp")) == nullptr);
 
     page.findChild<QAbstractButton*>(QStringLiteral("providersRecheck"))->click();
     QTRY_COMPARE(refreshed.count(), 2);
@@ -234,7 +273,7 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     QSignalSpy refreshed(&page, &faifocode::SettingsProvidersPage::refreshed);
     QTRY_COMPARE(refreshed.count(), 1);
     QCOMPARE(page.findChild<QLabel*>(QStringLiteral("providersStatus"))->text(),
-             QStringLiteral("2 provider(s) need attention."));
+             QStringLiteral("1 provider needs attention."));
 
     // A ready provider keeps its rows and has no guide.
     auto* codex = page.findChild<QWidget*>(QStringLiteral("providerRuntime-codex"));
@@ -246,6 +285,13 @@ void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
     QCOMPARE(cursorBadge->property("setupId").toString(), QStringLiteral("cli-missing"));
     auto* cursorSetup = cursor->findChild<faifocode::ProviderSetupCard*>();
     QVERIFY(cursorSetup != nullptr);
+    // Installing a provider is optional: its guide opens on request.
+    QVERIFY(!cursorSetup->isVisibleTo(cursor));
+    auto* howTo = cursor->findChild<QAbstractButton*>(QStringLiteral("providerRuntimeShowSetup"));
+    QVERIFY(howTo);
+    howTo->click();
+    QVERIFY(cursorSetup->isVisibleTo(cursor));
+    QVERIFY(!howTo->isVisibleTo(cursor));
     QCOMPARE(cursorSetup->guideId(), QStringLiteral("cli-missing"));
     QStringList commands;
     for (auto* label :

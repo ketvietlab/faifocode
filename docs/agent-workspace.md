@@ -802,8 +802,13 @@ profile. Missing runtime or invalid settings omit the injected MCP server.
 Browser calls from the injected server need no per-call approval; other tools
 retain the selected permission mode.
 
-Settings → Providers lists each provider's installed or bundled version, its
-support status, the supported range and the update command (ADR 0015). A turn on
+Settings → Providers lists each provider on one line: its name, support status
+and installed or bundled version, with a button that copies the update command
+(ADR 0015). The executable's path sits under it. The supported range and the
+daemon's explanation appear only for an outdated or unreadable version; for a
+newer-than-tested one the explanation is the badge's tooltip, and that provider
+does not count as needing attention. A provider that is not installed does not
+either: its setup guide opens from How to install. A turn on
 an outdated Codex or Cursor CLI fails with that command. A newer-than-tested or
 unreadable version shows a muted "Provider version" notice once per session.
 `/compact` and the usage popover's compact button appear only when the daemon

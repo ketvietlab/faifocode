@@ -8,7 +8,9 @@
 #include "app/SettingsRows.h"
 
 #include <QAbstractButton>
+#include <QClipboard>
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QJsonObject>
 #include <QLabel>
@@ -64,10 +66,8 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     layout->addWidget(
         textLabel(tr("Providers"), QStringLiteral("settingsWorkspaceSectionTitle"), this));
     layout->addSpacing(7);
-    layout->addWidget(textLabel(tr("Codex and Cursor run from the CLIs installed on this "
-                                   "computer; Claude runs from the Agent SDK bundled with "
-                                   "FaifoCode. FaifoCode supports CLI releases from about the last "
-                                   "three months."),
+    layout->addWidget(textLabel(tr("Agent CLIs found on this computer, and the Claude Agent SDK "
+                                   "bundled with FaifoCode."),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(20);
     // The mock's status row: the summary, then Check again beside it.
@@ -85,7 +85,7 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     list_ = new QWidget(this);
     listLayout_ = new QVBoxLayout(list_);
     listLayout_->setContentsMargins(0, 0, 0, 0);
-    listLayout_->setSpacing(20);
+    listLayout_->setSpacing(16);
     layout->addWidget(list_);
     layout->addSpacing(20);
     layout->addWidget(settings_rows::divider(this));
@@ -142,6 +142,7 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
         return;
     }
     int attention = 0;
+    int missing = 0;
     const QSet<QString> checked = std::exchange(checking_, {});
     for (const QJsonValue& value : providers) {
         const QJsonObject provider = value.toObject();
@@ -152,24 +153,25 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
         QVariantMap guide = provider_setup::guide(provider);
         if (guide.value(QStringLiteral("transient")).toBool())
             guide.clear();
-        if (!guide.isEmpty() || status == QStringLiteral("outdated") ||
-            status == QStringLiteral("newer") || status == QStringLiteral("unknown"))
+        // Not installed is a choice, and newer than tested still works: neither needs attention.
+        if (status == QStringLiteral("missing"))
+            ++missing;
+        else if (!guide.isEmpty() || status == QStringLiteral("outdated") ||
+                 status == QStringLiteral("unknown"))
             ++attention;
 
         auto* card = new QWidget(list_);
-        card->setObjectName(QStringLiteral("providerRuntime-%1")
-                                .arg(provider.value(QStringLiteral("provider")).toString()));
-        auto* grid = new QGridLayout(card);
-        grid->setContentsMargins(0, 0, 0, 0);
-        grid->setHorizontalSpacing(0);
-        grid->setVerticalSpacing(8);
-        grid->setColumnMinimumWidth(0, 180); // the mock's InfoRow label column
-        grid->setColumnStretch(1, 1);
-        // The name with its status badge, as the mock's provider heading.
+        card->setObjectName(QStringLiteral("providerRuntime-%1").arg(id));
+        auto* column = new QVBoxLayout(card);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(4);
+        // One line: the name, its status badge and version, and the update command to copy.
         auto* heading = new QHBoxLayout;
         heading->setSpacing(10);
-        heading->addWidget(textLabel(provider.value(QStringLiteral("name")).toString(),
-                                     QStringLiteral("settingsWorkspaceSubheading"), card));
+        auto* name = textLabel(provider.value(QStringLiteral("name")).toString(),
+                               QStringLiteral("settingsWorkspaceSubheading"), card);
+        name->setWordWrap(false);
+        heading->addWidget(name);
         const bool guided = !guide.isEmpty();
         auto* badge = new faifo::Badge(
             guided ? guide.value(QStringLiteral("badge")).toString() : statusText(status),
@@ -181,24 +183,49 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
         badge->setObjectName(QStringLiteral("providerRuntimeStatus"));
         badge->setProperty("providerStatus", status);
         badge->setProperty("setupId", guide.value(QStringLiteral("id")));
+        const QString message = provider.value(QStringLiteral("message")).toString();
+        // Why a version is newer than tested is a detail; the badge carries it.
+        if (status == QStringLiteral("newer"))
+            badge->setToolTip(message);
         heading->addWidget(badge);
+        if (!guided && status != QStringLiteral("missing")) {
+            auto* version = selectableLabel(versionText(provider),
+                                            QStringLiteral("providerRuntimeVersion"), card);
+            version->setWordWrap(false);
+            heading->addWidget(version);
+        }
         heading->addStretch(1);
-        grid->addLayout(heading, 0, 0, 1, 2);
-        int row = 1;
-        const auto addRow = [card, grid, &row](const QString& label, QLabel* field) {
-            grid->addWidget(textLabel(label, QStringLiteral("settingsWorkspaceFieldLabel"), card),
-                            row, 0, Qt::AlignTop);
-            grid->addWidget(field, row, 1);
-            ++row;
-        };
+        const QString update = provider.value(QStringLiteral("update_command")).toString();
+        if (!guided && !update.isEmpty() && status != QStringLiteral("bundled") &&
+            status != QStringLiteral("missing")) {
+            auto* copy =
+                new faifo::Button(tr("Copy update command"), faifo::ButtonVariant::Ghost, card);
+            copy->setControlSize(faifo::ControlSize::Small);
+            copy->setObjectName(QStringLiteral("providerRuntimeUpdate"));
+            copy->setProperty("command", update);
+            copy->setToolTip(update);
+            connect(copy, &QAbstractButton::clicked, this,
+                    [update] { QGuiApplication::clipboard()->setText(update); });
+            heading->addWidget(copy);
+        }
+        column->addLayout(heading);
         if (guided) {
-            // The guide's rows, then the guide itself, as the mock's provider section.
+            // The guide's facts, then the guide itself, as the mock's provider section.
+            auto* facts = new QGridLayout;
+            facts->setHorizontalSpacing(16);
+            facts->setVerticalSpacing(4);
+            facts->setColumnStretch(1, 1);
+            int row = 0;
             for (const QVariant& entry : guide.value(QStringLiteral("rows")).toList()) {
                 const QVariantList pair = entry.toList();
-                addRow(pair.value(0).toString(),
-                       selectableLabel(pair.value(1).toString(),
-                                       QStringLiteral("providerRuntimeValue"), card));
+                facts->addWidget(textLabel(pair.value(0).toString(),
+                                           QStringLiteral("settingsWorkspaceHelp"), card),
+                                 row, 0, Qt::AlignTop);
+                facts->addWidget(selectableLabel(pair.value(1).toString(),
+                                                 QStringLiteral("providerRuntimeValue"), card),
+                                 row++, 1);
             }
+            column->addLayout(facts);
             auto* setup = new ProviderSetupCard(guide, card);
             if (checked.contains(id))
                 setup->showStillFailing();
@@ -213,40 +240,50 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
                     [this](const QString& action) {
                         emit sectionRequested(action.mid(QStringLiteral("settings/").size()));
                     });
-            grid->addWidget(setup, row, 0, 1, 2);
+            // Setting up a provider that is not installed is optional: its guide opens on
+            // request, unless it was just checked again and is still not there.
+            if (status == QStringLiteral("missing") && !checked.contains(id)) {
+                setup->setVisible(false);
+                auto* show =
+                    new faifo::Button(tr("How to install"), faifo::ButtonVariant::Ghost, card);
+                show->setControlSize(faifo::ControlSize::Small);
+                show->setObjectName(QStringLiteral("providerRuntimeShowSetup"));
+                connect(show, &QAbstractButton::clicked, card, [setup, show] {
+                    setup->setVisible(true);
+                    show->setVisible(false);
+                });
+                heading->addWidget(show);
+            }
+            column->addWidget(setup);
             listLayout_->addWidget(card);
             continue;
         }
-        if (status != QStringLiteral("missing"))
-            addRow(tr("Version"), selectableLabel(versionText(provider),
-                                                  QStringLiteral("providerRuntimeVersion"), card));
+        // The second line: where it runs from, in full on hover.
+        const QString executable = provider.value(QStringLiteral("executable")).toString();
+        if (!executable.isEmpty()) {
+            auto* path = selectableLabel(executable, QStringLiteral("providerRuntimePath"), card);
+            path->setWordWrap(false);
+            path->setToolTip(executable);
+            // A long path is cut at the card's edge rather than widening the page.
+            path->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            column->addWidget(path);
+        }
+        // The supported range matters only when this version is outside it or unknown.
         const QString minimum = provider.value(QStringLiteral("minimum")).toString();
         const QString newest = provider.value(QStringLiteral("newest_tested")).toString();
-        if (!minimum.isEmpty())
-            addRow(tr("Supported"),
-                   textLabel(tr("%1 or newer · tested up to %2").arg(minimum, newest),
-                             QStringLiteral("providerRuntimeRange"), card));
-        const QString executable = provider.value(QStringLiteral("executable")).toString();
-        if (!executable.isEmpty())
-            addRow(tr("Location"),
-                   selectableLabel(executable, QStringLiteral("providerRuntimePath"), card));
-        const QString update = provider.value(QStringLiteral("update_command")).toString();
-        if (!update.isEmpty() && status != QStringLiteral("bundled"))
-            addRow(tr("Update with"),
-                   selectableLabel(update, QStringLiteral("providerRuntimeUpdate"), card));
-        const QString message = provider.value(QStringLiteral("message")).toString();
-        if (!message.isEmpty())
-            grid->addWidget(textLabel(message, QStringLiteral("settingsWorkspaceHelp"), card), row,
-                            0, 1, 2);
+        if (!minimum.isEmpty() &&
+            (status == QStringLiteral("outdated") || status == QStringLiteral("unknown")))
+            column->addWidget(
+                textLabel(tr("Supports %1 or newer · tested up to %2").arg(minimum, newest),
+                          QStringLiteral("providerRuntimeRange"), card));
+        if (!message.isEmpty() && status != QStringLiteral("newer"))
+            column->addWidget(textLabel(message, QStringLiteral("settingsWorkspaceHelp"), card));
         listLayout_->addWidget(card);
     }
-    int missing = 0;
-    for (const QJsonValue& value : providers)
-        missing += value.toObject().value(QStringLiteral("status")).toString() ==
-                   QStringLiteral("missing");
-    status_->setText(attention > 0  ? tr("%n provider(s) need attention.", nullptr, attention)
-                     : missing == 0 ? tr("All providers are ready.")
-                                    : tr("All installed providers are ready."));
+    status_->setText(attention == 1  ? tr("1 provider needs attention.")
+                     : attention > 1 ? tr("%1 providers need attention.").arg(attention)
+                     : missing == 0  ? tr("All providers are ready.")
+                                     : tr("All installed providers are ready."));
     emit refreshed();
 }
 
