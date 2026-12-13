@@ -306,42 +306,47 @@ class TranscriptActivityGroupsTest final : public QObject {
         QTest::addColumn<QString>("expected");
         QTest::addColumn<bool>("completed");
         QTest::newRow("plain") << QStringLiteral("cmake -S . -B build")
-                               << QStringLiteral("Ran cmake") << false;
+                               << QStringLiteral("Running cmake") << false;
         QTest::newRow("quoted-path") << QStringLiteral("'/opt/Build Tools/cmake' -S .")
-                                     << QStringLiteral("Ran cmake") << false;
+                                     << QStringLiteral("Running cmake") << false;
         QTest::newRow("assignment") << QStringLiteral("BUILD_MODE='fast path' ninja -C build")
-                                    << QStringLiteral("Ran ninja") << false;
+                                    << QStringLiteral("Running ninja") << false;
         QTest::newRow("codex-running")
-            << QStringLiteral("/bin/zsh -lc 'npm test'") << QStringLiteral("Ran npm") << false;
+            << QStringLiteral("/bin/zsh -lc 'npm test'") << QStringLiteral("Running npm") << false;
         QTest::newRow("codex-completed")
             << QStringLiteral("/bin/zsh -lc 'npm test'") << QStringLiteral("Ran npm") << true;
         QTest::newRow("shell-with-quoted-executable")
             << QStringLiteral("/bin/zsh -lc \"'/opt/Build Tools/cmake'\"")
-            << QStringLiteral("Ran cmake") << false;
+            << QStringLiteral("Running cmake") << false;
         QTest::newRow("shell-c-with-cd") << QStringLiteral("/bin/bash -c \"cd 'some dir' && make\"")
-                                         << QStringLiteral("Ran make") << false;
+                                         << QStringLiteral("Running make") << false;
         QTest::newRow("leading-cd")
-            << QStringLiteral("cd build && make") << QStringLiteral("Ran make") << false;
+            << QStringLiteral("cd build && make") << QStringLiteral("Running make") << false;
         QTest::newRow("shell-command-group")
-            << QStringLiteral("(cd pkg; make)") << QStringLiteral("Ran make") << false;
+            << QStringLiteral("(cd pkg; make)") << QStringLiteral("Running make") << false;
         QTest::newRow("standalone-cd")
-            << QStringLiteral("cd pkg") << QStringLiteral("Ran cd") << false;
+            << QStringLiteral("cd pkg") << QStringLiteral("Running cd") << false;
         QTest::newRow("non-shell-c")
-            << QStringLiteral("python -c 'print(1)'") << QStringLiteral("Ran python") << false;
+            << QStringLiteral("python -c 'print(1)'") << QStringLiteral("Running python") << false;
         QTest::newRow("named-command") << QStringLiteral("/bin/zsh -lc 'git status --short'")
                                        << QStringLiteral("Checking Git status") << false;
         QTest::newRow("named-command-after-cd")
             << QStringLiteral("cd build && ctest") << QStringLiteral("Running tests") << false;
+        // Claude names a Bash call before its input arrives: no program yet.
+        QTest::newRow("tool-placeholder")
+            << QStringLiteral("Bash") << QStringLiteral("Running a command") << false;
     }
 
     void genericCommandsUseTheirExecutable() {
         QFETCH(QString, command);
         QFETCH(QString, expected);
         QFETCH(bool, completed);
-        const QJsonObject item{{"type", "commandExecution"},
-                               {"id", "cmd"},
-                               {"command", command},
-                               {"status", completed ? "completed" : "inProgress"}};
+        QJsonObject item{{"type", "commandExecution"},
+                         {"id", "cmd"},
+                         {"command", command},
+                         {"status", completed ? "completed" : "inProgress"}};
+        if (command == QStringLiteral("Bash"))
+            item.insert("tool", "Bash");
         QCOMPARE(activityGroupLatest(activityMessage(item, completed)), expected);
         const QJsonObject summary{
             {"item_id", "activity-group:4"},
@@ -350,6 +355,39 @@ class TranscriptActivityGroupsTest final : public QObject {
             {"running_count", completed ? 0 : 1},
             {"latest", QJsonObject{{"item", item}, {"completed", completed}}}};
         QCOMPARE(daemonActivityGroupMessage(summary, 2).value("groupLatest").toString(), expected);
+    }
+
+    // A running group's heading is the step it is on, in the agent's own words when it gave
+    // them: each new command renames it, so a long run never reads as one stuck step.
+    void aGroupHeadingFollowsEachCommandsDescription() {
+        const auto step = [](const QString& id, const QString& command, const QString& description,
+                             bool completed) {
+            return activityMessage(QJsonObject{{"type", "commandExecution"},
+                                               {"id", id},
+                                               {"command", command},
+                                               {"description", description},
+                                               {"status", completed ? "completed" : "inProgress"}},
+                                   completed);
+        };
+        QCOMPARE(activityGroupLatest(step("c1", "mkdir -p deploy && cat > deploy/a.yaml",
+                                          "Write access, database and service manifests", false)),
+                 QStringLiteral("Write access, database and service manifests"));
+        QCOMPARE(activityGroupLatest(step("c2", "cat > deploy/web.yaml",
+                                          "Write web/worker workloads and migration Job manifests",
+                                          true)),
+                 QStringLiteral("Write web/worker workloads and migration Job manifests"));
+        QList<QVariantMap> rows{
+            activity("r1", "fileRead"),
+            step("c1", "mkdir -p deploy", "Write access, database and service manifests", true),
+            step("c2", "cat > deploy/web.yaml",
+                 "Write web/worker workloads and migration Job manifests", false)};
+        for (QVariantMap& row : rows)
+            row.insert("turnId", "turn-1");
+        assignActivityGroups(rows);
+        QCOMPARE(rows.at(0).value("groupLatest").toString(),
+                 QStringLiteral("Write web/worker workloads and migration Job manifests"));
+        QCOMPARE(rows.at(0).value("groupSummary").toString(),
+                 QStringLiteral("Read a file, ran 2 commands"));
     }
 
     void aDaemonGroupNamesTheNewestThought() {
