@@ -566,6 +566,8 @@ If the cleanup journal write still fails after three retries, restore journal wr
 and restart the daemon to resume from the recorded phase. A failed pre-dispatch
 write prevents Git from starting. After Git succeeds, retries save its receipt
 without invoking Git again. A restart reconciles against the saved registration.
+If the checkout path has already been reused when the daemon records a removal
+receipt, cleanup records `kept` and preserves the replacement checkout.
 
 ## UI and team content language
 

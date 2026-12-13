@@ -297,6 +297,17 @@ void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId
         done({.error = std::nullopt, .teamId = teamId}, note);
         return;
     }
+    const QFileInfo checkout(path);
+    if (!dispatch.isEmpty() && (checkout.exists() || checkout.isSymLink())) {
+        // A receipt for the deleted registration cannot finalize a replacement checkout.
+        const auto reason = QStringLiteral("The removed checkout path has been reused.");
+        auto kept = dispatch;
+        kept.insert("state", "kept");
+        kept.insert("reason", reason);
+        (void)updateVerifiedWorktreeCleanup(teamId, taskId, dispatch, kept, true);
+        done({.error = TeamError{"worktree_path_reused", reason}, .teamId = teamId}, {});
+        return;
+    }
     removed->worktree.clear();
     if (!removed->mergedWorktreeCleanup.isEmpty()) {
         removed->mergedWorktreeCleanup.insert(QStringLiteral("state"), QStringLiteral("removed"));
@@ -332,15 +343,6 @@ void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId
     if (failed && !dispatch.isEmpty() &&
         retryVerifiedCleanupJournal(
             teamId, taskId, [this, teamId, taskId, path, actor, dispatch, moved, stayed, done] {
-                // A receipt for the deleted registration cannot finalize a replacement checkout.
-                const QFileInfo checkout(path);
-                if (checkout.exists() || checkout.isSymLink()) {
-                    done({.error = TeamError{"journal_error",
-                                             "The removed checkout path has been reused."},
-                          .teamId = teamId},
-                         {});
-                    return;
-                }
                 recordWorktreeRemoval(teamId, taskId, path, actor, dispatch, moved, stayed, done);
             }))
         return;

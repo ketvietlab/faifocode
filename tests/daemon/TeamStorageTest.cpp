@@ -1401,15 +1401,18 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
     void verifiedCleanupRetriesJournalWrites_data() {
         QTest::addColumn<bool>("afterGit");
         QTest::addColumn<bool>("restart");
-        QTest::newRow("dispatch-recovery") << false << false;
-        QTest::newRow("dispatch-exhaustion-restart") << false << true;
-        QTest::newRow("receipt-recovery") << true << false;
-        QTest::newRow("receipt-exhaustion-restart") << true << true;
+        QTest::addColumn<bool>("reusedPath");
+        QTest::newRow("dispatch-recovery") << false << false << false;
+        QTest::newRow("dispatch-exhaustion-restart") << false << true << false;
+        QTest::newRow("receipt-recovery") << true << false << false;
+        QTest::newRow("receipt-exhaustion-restart") << true << true << false;
+        QTest::newRow("receipt-path-reused") << true << false << true;
     }
 
     void verifiedCleanupRetriesJournalWrites() {
         QFETCH(bool, afterGit);
         QFETCH(bool, restart);
+        QFETCH(bool, reusedPath);
         const auto id = taskWithWorktree("Cart", false);
         const auto path = get(id).worktree;
         const QString url = "https://github.com/o/r/pull/46";
@@ -1453,6 +1456,13 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QCOMPARE(QFileInfo::exists(path), !afterGit);
         QCOMPARE(host_.cleanupAgentCalls.size(), 1);
 
+        const auto dispatch = get(id).mergedWorktreeCleanup;
+        const auto replacementFile = path + "/replacement.txt";
+        if (reusedPath) {
+            QVERIFY(QDir().mkpath(path));
+            QVERIFY(write(replacementFile, "replacement checkout"));
+            host_.cleanupIdentities.insert(path, "replacement");
+        }
         if (restart) {
             // All three delays total 1.75 seconds. The trigger survives them.
             QTest::qWait(2500);
@@ -1460,6 +1470,20 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
             QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
         }
         QVERIFY(injection.exec("DROP TRIGGER reject_cleanup_write"));
+        if (reusedPath) {
+            auto kept = dispatch;
+            kept.insert("state", "kept");
+            kept.insert("reason", "The removed checkout path has been reused.");
+            QTRY_COMPARE(get(id).mergedWorktreeCleanup, kept);
+            QCOMPARE(get(id).worktree, path);
+            QCOMPARE(historyOf(id, "worktree_removed"), 0);
+            QCOMPARE(host_.removals.size(), 1);
+            QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+            QFile replacement(replacementFile);
+            QVERIFY(replacement.open(QIODevice::ReadOnly));
+            QCOMPARE(replacement.readAll(), QByteArray("replacement checkout"));
+            return;
+        }
         if (restart) {
             teams_->checkPullRequests(team_);
             QTest::qWait(400);

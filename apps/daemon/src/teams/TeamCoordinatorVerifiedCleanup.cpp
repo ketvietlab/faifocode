@@ -192,8 +192,9 @@ void TeamCoordinator::verifiedWorktreeRemovalFailed(qint64 teamId, const QString
         return;
     const auto previous = task->mergedWorktreeCleanup;
     const int attempt = previous.value("git_attempt").toInt();
-    // Both journal failure paths already scheduled a retry of the affected phase.
-    if (error.code == "journal_error")
+    // The receipt handler owns the kept transition for its exact dispatch. The journal
+    // failure paths own their retries, so neither result should start another Git attempt.
+    if (error.code == "journal_error" || error.code == "worktree_path_reused")
         return;
     const bool transient = error.message.contains("timed out", Qt::CaseInsensitive) ||
                            error.message.contains("did not answer in time") ||
