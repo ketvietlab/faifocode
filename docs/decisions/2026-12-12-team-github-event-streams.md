@@ -1,6 +1,6 @@
 # Team pull request monitoring via GitHub Event Streams
 
-Status: proposed
+Status: implemented (GitHub Event Streams remains in preview)
 
 FaifoEngine listens on GitHub.com for check-suite, head and PR state changes on
 a team's recorded pull request. The task must have a branch and its execution
@@ -43,9 +43,16 @@ events unavailable on the preview, reconnect gaps, and known runs without a
 PR stream. An empty rollup waits for checks to appear. The wait reads classic
 branch protection and active branch rulesets for required status-check contexts
 on the base branch. Missing required contexts are pending. Where GitHub requires
-a specific app, the wait verifies the check run's app ID and the latest commit
-status's bot account for each reported result type. A check run and commit status
-with the same required name must each pass. Ruleset-required workflows stay
+a specific app, the wait verifies the check run's app ID and resolves the commit
+status creator's bot account against GitHub App metadata. Commit status contexts
+are case-insensitive and the REST status list is newest first. The first
+verified record for a context and app determines that
+app's state within the bounded read (up to ten pages and the shared request
+deadline). GitHub documents the expected-source requirement without promising
+that protection falls back to an older app success when a different source
+reports the same context more recently. The wait therefore keeps that success
+pending. A check run and commit status with the same required name must each
+pass. Ruleset-required workflows stay
 pending until an Actions run on the pinned head matches the configured source
 repository, workflow path and any pinned ref or SHA and lists the pinned PR.
 The CI result is independent of mergeability, draft state and review requirements.
@@ -63,3 +70,7 @@ References
 - [GitHub Event Streams](https://docs.github.com/en/integrations/how-tos/using-github-event-streams)
 - [GitHub CLI event listen](https://cli.github.com/manual/gh_event_listen)
 - [GitHub Actions workflow runs REST API](https://docs.github.com/en/rest/actions/workflow-runs)
+- [GitHub protected branches and expected status sources](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging)
+- [GitHub required status check troubleshooting](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+- [GitHub REST commit status ordering](https://docs.github.com/en/rest/commits/statuses#list-commit-statuses-for-a-reference)
+- [GitHub REST commit status context matching](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status)

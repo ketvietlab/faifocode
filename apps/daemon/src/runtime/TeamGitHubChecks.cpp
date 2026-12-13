@@ -169,8 +169,10 @@ std::optional<QJsonArray> readAppStatuses(const QString& program, const QString&
                                           const std::atomic_bool* cancelled) {
     QJsonArray results;
     QHash<QString, qint64> apps;
-    QSet<QString> seen;
-    for (int page = 1;; ++page) {
+    auto remaining = expected;
+    QSet<QString> seenContexts;
+    constexpr int maxStatusPages = 10;
+    for (int page = 1; page <= maxStatusPages; ++page) {
         const auto response =
             readGitHub(program, host,
                        QStringLiteral("repos/%1/commits/%2/statuses?per_page=100&page=%3")
@@ -180,11 +182,13 @@ std::optional<QJsonArray> readAppStatuses(const QString& program, const QString&
             return std::nullopt;
         const auto statuses = response.array();
         for (const auto& value : statuses) {
-            auto status = value.toObject();
-            const QString context = status.value("context").toString();
-            if (!expected.contains(context) || seen.contains(context))
+            const auto status = value.toObject();
+            const QString context = status.value("context").toString().toCaseFolded();
+            auto sources = remaining.find(context);
+            if (sources == remaining.end())
                 continue;
-            seen.insert(context);
+            const bool newestForContext = !seenContexts.contains(context);
+            seenContexts.insert(context);
             const auto creator = status.value("creator").toObject();
             const QString login = creator.value("login").toString();
             static const QRegularExpression bot(QStringLiteral(R"(\A([a-zA-Z0-9-]+)\[bot\]\z)"));
@@ -201,13 +205,22 @@ std::optional<QJsonArray> readAppStatuses(const QString& program, const QString&
                     return std::nullopt;
                 apps.insert(appSlug, app.value("id").toInteger());
             }
-            status.insert("app_id", apps.value(appSlug));
-            status.insert("state", status.value("state").toString().toUpper());
-            results.append(status);
+            const qint64 appId = apps.value(appSlug);
+            if (!sources->remove(appId))
+                continue;
+            const auto state = status.value("state").toString().toUpper();
+            // GitHub documents newest-first ordering, but does not promise that branch
+            // protection falls back to an older success when a newer source took over.
+            if (newestForContext || state != "SUCCESS")
+                results.append(
+                    QJsonObject{{"context", context}, {"app_id", appId}, {"state", state}});
+            if (sources->isEmpty())
+                remaining.erase(sources);
         }
-        if (seen.size() == expected.size() || statuses.size() < 100)
+        if (remaining.isEmpty() || statuses.size() < 100)
             return results;
     }
+    return results;
 }
 
 bool checkWorkflows(const QString& program, const QString& host, const QString& slug,
@@ -322,18 +335,22 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
         return false;
     QSet<QString> reportedRuns;
     QSet<QString> reportedStatuses;
-    QHash<QString, QSet<qint64>> expectedStatuses;
     for (const auto& value : checks) {
         const auto check = value.toObject();
         if (const QString name = check.value("name").toString(); !name.isEmpty())
             reportedRuns.insert(name);
-        if (const QString context = check.value("context").toString(); !context.isEmpty()) {
-            reportedStatuses.insert(context);
-            auto sources = required->checks.value(context);
-            sources.remove(0);
-            sources.remove(-1);
-            if (!sources.isEmpty())
-                expectedStatuses.insert(context, sources);
+        if (const QString context = check.value("context").toString(); !context.isEmpty())
+            reportedStatuses.insert(context.toCaseFolded());
+    }
+    // GitHub commit status contexts are case-insensitive. Keep CheckRun names as reported.
+    QHash<QString, QSet<qint64>> expectedStatuses;
+    for (auto entry = required->checks.cbegin(); entry != required->checks.cend(); ++entry) {
+        const QString context = entry.key().toCaseFolded();
+        if (!reportedStatuses.contains(context))
+            continue;
+        for (const qint64 app : entry.value()) {
+            if (app > 0)
+                expectedStatuses[context].insert(app);
         }
     }
     const auto statuses = expectedStatuses.isEmpty()
@@ -344,7 +361,8 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
         return false;
     for (auto entry = required->checks.cbegin(); entry != required->checks.cend(); ++entry) {
         const bool hasRun = reportedRuns.contains(entry.key());
-        const bool hasStatus = reportedStatuses.contains(entry.key());
+        const QString context = entry.key().toCaseFolded();
+        const bool hasStatus = reportedStatuses.contains(context);
         if (!hasRun && !hasStatus) {
             addRequiredResults(counts, {});
             continue;
@@ -357,7 +375,7 @@ bool checkRequirements(const QString& program, const QString& host, const QStrin
                 for (const auto& value : *statuses) {
                     const auto status = value.toObject();
                     if (status.value("app_id").toInteger() == app &&
-                        status.value("context") == entry.key())
+                        status.value("context") == context)
                         authoredStatuses.append(status);
                 }
                 addRequiredResults(counts, authoredStatuses);
