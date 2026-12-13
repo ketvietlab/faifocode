@@ -33,6 +33,7 @@ namespace faifocode {
 
 struct ThemePalette;
 class MermaidRenderer;
+class ConversationListModel;
 
 class AgentWorkspaceView final : public QWidget {
     Q_OBJECT
@@ -48,6 +49,8 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(QString mermaidInstallError READ mermaidInstallError NOTIFY mermaidChanged)
     Q_PROPERTY(QVariantList worktrees READ worktrees NOTIFY worktreesChanged)
     Q_PROPERTY(QVariantList conversations READ conversations NOTIFY conversationsChanged)
+    // The same conversations as a keyed model, so the sidebar keeps its rows across updates.
+    Q_PROPERTY(QObject* conversationList READ conversationList CONSTANT)
     Q_PROPERTY(QString activePath READ activePath NOTIFY activePathChanged)
     Q_PROPERTY(int workingChangesRevision READ workingChangesRevision NOTIFY workingChangesChanged)
     Q_PROPERTY(QString repositoryName READ repositoryName WRITE setRepositoryName NOTIFY
@@ -457,6 +460,7 @@ class AgentWorkspaceView final : public QWidget {
 
     [[nodiscard]] QVariantList worktrees() const;
     [[nodiscard]] QVariantList conversations() const;
+    [[nodiscard]] QObject* conversationList() const;
     [[nodiscard]] QString activePath() const;
     [[nodiscard]] QString monoFontFamily() const;
     [[nodiscard]] QString sessionTitle() const;
@@ -909,6 +913,7 @@ class AgentWorkspaceView final : public QWidget {
     QSet<QString> conversationPaths_;
     QVariantList worktrees_;
     QVariantList conversations_;
+    ConversationListModel* conversationList_{nullptr};
     QString monoFontFamily_;
     // Bootstrap the HTML/Mermaid renderer even when the first palette is unchanged.
     bool themeApplied_{false};

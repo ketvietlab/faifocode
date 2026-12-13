@@ -46,17 +46,14 @@ Rectangle {
             Layout.rightMargin: FaifoTheme.px(8, FaifoTheme.zoom)
             spacing: FaifoTheme.px(2, FaifoTheme.zoom)
             clip: true
-            model: agentHost.conversations
-            property string firstConversationId: ""
-            onModelChanged: {
-                const firstId = model.length > 0 ? model[0].id : "";
-                if (firstId !== firstConversationId) {
-                    firstConversationId = firstId;
-                    Qt.callLater(function () {
-                        conversationList.positionViewAtBeginning();
-                    });
-                }
-            }
+            // A keyed model: an update edits or moves rows in place, so switching conversations
+            // neither rebuilds the rows nor scrolls the list back to the top.
+            model: agentHost.conversationList
+            // A new conversation, or one that starts running, comes first and is scrolled to.
+            readonly property string firstConversationId: (agentHost.conversations || []).length > 0 ? agentHost.conversations[0].id : ""
+            onFirstConversationIdChanged: Qt.callLater(function () {
+                conversationList.positionViewAtBeginning();
+            })
 
             delegate: Kit.FaifoConversationRow {
                 id: conversationRow
@@ -72,7 +69,11 @@ Rectangle {
                 // A resting turn whose job is live waits on it; the desktop sidebar's rows read the same facts.
                 readonly property bool waitsOnJob: !modelData.running && (modelData.liveJobs || 0) > 0
                 status: modelData.needsInput ? Kit.FaifoTheme.ConversationStatus.NeedsInput : modelData.awaitingReply ? Kit.FaifoTheme.ConversationStatus.AwaitingReply : modelData.running ? Kit.FaifoTheme.ConversationStatus.Working : /fail|error|disconnect|missing/i.test(modelData.status || "") ? Kit.FaifoTheme.ConversationStatus.Error : waitsOnJob ? Kit.FaifoTheme.ConversationStatus.WaitingOnTask : /stop/i.test(modelData.status || "") ? Kit.FaifoTheme.ConversationStatus.Stopped : modelData.started ? Kit.FaifoTheme.ConversationStatus.Completed : Kit.FaifoTheme.ConversationStatus.NotStarted
-                statusLabel: waitsOnJob && status !== Kit.FaifoTheme.ConversationStatus.Error ? Kit.FaifoTheme.conversationStatusLabel(status) + " · " + (modelData.jobTitle || "Background job") : modelData.status || Kit.FaifoTheme.conversationStatusLabel(status)
+                // Opening a conversation loads its transcript ("Saved conversation", "Loading
+                // conversation…", "Ready"); that is not the conversation's state, so its row
+                // keeps the state label rather than flickering through those steps.
+                readonly property bool restingStatus: ["Saved conversation", "Loading conversation…", "Ready"].indexOf(modelData.status || "") >= 0
+                statusLabel: waitsOnJob && status !== Kit.FaifoTheme.ConversationStatus.Error ? Kit.FaifoTheme.conversationStatusLabel(status) + " · " + (modelData.jobTitle || "Background job") : (!restingStatus && modelData.status) || Kit.FaifoTheme.conversationStatusLabel(status)
                 // The Working indicator's policy (docs/design-system.md): spin unless reduced motion,
                 // restoring, hidden, minimized or scrolled away. Behind another app the kit clock
                 // slows to 4 steps a second rather than stopping.

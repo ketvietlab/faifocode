@@ -57,6 +57,8 @@ add_library(faifocode_ai STATIC
     src/agent/AgentSessionFork.cpp
     src/agent/ConversationWorktreeStore.cpp
     src/agent/ConversationWorktreeStore.h
+    src/agent/ConversationListModel.cpp
+    src/agent/ConversationListModel.h
     src/agent/AgentTranscriptPaging.cpp
     src/agent/AgentTranscriptPaging.h
     src/agent/AgentTranscriptWindowBudget.cpp

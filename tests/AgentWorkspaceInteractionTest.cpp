@@ -25,6 +25,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QProcess>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
@@ -1416,6 +1417,57 @@ void AgentWorkspaceViewTest::largeWorktreeCatalogDoesNotCreateSidebarRail() {
     QVERIFY(list);
     QTRY_VERIFY(list->height() > 250);
     QCOMPARE(view.worktrees().size(), 120); // Catalog remains available to the execution picker.
+
+    // Switching conversations edits rows in place: the list keeps its delegates and its scroll
+    // position, and the row being opened keeps its state label while its transcript loads.
+    const auto conversations = [](int active, const QString& activeStatus) {
+        QVariantList result;
+        for (int index = 0; index < 40; ++index)
+            result.append(QVariantMap{
+                {"id", QString("c%1").arg(index)},
+                {"title", QString("Conversation %1").arg(index)},
+                {"started", true},
+                {"status", index == active ? activeStatus : QString("Saved conversation")},
+                {"active", index == active}});
+        return result;
+    };
+    auto* conversationModel = qobject_cast<QAbstractItemModel*>(view.conversationList());
+    QVERIFY(conversationModel);
+    QAbstractItemModelTester modelTester(conversationModel,
+                                         QAbstractItemModelTester::FailureReportingMode::QtTest);
+    view.setConversations(conversations(0, "Ready"));
+    QTRY_COMPARE(list->property("count").toInt(), 40);
+    QTRY_VERIFY(list->property("contentHeight").toReal() > list->height() + 200);
+    list->setProperty("contentY", 200.0);
+    QPointer<QQuickItem> target;
+    QTRY_VERIFY((target = findVisualItem(list, "conversationRow_c12")));
+    const auto label = target->property("statusLabel").toString();
+    QVERIFY(!label.isEmpty() && label != "Saved conversation");
+    for (const auto* status : {"Loading conversation…", "Ready"}) {
+        view.setConversations(conversations(12, status));
+        QTRY_VERIFY(target && target->property("checked").toBool());
+        QCOMPARE(list->property("contentY").toReal(), 200.0);
+        QCOMPARE(target->property("statusLabel").toString(), label);
+    }
+    // A conversation that starts running moves to the top with its own row; one that leaves
+    // the list takes only its row.
+    auto running = conversations(12, "Ready");
+    auto moved = running[30].toMap();
+    moved.insert("running", true);
+    running[30] = moved;
+    running.removeAt(5);
+    QPointer<QQuickItem> other = findVisualItem(list, "conversationRow_c13");
+    view.setConversations(running);
+    QTRY_COMPARE(list->property("count").toInt(), 39);
+    QCOMPARE(view.conversations().constFirst().toMap().value("id").toString(), "c30");
+    QCOMPARE(conversationModel->data(conversationModel->index(0, 0), Qt::UserRole)
+                 .toMap()
+                 .value("id")
+                 .toString(),
+             "c30");
+    QVERIFY(target && target->property("checked").toBool());
+    if (other)
+        QCOMPARE(other->property("conversationId").toString(), "c13");
 }
 
 void AgentWorkspaceViewTest::exposesUiInteractions() {
