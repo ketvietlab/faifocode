@@ -1,11 +1,13 @@
 #include "FakeClaude.h"
 #include "FakeCodex.h"
+#include "FakeCopilot.h"
 #include "FakeCursor.h"
 #include "agents/AgentToolLaunch.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
+#include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
@@ -85,6 +87,8 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::newRow("cursor-reject-mode") << "cursor" << 1 << "auto";
         QTest::newRow("capacity") << "codex" << 1 << "gpt-5.6-luna";
         QTest::newRow("owner-switched") << "codex" << 1 << "gpt-5.6-luna";
+        QTest::newRow("copilot-no-read-only") << "copilot" << 1 << "";
+        QTest::newRow("copilot-stale-owner") << "copilot" << 1 << "";
     }
 
     void verifiedCleanupUsesAnIsolatedReadOnlyChild() {
@@ -128,19 +132,42 @@ class ManagedTaskIpcTest final : public QObject {
         CodexAdapter adapter(executable);
         ClaudeAdapter claude(claudePath);
         CursorAdapter cursor(cursorPath);
-        SessionHost host(&journal, &adapter, &claude, &cursor);
+        const QString copilotPath = directory.filePath("fake-copilot");
+        const QString copilotLog = directory.filePath("copilot.log");
+        QVERIFY(writeFakeCopilot(copilotPath, copilotLog));
+        CopilotAdapter copilot(copilotPath);
+        SessionHost host(&journal, &adapter, QList<ProviderAdapter*>{&claude, &cursor, &copilot});
         const auto cleanup = qScopeGuard([&] {
             adapter.stop();
             claude.stop();
             cursor.stop();
+            copilot.stop();
         });
         auto ledger = journal.backgroundTasks();
-        const QJsonObject context{{"owner", owner.id},    {"generation", owner.generation},
-                                  {"provider", provider}, {"model", "unknown-model"},
-                                  {"attempt", attempt},   {"path", "private-task-checkout"}};
+        const bool staleOwner = scenario == "copilot-stale-owner";
+        const QJsonObject context{
+            {"owner", owner.id},    {"generation", owner.generation + (staleOwner ? 1 : 0)},
+            {"provider", provider}, {"model", "unknown-model"},
+            {"attempt", attempt},   {"path", "private-task-checkout"}};
         const QString key = QStringLiteral("verified-cleanup/1/T-1/test/1");
         QString result;
-        const auto observe = [&](const QString& state, const QString&) { result = state; };
+        QString detail;
+        const auto observe = [&](const QString& state, const QString& reason) {
+            result = state;
+            detail = reason;
+        };
+        const auto jobs = [&] { return ledger.list({owner.id, 1, {}}).value("tasks").toArray(); };
+        if (provider == "copilot") {
+            host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
+            QCOMPARE(result, QStringLiteral("unavailable"));
+            QCOMPARE(detail, staleOwner
+                                 ? QStringLiteral("The task's provider context is unavailable.")
+                                 : QStringLiteral(
+                                       "GitHub Copilot cannot enforce a read-only cleanup turn."));
+            QVERIFY(jobs().isEmpty());
+            QVERIFY(!QFile::exists(copilotLog));
+            return;
+        }
         if (scenario == "capacity") {
             // Fill the actual ledger queue with jobs that are independent of the cleanup owner.
             QString last;
@@ -169,7 +196,6 @@ class ManagedTaskIpcTest final : public QObject {
         }
         host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
         QTRY_COMPARE(result, QStringLiteral("running"));
-        const auto jobs = [&] { return ledger.list({owner.id, 1, {}}).value("tasks").toArray(); };
         QCOMPARE(jobs().size(), 1);
         const auto job = jobs().first().toObject();
         const auto execution = job.value("execution").toObject();

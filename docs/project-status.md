@@ -1132,6 +1132,10 @@ future directory without first defining and testing its contract.
 
 ## Known structural debt
 
+- `apps/daemon/src/teams/TeamCoordinator.h` exceeds 1,000 lines because it still owns
+  the shared coordinator and host contracts used by the split team implementations.
+  Keep behavior in its owning implementation and extract cohesive contracts when
+  their callers can move together.
 - `modules/ai/src/agent/qml/AgentWorkspace.qml` remains over 2,000 lines after
   header, empty state, status notice, run status, restore overlay, sidebar, and
   question card extraction. New work should continue extracting cohesive

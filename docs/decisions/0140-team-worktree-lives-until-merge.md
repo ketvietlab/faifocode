@@ -89,6 +89,8 @@ model. Duplicates are skipped. Three attempts rotate through available choices w
 5- and 10-second backoffs. Provider or owner context loss and known sign-in failures keep
 the worktree with a reason. The workflow never changes provider. A missing catalog or
 temporary model failure may retry within the same attempt limit.
+The GitHub Copilot ACP adapter lacks an enforceable read-only mode, so its tasks
+keep their worktrees and never reach model selection or child admission.
 The task records the provider and model from its owner's turn in the task worktree.
 For older tasks, the daemon checks the journal for a turn in that checkout before
 the merge and derives its provider from the recorded switch history. When it
@@ -99,6 +101,10 @@ The task shows the durable cleanup phase and last reason in its details payload.
 A daemon restart reconciles the last managed attempt using its request key, or the
 Git dispatch using its saved worktree registration. Legacy merged tasks can recover
 from complete daemon PR evidence and a matching checkout that predates the merge.
+Failed cleanup journal writes use a daemon-local budget of three retries with
+250 ms, 500 ms and 1 s delays. Exhaustion preserves the last recorded phase until
+restart. A dispatch write must succeed before Git runs. A successful Git receipt
+is retried directly while the daemon lives, leaving Git reconciliation to restart.
 An idle checkout can proceed after a busy conversation ends. Git timeouts and worktree
 processes have bounded retries. A rejected relocation, changed identity, protection
 refusal or exhausted attempts keep the worktree available for manual inspection.

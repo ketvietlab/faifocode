@@ -192,7 +192,7 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
             cleanup.insert("git_attempt", before.value("git_attempt").toInt() + 1);
         if (!updateVerifiedWorktreeCleanup(teamId, taskId, before, cleanup)) {
             done(
-                {.error = notRemoved(QStringLiteral("The cleanup dispatch could not be recorded.")),
+                {.error = TeamError{"journal_error", "The cleanup dispatch could not be recorded."},
                  .teamId = teamId},
                 {});
             return;
@@ -245,60 +245,14 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
     const QList<FolderConversation> inFolder = host_->conversationsIn(path);
     auto moves = std::make_shared<Moves>();
     moves->waiting = static_cast<int>(inFolder.size());
+    const QJsonObject dispatch =
+        actor == QStringLiteral("daemon") && task ? task->mergedWorktreeCleanup : QJsonObject{};
     const auto finish = [guard = QPointer<TeamCoordinator>(this), teamId, taskId, path, moves,
-                         actor, done = std::move(done)] {
+                         actor, dispatch, done = std::move(done)] {
         if (!guard)
             return;
-        Team* now = guard->mutableTeam(teamId);
-        Task* removed = now ? now->task(taskId) : nullptr;
-        const QString note =
-            moves->stayed.isEmpty()
-                ? QString{}
-                : QStringLiteral("%1 could not be moved to the main checkout and still points at "
-                                 "the removed folder. Open it on another folder before its next "
-                                 "turn.")
-                      .arg(moves->stayed.join(QStringLiteral("; ")));
-        if (!removed || removed->worktree != path) {
-            done({.error = std::nullopt, .teamId = teamId}, note);
-            return;
-        }
-        const Team before = *now;
-        removed->worktree.clear();
-        if (!removed->mergedWorktreeCleanup.isEmpty()) {
-            removed->mergedWorktreeCleanup.insert(QStringLiteral("state"),
-                                                  QStringLiteral("removed"));
-            removed->mergedWorktreeCleanup.remove(QStringLiteral("reason"));
-        }
-        const bool automatic = actor == QStringLiteral("daemon");
-        QString text =
-            (automatic
-                 ? say(now->language,
-                       QT_TRANSLATE_NOOP("Team", "FaifoCode removed the worktree %1: the "
-                                                 "task's work is merged."))
-                 : say(now->language, QT_TRANSLATE_NOOP("Team", "You removed the worktree %1.")))
-                .arg(path);
-        if (!moves->moved.isEmpty())
-            text += QLatin1Char(' ') +
-                    (moves->moved.size() == 1
-                         ? say(now->language,
-                               QT_TRANSLATE_NOOP("Team", "%1 now works in the main checkout."))
-                         : say(now->language,
-                               QT_TRANSLATE_NOOP("Team", "%1 now work in the main checkout.")))
-                        .arg(moves->moved.join(QStringLiteral(", ")));
-        if (!note.isEmpty())
-            text += QLatin1Char(' ') + note;
-        const QJsonObject data{
-            {QStringLiteral("path"), path},
-            {QStringLiteral("moved"), QJsonArray::fromStringList(moves->moved)},
-            {QStringLiteral("not_moved"), QJsonArray::fromStringList(moves->stayed)}};
-        addHistory(*removed, actor, QStringLiteral("worktree_removed"), text, data);
-        const auto failed = guard->commit(*now, before, actor,
-                                          {{.kind = QStringLiteral("worktree_removed"),
-                                            .text = QStringLiteral("%1: %2").arg(taskId, text),
-                                            .taskId = taskId,
-                                            .actionable = false,
-                                            .data = data}});
-        done({.error = failed, .teamId = teamId}, note);
+        guard->recordWorktreeRemoval(teamId, taskId, path, actor, dispatch, moves->moved,
+                                     moves->stayed, done);
     };
     if (inFolder.isEmpty()) {
         finish();
@@ -317,6 +271,75 @@ void TeamCoordinator::worktreeRemoved(const qint64 teamId, const QString& taskId
                     finish();
             });
     }
+}
+
+void TeamCoordinator::recordWorktreeRemoval(qint64 teamId, const QString& taskId,
+                                            const QString& path, const QString& actor,
+                                            const QJsonObject& dispatch, const QStringList& moved,
+                                            const QStringList& stayed, RemovalAnswer done) {
+    Team* now = mutableTeam(teamId);
+    Task* removed = now ? now->task(taskId) : nullptr;
+    const QString note =
+        stayed.isEmpty()
+            ? QString{}
+            : QStringLiteral("%1 could not be moved to the main checkout and still points at "
+                             "the removed folder. Open it on another folder before its next "
+                             "turn.")
+                  .arg(stayed.join(QStringLiteral("; ")));
+    if (!removed || removed->worktree != path ||
+        (!dispatch.isEmpty() && removed->mergedWorktreeCleanup != dispatch)) {
+        done({.error = std::nullopt, .teamId = teamId}, note);
+        return;
+    }
+    const Team before = *now;
+    removed->worktree.clear();
+    if (!removed->mergedWorktreeCleanup.isEmpty()) {
+        removed->mergedWorktreeCleanup.insert(QStringLiteral("state"), QStringLiteral("removed"));
+        removed->mergedWorktreeCleanup.remove(QStringLiteral("reason"));
+    }
+    const bool automatic = actor == QStringLiteral("daemon");
+    QString text =
+        (automatic ? say(now->language,
+                         QT_TRANSLATE_NOOP("Team", "FaifoCode removed the worktree %1: the "
+                                                   "task's work is merged."))
+                   : say(now->language, QT_TRANSLATE_NOOP("Team", "You removed the worktree %1.")))
+            .arg(path);
+    if (!moved.isEmpty())
+        text += QLatin1Char(' ') +
+                (moved.size() == 1
+                     ? say(now->language,
+                           QT_TRANSLATE_NOOP("Team", "%1 now works in the main checkout."))
+                     : say(now->language,
+                           QT_TRANSLATE_NOOP("Team", "%1 now work in the main checkout.")))
+                    .arg(moved.join(QStringLiteral(", ")));
+    if (!note.isEmpty())
+        text += QLatin1Char(' ') + note;
+    const QJsonObject data{{QStringLiteral("path"), path},
+                           {QStringLiteral("moved"), QJsonArray::fromStringList(moved)},
+                           {QStringLiteral("not_moved"), QJsonArray::fromStringList(stayed)}};
+    addHistory(*removed, actor, QStringLiteral("worktree_removed"), text, data);
+    const auto failed = commit(*now, before, actor,
+                               {{.kind = QStringLiteral("worktree_removed"),
+                                 .text = QStringLiteral("%1: %2").arg(taskId, text),
+                                 .taskId = taskId,
+                                 .actionable = false,
+                                 .data = data}});
+    if (failed && !dispatch.isEmpty() &&
+        retryVerifiedCleanupJournal(
+            teamId, taskId, [this, teamId, taskId, path, actor, dispatch, moved, stayed, done] {
+                // A receipt for the deleted registration cannot finalize a replacement checkout.
+                const QFileInfo checkout(path);
+                if (checkout.exists() || checkout.isSymLink()) {
+                    done({.error = TeamError{"journal_error",
+                                             "The removed checkout path has been reused."},
+                          .teamId = teamId},
+                         {});
+                    return;
+                }
+                recordWorktreeRemoval(teamId, taskId, path, actor, dispatch, moved, stayed, done);
+            }))
+        return;
+    done({.error = failed, .teamId = teamId}, note);
 }
 
 } // namespace faifocode::daemon::teams

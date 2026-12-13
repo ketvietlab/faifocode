@@ -49,11 +49,13 @@ independent-review/finding-resolution acceptance. Preserve the pre-fix failures;
 a fake-host policy pass alone does not validate the runtime origin adapter.
 
 Verified PR cleanup (ADR 0140) runs the Team Engine completion, Git-only merge,
-team storage, managed task IPC, worktree activity and Codex, Claude and Cursor
+team storage, managed task IPC, worktree activity and Codex, Claude, Cursor and Copilot
 adapter fixtures. Cover the accepted source branch after a squash and remote
 ref deletion, a later local or detached head immediately before Git removal,
 delayed or repeated provider delivery, interrupted removal, scoped reconciliation,
-origin and common-directory probe timeouts, and path reuse. Provider tests use
+origin and common-directory probe timeouts, and path reuse. SQLite write failures
+cover dispatch fencing, receipt recovery and retry exhaustion across restart. The
+Copilot fixture verifies that a missing read-only mode prevents admission. Provider tests use
 scripted fakes. Shared host and provider wiring requires the full Pro build
 and suite in addition to the focused tests.
 
