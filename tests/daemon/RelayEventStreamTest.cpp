@@ -81,6 +81,24 @@ class RelayEventStreamTest final : public QObject {
         QCOMPARE(sockets.last()->url, QUrl("ws://127.0.0.1:8080/v2/relay"));
     }
 
+    void linkKeepsTheOriginBasePath() {
+        const QList<std::pair<QUrl, QUrl>> cases{
+            {QUrl("https://relay.invalid/code"), QUrl("wss://relay.invalid/code/v2/relay")},
+            {QUrl("https://relay.invalid/code/"), QUrl("wss://relay.invalid/code/v2/relay")},
+            {QUrl("https://relay.invalid/"), QUrl("wss://relay.invalid/v2/relay")},
+            {QUrl("https://relay.invalid/native/tenant?x=1#y"),
+             QUrl("wss://relay.invalid/native/tenant/v2/relay")},
+            {QUrl("http://127.0.0.1:8080/code"), QUrl("ws://127.0.0.1:8080/code/v2/relay")},
+        };
+        FakeFrameSockets sockets;
+        for (const auto& [origin, expected] : cases) {
+            RelayFrameLink link(origin, token(), sockets.factory(), quick());
+            link.start();
+            QVERIFY(sockets.last());
+            QCOMPARE(sockets.last()->url, expected);
+        }
+    }
+
     void linkReconnectsWithBackoffAndStartsOverAfterAHealthyConnection() {
         FakeFrameSockets sockets;
         RelayFrameLink link(relayOrigin, token(), sockets.factory(), quick());
