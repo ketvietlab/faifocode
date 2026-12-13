@@ -901,6 +901,9 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
     }
     auto userMessage = message(QStringLiteral("user"), displayPrompt, QStringLiteral("You"));
     userMessage.insert(QStringLiteral("images"), imageSources);
+    // The journal's echo replaces this with the time it accepted the prompt.
+    userMessage.insert(QStringLiteral("timestamp"),
+                       QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
     // The daemon echoes this id in user.message so the echo updates this row instead of
     // being appended as a second copy of the same prompt.
     session->pendingClientMessageId = QUuid::createUuid().toString(QUuid::WithoutBraces);

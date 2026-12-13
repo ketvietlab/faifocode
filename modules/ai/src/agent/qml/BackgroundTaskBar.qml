@@ -14,7 +14,16 @@ Rectangle {
         return taskScope + ":" + String(task.task_id) + ":" + String(task.started_at || "") + ":" + String(task.ended_at || "");
     }
     readonly property var registryTasks: agentHost.backgroundTasks || []
-    readonly property var tasks: registryTasks.filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
+    // Only this turn's jobs: those still live and those that ended after the newest user
+    // message. Earlier ones stay in the daemon's registry but leave the bar.
+    readonly property real turnStartedAt: Number(registry.turnStartedAt || 0)
+    function inTurn(task) {
+        if (live(task) || !(turnStartedAt > 0))
+            return true;
+        return typeof task.ended_at !== "number" || task.ended_at >= turnStartedAt;
+    }
+    readonly property var turnTasks: registryTasks.filter(task => inTurn(task))
+    readonly property var tasks: turnTasks.filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
     readonly property var barRecipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
     readonly property var pane: agentHost.backgroundTaskOutput || ({})
     readonly property bool offline: registry.connected === false || agentHost.presentationState.connection === "unavailable"
@@ -192,7 +201,7 @@ Rectangle {
             .join(" · ");
     }
     readonly property string headline: {
-        const total = plural(registryTasks.length, "background task");
+        const total = plural(turnTasks.length, "background task");
         if (offline)
             return "Offline · " + total + " last known";
         if (registry.error)
@@ -209,7 +218,7 @@ Rectangle {
             return "Stopped or cancelled jobs · " + total;
         if (registry.loading)
             return "Loading background tasks…";
-        if (registryTasks.some(task => state(task) !== "completed"))
+        if (turnTasks.some(task => state(task) !== "completed"))
             return "Status unknown · " + total;
         return total;
     }
@@ -218,7 +227,7 @@ Rectangle {
     readonly property var latestTask: {
         let latest = undefined;
         let latestAt = -Infinity;
-        for (const task of registryTasks) {
+        for (const task of turnTasks) {
             const at = [task.created_at, task.started_at, task.ended_at].find(value => typeof value === "number" && value > 0) ?? -Infinity;
             if (latest === undefined || at >= latestAt) {
                 latest = task;
@@ -228,7 +237,7 @@ Rectangle {
         return latest;
     }
     // With nothing running, the header shows how the newest task ended; an older failure keeps
-    // its own card. Dismiss only hides a row: the registry's newest task still speaks. Another
+    // its own card. Dismiss only hides a row: the turn's newest task still speaks. Another
     // page may hold newer tasks, so a paged list stays unknown.
     readonly property string headerStatus: offline || registry.error ? "unknown"
         : hasLiveTasks ? (tasks.some(task => live(task) && state(task) !== "queued") ? "live" : "queued")

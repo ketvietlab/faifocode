@@ -1990,6 +1990,8 @@ class DesktopTranscriptWindowTest final : public QObject {
         QCOMPARE(desktop.messages(path).last().toMap().value("clientMessageId").toString(),
                  clientMessageId);
         QVERIFY(desktop.messages(path).last().toMap().value("itemId").toString().isEmpty());
+        // The send starts a turn for the background task bar.
+        QVERIFY(desktop.backgroundTaskState(path).value("turnStartedAt").toLongLong() > 0);
         daemon.push(liveEvent(id, "user.message", {{"text", "same text"}}, 9, 4));
         QTRY_COMPARE(desktop.messages(path).size(), sizeBeforeSend + 2);
         const auto remote = desktop.messages(path).last().toMap();

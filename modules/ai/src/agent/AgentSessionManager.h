@@ -371,6 +371,8 @@ class AgentSessionManager final : public QObject {
     void callBackgroundTask(const QString& worktreePath, const QString& taskId,
                             const QString& action, const QJsonObject& parameters = {});
     int appendMessage(const SessionPtr& session, QVariantMap message);
+    // Moves turnStartedAt to a user row's send time; true when it moved.
+    bool noteUserMessage(const SessionPtr& session, const QVariantMap& entry);
     // Removes the local copy of a sent prompt the daemon never journaled.
     void removeLocalUserMessage(const SessionPtr& session, const QString& clientMessageId);
     [[nodiscard]] int messageIndexForItem(const SessionPtr& session, const QString& itemId);

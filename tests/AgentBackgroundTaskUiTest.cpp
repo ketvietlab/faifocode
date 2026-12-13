@@ -108,6 +108,28 @@ void AgentWorkspaceViewTest::managedTaskHeaderTracksStatus() {
     // Without creation times the later record is the newer one, as the daemon lists them.
     view.setBackgroundTasks({task("older", "failed"), task("newer", "completed")});
     QTRY_COMPARE(headline(), QStringLiteral("Completed · 2 background tasks"));
+    // Only this turn's jobs: one that ended before the newest user message leaves the bar,
+    // a live one stays whenever it started, and the bar hides when none is left.
+    const auto endedAt = [](QVariantMap record, qint64 ended) {
+        record.insert("ended_at", ended);
+        return record;
+    };
+    auto turn = access();
+    turn.insert("turnStartedAt", 5000);
+    view.setBackgroundTaskState(turn);
+    view.setBackgroundTasks({endedAt(task("earlier", "failed"), 4000),
+                             endedAt(task("later", "completed"), 6000), task("live", "running")});
+    QTRY_COMPARE(headline(), QStringLiteral("1 running · 2 background tasks"));
+    QTRY_VERIFY(findVisualItem(bar, "backgroundTaskCard_later"));
+    QVERIFY(!findVisualItem(bar, "backgroundTaskCard_earlier"));
+    QVERIFY(findVisualItem(bar, "backgroundTaskCard_live"));
+    view.setBackgroundTasks(
+        {endedAt(task("earlier", "failed"), 4000), endedAt(task("later", "completed"), 6000)});
+    QTRY_COMPARE(headline(), QStringLiteral("Completed · 1 background task"));
+    view.setBackgroundTasks({endedAt(task("earlier", "failed"), 4000)});
+    QTRY_VERIFY(!bar->isVisible());
+    view.setBackgroundTaskState(access());
+    QTRY_VERIFY(bar->isVisible());
     const auto capture = qEnvironmentVariable("FAIFOCODE_BACKGROUND_CAPTURE_DIR");
     if (!capture.isEmpty())
         QVERIFY(QDir().mkpath(capture));

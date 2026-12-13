@@ -979,6 +979,11 @@ void AgentSessionManager::hydrateHistory(const SessionPtr& session, const QJsonO
     for (const auto& value : prefix)
         entries.append(value.toMap());
     session->messages = entries + session->messages;
+    bool turnStarted = false;
+    for (const auto& entry : std::as_const(entries))
+        turnStarted = noteUserMessage(session, entry) || turnStarted;
+    if (turnStarted)
+        emitBackgroundTasks(session);
     for (auto it = session->messageIndexByItem.begin(); it != session->messageIndexByItem.end();
          ++it)
         it.value() += prefix.size();

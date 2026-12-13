@@ -1124,11 +1124,15 @@ that registry independently of the conversation provider. Provider tool registra
 and blocking native SDK background execution are separate adapter responsibilities.
 Legacy Claude snapshots remain readable through the drain-only compatibility route.
 
-The bar above the composer shows queued, starting, running, stopping and terminal
-jobs, elapsed time, result/error metadata, and completion delivery as pending,
-delivered or suppressed. Its header reports active job states separately from
-the number of jobs shown, regardless of the foreground turn. Only a complete,
-connected list of successful jobs gets the success check. The bar combines the
+The bar above the composer shows the current turn's jobs: every queued, starting,
+running or stopping job, and terminal jobs that ended after the newest user message.
+Older terminal jobs stay in the registry but leave the bar, and the bar hides when
+none is left. Rows show elapsed time and result/error metadata; the agent's
+completion delivery is not shown under them. Opening a job shows its output under
+that job's row. Its header reports active job states separately from the number of
+jobs shown; with nothing live, it names how the newest of those jobs (by creation
+time) ended, and an older failure keeps only its own row. A paged list gets no
+ended-state header, as a later page may hold newer jobs. The bar combines the
 event projection with paged `session.task.list` reads. The 16-row event projection is not a membership or Stop
 limit: Load more tasks follows opaque registry cursors. Task rows scroll inside a
 bounded region so large queues leave the composer reachable; keyboard focus reveals

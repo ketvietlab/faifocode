@@ -1036,7 +1036,9 @@ void AgentSessionManager::installDaemonWindow(const SessionPtr& session,
     session->messageIndexByItem.clear();
     session->loadedIndexByItem.clear();
     session->messages.reserve(bounded.size());
+    bool turnStarted = false;
     for (const auto& entry : bounded) {
+        turnStarted = noteUserMessage(session, entry) || turnStarted;
         const auto index = session->messages.size();
         session->messages.append(entry);
         const auto itemId = entry.value("itemId").toString();
@@ -1057,6 +1059,8 @@ void AgentSessionManager::installDaemonWindow(const SessionPtr& session,
             }
         }
     }
+    if (turnStarted)
+        emitBackgroundTasks(session);
 }
 
 void AgentSessionManager::resumeNewerAfterTrim(const SessionPtr& session,

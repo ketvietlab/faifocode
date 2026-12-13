@@ -86,6 +86,8 @@ int AgentSessionManager::appendMessage(const SessionPtr& session, QVariantMap en
     }
     labelProvider(entry, session->options.value(QStringLiteral("provider")).toString());
     session->messages.append(std::move(entry));
+    // A new user message starts a turn: jobs that ended before it leave the task bar.
+    const bool turnStarted = noteUserMessage(session, session->messages.constLast());
     if (server_->hasDaemonTranscriptWindow() && session->historyLoading &&
         !session->historyLoaded && session->daemonLiveEventCursor > 0)
         session->daemonLiveRowCursors.insert(
@@ -94,6 +96,8 @@ int AgentSessionManager::appendMessage(const SessionPtr& session, QVariantMap en
     if (isActiveSession(session)) {
         emit messageAppended(session->path, index, session->messages.constLast());
     }
+    if (turnStarted)
+        emitBackgroundTasks(session);
     // The loaded window ends before the newest turns, so this live row lands
     // after a gap, and newer pages would later be merged in after it. Replace
     // the window with the latest one, which carries this row in its place.
@@ -108,7 +112,7 @@ int AgentSessionManager::appendMessage(const SessionPtr& session, QVariantMap en
 }
 
 void AgentSessionManager::removeLocalUserMessage(const SessionPtr& session,
-                                                const QString& clientMessageId) {
+                                                 const QString& clientMessageId) {
     if (clientMessageId.isEmpty())
         return;
     int found = -1;
