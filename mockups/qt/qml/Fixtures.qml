@@ -994,7 +994,7 @@ to a local queue and are sent in order when the device reconnects. See
             status: FaifoTheme.ConversationStatus.Working, label: "Working", tone: FaifoTheme.BadgeTone.Accent,
             hint: "Working\nWoken by " + jobTitle + " · completed in 6m 40s",
             line: "waited 6m 40s on 1 background job", action: "",
-            tasks: [{ title: jobTitle, meta: "Completed in 6m 40s · follow-up delivered",
+            tasks: [{ title: jobTitle, meta: "Completed in 6m 40s",
                       kindIcon: "terminal", status: FaifoTheme.TaskStatus.Completed }],
             detail: { id: jobId, state: "Completed", tone: FaifoTheme.BadgeTone.Success, command: jobCommand,
                 facts: [["Ended", "Completed in 6m 40s · exit code 0"],

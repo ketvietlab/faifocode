@@ -1086,19 +1086,6 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
              QString("Completed in <1s"));
     QCOMPARE(meta({{"state", "completed"}}), QString("Completed"));
 
-    const auto followUp = [bar](const QVariantMap& completion) {
-        QVariant text;
-        QMetaObject::invokeMethod(
-            bar, "details", Q_RETURN_ARG(QVariant, text),
-            Q_ARG(QVariant, QVariant(QVariantMap{{"completion", completion}})));
-        return text.toString();
-    };
-    QCOMPARE(followUp({{"status", "pending"}, {"reason", "user_stopped"}}),
-             QString("Agent follow-up on hold · the conversation was stopped"));
-    QCOMPARE(followUp({{"status", "delivered"}, {"reason", "team_budget"}}),
-             QString("Agent follow-up on hold · the team used its automatic turns"));
-    QCOMPARE(followUp({{"status", "delivered"}}), QString("Agent follow-up delivered"));
-
     // Stop asks first, then sends the task id.
     QSignalSpy stops(&view, &faifocode::AgentWorkspaceView::backgroundTaskStopRequested);
     bar->setProperty("confirmingStop", QStringLiteral("build"));
@@ -1173,6 +1160,11 @@ void AgentWorkspaceViewTest::backgroundTaskBar() {
     auto* pane = root->findChild<QQuickItem*>("backgroundTaskOutput");
     QVERIFY(pane);
     QTRY_VERIFY(pane->isVisible());
+    // The output opens under its own card, above the next task's card, not after the list.
+    QTRY_VERIFY(pane->mapToScene(QPointF()).y() >=
+                buildRow->mapToScene(QPointF(0, buildRow->height())).y() - 1);
+    QTRY_VERIFY(pane->mapToScene(QPointF(0, pane->height())).y() <=
+                reviewRow->mapToScene(QPointF()).y() + 1);
     // A refresh keeps the shown tail until the new one arrives.
     view.requestBackgroundTaskOutput(QStringLiteral("build"));
     QCOMPARE(view.backgroundTaskOutput().value("output").toString(),
