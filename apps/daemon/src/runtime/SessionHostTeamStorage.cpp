@@ -4,7 +4,10 @@
 #include "runtime/ApprovalBroker.h"
 #include "runtime/SessionHost.h"
 #include "runtime/TeamWorktreeRemoval.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamRules.h"
+
+#include "LinkedWorktreeRemoval.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -45,8 +48,47 @@ void SessionHost::askStorage(const QString& volumePath, const QStringList& workt
 // several gigabytes holds nothing of any team behind it.
 void SessionHost::askRemoveWorktree(const QString& repository, const QString& worktree,
                                     teams::RemovalDone done) {
-    team_git::removeInBackground(teamWorktreeRemovals_, this, repository, worktree,
-                                 [done = std::move(done)](const QString& error) { done(error); });
+    removeTeamWorktree(repository, worktree, {}, std::move(done));
+}
+
+QString SessionHost::cleanupWorktreeIdentity(const QString& path) const {
+    return faifocode::git::linkedWorktreeIdentity(path);
+}
+
+void SessionHost::askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
+                                            const QJsonObject& request, teams::RemovalDone done) {
+    const QString identity = request.value("identity").toString();
+    if (identity.isEmpty()) {
+        done(QStringLiteral("The worktree registration was unavailable at merge verification."));
+        return;
+    }
+    removeTeamWorktree(repository, worktree, request, std::move(done));
+}
+
+void SessionHost::removeTeamWorktree(const QString& repository, const QString& worktree,
+                                     const QJsonObject& verified, teams::RemovalDone done) {
+    if (workspaceWorktreeRemovalPending(worktree) || !conversationRunningIn(worktree).isEmpty()) {
+        done(QStringLiteral("The worktree is busy before Git removal."));
+        return;
+    }
+    const QString canonical = QFileInfo(worktree).canonicalFilePath();
+    const QString key = QDir::cleanPath(canonical.isEmpty() ? worktree : canonical);
+    workspaceWorktreesBeingRemoved_.insert(key);
+    faifocode::git::VerifiedMergedHead merged{verified.value("accepted_branch").toString(),
+                                              verified.value("accepted_head").toString()};
+    if (!verified.isEmpty()) {
+        const auto origin = verified.value("repository_id").toString();
+        merged.matchesOrigin = [origin](const QString& url) {
+            return !origin.isEmpty() && teams::completion::repositoryId(url) == origin;
+        };
+    }
+    team_git::removeInBackground(
+        teamWorktreeRemovals_, this, repository, worktree,
+        [this, key, done = std::move(done)](const QString& error) {
+            workspaceWorktreesBeingRemoved_.remove(key);
+            done(error);
+        },
+        verified.value("identity").toString(), merged, verified.value("reconcile_only").toBool());
 }
 
 QString SessionHost::conversationRunningIn(const QString& path) const {

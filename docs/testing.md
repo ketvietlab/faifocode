@@ -48,6 +48,15 @@ assertions, legacy documents, intentional local-user override, and normal
 independent-review/finding-resolution acceptance. Preserve the pre-fix failures;
 a fake-host policy pass alone does not validate the runtime origin adapter.
 
+Verified PR cleanup (ADR 0140) runs the Team Engine completion, Git-only merge,
+team storage, managed task IPC, worktree activity and Codex, Claude and Cursor
+adapter fixtures. Cover the accepted source branch after a squash and remote
+ref deletion, a later local or detached head immediately before Git removal,
+delayed or repeated provider delivery, interrupted removal, scoped reconciliation,
+origin and common-directory probe timeouts, and path reuse. Provider tests use
+scripted fakes. Shared host and provider wiring requires the full Pro build
+and suite in addition to the focused tests.
+
 Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_tests_offscreen()`
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A

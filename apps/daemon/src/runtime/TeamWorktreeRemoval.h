@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LinkedWorktreeRemoval.h"
+
 // ADR 0114 §10: what the team page's removal of a done task's worktree asks of the disk and git.
 // Free functions, so the session runtime runs them off its event loop and tests run them on a
 // real repository.
@@ -31,11 +33,16 @@ struct Checkout {
 // Checks and removes an unused, clean and pushed linked checkout of a team task. Ignored files
 // (build output) go with it.
 // The error in words, or empty once Git removes the directory.
-[[nodiscard]] QString removeWorktree(const QString& repository, const QString& worktree);
+[[nodiscard]] QString removeWorktree(const QString& repository, const QString& worktree,
+                                     const QString& identity = {},
+                                     const faifocode::git::VerifiedMergedHead& merged = {});
 // T-23: removeWorktree on a thread of `pool`, so deleting several gigabytes holds no event
 // loop; `done` is called with its answer on the thread `receiver` lives on, and not at all
 // once `receiver` is gone.
 void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& repository,
-                        const QString& worktree, std::function<void(const QString&)> done);
+                        const QString& worktree, std::function<void(const QString&)> done,
+                        const QString& identity = {},
+                        const faifocode::git::VerifiedMergedHead& merged = {},
+                        bool reconcileMissing = false);
 
 } // namespace faifocode::daemon::team_git

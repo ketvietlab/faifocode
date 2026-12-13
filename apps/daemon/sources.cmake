@@ -58,6 +58,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/BackgroundTaskSummary.cpp
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
+    src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp
     src/runtime/SessionHostManagedTasks.cpp
@@ -256,6 +257,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp
     src/teams/TeamCoordinatorCleanup.cpp
+    src/teams/TeamCoordinatorVerifiedCleanup.cpp
     src/teams/TeamCoordinatorDelete.cpp
     src/teams/TeamCoordinatorStorage.cpp
     src/teams/TeamCoordinatorWaits.cpp

@@ -550,6 +550,17 @@ git diff --check
 Do not mechanically format vendored files or unrelated source. Check the final
 diff for generated data, absolute paths, and credentials.
 
+## Verified merge worktree cleanup
+
+Inspect `merged_worktree_cleanup` in task details for the workflow state and reason.
+`queued` waits for the provider or an idle checkout, `agent` tracks a managed
+attempt, `ready` waits for Git dispatch, and `removing` describes a recorded
+dispatch still being reconciled. `removed` records a Git-confirmed result.
+`kept` records a reason that needs attention. The Team Storage page still offers
+a kept checkout for manual removal after its blocker is resolved. Resolve rejected
+provider credentials in **Settings → Providers**. The default model order, recovery
+requirements and Git protections are documented in ADR 0140.
+
 ## UI and team content language
 
 The application UI is English. Team content follows the user's prompt and explicit content

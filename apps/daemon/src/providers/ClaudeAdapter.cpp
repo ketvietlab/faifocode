@@ -389,7 +389,7 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         }
         providerParams.insert(QStringLiteral("authentication"), configuration);
     }
-    if (method == QStringLiteral("turn/start")) {
+    if (method == QStringLiteral("turn/start") && !params.value("verifiedCleanup").toBool()) {
         const auto launch =
             browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
         // ADR 0030: the computer front is per conversation; the agent app enforces access.

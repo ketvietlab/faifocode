@@ -67,6 +67,8 @@ void ManagedTaskBridge::createChild(const QJsonObject& task, const QJsonObject& 
     auto child = host_->sessions_.find(created);
     if (child == host_->sessions_.end())
         return;
+    child->verifiedCleanupChild =
+        task.value("execution").toObject().value("verified_cleanup").toBool();
     host_->appendEvent(*child, "task.child_linked",
                        {{"parent_task_id", id},
                         {"owner_session_id", owner.sessionId},
