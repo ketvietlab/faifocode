@@ -25,8 +25,8 @@ QSet<QString>
 SidebarRepositoryList::listedConversationIds(const SidebarRepository& repository) const {
     const QString query = filterText_.trimmed();
     if (query.isEmpty())
-        return sidebar_list::previewedConversationIds(repository.conversations,
-                                                      showAllPaths_.contains(repository.path));
+        return sidebar_list::previewedConversationIds(
+            repository.conversations, showAllPaths_.contains(repository.path), revealedIds_);
     const bool repositoryMatch = repository.name.contains(query, Qt::CaseInsensitive) ||
                                  repository.path.contains(query, Qt::CaseInsensitive);
     QSet<QString> ids;

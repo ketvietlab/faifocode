@@ -116,6 +116,10 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
         for (const QVariant& value : std::as_const(listed)) {
             const QVariantMap conversation = value.toMap();
             const QString id = conversation.value(QStringLiteral("id")).toString();
+            // A conversation once opened keeps its row: dropping it when another is selected
+            // moved every row under it, and the switch passes through states with none selected.
+            if (conversation.value(QStringLiteral("selected")).toBool() && !id.isEmpty())
+                revealedIds_.insert(id);
             // Daemon-backed `seen` is authoritative across relaunch; drop stale local marks
             // when a background turn completes and the conversation becomes unread again.
             if (conversation.value(QStringLiteral("seen")).toBool() ||
@@ -214,7 +218,8 @@ void SidebarRepositoryList::applyPresentation() {
             (!repository.conversations.isEmpty() || !repository.teams.isEmpty()) &&
             collapsedPaths_.contains(repository.path);
         const bool showAll = showAllPaths_.contains(repository.path);
-        const QSet<QString> preview = previewedConversationIds(repository.conversations, showAll);
+        const QSet<QString> preview =
+            previewedConversationIds(repository.conversations, showAll, revealedIds_);
         headers_.at(index)->setExpanded(!collapsed);
         auto* held = heldOf(group);
         held->setVisible(!collapsed &&

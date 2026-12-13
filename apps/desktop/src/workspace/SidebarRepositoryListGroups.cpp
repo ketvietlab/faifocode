@@ -20,23 +20,17 @@ namespace faifocode {
 
 namespace sidebar_list {
 
-QSet<QString> previewedConversationIds(const QVariantList& conversations, const bool showAll) {
+QSet<QString> previewedConversationIds(const QVariantList& conversations, const bool showAll,
+                                       const QSet<QString>& revealed) {
     QSet<QString> kept;
-    if (showAll || conversations.size() <= kPreviewConversationCount) {
-        for (const QVariant& value : conversations)
-            kept.insert(value.toMap().value(QStringLiteral("id")).toString());
-        return kept;
-    }
+    qsizetype position = 0;
     for (const QVariant& value : conversations) {
         const QVariantMap conversation = value.toMap();
-        if (conversation.value(QStringLiteral("running")).toBool() ||
+        const QString id = conversation.value(QStringLiteral("id")).toString();
+        if (showAll || position++ < kPreviewConversationCount || revealed.contains(id) ||
+            conversation.value(QStringLiteral("running")).toBool() ||
             conversation.value(QStringLiteral("selected")).toBool())
-            kept.insert(conversation.value(QStringLiteral("id")).toString());
-    }
-    for (const QVariant& value : conversations) {
-        if (kept.size() >= kPreviewConversationCount)
-            break;
-        kept.insert(value.toMap().value(QStringLiteral("id")).toString());
+            kept.insert(id);
     }
     return kept;
 }
