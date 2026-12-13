@@ -389,6 +389,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     WorktreePathCache worktreePaths_;
     [[nodiscard]] QString leaderIntegrationBranch(const teams::Team& team) const override;
     [[nodiscard]] const teams::Team* leaderIntegrationTeam(const QString& sessionId) const;
+    // The team decision a leader's request_user_decision shows, with its team; in
+    // SessionHostAwaiting.cpp.
+    [[nodiscard]] const teams::Decision* leaderTeamDecision(const QString& sessionId,
+                                                            const QString& decisionId,
+                                                            const teams::Team** team) const;
+    [[nodiscard]] QJsonObject teamDecisionReceipt(const QString& sessionId,
+                                                  const QJsonObject& request) const;
+    [[nodiscard]] bool teamDecisionOpen(const QString& sessionId, const QJsonObject& request) const;
+    [[nodiscard]] QJsonObject answerTeamDecision(const Session& session, const QJsonObject& request,
+                                                 const QString& choiceId);
     [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
     [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
     void refreshLeaderIntegrationCheckout(const QString& sessionId);

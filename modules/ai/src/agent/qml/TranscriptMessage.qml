@@ -693,7 +693,7 @@ Item {
                 sourceComponent: AgentDecisionCard {
                     decision: messageDelegate.decisionData
                     decisionStatus: messageDelegate.status
-                    actionsEnabled: !host.sessionRunning && !host.transcriptOnly
+                    actionsEnabled: (!host.sessionRunning || !!(messageDelegate.decisionData || {}).team_decision_id) && !host.transcriptOnly
                     onChoiceSubmitted: choiceId => host.answerDecision(messageDelegate.messageKey, choiceId)
                 }
             }

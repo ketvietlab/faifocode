@@ -420,7 +420,9 @@ QJsonArray teamTools() {
         tool(
             QStringLiteral("team_decision_raise"),
             QStringLiteral("Leader: ask the user a question that changes the product, with two "
-                           "to four choices and your recommendation. Shown on the team page."),
+                           "to four choices and your recommendation. Shown on the team page. To "
+                           "ask it in your conversation too, call request_user_decision with its "
+                           "team_decision_id; never restate it with choices of your own."),
             {{QStringLiteral("question"), text(QStringLiteral("The question."))},
              {QStringLiteral("context"), text(QStringLiteral("A short context."))},
              {QStringLiteral("choices"), list(QStringLiteral("Two to four choices."))},

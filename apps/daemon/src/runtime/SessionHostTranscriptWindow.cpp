@@ -104,6 +104,18 @@ QJsonObject SessionHost::transcriptWindow(const QJsonObject& request,
         const auto decision = data.value("decision_request").toObject();
         if (decision.isEmpty())
             continue;
+        // A team decision is answered when the team's is, on the board or here, whatever
+        // the leader's later turns were; until then it can be answered from any turn.
+        if (decision.contains("team_decision_id")) {
+            if (const auto receipt = teamDecisionReceipt(session->stored.id, decision);
+                !receipt.isEmpty())
+                data.insert("decision_resolution", receipt);
+            else if (teamDecisionOpen(session->stored.id, decision))
+                data.insert("decision_open", true);
+            row.insert("payload", data);
+            decisionEvents[index] = row;
+            continue;
+        }
         // The owner's message may live on a different page. Project a small receipt on the
         // original card without moving, copying or rewriting the actual user message.
         const auto following = journal_->decisionTurnEvent(

@@ -1165,6 +1165,110 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(executionOf(fixture, id).contextRevision, 2);
     }
 
+    // A leader that asks about its team decision shows the board's decision: its question,
+    // context and choices. The owner's choice there answers the decision on the board, once.
+    void aTeamDecisionCardAnswersTheBoardDecision() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const auto created = create(fixture, repo);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto id = leaderOf(created);
+        QVERIFY(!id.isEmpty());
+        QTRY_COMPARE(executionOf(fixture, id).contextRevision, 2);
+        const auto send = [&](const QString& type, const QJsonObject& payload) {
+            return localOwnerRequest(fixture.host.get(), request(type, payload, id, 1));
+        };
+        QVERIFY(send("session.start_turn",
+                     {{"prompt", "needs-approval"}, {"expected_context_revision", 2}})
+                    .value("ok")
+                    .toBool());
+        QJsonArray pending;
+        QTRY_VERIFY((pending = fixture.host
+                                   ->handleCommand(request("session.pending_approvals", {}, id, 1),
+                                                   "desktop-test")
+                                   .value("pending_approvals")
+                                   .toArray())
+                        .size() == 1);
+        const auto raised = fixture.agents(
+            id, "agents.team_decision_raise",
+            {{"question", "Which path takes Cinder Trail #93 to staging?"},
+             {"context", "Review #93, merge it into integration, then cut release 0.3.4."},
+             {"choices", QJsonArray{"Standard release flow", "Hotfix from staging"}},
+             {"recommended", "Standard release flow"}});
+        QVERIFY2(raised.value("ok").toBool(), qPrintable(text(raised)));
+        QCOMPARE(fixture
+                     .agents(id, "agents.request_user_decision",
+                             {{"summary", "Pick"}, {"team_decision_id", "D-9"}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        // The summary names the decision: its own short choices give way to the board's.
+        const auto recorded = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "D-1: choose the path to staging"},
+             {"choices", QJsonArray{QJsonObject{{"id", "a"}, {"label", "A"}, {"reply", "A"}},
+                                    QJsonObject{{"id", "b"}, {"label", "B"}, {"reply", "B"}}}}});
+        QVERIFY2(recorded.value("ok").toBool(), qPrintable(text(recorded)));
+        QVERIFY(send("approval.resolve",
+                     {{"approval_id", pending.first().toObject().value("approval_id")},
+                      {"resolution", QJsonObject{{"decision", "accept"}}}})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE(fixture.count(id, "turn.completed"), 1);
+        const auto card =
+            fixture.payloads(id, "turn.completed").last().value("decision_request").toObject();
+        QCOMPARE(card.value("team_decision_id").toString(), QStringLiteral("D-1"));
+        QCOMPARE(card.value("summary").toString(),
+                 QStringLiteral("Which path takes Cinder Trail #93 to staging?"));
+        QCOMPARE(card.value("context").toString(),
+                 QStringLiteral("Review #93, merge it into integration, then cut release 0.3.4."));
+        const auto choices = card.value("choices").toArray();
+        QCOMPARE(choices.size(), 2);
+        QCOMPARE(choices.at(0).toObject().value("label").toString(),
+                 QStringLiteral("Standard release flow"));
+        QVERIFY(choices.at(0).toObject().value("recommended").toBool());
+        QVERIFY(!choices.at(1).toObject().value("recommended").toBool());
+
+        const QJsonObject choice{{"request_id", recorded.value("request_id")},
+                                 {"revision", recorded.value("revision")},
+                                 {"turn_sequence", 1},
+                                 {"expected_context_revision", 2},
+                                 {"choice_id", "choice-1"}};
+        const auto accepted = send("session.decision.answer", choice);
+        QVERIFY2(accepted.value("ok").toBool(), qPrintable(text(accepted)));
+        QCOMPARE(accepted.value("receipt").toObject().value("label").toString(),
+                 QStringLiteral("Standard release flow"));
+        // The board's decision is closed; the card says how it was answered from now on.
+        const auto teamId = teamIdOf(created);
+        QCOMPARE(fixture.host
+                     ->handleCommand(
+                         request("team.decision.list", {{"team_id", teamId}, {"state", "open"}}),
+                         "desktop-test")
+                     .value("decisions")
+                     .toArray()
+                     .size(),
+                 0);
+        const auto again = send("session.decision.answer", choice);
+        QCOMPARE(again.value("error_code").toString(), QStringLiteral("decision_already_answered"));
+        QCOMPARE(again.value("receipt").toObject().value("choice_id").toString(),
+                 QStringLiteral("choice-1"));
+        const auto window = fixture.host->handleCommand(
+            request("session.transcript_window", {}, id, 1), "desktop-test");
+        bool resolved = false;
+        for (const auto& value : window.value("events").toArray()) {
+            const auto payload = value.toObject().value("payload").toObject();
+            if (payload.contains("decision_request"))
+                resolved = payload.value("decision_resolution").toObject().value("source") ==
+                           QStringLiteral("team");
+        }
+        QVERIFY(resolved);
+        // No chat reply besides: the team tells the leader.
+        for (const auto& message : fixture.payloads(id, "user.message"))
+            QVERIFY(!message.contains("decision_reply"));
+    }
+
     // A teammate's message that waited for the leader's checkout is delivered as soon as the
     // checkout is ready. The broker's retries back off to a minute while the checkout counts
     // as ready for ten seconds, so a slow fetch made every retry miss it and the leader woke

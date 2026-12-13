@@ -35,10 +35,23 @@ bool boundedPlainText(const QJsonValue& value, qsizetype limit) {
     return true;
 }
 
+const QRegularExpression& teamDecisionIdPattern() {
+    static const QRegularExpression pattern(QStringLiteral("\\A[A-Za-z0-9_-]{1,32}\\z"));
+    return pattern;
+}
+
 QString validateDecision(const QJsonObject& payload, QJsonArray* choices) {
     for (auto it = payload.constBegin(); it != payload.constEnd(); ++it) {
-        if (it.key() != "summary" && it.key() != "choices")
+        if (it.key() != "summary" && it.key() != "choices" && it.key() != "team_decision_id")
             return QStringLiteral("Unknown decision field.");
+    }
+    // A team decision brings its own question and choices, as the board shows them.
+    if (payload.contains("team_decision_id")) {
+        if (!teamDecisionIdPattern().match(payload.value("team_decision_id").toString()).hasMatch())
+            return QStringLiteral("team_decision_id must name one of your team's decisions.");
+        if (payload.contains("choices"))
+            return QStringLiteral("A team decision brings its own choices; give none.");
+        return {};
     }
     if (!boundedPlainText(payload.value("summary"), 600))
         return QStringLiteral("summary must be non-empty plain text, at most 600 characters.");
@@ -99,6 +112,75 @@ bool answerAsksTheUser(const QString& answer) {
     return false;
 }
 
+const teams::Decision* SessionHost::leaderTeamDecision(const QString& sessionId,
+                                                       const QString& decisionId,
+                                                       const teams::Team** team) const {
+    const auto* found = teams_ ? teams_->teamOf(sessionId) : nullptr;
+    const auto* leader = found ? found->memberWithRole(teams::role::leader) : nullptr;
+    if (!leader || leader->sessionId != sessionId)
+        return nullptr;
+    if (team)
+        *team = found;
+    return found->decision(decisionId);
+}
+
+// A card that shows a team decision is answered once that decision is, on the board or here.
+QJsonObject SessionHost::teamDecisionReceipt(const QString& sessionId,
+                                             const QJsonObject& request) const {
+    const auto* decision =
+        leaderTeamDecision(sessionId, request.value("team_decision_id").toString(), nullptr);
+    if (!decision || decision->state != QStringLiteral("answered"))
+        return {};
+    QString choiceId;
+    for (const auto& value : request.value("choices").toArray())
+        if (value.toObject().value("reply").toString() == decision->answer)
+            choiceId = value.toObject().value("id").toString();
+    return {{"source", "team"},
+            {"request_id", request.value("request_id")},
+            {"choice_id", choiceId},
+            {"label", decision->answer},
+            {"sent_at", decision->answeredAt}};
+}
+
+bool SessionHost::teamDecisionOpen(const QString& sessionId, const QJsonObject& request) const {
+    const auto* decision =
+        leaderTeamDecision(sessionId, request.value("team_decision_id").toString(), nullptr);
+    return decision && decision->state == QStringLiteral("open");
+}
+
+// The owner's choice on a card that shows a team decision answers the decision itself, as the
+// board would: the team tells the leader and the task's owner. No chat reply is sent besides.
+QJsonObject SessionHost::answerTeamDecision(const Session& session, const QJsonObject& request,
+                                            const QString& choiceId) {
+    const QString& sessionId = session.stored.id;
+    const teams::Team* team = nullptr;
+    const auto* linked =
+        leaderTeamDecision(sessionId, request.value("team_decision_id").toString(), &team);
+    if (!linked || !team)
+        return failure("stale_decision", "This request is no longer active.");
+    if (linked->state == QStringLiteral("answered")) {
+        auto answered = failure("decision_already_answered",
+                                QStringLiteral("%1 was already answered.").arg(linked->id));
+        answered.insert("receipt", teamDecisionReceipt(sessionId, request));
+        return answered;
+    }
+    if (linked->state != QStringLiteral("open"))
+        return failure("stale_decision", QStringLiteral("%1 was withdrawn.").arg(linked->id));
+    QString reply;
+    for (const auto& value : request.value("choices").toArray())
+        if (value.toObject().value("id").toString() == choiceId)
+            reply = value.toObject().value("reply").toString();
+    if (reply.isEmpty())
+        return failure("invalid_choice", "Choose one of this request's replies.");
+    const qint64 teamId = team->id;
+    const QString decisionId = linked->id;
+    // The pointers above are the team's; answering changes it.
+    const auto result = teams_->answerDecision(teamId, decisionId, reply, QStringLiteral("user"));
+    if (!result.ok())
+        return failure(result.error->code, result.error->message);
+    return {{"ok", true}, {"accepted", true}, {"receipt", teamDecisionReceipt(sessionId, request)}};
+}
+
 bool SessionHost::endsWaitingForUser(const Session& session) {
     return session.decisionRequested || answerAsksTheUser(session.lastAnswerText);
 }
@@ -144,6 +226,36 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
     if (it->stored.turnId.isEmpty() && !it->startingTurn)
         return failure(QStringLiteral("no_turn"),
                        QStringLiteral("Call request_user_decision during a turn."));
+    // A leader that asks about a team decision shows that decision: its question, context and
+    // choices as the board has them, answered once for both. A summary that opens with the
+    // decision's id ("D-11: ...") names it too.
+    QString teamDecisionId = payload.value("team_decision_id").toString();
+    const bool named = !teamDecisionId.isEmpty();
+    if (!named) {
+        static const QRegularExpression lead(QStringLiteral("\\A\\s*(D-\\d+)\\b"));
+        teamDecisionId = lead.match(payload.value("summary").toString()).captured(1);
+    }
+    const teams::Decision* linked = nullptr;
+    if (!teamDecisionId.isEmpty()) {
+        linked = leaderTeamDecision(sessionId, teamDecisionId, nullptr);
+        if (!linked || linked->state != QStringLiteral("open")) {
+            if (named)
+                return failure(
+                    QStringLiteral("invalid_payload"),
+                    QStringLiteral("%1 is not an open decision of your team.").arg(teamDecisionId));
+            linked = nullptr;
+        }
+    }
+    if (linked) {
+        choices = {};
+        for (qsizetype index = 0; index < linked->choices.size(); ++index) {
+            const QString& text = linked->choices.at(index);
+            choices.append(QJsonObject{{"id", QStringLiteral("choice-%1").arg(index + 1)},
+                                       {"label", text},
+                                       {"reply", text},
+                                       {"recommended", text == linked->recommended}});
+        }
+    }
     it->decisionRequested = true;
     QJsonObject result{
         {QStringLiteral("ok"), true},
@@ -156,9 +268,10 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
         return result;
     }
 
-    const auto summary = payload.value("summary").toString().trimmed();
+    const auto summary = linked ? linked->question : payload.value("summary").toString().trimmed();
     auto& decision = it->turnDecision;
-    if (decision.value("summary") != summary || decision.value("choices") != choices) {
+    if (decision.value("summary") != summary || decision.value("choices") != choices ||
+        decision.value("team_decision_id").toString() != (linked ? linked->id : QString{})) {
         const qint64 revision = decision.value("revision").toInteger() + 1;
         decision = {{"request_id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                     {"revision", revision},
@@ -169,6 +282,11 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
                     {"context_revision", it->submittedContextRevision},
                     {"summary", summary},
                     {"choices", choices}};
+        if (linked) {
+            decision.insert("team_decision_id", linked->id);
+            if (!linked->context.isEmpty())
+                decision.insert("context", linked->context);
+        }
     }
     result.insert("request_id", decision.value("request_id"));
     result.insert("revision", decision.value("revision"));
@@ -192,6 +310,13 @@ QJsonObject SessionHost::activeUserDecision(const Session& session) const {
                                  "decision.dismissed")
              .isEmpty())
         return {};
+    // Answered or withdrawn on the board: nothing waits here any more.
+    if (decision.contains("team_decision_id")) {
+        const auto* linked =
+            leaderTeamDecision(stored.id, decision.value("team_decision_id").toString(), nullptr);
+        if (!linked || linked->state != QStringLiteral("open"))
+            return {};
+    }
     return decision;
 }
 
@@ -219,17 +344,21 @@ QJsonObject SessionHost::answerUserDecision(const QJsonObject& request) {
         return journal_->decisionTurnEvent(stored.id, stored.generation, sequence, type);
     };
     const bool currentTurn = turn == stored.currentTurnSequence;
-    const auto decision = currentTurn ? activeUserDecision(*session)
-                                      : event(turn, "turn.completed")
-                                            .value("payload")
-                                            .toObject()
-                                            .value("decision_request")
-                                            .toObject();
+    const auto recorded = event(turn, "turn.completed")
+                              .value("payload")
+                              .toObject()
+                              .value("decision_request")
+                              .toObject();
+    // A team decision stays open across the leader's turns until someone answers it.
+    const bool teamDecision = recorded.contains("team_decision_id");
+    const auto decision = currentTurn && !teamDecision ? activeUserDecision(*session) : recorded;
     if (decision.value("request_id") != requestId || decision.value("revision") != revision ||
         decision.value("context_revision") != context || decision.value("turn_sequence") != turn ||
         decision.value("session_id") != stored.id ||
         decision.value("session_generation") != stored.generation)
         return stale();
+    if (teamDecision)
+        return answerTeamDecision(*session, decision, choiceId);
     if (!currentTurn) {
         const auto next = event(turn + 1, "user.message");
         const auto previous = next.value("payload").toObject().value("decision_reply").toObject();
