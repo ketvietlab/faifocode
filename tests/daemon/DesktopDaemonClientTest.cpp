@@ -2249,8 +2249,17 @@ class DesktopDaemonClientTest final : public QObject {
         view.setConversationConfiguration(
             {{"provider", "cursor"}, {"model", "auto"}, {"permission", "danger-full-access"}});
         QCOMPARE(root->property("permission").toString(), "danger-full-access");
+        const auto transcriptCopies = [&] {
+            int count = 0;
+            for (const auto& row : manager.messages(path))
+                if (row.toMap().value("kind") == "user" && row.toMap().value("body") == original)
+                    ++count;
+            return count;
+        };
         QVERIFY(prompt->setProperty("text", original));
         QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        // The sent prompt shows at once, before the daemon answers.
+        QCOMPARE(transcriptCopies(), 1);
         QVERIFY(prompt->property("text").toString().isEmpty());
         QVERIFY(view.attachments().isEmpty());
         QVERIFY(prompt->setProperty("text", "A newer draft in the original conversation."));
@@ -2269,13 +2278,7 @@ class DesktopDaemonClientTest final : public QObject {
         QCOMPARE(prompt->property("text").toString(),
                  "A newer draft in the original conversation.");
         QCOMPARE(fixture.count(id, "user.message"), 2);
-        const auto transcriptCopies = [&] {
-            int count = 0;
-            for (const auto& row : manager.messages(path))
-                if (row.toMap().value("kind") == "user" && row.toMap().value("body") == original)
-                    ++count;
-            return count;
-        };
+        // The refused prompt's local row is gone: it waits under Unsent message only.
         QCOMPARE(transcriptCopies(), 0);
         const auto commandId = view.unsentTurn().value("id").toString();
         QVERIFY(!commandId.isEmpty());

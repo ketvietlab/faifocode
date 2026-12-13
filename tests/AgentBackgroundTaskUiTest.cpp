@@ -73,15 +73,63 @@ void AgentWorkspaceViewTest::managedTaskHeaderTracksStatus() {
     dismissedFailure.insert("on_completion", "notify");
     dismissedFailure.insert("error", "Test process failed");
     dismissedFailure.insert("duration_ms", 78000);
-    view.setBackgroundTasks({dismissedFailure, task("done", "completed")});
+    dismissedFailure.insert("created_at", 2000);
+    auto done = task("done", "completed");
+    done.insert("created_at", 1000);
+    view.setBackgroundTasks({done, dismissedFailure});
     QQuickItem* failedCard = nullptr;
     QTRY_VERIFY((failedCard = findVisualItem(bar, "backgroundTaskCard_dismissed-failure")));
     QCOMPARE(failedCard->property("meta").toString(),
              QStringLiteral("Test process failed · 1m 18s"));
     QVERIFY(QMetaObject::invokeMethod(failedCard, "dismissRequested"));
     QTRY_VERIFY(!findVisualItem(bar, "backgroundTaskCard_dismissed-failure"));
+    // Dismissing the newest task's card does not let an older one speak for the list.
     QTRY_COMPARE(headline(), QStringLiteral("Failed jobs · 2 background tasks"));
     QCOMPARE(color(), faifo::Tokens::color(u"danger", appearance.theme()));
+    // The newest task, by creation time and not list order, sets the header: an older failure
+    // or cancellation stays on its own card.
+    const auto at = [](QVariantMap record, qint64 createdAt) {
+        record.insert("created_at", createdAt);
+        return record;
+    };
+    view.setBackgroundTasks({at(task("waiter", "completed"), 3000),
+                             at(task("run", "cancelled"), 2000),
+                             at(task("before", "failed"), 1000)});
+    QTRY_COMPARE(headline(), QStringLiteral("Completed · 3 background tasks"));
+    QTRY_COMPARE(color(), faifo::Tokens::color(u"positive", appearance.theme()));
+    view.setBackgroundTasks({at(task("waiter", "completed"), 1000),
+                             at(task("run", "cancelled"), 3000),
+                             at(task("before", "failed"), 2000)});
+    QTRY_COMPARE(headline(), QStringLiteral("Stopped or cancelled jobs · 3 background tasks"));
+    view.setBackgroundTasks({at(task("waiter", "completed"), 1000),
+                             at(task("run", "cancelled"), 2000),
+                             at(task("before", "failed"), 3000)});
+    QTRY_COMPARE(headline(), QStringLiteral("Failed jobs · 3 background tasks"));
+    // Without creation times the later record is the newer one, as the daemon lists them.
+    view.setBackgroundTasks({task("older", "failed"), task("newer", "completed")});
+    QTRY_COMPARE(headline(), QStringLiteral("Completed · 2 background tasks"));
+    // Only this turn's jobs: one that ended before the newest user message leaves the bar,
+    // a live one stays whenever it started, and the bar hides when none is left.
+    const auto endedAt = [](QVariantMap record, qint64 ended) {
+        record.insert("ended_at", ended);
+        return record;
+    };
+    auto turn = access();
+    turn.insert("turnStartedAt", 5000);
+    view.setBackgroundTaskState(turn);
+    view.setBackgroundTasks({endedAt(task("earlier", "failed"), 4000),
+                             endedAt(task("later", "completed"), 6000), task("live", "running")});
+    QTRY_COMPARE(headline(), QStringLiteral("1 running · 2 background tasks"));
+    QTRY_VERIFY(findVisualItem(bar, "backgroundTaskCard_later"));
+    QVERIFY(!findVisualItem(bar, "backgroundTaskCard_earlier"));
+    QVERIFY(findVisualItem(bar, "backgroundTaskCard_live"));
+    view.setBackgroundTasks(
+        {endedAt(task("earlier", "failed"), 4000), endedAt(task("later", "completed"), 6000)});
+    QTRY_COMPARE(headline(), QStringLiteral("Completed · 1 background task"));
+    view.setBackgroundTasks({endedAt(task("earlier", "failed"), 4000)});
+    QTRY_VERIFY(!bar->isVisible());
+    view.setBackgroundTaskState(access());
+    QTRY_VERIFY(bar->isVisible());
     const auto capture = qEnvironmentVariable("FAIFOCODE_BACKGROUND_CAPTURE_DIR");
     if (!capture.isEmpty())
         QVERIFY(QDir().mkpath(capture));
@@ -96,6 +144,8 @@ void AgentWorkspaceViewTest::managedTaskHeaderTracksStatus() {
             };
             QTRY_VERIFY(fontSize() > lastFontSize);
             lastFontSize = fontSize();
+            // One pixel under the conversation's body text.
+            QCOMPARE(lastFontSize, qRound(header->property("bodyPixels").toReal()) - 1);
             QVERIFY(lastFontSize > header->property("recipe").toMap().value("fontPixels").toInt());
             QTRY_VERIFY(header->width() <= bar->width() + 1);
             QTRY_VERIFY(label->height() <= header->height());
@@ -195,11 +245,8 @@ void AgentWorkspaceViewTest::managedTaskNeverShowsCleanupToTheUser() {
         QVERIFY2(!findVisualItem(root, name), name);
     QVERIFY(!root->findChild<QObject*>("backgroundTaskCleanupDialog"));
     QVERIFY(!root->findChild<QObject*>("confirmTaskCleanup"));
-    for (const auto* id : {"running", "ended", "done"}) {
-        auto* details = findVisualItem(root, QByteArray("backgroundTaskDetails_") + id);
-        QVERIFY(details);
-        QVERIFY(!details->property("text").toString().contains("cleanup", Qt::CaseInsensitive));
-    }
+    for (const auto* id : {"running", "ended", "done"})
+        QVERIFY2(!findVisualItem(root, QByteArray("backgroundTaskDetails_") + id), id);
     QVERIFY(findVisualItem(root, "backgroundTaskCard_running")->isVisible());
     QVERIFY(QMetaObject::invokeMethod(findVisualItem(root, "backgroundTaskCard_ended"),
                                       "dismissRequested"));
@@ -440,26 +487,10 @@ void AgentWorkspaceViewTest::managedTaskStatesRender() {
         auto* card = findVisualItem(root, "backgroundTaskCard_" + id);
         QVERIFY(card);
         QVERIFY2(!card->property("meta").toString().contains("undefined"), qPrintable(id));
-        // Under a card only notes about that task, set like its meta line: no task id and
-        // no machine-wide assurance repeated per row.
-        auto* details = findVisualItem(root, "backgroundTaskDetails_" + id);
-        QVERIFY(details);
-        const auto text = details->property("text").toString();
-        QVERIFY2(!text.contains("Task " + id) && !text.contains("Native macOS"), qPrintable(id));
-        const auto recipe = card->property("recipe").toMap();
-        QVERIFY2(qAbs(details->property("font").value<QFont>().pixelSize() -
-                      recipe.value("metaPixels").toReal()) < 1.0,
-                 qPrintable(id));
+        // No note under a card: the agent's follow-up state is not the reader's to act on.
+        QVERIFY2(!findVisualItem(root, "backgroundTaskDetails_" + id), qPrintable(id));
+        QVERIFY2(!card->property("meta").toString().contains("follow-up"), qPrintable(id));
     }
-    auto* quiet = findVisualItem(root, "backgroundTaskDetails_queued-0");
-    QVERIFY(quiet);
-    QVERIFY(!quiet->isVisible());
-    // A failed card's meta is red; its follow-up note is not an error.
-    QCOMPARE(findVisualItem(root, "backgroundTaskDetails_failed")->property("color"),
-             findVisualItem(root, "backgroundTaskDetails_completed")->property("color"));
-    QVERIFY(
-        findVisualItem(root, "backgroundTaskDetails_running")->property("leftPadding").toReal() >
-        0);
     QSignalSpy pages(&view, &faifocode::AgentWorkspaceView::backgroundTasksRequested);
     auto* more = findVisualItem(root, "backgroundTasksLoadMore");
     QVERIFY(more);

@@ -98,21 +98,6 @@ ColumnLayout {
         font.pixelSize: row.notePixels
         wrapMode: Text.Wrap
     }
-    // A note on this task at the card's meta size, in the muted note colour: a failed card's
-    // red meta line is not the colour of its follow-up notes.
-    Text {
-        objectName: "backgroundTaskDetails_" + row.modelData.task_id
-        Layout.fillWidth: true
-        visible: text.length > 0
-        leftPadding: row.noteInset
-        rightPadding: taskRow.recipe.paddingEnd
-        text: taskBar.details(row.modelData)
-        textFormat: Text.PlainText
-        color: FaifoTheme.t.textMuted
-        font.family: FaifoTheme.fontFamily
-        font.pixelSize: row.notePixels
-        wrapMode: Text.Wrap
-    }
     Text {
         visible: row.confirming
         Layout.fillWidth: true
@@ -142,5 +127,14 @@ ColumnLayout {
                 agentHost.stopBackgroundTask(row.modelData.task_id);
             }
         }
+    }
+    // The bar draws the opened output here, under its own card. Delegates are rebuilt on each
+    // registry update, so the pane itself stays in the bar and only its place is kept here.
+    Item {
+        objectName: "backgroundTaskOutputSlot_" + row.modelData.task_id
+        Layout.fillWidth: true
+        readonly property bool holdsOutput: taskBar.outputAnchor === row
+        visible: holdsOutput
+        Layout.preferredHeight: holdsOutput ? taskBar.outputPaneHeight : 0
     }
 }

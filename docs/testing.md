@@ -1913,9 +1913,11 @@ carries `background_tasks`, `session.task.output` returns at most the last 8 KiB
 unlisted and ended tasks are rejected without reaching the provider, and a restarted
 daemon reports a task that was running as stopped with reason `worker_restart`.
 `faifocode_agent_tests` (`backgroundTaskBar`) covers the desktop bar: confirmation
-before Stop, the output pane ignoring answers for another task, a refresh keeping the
-shown tail, the pane closing when its task leaves the report and a worktree switch
-clearing the bar.
+before Stop, the output pane opening under its own task's card, ignoring answers for
+another task, a refresh keeping the shown tail, the pane closing when its task leaves
+the report and a worktree switch clearing the bar. `managedTaskHeaderTracksStatus`
+checks that, with nothing running, the header names how the newest task (by creation
+time) ended, and that its label sits one pixel under the conversation's body text.
 
 ## Desktop transcript Atlas alignment verification
 

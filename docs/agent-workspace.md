@@ -802,8 +802,13 @@ profile. Missing runtime or invalid settings omit the injected MCP server.
 Browser calls from the injected server need no per-call approval; other tools
 retain the selected permission mode.
 
-Settings → Providers lists each provider's installed or bundled version, its
-support status, the supported range and the update command (ADR 0015). A turn on
+Settings → Providers lists each provider on one line: its name, support status
+and installed or bundled version, with a button that copies the update command
+(ADR 0015). The executable's path sits under it. The supported range and the
+daemon's explanation appear only for an outdated or unreadable version; for a
+newer-than-tested one the explanation is the badge's tooltip, and that provider
+does not count as needing attention. A provider that is not installed does not
+either: its setup guide opens from How to install. A turn on
 an outdated Codex or Cursor CLI fails with that command. A newer-than-tested or
 unreadable version shows a muted "Provider version" notice once per session.
 `/compact` and the usage popover's compact button appear only when the daemon
@@ -934,10 +939,11 @@ The live test explicitly selects `gpt-5.6-luna` with medium reasoning effort.
 
 ## Composer and provider capabilities
 
-Desktop shows a sent message from the current daemon's journal, not from a
-local optimistic copy. If a stopped provider is still settling and refuses a
-send before journaling it, the conversation shows **Unsent message** above
-the composer. **Retry message** sends the same command ID, content, attachments
+Desktop shows a sent message at once, as a local row carrying the send's client
+message ID. The daemon journals the prompt and echoes that ID; the echo claims the
+row, and a window reloaded before the echo keeps it at the end. If a stopped provider
+is still settling and refuses a send before journaling it, the local row is removed
+and the conversation shows **Unsent message** above the composer. **Retry message** sends the same command ID, content, attachments
 and execution context. The owner can also discard the unsent message. A newer
 draft and its attachments are independent of the retry. Desktop remembers the
 unsent message for the lifetime of its session manager and never resends it
@@ -1123,11 +1129,15 @@ that registry independently of the conversation provider. Provider tool registra
 and blocking native SDK background execution are separate adapter responsibilities.
 Legacy Claude snapshots remain readable through the drain-only compatibility route.
 
-The bar above the composer shows queued, starting, running, stopping and terminal
-jobs, elapsed time, result/error metadata, and completion delivery as pending,
-delivered or suppressed. Its header reports active job states separately from
-the number of jobs shown, regardless of the foreground turn. Only a complete,
-connected list of successful jobs gets the success check. The bar combines the
+The bar above the composer shows the current turn's jobs: every queued, starting,
+running or stopping job, and terminal jobs that ended after the newest user message.
+Older terminal jobs stay in the registry but leave the bar, and the bar hides when
+none is left. Rows show elapsed time and result/error metadata; the agent's
+completion delivery is not shown under them. Opening a job shows its output under
+that job's row. Its header reports active job states separately from the number of
+jobs shown; with nothing live, it names how the newest of those jobs (by creation
+time) ended, and an older failure keeps only its own row. A paged list gets no
+ended-state header, as a later page may hold newer jobs. The bar combines the
 event projection with paged `session.task.list` reads. The 16-row event projection is not a membership or Stop
 limit: Load more tasks follows opaque registry cursors. Task rows scroll inside a
 bounded region so large queues leave the composer reachable; keyboard focus reveals

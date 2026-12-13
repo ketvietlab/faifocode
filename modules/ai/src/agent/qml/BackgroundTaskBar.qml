@@ -14,7 +14,16 @@ Rectangle {
         return taskScope + ":" + String(task.task_id) + ":" + String(task.started_at || "") + ":" + String(task.ended_at || "");
     }
     readonly property var registryTasks: agentHost.backgroundTasks || []
-    readonly property var tasks: registryTasks.filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
+    // Only this turn's jobs: those still live and those that ended after the newest user
+    // message. Earlier ones stay in the daemon's registry but leave the bar.
+    readonly property real turnStartedAt: Number(registry.turnStartedAt || 0)
+    function inTurn(task) {
+        if (live(task) || !(turnStartedAt > 0))
+            return true;
+        return typeof task.ended_at !== "number" || task.ended_at >= turnStartedAt;
+    }
+    readonly property var turnTasks: registryTasks.filter(task => inTurn(task))
+    readonly property var tasks: turnTasks.filter(task => live(task) || dismissedTasks.indexOf(taskKey(task)) < 0)
     readonly property var barRecipe: FaifoTheme.taskBarRecipe(FaifoTheme.dark, FaifoTheme.zoom, false, false, true, false)
     readonly property var pane: agentHost.backgroundTaskOutput || ({})
     readonly property bool offline: registry.connected === false || agentHost.presentationState.connection === "unavailable"
@@ -57,27 +66,6 @@ Rectangle {
                 failed: FaifoTheme.TaskStatus.Failed,
                 timed_out: FaifoTheme.TaskStatus.Failed
             })[state(task)] ?? FaifoTheme.TaskStatus.Stopped;
-    }
-    // Only what a reader must act on or know about this task sits under its card.
-    function details(task) {
-        const lines = [];
-        const completion = task.completion || ({});
-        const hold = ({
-                user_stopped: "the conversation was stopped",
-                team_paused: "the team is paused",
-                team_budget: "the team used its automatic turns",
-                waiting_for_user: "the agent is waiting for your reply",
-                waiting_for_approval: "an approval is pending"
-            })[completion.reason];
-        if (hold && completion.status !== "suppressed")
-            lines.push("Agent follow-up on hold · " + hold);
-        else if (completion.status)
-            lines.push(({
-                    pending: "Agent follow-up pending",
-                    delivered: "Agent follow-up delivered",
-                    suppressed: "Agent follow-up suppressed"
-                })[completion.status] + (completion.reason ? " · " + completion.reason : ""));
-        return lines.join("\n");
     }
     // The opened output names its task.
     function outputFooter(task) {
@@ -163,6 +151,43 @@ Rectangle {
             agentHost.requestBackgroundTaskOutput(task.task_id);
     }
     readonly property var openedTask: tasks.find(task => task.task_id === pane.taskId)
+    readonly property int openedIndex: tasks.findIndex(task => task.task_id === pane.taskId)
+    // The opened task's row. Bumped on each rebuilt delegate, as itemAt is not a notifier.
+    property int rowsRevision: 0
+    readonly property Item outputAnchor: {
+        rowsRevision;
+        return openedIndex >= 0 && openedIndex < taskRepeater.count ? taskRepeater.itemAt(openedIndex) : null;
+    }
+    readonly property real outputPaneHeight: outputPane.visible ? outputPane.height : 0
+    // Opening a task scrolls its card and output into view once the rows are laid out. Each
+    // registry update rebuilds the rows and moves the anchor; that leaves the scroll alone.
+    readonly property string paneTaskId: String(pane.taskId || "")
+    property string revealedTask: ""
+    onOutputAnchorChanged: {
+        if (!outputAnchor && !paneTaskId)
+            revealedTask = "";
+        else if (outputAnchor && revealedTask !== paneTaskId) {
+            revealedTask = paneTaskId;
+            revealTimer.restart();
+        }
+    }
+    Timer {
+        id: revealTimer
+        interval: 50
+        onTriggered: bar.revealOutput()
+    }
+    function revealOutput() {
+        if (!outputAnchor || !outputPane.visible)
+            return;
+        const flick = taskScroll.contentItem;
+        let desired = flick.contentY;
+        const bottom = outputPane.y + outputPane.height;
+        if (bottom > desired + flick.height)
+            desired = bottom - flick.height;
+        if (outputAnchor.y < desired)
+            desired = outputAnchor.y;
+        flick.contentY = Math.max(0, Math.min(desired, flick.contentHeight - flick.height));
+    }
     // The list can include history and may be paged. Its counts are not turn state.
     readonly property string activeSummary: {
         const counts = {running: 0, queued: 0, starting: 0, stopping: 0};
@@ -176,7 +201,7 @@ Rectangle {
             .join(" · ");
     }
     readonly property string headline: {
-        const total = plural(registryTasks.length, "background task");
+        const total = plural(turnTasks.length, "background task");
         if (offline)
             return "Offline · " + total + " last known";
         if (registry.error)
@@ -193,17 +218,38 @@ Rectangle {
             return "Stopped or cancelled jobs · " + total;
         if (registry.loading)
             return "Loading background tasks…";
-        if (registryTasks.some(task => state(task) !== "completed"))
+        if (turnTasks.some(task => state(task) !== "completed"))
             return "Status unknown · " + total;
         return total;
     }
-    // Dismiss only hides a row. It cannot turn the registry's result into success.
+    // The newest task by creation time; the list's order puts live tasks first. Without times
+    // the later record wins, as the daemon lists jobs oldest first.
+    readonly property var latestTask: {
+        let latest = undefined;
+        let latestAt = -Infinity;
+        for (const task of turnTasks) {
+            const at = [task.created_at, task.started_at, task.ended_at].find(value => typeof value === "number" && value > 0) ?? -Infinity;
+            if (latest === undefined || at >= latestAt) {
+                latest = task;
+                latestAt = at;
+            }
+        }
+        return latest;
+    }
+    // With nothing running, the header shows how the newest task ended; an older failure keeps
+    // its own card. Dismiss only hides a row: the turn's newest task still speaks. Another
+    // page may hold newer tasks, so a paged list stays unknown.
     readonly property string headerStatus: offline || registry.error ? "unknown"
         : hasLiveTasks ? (tasks.some(task => live(task) && state(task) !== "queued") ? "live" : "queued")
-        : registryTasks.some(task => ["failed", "timed_out"].includes(state(task))) ? "failed"
-        : registryTasks.some(task => state(task) === "interrupted") ? "interrupted"
-        : registryTasks.some(task => ["stopped", "cancelled"].includes(state(task))) ? "stopped"
-        : !registry.loading && !registry.nextCursor && registryTasks.length > 0 && registryTasks.every(task => state(task) === "completed") ? "completed" : "unknown"
+        : registry.nextCursor || latestTask === undefined ? "unknown"
+        : ({
+                completed: "completed",
+                failed: "failed",
+                timed_out: "failed",
+                interrupted: "interrupted",
+                stopped: "stopped",
+                cancelled: "stopped"
+            })[state(latestTask)] ?? "unknown"
 
     objectName: "backgroundTaskBar"
     visible: tasks.length > 0 || !!registry.error || !!registry.loading
@@ -217,12 +263,12 @@ Rectangle {
         const hostWindow = bar.Window.window;
         const focused = hostWindow ? hostWindow.activeFocusItem : null;
         let ancestor = focused;
-        while (ancestor && ancestor !== taskRows)
+        while (ancestor && ancestor !== taskContent)
             ancestor = ancestor.parent;
         if (!ancestor)
             return;
         const flick = taskScroll.contentItem;
-        const top = focused.mapToItem(taskRows, 0, 0).y;
+        const top = focused.mapToItem(taskContent, 0, 0).y;
         const bottom = top + focused.height;
         const desired = top < flick.contentY ? top : bottom > flick.contentY + flick.height ? bottom - flick.height : flick.contentY;
         flick.contentY = Math.max(0, Math.min(desired, flick.contentHeight - flick.height));
@@ -299,7 +345,7 @@ Rectangle {
                     textFormat: Text.PlainText
                     color: toggle.recipe.text
                     font.family: FaifoTheme.fontFamily
-                    font.pixelSize: toggle.bodyPixels
+                    font.pixelSize: Math.round(toggle.bodyPixels) - 1
                     elide: Text.ElideRight
                 }
                 FaifoIcon {
@@ -321,17 +367,42 @@ Rectangle {
             id: taskScroll
             objectName: "backgroundTaskRows"
             Layout.fillWidth: true
-            Layout.preferredHeight: bar.collapsed ? 0 : Math.min(taskRows.implicitHeight, FaifoTheme.px(bar.openedTask ? 160 : 240, FaifoTheme.zoom))
+            // The opened output scrolls with its card; the rows around it keep their own share.
+            Layout.preferredHeight: bar.collapsed ? 0 : Math.min(taskContent.implicitHeight, FaifoTheme.px(bar.outputPaneHeight > 0 ? 160 : 240, FaifoTheme.zoom) + bar.outputPaneHeight)
             visible: !bar.collapsed
             clip: true
             contentWidth: availableWidth
-            ColumnLayout {
-                id: taskRows
+            contentHeight: taskContent.implicitHeight
+            Item {
+                id: taskContent
                 width: taskScroll.availableWidth
-                spacing: bar.barRecipe.rowGap
-                Repeater {
-                    model: bar.collapsed ? [] : bar.tasks
-                    delegate: BackgroundTaskItem {
+                implicitHeight: taskRows.implicitHeight
+                ColumnLayout {
+                    id: taskRows
+                    width: parent.width
+                    spacing: bar.barRecipe.rowGap
+                    Repeater {
+                        id: taskRepeater
+                        model: bar.collapsed ? [] : bar.tasks
+                        onItemAdded: ++bar.rowsRevision
+                        onItemRemoved: ++bar.rowsRevision
+                        delegate: BackgroundTaskItem {
+                            taskBar: bar
+                        }
+                    }
+                }
+
+                // Laid over the opened row's slot, right under that task's card. Made when a task
+                // first opens, once the rows are in the window: built with the scroll view, before
+                // it moved into the flickable, its layouts were never laid out and it had no
+                // height. It then stays, hidden while no task is open.
+                Loader {
+                    id: outputPane
+                    active: bar.openedTask !== undefined || item !== null
+                    visible: !bar.collapsed && bar.openedTask !== undefined && bar.outputAnchor !== null
+                    y: bar.outputAnchor ? bar.outputAnchor.y + bar.outputAnchor.height - height : 0
+                    width: taskContent.width
+                    sourceComponent: BackgroundTaskOutput {
                         taskBar: bar
                     }
                 }
@@ -378,128 +449,6 @@ Rectangle {
             font.family: FaifoTheme.fontFamily
             font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
             wrapMode: Text.Wrap
-        }
-
-        Rectangle {
-            id: outputPane
-            objectName: "backgroundTaskOutput"
-            readonly property var task: bar.openedTask
-            visible: !bar.collapsed && task !== undefined
-            Layout.fillWidth: true
-            Layout.topMargin: FaifoTheme.px(4, FaifoTheme.zoom)
-            Layout.preferredHeight: visible ? paneColumn.implicitHeight + FaifoTheme.px(16, FaifoTheme.zoom) : 0
-            radius: FaifoTheme.px(8, FaifoTheme.zoom)
-            color: FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom).background
-            border.width: 1
-            border.color: FaifoTheme.codeBlockRecipe(FaifoTheme.dark, FaifoTheme.zoom).border
-
-            ColumnLayout {
-                id: paneColumn
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: FaifoTheme.px(8, FaifoTheme.zoom)
-                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
-
-                Text {
-                    Layout.fillWidth: true
-                    visible: text.length > 0
-                    text: !outputPane.task ? "" : outputPane.task.kind === "agent" ? [outputPane.task.summary, outputPane.task.last_tool ? "Last tool: " + outputPane.task.last_tool : "", outputPane.task.result || outputPane.task.error || ""].filter(line => line).join("\n") : (outputPane.task.command || "")
-                    color: FaifoTheme.t.textSecondary
-                    font.family: outputPane.task && outputPane.task.kind === "agent" ? FaifoTheme.fontFamily : agentHost.monoFontFamily
-                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 6
-                    elide: Text.ElideRight
-                }
-                BackgroundTaskFacts {
-                    Layout.fillWidth: true
-                    task: outputPane.task
-                    taskBar: bar
-                }
-                ScrollView {
-                    id: outputScroll
-                    visible: outputPane.task !== undefined && (outputPane.task.kind !== "agent" || outputPane.task.schema_version !== undefined)
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(outputText.implicitHeight, FaifoTheme.px(220, FaifoTheme.zoom))
-                    clip: true
-                    TextEdit {
-                        id: outputText
-                        objectName: "backgroundTaskOutputText"
-                        width: outputScroll.availableWidth
-                        readOnly: true
-                        textFormat: TextEdit.PlainText
-                        selectByMouse: true
-                        wrapMode: TextEdit.WrapAnywhere
-                        text: bar.pane.output !== undefined ? (bar.pane.output || "No output yet.") : bar.pane.loading ? "Loading output…" : "No output read."
-                        color: bar.pane.error ? FaifoTheme.t.danger : FaifoTheme.t.textMain
-                        font.family: agentHost.monoFontFamily
-                        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
-                        // New output lands at the bottom; keep it in view as it refreshes.
-                        onTextChanged: Qt.callLater(() => {
-                            const flick = outputScroll.contentItem;
-                            flick.contentY = Math.max(0, flick.contentHeight - flick.height);
-                        })
-                    }
-                }
-                Text {
-                    Layout.fillWidth: true
-                    visible: !!bar.pane.error
-                    text: bar.pane.error || ""
-                    textFormat: Text.PlainText
-                    color: FaifoTheme.t.danger
-                    font.family: FaifoTheme.fontFamily
-                    font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
-                    wrapMode: Text.Wrap
-                }
-                FaifoButton {
-                    objectName: "backgroundTaskOutputRetry"
-                    visible: !!bar.pane.error
-                    text: "Retry output"
-                    controlSize: FaifoTheme.ControlSize.Small
-                    enabled: !bar.offline && bar.canRead && !bar.pane.loading
-                    onClicked: agentHost.requestBackgroundTaskOutput(bar.pane.taskId)
-                }
-                RowLayout {
-                    visible: outputScroll.visible && bar.pane.output !== undefined
-                    Layout.fillWidth: true
-                    Text {
-                        Layout.fillWidth: true
-                        text: (bar.pane.truncated ? "Some output is no longer retained" : bar.pane.hasMore ? "Output page · more available" : "Output read") + (bar.pane.displayTruncated ? " · showing the latest 64K characters" : "") + (outputPane.task && bar.live(outputPane.task) && !bar.offline ? " · refreshes every 2 s" : "")
-                        color: FaifoTheme.t.textMuted
-                        font.family: FaifoTheme.fontFamily
-                        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
-                        elide: Text.ElideRight
-                    }
-                    FaifoButton {
-                        objectName: "backgroundTaskOutputMore"
-                        visible: !!bar.pane.nextCursor
-                        text: bar.pane.loading ? "Loading…" : bar.pane.hasMore ? "Read more" : "Refresh"
-                        enabled: !bar.offline && bar.canRead && !bar.pane.loading && !bar.pane.error
-                        controlSize: FaifoTheme.ControlSize.Small
-                        onClicked: agentHost.requestBackgroundTaskOutput(bar.pane.taskId)
-                    }
-                    FaifoButton {
-                        variant: FaifoTheme.ButtonVariant.Ghost
-                        text: "Copy output"
-                        font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
-                        onClicked: agentHost.copyText(bar.pane.output || "")
-                    }
-                }
-                TextEdit {
-                    objectName: "backgroundTaskOutputFooter"
-                    Layout.fillWidth: true
-                    visible: text.length > 0
-                    readOnly: true
-                    selectByMouse: true // the task id is for support and logs
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.WrapAnywhere // a task id has no break points
-                    text: outputPane.task ? bar.outputFooter(outputPane.task) : ""
-                    color: FaifoTheme.t.textMuted
-                    font.family: FaifoTheme.fontFamily
-                    font.pixelSize: bar.barRecipe.fontPixels
-                }
-            }
         }
 
         Text {

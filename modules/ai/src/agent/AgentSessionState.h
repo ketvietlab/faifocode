@@ -72,6 +72,10 @@ struct AgentSessionManager::Session final {
     bool backgroundTaskLoading{false};
     bool backgroundTaskRefreshAgain{false};
     int backgroundTaskCursorRetries{0};
+    // When the newest user message seen was sent (ms since the epoch): the background task bar
+    // shows only jobs still live or ended since then. It only moves forward, so paging back
+    // through older history does not bring earlier jobs back.
+    qint64 turnStartedAt{0};
     // The daemon's owner summary of every job this turn waits on (ADR 0127 §8), beyond the
     // bounded rows above; unknown from a daemon that sends none.
     QVariantMap daemonJobSummary;

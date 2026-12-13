@@ -86,6 +86,8 @@ int AgentSessionManager::appendMessage(const SessionPtr& session, QVariantMap en
     }
     labelProvider(entry, session->options.value(QStringLiteral("provider")).toString());
     session->messages.append(std::move(entry));
+    // A new user message starts a turn: jobs that ended before it leave the task bar.
+    const bool turnStarted = noteUserMessage(session, session->messages.constLast());
     if (server_->hasDaemonTranscriptWindow() && session->historyLoading &&
         !session->historyLoaded && session->daemonLiveEventCursor > 0)
         session->daemonLiveRowCursors.insert(
@@ -94,6 +96,8 @@ int AgentSessionManager::appendMessage(const SessionPtr& session, QVariantMap en
     if (isActiveSession(session)) {
         emit messageAppended(session->path, index, session->messages.constLast());
     }
+    if (turnStarted)
+        emitBackgroundTasks(session);
     // The loaded window ends before the newest turns, so this live row lands
     // after a gap, and newer pages would later be merged in after it. Replace
     // the window with the latest one, which carries this row in its place.
@@ -105,6 +109,36 @@ int AgentSessionManager::appendMessage(const SessionPtr& session, QVariantMap en
         loadLatestWindow(session);
     }
     return index;
+}
+
+void AgentSessionManager::removeLocalUserMessage(const SessionPtr& session,
+                                                 const QString& clientMessageId) {
+    if (clientMessageId.isEmpty())
+        return;
+    int found = -1;
+    for (int index = session->messages.size() - 1; index >= 0; --index) {
+        const auto& entry = session->messages.at(index);
+        if (entry.value("kind") == "user" && entry.value("itemId").toString().isEmpty() &&
+            entry.value("clientMessageId").toString() == clientMessageId) {
+            found = index;
+            break;
+        }
+    }
+    if (found < 0)
+        return;
+    session->messages.removeAt(found);
+    for (auto* indexes : {&session->messageIndexByItem, &session->loadedIndexByItem})
+        for (auto it = indexes->begin(); it != indexes->end();) {
+            if (it.value() == found) {
+                it = indexes->erase(it);
+                continue;
+            }
+            if (it.value() > found)
+                --it.value();
+            ++it;
+        }
+    if (isActiveSession(session))
+        emit messagesReset(session->path, messages(session->path));
 }
 
 void AgentSessionManager::updateMessage(const SessionPtr& session, const int index,

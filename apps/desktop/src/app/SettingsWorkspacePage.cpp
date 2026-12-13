@@ -111,6 +111,8 @@ SettingsWorkspacePage::SettingsWorkspacePage(SettingsDialog* dialog,
 QLabel#storageUsage, QLabel#storageStatus, QComboBox#storageDetailDays,
 QComboBox#computerWorkDisplay { color:%2; font-size:{{reading}}px; }
 QLabel#computerStatus, QLabel#browserToolsStatus { color:%3; font-size:{{body}}px; }
+QLabel#providerRuntimeVersion, QLabel#providerRuntimePath, QLabel#providerRuntimeRange
+ { color:%3; font-size:{{body}}px; }
 QLabel#teamsTurnBudgetError { font-size:{{body}}px; }
 )QSS"));
 }

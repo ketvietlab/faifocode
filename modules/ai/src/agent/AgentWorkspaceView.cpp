@@ -2,6 +2,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoTokens.h"
 #include "agent/AgentMessageFormatter.h"
+#include "agent/ConversationListModel.h"
 #include "preview/MermaidRenderer.h"
 #include "ui/theme/ColorScheme.h"
 #include <QProcess>
@@ -130,6 +131,7 @@ AgentWorkspaceView::AgentWorkspaceView(QWidget* parent)
       container_(QWidget::createWindowContainer(view_, this)) {
     activeMessageModel_ = new AgentMessageModel(this);
     messageModels_.insert(QString{}, activeMessageModel_);
+    conversationList_ = new ConversationListModel(this);
     // Transcript links resolve `Foo.cpp` against the same background listing as @ mentions.
     fileLinks_.setFileRequester([this] { refreshFileMentions(); });
     streamUpdateTimer_ = new QTimer(this);
@@ -404,6 +406,7 @@ void AgentWorkspaceView::setConversations(const QVariantList& conversations) {
         }
     }
     conversations_ = ordered;
+    conversationList_->sync(ordered);
     QString scope = activePath_;
     for (qsizetype index = 0; index < conversations_.size(); ++index) {
         const auto conversation = conversations_.at(index).toMap();
@@ -593,6 +596,8 @@ void AgentWorkspaceView::scheduleTranscriptRestore() {
 QVariantList AgentWorkspaceView::worktrees() const { return worktrees_; }
 
 QVariantList AgentWorkspaceView::conversations() const { return conversations_; }
+
+QObject* AgentWorkspaceView::conversationList() const { return conversationList_; }
 
 QString AgentWorkspaceView::activePath() const { return activePath_; }
 

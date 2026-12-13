@@ -2,6 +2,7 @@
 #include "agent/AgentSessionState.h"
 #include "agent/CodexAppServer.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QPointer>
 #include <QSet>
@@ -81,6 +82,16 @@ QVariantMap backgroundJobSummary(const QJsonObject& daemonSummary) {
             {"jobTitle", daemonSummary.value("job_title").toString()}};
 }
 
+bool AgentSessionManager::noteUserMessage(const SessionPtr& session, const QVariantMap& entry) {
+    if (entry.value("kind") != "user")
+        return false;
+    const auto sent = QDateTime::fromString(entry.value("timestamp").toString(), Qt::ISODateWithMs);
+    if (!sent.isValid() || sent.toMSecsSinceEpoch() <= session->turnStartedAt)
+        return false;
+    session->turnStartedAt = sent.toMSecsSinceEpoch();
+    return true;
+}
+
 QVariantMap AgentSessionManager::backgroundTaskState(const QString& worktreePath) const {
     const auto session = sessions_.value(normalizedPath(worktreePath));
     auto result = server_->backgroundTaskAccess();
@@ -91,6 +102,7 @@ QVariantMap AgentSessionManager::backgroundTaskState(const QString& worktreePath
         result.insert("scope",
                       session->threadId + ":" + QString::number(session->daemonGeneration));
         result.insert("loading", session->backgroundTaskLoading);
+        result.insert("turnStartedAt", session->turnStartedAt);
     }
     return result;
 }

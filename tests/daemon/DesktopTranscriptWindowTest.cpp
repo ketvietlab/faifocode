@@ -1985,14 +1985,19 @@ class DesktopTranscriptWindowTest final : public QObject {
                 clientMessageId =
                     envelope.value("payload").toObject().value("client_message_id").toString();
         QVERIFY(!clientMessageId.isEmpty());
-        // A Desktop send has no user row until the daemon journals it.
-        QCOMPARE(desktop.messages(path).size(), sizeBeforeSend);
+        // A Desktop send shows its row at once, before the daemon journals it.
+        QCOMPARE(desktop.messages(path).size(), sizeBeforeSend + 1);
+        QCOMPARE(desktop.messages(path).last().toMap().value("clientMessageId").toString(),
+                 clientMessageId);
+        QVERIFY(desktop.messages(path).last().toMap().value("itemId").toString().isEmpty());
+        // The send starts a turn for the background task bar.
+        QVERIFY(desktop.backgroundTaskState(path).value("turnStartedAt").toLongLong() > 0);
         daemon.push(liveEvent(id, "user.message", {{"text", "same text"}}, 9, 4));
-        QTRY_COMPARE(desktop.messages(path).size(), sizeBeforeSend + 1);
+        QTRY_COMPARE(desktop.messages(path).size(), sizeBeforeSend + 2);
         const auto remote = desktop.messages(path).last().toMap();
         QCOMPARE(remote.value("itemId").toString(), daemonUserItemId(9));
         QVERIFY(remote.value("clientMessageId").toString().isEmpty());
-        // The journal echo adds exactly one local row, even with the same text.
+        // The journal echo claims the local row, even with the same text.
         daemon.push(liveEvent(id, "user.message",
                               {{"text", "same text"}, {"client_message_id", clientMessageId}}, 10,
                               5));
