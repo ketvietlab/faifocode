@@ -713,11 +713,17 @@ esac
         gh.close();
         QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                   QFileDevice::ExeOwner));
+        // Each link is tethered to a checkout whose origin is the pull requests' repository.
+        const QString repository = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(repository));
+        QCOMPARE(git(repository, {"init", "-q", "-b", "integration"}), QString{});
+        QCOMPARE(git(repository, {"remote", "add", "origin",
+                                  "https://github.com/cinder-labs/cinder-trail.git"}),
+                 QString{});
         using workspace_pull_requests::Link;
-        const QList<Link> links{
-            {first, directory.path(), "draft-docs", "integration", "T-1", {}},
-            {second, directory.path(), "draft-docs", "integration", "T-2", {}},
-            {missing, directory.path(), "draft-docs", "integration", "T-3", {}}};
+        const QList<Link> links{{first, repository, "draft-docs", "integration", "T-1", {}},
+                                {second, repository, "draft-docs", "integration", "T-2", {}},
+                                {missing, repository, "draft-docs", "integration", "T-3", {}}};
         const auto result = workspace_pull_requests::read({}, links, nullptr, gh.fileName());
         const auto rows = result.value("rows").toArray();
         QCOMPARE(rows.size(), 3);
