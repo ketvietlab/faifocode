@@ -108,6 +108,27 @@ bool isMissingFromRecordedCheckout(const QString& selector, const QString& root)
     return false;
 }
 
+// A relative path names a file in the event's checkout: the event only says which checkout
+// that is. Returns the file's path there, a missing-file failure, or nothing when the path
+// leaves the checkout, is not a regular file, or is Git's own.
+QJsonObject checkoutFile(const QString& path, const QString& root) {
+    const auto clean = QDir::cleanPath(path);
+    if (root.isEmpty() || QDir::isAbsolutePath(path) || clean == "." || clean == ".." ||
+        clean.startsWith("../"))
+        return {};
+    const auto lexical = QDir(root).filePath(clean);
+    const auto canonical = QFileInfo(lexical).canonicalFilePath();
+    if (canonical.isEmpty())
+        return isMissingFromRecordedCheckout(lexical, root)
+                   ? failure("resource_not_found", "The file is missing from its source worktree.")
+                   : QJsonObject{};
+    const auto relative = QDir(root).relativeFilePath(canonical);
+    if (!canonical.startsWith(root + u'/') || !QFileInfo(canonical).isFile() ||
+        relative.split('/').contains(".git", Qt::CaseInsensitive))
+        return {};
+    return {{"ok", true}, {"path", relative}};
+}
+
 } // namespace
 
 QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
@@ -139,8 +160,6 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
     const auto readPaths = event.value("event_type") == "item.completed" && readActivity
                                ? recorded_read::completedPaths(item)
                                : QStringList{};
-    if (readActivity && readPaths.isEmpty())
-        return failure("resource_context_unknown", "The file has no verified read evidence.");
     for (const auto& value : payload.value("resource_refs").toArray()) {
         if (readActivity)
             break;
@@ -173,6 +192,16 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
         journal_->transcriptCheckoutRoot(session->stored, revision, cursor, turnId, readActivity);
     if (recordedRoot.isEmpty())
         return failure("resource_context_unknown", "The source event has no verified context.");
+    if (auto found = checkoutFile(path, recordedRoot); !found.isEmpty()) {
+        if (found.value("ok").toBool()) {
+            found.insert("event_cursor", cursor);
+            found.insert("resource_context_revision", revision);
+            found.insert("worktree_path", recordedRoot);
+        }
+        return found;
+    }
+    if (readActivity && readPaths.isEmpty())
+        return failure("resource_context_unknown", "The file has no verified read evidence.");
 
     // An outside link grants one file, scoped to the origin conversation's recorded context.
     // In particular, it never enrolls the file's parent as a workspace.

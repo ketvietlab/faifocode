@@ -807,8 +807,22 @@ class TranscriptFileOpeningTest final : public QObject {
         agent->openTranscriptFileLink("missing.md", cursor);
         QTRY_VERIFY2(window.statusBar()->currentMessage().contains("missing from its source"),
                      qPrintable(window.statusBar()->currentMessage()));
-        agent->openTranscriptFileLink("unverified.pdf", cursor);
-        QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified source"));
+        // A path the reply names only as text opens from the checkout the turn ran in.
+        agent->openTranscriptFileLink("README.md:2", cursor);
+        QTRY_VERIFY2(
+            [&] {
+                const auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
+                const auto* editor =
+                    tabs ? qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget()) : nullptr;
+                return editor &&
+                       editor->document().filePath() ==
+                           QFileInfo(QDir(worktree).filePath("README.md")).canonicalFilePath() &&
+                       editor->currentLine() == 2;
+            }(),
+            qPrintable(window.statusBar()->currentMessage()));
+        agent->openTranscriptFileLink("../outside.md", cursor);
+        QTRY_VERIFY2(window.statusBar()->currentMessage().contains("no verified source"),
+                     qPrintable(window.statusBar()->currentMessage()));
 
         QCOMPARE(liveResourceEvents.size(), resourceNames.size());
         checkActivityLinks(window, agent, liveResourceEvents);

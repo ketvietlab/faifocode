@@ -1092,10 +1092,32 @@ class DaemonWorktreeContextTest final : public QObject {
                                      {{"event_cursor", cursor}, {"path", "README.md"}});
         QVERIFY(relative.value("ok").toBool());
         QCOMPARE(relative.value("worktree_path").toString(), f.a);
-        QVERIFY(!f.call("session.resource.resolve", "unlinked",
-                        {{"event_cursor", cursor}, {"path", "source.swift"}})
+        // A path the reply never linked still opens from the checkout the event ran in.
+        QFile unlinked(QDir(f.a).filePath("docs/notes.md"));
+        QVERIFY(QDir().mkpath(QDir(f.a).filePath("docs")) && unlinked.open(QIODevice::WriteOnly));
+        unlinked.write("notes");
+        unlinked.close();
+        const auto named = f.call("session.resource.resolve", "unlinked",
+                                  {{"event_cursor", cursor}, {"path", "docs/./notes.md"}});
+        QVERIFY2(named.value("ok").toBool(), qPrintable(named["error_message"].toString()));
+        QCOMPARE(named.value("worktree_path").toString(), f.a);
+        QCOMPARE(named.value("path").toString(), "docs/notes.md");
+        QCOMPARE(f.call("session.resource.resolve", "unlinked-missing",
+                        {{"event_cursor", cursor}, {"path", "docs/absent.md"}})["error_code"]
+                     .toString(),
+                 "resource_not_found");
+        for (const auto& escape : {"../feature/README.md", "docs", "."})
+            QVERIFY(!f.call("session.resource.resolve", "unlinked-escape",
+                            {{"event_cursor", cursor}, {"path", escape}})
+                         .value("ok")
+                         .toBool());
+#if defined(Q_OS_UNIX)
+        QVERIFY(QFile::link(f.b, QDir(f.a).filePath("feature-link")));
+        QVERIFY(!f.call("session.resource.resolve", "unlinked-alias",
+                        {{"event_cursor", cursor}, {"path", "feature-link/report with spaces.md"}})
                      .value("ok")
                      .toBool());
+#endif
         QVERIFY(!f.call("session.resource.resolve", "git-private",
                         {{"event_cursor", cursor}, {"path", ".git/config"}})
                      .value("ok")

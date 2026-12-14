@@ -832,9 +832,9 @@ special characters. Exercise dynamic reads and Codex structured `cat` and `sed`
 read actions before switching, after switching and after daemon restart. Include
 leading and interior dot components, and refuse parent traversal, malformed
 selectors, and symlink aliases even when they would lead to a recorded file. A
-relative title must refuse without a source cursor, turn receipt or completed
-structured read evidence; an absolute path opens without them, as any file the
-user can read. After deleting a recorded file, click the Read title and verify
+relative title must refuse without a source cursor or the event's recorded checkout;
+a relative path the reply names only as inline code opens from that checkout, and an
+absolute path opens without either, as any file the user can read. After deleting a recorded file, click the Read title and verify
 the missing-file message without opening a tab.
 Fork and reopen the journal to check inherited
 turn receipts, rejection without a receipt or with a replacement checkout, and

@@ -960,6 +960,9 @@ these boundaries without starting a real viewer or renderer.
 `session.resource.resolve` resolves an event in the requested conversation generation.
 In-worktree references, including inline Markdown destinations, remain bound to the
 event's recorded execution context. Switching worktrees leaves that origin intact.
+The event only names that checkout: a relative path resolves to any regular file in
+it, linked or not, except Git's own files, parent traversal and symlinks that lead
+out of it.
 
 An absolute path outside that context can resolve when the same conversation has a
 retained, successfully completed structured tool event recording a read or edit
