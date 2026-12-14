@@ -402,6 +402,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                                  const QString& choiceId);
     [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
     [[nodiscard]] bool leaderCheckoutMatches(const Session& session, const teams::Team& team) const;
+    // The branch the leader's turn runs on: a Planning round's, the open plan's, or its copy of
+    // the integration branch.
+    [[nodiscard]] static QString leaderCheckoutBranch(const teams::Team& team);
     void refreshLeaderIntegrationCheckout(const QString& sessionId);
     [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,

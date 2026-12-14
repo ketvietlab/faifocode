@@ -110,6 +110,14 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
         if (task.state != state::done && task.state != state::todo &&
             task.pullRequest.trimmed().isEmpty() && !task.branch.trimmed().isEmpty())
             unlinked.append(task);
+    // Planning by pull request: the plan branch's pull request is found and watched as a
+    // task's is, under the reserved id "plan" (task ids are T-<n>).
+    if (team->planningPullRequestOpen()) {
+        if (team->planPullRequest.isEmpty())
+            unlinked.append(Task{.id = QStringLiteral("plan"), .branch = team->planBranch()});
+        else if (!urls.contains(team->planPullRequest))
+            urls.append(team->planPullRequest);
+    }
     auto& pending = pullRequestWakes_[teamId];
     pending.removeIf([&urls](const QString& url) { return !urls.contains(url); });
     QStringList priority;
@@ -381,6 +389,10 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                         .taskId = task.id,
                         .actionable = fact->state == QStringLiteral("closed")});
     }
+    bool planDone = false;
+    if (team->planningPullRequestOpen())
+        if (const auto plan = facts.constFind(team->planPullRequest); plan != facts.cend())
+            planDone = applyPlanFact(*team, *plan, updates);
     observations.removeIf([team](const auto& entry) {
         const auto* task = std::as_const(*team).task(entry.key());
         return !task || task->state == state::done ||
@@ -394,11 +406,14 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
         offerMerges(*team, updates);
         noteGoalReached(*team, updates);
     }
-    if (commit(*team, before, QStringLiteral("daemon"), updates))
+    if (commit(*team, before, QStringLiteral("daemon"), updates)) {
         qWarning("Unable to record the pull requests of team %lld.",
                  static_cast<long long>(teamId));
-    else
-        pullRequestCi_.insert(teamId, std::move(observations));
+        return;
+    }
+    pullRequestCi_.insert(teamId, std::move(observations));
+    if (planDone)
+        planMerged(teamId);
 }
 
 void TeamCoordinator::applyPullRequestLinks(const qint64 teamId,
@@ -408,6 +423,8 @@ void TeamCoordinator::applyPullRequestLinks(const qint64 teamId,
         return;
     const Team before = *team;
     QList<Update> updates;
+    if (const auto plan = links.constFind(QStringLiteral("plan")); plan != links.cend())
+        linkPlanPullRequest(*team, *plan, updates);
     for (Task& task : team->tasks) {
         const auto link = links.constFind(task.id);
         // Only a task still without one: the person's own record is never replaced.

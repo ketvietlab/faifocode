@@ -1,26 +1,56 @@
 # Team Planning engine
 
-The owner and the leader share one editable Markdown plan per team. Open it from
-**Planning → Open plan** on the Team board. The owner can edit it there or export it
-as `team-plan.md`. The leader can read and write it with `team_plan_read` and
-`team_plan_write` and use the document to split work into ordinary tasks. The
-optional drafting prompt at team creation asks the leader to start the document.
+Planning is a pull request from the leader
+([ADR](decisions/2026-12-14-team-planning-by-pull-request.md)). The
+`teams.planning_pr/1` capability selects this contract.
 
-The `teams.plan_document/1` capability selects this contract. Desktop sends
-`planning_mode: "document"` at creation and uses the authenticated local commands
-`team.plan.get` and `team.plan.save`. Read and save return the Markdown and its
-revision. Save requires `expected_revision` so simultaneous edits cannot silently
-overwrite each other and uses a revision independent of the board. Current Markdown is stored in the private team journal and
-excluded from team lists and broadcasts. It is independent of Git, task state,
-task dependencies, task review, and assignment. Saving or exporting it never
-creates tasks or starts a turn.
+- **Opening.** The owner opens planning with `team.update {"planning": true}`
+  (**Planning → New planning** on the Team board), or at creation with
+  `planning: true` and `planning_mode: "pull_request"`. Planning needs a
+  repository and an integration branch. Each planning gets the next number `n`;
+  the team JSON carries `plan_pull_request` with `number`, `branch`
+  (`team/<team-id>/plan-<n>`), `url`, `head_commit` and `merge_commit`.
+- **The leader's checkout.** While planning is open, the leader's turns run in
+  a checkout of the plan branch, made from the integration tip beside the
+  repository (`<repo>-team-<id>-plan-<n>`). The engine never updates that
+  branch. The leader writes the plan there (documents, ADRs, mocks, no product
+  code), commits, pushes and opens a pull request into the integration branch.
+  `team_task_create` is refused with `team_planning`.
+- **The board.** Tasks already started carry on. Tasks not yet started wait:
+  they are neither assigned nor started, and assignments already queued are
+  held.
+- **Finding and watching the pull request.** The pull request monitor looks
+  for a pull request from the plan branch, as for a task's branch, and records
+  the first it finds. A closed pull request, or one whose head is not the plan
+  branch or whose base is not the integration branch, is dropped and the
+  monitor looks again.
+- **The merge.** When the recorded pull request is merged with a full merge
+  commit, planning ends: the engine records the head and merge commits, posts a
+  `planning_ended` update, moves the leader back to its copy of the
+  integration branch (leaving the plan checkout is allowed because its head is
+  the merged head) and wakes the leader to split the plan into tasks that cite
+  the pull request.
+- **Ending by hand.** `team.update {"planning": false}` ends planning without a
+  merged plan; the leader is told to create the tasks agreed in the
+  conversation.
 
-On upgrade, teams recorded by earlier engines use the document workflow. The
-engine dismisses open first-plan prompts and restores delivery of assignments
-held solely by Planning. It keeps task owners, dependencies, and ordinary task
-states. Until the first save, a read can recover the latest committed Markdown
-from an older round when that artifact is available. The old round history and
-Git refs remain available for inspection.
+The shared Markdown plan of earlier engines is read-only. `team.plan.get` and
+`team_plan_read` still return it; `team.plan.save` and `team_plan_write` answer
+`plan_read_only`. A client that asks for `planning_mode: "document"` at creation
+gets planning by pull request, without a document. When the team has
+no repository, the document request creates the team without planning.
+
+## Shared Markdown plan (read-only)
+
+Earlier engines kept one Markdown plan per team in the private team journal,
+opened from **Planning → Open plan** and written with `team_plan_write`
+(`teams.plan_document/1`, [ADR](decisions/2026-12-12-team-plan-document.md)).
+On upgrade, teams recorded by earlier engines keep that document for reading.
+The engine dismisses open first-plan prompts and restores delivery of
+assignments held solely by Planning. It keeps task owners, dependencies, and
+ordinary task states. A read can recover the latest committed Markdown from an
+older round when that artifact is available. The old round history and Git refs
+remain available for inspection.
 
 ## Compatibility workflow for Planning rounds
 

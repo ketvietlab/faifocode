@@ -35,6 +35,10 @@ std::optional<TeamError> TeamCoordinator::assignRefusal(const Team& team, const 
                                                         const QString& actor) const {
     if (!leaderOrUser(actorRole(team, actor)))
         return forbidden(QStringLiteral("assign tasks"), QStringLiteral("the leader"));
+    if (team.planningPullRequestOpen() && team.planningHolds(task))
+        return refusal(QStringLiteral("team_planning"),
+                       QStringLiteral("Planning is open: tasks are assigned once the plan's "
+                                      "pull request merges."));
     if (team.planningHolds(task) || (actor != "user" && team.planningRequiresRelease(task)))
         return refusal(QStringLiteral("team_planning"),
                        QStringLiteral("The owner must release this task after the plan merge."));

@@ -53,4 +53,5 @@ decision, retain the old record and link both documents.
 - [The Pro desktop reaches Windows users through the Microsoft Store as an MSIX](2026-12-08-windows-store-msix.md)
 - [A team can plan with the user before the leader creates tasks](2026-12-09-team-planning-first.md)
 - [Team Planning is a shared Markdown document](2026-12-12-team-plan-document.md)
+- [Team Planning is the leader's pull request](2026-12-14-team-planning-by-pull-request.md)
 - [A team may have no reviewer; its leader reviews](2026-12-14-leader-reviews-without-reviewer.md)

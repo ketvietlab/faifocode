@@ -1,5 +1,8 @@
 # Team Planning is a shared Markdown document
 
+Superseded by [Team Planning is the leader's pull request](2026-12-14-team-planning-by-pull-request.md):
+the document is read-only.
+
 Planning gives the owner and the leader a common view of upcoming work. A plan
 can change while other tasks are already underway. The previous round, owner
 approval, and plan PR introduced a separate path for decisions that the team

@@ -43,7 +43,10 @@ void TeamPage::openPlanDocument() {
             const auto revision = plan.value("revision").toInteger(-1);
             if (revision < 0)
                 return;
-            auto* dialog = new faifo::Dialog(alive->tr("Team plan"), alive);
+            // An engine that plans by pull request keeps this document read-only.
+            const bool readOnly = alive->teams_->planPullRequestSupported();
+            auto* dialog = new faifo::Dialog(
+                readOnly ? alive->tr("Earlier team plan") : alive->tr("Team plan"), alive);
             dialog->setObjectName("teamPlanDocumentDialog");
             dialog->setCardWidth(690);
             auto* body = new QWidget;
@@ -54,6 +57,7 @@ void TeamPage::openPlanDocument() {
             editor->setObjectName("teamPlanMarkdown");
             editor->setAccessibleName(alive->tr("Team plan Markdown"));
             editor->setPlainText(plan.value("markdown").toString());
+            editor->setReadOnly(readOnly);
             editor->setPlaceholderText(alive->tr("# Plan\n\n## Next work"));
             layout->addWidget(input);
             auto* status = new team_page::Text({}, body);
@@ -69,8 +73,6 @@ void TeamPage::openPlanDocument() {
             auto* exportFile =
                 dialog->addButton(alive->tr("Save as Markdown"), faifo::ButtonVariant::Secondary);
             auto* close = dialog->addButton(alive->tr("Close"), faifo::ButtonVariant::Secondary);
-            auto* save = dialog->addButton(alive->tr("Save plan"), faifo::ButtonVariant::Primary);
-            save->setObjectName("teamPlanSave");
             connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
             connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
             connect(exportFile, &QAbstractButton::clicked, dialog, [dialog, editor, status] {
@@ -86,6 +88,12 @@ void TeamPage::openPlanDocument() {
                     status->show();
                 }
             });
+            if (readOnly) {
+                dialog->open();
+                return;
+            }
+            auto* save = dialog->addButton(alive->tr("Save plan"), faifo::ButtonVariant::Primary);
+            save->setObjectName("teamPlanSave");
             const QPointer<faifo::Dialog> liveDialog(dialog);
             auto* commands = alive->teams_->commands();
             const auto saveKey = TeamCommands::key(teamId, "plan-document-write");

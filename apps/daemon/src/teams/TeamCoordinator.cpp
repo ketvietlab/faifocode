@@ -790,14 +790,18 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     }
     const bool resumed = before.paused && !team->paused;
     const bool planned = before.planning && !team->planning;
+    const bool opened = !before.planning && team->planning;
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
     if (before.repository != team->repository ||
-        before.integrationBranch != team->integrationBranch)
+        before.integrationBranch != team->integrationBranch ||
+        before.planningPullRequestOpen() != team->planningPullRequestOpen())
         if (const Member* leader = team->memberWithRole(role::leader))
             emit leaderIntegrationChanged(leader->sessionId);
     if (planned)
         planningEnded(teamId);
+    if (opened)
+        planningOpened(teamId);
     if (resumed) {
         const Team* current = this->team(teamId);
         const bool waiting = current && current->startWaiting && !current->leaderStarted;
@@ -885,7 +889,8 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
                                "(agents_send). Creating the team sent them nothing.");
     }
     body << QString{}
-         << (team->draftPlanAtStart && team->planningDocument
+         << (team->planningPullRequestOpen() ? planningInstructions(*team)
+             : team->draftPlanAtStart && team->planningDocument
                  ? QStringLiteral("Discuss the goal with the user and record the next work in the "
                                   "team Markdown plan using team_plan_read and team_plan_write. "
                                   "Use the plan to split the work into ordinary tasks and assign "

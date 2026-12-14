@@ -1,47 +1,20 @@
 #include "teams/TeamCoordinator.h"
 
-#include "runtime/TeamGit.h"
-#include "storage/LocalJournal.h"
-
 #include <algorithm>
-#include <limits>
 
 namespace faifocode::daemon::teams {
 
-TeamResult TeamCoordinator::savePlanDocument(qint64 teamId, qint64 expectedRevision,
-                                             const QString& markdown, const QString& actor) {
-    auto* team = mutableTeam(teamId);
+TeamResult TeamCoordinator::savePlanDocument(qint64 teamId, qint64 /*expectedRevision*/,
+                                             const QString& /*markdown*/,
+                                             const QString& /*actor*/) {
+    const auto* team = this->team(teamId);
     if (!team || !team->planningDocument)
         return {.error = TeamError{"plan_unavailable", "This team has no Markdown plan."}};
-    const auto role = actorRole(*team, actor);
-    if (role != "user" && role != role::leader)
-        return {.error =
-                    TeamError{"forbidden", "Only the owner and the leader can edit the plan."}};
-    if (expectedRevision < 0)
-        return {.error = TeamError{"invalid_payload", "Supply the current plan revision."}};
-    if (team->planRevision != expectedRevision)
-        return {.error =
-                    TeamError{"stale_revision", "The plan changed. Read it before saving again."}};
-    if (team->planRevision == std::numeric_limits<qint64>::max())
-        return {.error = TeamError{"plan_unavailable", "The plan revision limit was reached."}};
-    const auto body = markdown.trimmed().isEmpty() ? QString{} : markdown;
-    if (!body.isEmpty())
-        if (const auto error = team_git::planningMarkdownError(body); !error.isEmpty())
-            return {.error = TeamError{"invalid_payload", error}};
-    if (team->planRevision > 0 && team->planMarkdown == body)
-        return {.teamId = teamId};
-
-    // The document has its own revision. Saving it does not commit a board action or pump reviews.
-    Team updated = *team;
-    updated.planMarkdown = body;
-    ++updated.planRevision;
-    QString error;
-    if (!journal_->saveTeam(teamId, team->revision, toJson(updated), updated.memberSessions(),
-                            &error))
-        return {.error = TeamError{"journal_error",
-                                   error.isEmpty() ? "The plan could not be saved." : error}};
-    *team = std::move(updated);
-    return {.teamId = teamId};
+    // Plans are merged pull requests now (ADR 2026-12-14): an older team's document stays
+    // readable as it was, and nothing writes it.
+    return {.error = TeamError{"plan_read_only",
+                               "The Markdown plan is read-only. Plans are pull requests now: "
+                               "the owner opens planning and the leader commits the plan."}};
 }
 
 void TeamCoordinator::restoreDocumentPlanning(qint64 teamId) {

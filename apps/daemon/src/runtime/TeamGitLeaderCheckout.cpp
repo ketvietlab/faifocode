@@ -146,6 +146,11 @@ QString leaveRefusal(const QString& worktree, const QString& publishedHead = {})
 }
 
 QString verifiedPlanningHead(const teams::Team& team, const QString& worktree) {
+    // A merged plan branch: its pull request's head is published, even after the remote
+    // deleted the branch.
+    if (!team.planMergeCommit.isEmpty() && !team.planHead.isEmpty() &&
+        checkoutBranch(worktree) == team.planBranch())
+        return team.planHead;
     const auto round = std::find_if(
         team.planningRounds.cbegin(), team.planningRounds.cend(), [&](const auto& past) {
             return past.worktree == worktree && past.state == teams::planning::State::merged;
@@ -400,7 +405,10 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         return checkoutFailure(QStringLiteral("Git could not find the integration branch in %1."),
                                repository);
     const QString commit = tip->trimmed();
-    const QString branch = leaderBranch(team.id);
+    // While planning by pull request, the leader works on the plan branch, in a checkout of its
+    // own made from the integration tip; the leader's copy of integration waits as it is.
+    const bool planBranch = team.planningPullRequestOpen();
+    const QString branch = planBranch ? team.planBranch() : leaderBranch(team.id);
     const QString branchRef = QStringLiteral("refs/heads/") + branch;
 
     LeaderCheckout ready;
@@ -421,7 +429,12 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         ready.worktree = existingCheckout(repository, branchRef);
     }
     if (ready.worktree.isEmpty()) {
-        const QString preferred = QStringLiteral("%1-team-%2-leader").arg(repository).arg(team.id);
+        const QString preferred =
+            planBranch ? QStringLiteral("%1-team-%2-plan-%3")
+                             .arg(repository)
+                             .arg(team.id)
+                             .arg(team.planNumber)
+                       : QStringLiteral("%1-team-%2-leader").arg(repository).arg(team.id);
         std::optional<QTemporaryDir> fallback;
         QString target = preferred;
         if (QFileInfo(preferred).exists() || QFileInfo(preferred).isSymLink() ||
@@ -436,6 +449,8 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         QStringList args{"worktree", "add"};
         if (hasCommit(repository, branchRef))
             args << "--" << target << branch;
+        else if (planBranch)
+            args << "--no-track" << "-b" << branch << "--" << target << commit;
         else if (remote)
             args << "--track" << "-b" << branch << "--" << target << upstream;
         else
@@ -457,6 +472,9 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
             (void)owned.open(QIODevice::WriteOnly | QIODevice::NewOnly);
         }
     }
+    // The plan branch is the leader's own work: nothing updates it.
+    if (planBranch)
+        return ready;
     if (const QString refused =
             fastForward(ready.worktree, branch, commit, upstream, busyCheckouts, /*follow=*/true,
                         /*keepLocalChanges=*/true);
