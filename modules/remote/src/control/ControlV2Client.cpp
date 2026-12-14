@@ -127,7 +127,7 @@ void ControlV2Client::request(const QByteArray& method, const QString& path, con
     QNetworkRequest request(daemon::controlEndpoint(origin_, path));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);
-    request.setTransferTimeout(30000);
+    request.setTransferTimeout(requestTimeoutMilliseconds_);
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("Content-Type", "application/json");
     request.setRawHeader("X-KetPlus-Control-Version", "2");
@@ -143,23 +143,41 @@ void ControlV2Client::request(const QByteArray& method, const QString& path, con
         if (reply->bytesAvailable() > 1024 * 1024)
             reply->abort();
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, epoch, done = std::move(done)] {
-        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const auto bytes = reply->isOpen() ? reply->read(1024 * 1024 + 1) : QByteArray{};
-        QJsonParseError parse;
-        const auto json = QJsonDocument::fromJson(bytes, &parse);
-        const QJsonValue body =
-            json.isObject() ? QJsonValue(json.object()) : QJsonValue(json.array());
-        QString failure;
-        if (epoch != epoch_)
-            failure = "Account changed while the request was pending.";
-        else if (bytes.size() > 1024 * 1024 || parse.error != QJsonParseError::NoError)
-            failure = "Invalid or oversized Control response.";
-        else if (status == 0 || (reply->error() > QNetworkReply::NoError && reply->error() < 100))
-            failure = "Control transport failed.";
-        reply->deleteLater();
-        done(status, failure.isEmpty() ? body : QJsonValue{}, failure);
-    });
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, epoch, answers = transportAnswers_, resets = transportResets_,
+             done = std::move(done)] {
+                const auto status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                const auto bytes = reply->isOpen() ? reply->read(1024 * 1024 + 1) : QByteArray{};
+                QJsonParseError parse;
+                const auto json = QJsonDocument::fromJson(bytes, &parse);
+                const QJsonValue body =
+                    json.isObject() ? QJsonValue(json.object()) : QJsonValue(json.array());
+                QString failure;
+                if (epoch != epoch_)
+                    failure = "Account changed while the request was pending.";
+                else if (bytes.size() > 1024 * 1024 || parse.error != QJsonParseError::NoError)
+                    failure = "Invalid or oversized Control response.";
+                else if (status == 0 ||
+                         (reply->error() > QNetworkReply::NoError && reply->error() < 100))
+                    failure = "Control transport failed.";
+                const auto error = reply->error();
+                reply->deleteLater();
+                if (status != 0) {
+                    ++transportAnswers_;
+                } else if (error == QNetworkReply::TimeoutError && answers == transportAnswers_ &&
+                           resets == transportResets_) {
+                    // A connection whose TLS handshake never ends (the Mac changed network after
+                    // sending its hello) holds Qt's slot for the relay: every later request queued
+                    // behind it and timed out, and none opened a new connection. Nothing answered
+                    // since this request was sent, so the pool is dropped and the next request
+                    // connects afresh; requests still in flight end as failed transport, with their
+                    // callbacks.
+                    ++transportResets_;
+                    transport_->clearConnectionCache();
+                }
+                done(status, failure.isEmpty() ? body : QJsonValue{}, failure);
+            });
 }
 void ControlV2Client::authorized(const QByteArray& method, const QString& path,
                                  const QJsonValue& body, Callback done) {

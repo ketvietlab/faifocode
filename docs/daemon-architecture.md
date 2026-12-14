@@ -428,7 +428,8 @@ network just after sending its hello, otherwise kept Qt's slot for the host:
 every later request queued behind it and timed out, and the engine stayed
 offline until it restarted. Requests in flight when the pool is dropped end as
 canceled and retry like any other transport failure. A timeout while other
-requests are being answered leaves the connections alone.
+requests are being answered leaves the connections alone. Desktop's Control v2 client
+recovers the same way.
 
 A control reply that fails in transport (connection loss, transfer timeout,
 protocol error) is a failure even when its status line had already arrived.
