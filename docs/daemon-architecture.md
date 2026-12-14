@@ -960,6 +960,9 @@ these boundaries without starting a real viewer or renderer.
 `session.resource.resolve` resolves an event in the requested conversation generation.
 In-worktree references, including inline Markdown destinations, remain bound to the
 event's recorded execution context. Switching worktrees leaves that origin intact.
+The event only names that checkout: a relative path resolves to any regular file in
+it, linked or not, except Git's own files, parent traversal and symlinks that lead
+out of it.
 
 An absolute path outside that context can resolve when the same conversation has a
 retained, successfully completed structured tool event recording a read or edit
@@ -973,11 +976,9 @@ their matching paths under `/private`. The daemon rejects traversal and other
 symlinks, opens the canonical regular file read-only without following links,
 and applies the existing secret and Git ignore rules when reading.
 
-Local desktop requests a bounded UTF-8 preview through `session.resource.read`
-with the session, generation and absolute `path`. For a supported local viewer
-type, desktop can send `viewer: true` to receive a private temporary copy
-(`viewer_copy`, up to 128 MiB). Desktop confirms before handing that copy to
-the default app. The daemon removes the copy after ten minutes or on shutdown.
+This evidence gates paired (remote) clients only. The local desktop opens an
+absolute transcript path itself, as any file its user can read, and asks the
+daemon only to resolve a relative path against the recorded checkout.
 On the paired transport, a successful
 external resolution returns `read_only: true`, the file name in `path`, the
 original selector in `source_path`, and the opaque IDs and current revision of

@@ -1,5 +1,6 @@
 #include "agent/ChatMarkdown.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/TranscriptSyntax.h"
 #include "ui/Theme.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -223,6 +224,53 @@ class ChatMarkdownTest final : public QObject {
                                             << QString("javascript:alert(1) ftp://example.com/a");
         QTest::newRow("incomplete") << QString("http:// https://") << QString("http:// https://");
         QTest::newRow("raw html") << "<title> " + url << "\\<title> " + linked;
+    }
+
+    // A fence without a language that reads as shell is coloured as shell; other untagged code
+    // and tagged code keep their language.
+    void untaggedShellBlocksAreColoured() {
+        QTextDocument document;
+        document.setMarkdown(faifocode::chat_markdown::prepareForDisplay(
+            QStringLiteral("Recreate the container:\n\n"
+                           "```\n"
+                           "# Published for the load balancer\n"
+                           "docker rm -f web\n"
+                           "docker run -d --name web \\\n"
+                           "  -p 3000:3000 \\\n"
+                           "  \"$IMAGE\"\n"
+                           "for TRY in $(seq 1 30); do\n"
+                           "  CODE=$(curl -s http://127.0.0.1:3000/ready)\n"
+                           "  if [ \"$CODE\" = 200 ]; then\n"
+                           "    break\n"
+                           "  fi\n"
+                           "done\n"
+                           "```\n\n"
+                           "Its answer:\n\n"
+                           "```\n"
+                           "{\"ok\": true, \"code\": 200}\n"
+                           "```\n\n"
+                           "```python\n"
+                           "print(1)\n"
+                           "```\n")));
+        faifocode::applyTranscriptSyntax(&document, faifo::Theme::Dark);
+        const auto languageOf = [&document](const QString& line) {
+            for (auto block = document.begin(); block.isValid(); block = block.next())
+                if (block.text() == line)
+                    return block.blockFormat().property(QTextFormat::BlockCodeLanguage).toString();
+            return QStringLiteral("<missing>");
+        };
+        for (const auto& line : {QStringLiteral("docker rm -f web"),
+                                 QStringLiteral("  -p 3000:3000 \\"), QStringLiteral("done")})
+            QCOMPARE(languageOf(line), QStringLiteral("shell"));
+        QCOMPARE(languageOf(QStringLiteral("{\"ok\": true, \"code\": 200}")), QString());
+        QCOMPARE(languageOf(QStringLiteral("print(1)")), QStringLiteral("python"));
+        // The shell block's keywords carry colour.
+        for (auto block = document.begin(); block.isValid(); block = block.next())
+            if (block.text().startsWith(QStringLiteral("for TRY")))
+                QTRY_VERIFY(!block.layout()->formats().isEmpty());
+        // A second pass, as a theme change makes, keeps the block marked.
+        faifocode::applyTranscriptSyntax(&document, faifo::Theme::Light);
+        QCOMPARE(languageOf(QStringLiteral("done")), QStringLiteral("shell"));
     }
 
     void preparesBareUrls() {

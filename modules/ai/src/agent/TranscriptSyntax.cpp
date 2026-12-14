@@ -6,15 +6,27 @@
 #include <QTextCursor>
 #include <QTextDocument>
 namespace faifocode {
+namespace {
+
+void rehighlight(QTextDocument* document, const QList<QTextBlock>& blocks) {
+    // The highlighter does not always follow a change to block formats alone.
+    if (auto* highlighter = document->findChild<QSyntaxHighlighter*>(
+            QStringLiteral("ketSchemeDocumentSyntax"), Qt::FindDirectChildrenOnly))
+        for (const QTextBlock& block : blocks)
+            highlighter->rehighlightBlock(block);
+}
+
+} // namespace
+
 void applyTranscriptSyntax(QTextDocument* document, faifo::Theme theme,
                            const ColorScheme* resolved) {
-    if (resolved) {
-        applySchemeDocumentSyntax(document, *resolved);
+    if (!document)
         return;
-    }
     static const auto light = resolveColorScheme(builtinColorScheme(SchemeKind::Light));
     static const auto dark = resolveColorScheme(builtinColorScheme(SchemeKind::Dark));
-    applySchemeDocumentSyntax(document, theme == faifo::Theme::Dark ? dark : light);
+    applySchemeDocumentSyntax(document, resolved                      ? *resolved
+                                        : theme == faifo::Theme::Dark ? dark
+                                                                      : light);
 }
 
 void applyShellCommandSyntax(QTextDocument* document, const QString& command,
@@ -49,12 +61,6 @@ void applyShellCommandSyntax(QTextDocument* document, const QString& command,
     }
     if (editing)
         edit.endEditBlock();
-    // The highlighter does not always follow a change to block formats alone, so the lines whose
-    // language changed are highlighted again here.
-    if (auto* highlighter = document->findChild<QSyntaxHighlighter*>(
-            QStringLiteral("ketSchemeDocumentSyntax"), Qt::FindDirectChildrenOnly)) {
-        for (const QTextBlock& block : changed)
-            highlighter->rehighlightBlock(block);
-    }
+    rehighlight(document, changed);
 }
 } // namespace faifocode

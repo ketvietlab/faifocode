@@ -563,8 +563,12 @@ colors preserve imported alpha by compositing over the panel; unchanged built-in
 keep the kit's original soft tints. Pro chat, Markdown/Mermaid and standalone Terminal consume live snapshots too.
 The kit is pinned to PR #57's develop merge. Fenced-code formatting shares a
 canonical document highlighter; it compares cached styles on ordinary text
-updates and rehighlights only when the scheme changes. Existing Quick roots,
-transcript models, documents and text selections remain in place.
+updates and rehighlights only when the scheme changes. The Markdown preview and the
+transcript colour fenced code with the built-in schemes too, and a fenced block
+without a language whose lines read as shell commands is coloured as shell
+(`tagShellFences`, on the Markdown source, since Qt keeps no boundary between
+adjacent fenced blocks). Existing Quick roots, transcript models, documents
+and text selections remain in place.
 
 Mermaid jobs capture the full color configuration when requested; the cache key
 includes its fingerprint. Configuration JSON is prepared once per actual theme

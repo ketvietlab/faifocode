@@ -229,7 +229,9 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
         if (!data.contains("changed"))
             detail = model;
     } else if (type == "conversation.checkout_blocked") {
-        title = "Integration checkout blocked";
+        // A leader whose checkout could not be updated still works in it.
+        title = data.value("turn_runs").toBool() ? "Leader checkout not updated"
+                                                 : "Integration checkout blocked";
         detail = data.value("reason").toString();
     } else if (type == "conversation.context_changed") {
         // The journal carries the branch and the folder's name, never the machine path.

@@ -5,20 +5,13 @@
 #include "app/TranscriptFileType.h"
 #include "editor/EditorWidget.h"
 
-#include "FaifoButton.h"
-#include "FaifoDialog.h"
-#include "FaifoTextArea.h"
-
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
-#include <QLabel>
 #include <QMessageBox>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStatusBar>
-#include <QTextBlock>
-#include <QTextEdit>
 #include <QUrl>
 
 namespace faifocode {
@@ -94,9 +87,9 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
     }
     const QString canonical = normalizedPath(path);
     if (!transcriptPathInWorktree(canonical, executionRoot)) {
-        previewRecordedTranscriptFile(QDir::cleanPath(path), location.line,
-                                      !diff && transcriptFileAction(canonical) ==
-                                                   TranscriptFileAction::View);
+        // A file outside the worktree opens as any other file the user can read; it has no
+        // diff in this checkout.
+        openResolvedTranscriptFile(canonical, location.line, false);
         return;
     }
     path = canonical;
@@ -120,15 +113,19 @@ void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) 
         openTranscriptUrl(link);
         return;
     }
+    // An absolute path names its file wherever it is. Only a relative path needs the checkout
+    // the event ran in, which can differ from the conversation's current one.
+    if (QDir::isAbsolutePath(location.path) || location.path.startsWith(QStringLiteral("~/"))) {
+        openTranscriptLink(link, false);
+        return;
+    }
     const auto activePath = agentWorkspace_->activePath();
     const auto conversation = agentManager_->activeConversationId(activePath);
     if (conversation.isEmpty()) {
         statusBar()->showMessage(tr("This conversation has no verified access to the file."), 5000);
         return;
     }
-    const auto path = location.path.startsWith(QStringLiteral("~/"))
-                          ? QDir::home().filePath(location.path.mid(2))
-                          : QDir::cleanPath(location.path);
+    const auto path = QDir::cleanPath(location.path);
     auto self = QPointer<MainWindow>(this);
     agentManager_->executionWorktreeCommand(
         activePath, QStringLiteral("session.resource.resolve"),
@@ -147,8 +144,7 @@ void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) 
             }
             const auto outside = reply.value("external_file").toString();
             if (!outside.isEmpty()) {
-                self->previewRecordedTranscriptFile(
-                    outside, line, transcriptFileAction(outside) == TranscriptFileAction::View);
+                self->openResolvedTranscriptFile(outside, line, false);
                 return;
             }
             const auto root = reply.value("worktree_path").toString();
@@ -187,83 +183,6 @@ void MainWindow::openResolvedTranscriptFile(const QString& path, int line, bool 
     } else {
         statusBar()->showMessage(QStringLiteral("File not found: %1").arg(path), 3000);
     }
-}
-
-void MainWindow::previewRecordedTranscriptFile(const QString& path, int line, bool viewer) {
-    const auto activePath = agentWorkspace_->activePath();
-    const auto conversation = agentManager_->activeConversationId(activePath);
-    if (conversation.isEmpty()) {
-        statusBar()->showMessage(tr("This conversation has no verified access to the file."), 5000);
-        return;
-    }
-    auto self = QPointer<MainWindow>(this);
-    statusBar()->showMessage(tr("Loading file preview…"), 5000);
-    agentManager_->executionWorktreeCommand(
-        activePath, QStringLiteral("session.resource.read"), {{"path", path}, {"viewer", viewer}},
-        [self, activePath, conversation, line, viewer](const QJsonObject& reply,
-                                                       const QString& error) {
-            if (!self || self->agentWorkspace_->activePath() != activePath ||
-                self->agentManager_->activeConversationId(activePath) != conversation)
-                return;
-            if (!error.isEmpty() || !reply.value("ok").toBool()) {
-                const auto message = reply.value("error_message").toString();
-                self->statusBar()->showMessage(
-                    !message.isEmpty() ? message
-                                       : self->tr("Could not open the verified file preview."),
-                    5000);
-                return;
-            }
-            self->statusBar()->clearMessage();
-            if (viewer) {
-                const auto copy = reply.value("viewer_copy").toString();
-                if (copy.isEmpty() || transcriptFileAction(copy) != TranscriptFileAction::View) {
-                    self->statusBar()->showMessage(self->tr("Could not open the verified copy."),
-                                                   5000);
-                    return;
-                }
-                auto* dialog = new faifo::Dialog(self->tr("Open file outside the worktree?"), self);
-                dialog->setObjectName(QStringLiteral("transcriptFileViewerConfirmation"));
-                auto* text = new QLabel(self->tr("Open a copy of %1 with its default app?")
-                                            .arg(reply.value("path").toString()));
-                text->setTextFormat(Qt::PlainText);
-                text->setWordWrap(true);
-                dialog->setBody(text);
-                auto* cancel =
-                    dialog->addButton(self->tr("Cancel"), faifo::ButtonVariant::Secondary);
-                cancel->setObjectName(QStringLiteral("cancelTranscriptFileViewer"));
-                auto* open = dialog->addButton(self->tr("Open"), faifo::ButtonVariant::Primary);
-                open->setObjectName(QStringLiteral("openTranscriptFileViewer"));
-                connect(cancel, &faifo::Button::clicked, dialog, &faifo::Dialog::reject);
-                connect(open, &faifo::Button::clicked, dialog, [self, dialog, copy] {
-                    dialog->accept();
-                    if (self && !QDesktopServices::openUrl(QUrl::fromLocalFile(copy)))
-                        self->statusBar()->showMessage(
-                            self->tr("Could not open the verified copy."), 5000);
-                });
-                connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
-                dialog->open();
-                cancel->setFocus();
-                return;
-            }
-            auto* dialog = new faifo::Dialog(
-                self->tr("%1 — Read only").arg(reply.value("path").toString()), self);
-            dialog->setObjectName(QStringLiteral("transcriptFilePreview"));
-            dialog->setCardWidth(690);
-            connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
-            auto* preview = new faifo::TextArea;
-            preview->editor()->setReadOnly(true);
-            preview->editor()->setAcceptRichText(false);
-            preview->editor()->setPlainText(reply.value("content").toString());
-            if (line > 0) {
-                const auto block = preview->editor()->document()->findBlockByNumber(line - 1);
-                if (block.isValid())
-                    preview->editor()->setTextCursor(QTextCursor(block));
-            }
-            dialog->setBody(preview);
-            auto* close = dialog->addButton(self->tr("Close"), faifo::ButtonVariant::Secondary);
-            connect(close, &faifo::Button::clicked, dialog, &faifo::Dialog::reject);
-            dialog->open();
-        });
 }
 
 void MainWindow::openTranscriptUrl(const QUrl& url) {

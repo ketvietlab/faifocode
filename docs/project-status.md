@@ -770,14 +770,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   they do not pretend to expose prepaid balance or account spending limits.
 
 - Transcript links open text/source files in Agent detail editors; images, PDFs,
-  audio and video use the platform default app (asking first outside the worktree);
+  audio and video use the platform default app, inside or outside the worktree;
   folders, application bundles, executables and other types are revealed in the file
   manager, never launched. Web and mail links open; other schemes ask with the full
   URL, and network file locations (UNC, `file://host`) are refused.
   Completed assistant Markdown links and file activity actions carry their
-  journal event identity in live and restored transcripts. FaifoEngine resolves
-  them against the recorded checkout, so switching execution does not retarget a
-  same-named file. The Read title and Open resource use that same file route.
+  journal event identity in live and restored transcripts. An absolute path opens
+  that file directly; FaifoEngine resolves a relative one against the recorded
+  checkout, so switching execution does not retarget a same-named file. The Read title and Open resource use that same file route.
   Activity file actions do not fall back to a raw path without a source event.
   MIME and bounded content checks keep binary data out of transcript-opened editors.
 

@@ -21,6 +21,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextFragment>
+#include <QTextLayout>
 #include <QTextTable>
 #include <QUuid>
 #include <QtTest>
@@ -33,6 +34,7 @@ class MarkdownPreviewPaneTest final : public QObject {
     void rendersMarkdownFromTheLiveBuffer();
     void appliesReadableDocumentTypography();
     void appliesCustomDocumentTypography();
+    void coloursFencedCode();
     void explainsHowToInstallMissingMmdc();
     void discoversMmdcInstalledByNvm();
     void rendersMermaidAndOpensThePopup();
@@ -156,6 +158,44 @@ preview.applyTheme(theme.palette());
     QVERIFY(table != nullptr);
     QCOMPARE(table->format().width().type(), QTextLength::PercentageLength);
     QCOMPARE(table->format().width().rawValue(), 100.0);
+}
+
+void MarkdownPreviewPaneTest::coloursFencedCode() {
+    faifocode::MarkdownPreviewPane preview;
+    preview.setSource(QStringLiteral("Setup:\n\n"
+                                     "```\n"
+                                     "MYSQL_IMAGE=docker.io/library/mysql:8.4.3\n"
+                                     "for PORT in 3306 5432; do\n"
+                                     "  echo \"port $PORT\"\n"
+                                     "done\n"
+                                     "```\n\n"
+                                     "```\n"
+                                     "{\"ok\": true}\n"
+                                     "```\n\n"
+                                     "```bash\n"
+                                     "read -r -p 'Host: ' DB_HOST\n"
+                                     "```\n"),
+                      QStringLiteral("/tmp/setup.md"), faifocode::ThemePalette{});
+    auto* browser = preview.findChild<QTextBrowser*>(QStringLiteral("markdownPreviewBrowser"));
+    QVERIFY(browser);
+    QTRY_VERIFY(browser->toPlainText().contains(QStringLiteral("DB_HOST")));
+    const auto blockWith = [&](const QString& text) {
+        for (auto block = browser->document()->begin(); block.isValid(); block = block.next())
+            if (block.text().contains(text))
+                return block;
+        return QTextBlock{};
+    };
+    const auto language = [](const QTextBlock& block) {
+        return block.blockFormat().property(QTextFormat::BlockCodeLanguage).toString();
+    };
+    // An untagged block that reads as shell is coloured as shell, without a custom scheme.
+    const auto loop = blockWith(QStringLiteral("for PORT"));
+    QCOMPARE(language(loop), QStringLiteral("shell"));
+    QTRY_VERIFY(!loop.layout()->formats().isEmpty());
+    QCOMPARE(language(blockWith(QStringLiteral("\"ok\""))), QString{});
+    const auto tagged = blockWith(QStringLiteral("DB_HOST"));
+    QCOMPARE(language(tagged), QStringLiteral("bash"));
+    QTRY_VERIFY(!tagged.layout()->formats().isEmpty());
 }
 
 void MarkdownPreviewPaneTest::appliesCustomDocumentTypography() {

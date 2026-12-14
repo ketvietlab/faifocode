@@ -1717,6 +1717,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                         "with team_plan_write when the plan changes. Create, "
                                         "assign and update tasks through the usual team tools.")}});
         }
+        if (const auto note = leaderTeam ? leaderCheckoutNote(*it) : QString{}; !note.isEmpty())
+            input.append(QJsonObject{{"type", "text"}, {"text", note}});
     }
 
     const auto* decisionRound = planningAuthor ? leaderTeam->activePlanningRound() : nullptr;
@@ -2155,10 +2157,6 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     if (request.value(QStringLiteral("message_type")).toString() ==
         QStringLiteral("session.media.read")) {
         mediaReadDeferred(request, std::move(done));
-        return;
-    }
-    if (request.value("message_type") == "session.resource.read" && localClient(clientId)) {
-        recordedFileReadDeferred(request, std::move(done));
         return;
     }
     if (request.value(QStringLiteral("message_type")).toString() ==

@@ -57,14 +57,30 @@ const teams::Team* SessionHost::leaderIntegrationTeam(const QString& sessionId) 
                : nullptr;
 }
 
-void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& notice) {
+void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& notice,
+                                           const bool turnRuns) {
+    session.leaderCheckoutUnsynced = turnRuns ? notice : QString{};
     if (notice == session.leaderCheckoutWarning)
         return;
     session.leaderCheckoutWarning = notice;
     if (notice.isEmpty())
         appendEvent(session, "conversation.checkout_ready", {});
+    else if (turnRuns)
+        appendEvent(session, "conversation.checkout_blocked",
+                    {{"reason", notice}, {"turn_runs", true}});
     else
         appendEvent(session, "conversation.checkout_blocked", {{"reason", notice}});
+}
+
+QString SessionHost::leaderCheckoutNote(const Session& session) const {
+    if (session.leaderCheckoutUnsynced.isEmpty())
+        return {};
+    return QStringLiteral(
+               "FaifoCode: your checkout was not updated to the integration branch: %1 It is the "
+               "team's copy of that branch and must stay clean. Keep plans and notes in the team "
+               "plan (team_plan_write) and route code changes through tasks, then remove such "
+               "files from your checkout.")
+        .arg(session.leaderCheckoutUnsynced);
 }
 
 QSet<QString> SessionHost::busyIntegrationCheckouts() const {
@@ -171,6 +187,9 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                     result = checkoutBlocked(branch, ready.error);
                     notice = ready.notice;
                 } else {
+                    // An unsynced checkout still takes the turn, which is told why.
+                    if (ready.unsynced)
+                        notice = ready.notice;
                     if (round) {
                         const auto sessions = guard->conversationsIn(ready.worktree);
                         if (std::any_of(sessions.cbegin(), sessions.cend(), [&](const auto& entry) {
@@ -228,7 +247,8 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                 if (!scopeChanged && result.value("error_code") != "session_busy") {
                     if (result.isEmpty())
                         current->leaderCheckoutReady = QDeadlineTimer(10000);
-                    guard->noteLeaderCheckoutResult(*current, notice);
+                    guard->noteLeaderCheckoutResult(*current, notice,
+                                                    result.isEmpty() && ready.unsynced);
                 }
                 if (ready.created && roundId.isEmpty())
                     guard->unusedLeaderCheckouts_.insert(ready.worktree);

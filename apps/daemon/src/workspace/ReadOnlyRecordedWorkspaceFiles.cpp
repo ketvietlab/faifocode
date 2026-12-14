@@ -6,7 +6,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QTemporaryDir>
 
 #include <algorithm>
 #include <iterator>
@@ -75,8 +74,7 @@ QString ReadOnlyWorkspaceFiles::canonicalRecordedFile(const QString& path) {
                : QString{};
 }
 
-QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path,
-                                                     const QString& viewerDirectory) {
+QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path) {
     if (path.isEmpty() || canonicalRecordedFile(path) != path)
         return failure(QStringLiteral("resource_context_unknown"));
     const QFileInfo info(path);
@@ -130,35 +128,6 @@ QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path,
 #else
     return failure(QStringLiteral("unavailable"));
 #endif
-    if (!viewerDirectory.isEmpty()) {
-        // The OS viewer receives a private copy made from the checked descriptor.
-        // This leaves the original outside the viewer's save or replace operations.
-        constexpr qint64 maxViewerBytes = 128 * 1024 * 1024;
-        if (size > maxViewerBytes)
-            return failure(QStringLiteral("oversized"));
-        QTemporaryDir preview(QDir(viewerDirectory).filePath("viewer-XXXXXX"));
-        if (!preview.isValid())
-            return failure(QStringLiteral("unavailable"));
-        QFile copy(preview.filePath(info.fileName()));
-        if (!copy.open(QIODevice::WriteOnly | QIODevice::NewOnly))
-            return failure(QStringLiteral("unavailable"));
-        qint64 copied = 0;
-        while (!source.atEnd()) {
-            const auto bytes = source.read(1024 * 1024);
-            if (bytes.isEmpty())
-                return failure(QStringLiteral("unavailable"));
-            copied += bytes.size();
-            if (copied > maxViewerBytes)
-                return failure(QStringLiteral("oversized"));
-            if (copy.write(bytes) != bytes.size())
-                return failure(QStringLiteral("unavailable"));
-        }
-        if (source.error() != QFileDevice::NoError || !copy.flush())
-            return failure(QStringLiteral("unavailable"));
-        copy.close();
-        preview.setAutoRemove(false);
-        return {{"ok", true}, {"path", info.fileName()}, {"viewer_copy", copy.fileName()}};
-    }
     auto result = readTextFile(source, size, info.fileName());
     if (!result.contains("error_code"))
         result.insert("ok", true);

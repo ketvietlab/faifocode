@@ -256,6 +256,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // Last `provider.runtime` warning journaled for this session in this daemon.
         QString noticedRuntime;
         QString leaderCheckoutWarning;
+        // Why the leader's checkout stayed behind integration while its turn runs there.
+        QString leaderCheckoutUnsynced;
         QDeadlineTimer leaderCheckoutReady{0};
         // `provider.protocol_error` rows already journaled, keyed by method and missing fields.
         QSet<QString> reportedProtocolErrors;
@@ -320,7 +322,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject ephemeralRead(const QJsonObject& request);
     // session.media.read for a caller that can wait: the preview is made off the main thread.
     void mediaReadDeferred(const QJsonObject& request, CommandCallback done);
-    void recordedFileReadDeferred(const QJsonObject& request, CommandCallback done);
     [[nodiscard]] QJsonObject pendingApprovals(const QJsonObject& request) const;
     // A local client may hand the provider images by path; a remote one (the phone) stages them
     // as attachments first, since it cannot see the Mac's files and must not name them.
@@ -405,7 +406,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QSet<QString> busyIntegrationCheckouts() const;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                  CommandCallback done);
-    void noteLeaderCheckoutResult(Session& session, const QString& notice);
+    void noteLeaderCheckoutResult(Session& session, const QString& notice, bool turnRuns = false);
+    // The text a leader's turn gets when its checkout was not updated; empty otherwise.
+    [[nodiscard]] QString leaderCheckoutNote(const Session& session) const;
     void cleanUnusedLeaderCheckouts();
     QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
     QSet<QString> unusedLeaderCheckouts_;

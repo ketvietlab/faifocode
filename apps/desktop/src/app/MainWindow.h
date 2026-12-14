@@ -415,7 +415,6 @@ class MainWindow final : public QMainWindow {
     void openTranscriptLink(const QString& link, bool diff);
     void openRecordedTranscriptLink(const QString& link, qint64 cursor);
     void openResolvedTranscriptFile(const QString& path, int line, bool followFileContext);
-    void previewRecordedTranscriptFile(const QString& path, int line, bool viewer);
     void openTranscriptUrl(const QUrl& url);
     void requestFileDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     void showDiff(const QString& filePath, GitDiffMode mode, const QString& diff);

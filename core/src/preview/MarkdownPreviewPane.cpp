@@ -358,20 +358,19 @@ void MarkdownPreviewPane::renderNow() {
     const bool rebuild = !hasRenderedDocument_ || renderedMarkdown_ != prepared.markdown ||
                          renderedFilePath_ != filePath_;
     if (rebuild) {
-        browser_->document()->setMarkdown(prepared.markdown, markdownFeatures);
+        browser_->document()->setMarkdown(tagShellFences(prepared.markdown), markdownFeatures);
         hasRenderedDocument_ = true;
         renderedMarkdown_ = prepared.markdown;
         renderedFilePath_ = filePath_;
     }
     applyBlockTypography();
     linkMermaidImages();
-    if (scheme_) {
-        const auto base = builtinColorScheme(
-            scheme_->extends == u"builtin-dark" ? SchemeKind::Dark : SchemeKind::Light);
-        // Existing built-in previews were plain monospace. Enable code-role
-        // formatting only when a custom syntax set actually differs.
-        applySchemeDocumentSyntax(browser_->document(), *scheme_, scheme_->syntax != base.syntax);
-    }
+    // Fenced code is coloured by its language, as in the editor.
+    static const auto light = resolveColorScheme(builtinColorScheme(SchemeKind::Light));
+    static const auto dark = resolveColorScheme(builtinColorScheme(SchemeKind::Dark));
+    applySchemeDocumentSyntax(browser_->document(), scheme_         ? *scheme_
+                                                    : palette_.dark ? dark
+                                                                    : light);
     updateDocumentMargin();
     browser_->document()->setLayoutEnabled(true);
     if (!rebuild) {

@@ -14,6 +14,9 @@ struct LeaderCheckout {
     QString worktree;
     QString error;
     QString notice;
+    // The leader's own checkout is ready to work in but stays behind integration, for `notice`:
+    // its turn still runs there.
+    bool unsynced{false};
     bool created{false};
     QString baseCommit;
     QString repositoryId;

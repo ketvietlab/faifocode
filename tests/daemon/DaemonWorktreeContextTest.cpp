@@ -713,65 +713,6 @@ class DaemonWorktreeContextTest final : public QObject {
         QCOMPARE(f.journal->sessions().first().worktreePath, f.a);
     }
 
-    void filePreviewRequiresSuccessfulAccessInSameConversation() {
-        Fixture f;
-        QVERIFY(f.initialize());
-        auto other = f.journal->sessions().first();
-        other.id = "other";
-        QVERIFY(f.journal->upsertSession(other));
-        const QDir outside(QFileInfo(f.directory.path()).canonicalFilePath());
-        const auto source = outside.filePath("notes.txt");
-        const auto secret = outside.filePath("different.txt");
-        for (const auto& path : {source, secret}) {
-            QFile file(path);
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            QCOMPARE(file.write("preview\n"), 8);
-        }
-        auto readEvent = [](const QString& path, const QString& status) {
-            return QJsonObject{
-                {"context_revision", 1},
-                {"item", QJsonObject{{"type", "dynamicToolCall"},
-                                     {"tool", "Read"},
-                                     {"status", status},
-                                     {"arguments", QJsonObject{{"file_path", path}}}}}};
-        };
-        QVERIFY(f.journal->appendEvent("other", 1, "item.completed",
-                                       readEvent(secret, "completed")) > 0);
-        QVERIFY(f.journal->appendEvent("conversation", 1, "item.started",
-                                       readEvent(secret, "inProgress")) > 0);
-        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
-                                       readEvent(secret, "failed")) > 0);
-        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
-                                       readEvent(source, "completed")) > 0);
-        const auto traversal = outside.filePath("repo/../different.txt");
-        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
-                                       readEvent(traversal, "completed")) > 0);
-        QStringList refused{secret, traversal};
-#ifdef Q_OS_UNIX
-        const auto alias = outside.filePath("alias.txt");
-        QVERIFY(QFile::link(secret, alias));
-        QVERIFY(f.journal->appendEvent("conversation", 1, "item.completed",
-                                       readEvent(alias, "completed")) > 0);
-        refused.append(alias);
-#endif
-        auto requestRead = [&](const QString& path, auto callback) {
-            f.host->handleCommandDeferred(
-                request("session.resource.read", "preview", {{"path", path}}),
-                "isolated-context-test", std::move(callback));
-        };
-        for (const auto& path : refused) {
-            QJsonObject result;
-            requestRead(path, [&](const auto& reply) { result = reply; });
-            QCOMPARE(result.value("error_code").toString(), "resource_context_unknown");
-            QVERIFY(!result.contains("content"));
-        }
-        QJsonObject result;
-        requestRead(source, [&](const auto& reply) { result = reply; });
-        QTRY_VERIFY(!result.isEmpty());
-        QVERIFY(result.value("ok").toBool());
-        QCOMPARE(result.value("content").toString(), "preview\n");
-    }
-
     void fileUnderMacTemporaryDirectoryAliasUsesCanonicalEvidence_data() {
         QTest::addColumn<QString>("root");
         QTest::newRow("tmp") << QStringLiteral("/tmp");
@@ -810,11 +751,6 @@ class DaemonWorktreeContextTest final : public QObject {
             const auto result = f.call("session.resource.resolve", "aliased-resource",
                                        {{"event_cursor", cursor}, {"path", requested}});
             QCOMPARE(result.value("external_file").toString(), canonical);
-            QJsonObject preview;
-            f.host->handleCommandDeferred(
-                request("session.resource.read", "aliased-preview", {{"path", requested}}),
-                "isolated-context-test", [&](const auto& reply) { preview = reply; });
-            QTRY_COMPARE(preview.value("content").toString(), "preview\n");
         }
         // The indexed selector must not grant a new symlink target.
         const auto replacement = outside.filePath("different.txt");
@@ -824,11 +760,10 @@ class DaemonWorktreeContextTest final : public QObject {
         other.close();
         QVERIFY(file.remove());
         QVERIFY(QFile::link(replacement, path));
-        QJsonObject preview;
-        f.host->handleCommandDeferred(
-            request("session.resource.read", "replaced-preview", {{"path", path}}),
-            "isolated-context-test", [&](const auto& reply) { preview = reply; });
-        QCOMPARE(preview.value("error_code").toString(), "resource_context_unknown");
+        const auto replaced = f.call("session.resource.resolve", "replaced-resource",
+                                     {{"event_cursor", cursor}, {"path", path}});
+        QVERIFY(!replaced.value("ok").toBool());
+        QVERIFY(!replaced.contains("external_file"));
     }
 
     void recordedPathsUpgradeFromHistoryWithoutGrantingForkInheritedFiles() {
@@ -1157,10 +1092,32 @@ class DaemonWorktreeContextTest final : public QObject {
                                      {{"event_cursor", cursor}, {"path", "README.md"}});
         QVERIFY(relative.value("ok").toBool());
         QCOMPARE(relative.value("worktree_path").toString(), f.a);
-        QVERIFY(!f.call("session.resource.resolve", "unlinked",
-                        {{"event_cursor", cursor}, {"path", "source.swift"}})
+        // A path the reply never linked still opens from the checkout the event ran in.
+        QFile unlinked(QDir(f.a).filePath("docs/notes.md"));
+        QVERIFY(QDir().mkpath(QDir(f.a).filePath("docs")) && unlinked.open(QIODevice::WriteOnly));
+        unlinked.write("notes");
+        unlinked.close();
+        const auto named = f.call("session.resource.resolve", "unlinked",
+                                  {{"event_cursor", cursor}, {"path", "docs/./notes.md"}});
+        QVERIFY2(named.value("ok").toBool(), qPrintable(named["error_message"].toString()));
+        QCOMPARE(named.value("worktree_path").toString(), f.a);
+        QCOMPARE(named.value("path").toString(), "docs/notes.md");
+        QCOMPARE(f.call("session.resource.resolve", "unlinked-missing",
+                        {{"event_cursor", cursor}, {"path", "docs/absent.md"}})["error_code"]
+                     .toString(),
+                 "resource_not_found");
+        for (const auto& escape : {"../feature/README.md", "docs", "."})
+            QVERIFY(!f.call("session.resource.resolve", "unlinked-escape",
+                            {{"event_cursor", cursor}, {"path", escape}})
+                         .value("ok")
+                         .toBool());
+#if defined(Q_OS_UNIX)
+        QVERIFY(QFile::link(f.b, QDir(f.a).filePath("feature-link")));
+        QVERIFY(!f.call("session.resource.resolve", "unlinked-alias",
+                        {{"event_cursor", cursor}, {"path", "feature-link/report with spaces.md"}})
                      .value("ok")
                      .toBool());
+#endif
         QVERIFY(!f.call("session.resource.resolve", "git-private",
                         {{"event_cursor", cursor}, {"path", ".git/config"}})
                      .value("ok")
