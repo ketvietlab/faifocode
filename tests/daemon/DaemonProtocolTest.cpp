@@ -1679,6 +1679,38 @@ class DaemonProtocolTest final : public QObject {
         QVERIFY(resolved.value(root.filePath(QStringLiteral("unknown"))).isEmpty());
     }
 
+    // The <repository>-<branch> name is matched without listing the folder it was in: that
+    // folder can be a temporary one with tens of thousands of entries, read on every heartbeat.
+    // A folder that cannot be listed but can be passed through shows the difference.
+    void deletedWorktreeNameIsMatchedWithoutListingItsFolder() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const QString folder = root.filePath(QStringLiteral("unlisted"));
+        QVERIFY(QDir().mkpath(folder + QStringLiteral("/app/.git")));
+        QVERIFY(QDir().mkpath(folder + QStringLiteral("/app-web/.git")));
+        LocalJournal journal(root.filePath(QStringLiteral("journal.sqlite3")));
+        for (const QString& name : {QStringLiteral("app-web-feature-x"), QStringLiteral("app-fix"),
+                                    QStringLiteral("none-fix")}) {
+            StoredSession session;
+            session.id = name;
+            session.worktreePath = QDir(folder).filePath(name);
+            session.adapter = QStringLiteral("codex");
+            session.state = QStringLiteral("ready");
+            QVERIFY2(journal.upsertSession(session), qPrintable(journal.errorString()));
+        }
+        QFile folderEntry(folder);
+        const auto permissions = folderEntry.permissions();
+        QVERIFY(folderEntry.setPermissions(QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto restore = qScopeGuard([&] { folderEntry.setPermissions(permissions); });
+        const QHash<QString, QString> resolved = resolveWorktreeRepositories(journal);
+        QCOMPARE(resolved.value(QDir(folder).filePath(QStringLiteral("app-web-feature-x"))),
+                 QDir(folder).filePath(QStringLiteral("app-web")));
+        QCOMPARE(resolved.value(QDir(folder).filePath(QStringLiteral("app-fix"))),
+                 QDir(folder).filePath(QStringLiteral("app")));
+        QVERIFY(resolved.value(QDir(folder).filePath(QStringLiteral("none-fix"))).isEmpty());
+    }
+
     // A phone starting a conversation sees every checkout of the repository and its local and
     // remote-tracking branches, and can cut a new branch into a worktree beside the main
     // checkout the way the desktop's dialog does, never over an existing branch or folder.
