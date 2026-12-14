@@ -49,6 +49,13 @@ class CloudPrivacyTestAccess {
         client.daemonToken_ = "synthetic-test-token";
         client.daemonTokenExpiresAt_ = QDateTime::currentDateTimeUtc().addSecs(3600);
     }
+    static void request(CloudControlClient& client, const QString& path,
+                        CloudControlClient::ReplyCallback callback) {
+        client.request("POST", path, QJsonObject{}, {}, {}, std::move(callback));
+    }
+    static void requestTimeout(CloudControlClient& client, int milliseconds) {
+        client.requestTimeoutMilliseconds_ = milliseconds;
+    }
     static void upload(CloudControlClient& client, const QString& session = "session-synthetic",
                        qint64 generation = 1) {
         client.uploadSessionEvents(session, generation, 0);

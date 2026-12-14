@@ -286,6 +286,11 @@ class CloudControlClient final : public QObject {
     SessionCredentials sessionCredentials_;
     QNetworkAccessManager network_;
     QNetworkAccessManager* transport_{&network_};
+    int requestTimeoutMilliseconds_{30'000};
+    // Replies that carried an HTTP status, and times the connection pool was dropped: a request
+    // that timed out with neither changing since it was sent found the pool stuck.
+    quint64 transportAnswers_{0};
+    quint64 transportResets_{0};
     QTimer syncTimer_;
     QTimer commandTimer_;
     QTimer stateSyncTimer_;
