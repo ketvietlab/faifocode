@@ -664,6 +664,33 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(team.value("reviews").toArray().size(), 2);
     }
 
+    // An empty "reviewers" is a team whose leader reviews, if its agent can.
+    void aTeamIsCreatedWithoutAReviewer() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        QJsonObject none = plan();
+        none.remove("reviewer");
+        none.insert("reviewers", QJsonArray{});
+        QJsonObject codex = none;
+        codex.insert("leader", QJsonObject{{"provider", "codex"}});
+        QJsonObject result = create(fixture, codex);
+        QCOMPARE(result.value("error_code").toString(), QStringLiteral("reviewer_unsupported"));
+        QVERIFY(result.value("error_message").toString().contains("the leader reviews"));
+        QCOMPARE(sessions(fixture), 0);
+        result = create(fixture, none);
+        QVERIFY2(result.value("ok").toBool(), qPrintable(text(result)));
+        const QJsonObject team = result.value("team").toObject();
+        QString leader;
+        for (const QJsonValue& member : team.value("members").toArray()) {
+            QVERIFY(member.toObject().value("role").toString() != "reviewer");
+            if (member.toObject().value("role").toString() == "leader")
+                leader = member.toObject().value("session_id").toString();
+        }
+        const QJsonArray reviews = team.value("reviews").toArray();
+        QCOMPARE(reviews.size(), 1);
+        QCOMPARE(reviews.first().toObject().value("reviewer").toString(), leader);
+    }
+
     // T-4: several developers on one agent join in one change, or none does.
     void severalDevelopersJoinInOneChange() {
         Fixture fixture;

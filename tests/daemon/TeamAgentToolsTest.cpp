@@ -396,16 +396,15 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY2(message.contains("#" + fixture.number(team.reviewer)) &&
                      message.contains("#" + fixture.number(secondReviewer)),
                  qPrintable(text(unclear)));
-        // Removing one of two is allowed, the last one is not.
+        // Removing one of two is allowed, and so is the last one: the Claude leader reviews.
         QVERIFY(command(fixture, "team.member.remove",
                         {{"team_id", team.id}, {"session_id", secondReviewer}})
                     .value("ok")
                     .toBool());
-        QCOMPARE(command(fixture, "team.member.remove",
-                         {{"team_id", team.id}, {"session_id", team.reviewer}})
-                     .value("error_code")
-                     .toString(),
-                 QStringLiteral("last_reviewer"));
+        QVERIFY(command(fixture, "team.member.remove",
+                        {{"team_id", team.id}, {"session_id", team.reviewer}})
+                    .value("ok")
+                    .toBool());
     }
 
     void rolesAreAddressesInsideATeam() {

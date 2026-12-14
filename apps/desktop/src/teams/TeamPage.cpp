@@ -745,8 +745,9 @@ void TeamPage::buildBanners(const QJsonObject& team) {
     }
     const int developers = TeamDirectory::count(team, QStringLiteral("developer"));
     // T-23: a second reviewer takes the queue away, so the banner offers one until it is there.
+    // A team without a reviewer chose to have its leader review.
     if (developers >= kQueueBannerDevelopers &&
-        TeamDirectory::count(team, QStringLiteral("reviewer")) < 2) {
+        TeamDirectory::count(team, QStringLiteral("reviewer")) == 1) {
         auto* banner = new faifo::Banner(
             faifo::BannerTone::Info, tr("The reviewer is the queue"),
             tr("%1 developers share one reviewer, so finished tasks wait their turn. A second "

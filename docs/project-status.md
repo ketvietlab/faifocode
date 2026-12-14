@@ -178,7 +178,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   and a handover that moves the task's own worktree and branch to the new owner.
   Agent tools (#458): members get the `team_*` tools of the faifocode_agents server, the
   daemon checks the caller's role on every call (`role_forbidden` names the role that
-  may), `leader` and `reviewer` are addresses for `agents_send`, `agents_list` shows
+  may), `leader` and `reviewer` are addresses for `agents_send` (`reviewer` names the
+  leader while a team without a reviewer has it review, ADR 2026-12-14), `agents_list` shows
   role and lane, and each member's instructions explain its role. The leader's first
   turn carries the goal.
   The goal (ADR 0114 §9): up to 16,000 characters and 24 KiB of UTF-8, so the leader's

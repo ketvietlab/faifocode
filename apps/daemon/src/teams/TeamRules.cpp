@@ -166,8 +166,6 @@ std::optional<TeamError> canCreate(const Team& team, const QList<Candidate>& can
         return refusal(QStringLiteral("role_required"), QStringLiteral("A team needs a leader."));
     if (team.count(role::leader) > 1)
         return refusal(QStringLiteral("role_taken"), QStringLiteral("A team has one leader."));
-    if (team.count(role::reviewer) == 0)
-        return refusal(QStringLiteral("role_required"), QStringLiteral("A team needs a reviewer."));
     if (team.count(role::reviewer) > maximumReviewers)
         return refusal(QStringLiteral("role_taken"),
                        QStringLiteral("A team has at most two reviewers."));
@@ -209,9 +207,20 @@ std::optional<TeamError> canCreate(const Team& team, const QList<Candidate>& can
                 QStringLiteral("The conversation of %1 does not exist.").arg(member.name));
         if (auto refused = canAddMember(growing, member, candidate))
             return refused;
+        if (member.role == role::leader && team.count(role::reviewer) == 0)
+            if (auto refused = leaderCanReview(team, candidate.provider))
+                return refused;
         growing.members.append(member);
     }
     return std::nullopt;
+}
+
+std::optional<TeamError> leaderCanReview(const Team& team, const QString& provider) {
+    if (reviewer::supported(provider, team.executionPolicy))
+        return std::nullopt;
+    return refusal(QStringLiteral("reviewer_unsupported"),
+                   QStringLiteral("With no reviewer the leader reviews the tasks. %1")
+                       .arg(reviewer::unsupportedMessage(provider)));
 }
 
 std::optional<TeamError> canAddMember(const Team& team, const Member& member,
@@ -246,13 +255,10 @@ std::optional<TeamError> canRemoveMember(const Team& team, const QString& sessio
     if (!member)
         return refusal(QStringLiteral("not_member"),
                        QStringLiteral("This conversation is not on the team."));
-    if (member->role == role::reviewer) {
-        if (team.count(role::reviewer) <= 1)
-            return refusal(QStringLiteral("last_reviewer"),
-                           QStringLiteral("A team keeps at least one reviewer: add another "
-                                          "before removing this one."));
+    // The last reviewer may leave: the leader reviews then (checked by the coordinator, which
+    // knows the leader's agent).
+    if (member->role == role::reviewer)
         return std::nullopt;
-    }
     if (member->role != role::developer)
         return refusal(
             QStringLiteral("role_required"),

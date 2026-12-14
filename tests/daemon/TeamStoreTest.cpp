@@ -129,7 +129,8 @@ class TeamStoreTest final : public QObject {
         QTest::addColumn<QString>("code");
         QTest::newRow("second leader") << 0 << "role_taken";
         QTest::newRow("no leader") << 1 << "role_required";
-        QTest::newRow("no reviewer") << 2 << "role_required";
+        // Without a reviewer the leader reviews; this one runs on Codex without Full access.
+        QTest::newRow("no reviewer, leader cannot review") << 2 << "reviewer_unsupported";
         QTest::newRow("six developers") << 3 << "team_full";
         QTest::newRow("no developer") << 4 << "last_developer";
         QTest::newRow("other repository") << 5 << "other_repository";
@@ -202,11 +203,12 @@ class TeamStoreTest final : public QObject {
                    member("rev2", role::reviewer, "R")});
         QCOMPARE(teams.create(other, "user").error.value_or(TeamError{}).code,
                  QStringLiteral("already_member"));
-        // The leader and the last reviewer stay; the team is deleted instead.
+        // The leader stays; the team is deleted instead. The last reviewer stays while the
+        // leader, on Codex without Full access, could not review in its place.
         QCOMPARE(teams.removeMember(id, "lead", "user").error.value_or(TeamError{}).code,
                  QStringLiteral("role_required"));
         QCOMPARE(teams.removeMember(id, "rev", "user").error.value_or(TeamError{}).code,
-                 QStringLiteral("last_reviewer"));
+                 QStringLiteral("reviewer_unsupported"));
         // T-23: a second reviewer joins, a third does not.
         QVERIFY(teams.addMember(id, member("rev2", role::reviewer, "R2"), "user").ok());
         QCOMPARE(teams.addMember(id, member("rev3", role::reviewer, "R3"), "user")

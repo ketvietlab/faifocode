@@ -16,8 +16,8 @@ bool fullHead(const QString& head) {
 }
 bool sourceKnown(const QString& source) {
     return source == "leader_policy" || source == "independent_review" ||
-           source == "leader_targeted_verification" || source == "leader_acceptance" ||
-           source == "owner_acceptance";
+           source == "leader_review" || source == "leader_targeted_verification" ||
+           source == "leader_acceptance" || source == "owner_acceptance";
 }
 } // namespace
 
@@ -118,6 +118,10 @@ bool valid(const Team& team, const Task& task) {
         return false;
     const Member* actor = team.member(task.acceptance->actor);
     // owner_acceptance: the user closed the findings; the user is never a team member.
+    // leader_review: the leader's own review round, on a team with no reviewer. It passed the
+    // same review a reviewer's does, so it is checked as one, by the leader's role.
+    const bool reviewed = task.acceptance->source == "independent_review" ||
+                          task.acceptance->source == "leader_review";
     const bool trusted =
         task.acceptance->source == "owner_acceptance"
             ? task.acceptance->actor == "user"
@@ -126,7 +130,7 @@ bool valid(const Team& team, const Task& task) {
                                                                    : actor->role == role::leader);
     if (!trusted)
         return false;
-    if (task.acceptance->source != "independent_review" &&
+    if (!reviewed &&
         (!std::all_of(task.criteria.cbegin(), task.criteria.cend(),
                       [](const Criterion& c) { return c.met; }) ||
          !std::all_of(task.dependsOn.cbegin(), task.dependsOn.cend(), [&](const QString& id) {
