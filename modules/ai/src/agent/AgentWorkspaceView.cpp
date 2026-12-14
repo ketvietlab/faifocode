@@ -717,7 +717,9 @@ void AgentWorkspaceView::openRelativeFile(const QString& path) {
     }
     if (localActionRefused())
         return;
-    if (executionContextSwitched_ && QDir::isRelativePath(path) && !url.isLocalFile()) {
+    // An activity row may percent-encode an absolute path.
+    if (executionContextSwitched_ &&
+        QDir::isRelativePath(QUrl::fromPercentEncoding(path.toUtf8())) && !url.isLocalFile()) {
         emit composerErrorOccurred(
             tr("This link has no verified worktree source. Open the file from Files instead."));
         return;
@@ -738,7 +740,8 @@ void AgentWorkspaceView::openActivityFileLink(const QString& path, qint64 cursor
     if (localActionRefused())
         return;
     if (cursor <= 0) {
-        emit composerErrorOccurred(tr("The file has no verified source."));
+        // Without its source event a path still names a file the user can open.
+        openRelativeFile(path);
         return;
     }
     emit recordedFileOpenRequested(path, cursor);

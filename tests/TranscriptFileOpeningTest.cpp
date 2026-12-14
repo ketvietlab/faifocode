@@ -1,6 +1,5 @@
 #include "DaemonClient.h"
 #include "FaifoAppearance.h"
-#include "FaifoDialog.h"
 #include "SidebarDestinations.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -36,7 +35,6 @@
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QTextDocument>
-#include <QTextEdit>
 #include <QTextLayout>
 #include <QTimer>
 #include <QUrl>
@@ -272,16 +270,17 @@ class TranscriptFileOpeningTest final : public QObject {
         QCOMPARE(opened_.size(), names.size());
         QVERIFY(window.statusBar()->currentMessage().startsWith("File not found:"));
 
-        // An outside path without conversation evidence never reaches the OS viewer.
+        // A file outside the worktree opens like any other file the user can read.
         agent->openRelativeFile(outsideImage);
-        QCOMPARE(opened_.size(), names.size());
+        QCOMPARE(opened_.size(), names.size() + 1);
+        QCOMPARE(opened_.last().toLocalFile(), outsideImage);
 
         // Other schemes ask with the full URL; a network file location is refused outright.
         answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile("smb://attacker.example/share");
         answerNextQuestion(QMessageBox::Cancel);
         agent->openRelativeFile("zoommtg:join?confno=1");
-        QCOMPARE(opened_.size(), names.size());
+        QCOMPARE(opened_.size(), names.size() + 1);
         answerNextQuestion(QMessageBox::Open);
         agent->openRelativeFile("zoommtg:join?confno=1");
         QCOMPARE(opened_.last().scheme(), QStringLiteral("zoommtg"));
@@ -328,11 +327,12 @@ class TranscriptFileOpeningTest final : public QObject {
         const qsizetype beforeLinked = opened_.size();
         agent->openRelativeFile(outsideImage);
         QCOMPARE(opened_.size(), beforeLinked + 1);
+        // The former checkout's image is now outside the worktree, and still opens.
         agent->openRelativeFile(QUrl::fromLocalFile(root.filePath("ảnh #1.png")).toString());
-        QCOMPARE(opened_.size(), beforeLinked + 1);
+        QCOMPARE(opened_.size(), beforeLinked + 2);
     }
 
-    void verifiedOutsideLinksPreviewTextAndConfirmMedia() {
+    void outsideLinksOpenWithoutEvidence() {
 #if defined(Q_OS_WIN) && !defined(FAIFOCODE_SCRIPT_LAUNCHER)
         QSKIP("The fake provider requires the Python script launcher.");
 #endif
@@ -482,48 +482,22 @@ class TranscriptFileOpeningTest final : public QObject {
         manager->selectConversation(agent->activePath(), conversation);
         QTRY_COMPARE(manager->activeConversationId(agent->activePath()), conversation);
 
+        // Files outside the worktree open directly: text in an editor at its line, viewer types
+        // in their default app, with or without a recorded read.
         agent->openRelativeFile("../notes.md:2");
-        faifo::Dialog* preview = nullptr;
-        QTRY_VERIFY((preview = window.findChild<faifo::Dialog*>("transcriptFilePreview")));
-        auto* editor = preview->findChild<QTextEdit*>();
-        QVERIFY(editor);
-        QCOMPARE(editor->toPlainText(), QString::fromUtf8(notes));
-        QVERIFY(editor->isReadOnly());
-        QCOMPARE(editor->textCursor().blockNumber(), 1);
-        preview->reject();
-
-        agent->openRelativeFile(unverifiedPath);
-        QTRY_VERIFY(window.statusBar()->currentMessage().contains("no verified access"));
-        QVERIFY(opened_.isEmpty());
-        QVERIFY(!window.findChild<faifo::Dialog*>("transcriptFileViewerConfirmation"));
-
-        const auto confirmation = [&] {
-            return window.findChild<faifo::Dialog*>("transcriptFileViewerConfirmation");
+        const auto editorOn = [&window](const QString& path) -> faifocode::EditorWidget* {
+            for (auto* editor : window.findChildren<faifocode::EditorWidget*>())
+                if (editor->document().filePath() == QFileInfo(path).canonicalFilePath())
+                    return editor;
+            return nullptr;
         };
-        agent->openRelativeFile(reportPath);
-        QTRY_VERIFY(confirmation());
-        auto* cancel = confirmation()->findChild<QAbstractButton*>("cancelTranscriptFileViewer");
-        QVERIFY(cancel);
-        cancel->click();
-        QTRY_VERIFY(!confirmation());
-        QVERIFY(opened_.isEmpty());
-
-        for (const auto& [path, expected] :
-             {std::pair{reportPath, report}, std::pair{imagePath, image}}) {
+        QTRY_VERIFY(editorOn(notesPath));
+        QCOMPARE(editorOn(notesPath)->currentLine(), 2);
+        for (const auto& path : {unverifiedPath, reportPath, imagePath}) {
             const auto before = opened_.size();
             agent->openRelativeFile(path);
-            QTRY_VERIFY(confirmation());
-            auto* open = confirmation()->findChild<QAbstractButton*>("openTranscriptFileViewer");
-            QVERIFY(open);
-            QCOMPARE(opened_.size(), before);
-            open->click();
-            QTRY_VERIFY(!confirmation());
-            QCOMPARE(opened_.size(), before + 1);
-            QFile copy(opened_.last().toLocalFile());
-            QCOMPARE(QFileInfo(copy).fileName(), QFileInfo(path).fileName());
-            QVERIFY(QFileInfo(copy).canonicalFilePath() != QFileInfo(path).canonicalFilePath());
-            QVERIFY(copy.open(QIODevice::ReadOnly));
-            QCOMPARE(copy.readAll(), expected);
+            QTRY_COMPARE(opened_.size(), before + 1);
+            QCOMPARE(opened_.last().toLocalFile(), QFileInfo(path).canonicalFilePath());
         }
 
         completed = false;
@@ -637,7 +611,7 @@ class TranscriptFileOpeningTest final : public QObject {
                     return found;
             return nullptr;
         };
-        enum class ReadOutcome { Opens, Missing, Unverified };
+        enum class ReadOutcome { Opens, Missing, Replaced };
         const auto checkActivityLinks = [&](faifocode::MainWindow& desktop,
                                             faifocode::AgentWorkspaceView* workspace,
                                             const QJsonArray& events,
@@ -704,11 +678,14 @@ class TranscriptFileOpeningTest final : public QObject {
                          faifocode::agent_message::fileLocation(path, line, {}, {}));
                 QCOMPARE(requests.first().at(1).toLongLong(), recordedCursor);
                 QVERIFY(rawRequests.isEmpty());
-                if (outcome != ReadOutcome::Opens) {
-                    const auto message = outcome == ReadOutcome::Missing
-                                             ? "missing from its source worktree"
-                                             : "no verified";
-                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains(message));
+                if (outcome == ReadOutcome::Replaced) {
+                    // The recorded path names whatever file is there now, and it opens.
+                    QTRY_VERIFY(currentEditor() && currentEditor()->document().filePath() ==
+                                                       QFileInfo(path).canonicalFilePath());
+                    continue;
+                }
+                if (outcome == ReadOutcome::Missing) {
+                    QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("File not found"));
                     QCOMPARE(tabs->currentWidget(), previousTab);
                     QCOMPARE(tabs->count(), tabCount);
                     QCOMPARE(opened_.size(), urlCount);
@@ -734,11 +711,12 @@ class TranscriptFileOpeningTest final : public QObject {
                 QCOMPARE(requests.size(), 2);
                 QTRY_VERIFY(inSourceEditor() && currentEditor()->currentLine() == line);
 
+                // Without its source event the row's absolute path still opens.
                 QVERIFY(row->setProperty("resourceEventCursor", 0));
                 clickTitle();
                 QCOMPARE(requests.size(), 2);
-                QVERIFY(rawRequests.isEmpty());
-                QTRY_VERIFY(desktop.statusBar()->currentMessage().contains("no verified source"));
+                QCOMPARE(rawRequests.size(), 1);
+                QTRY_VERIFY(inSourceEditor());
                 QVERIFY(row->setProperty("resourceEventCursor", recordedCursor));
                 QVERIFY(QMetaObject::invokeMethod(row, "setExpanded", Q_ARG(QVariant, true)));
                 auto* button = row->findChild<QQuickItem*>("openActivityResource");
@@ -906,7 +884,7 @@ class TranscriptFileOpeningTest final : public QObject {
         if (QTest::currentTestFailed())
             return;
 
-        // Reusing the recorded path must not grant access to the new checkout's files.
+        // A replacement checkout at the recorded path opens its own files.
         QVERIFY(QDir().rename(worktree, directory.filePath("parked")));
         QVERIFY(QDir().mkpath(worktree));
         QVERIFY(git(worktree, {"init", "-b", "replacement"}));
@@ -915,10 +893,10 @@ class TranscriptFileOpeningTest final : public QObject {
             QVERIFY(file.open(QIODevice::WriteOnly));
             QVERIFY(file.write("replacement checkout\n") > 0);
         }
-        checkActivityLinks(window, agent, liveResourceEvents, ReadOutcome::Unverified);
+        checkActivityLinks(window, agent, liveResourceEvents, ReadOutcome::Replaced);
         if (!QTest::currentTestFailed())
             checkActivityLinks(restored, restoredAgent, replayResourceEvents,
-                               ReadOutcome::Unverified);
+                               ReadOutcome::Replaced);
     }
 
   private:

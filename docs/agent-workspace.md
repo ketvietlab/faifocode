@@ -526,7 +526,8 @@ current-window value.
 - Text files opened from chat links use closeable Agent detail tabs beside the
   conversation. Links come from model output, so only viewer types (images
   including SVG, PDFs, audio, video) open through the operating system's default
-  application, after a confirmation when they are outside the execution worktree.
+  application, inside or outside the execution worktree. The app opens any local
+  file the user can read; what an agent may read is the provider's permission.
   Directories, application bundles, executables and every other type are revealed
   in Finder/Explorer instead (`MainWindowTranscriptLinks.cpp`). `http`, `https` and
   `mailto` links open; other schemes ask first, showing the URL, and UNC or

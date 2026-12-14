@@ -67,8 +67,7 @@ class ReadOnlyWorkspaceFiles final {
     // system aliases. Live requests and events also verify the current canonical target.
     [[nodiscard]] static QString recordedFileSelector(const QString& absolutePath);
     [[nodiscard]] static QString canonicalRecordedFile(const QString& absolutePath);
-    [[nodiscard]] static QJsonObject readRecordedFile(const QString& canonicalPath,
-                                                      const QString& viewerDirectory = {});
+    [[nodiscard]] static QJsonObject readRecordedFile(const QString& canonicalPath);
     // The bytes of one image beneath the root, for a phone that opened it from the file tree.
     // Not revision-fenced: an image is shown as it is on disk now, and the reply is a preview,
     // never a basis for an edit. Needs only scope.rootPath. Returns an error code, or empty.
