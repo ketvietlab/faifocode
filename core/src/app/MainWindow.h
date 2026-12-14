@@ -98,6 +98,7 @@ class MainWindow final : public QMainWindow {
     void refreshActivityBar();
     void createNewDocument();
     void openFileTab(const QString& filePath, bool preview);
+    void openImageTab(const QString& absolutePath);
     // Makes a preview tab an ordinary one.
     void keepTab(EditorWidget* editor);
     void openDocument();

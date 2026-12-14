@@ -9,6 +9,7 @@
 #include "agent/CodexRateLimits.h"
 #include "app/SettingsDialog.h"
 #include "editor/EditorWidget.h"
+#include "editor/ImageView.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -350,6 +351,26 @@ bool MainWindow::showAgentFile(const QString& filePath) {
         setCompactConversationWindow(false);
     auto* detailTabs = ensureAgentDetailTabs();
     const QString absolutePath = normalizedPath(filePath);
+    if (ImageView::canShow(absolutePath)) {
+        if (auto* existing = ImageView::findIn(detailTabs, absolutePath)) {
+            existing->reload();
+            detailTabs->setCurrentWidget(existing);
+        } else {
+            auto* view = new ImageView(this);
+            QString error;
+            if (!view->load(absolutePath, &error)) {
+                QMessageBox::critical(this, QStringLiteral("Unable to open file"), error);
+                view->deleteLater();
+                return true;
+            }
+            const int index = detailTabs->addTab(view, view->displayName());
+            detailTabs->setTabToolTip(index, absolutePath);
+            detailTabs->setCurrentIndex(index);
+        }
+        updateAgentDetailTabs();
+        statusBar()->showMessage(QStringLiteral("Opened %1").arg(absolutePath), 2000);
+        return true;
+    }
     for (int index = 0; index < detailTabs->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(detailTabs->widget(index));
         if (existing != nullptr && !existing->document().isUntitled() &&

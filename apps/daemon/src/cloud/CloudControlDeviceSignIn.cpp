@@ -16,15 +16,12 @@ void CloudControlClient::signInDevice(LocalCallback callback) {
     invalidateSenderKeys();
     dropBrowserSignIn();
     signInError_.clear();
-    auto installation = storedString("installation-id");
-    if (installation.isEmpty()) {
-        installation = "host_" + QUuid::createUuid().toString(QUuid::Id128);
-        if (!storeString("installation-id", installation)) {
-            callback({}, "Unable to store the host installation identity.");
-            return;
-        }
-    }
     QString failure;
+    const auto installation = installationIdentity(&failure);
+    if (installation.isEmpty()) {
+        callback({}, failure);
+        return;
+    }
     const auto keys = crypto_.publicKeys(&failure);
     if (keys.isEmpty()) {
         callback({}, failure);

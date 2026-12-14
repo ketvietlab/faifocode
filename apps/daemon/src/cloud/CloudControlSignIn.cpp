@@ -30,21 +30,38 @@ const QString canceled = QStringLiteral("Sign-in was canceled.");
 
 } // namespace
 
+QString CloudControlClient::installationIdentity(QString* error) {
+    const QString account = QStringLiteral("installation-id");
+    QString failure;
+    QString id = QString::fromUtf8(credentials_.read(account, &failure));
+    if (!failure.isEmpty()) {
+        qWarning("Unable to read the host installation identity: %s", qUtf8Printable(failure));
+        *error = QStringLiteral("Unable to read the host installation identity. %1").arg(failure);
+        return {};
+    }
+    if (!id.isEmpty())
+        return id;
+    id = QStringLiteral("host_%1").arg(
+        QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-'));
+    if (!storeString(account, id, &failure)) {
+        qWarning("Unable to store the host installation identity: %s", qUtf8Printable(failure));
+        *error = QStringLiteral("Unable to store the host installation identity. %1").arg(failure);
+        return {};
+    }
+    return id;
+}
+
 void CloudControlClient::signIn(LocalCallback callback) {
     const quint64 signInEpoch = ++accountEpoch_;
     invalidateSenderKeys();
     dropBrowserSignIn();
     signInError_.clear();
-    QString installationId = storedString(QStringLiteral("installation-id"));
-    if (installationId.isEmpty()) {
-        installationId = QStringLiteral("host_%1").arg(
-            QUuid::createUuid().toString(QUuid::WithoutBraces).remove('-'));
-        if (!storeString(QStringLiteral("installation-id"), installationId)) {
-            callback({}, QStringLiteral("Unable to store the host installation identity."));
-            return;
-        }
-    }
     QString failure;
+    const QString installationId = installationIdentity(&failure);
+    if (installationId.isEmpty()) {
+        callback({}, failure);
+        return;
+    }
     const QJsonObject keys = crypto_.publicKeys(&failure);
     if (keys.isEmpty()) {
         callback({}, failure);

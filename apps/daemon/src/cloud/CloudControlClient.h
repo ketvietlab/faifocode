@@ -276,6 +276,10 @@ class CloudControlClient final : public QObject {
                                                            const QJsonObject& content) const;
     void restoreEnrollment();
     [[nodiscard]] QString storedString(const QString& account) const;
+    // This host's installation id, created and stored on first sign-in. Empty with *error naming
+    // the credential store's own failure (for example a Keychain refusal) when it cannot be read
+    // or kept: a read failure is never taken as "no id yet".
+    [[nodiscard]] QString installationIdentity(QString* error);
     bool storeString(const QString& account, const QString& value, QString* error = nullptr);
 
     LocalJournal* journal_{nullptr};

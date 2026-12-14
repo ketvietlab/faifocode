@@ -359,6 +359,7 @@ class MainWindow final : public QMainWindow {
     void showAgentDetailTabContextMenu(const QPoint& position);
     void updateAgentDetailTabs();
     bool showAgentFile(const QString& filePath);
+    void openImageTab(const QString& absolutePath);
     bool showAgentDiff(const QString& filePath, GitDiffMode mode, const QString& diff);
     void setTerminalVisible(bool visible);
     // Type in Terminal (#170): opens a terminal with `command` typed for the user to run.
