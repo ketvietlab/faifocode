@@ -50,6 +50,7 @@ SessionHost::~SessionHost() {
     teamGit_.clear();
     teamBranchNames_.clear();
     teamRemote_.clear();
+    workspacePullRequestPool_.clear();
     worktreeListingReads_.clear();
     workspaceRepositoryGit_.clear();
     teamRemoteStopping_->store(true);

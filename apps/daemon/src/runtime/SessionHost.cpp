@@ -345,6 +345,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
     workspaceRepositoryGit_.setMaxThreadCount(1);
     teamRemote_.setMaxThreadCount(1);
+    workspacePullRequestPool_.setMaxThreadCount(2);
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
     journal_->setImagePreviewWriter([this](const QByteArray& image, const QString& sessionId) {
         QBuffer source;
