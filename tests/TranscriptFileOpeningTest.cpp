@@ -808,18 +808,20 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY2(window.statusBar()->currentMessage().contains("missing from its source"),
                      qPrintable(window.statusBar()->currentMessage()));
         // A path the reply names only as text opens from the checkout the turn ran in.
+        const auto readmeEditor = [&]() -> faifocode::EditorWidget* {
+            const auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
+            auto* editor =
+                tabs ? qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget()) : nullptr;
+            return editor && editor->document().filePath() ==
+                                 QFileInfo(QDir(worktree).filePath("README.md")).canonicalFilePath()
+                       ? editor
+                       : nullptr;
+        };
         agent->openTranscriptFileLink("README.md:2", cursor);
-        QTRY_VERIFY2(
-            [&] {
-                const auto* tabs = window.findChild<QTabWidget*>("agentDetailTabs");
-                const auto* editor =
-                    tabs ? qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget()) : nullptr;
-                return editor &&
-                       editor->document().filePath() ==
-                           QFileInfo(QDir(worktree).filePath("README.md")).canonicalFilePath() &&
-                       editor->currentLine() == 2;
-            }(),
-            qPrintable(window.statusBar()->currentMessage()));
+        QTRY_VERIFY2(readmeEditor() && readmeEditor()->currentLine() == 2,
+                     qPrintable(window.statusBar()->currentMessage()));
+        // The activity rows below expect a file that was not moved off its first line.
+        readmeEditor()->goToLine(1);
         agent->openTranscriptFileLink("../outside.md", cursor);
         QTRY_VERIFY2(window.statusBar()->currentMessage().contains("no verified source"),
                      qPrintable(window.statusBar()->currentMessage()));
