@@ -34,8 +34,9 @@ and a digest instead of status messages — and leaves messaging as it is.
 - A **team** belongs to one repository and has a name, a goal, an integration branch,
   a merge setting (`mergePolicy`), `leaderWritesRequirements`, a `paused` switch,
   members, tasks, decisions and updates. The daemon stores it.
-- Exactly **one leader**, **one to five developers** and **one or two reviewers**
-  (T-23).
+- Exactly **one leader**, **one to five developers** and **up to two reviewers**
+  (T-23). With no reviewer the leader reviews
+  ([2026-12-14](2026-12-14-leader-reviews-without-reviewer.md)).
   A conversation is on at most one team. Members belong to the team's repository.
   The repository is the main worktree git names for a path. The daemon asks git for it
   only where a repository is named or a conversation is to join a team (`team.list`,
@@ -95,7 +96,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   never by both (§2). New team offers one or two reviewers. In the team's settings
   (`team.member.add` with `role: "reviewer"`, `team.member.remove`) a second one is added,
   and either one is removed while the other stays. A third reviewer is refused with
-  `role_taken`, and removing the last one with `last_reviewer`. A paired phone's New team
+  `role_taken`. Removing the last one was refused with `last_reviewer` until
+  [the 2026-12-14 decision](2026-12-14-leader-reviews-without-reviewer.md), which lets the
+  leader review instead. A paired phone's New team
   keeps one reviewer. On the desktop, the Team page's queue banner offers "Add a second
   reviewer" while a team with three or more developers has one, and each reviewer's row
   shows its own review and how many tasks wait for it (`reviews`).

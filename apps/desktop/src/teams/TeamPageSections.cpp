@@ -57,7 +57,9 @@ void TeamPage::buildMembers(const QJsonObject& team) {
     addSection(tr("Members"),
                tr("1 leader · %1 · %2")
                    .arg(developers == 1 ? tr("1 developer") : tr("%1 developers").arg(developers),
-                        reviewers == 2 ? tr("2 reviewers") : tr("1 reviewer")),
+                        reviewers == 2   ? tr("2 reviewers")
+                        : reviewers == 1 ? tr("1 reviewer")
+                                         : tr("no reviewer, the leader reviews")),
                "teamMembersHeading");
     auto* panel = new team_page::Panel(column_);
     panel->setObjectName(QStringLiteral("teamMembersPanel"));

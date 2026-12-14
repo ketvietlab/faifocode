@@ -1,8 +1,10 @@
-// T-23: a team has one or two reviewers (ADR 0114 §2). Each task in review goes to one of
+// T-23: a team has up to two reviewers (ADR 0114 §2). Each task in review goes to one of
 // them: the reviewer of its last round while that one is on the team, else the idle one,
 // else the one with the shorter queue. An idle slot can take queued work from the other
-// one. A reviewer that leaves hands its reviews over.
+// one. A reviewer that leaves hands its reviews over. With no reviewer the leader holds the
+// one slot and reviews in its own conversation, until a reviewer joins and takes it over.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamRules.h"
 
 #include <utility>
 
@@ -116,6 +118,24 @@ void TeamCoordinator::reviewerLeft(Team& team, const QString& sessionId) {
     } else {
         team.reviewQueue = handed + team.reviewQueue;
     }
+}
+
+void TeamCoordinator::syncLeaderReview(Team& team) {
+    const Member* leader = team.memberWithRole(role::leader);
+    if (!leader)
+        return;
+    const QString session = leader->sessionId;
+    const bool reviews = team.count(role::reviewer) == 0 && leaderReviews(team);
+    if (reviews && !team.reviewSlot(session))
+        reviewerJoined(team, session);
+    else if (!reviews && team.reviewSlot(session))
+        reviewerLeft(team, session);
+}
+
+bool TeamCoordinator::leaderReviews(const Team& team) const {
+    const Member* leader = team.memberWithRole(role::leader);
+    const auto found = leader ? candidate(leader->sessionId) : std::nullopt;
+    return found && !rules::leaderCanReview(team, found->provider);
 }
 
 QString TeamCoordinator::reviewerFor(const Team& team, const QString& sessionId) {

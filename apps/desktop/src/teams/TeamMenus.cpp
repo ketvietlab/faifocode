@@ -159,9 +159,9 @@ QString leaveRefusal(const QJsonObject& team, const QString& sessionId) {
         TeamDirectory::member(team, sessionId).value(QStringLiteral("role")).toString();
     if (role == QStringLiteral("leader"))
         return tr("The leader leads the team. Delete the team instead.");
-    if (role == QStringLiteral("reviewer") &&
-        TeamDirectory::count(team, QStringLiteral("reviewer")) <= 1)
-        return tr("A team keeps at least one reviewer: add another before removing this one.");
+    // The last reviewer may leave: the leader reviews then.
+    if (role == QStringLiteral("reviewer"))
+        return {};
     if (TeamDirectory::count(team, QStringLiteral("developer")) <= 1)
         return tr("A team keeps at least one developer.");
     return {};

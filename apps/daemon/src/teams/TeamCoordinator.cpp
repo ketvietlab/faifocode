@@ -546,6 +546,7 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor, const QJson
         if (member.role == role::reviewer)
             reviewerJoined(draft, member.sessionId);
     }
+    syncLeaderReview(draft);
     draft.tasks.clear();
     draft.lastRoutingDecision.reset();
     draft.decisions.clear();
@@ -990,6 +991,7 @@ TeamResult TeamCoordinator::addMembers(const qint64 teamId, QList<Member> member
                                     .arg(member.name, roleName(team->language, member.role)),
                         .data = {{QStringLiteral("session_id"), member.sessionId}}});
     }
+    syncLeaderReview(*team);
     // An empty role filled again lifts the pause it caused (ADR 0114, point 4).
     if (team->paused && team->pausedReason == QStringLiteral("empty_role") &&
         team->count(role::leader) == 1 && team->count(role::reviewer) >= 1 &&
@@ -1092,13 +1094,21 @@ TeamResult TeamCoordinator::removeMember(const qint64 teamId, const QString& ses
     const Team before = *team;
     if (auto refused = rules::canRemoveMember(*team, sessionId))
         return {.error = refused};
+    // The last reviewer leaves only if the leader can review in its place.
+    if (team->member(sessionId)->role == role::reviewer && team->count(role::reviewer) == 1) {
+        const Member* leader = team->memberWithRole(role::leader);
+        const auto found = leader ? candidate(leader->sessionId) : std::nullopt;
+        if (auto refused = rules::leaderCanReview(*team, found ? found->provider : QString{}))
+            return {.error = refused};
+    }
     const QString name = team->member(sessionId)->name;
     QList<Update> updates;
     cancelWait(sessionId);
     unassignTasksOf(*team, sessionId, actor, QStringLiteral("%1 left the team").arg(name), updates);
-    // T-23: a reviewer leaves while another stays; its reviews go to that one.
+    // T-23: a reviewer's reviews go to the other one, or to the leader when it was the last.
     reviewerLeft(*team, sessionId);
     team->members.removeIf([&](const Member& member) { return member.sessionId == sessionId; });
+    syncLeaderReview(*team);
     updates.prepend(
         {.kind = QStringLiteral("member_removed"),
          .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 left the team.")).arg(name),
@@ -1129,7 +1139,9 @@ void TeamCoordinator::conversationDeleted(const QString& sessionId) {
     // The reviews it had go to the other reviewer, or wait for the next one, the review in
     // flight first.
     reviewerLeft(*team, sessionId);
-    if (team->count(role) == 0) {
+    syncLeaderReview(*team);
+    // Without a reviewer the leader reviews, if its agent can; only then is the role not empty.
+    if (team->count(role) == 0 && !(role == role::reviewer && leaderReviews(*team))) {
         const QString empty = roleName(team->language, role);
         team->paused = true;
         team->pausedReason = QStringLiteral("empty_role");
@@ -1169,11 +1181,13 @@ std::optional<TeamError> TeamCoordinator::archiveRefusal(const QString& sessionI
                          QStringLiteral("This conversation leads team %1, and a team keeps its "
                                         "leader. Delete the team before archiving it.")
                              .arg(team->name)};
-    if (role == role::reviewer && team->count(role::reviewer) <= 1)
+    // The last reviewer stays while the leader could not review in its place.
+    if (role == role::reviewer && team->count(role::reviewer) <= 1 && !leaderReviews(*team))
         return TeamError{QStringLiteral("team_member"),
-                         QStringLiteral("This conversation reviews for team %1, and a team keeps "
-                                        "its reviewer. Give the team another reviewer, or delete "
-                                        "it, before archiving this conversation.")
+                         QStringLiteral("This conversation reviews for team %1, and its leader "
+                                        "cannot review in its place. Give the team another "
+                                        "reviewer, or delete it, before archiving this "
+                                        "conversation.")
                              .arg(team->name)};
     return TeamError{QStringLiteral("team_member"),
                      QStringLiteral("This conversation is on team %1. Remove it from the team "

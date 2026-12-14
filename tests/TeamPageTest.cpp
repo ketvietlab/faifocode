@@ -984,7 +984,7 @@ class TeamPageTest final : public QObject {
         auto* create = NewTeamForm::present(&page, teams_.get(), "/work/shop", models);
         auto* count = create->findChild<faifo::SegmentedControl*>("teamReviewerCount");
         QTRY_VERIFY(count && count->isVisible());
-        count->setCurrentIndex(1);
+        count->setCurrentIndex(2);
         QApplication::processEvents();
         if (!capture.isEmpty())
             window.grab().save(QStringLiteral("%1/app-new-team-%2.png").arg(capture, name));

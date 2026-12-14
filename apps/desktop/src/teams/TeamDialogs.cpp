@@ -145,7 +145,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
       branch_(new faifo::TextField(this)), leaderMerges_(new faifo::Radio(tr("The leader"), this)),
       userMerges_(new faifo::Radio(tr("Me"), this)), permissions_(new faifo::Select(this)),
       developers_(new faifo::SegmentedControl({"1", "2", "3", "4", "5"}, this)),
-      reviewers_(new faifo::SegmentedControl({"1", "2"}, this)),
+      reviewers_(new faifo::SegmentedControl({"0", "1", "2"}, this)),
       requirements_(new faifo::Checkbox(tr("The leader also writes the requirements"), this)),
       planning_(new faifo::Checkbox(tr("Plan with the leader first: no tasks until I end planning"),
                                     this)),
@@ -260,7 +260,9 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     developers_->setCurrentIndex(kDefaultDevelopers - 1);
     reviewers_->setObjectName(QStringLiteral("teamReviewerCount"));
     reviewers_->setAccessibleName(tr("Reviewers"));
-    reviewers_->setCurrentIndex(0);
+    // The index is the count: 0 leaves the reviews to the leader.
+    reviewers_->setCurrentIndex(1);
+    reviewers_->setToolTip(tr("With no reviewer, the leader reviews each task itself."));
     for (const QString& role : {leader, developer, reviewer}) {
         auto* button = new faifo::Button({}, faifo::ButtonVariant::Secondary, this);
         setAgentLabel(button, team_agents::label(models_, agents_.value(role)));
@@ -346,8 +348,11 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         QWidget::setTabOrder(tabOrder.at(index - 1), tabOrder.at(index));
     connect(developers_, &faifo::SegmentedControl::currentChanged, this,
             [this] { emit memberCountChanged(memberCount()); });
-    connect(reviewers_, &faifo::SegmentedControl::currentChanged, this,
-            [this] { emit memberCountChanged(memberCount()); });
+    connect(reviewers_, &faifo::SegmentedControl::currentChanged, this, [this] {
+        // No reviewer, no reviewer's agent to choose.
+        agentButtons_.value(QStringLiteral("reviewer"))->setEnabled(reviewers_->currentIndex() > 0);
+        emit memberCountChanged(memberCount());
+    });
     connect(name_, &QLineEdit::textChanged, this, [this] {
         if (!errors_.value(QStringLiteral("name")).isEmpty() &&
             !name_->text().trimmed().isEmpty()) {
@@ -358,7 +363,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
 }
 
 int NewTeamForm::memberCount() const {
-    return 1 + developers_->currentIndex() + 1 + reviewers_->currentIndex() + 1;
+    return 1 + developers_->currentIndex() + 1 + reviewers_->currentIndex();
 }
 
 void NewTeamForm::setAgent(const QString& role, const TeamAgent& agent) {
@@ -420,10 +425,13 @@ QJsonObject NewTeamForm::payload() const {
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
     // T-23: two reviewers go as "reviewers", both on the reviewer's agent; one stays "reviewer".
+    // None goes as an empty "reviewers": the leader reviews.
     QJsonObject plan = result.value(QStringLiteral("plan")).toObject();
-    if (reviewers_->currentIndex() == 1) {
+    if (reviewers_->currentIndex() == 2) {
         const QJsonObject agent = agents_.value(reviewer).json();
         plan.insert(QStringLiteral("reviewers"), QJsonArray{agent, agent});
+    } else if (reviewers_->currentIndex() == 0) {
+        plan.insert(QStringLiteral("reviewers"), QJsonArray{});
     } else {
         plan.insert(QStringLiteral("reviewer"), agents_.value(reviewer).json());
     }
@@ -452,17 +460,26 @@ bool NewTeamForm::validate() {
     if (const QString budget = team_budget::error(budget_->text()); !budget.isEmpty())
         errors_.insert(QStringLiteral("turn_budget"), budget);
     budget_->setInvalid(errors_.contains(QStringLiteral("turn_budget")));
+    const bool reviewers = reviewers_->currentIndex() > 0;
     for (const QString& role : {leader, developer, reviewer})
-        if (agents_.value(role).isEmpty())
+        if ((role != reviewer || reviewers) && agents_.value(role).isEmpty())
             errors_.insert(role, role == reviewer
                                      ? tr("The reviewer needs Claude. Set up Claude in "
                                           "Settings → Agents.")
                                      : tr("Choose an agent."));
     // faifocode#295: the daemon refuses it too; say it on the row before asking.
-    if (agents_.value(reviewer).provider ==
+    const bool fullAccess = permissions_->currentData().toString() == QStringLiteral("full");
+    if (reviewers &&
+        agents_.value(reviewer).provider ==
             QLatin1String(team_agents::fullAccessReviewerProvider) &&
-        permissions_->currentData().toString() != QStringLiteral("full"))
+        !fullAccess)
         errors_.insert(reviewer, tr("Codex can review only with Full access."));
+    // With no reviewer the leader reviews, so it needs an agent that can.
+    const QString leaderProvider = agents_.value(leader).provider;
+    if (!reviewers && !leaderProvider.isEmpty() && leaderProvider != QStringLiteral("claude") &&
+        (leaderProvider != QLatin1String(team_agents::fullAccessReviewerProvider) || !fullAccess))
+        errors_.insert(leader, tr("With no reviewer the leader reviews: it needs Claude, or "
+                                  "Codex with Full access."));
     for (auto it = errors_.cbegin(); it != errors_.cend(); ++it)
         rows_.value(it.key())->setError(it.value());
     if (!errors_.value(QStringLiteral("name")).isEmpty())
@@ -743,9 +760,11 @@ void AddMemberForm::setRole(const QString& role) {
 
 void AddMemberForm::describe() {
     const bool reviewing = role_ == reviewer;
-    roleRow_->setHelp(canAdd(reviewer) ? tr("A second reviewer shortens the queue: each task in "
-                                            "review goes to one of the two.")
-                                       : tr("The team has two reviewers, the most a team has."));
+    const int reviewerCount = TeamDirectory::count(team_, reviewer);
+    roleRow_->setHelp(reviewerCount == 0 ? tr("A reviewer takes the reviews over from the leader.")
+                      : canAdd(reviewer) ? tr("A second reviewer shortens the queue: each task in "
+                                              "review goes to one of the two.")
+                                         : tr("The team has two reviewers, the most a team has."));
     const bool several = !reviewing && developerCount() > 1;
     countRow_->setVisible(!reviewing && canAdd(developer));
     countRow_->setHelp(tr("They share the agent below; each gets its own conversation."));
