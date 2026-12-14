@@ -151,10 +151,6 @@ void MainWindow::refreshSidebarRepositories() {
         if (!roots.contains(root))
             roots.append(root);
     }
-    if (!activeRepository.isEmpty() && isSidebarRepository(activeRepository) &&
-        !roots.contains(activeRepository))
-        roots.append(activeRepository);
-
     // Conversations are stored per worktree. Group them under their repository so the
     // sidebar reads repository > conversation, with the worktree carried by each row.
     QHash<QString, QVariantList> conversationsByRepository;
@@ -169,6 +165,9 @@ void MainWindow::refreshSidebarRepositories() {
     // worktree of another repository.
     QString selectedRepository;
     bool selectedGroupFound = false;
+    // Whether the open transcript's conversation has a row. Its group is where it was created,
+    // so the repository of the worktree it runs in adds no group of its own.
+    bool openConversationListed = false;
     if (agentManager_ != nullptr) {
         // The transcript may show a worktree other than the open folder (a deleted worktree
         // opened as history). Selection follows the transcript in every mode, so opening
@@ -210,6 +209,8 @@ void MainWindow::refreshSidebarRepositories() {
                     !conversation.value(QStringLiteral("ownsWorktree")).toBool() &&
                     !conversation.value(QStringLiteral("listed")).toBool())
                     continue;
+                if (path == currentWorktree)
+                    openConversationListed = true;
                 conversation.insert(QStringLiteral("path"), path);
                 conversation.insert(QStringLiteral("selected"), selected);
                 if (selected) {
@@ -222,6 +223,13 @@ void MainWindow::refreshSidebarRepositories() {
             }
         }
     }
+
+    // An open folder with no listed conversation still shows its repository. A listed
+    // conversation running in another repository's worktree, such as a team member's task
+    // checkout, did not: that repository's empty group came and went with each selection.
+    if (!openConversationListed && !activeRepository.isEmpty() &&
+        isSidebarRepository(activeRepository) && !roots.contains(activeRepository))
+        roots.append(activeRepository);
 
     // Placement is independent of a team's mutable execution repository (ADR 0123).
     const QHash<QString, QList<QJsonObject>> sidebarTeams =

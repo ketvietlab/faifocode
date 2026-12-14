@@ -49,6 +49,9 @@ class ScriptedDaemon final : public QObject {
     bool listening{false};
     QString removedRepository;
     int removals{0};
+    // Sessions listed to the desktop, and a repository only one of them runs in.
+    QJsonArray sessions;
+    QString otherRepository;
 
   private:
     void read(QLocalSocket* socket) {
@@ -68,6 +71,8 @@ class ScriptedDaemon final : public QObject {
                 payload.insert("features", QJsonArray{"teams/1", "workspace.repository_remove/1"});
             else if (type == "team.list")
                 payload = teamList_;
+            else if (type == "session.list")
+                payload.insert("sessions", sessions);
             else if (type == "workspace.list" && !removedRepository.isEmpty())
                 payload.insert("removed_repositories", QJsonArray{removedRepository});
             else if (type == "workspace.repository.preview") {
@@ -149,7 +154,7 @@ class TeamSidebarWindowTest final : public QObject {
     }
 
   private:
-    template <typename Check> void withSidebarWindow(Check check) {
+    template <typename Check> void withSidebarWindow(Check check, bool memberCheckout = false) {
         QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/kpts-XXXXXX"));
         QVERIFY(directory.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -189,6 +194,22 @@ class TeamSidebarWindowTest final : public QObject {
         const QString canonical = QFileInfo(repository).canonicalFilePath();
         ScriptedDaemon daemon(socket, {{"ok", true}, {"teams", QJsonArray{team(canonical)}}});
         QVERIFY(daemon.listening);
+        if (memberCheckout) {
+            // Dev 1's conversation began in the team's repository; its task runs in a
+            // checkout of another repository that nothing else in the sidebar names.
+            const QString other = directory.filePath("other");
+            QVERIFY(QDir().mkpath(other));
+            QCOMPARE(QProcess::execute("git", {"-C", other, "init", "-q"}), 0);
+            daemon.otherRepository = QFileInfo(other).canonicalFilePath();
+            daemon.sessions = {QJsonObject{{"session_id", "s-dev1"},
+                                           {"session_generation", 1},
+                                           {"conversation_path", canonical},
+                                           {"worktree_path", daemon.otherRepository},
+                                           {"adapter", "codex"},
+                                           {"state", "ready"},
+                                           {"title", "Checkout task"},
+                                           {"number", "1234"}}};
+        }
 
         faifocode::ThemeManager theme(*qApp);
         faifocode::MainWindow window(theme);
@@ -226,6 +247,41 @@ class TeamSidebarWindowTest final : public QObject {
             QVERIFY(editor->isVisible());
             QCOMPARE(editor->width(), editorWidth);
         });
+    }
+
+    // Selecting a team member whose task runs in a checkout of another repository highlights
+    // the member under its team. That repository gets no group of its own: it appeared on
+    // every selection of the member and vanished on the next, shifting the whole sidebar.
+    void aMemberTaskCheckoutAddsNoRepositoryGroup() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+                QVERIFY(list);
+                const auto row = [&]() -> QAbstractButton* {
+                    for (auto* button : list->findChildren<QAbstractButton*>(
+                             QStringLiteral("productConversationButton")))
+                        if (button->property("conversationId").toString() == "s-dev1")
+                            return button;
+                    return nullptr;
+                };
+                const auto otherGroups = [&] {
+                    int count = 0;
+                    for (auto* group :
+                         list->findChildren<QWidget*>(QStringLiteral("productRepositoryGroup")))
+                        if (group->property("repositoryPath").toString() == daemon.otherRepository)
+                            ++count;
+                    return count;
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, 10000);
+                QCOMPARE(otherGroups(), 0);
+                row()->click();
+                QTRY_VERIFY_WITH_TIMEOUT(row() && row()->property("selectedConversation").toBool(),
+                                         10000);
+                // Let the selection's refreshes settle before reading the groups.
+                QTest::qWait(300);
+                QCOMPARE(otherGroups(), 0);
+            },
+            true);
     }
 
     void repositoryRemovalConfirmsDaemonPlanAndRefreshesTheSidebar() {
