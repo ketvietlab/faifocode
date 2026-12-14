@@ -213,6 +213,11 @@ class ControlV2Client final : public QObject {
     daemon::CloudCrypto crypto_{&credentials_};
     QNetworkAccessManager network_;
     QNetworkAccessManager* transport_{&network_};
+    int requestTimeoutMilliseconds_{30000};
+    // Replies that carried an HTTP status, and times the connection pool was dropped: a request
+    // that timed out with neither changing since it was sent found the pool stuck.
+    quint64 transportAnswers_{0};
+    quint64 transportResets_{0};
     QJsonObject credential_;
     QHash<QString, QJsonObject> pairingClaims_;
     // Ticket id -> the host its QR code named.

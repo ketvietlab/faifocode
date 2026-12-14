@@ -18,6 +18,12 @@ class RemoteControlTestAccess {
     static void transport(ControlV2Client& client, QNetworkAccessManager& transport) {
         client.transport_ = &transport;
     }
+    static void request(ControlV2Client& client, const QString& path, ControlV2Client::Reply done) {
+        client.request("POST", path, QJsonObject{}, {}, std::move(done));
+    }
+    static void requestTimeout(ControlV2Client& client, int milliseconds) {
+        client.requestTimeoutMilliseconds_ = milliseconds;
+    }
     // As acceptPairing records it in the credential.
     static void paired(ControlV2Client& client) {
         client.deviceId_ = "remote-client";
