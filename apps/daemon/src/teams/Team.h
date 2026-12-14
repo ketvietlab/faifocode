@@ -413,6 +413,22 @@ struct Team final {
     // It must never fall through to the legacy "end planning" path.
     QList<planning::Round> planningRounds;
     QJsonValue unreadablePlanningRounds{QJsonValue::Undefined};
+    // Planning by pull request: while `planning` is set, the owner works with the leader
+    // alone, the leader commits the plan (documents, ADRs, mocks) on `planBranch()` and opens
+    // a pull request into the integration branch, and its merge ends planning. Each planning
+    // gets the next number and its own branch.
+    bool planningByPullRequest{false};
+    qint64 planNumber{0};
+    QString planPullRequest;
+    QString planHead;
+    QString planMergeCommit;
+    [[nodiscard]] bool planningPullRequestOpen() const {
+        return planningByPullRequest && planning && planNumber > 0;
+    }
+    [[nodiscard]] QString planBranch() const {
+        return planNumber > 0 ? QStringLiteral("team/%1/plan-%2").arg(id).arg(planNumber)
+                              : QString{};
+    }
     [[nodiscard]] bool hasManagedPlanning() const {
         return !planningDocument &&
                (!planningRounds.isEmpty() || !unreadablePlanningRounds.isUndefined());
@@ -443,6 +459,9 @@ struct Team final {
     [[nodiscard]] bool planningHolds(const Task& task) const {
         if (const auto* round = activePlanningRound())
             return !round->continuingTasks.contains(task.id);
+        // Work already under way finishes; work not yet started waits for the plan.
+        if (planningPullRequestOpen())
+            return !task.hasStarted();
         return hasManagedPlanning() && planning;
     }
     [[nodiscard]] bool planningRequiresRelease(const Task& task) const {

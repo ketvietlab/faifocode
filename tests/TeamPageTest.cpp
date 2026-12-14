@@ -479,6 +479,62 @@ class TeamPageTest final : public QObject {
         QCOMPARE(daemon_.last("team.plan.save").value("markdown"), QJsonValue("# Revised plan"));
     }
 
+    // Planning by pull request: the owner opens planning, follows the leader's plan PR, and the
+    // earlier Markdown plan stays readable only.
+    void planningByPullRequestOpensAndShowsThePlan() {
+        QJsonObject data = fixture();
+        data.insert("planning_document_mode", true);
+        data.insert("plan_revision", 2);
+        data.insert("plan_pull_request",
+                    QJsonObject{{"number", 1}, {"branch", "team/7/plan-1"}, {"url", ""}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        daemon_.answers.insert("team.plan.get",
+                               {{"ok", true}, {"revision", 2}, {"markdown", "# Old plan"}});
+        {
+            TeamPage page(teams_.get(), "7", "/work/shop");
+            auto* entry = page.findChild<faifo::Banner*>("teamPlanningEntry");
+            QVERIFY(entry);
+            QVERIFY(entry->message().contains("team/shop"));
+            QCOMPARE(entry->action()->objectName(), QStringLiteral("teamPlanningStart"));
+            entry->action()->click();
+            QCOMPARE(daemon_.last("team.update").value("planning").toBool(), true);
+            QVERIFY(!page.findChild<QAbstractButton*>("teamPlanPullRequestOpen"));
+            page.findChild<QAbstractButton*>("teamPlanDocumentOpen")->click();
+            QTRY_VERIFY(page.findChild<QTextEdit*>("teamPlanMarkdown"));
+            QVERIFY(page.findChild<QTextEdit*>("teamPlanMarkdown")->isReadOnly());
+            QVERIFY(!page.findChild<QAbstractButton*>("teamPlanSave"));
+        }
+
+        const QString url = "https://github.com/acme/shop/pull/41";
+        data.insert("planning", true);
+        data.insert("plan_pull_request",
+                    QJsonObject{{"number", 1}, {"branch", "team/7/plan-1"}, {"url", ""}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        {
+            TeamPage page(teams_.get(), "7", "/work/shop");
+            auto* banner = page.findChild<faifo::Banner*>("teamPlanningBanner");
+            QVERIFY(banner);
+            QVERIFY(banner->message().contains("team/7/plan-1"));
+            QVERIFY(!page.findChild<faifo::Banner*>("teamPlanningEntry"));
+        }
+        data.insert("plan_pull_request",
+                    QJsonObject{{"number", 1}, {"branch", "team/7/plan-1"}, {"url", url}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        openedUrls_.clear();
+        QDesktopServices::setUrlHandler("https", this, "captureUrl");
+        const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        auto* banner = page.findChild<faifo::Banner*>("teamPlanningBanner");
+        QVERIFY(banner->message().contains("merge it into team/shop"));
+        page.findChild<QAbstractButton*>("teamPlanPullRequestOpen")->click();
+        QCOMPARE(openedUrls_, QList<QUrl>{QUrl(url)});
+        banner->action()->click();
+        QCOMPARE(daemon_.last("team.update").value("planning").toBool(true), false);
+    }
+
     // Legacy owner and client compatibility.
     void planningBannerEndsPlanning() {
         QJsonObject data = fixture(1, 1, false, false);

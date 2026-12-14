@@ -87,6 +87,13 @@ void TeamDirectory::setPlanningSupported(bool supported) {
     emit planningSupportChanged();
 }
 
+void TeamDirectory::setPlanPullRequestSupported(bool supported) {
+    if (planPullRequestSupported_ == supported)
+        return;
+    planPullRequestSupported_ = supported;
+    emit planningSupportChanged();
+}
+
 void TeamDirectory::setPlanDocumentSupported(bool supported) {
     if (planDocumentSupported_ == supported)
         return;

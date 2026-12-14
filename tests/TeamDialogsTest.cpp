@@ -204,6 +204,12 @@ class TeamDialogsTest final : public QObject {
         teams_->setPlanningSupported(false);
         QVERIFY(!form.payload().contains("planning_mode"));
         QVERIFY(planning->isChecked());
+        // An engine that plans by pull request gets that mode, before the document.
+        teams_->setPlanDocumentSupported(true);
+        QCOMPARE(form.payload().value("planning_mode").toString(), "document");
+        teams_->setPlanPullRequestSupported(true);
+        QCOMPARE(form.payload().value("planning_mode").toString(), "pull_request");
+        QVERIFY(planning->text().contains("pull request"));
     }
 
     // ADR 0114, open point 2: the form starts from Settings → Teams, sends the team's own

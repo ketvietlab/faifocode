@@ -104,6 +104,9 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
     case Section::Planning:
         return QJsonObject{{L("planning"), team.value(L("planning"))},
                            {L("planning_document_mode"), team.value(L("planning_document_mode"))},
+                           {L("plan_pull_request"), team.value(L("plan_pull_request"))},
+                           {L("plan_revision"), team.value(L("plan_revision"))},
+                           {L("plan_pr_supported"), teams_->planPullRequestSupported()},
                            {L("online"), teams_->isAvailable()},
                            {L("paused"), team.value(L("paused"))},
                            {L("planning_handoff"), team.value(L("planning_handoff"))},

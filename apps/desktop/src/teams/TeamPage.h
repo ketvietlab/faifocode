@@ -134,6 +134,8 @@ class TeamPage final : public QWidget {
     void buildBanners(const QJsonObject& team);
     void buildPlanning(const QJsonObject& team);
     void buildPlanDocument();
+    // TeamPagePlanPullRequest.cpp: planning by the leader's pull request.
+    void buildPullRequestPlanning(const QJsonObject& team);
     void openPlanDocument();
     void buildPlanningEntry(const QJsonObject& team);
     void buildPlanningRound(const QJsonObject& team, const QJsonObject& round);

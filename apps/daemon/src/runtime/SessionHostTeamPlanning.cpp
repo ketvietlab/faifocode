@@ -205,8 +205,9 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         return;
     }
     if (team->planningDocument) {
-        done(refused("planning_retired", "Read or update the shared plan with team_plan_read "
-                                         "or team_plan_write. Task commands apply directly."));
+        done(refused("planning_retired", "Plans are pull requests: the owner opens planning "
+                                         "and you commit the plan on its branch. Task commands "
+                                         "apply directly."));
         return;
     }
     if (action == "write") {

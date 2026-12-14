@@ -416,6 +416,8 @@ faifocode_add_daemon_test(faifocode_team_language_tests TeamLanguageTest.cpp)
 faifocode_add_daemon_test(faifocode_team_merge_tests TeamMergeTest.cpp)
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
+# Planning by the leader's pull request; its merge ends planning.
+faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
 # T-90 (ADR 0123): the team's repository changes; a task works in a repository of its own.

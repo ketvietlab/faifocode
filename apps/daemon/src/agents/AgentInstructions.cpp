@@ -274,7 +274,15 @@ QString conversationContext(const QString& number, const TeamRoleContext& contex
         if (!context.leaderWritesRequirements)
             lines << QStringLiteral(
                 "Acceptance criteria are written by the user. You may not change their text.");
-        if (context.planning)
+        if (context.planning && !context.planBranch.isEmpty())
+            lines << QStringLiteral(
+                         "The user is planning the work with you. Your checkout is on the plan "
+                         "branch %1: write the plan there (documents, ADRs, mocks, no product "
+                         "code), commit, push it and open a pull request into %2 when the user "
+                         "agrees. Do not create tasks: team_task_create is refused until the user "
+                         "merges the plan, and you are told when.")
+                         .arg(context.planBranch, context.integrationBranch);
+        else if (context.planning)
             lines << QStringLiteral(
                 "The user is planning the work with you. Discuss it with the user in this "
                 "conversation: ask what you need, propose the tasks and their steps, and agree "
@@ -288,10 +296,15 @@ QString conversationContext(const QString& number, const TeamRoleContext& contex
                             "conflicts back to their owners. Merge into no other branch."))
                      .arg(context.integrationBranch)
               << QStringLiteral("Merging %1 onward is the user's.").arg(context.integrationBranch)
-              << QStringLiteral(
-                     "Your checkout is the team's copy of %1, updated before each of your turns: "
-                     "keep it clean. Record plans and notes in the team plan, not as files in "
-                     "the checkout, and leave code changes to tasks.")
+              << (context.planInGit
+                      ? QStringLiteral(
+                            "Outside planning, your checkout is the team's copy of %1, updated "
+                            "before each of your turns: keep it clean. Plans go in a plan pull "
+                            "request while planning is open; leave code changes to tasks.")
+                      : QStringLiteral(
+                            "Your checkout is the team's copy of %1, updated before each of your "
+                            "turns: keep it clean. Record plans and notes in the team plan, not as "
+                            "files in the checkout, and leave code changes to tasks."))
                      .arg(context.integrationBranch);
     }
     if (context.language == QStringLiteral("vi") || context.language == QStringLiteral("en"))

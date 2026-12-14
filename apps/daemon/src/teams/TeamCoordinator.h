@@ -541,6 +541,8 @@ class TeamCoordinator : public QObject {
     // turn_budget, and repository with an optional reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
+    // What the leader is told while planning by pull request is open.
+    [[nodiscard]] static QString planningInstructions(const Team& team);
     std::optional<TeamError> recordPlanningCheckout(qint64 teamId, const QString& roundId,
                                                     const QString& worktree, const QString& base,
                                                     const QString& repositoryId);
@@ -861,6 +863,15 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> changePlanning(Team& team, const QJsonObject& changes,
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
+    // TeamCoordinatorPlanningPullRequest.cpp: planning by pull request.
+    std::optional<TeamError> changePullRequestPlanning(Team& team, bool planning,
+                                                       QList<Update>& updates) const;
+    void planningOpened(qint64 teamId);
+    // A plan pull request found for the plan branch, or the facts read for it. Returns true
+    // when the merge ended planning.
+    void linkPlanPullRequest(Team& team, const QString& url, QList<Update>& updates) const;
+    bool applyPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates) const;
+    void planMerged(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
     void restoreDocumentPlanning(qint64 teamId);
     bool enqueueDependencyResumes(Team& team, const Team& before, QList<Update>& updates);

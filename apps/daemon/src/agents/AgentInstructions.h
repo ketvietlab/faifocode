@@ -27,6 +27,10 @@ struct TeamRoleContext final {
     bool leaderWritesRequirements{true};
     // The user plans with the leader first; no task is created until the user ends planning.
     bool planning{false};
+    // Planning by pull request: the plan branch while planning is open, and whether the team
+    // keeps its plan in Git rather than in the shared Markdown document.
+    QString planBranch;
+    bool planInGit{false};
     // Content fallback (auto/en/vi). Prompt instructions win; application chrome is English.
     QString language;
 };

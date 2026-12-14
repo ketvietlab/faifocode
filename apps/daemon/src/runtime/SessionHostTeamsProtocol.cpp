@@ -447,15 +447,30 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     const auto planningMode = payload.value(QStringLiteral("planning_mode"));
     if ((!planning.isUndefined() && !planning.isBool()) ||
         (!planningMode.isUndefined() && planningMode.toString() != QStringLiteral("rounds") &&
-         planningMode.toString() != QStringLiteral("document")))
+         planningMode.toString() != QStringLiteral("document") &&
+         planningMode.toString() != QStringLiteral("pull_request")))
         return failure(QStringLiteral("invalid_payload"),
                        QStringLiteral("Invalid Planning option."));
     // A missing mode is the older unversioned contract. New Desktop explicitly asks for
     // a document even when it goes straight to implementation.
-    draft.planningDocument = planningMode == QStringLiteral("document");
-    draft.draftPlanAtStart = draft.planningDocument && planning.toBool();
+    // Planning by pull request (ADR 2026-12-14) replaces the shared Markdown document: a client
+    // that still asks for a document gets it too, and no team starts a new document.
+    const bool explicitPullRequest = planningMode == QStringLiteral("pull_request");
+    draft.planningByPullRequest = explicitPullRequest || planningMode == QStringLiteral("document");
+    draft.planningDocument = draft.planningByPullRequest;
     draft.planApproved = draft.planningDocument;
-    draft.planning = !draft.planningDocument && planning.toBool();
+    draft.planning = planning.toBool();
+    if (draft.planning && draft.planningByPullRequest) {
+        if (draft.repository.isEmpty() || draft.integrationBranch.isEmpty()) {
+            if (explicitPullRequest)
+                return failure(
+                    QStringLiteral("planning_conflict"),
+                    QStringLiteral("Planning requires a repository and an integration branch."));
+            draft.planning = false;
+        } else {
+            draft.planNumber = 1;
+        }
+    }
     if (draft.planning && planningMode.toString() == QStringLiteral("rounds")) {
         if (draft.repository.isEmpty() || draft.integrationBranch.isEmpty())
             return failure(

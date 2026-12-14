@@ -1712,10 +1712,15 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         } else if (leaderTeam && leaderTeam->planningDocument) {
             input.append(QJsonObject{
                 {"type", "text"},
-                {"text", QStringLiteral("This team's plan is a shared Markdown document. Read "
-                                        "team_plan_read before splitting planned work. Update it "
-                                        "with team_plan_write when the plan changes. Create, "
-                                        "assign and update tasks through the usual team tools.")}});
+                {"text",
+                 leaderTeam->planningPullRequestOpen()
+                     ? teams::TeamCoordinator::planningInstructions(*leaderTeam)
+                     : QStringLiteral("This team's plans are merged pull requests in %1 (an "
+                                      "earlier one may be the read-only Markdown plan, "
+                                      "team_plan_read). Split planned work from what the last plan "
+                                      "merged. Create, assign and update tasks through the usual "
+                                      "team tools.")
+                           .arg(leaderTeam->integrationBranch)}});
         }
         if (const auto note = leaderTeam ? leaderCheckoutNote(*it) : QString{}; !note.isEmpty())
             input.append(QJsonObject{{"type", "text"}, {"text", note}});

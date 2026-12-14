@@ -562,6 +562,12 @@ QJsonObject toJson(const Team& team) {
         if (team.planRevision > 0)
             json.insert("plan_markdown", team.planMarkdown);
     }
+    if (team.planningByPullRequest)
+        json.insert("plan_pull_request", QJsonObject{{"number", team.planNumber},
+                                                     {"branch", team.planBranch()},
+                                                     {"url", team.planPullRequest},
+                                                     {"head_commit", team.planHead},
+                                                     {"merge_commit", team.planMergeCommit}});
     if (!team.unreadablePlanningRounds.isUndefined()) {
         json.insert(QStringLiteral("planning_rounds"), team.unreadablePlanningRounds);
     } else if (!team.planningRounds.isEmpty()) {
@@ -621,7 +627,15 @@ Team teamFromJson(const QJsonObject& json) {
     team.draftPlanAtStart = json.value("draft_plan_at_start").toBool();
     team.planRevision = json.value("plan_revision").toInteger();
     team.planMarkdown = json.value("plan_markdown").toString();
-    if (team.planningDocument)
+    if (const auto plan = json.value("plan_pull_request"); plan.isObject()) {
+        team.planningByPullRequest = true;
+        team.planNumber = std::max<qint64>(0, plan["number"].toInteger());
+        team.planPullRequest = plan["url"].toString();
+        team.planHead = plan["head_commit"].toString();
+        team.planMergeCommit = plan["merge_commit"].toString();
+    }
+    // Only planning by pull request keeps the flag beside the document.
+    if (team.planningDocument && !team.planningPullRequestOpen())
         team.planning = false;
     team.paused = json.value(QStringLiteral("paused")).toBool();
     team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();

@@ -75,6 +75,14 @@ void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& noti
 QString SessionHost::leaderCheckoutNote(const Session& session) const {
     if (session.leaderCheckoutUnsynced.isEmpty())
         return {};
+    if (const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
+        team && team->planningDocument)
+        return QStringLiteral(
+                   "FaifoCode: your checkout was not updated to the integration branch: %1 It is "
+                   "the team's copy of that branch and must stay clean. Plans go in a plan pull "
+                   "request while planning is open, and code changes go through tasks: remove "
+                   "such files from your checkout.")
+            .arg(session.leaderCheckoutUnsynced);
     return QStringLiteral(
                "FaifoCode: your checkout was not updated to the integration branch: %1 It is the "
                "team's copy of that branch and must stay clean. Keep plans and notes in the team "
@@ -98,7 +106,13 @@ bool SessionHost::leaderCheckoutMatches(const Session& session, const teams::Tea
     const auto& path = session.stored.worktreePath;
     const auto* round = team.activePlanningRound();
     return round ? team_git::isPlanningCheckout(team, *round, path)
-                 : onLeaderBranch(path, team.repository, team_git::leaderBranch(team.id));
+                 : onLeaderBranch(path, team.repository, leaderCheckoutBranch(team));
+}
+
+QString SessionHost::leaderCheckoutBranch(const teams::Team& team) {
+    if (const auto* round = team.activePlanningRound())
+        return round->branch(team.id);
+    return team.planningPullRequestOpen() ? team.planBranch() : team_git::leaderBranch(team.id);
 }
 
 QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
@@ -112,8 +126,7 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
         return refusal("planning_conflict",
                        QStringLiteral("The Planning round could not be read."));
     const auto roundId = round ? round->id : QString{};
-    const auto checkoutBranchName =
-        round ? round->branch(team->id) : team_git::leaderBranch(team->id);
+    const auto checkoutBranchName = leaderCheckoutBranch(*team);
     // The IPC replay or broker retry may use the worker's answer. These checks read only
     // checkout metadata files, never launch Git on the daemon thread.
     if (!session.leaderCheckoutReady.hasExpired() && leaderCheckoutMatches(session, *team))
@@ -136,6 +149,13 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
 
     teams::Team integration{
         .id = team->id, .repository = team->repository, .integrationBranch = branch};
+    // Planning by pull request: the checkout follows the plan branch, and a merged plan's head
+    // may be left.
+    integration.planning = team->planning;
+    integration.planningByPullRequest = team->planningByPullRequest;
+    integration.planNumber = team->planNumber;
+    integration.planHead = team->planHead;
+    integration.planMergeCommit = team->planMergeCommit;
     const auto historical = std::find_if(team->planningRounds.cbegin(), team->planningRounds.cend(),
                                          [&](const auto& past) {
                                              return past.worktree == session.stored.worktreePath &&
@@ -176,7 +196,8 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session) {
                     current->stored.generation != generation ||
                     current->stored.contextRevision != revision ||
                     current->stored.worktreePath != previous ||
-                    (round ? round->id : QString{}) != roundId;
+                    (round ? round->id : QString{}) != roundId ||
+                    leaderCheckoutBranch(*team) != checkoutBranchName;
                 if (scopeChanged) {
                     result = refusal("stale_context",
                                      QStringLiteral("The leader's execution context changed."));

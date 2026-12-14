@@ -83,6 +83,12 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
         return {.error = refusal(
                     QStringLiteral("team_planning"),
                     QStringLiteral("Implementation tasks wait for the verified plan merge."))};
+    if (role == role::leader && team->planningPullRequestOpen())
+        return {.error = TeamError{
+                    QStringLiteral("team_planning"),
+                    QStringLiteral("Planning is open. Commit the plan on %1 and open its pull "
+                                   "request into %2; you create tasks once the user merges it.")
+                        .arg(team->planBranch(), team->integrationBranch)}};
     if (role == role::leader && team->planning)
         return {.error = TeamError{
                     QStringLiteral("team_planning"),
@@ -573,7 +579,10 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
             return {.error =
                         refusal(QStringLiteral("not_owner"),
                                 QStringLiteral("Only the owner of %1 starts it.").arg(taskId))};
-        if (team->planningHolds(*task) || team->planningRequiresRelease(*task))
+        // Planning by pull request holds assignments that are not out yet; a developer who
+        // already has the task may start it.
+        if ((team->planningHolds(*task) && !team->planningPullRequestOpen()) ||
+            team->planningRequiresRelease(*task))
             return {
                 .error = refusal(
                     QStringLiteral("team_planning"),

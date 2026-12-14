@@ -222,9 +222,13 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(protocol::features(1).contains("teams.planning/1"));
         QVERIFY(!protocol::features(0).contains("teams.planning/1"));
         QVERIFY(protocol::features(1).contains("teams.plan_document/1"));
+        QVERIFY(protocol::features(1).contains("teams.planning_pr/1"));
     }
 
-    void planIsSharedMarkdownWithoutATaskGate() {
+    // Planning is the leader's pull request (ADR 2026-12-14): the Markdown plan is read-only,
+    // a client asking for the document gets planning by pull request, and the owner opens and
+    // ends planning with team.update.
+    void planningIsAPullRequestAndTheMarkdownPlanIsReadOnly() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto created = command(fixture, "team.create",
@@ -237,8 +241,10 @@ class TeamProtocolTest final : public QObject {
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const auto team = created.value("team").toObject();
         QVERIFY(team.value("planning_document_mode").toBool());
-        QVERIFY(!team.value("planning").toBool());
+        QVERIFY(team.value("planning").toBool());
         const auto id = team.value("id");
+        const auto branch = QStringLiteral("team/%1/plan-1").arg(id.toInteger());
+        QCOMPARE(team.value("plan_pull_request").toObject().value("branch").toString(), branch);
         const auto call = [&](const QString& type, QJsonObject payload,
                               const QString& actor = "desktop-test") {
             payload.insert("team_id", id);
@@ -255,14 +261,8 @@ class TeamProtocolTest final : public QObject {
         const auto before = call("team.plan.get", {});
         QVERIFY(before.value("ok").toBool());
         QCOMPARE(before.value("revision").toInteger(), 0);
-        const QString ownerDraft = "# Plan\n\n- Measure inbox latency";
-        const auto saved = call("team.plan.save", planArgs(0, ownerDraft));
-        QVERIFY(saved.value("ok").toBool());
-        QCOMPARE(saved.value("revision").toInteger(), 1);
-        QCOMPARE(call("team.get", {}).value("team").toObject().value("revision"),
-                 team.value("revision"));
-        QCOMPARE(call("team.plan.save", planArgs(0, "# Stale")).value("error_code"),
-                 QJsonValue("stale_revision"));
+        QCOMPARE(call("team.plan.save", planArgs(0, "# Plan")).value("error_code"),
+                 QJsonValue("plan_read_only"));
         QVERIFY(!call("team.plan.get", {}, "cloud-control-v2").value("ok").toBool());
 
         QString leader, developer;
@@ -282,24 +282,23 @@ class TeamProtocolTest final : public QObject {
             (void)QTest::qWaitFor([answer] { return !answer->isEmpty(); });
             return *answer;
         };
-        QCOMPARE(agent(leader, "agents.team_plan_read").value("markdown"), QJsonValue(ownerDraft));
         QCOMPARE(agent(developer, "agents.team_plan_read").value("error_code"),
                  QJsonValue("forbidden"));
-        const QString leaderDraft = ownerDraft + "\n- Measure first usable row";
-        QVERIFY(
-            agent(leader, "agents.team_plan_write", planArgs(1, leaderDraft)).value("ok").toBool());
+        QCOMPARE(agent(leader, "agents.team_plan_write", planArgs(0, "# Plan")).value("error_code"),
+                 QJsonValue("plan_read_only"));
+        QCOMPARE(agent(leader, "agents.team_task_create", {{"title", "Measure inbox"}})
+                     .value("error_code"),
+                 QJsonValue("team_planning"));
+
+        QVERIFY(call("team.update", {{"planning", false}}).value("ok").toBool());
         const auto task = agent(leader, "agents.team_task_create", {{"title", "Measure inbox"}});
         QVERIFY2(task.value("ok").toBool(), qPrintable(text(task)));
+        QVERIFY(call("team.update", {{"planning", true}}).value("ok").toBool());
         fixture.restart();
-        QCOMPARE(call("team.plan.get", {}).value("markdown"), QJsonValue(leaderDraft));
-        QVERIFY(!command(fixture, "team.get", {{"team_id", id}})
-                     .value("team")
-                     .toObject()
-                     .contains("plan_markdown"));
-        const auto cleared = call("team.plan.save", planArgs(2, {}));
-        QVERIFY(cleared.value("ok").toBool());
-        QCOMPARE(cleared.value("revision").toInteger(), 3);
-        QCOMPARE(call("team.plan.get", {}).value("markdown").toString(), QString{});
+        const auto reopened = call("team.get", {}).value("team").toObject();
+        QVERIFY(reopened.value("planning").toBool());
+        QCOMPARE(reopened.value("plan_pull_request").toObject().value("number").toInteger(), 2);
+        QVERIFY(!reopened.contains("plan_markdown"));
     }
 
     // A path that was no repository when it was first asked about is asked again (#473): its

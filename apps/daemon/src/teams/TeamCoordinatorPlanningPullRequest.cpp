@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: MPL-2.0
+// Planning by pull request (docs/decisions/2026-12-14-team-planning-by-pull-request.md): the
+// owner works with the leader alone, the leader commits the plan on its own branch and opens
+// a pull request into the integration branch, and the owner's merge ends planning.
+#include "teams/TeamCoordinator.h"
+
+#include <QRegularExpression>
+
+namespace faifocode::daemon::teams {
+namespace {
+
+bool isCommitId(const QString& text) {
+    static const QRegularExpression commit(QStringLiteral("\\A[0-9a-f]{40}\\z"));
+    return commit.match(text).hasMatch();
+}
+
+} // namespace
+
+std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, const bool planning,
+                                                                    QList<Update>& updates) const {
+    if (!planning) {
+        // The owner may end planning without a merged plan; the leader goes on from the
+        // conversation, as with the earlier planning flag.
+        team.planning = false;
+        updates.append(
+            {.kind = QStringLiteral("planning_ended"),
+             .text = say(team.language, QT_TRANSLATE_NOOP("Team", "Planning ended without a merged "
+                                                                  "plan."))});
+        return std::nullopt;
+    }
+    if (team.repository.isEmpty() || team.integrationBranch.isEmpty())
+        return TeamError{QStringLiteral("planning_conflict"),
+                         QStringLiteral("Planning requires a repository and an integration "
+                                        "branch.")};
+    team.planningByPullRequest = true;
+    team.planning = true;
+    ++team.planNumber;
+    team.planPullRequest.clear();
+    team.planHead.clear();
+    team.planMergeCommit.clear();
+    updates.append(
+        {.kind = QStringLiteral("planning_started"),
+         .text = say(team.language, QT_TRANSLATE_NOOP("Team", "Planning with the leader: the plan "
+                                                              "goes in a pull request from %1."))
+                     .arg(team.planBranch()),
+         .data = {{QStringLiteral("branch"), team.planBranch()},
+                  {QStringLiteral("number"), team.planNumber}}});
+    return std::nullopt;
+}
+
+QString TeamCoordinator::planningInstructions(const Team& team) {
+    return QStringLiteral(
+               "Planning is open: the user works out the plan with you alone, and no new task "
+               "goes to the developers until it merges. Your checkout is on the plan branch %1, "
+               "made from %2. Discuss the goal with the user, then write the plan there: "
+               "documents, decision records (ADRs), mocks and images, whatever the plan needs, "
+               "but no product code. When the user agrees, commit, push the branch and open a "
+               "pull request into %2. The user reviews and merges it. FaifoCode finds the pull "
+               "request and tells you when it merges; then you split the merged plan into tasks. "
+               "Until then team_task_create is refused.")
+        .arg(team.planBranch(), team.integrationBranch);
+}
+
+void TeamCoordinator::planningOpened(const qint64 teamId) {
+    const Team* team = this->team(teamId);
+    const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
+    if (!leader || !team->leaderStarted || !team->planningPullRequestOpen())
+        return;
+    wake(*team, {.teamId = teamId,
+                 .teamName = team->name,
+                 .toSession = leader->sessionId,
+                 .kind = QStringLiteral("team"),
+                 .body = planningInstructions(*team)});
+}
+
+void TeamCoordinator::linkPlanPullRequest(Team& team, const QString& url,
+                                          QList<Update>& updates) const {
+    if (!team.planningPullRequestOpen() || !team.planPullRequest.isEmpty() ||
+        !url.trimmed().startsWith(QStringLiteral("https://")))
+        return;
+    team.planPullRequest = url.trimmed();
+    updates.append(
+        {.kind = QStringLiteral("planning_pull_request"),
+         .text = say(team.language, QT_TRANSLATE_NOOP("Team", "The plan's pull request %1 is open "
+                                                              "from %2."))
+                     .arg(team.planPullRequest, team.planBranch()),
+         .actionable = true,
+         .data = {{QStringLiteral("pull_request"), team.planPullRequest}},
+         .actor = QStringLiteral("daemon")});
+}
+
+bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
+                                    QList<Update>& updates) const {
+    // `fact` is the answer for the plan's pull request URL.
+    if (!team.planningPullRequestOpen() || team.planPullRequest.isEmpty() || !fact.error.isEmpty())
+        return false;
+    // Only the plan branch's pull request into the integration branch is the plan.
+    if (fact.headBranch != team.planBranch() || fact.baseBranch != team.integrationBranch) {
+        updates.append(
+            {.kind = QStringLiteral("planning_pull_request"),
+             .text =
+                 say(team.language, QT_TRANSLATE_NOOP("Team", "%1 is not from %2 into %3, so it "
+                                                              "is not the plan."))
+                     .arg(team.planPullRequest, team.planBranch(), team.integrationBranch),
+             .actor = QStringLiteral("daemon")});
+        team.planPullRequest.clear();
+        return false;
+    }
+    if (fact.state == QStringLiteral("closed")) {
+        updates.append(
+            {.kind = QStringLiteral("planning_pull_request"),
+             .text = say(team.language, QT_TRANSLATE_NOOP("Team", "%1 was closed without merging. "
+                                                                  "Planning stays open."))
+                         .arg(team.planPullRequest),
+             .actor = QStringLiteral("daemon")});
+        team.planPullRequest.clear();
+        return false;
+    }
+    if (fact.state != QStringLiteral("merged") || !isCommitId(fact.mergeCommit))
+        return false;
+    team.planning = false;
+    team.planHead = fact.headCommit;
+    team.planMergeCommit = fact.mergeCommit;
+    updates.append(
+        {.kind = QStringLiteral("planning_ended"),
+         .text = say(team.language, QT_TRANSLATE_NOOP("Team", "The plan merged into %1 (%2). The "
+                                                              "leader splits it into tasks."))
+                     .arg(team.integrationBranch, team.planPullRequest),
+         .data = {{QStringLiteral("pull_request"), team.planPullRequest},
+                  {QStringLiteral("merge_commit"), team.planMergeCommit}},
+         .actor = QStringLiteral("daemon")});
+    return true;
+}
+
+void TeamCoordinator::planMerged(const qint64 teamId) {
+    const Team* team = this->team(teamId);
+    const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
+    if (!leader)
+        return;
+    // The leader's next turn runs in its copy of the integration branch again, which now has
+    // the plan.
+    emit leaderIntegrationChanged(leader->sessionId);
+    if (team->leaderStarted)
+        wake(*team,
+             {.teamId = teamId,
+              .teamName = team->name,
+              .toSession = leader->sessionId,
+              .kind = QStringLiteral("team"),
+              .body = QStringLiteral(
+                          "The plan's pull request %1 merged into %2 as %3, and your checkout "
+                          "now has it. Read what it added (git show --stat %3), then split the "
+                          "work into tasks: one per deliverable, with its steps, criteria and "
+                          "lane (team_task_create), each citing %1 and the plan files it "
+                          "implements, and assign them (team_task_assign).")
+                          .arg(team->planPullRequest, team->integrationBranch,
+                               team->planMergeCommit.left(12))});
+    scheduleOutbox();
+}
+
+} // namespace faifocode::daemon::teams

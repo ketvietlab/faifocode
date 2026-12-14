@@ -664,7 +664,7 @@ void TeamPage::buildPlanningEntry(const QJsonObject& team) {
 
 void TeamPage::buildPlanning(const QJsonObject& team) {
     if (team.value("planning_document_mode").toBool()) {
-        buildPlanDocument();
+        buildPullRequestPlanning(team);
         return;
     }
     if (!teams_->isAvailable() &&

@@ -298,7 +298,10 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     planning_->setObjectName(QStringLiteral("teamPlanningFirst"));
     planning_->setWordWrap(true);
     const auto updatePlanningCopy = [this] {
-        if (teams_->planDocumentSupported())
+        if (teams_->planPullRequestSupported())
+            planning_->setText(tr("Plan with the leader first: tasks wait for the plan's pull "
+                                  "request to merge"));
+        else if (teams_->planDocumentSupported())
             planning_->setText(tr("Ask the leader to draft a Markdown plan"));
         else
             planning_->setText(
@@ -415,7 +418,9 @@ QJsonObject NewTeamForm::payload() const {
                        {QStringLiteral("plan"),
                         QJsonObject{{QStringLiteral("leader"), agents_.value(leader).json()},
                                     {QStringLiteral("developers"), developers}}}};
-    if (teams_->planDocumentSupported())
+    if (teams_->planPullRequestSupported())
+        result.insert(QStringLiteral("planning_mode"), QStringLiteral("pull_request"));
+    else if (teams_->planDocumentSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("document"));
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));

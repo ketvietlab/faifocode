@@ -85,6 +85,8 @@ agent_messaging::TeamRoleContext SessionHost::teamContextFor(const QString& sess
                                                                    : team->integrationBranch,
             .leaderWritesRequirements = team->leaderWritesRequirements,
             .planning = team->planning,
+            .planBranch = team->planningPullRequestOpen() ? team->planBranch() : QString{},
+            .planInGit = team->planningDocument,
             .language = team->language};
 }
 

@@ -40,6 +40,11 @@ class TeamDirectory final : public QObject {
     [[nodiscard]] bool planningSupported() const noexcept { return planningSupported_; }
     void setPlanDocumentSupported(bool supported);
     [[nodiscard]] bool planDocumentSupported() const noexcept { return planDocumentSupported_; }
+    // The engine plans by pull request (teams.planning_pr/1): the Markdown plan is read-only.
+    void setPlanPullRequestSupported(bool supported);
+    [[nodiscard]] bool planPullRequestSupported() const noexcept {
+        return planPullRequestSupported_;
+    }
     // The cleanup run of a team whose summary the user closed; a later run shows its own.
     [[nodiscard]] qint64 dismissedCleanup(const QString& teamId) const {
         return dismissedCleanups_.value(teamId, 0);
@@ -103,6 +108,7 @@ class TeamDirectory final : public QObject {
     bool cleanupAvailable_{false};
     bool planningSupported_{false};
     bool planDocumentSupported_{false};
+    bool planPullRequestSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;
     // A list that failed is asked for again, later each time: the daemon may still be
     // starting, and without the list the sidebar would show a team's members as loose

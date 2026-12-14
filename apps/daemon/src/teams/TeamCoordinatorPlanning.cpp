@@ -233,7 +233,7 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     if (planning == team.planning)
         return std::nullopt;
     if (team.planningDocument)
-        return TeamError{"planning_retired", "Open the team's Markdown plan on the board."};
+        return changePullRequestPlanning(team, planning, updates);
     if (team.hasManagedPlanning())
         return TeamError{QStringLiteral("planning_conflict"),
                          QStringLiteral("Use the Planning commands. An active round ends only "

@@ -810,7 +810,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         // The leader reads why, and where its notes belong.
         const auto log = QString::fromUtf8(logText(fixture.claudeLog));
         QVERIFY(log.contains("your checkout was not updated to the integration branch"));
-        QVERIFY(log.contains("team_plan_write"));
+        QVERIFY(log.contains("Plans go in a plan pull request"));
     }
 
     // Files the leader left in its checkout move along with integration when nothing collides.
