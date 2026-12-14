@@ -74,7 +74,8 @@ QJsonObject BackgroundTaskLedger::prune(qint64 nowMs) {
             return fail(query.lastError().text());
         // The compact child link remains an ownership/dedup fence after the
         // parent's metadata expires. A worker cannot become a new root by aging.
-        for (const auto& table : {"managed_job_outbox", "managed_job_notices", "managed_jobs"}) {
+        for (const auto& table : {"managed_job_outbox", "managed_job_notices",
+                                  "managed_job_hold_notices", "managed_jobs"}) {
             query.prepare(QStringLiteral("DELETE FROM %1 WHERE task_id=?").arg(table));
             query.addBindValue(item.id);
             if (!query.exec())

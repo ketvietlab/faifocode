@@ -1611,7 +1611,9 @@ accepted failed and completed jobs even while frequent team events are arriving.
 They also verify UI-only completion, resume on failure, and authorized tail reads.
 The isolated ledger and output tests check atomic batch claim and crash recovery,
 plus bounded tail reads across UTF-8 boundaries and output gaps. The host
-tests check the visible hold reason and its removal after Resume, and the QML
+tests check the visible hold reason and its removal after Resume, that a held
+notice every client has read is not written again after journal cleanup or a
+restart, and the QML
 test checks hold text and timing for new and older receipts. Other checks include
 duplicate completion/start requests, actual IPC token authentication, owner forgery, retired-generation
 local administration, complete registry pagination beyond 16 rows, an owner job

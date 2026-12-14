@@ -80,6 +80,31 @@ bool BackgroundTaskLedger::setCompletionHoldReason(const QString& eventId, const
     return query.numRowsAffected() == 1;
 }
 
+std::optional<bool> BackgroundTaskLedger::holdNoticeRecorded(const QString& eventId) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT 1 FROM managed_job_hold_notices WHERE event_id=?");
+    query.addBindValue(eventId);
+    if (!query.exec()) {
+        qWarning("Unable to read the background wake hold notice: %s",
+                 qUtf8Printable(query.lastError().text()));
+        return std::nullopt;
+    }
+    return query.next();
+}
+
+bool BackgroundTaskLedger::recordHoldNotice(const QString& eventId, const QString& taskId) {
+    QSqlQuery query(database_);
+    query.prepare("INSERT OR IGNORE INTO managed_job_hold_notices(event_id,task_id) VALUES(?,?)");
+    query.addBindValue(eventId);
+    query.addBindValue(taskId);
+    if (!query.exec()) {
+        qWarning("Unable to record the background wake hold notice: %s",
+                 qUtf8Printable(query.lastError().text()));
+        return false;
+    }
+    return true;
+}
+
 QJsonObject BackgroundTaskLedger::suppressCompletion(const QString& eventId,
                                                      const QString& reason) {
     if (!database_.transaction())
