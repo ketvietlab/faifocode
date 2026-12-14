@@ -218,8 +218,8 @@ class ConversationViewsTest final : public QObject {
 
         const auto wide = conversation_view::layout(View::Editor, 1360, 1600, 1.0);
         QCOMPARE(wide.listWidth, 248);
-        QCOMPARE(wide.chatWidth, 544);
-        QCOMPARE(wide.contentWidth, 1360 - 248 - 544 - 2);
+        QCOMPARE(wide.chatWidth, 435);
+        QCOMPARE(wide.contentWidth, 1360 - 248 - 435 - 2);
 
         const auto small = conversation_view::layout(View::Editor, 700, 940, 1.0);
         QCOMPARE(small.listWidth, 0);
@@ -236,20 +236,20 @@ class ConversationViewsTest final : public QObject {
         QCOMPARE(zoomed.chatWidth, 400);
     }
 
-    // From 1600 points (a 16-inch MacBook Pro's 1728) the conversation takes 40% of the
-    // workspace, from 480 to 720 points; below it the defaults stay as they were.
+    // From 1600 points (a 16-inch MacBook Pro's 1728) the conversation takes 32% of the
+    // workspace, from 384 to 576 points; below it the defaults stay as they were.
     void wideWindowsGiveTheConversationMoreRoom() {
         const auto laptop = conversation_view::layout(View::Editor, 1680, 1728, 1.0);
         QCOMPARE(laptop.listWidth, 248);
-        QCOMPARE(laptop.chatWidth, 672);
-        QCOMPARE(laptop.contentWidth, 1680 - 248 - 672 - 2);
+        QCOMPARE(laptop.chatWidth, 538);
+        QCOMPARE(laptop.contentWidth, 1680 - 248 - 538 - 2);
         QVERIFY(laptop.chatWidth >
-                conversation_view::layout(View::Editor, 1550, 1599, 1.0).chatWidth + 200);
+                conversation_view::layout(View::Editor, 1550, 1599, 1.0).chatWidth + 100);
         QCOMPARE(conversation_view::layout(View::Editor, 1550, 1599, 1.0).chatWidth, 400);
-        QCOMPARE(conversation_view::layout(View::Git, 1600, 1648, 1.0).chatWidth, 640);
-        QCOMPARE(conversation_view::layout(View::Editor, 2500, 2560, 1.0).chatWidth, 720);
-        QCOMPARE(conversation_view::layout(View::Editor, 1680, 1728, 1.25).chatWidth, 672);
-        QCOMPARE(conversation_view::layout(View::Editor, 2500, 2560, 1.25).chatWidth, 900);
+        QCOMPARE(conversation_view::layout(View::Git, 1600, 1648, 1.0).chatWidth, 512);
+        QCOMPARE(conversation_view::layout(View::Editor, 2500, 2560, 1.0).chatWidth, 576);
+        QCOMPARE(conversation_view::layout(View::Editor, 1680, 1728, 1.25).chatWidth, 538);
+        QCOMPARE(conversation_view::layout(View::Editor, 2500, 2560, 1.25).chatWidth, 720);
     }
 
     // Dragged widths replace the defaults, at the interface zoom. A window too narrow for them

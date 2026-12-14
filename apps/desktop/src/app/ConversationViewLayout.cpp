@@ -33,12 +33,12 @@ Geometry layout(const View view, const int workspaceWidth, const int windowWidth
         return {.listWidth = 0, .contentWidth = 0, .chatWidth = width};
     const auto px = [zoom](const double points) { return points * zoom; };
     // Below the breakpoint the explorer and the change list give up 15%; from it the
-    // conversation beside them takes 40% of the workspace, so a large screen gives the
-    // transcript room to read.
+    // conversation beside them takes 32% of the workspace, so a large screen gives the
+    // transcript room to read without crowding the editor.
     const bool wide = windowWidth >= wideWindow;
     const int list = qRound(dragged.list > 0 ? px(dragged.list) : px(wide ? 248 : 211));
     const int preferredChat = dragged.chat > 0 ? qRound(px(dragged.chat))
-                              : wide ? qRound(std::clamp(width * 0.4, px(480), px(720)))
+                              : wide ? qRound(std::clamp(width * 0.32, px(384), px(576)))
                                      : qRound(std::max(px(320), std::min(px(400), width * 0.33)));
     // Columns the user sized may leave the content as narrow as the splitter lets them drag
     // it, and narrow the conversation before the explorer leaves, so opening a file after a
