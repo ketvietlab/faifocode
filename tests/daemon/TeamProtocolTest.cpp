@@ -243,7 +243,7 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(team.value("planning_document_mode").toBool());
         QVERIFY(team.value("planning").toBool());
         const auto id = team.value("id");
-        const auto branch = QStringLiteral("team/%1/plan-1").arg(id.toInteger());
+        const auto branch = QStringLiteral("team/%1/plan-1").arg(id.toVariant().toString());
         QCOMPARE(team.value("plan_pull_request").toObject().value("branch").toString(), branch);
         const auto call = [&](const QString& type, QJsonObject payload,
                               const QString& actor = "desktop-test") {
