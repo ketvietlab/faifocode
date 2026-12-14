@@ -1181,6 +1181,14 @@ std::optional<TeamError> TeamCoordinator::archiveRefusal(const QString& sessionI
                          QStringLiteral("This conversation leads team %1, and a team keeps its "
                                         "leader. Delete the team before archiving it.")
                              .arg(team->name)};
+    // The last reviewer stays while the leader could not review in its place.
+    if (role == role::reviewer && team->count(role::reviewer) <= 1 && !leaderReviews(*team))
+        return TeamError{QStringLiteral("team_member"),
+                         QStringLiteral("This conversation reviews for team %1, and its leader "
+                                        "cannot review in its place. Give the team another "
+                                        "reviewer, or delete it, before archiving this "
+                                        "conversation.")
+                             .arg(team->name)};
     return TeamError{QStringLiteral("team_member"),
                      QStringLiteral("This conversation is on team %1. Remove it from the team "
                                     "before archiving it.")

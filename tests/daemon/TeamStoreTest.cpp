@@ -243,8 +243,12 @@ class TeamStoreTest final : public QObject {
         const Team& made = *teams.team(id);
         QVERIFY(teams.archiveRefusal(made.memberWithRole(role::leader)->sessionId)
                     ->message.contains("Delete the team"));
+        // The last reviewer stays while the leader, on Codex, could not review in its place.
         QVERIFY(teams.archiveRefusal(made.memberWithRole(role::reviewer)->sessionId)
                     ->message.contains("another reviewer"));
+        host_.add(QStringLiteral("lead"), QStringLiteral("claude"));
+        QVERIFY(teams.archiveRefusal(made.memberWithRole(role::reviewer)->sessionId)
+                    ->message.contains("Remove it from the team"));
         QVERIFY(!journal.teamUpdates(id, false, 100).isEmpty());
     }
 
