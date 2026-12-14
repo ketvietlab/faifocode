@@ -6,7 +6,8 @@
 
 namespace faifocode::daemon {
 namespace {
-constexpr qint64 pollingMs = 30000;
+constexpr qint64 pullRequestPollingMs = 30000;
+constexpr qint64 workflowRunPollingMs = 10000;
 constexpr qint64 wakeGapMs = 3000;
 constexpr int maxReadFailures = 3;
 
@@ -37,6 +38,10 @@ QString outcome(const QJsonObject& result, bool pullRequest) {
     return conclusion.isEmpty() ? QStringLiteral("unknown_conclusion") : conclusion;
 }
 } // namespace
+
+qint64 ManagedTaskRuntime::gitHubPollingMs(const QJsonObject& execution) {
+    return execution.contains("pull_request") ? pullRequestPollingMs : workflowRunPollingMs;
+}
 
 void ManagedTaskRuntime::setGitHubMonitor(GitHubMonitor monitor) {
     githubMonitor_ = std::move(monitor);
@@ -133,7 +138,7 @@ void ManagedTaskRuntime::githubRead(const QString& id, const QJsonObject& result
             live->execution.insert("attempt", result.value("attempt"));
         resultOutcome = outcome(result, pullRequest);
         if (resultOutcome.isEmpty()) {
-            watch.nextRead = now + (watch.woken ? wakeGapMs : pollingMs);
+            watch.nextRead = now + (watch.woken ? wakeGapMs : gitHubPollingMs(live->execution));
             return;
         }
     }

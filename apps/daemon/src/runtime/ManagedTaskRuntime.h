@@ -42,6 +42,9 @@ class ManagedTaskRuntime final : public QObject {
         std::function<void(const QString&)> unwatch;
     };
     void setGitHubMonitor(GitHubMonitor monitor);
+    // How long a GitHub job waits between reads when no event wakes it. A workflow run is one
+    // request a read and has no event stream, so it is read more often than a pull request.
+    [[nodiscard]] static qint64 gitHubPollingMs(const QJsonObject& execution);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void start(const BackgroundTaskIntent& intent, const QJsonObject& execution, Done done);
     QJsonObject stop(const QString& taskId, const BackgroundTaskOwner& owner,

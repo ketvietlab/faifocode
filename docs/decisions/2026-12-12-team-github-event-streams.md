@@ -40,7 +40,10 @@ successful read if the caller omitted it. A PR wait shares the team's stream
 when available and reconciles with the PR check rollup for the selected head.
 A head change ends that wait with a distinct result. Periodic reads cover
 events unavailable on the preview, reconnect gaps, and known runs without a
-PR stream. An empty rollup waits for checks to appear. The wait reads classic
+PR stream. A run wait has no stream, so it reads every 10 seconds; a PR wait
+reads every 30 seconds, and within 3 seconds of a stream event. The desktop
+labels these waits as GitHub runs or pull requests and links each to GitHub
+instead of showing an output it does not have. An empty rollup waits for checks to appear. The wait reads classic
 branch protection and active branch rulesets for required status-check contexts
 on the base branch. Missing required contexts are pending. Where GitHub requires
 a specific app, the wait verifies the check run's app ID and resolves the commit

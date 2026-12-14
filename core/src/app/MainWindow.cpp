@@ -10,6 +10,7 @@
 #include "app/SettingsDialog.h"
 #include "editor/EditorSplitPane.h"
 #include "editor/EditorWidget.h"
+#include "editor/ImageView.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -355,6 +356,10 @@ void MainWindow::keepTab(EditorWidget* editor) {
 
 void MainWindow::openFileTab(const QString& filePath, const bool preview) {
     const QString absolutePath = normalizedPath(filePath);
+    if (ImageView::canShow(absolutePath)) {
+        openImageTab(absolutePath);
+        return;
+    }
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(tabs_->widget(index));
         if (existing != nullptr && !existing->document().isUntitled() &&
@@ -423,6 +428,35 @@ void MainWindow::openFileTab(const QString& filePath, const bool preview) {
         statusBar()->showMessage(
             QStringLiteral("Large file mode: syntax highlighting and undo are disabled"), 5000);
     }
+}
+
+// An image opens read-only in its own tab rather than as text.
+void MainWindow::openImageTab(const QString& absolutePath) {
+    if (auto* existing = ImageView::findIn(tabs_, absolutePath)) {
+        existing->reload();
+        tabs_->setCurrentWidget(existing);
+        return;
+    }
+    auto* view = new ImageView(this);
+    QString error;
+    if (!view->load(absolutePath, &error)) {
+        message_dialog::critical(this, QStringLiteral("Unable to open file"), error);
+        view->deleteLater();
+        return;
+    }
+    if (tabs_->count() == 1) {
+        auto* initial = qobject_cast<EditorWidget*>(tabs_->widget(0));
+        if (initial != nullptr && initial->document().isUntitled() &&
+            !initial->document().isModified()) {
+            tabs_->removeTab(0);
+            initial->deleteLater();
+        }
+    }
+    const int index = tabs_->addTab(view, view->displayName());
+    tabs_->setTabToolTip(index, absolutePath);
+    configureTabCloseButton(index, view, view->displayName());
+    tabs_->setCurrentIndex(index);
+    rememberRecentFile(absolutePath);
 }
 
 void MainWindow::openFolder(const QString& folderPath) {

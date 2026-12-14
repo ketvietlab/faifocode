@@ -45,6 +45,48 @@ class DeviceAuthorizationTest final : public QObject {
     Q_OBJECT
   private slots:
     void init() { r03::resetCredentials(); }
+    // A credential store that refuses the installation id (a Keychain that denies this build)
+    // names its own reason to the person signing in, for both sign-in routes, and a read
+    // failure is not taken as a missing id that a new one could replace.
+    void installationIdentityFailureNamesTheStoreError_data() {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("readFails");
+        QTest::newRow("browser-write") << "remote.sign_in" << false;
+        QTest::newRow("device-write") << "remote.sign_in.device" << false;
+        QTest::newRow("browser-read") << "remote.sign_in" << true;
+        QTest::newRow("device-read") << "remote.sign_in.device" << true;
+    }
+    void installationIdentityFailureNamesTheStoreError() {
+        QFETCH(QString, type);
+        QFETCH(bool, readFails);
+        if (readFails)
+            r03::failReadsOf = "installation-id";
+        else
+            r03::failWritesTo = "installation-id";
+        QTemporaryDir directory;
+        LocalJournal journal(directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/codex");
+        SessionHost host(&journal, &adapter);
+        DeviceTransport transport;
+        CloudControlClient client(&journal, &host);
+        CloudPrivacyTestAccess::deviceTransport(client, transport);
+        bool answered = false;
+        QString failure;
+        client.handleLocal(type, {}, [&](auto, auto error) {
+            failure = error;
+            answered = true;
+        });
+        QTRY_VERIFY(answered);
+        QVERIFY2(failure.contains(readFails ? "Unable to read the host installation identity."
+                                            : "Unable to store the host installation identity."),
+                 qPrintable(failure));
+        QVERIFY2(failure.contains(readFails ? "synthetic credential read failure"
+                                            : "synthetic credential write failure"),
+                 qPrintable(failure));
+        QVERIFY(transport.bodies.isEmpty());
+        if (readFails)
+            QVERIFY(!r03::credentials.contains("dev.faifocode.daemon.control/installation-id"));
+    }
     void pendingPollingUsesPkceAndTheSecretNeverLeavesLocalStatus() {
         QTemporaryDir directory;
         LocalJournal journal(directory.filePath("journal.db"));

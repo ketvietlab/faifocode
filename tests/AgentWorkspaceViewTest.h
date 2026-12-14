@@ -33,6 +33,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void managedTaskOutputFencesRequestsAndKeepsCursors();
     void managedTaskWaitIsShown();
     void managedTaskOutputRetriesAfterReadError();
+    void managedGitHubTaskShowsItsRun();
     void managedTaskStatesRender_data();
     void managedTaskStatesRender();
     void managedTaskHeaderTracksStatus();

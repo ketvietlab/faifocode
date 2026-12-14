@@ -9,6 +9,7 @@ Rectangle {
     id: outputPane
     required property var taskBar
     readonly property var task: taskBar.openedTask
+    readonly property var target: task && taskBar.github(task) ? taskBar.githubTarget(task) : null
     objectName: "backgroundTaskOutput"
     height: paneColumn.implicitHeight + FaifoTheme.px(16, FaifoTheme.zoom)
     radius: FaifoTheme.px(8, FaifoTheme.zoom)
@@ -27,7 +28,7 @@ Rectangle {
         Text {
             Layout.fillWidth: true
             visible: text.length > 0
-            text: !outputPane.task ? "" : outputPane.task.kind === "agent" ? [outputPane.task.summary, outputPane.task.last_tool ? "Last tool: " + outputPane.task.last_tool : "", outputPane.task.result || outputPane.task.error || ""].filter(line => line).join("\n") : (outputPane.task.command || "")
+            text: !outputPane.task ? "" : outputPane.taskBar.github(outputPane.task) ? (outputPane.target ? outputPane.target.name : "") : outputPane.task.kind === "agent" ? [outputPane.task.summary, outputPane.task.last_tool ? "Last tool: " + outputPane.task.last_tool : "", outputPane.task.result || outputPane.task.error || ""].filter(line => line).join("\n") : (outputPane.task.command || "")
             color: FaifoTheme.t.textSecondary
             font.family: outputPane.task && outputPane.task.kind === "agent" ? FaifoTheme.fontFamily : agentHost.monoFontFamily
             font.pixelSize: FaifoTheme.assistantMessageRecipe(FaifoTheme.dark, FaifoTheme.zoom).timePixels
@@ -42,7 +43,7 @@ Rectangle {
         }
         ScrollView {
             id: outputScroll
-            visible: outputPane.task !== undefined && (outputPane.task.kind !== "agent" || outputPane.task.schema_version !== undefined)
+            visible: outputPane.task !== undefined && !taskBar.github(outputPane.task) && (outputPane.task.kind !== "agent" || outputPane.task.schema_version !== undefined)
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(outputText.implicitHeight, FaifoTheme.px(220, FaifoTheme.zoom))
             clip: true
@@ -65,9 +66,17 @@ Rectangle {
                 })
             }
         }
+        // A GitHub job has no output: the run or pull request itself is on GitHub.
+        FaifoButton {
+            objectName: "backgroundTaskOpenOnGitHub"
+            visible: !!outputPane.target
+            text: "Open on GitHub"
+            controlSize: FaifoTheme.ControlSize.Small
+            onClicked: Qt.openUrlExternally(outputPane.target.url)
+        }
         Text {
             Layout.fillWidth: true
-            visible: !!taskBar.pane.error
+            visible: !!taskBar.pane.error && !(outputPane.task && taskBar.github(outputPane.task))
             text: taskBar.pane.error || ""
             textFormat: Text.PlainText
             color: FaifoTheme.t.danger
@@ -77,7 +86,7 @@ Rectangle {
         }
         FaifoButton {
             objectName: "backgroundTaskOutputRetry"
-            visible: !!taskBar.pane.error
+            visible: !!taskBar.pane.error && !(outputPane.task && taskBar.github(outputPane.task))
             text: "Retry output"
             controlSize: FaifoTheme.ControlSize.Small
             enabled: !taskBar.offline && taskBar.canRead && !taskBar.pane.loading
