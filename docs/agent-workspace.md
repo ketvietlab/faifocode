@@ -163,6 +163,9 @@ threads and keep running or selected ones visible. Its add action opens a folder
 chooser; recent linked worktrees
 are grouped by their main repository path so each repository appears once.
 The sidebar uses the main repository name even while a linked worktree is active.
+An open folder with no listed conversation adds its repository's group. An open
+conversation stays under the group it was created in; a checkout of another
+repository that it runs in, such as a team member's task checkout, adds no group.
 Spotlight searches only files and Atlases; it never switches repositories or
 worktrees and has no `@` scope filters. Repository-name lookups run off the GUI thread and only when the workspace path
 changes; replay/status updates must not launch synchronous Git work on the UI.
