@@ -19,6 +19,7 @@
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextLayout>
+#include <QUrl>
 #include <QtTest>
 
 using namespace agent_workspace_test;
@@ -313,10 +314,10 @@ void AgentWorkspaceViewTest::fileChangesStayCompactInsideExpandedGroup() {
     QVERIFY(
         editedMenu->findChild<QObject*>("revealChangedFileAction")->property("enabled").toBool());
     auto* openAction = editedMenu->findChild<QObject*>("openChangedFileAction");
-    QVERIFY(openAction && !openAction->property("enabled").toBool());
+    QVERIFY(openAction && openAction->property("enabled").toBool());
     QSignalSpy openedFile(&listing, &faifocode::AgentWorkspaceView::fileOpenRequested);
     QVERIFY(QMetaObject::invokeMethod(openAction, "triggered"));
-    QVERIFY(openedFile.isEmpty());
+    QCOMPARE(openedFile.size(), 1);
     QMetaObject::invokeMethod(editedMenu, "close");
     // The right button opens the menu, not the diff.
     QCOMPARE(diffs.size(), 1);
@@ -728,11 +729,14 @@ void AgentWorkspaceViewTest::transcriptArtifactSafetyAndExport() {
     QCOMPARE(opened.size(), 0);
     QVERIFY(QMetaObject::invokeMethod(row, "toggleDetails"));
     auto* button = findVisualItem(row, "openActivityResource");
-    QVERIFY(button && button->isVisible() && !button->isEnabled());
-    // A local transcript path without an event receipt never falls back to the editor root.
+    QVERIFY(button && button->isVisible() && button->isEnabled());
+    // A local path without an event receipt still names a file the user can open.
     QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-    QCOMPARE(opened.size(), 0);
+    QCOMPARE(opened.size(), 1);
+    QCOMPARE(QUrl::fromPercentEncoding(opened.first().first().toString().toUtf8()),
+             QStringLiteral("/project/report.md"));
     QCOMPARE(recorded.size(), 0);
+    opened.clear();
     const auto text = view.transcriptCopyText();
     QVERIFY(text.contains("/project/report.md"));
     QVERIFY(!text.contains("secret-credential"));

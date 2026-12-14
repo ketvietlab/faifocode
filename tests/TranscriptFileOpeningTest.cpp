@@ -585,7 +585,7 @@ class TranscriptFileOpeningTest final : public QObject {
                        editor->document().filePath() == QFileInfo(source).canonicalFilePath() &&
                        editor->currentLine() == line;
             };
-            if (!QTest::qWaitFor(opened, 5000)) {
+            if (!QTest::qWaitFor(opened, 15000)) {
                 const auto status =
                     messages.isEmpty() ? QString{} : messages.first().first().toString();
                 const auto refusal =

@@ -2271,7 +2271,7 @@ void AgentWorkspaceViewTest::pastesImagesAndOpensIndividualFiles() {
     auto* openAction = contextMenu->findChild<QObject*>("openChangedFileAction");
     QVERIFY(copyAction);
     QVERIFY(contextMenu->findChild<QObject*>("revealChangedFileAction"));
-    QVERIFY(openAction && !openAction->property("enabled").toBool());
+    QVERIFY(openAction && openAction->property("enabled").toBool());
     QGuiApplication::clipboard()->clear();
     QVERIFY(QMetaObject::invokeMethod(copyAction, "triggered"));
     QCOMPARE(
@@ -2279,7 +2279,7 @@ void AgentWorkspaceViewTest::pastesImagesAndOpensIndividualFiles() {
         QDir(QFileInfo(worktree).canonicalFilePath()).filePath(QStringLiteral("src/first.cpp")));
     QSignalSpy openedFile(&view, &faifocode::AgentWorkspaceView::fileOpenRequested);
     QVERIFY(QMetaObject::invokeMethod(openAction, "triggered"));
-    QVERIFY(openedFile.isEmpty());
+    QCOMPARE(openedFile.size(), 1);
 }
 
 void AgentWorkspaceViewTest::liveCodexSmoke() {
