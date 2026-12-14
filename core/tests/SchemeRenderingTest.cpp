@@ -25,6 +25,31 @@ class SchemeRenderingTest : public QObject {
         pane.setSource({}, {}, palette);
         QTRY_VERIFY(browser->document()->isEmpty());
     }
+    void untaggedShellFencesAreTagged() {
+        // Only the fence whose lines read as shell gains a language; adjacent fences stay apart.
+        const auto source = QStringLiteral("Setup:\n\n"
+                                           "```\n"
+                                           "# mysql client\n"
+                                           "MYSQL_IMAGE=docker.io/library/mysql:8.4.3\n"
+                                           "docker run --rm -i \\\n"
+                                           "  -v /ca.pem:/ca.pem:ro,z \\\n"
+                                           "  \"$MYSQL_IMAGE\"\n"
+                                           "```\n"
+                                           "```\n"
+                                           "{\"ok\": true}\n"
+                                           "```\n"
+                                           "~~~bash\n"
+                                           "echo tagged\n"
+                                           "~~~\n"
+                                           "Inline ```echo span``` stays.\n");
+        const auto tagged = tagShellFences(source);
+        const auto lines = tagged.split(u'\n');
+        QCOMPARE(lines.at(2), QStringLiteral("```shell"));
+        QCOMPARE(lines.at(9), QStringLiteral("```"));
+        QCOMPARE(lines.at(12), QStringLiteral("~~~bash"));
+        QCOMPARE(lines.size(), source.split(u'\n').size());
+        QCOMPARE(tagShellFences(QStringLiteral("No code here")), QStringLiteral("No code here"));
+    }
     void fencedSyntaxRefreshesWithinTheSameDocument() {
         QTextDocument document;
         document.setMarkdown(QStringLiteral("```cpp\nint n = 7; // note\n```"));

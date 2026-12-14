@@ -1,4 +1,5 @@
 #include "agent/ChatMarkdown.h"
+#include "ui/theme/SchemeDocumentSyntax.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -336,7 +337,7 @@ QString escapeRawHtml(const QString& markdown) {
 }
 
 QString prepareForDisplay(const QString& markdown) {
-    const QString escaped = escapeRawHtml(markdown);
+    const QString escaped = escapeRawHtml(tagShellFences(markdown));
     return escaped.contains(QStringLiteral("http"), Qt::CaseInsensitive)
                ? transformProse(escaped, true)
                : escaped;

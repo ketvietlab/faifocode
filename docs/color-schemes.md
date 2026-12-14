@@ -566,7 +566,8 @@ canonical document highlighter; it compares cached styles on ordinary text
 updates and rehighlights only when the scheme changes. The Markdown preview and the
 transcript colour fenced code with the built-in schemes too, and a fenced block
 without a language whose lines read as shell commands is coloured as shell
-(`markUntaggedShellBlocks`). Existing Quick roots, transcript models, documents
+(`tagShellFences`, on the Markdown source, since Qt keeps no boundary between
+adjacent fenced blocks). Existing Quick roots, transcript models, documents
 and text selections remain in place.
 
 Mermaid jobs capture the full color configuration when requested; the cache key

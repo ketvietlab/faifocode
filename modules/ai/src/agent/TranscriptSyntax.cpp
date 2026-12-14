@@ -22,7 +22,6 @@ void applyTranscriptSyntax(QTextDocument* document, faifo::Theme theme,
                            const ColorScheme* resolved) {
     if (!document)
         return;
-    markUntaggedShellBlocks(document);
     static const auto light = resolveColorScheme(builtinColorScheme(SchemeKind::Light));
     static const auto dark = resolveColorScheme(builtinColorScheme(SchemeKind::Dark));
     applySchemeDocumentSyntax(document, resolved                      ? *resolved

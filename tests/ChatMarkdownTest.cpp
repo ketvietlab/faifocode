@@ -230,27 +230,28 @@ class ChatMarkdownTest final : public QObject {
     // and tagged code keep their language.
     void untaggedShellBlocksAreColoured() {
         QTextDocument document;
-        document.setMarkdown(QStringLiteral("Recreate the container:\n\n"
-                                            "```\n"
-                                            "# Published for the load balancer\n"
-                                            "docker rm -f web\n"
-                                            "docker run -d --name web \\\n"
-                                            "  -p 3000:3000 \\\n"
-                                            "  \"$IMAGE\"\n"
-                                            "for TRY in $(seq 1 30); do\n"
-                                            "  CODE=$(curl -s http://127.0.0.1:3000/ready)\n"
-                                            "  if [ \"$CODE\" = 200 ]; then\n"
-                                            "    break\n"
-                                            "  fi\n"
-                                            "done\n"
-                                            "```\n\n"
-                                            "Its answer:\n\n"
-                                            "```\n"
-                                            "{\"ok\": true, \"code\": 200}\n"
-                                            "```\n\n"
-                                            "```python\n"
-                                            "print(1)\n"
-                                            "```\n"));
+        document.setMarkdown(faifocode::chat_markdown::prepareForDisplay(
+            QStringLiteral("Recreate the container:\n\n"
+                           "```\n"
+                           "# Published for the load balancer\n"
+                           "docker rm -f web\n"
+                           "docker run -d --name web \\\n"
+                           "  -p 3000:3000 \\\n"
+                           "  \"$IMAGE\"\n"
+                           "for TRY in $(seq 1 30); do\n"
+                           "  CODE=$(curl -s http://127.0.0.1:3000/ready)\n"
+                           "  if [ \"$CODE\" = 200 ]; then\n"
+                           "    break\n"
+                           "  fi\n"
+                           "done\n"
+                           "```\n\n"
+                           "Its answer:\n\n"
+                           "```\n"
+                           "{\"ok\": true, \"code\": 200}\n"
+                           "```\n\n"
+                           "```python\n"
+                           "print(1)\n"
+                           "```\n")));
         faifocode::applyTranscriptSyntax(&document, faifo::Theme::Dark);
         const auto languageOf = [&document](const QString& line) {
             for (auto block = document.begin(); block.isValid(); block = block.next())

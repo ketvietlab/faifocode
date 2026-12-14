@@ -358,8 +358,7 @@ void MarkdownPreviewPane::renderNow() {
     const bool rebuild = !hasRenderedDocument_ || renderedMarkdown_ != prepared.markdown ||
                          renderedFilePath_ != filePath_;
     if (rebuild) {
-        browser_->document()->setMarkdown(prepared.markdown, markdownFeatures);
-        markUntaggedShellBlocks(browser_->document());
+        browser_->document()->setMarkdown(tagShellFences(prepared.markdown), markdownFeatures);
         hasRenderedDocument_ = true;
         renderedMarkdown_ = prepared.markdown;
         renderedFilePath_ = filePath_;

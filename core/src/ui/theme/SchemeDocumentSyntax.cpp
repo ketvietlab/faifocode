@@ -3,7 +3,6 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QTextBlock>
-#include <QTextCursor>
 #include <QTextDocument>
 namespace faifocode {
 namespace {
@@ -48,66 +47,6 @@ bool looksLikeShell(const QStringList& lines) {
     return commands > 0 && commands * 5 >= counted * 4;
 }
 
-// A fenced block without a language that reads as shell is highlighted as shell. Agents often
-// leave the language off a command listing.
-QList<QTextBlock> untaggedShellBlocks(QTextDocument* document) {
-    const auto untagged = [](const QTextBlock& block) {
-        const auto format = block.blockFormat();
-        return format.hasProperty(QTextFormat::BlockCodeLanguage) &&
-               format.property(QTextFormat::BlockCodeLanguage).toString().trimmed().isEmpty();
-    };
-    QTextCursor edit(document);
-    bool editing = false;
-    QList<QTextBlock> marked;
-    for (auto block = document->begin(); block.isValid();) {
-        if (!untagged(block)) {
-            block = block.next();
-            continue;
-        }
-        QList<QTextBlock> code;
-        QStringList lines;
-        const auto fence = block.blockFormat().property(QTextFormat::BlockCodeFence);
-        for (; block.isValid() && untagged(block) &&
-               block.blockFormat().property(QTextFormat::BlockCodeFence) == fence;
-             block = block.next()) {
-            code.append(block);
-            lines.append(block.text());
-        }
-        if (!looksLikeShell(lines))
-            continue;
-        if (!editing) {
-            edit.beginEditBlock();
-            editing = true;
-        }
-        for (const auto& line : code) {
-            auto format = line.blockFormat();
-            format.setProperty(QTextFormat::BlockCodeLanguage, QStringLiteral("shell"));
-            QTextCursor(line).setBlockFormat(format);
-            marked.append(line);
-        }
-    }
-    if (editing)
-        edit.endEditBlock();
-    return marked;
-}
-
-QString roleName(faifo::SyntaxRole role) {
-    switch (role) {
-    case faifo::SyntaxRole::Keyword:
-        return QStringLiteral("keyword");
-    case faifo::SyntaxRole::String:
-        return QStringLiteral("string");
-    case faifo::SyntaxRole::Number:
-        return QStringLiteral("number");
-    case faifo::SyntaxRole::Type:
-        return QStringLiteral("type");
-    case faifo::SyntaxRole::Comment:
-        return QStringLiteral("comment");
-    case faifo::SyntaxRole::Attribute:
-        return QStringLiteral("attribute");
-    }
-    return {};
-}
 class SchemeDocumentSyntax final : public QSyntaxHighlighter {
   public:
     explicit SchemeDocumentSyntax(QTextDocument* document) : QSyntaxHighlighter(document) {
@@ -180,14 +119,35 @@ void applySchemeDocumentSyntax(QTextDocument* document, const ColorScheme& schem
     static_cast<SchemeDocumentSyntax*>(highlighter)->update(scheme, enabled);
 }
 
-void markUntaggedShellBlocks(QTextDocument* document) {
-    if (!document)
-        return;
-    const auto marked = untaggedShellBlocks(document);
-    // The highlighter does not always follow a change to block formats alone.
-    if (auto* highlighter = document->findChild<QSyntaxHighlighter*>(
-            QStringLiteral("ketSchemeDocumentSyntax"), Qt::FindDirectChildrenOnly))
-        for (const QTextBlock& block : marked)
-            highlighter->rehighlightBlock(block);
+QString tagShellFences(const QString& markdown) {
+    if (!markdown.contains(QStringLiteral("```")) && !markdown.contains(QStringLiteral("~~~")))
+        return markdown;
+    static const QRegularExpression opening(QStringLiteral(R"(^(\s*)(`{3,}|~{3,})(.*)$)"));
+    QStringList lines = markdown.split(u'\n');
+    bool changed = false;
+    for (qsizetype index = 0; index < lines.size(); ++index) {
+        const auto fence = opening.match(lines.at(index));
+        if (!fence.hasMatch())
+            continue;
+        const QString marker = fence.captured(2);
+        const QString info = fence.captured(3).trimmed();
+        // A backtick fence's info string cannot contain a backtick: "```a```" is a code span.
+        if (marker.front() == u'`' && info.contains(u'`'))
+            continue;
+        qsizetype end = index + 1;
+        for (; end < lines.size(); ++end) {
+            const QString closing = lines.at(end).trimmed();
+            if (closing.size() >= marker.size() &&
+                closing == QString(closing.size(), marker.front()))
+                break;
+        }
+        // A fence still open at the end (a streaming answer) is code to the end.
+        if (info.isEmpty() && looksLikeShell(lines.mid(index + 1, end - index - 1))) {
+            lines[index] = fence.captured(1) + marker + QStringLiteral("shell");
+            changed = true;
+        }
+        index = end;
+    }
+    return changed ? lines.join(u'\n') : markdown;
 }
 } // namespace faifocode
