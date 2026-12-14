@@ -554,6 +554,10 @@ class TranscriptFileOpeningTest final : public QObject {
                                               bool clickRendered = false) {
             QSignalSpy messages(desktop.statusBar(), &QStatusBar::messageChanged);
             QSignalSpy refusals(workspace, &faifocode::AgentWorkspaceView::composerErrorOccurred);
+            QSignalSpy recordedOpens(workspace,
+                                     &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
+            QSignalSpy plainOpens(workspace, &faifocode::AgentWorkspaceView::fileOpenRequested);
+            QString where;
             QObject* body = nullptr;
             QTRY_VERIFY((body = readingItem(workspace->quickView()->rootObject(), readingItem)));
             if (clickRendered) {
@@ -572,8 +576,32 @@ class TranscriptFileOpeningTest final : public QObject {
                 const QPointF point(rect.left() +
                                         textLine.cursorToX(position() - block.position() + 1),
                                     rect.top() + textLine.y() + textLine.height() / 2);
-                QTest::mouseClick(workspace->quickView(), Qt::LeftButton, Qt::NoModifier,
-                                  item->mapToScene(point).toPoint());
+                // The transcript follows its tail, and rows still being measured can leave the
+                // message above the visible part: scroll it in before clicking.
+                auto* view = workspace->quickView();
+                QQuickItem* list = item->parentItem();
+                while (list && !list->property("followTail").isValid())
+                    list = list->parentItem();
+                const auto inView = [&] {
+                    return QRect(QPoint(), view->size())
+                        .contains(item->mapToScene(point).toPoint());
+                };
+                QTRY_VERIFY([&] {
+                    if (inView() || !list)
+                        return inView();
+                    list->setProperty("followTail", false);
+                    list->setProperty("contentY", list->property("contentY").toReal() +
+                                                      item->mapToScene(point).y() -
+                                                      view->height() / 3.0);
+                    return inView();
+                }());
+                const auto scene = item->mapToScene(point).toPoint();
+                where = QStringLiteral("(%1,%2) in %3x%4")
+                            .arg(scene.x())
+                            .arg(scene.y())
+                            .arg(workspace->quickView()->width())
+                            .arg(workspace->quickView()->height());
+                QTest::mouseClick(workspace->quickView(), Qt::LeftButton, Qt::NoModifier, scene);
             } else {
                 QVERIFY(QMetaObject::invokeMethod(body, "activateLink", Q_ARG(QVariant, link)));
             }
@@ -590,11 +618,24 @@ class TranscriptFileOpeningTest final : public QObject {
                     messages.isEmpty() ? QString{} : messages.first().first().toString();
                 const auto refusal =
                     refusals.isEmpty() ? QString{} : refusals.first().first().toString();
+                QStringList statuses;
+                for (const auto& message : messages)
+                    statuses << message.first().toString();
+                const auto* tabs = desktop.findChild<QTabWidget*>("agentDetailTabs");
+                const auto* current = tabs ? tabs->currentWidget() : nullptr;
+                const auto* editor = qobject_cast<const faifocode::EditorWidget*>(current);
                 const auto detail =
-                    QStringLiteral("Link %1 did not open at line %2. Status: %3. Refusal: %4")
+                    QStringLiteral("Link %1 did not open at line %2. Status: %3. Refusal: %4. "
+                                   "Click %5, recorded %6, plain %7, current %8 %9:%10")
                         .arg(link)
                         .arg(line)
-                        .arg(status, refusal);
+                        .arg(statuses.join(" | "), refusal, where)
+                        .arg(recordedOpens.size())
+                        .arg(plainOpens.size())
+                        .arg(current ? QString::fromLatin1(current->metaObject()->className())
+                                     : QStringLiteral("none"),
+                             editor ? editor->document().filePath() : QString{})
+                        .arg(editor ? editor->currentLine() : -1);
                 QFAIL(qPrintable(detail));
             }
         };
