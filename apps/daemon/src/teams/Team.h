@@ -10,9 +10,11 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <optional>
 
 namespace faifocode::daemon::teams {
@@ -336,6 +338,17 @@ struct Task final {
     // a paired phone asks for.
     qint64 changedRevision{0};
 };
+
+// Whether the task's newest entry already says this: a retried step that fails the same way
+// records it once, so a retry loop does not grow the team with every attempt.
+[[nodiscard]] bool repeatsLastHistory(const Task& task, const QString& actor, const QString& kind,
+                                      const QString& text, const QJsonObject& data = {});
+// Drops the daemon's consecutive repeats of one "worktree" entry, keeping the first. Earlier
+// versions recorded every retried move. Only entries after the last index that has a whole
+// text in the journal (`wholeTextEntries`, asked only when there is a repeat) are dropped:
+// that text is stored by index. Returns the number of entries dropped.
+qsizetype collapseRepeatedWorktreeHistory(Task& task,
+                                          const std::function<QSet<qsizetype>()>& wholeTextEntries);
 
 struct Decision final {
     QString id;
