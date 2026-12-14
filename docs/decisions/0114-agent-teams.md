@@ -51,7 +51,12 @@ and a digest instead of status messages — and leaves messaging as it is.
   daemon creates or reuses that worktree at team creation and before each leader turn,
   including turns started by the team, and fast-forwards the leader's branch to the
   fetched integration branch; a leader branch with no commits of its own follows it with
-  `reset --keep`. Git preparation runs on the daemon's team Git worker. The primary
+  `reset --keep`. Uncommitted and untracked files in the leader's checkout move along
+  unless the update would overwrite them; then, or when the branch has commits of its
+  own, the checkout stays where it is and the leader's turn still runs there. The
+  journal records `conversation.checkout_blocked` with `turn_runs` and the colliding
+  files, and the turn input tells the leader why and to keep notes in the team plan.
+  Git preparation runs on the daemon's team Git worker. The primary
   checkout and any checkout of the integration branch keep their branch and local work.
   A repository or integration branch change reselects the checkout when the leader is
   idle, or before its next turn if one is active. Local changes, unpublished commits

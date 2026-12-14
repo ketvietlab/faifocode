@@ -738,10 +738,10 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(leaderEdit.exists());
     }
 
-    void unsafeIntegrationUpdatesAreRefused_data() {
+    void unsafeIntegrationUpdatesLeaveTheCheckoutAndRunTheTurn_data() {
         QTest::addColumn<QString>("condition");
         QTest::addColumn<QString>("reason");
-        QTest::newRow("dirty") << QStringLiteral("dirty") << QStringLiteral("uncommitted");
+        QTest::newRow("colliding file") << QStringLiteral("collision") << QStringLiteral("collide");
         QTest::newRow("ahead") << QStringLiteral("ahead") << QStringLiteral("commits outside");
         QTest::newRow("diverged") << QStringLiteral("diverged")
                                   << QStringLiteral("commits outside");
@@ -749,7 +749,10 @@ class TeamLeaderCheckoutTest final : public QObject {
             << QStringLiteral("conflict") << QStringLiteral("Finish or abort");
     }
 
-    void unsafeIntegrationUpdatesAreRefused() {
+    // An update that would lose or overwrite something in the leader's checkout is not made, but
+    // the leader's turn still runs there and is told why, instead of failing until the checkout
+    // is cleaned.
+    void unsafeIntegrationUpdatesLeaveTheCheckoutAndRunTheTurn() {
         QFETCH(QString, condition);
         QFETCH(QString, reason);
         Fixture fixture;
@@ -758,17 +761,19 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString publisher = fixture.directory.filePath("publisher");
         seedRepository(repo);
         clonePublisher(repo, publisher);
-        const auto created = create(fixture, repo);
+        const auto created = create(fixture, repo, "Ship the cart");
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const QString leader = leaderOf(created);
         QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
         const auto initial = executionOf(fixture, leader);
         const QString checkout = initial.worktreePath;
         const QString original = ref(checkout, "HEAD");
-        QFile local(QDir(checkout).filePath("local"));
-        if (condition == "dirty") {
+        if (condition == "collision") {
+            // The leader wrote a file that integration now adds as well.
+            QFile local(QDir(checkout).filePath("same-file"));
             QVERIFY(local.open(QIODevice::WriteOnly));
-            QCOMPARE(local.write("unpushed"), 8);
+            QCOMPARE(local.write("leader's plan"), 13);
             local.close();
         } else {
             commitFile(checkout, "same-file", "local");
@@ -786,17 +791,58 @@ class TeamLeaderCheckoutTest final : public QObject {
         }
         const QString localHead = ref(checkout, "HEAD");
         const auto state = output(checkout, {"status", "--porcelain"});
-        if (condition != "dirty")
+        if (condition != "collision")
             QVERIFY(localHead != original);
-        const auto refused = turn(fixture, leader, initial.contextRevision);
-        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("team_checkout_blocked"));
-        QVERIFY2(refused.value("error_message").toString().contains(reason),
-                 qPrintable(text(refused)));
+        const auto ran = turn(fixture, leader, initial.contextRevision);
+        QVERIFY2(ran.value("ok").toBool(), qPrintable(text(ran)));
         QCOMPARE(ref(checkout, "HEAD"), localHead);
         QCOMPARE(output(checkout, {"status", "--porcelain"}), state);
         QCOMPARE(ref(checkout, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
-        QCOMPARE(fixture.count(leader, "user.message"), 0);
-        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
+        QCOMPARE(executionOf(fixture, leader).worktreePath, checkout);
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 2);
+        const auto notices = fixture.payloads(leader, "conversation.checkout_blocked");
+        QCOMPARE(notices.size(), 1);
+        QVERIFY(notices.first().value("turn_runs").toBool());
+        QVERIFY2(notices.first().value("reason").toString().contains(reason),
+                 qPrintable(text(notices.first())));
+        if (condition == "collision")
+            QVERIFY(notices.first().value("reason").toString().contains("same-file"));
+        // The leader reads why, and where its notes belong.
+        const auto log = QString::fromUtf8(logText(fixture.claudeLog));
+        QVERIFY(log.contains("your checkout was not updated to the integration branch"));
+        QVERIFY(log.contains("team_plan_write"));
+    }
+
+    // Files the leader left in its checkout move along with integration when nothing collides.
+    void anUntrackedFileFollowsTheLeadersCheckout() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        const auto created = create(fixture, repo, "Ship the cart");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE(executionOf(fixture, leader).contextRevision, 2);
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
+        const auto initial = executionOf(fixture, leader);
+        const QString checkout = initial.worktreePath;
+        QVERIFY(QDir(checkout).mkpath("docs"));
+        QFile notes(QDir(checkout).filePath("docs/module-map.md"));
+        QVERIFY(notes.open(QIODevice::WriteOnly));
+        QCOMPARE(notes.write("# Map\n"), 6);
+        notes.close();
+        commitFile(publisher, "integrated", "remote");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        const auto ran = turn(fixture, leader, initial.contextRevision);
+        QVERIFY2(ran.value("ok").toBool(), qPrintable(text(ran)));
+        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+        QVERIFY(notes.exists());
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 2);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 0);
+        QVERIFY(!QString::fromUtf8(logText(fixture.claudeLog))
+                     .contains("your checkout was not updated to the integration branch"));
     }
 
     void taskDiffUsesTheRemoteMergeBaseWhenTheLocalBranchLags() {

@@ -287,7 +287,12 @@ QString conversationContext(const QString& number, const TeamRoleContext& contex
                             "You merge each Ready task into %1 in dependency order and hand "
                             "conflicts back to their owners. Merge into no other branch."))
                      .arg(context.integrationBranch)
-              << QStringLiteral("Merging %1 onward is the user's.").arg(context.integrationBranch);
+              << QStringLiteral("Merging %1 onward is the user's.").arg(context.integrationBranch)
+              << QStringLiteral(
+                     "Your checkout is the team's copy of %1, updated before each of your turns: "
+                     "keep it clean. Record plans and notes in the team plan, not as files in "
+                     "the checkout, and leave code changes to tasks.")
+                     .arg(context.integrationBranch);
     }
     if (context.language == QStringLiteral("vi") || context.language == QStringLiteral("en"))
         lines << QStringLiteral(

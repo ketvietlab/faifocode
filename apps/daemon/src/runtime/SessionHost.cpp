@@ -1717,6 +1717,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                         "with team_plan_write when the plan changes. Create, "
                                         "assign and update tasks through the usual team tools.")}});
         }
+        if (const auto note = leaderTeam ? leaderCheckoutNote(*it) : QString{}; !note.isEmpty())
+            input.append(QJsonObject{{"type", "text"}, {"text", note}});
     }
 
     const auto* decisionRound = planningAuthor ? leaderTeam->activePlanningRound() : nullptr;

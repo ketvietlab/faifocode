@@ -623,8 +623,9 @@ integration branch holds neither the leader nor an assignment up, branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
 while other commands get replies, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
-Its bare-origin fixtures verify creation and polling fast-forwards, refusal with
-uncommitted changes, unpublished commits, divergence and an actual merge conflict,
+Its bare-origin fixtures verify creation and polling fast-forwards, an untracked file
+that follows the leader's branch, and a leader turn that still runs on its checkout when
+a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
 Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
 The Agent Workspace View suite checks the locked control with both the configured

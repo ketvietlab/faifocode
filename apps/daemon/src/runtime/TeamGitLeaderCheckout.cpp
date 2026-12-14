@@ -166,13 +166,36 @@ bool hasCommit(const QString& repository, const QString& ref) {
         .has_value();
 }
 
+// The local changes in `checkout`, as paths, at most `limit` of them.
+QStringList localChanges(const QString& checkout, const qsizetype limit = 5) {
+    QStringList paths;
+    const auto status = output(checkout, {"status", "--porcelain", "-z", "--untracked-files=all",
+                                          "--ignore-submodules=none"});
+    if (!status)
+        return paths;
+    const auto entries = status->split(QChar::Null, Qt::SkipEmptyParts);
+    for (qsizetype i = 0; i < entries.size() && paths.size() < limit; ++i) {
+        const auto& entry = entries.at(i);
+        if (entry.size() > 3)
+            paths.append(entry.mid(3));
+        if (entry.startsWith(u'R') || entry.startsWith(u'C'))
+            ++i; // The rename's source path follows.
+    }
+    return paths;
+}
+
+QString namedChanges(const QStringList& paths) {
+    return paths.isEmpty() ? QString{} : QStringLiteral(" (%1)").arg(paths.join(", "));
+}
+
 // Fast-forwards `branch`, checked out in `checkout`, to `commit`, the tip of `upstream`. With
 // `follow`, a branch that cannot fast-forward but holds no commit of its own (every commit is on
 // another branch or a remote) moves to `commit` instead: the leader's branch after the team's
-// integration branch changed or was rewritten.
+// integration branch changed or was rewritten. With `keepLocalChanges`, uncommitted and untracked
+// files stay and move along unless the update would overwrite them, which Git refuses.
 QString fastForward(const QString& checkout, const QString& branch, const QString& commit,
                     const QString& upstream, const QSet<QString>& busyCheckouts,
-                    const bool follow = false) {
+                    const bool follow = false, const bool keepLocalChanges = false) {
     if (checkoutBranch(checkout) != branch)
         return QStringLiteral("The integration checkout changed branches. Try again.");
     const QString git = worktreeGitDirectory(checkout);
@@ -188,7 +211,8 @@ QString fastForward(const QString& checkout, const QString& branch, const QStrin
                                           "--ignore-submodules=none"});
     if (!status)
         return QStringLiteral("Could not check %1 for local changes.").arg(branch);
-    if (!status->isEmpty())
+    const bool dirty = !status->isEmpty();
+    if (dirty && !keepLocalChanges)
         return QStringLiteral("Commit or set aside the uncommitted changes on %1 before syncing.")
             .arg(branch);
     const auto head = output(checkout, {"rev-parse", "--verify", "HEAD"});
@@ -214,13 +238,35 @@ QString fastForward(const QString& checkout, const QString& branch, const QStrin
     if (busyCheckouts.contains(checkout))
         return QStringLiteral("Finish the active turn or background tasks on %1 before syncing.")
             .arg(branch);
+    const auto collision = [&] {
+        return QStringLiteral("The uncommitted files%2 on %1 collide with %3. Commit them, move "
+                              "notes into the team plan, or remove them.")
+            .arg(branch, namedChanges(localChanges(checkout)), upstream);
+    };
+    if (move && dirty) {
+        // `reset --keep` keeps tracked changes it would not overwrite but may replace an
+        // untracked file that `commit` adds, so those are checked here.
+        QStringList untracked;
+        const auto listed =
+            output(checkout, {"ls-files", "-z", "--others", "--exclude-standard", "--directory"});
+        for (const auto& path : listed.value_or(QString{}).split(QChar::Null, Qt::SkipEmptyParts))
+            untracked.append(path);
+        if (!untracked.isEmpty()) {
+            const auto incoming =
+                output(checkout,
+                       QStringList{"ls-tree", "-r", "--name-only", "-z", commit, "--"} + untracked);
+            if (!incoming || !incoming->isEmpty())
+                return collision();
+        }
+    }
     if (checkoutBranch(checkout) != branch ||
         !output(checkout, move ? QStringList{"reset", "--keep", "--end-of-options", commit}
                                : QStringList{"merge", "--ff-only", "--no-autostash",
                                              "--no-overwrite-ignore", "--no-edit", "--", commit}))
-        return QStringLiteral(
-                   "Could not fast-forward %1 safely. Check its Git status and try again.")
-            .arg(branch);
+        return dirty ? collision()
+                     : QStringLiteral("Could not fast-forward %1 safely. Check its Git status "
+                                      "and try again.")
+                           .arg(branch);
     return {};
 }
 
@@ -412,10 +458,13 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         }
     }
     if (const QString refused =
-            fastForward(ready.worktree, branch, commit, upstream, busyCheckouts, /*follow=*/true);
+            fastForward(ready.worktree, branch, commit, upstream, busyCheckouts, /*follow=*/true,
+                        /*keepLocalChanges=*/true);
         !refused.isEmpty()) {
-        ready.error = refused;
+        // The leader's checkout exists on its branch; only the update waits. Its turn runs there
+        // and is told why, rather than failing until someone cleans the checkout.
         ready.notice = refused;
+        ready.unsynced = true;
         return ready;
     }
     // `git status` and `git pull` in the leader's checkout compare with the integration branch,
