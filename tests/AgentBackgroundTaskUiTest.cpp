@@ -463,9 +463,12 @@ void AgentWorkspaceViewTest::managedGitHubTaskShowsItsRun() {
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
     auto* root = view.quickView()->rootObject();
-    QQuickItem* card = nullptr;
-    QTRY_VERIFY((card = findVisualItem(root, "backgroundTaskCard_deploy")));
-    QTRY_VERIFY(card->property("meta").toString().startsWith("GitHub run · "));
+    // Cards are rebuilt as the list changes: look each one up again rather than keep it.
+    const auto meta = [root](const char* id) {
+        auto* card = findVisualItem(root, QStringLiteral("backgroundTaskCard_") + id);
+        return card ? card->property("meta").toString() : QString{};
+    };
+    QTRY_VERIFY(meta("deploy").startsWith("GitHub run · "));
 
     QSignalSpy reads(&view, &faifocode::AgentWorkspaceView::backgroundTaskOutputRequested);
     view.requestBackgroundTaskOutput("deploy");
@@ -479,9 +482,8 @@ void AgentWorkspaceViewTest::managedGitHubTaskShowsItsRun() {
     auto* output = root->findChild<QQuickItem*>("backgroundTaskOutputText");
     QVERIFY(output);
     QVERIFY(!output->isVisible());
-    auto* facts = findVisualItem(root, "backgroundTaskFacts");
-    QVERIFY(facts);
-    QTRY_VERIFY(facts->isVisible());
+    QTRY_VERIFY(findVisualItem(root, "backgroundTaskFacts") &&
+                findVisualItem(root, "backgroundTaskFacts")->isVisible());
     // A live shell job's output refreshes every 2 s; a GitHub job has none to refresh.
     QTest::qWait(2500);
     QCOMPARE(reads.count(), 1);
@@ -493,7 +495,7 @@ void AgentWorkspaceViewTest::managedGitHubTaskShowsItsRun() {
     failed.insert("ended_at", QDateTime::currentMSecsSinceEpoch());
     failed.insert("result", QVariantMap{{"outcome", "failure"}, {"conclusion", "failure"}});
     view.setBackgroundTasks({failed});
-    QTRY_COMPARE(card->property("meta").toString(), QStringLiteral("GitHub run failed · 2m 6s"));
+    QTRY_COMPARE(meta("deploy"), QStringLiteral("GitHub run failed · 2m 6s"));
 
     auto pullRequest = github("running");
     pullRequest.insert("task_id", "checks");
@@ -502,9 +504,7 @@ void AgentWorkspaceViewTest::managedGitHubTaskShowsItsRun() {
                                                 {"pull_request", 4},
                                                 {"head_commit", QString(40, u'a')}});
     view.setBackgroundTasks({pullRequest});
-    QQuickItem* checks = nullptr;
-    QTRY_VERIFY((checks = findVisualItem(root, "backgroundTaskCard_checks")));
-    QTRY_VERIFY(checks->property("meta").toString().startsWith("GitHub pull request · "));
+    QTRY_VERIFY(meta("checks").startsWith("GitHub pull request · "));
 }
 
 void AgentWorkspaceViewTest::managedTaskStatesRender_data() {
