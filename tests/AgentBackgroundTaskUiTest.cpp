@@ -436,6 +436,77 @@ void AgentWorkspaceViewTest::managedTaskOutputRetriesAfterReadError() {
     QTRY_COMPARE(footer->property("text").toString(), "Task job");
 }
 
+// A GitHub job is no shell: its card names the run, the opened card links to it on GitHub
+// instead of an empty output, and nothing polls the engine for output it does not have.
+void AgentWorkspaceViewTest::managedGitHubTaskShowsItsRun() {
+    const auto github = [](const QString& state) {
+        auto record = task("deploy", state);
+        record.insert("kind", "github");
+        record.insert("title", "Deploy bitadev rerun");
+        record.insert("started_at", QDateTime::currentMSecsSinceEpoch() - 5000);
+        record.insert("created_at", QDateTime::currentMSecsSinceEpoch() - 5000);
+        record.insert("timeout_ms", 3000000);
+        record.insert("execution", QVariantMap{{"host", "github.com"},
+                                               {"repository", "octo/widgets"},
+                                               {"run_id", "101"},
+                                               {"attempt", 2}});
+        record.remove("exit_code");
+        return record;
+    };
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.setBackgroundTaskState(access());
+    view.setBackgroundTasks({github("running")});
+    view.setProductSidebarVisible(false);
+    view.resize(900, 760);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QQuickItem* card = nullptr;
+    QTRY_VERIFY((card = findVisualItem(root, "backgroundTaskCard_deploy")));
+    QTRY_VERIFY(card->property("meta").toString().startsWith("GitHub run · "));
+
+    QSignalSpy reads(&view, &faifocode::AgentWorkspaceView::backgroundTaskOutputRequested);
+    view.requestBackgroundTaskOutput("deploy");
+    QCOMPARE(reads.count(), 1);
+    view.acceptBackgroundTaskResult(
+        "deploy", "output",
+        {{"request", QString::number(reads.last().at(2).toULongLong())}, {"output", ""}});
+    auto* open = findVisualItem(root, "backgroundTaskOpenOnGitHub");
+    QVERIFY(open);
+    QTRY_VERIFY(open->isVisible());
+    auto* output = root->findChild<QQuickItem*>("backgroundTaskOutputText");
+    QVERIFY(output);
+    QVERIFY(!output->isVisible());
+    auto* facts = findVisualItem(root, "backgroundTaskFacts");
+    QVERIFY(facts);
+    QTRY_VERIFY(facts->isVisible());
+    // A live shell job's output refreshes every 2 s; a GitHub job has none to refresh.
+    QTest::qWait(2500);
+    QCOMPARE(reads.count(), 1);
+
+    auto failed = github("failed");
+    failed.insert("error", "failure");
+    failed.insert("reason", "failure");
+    failed.insert("duration_ms", 126000);
+    failed.insert("ended_at", QDateTime::currentMSecsSinceEpoch());
+    failed.insert("result", QVariantMap{{"outcome", "failure"}, {"conclusion", "failure"}});
+    view.setBackgroundTasks({failed});
+    QTRY_COMPARE(card->property("meta").toString(), QStringLiteral("GitHub run failed · 2m 6s"));
+
+    auto pullRequest = github("running");
+    pullRequest.insert("task_id", "checks");
+    pullRequest.insert("execution", QVariantMap{{"host", "github.com"},
+                                                {"repository", "octo/widgets"},
+                                                {"pull_request", 4},
+                                                {"head_commit", QString(40, u'a')}});
+    view.setBackgroundTasks({pullRequest});
+    QQuickItem* checks = nullptr;
+    QTRY_VERIFY((checks = findVisualItem(root, "backgroundTaskCard_checks")));
+    QTRY_VERIFY(checks->property("meta").toString().startsWith("GitHub pull request · "));
+}
+
 void AgentWorkspaceViewTest::managedTaskStatesRender_data() {
     QTest::addColumn<bool>("dark");
     QTest::addColumn<int>("width");
