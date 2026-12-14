@@ -2,6 +2,7 @@
 #include "runtime/WorkspacePullRequests.h"
 
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPullRequestBatch.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
 
@@ -185,9 +186,21 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
         expectations.insert(link.url, {.branch = link.branch, .integration = link.base});
     }
 
-    const auto facts =
-        team_pull_requests::ask(checkout, urls, program, {.requestMs = lookupMs, .batchMs = readMs},
-                                cancelled, expectations);
+    // A team can have dozens of pull requests: read them in one request per repository, and
+    // only what that left out one by one. A conversation has one or two, read with their runs.
+    QHash<QString, teams::PullRequestFact> facts;
+    QElapsedTimer clock;
+    clock.start();
+    if (checkout.isEmpty())
+        facts = team_pull_requests::askBatch(urls, program, readMs, cancelled);
+    urls.removeIf([&facts](const QString& url) { return facts.contains(url); });
+    if (!urls.isEmpty())
+        facts.insert(team_pull_requests::ask(
+            checkout, urls, program,
+            {.requestMs = lookupMs,
+             .batchMs =
+                 checkout.isEmpty() ? int(std::max<qint64>(0, readMs - clock.elapsed())) : readMs},
+            cancelled, expectations));
     if (!checkout.isEmpty() && !links.isEmpty()) {
         const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
         const auto branch =

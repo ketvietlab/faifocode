@@ -1,9 +1,10 @@
-// T-23: a team has one or two reviewers. Each task in review goes to exactly one of them, two
+// T-23: a team has up to two reviewers. Each task in review goes to exactly one of them, two
 // tasks are reviewed at the same time, a task's next round goes to the reviewer of its last
-// one, and a reviewer that leaves hands its reviews over. The coordinator runs on a real
-// journal with a fake runtime; no provider is started.
+// one, and a reviewer that leaves hands its reviews over. With none, the leader reviews. The
+// coordinator runs on a real journal with a fake runtime; no provider is started.
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QFile>
@@ -88,7 +89,7 @@ class TeamReviewersTest final : public QObject {
         QVERIFY(team_ > 0);
     }
 
-    // Criterion 1: one or two, refused in words past that and below it.
+    // Criterion 1: up to two, refused in words past that; none only when the leader can review.
     void aTeamHasOneOrTwoReviewers() {
         Team three = standardTeam();
         three.name = "Three";
@@ -101,9 +102,10 @@ class TeamReviewersTest final : public QObject {
         QCOMPARE(refused.error->code, QStringLiteral("role_taken"));
         QCOMPARE(refused.error->message, QStringLiteral("A team has at most two reviewers."));
 
+        // The leader runs on Codex without Full access: it cannot review in the reviewer's place.
         const auto last = teams_->removeMember(team_, "rev", "user");
-        QCOMPARE(last.error.value_or(TeamError{}).code, QStringLiteral("last_reviewer"));
-        QVERIFY(last.error->message.contains("at least one reviewer"));
+        QCOMPARE(last.error.value_or(TeamError{}).code, QStringLiteral("reviewer_unsupported"));
+        QVERIFY(last.error->message.contains("the leader reviews"));
         QVERIFY(addReviewer("rev2"));
         QCOMPARE(team().count(role::reviewer), 2);
         QCOMPARE(team().reviews.size(), 2);
@@ -326,6 +328,89 @@ class TeamReviewersTest final : public QObject {
         QCOMPARE(slot("rev2").reviewing, one);
         QCOMPARE(task(one).round, 1);
         QCOMPARE(reviewsTo("rev2").size(), 1);
+    }
+
+    // A team without a reviewer: its leader holds the one review slot and reviews in its own
+    // conversation, where it is; its verdict moves the task as a reviewer's does, sealed as the
+    // leader's review. The slot survives a restart.
+    void theLeaderReviewsWhenTheTeamHasNoReviewer() {
+        host_.add("lead", "claude");
+        QVERIFY(teams_->removeMember(team_, "rev", "user").ok());
+        QCOMPARE(team().count(role::reviewer), 0);
+        QVERIFY(!team().paused);
+        QCOMPARE(team().reviews.size(), 1);
+        QCOMPARE(team().reviews.first().reviewer, QStringLiteral("lead"));
+        QCOMPARE(TeamCoordinator::reviewerFor(team(), "dev1"), QStringLiteral("lead"));
+
+        const QString one = inReview("One", "dev1");
+        QCOMPARE(slot("lead").reviewing, one);
+        QCOMPARE(reviewsTo("lead").size(), 1);
+        const TeamMessage request = reviewsTo("lead").first();
+        QVERIFY(request.expectReply);
+        QVERIFY(request.pointAt.isEmpty());
+        QVERIFY(request.body.startsWith("The team has no reviewer, so you review this task"));
+
+        reload();
+        QCOMPARE(slot("lead").reviewing, one);
+        finishReview(*teams_, "lead", "Fine.\nVerdict: no findings", true);
+        QCOMPARE(task(one).state, state::ready);
+        QVERIFY(task(one).acceptance);
+        QCOMPARE(task(one).acceptance->source, QStringLiteral("leader_review"));
+        QCOMPARE(task(one).acceptance->actor, QStringLiteral("lead"));
+        QVERIFY(completion::valid(team(), task(one)));
+
+        // Findings go back to the owner, as a reviewer's do.
+        const QString two = inReview("Two", "dev2");
+        QCOMPARE(slot("lead").reviewing, two);
+        finishReview(*teams_, "lead", "A bug.\nVerdict: findings", false);
+        QCOMPARE(task(two).state, state::inProgress);
+        QCOMPARE(reviewsTo("dev2").size(), 1);
+    }
+
+    // A reviewer that joins takes the leader's reviews over, the one in flight first and
+    // asked again as the same round; the leader's late answer changes nothing. The last
+    // reviewer that leaves hands them back to the leader.
+    void aReviewerTakesTheLeadersReviewsOverAndHandsThemBack() {
+        host_.add("lead", "claude");
+        QVERIFY(teams_->removeMember(team_, "rev", "user").ok());
+        const QString one = inReview("One", "dev1");
+        const QString two = inReview("Two", "dev2");
+        QCOMPARE(slot("lead").reviewing, one);
+        QCOMPARE(slot("lead").queue, QStringList{two});
+        const QString late = slot("lead").message;
+
+        QVERIFY(addReviewer("rev2"));
+        QVERIFY(!team().reviewSlot("lead"));
+        QCOMPARE(team().reviews.size(), 1);
+        QCOMPARE(slot("rev2").reviewing, one);
+        QCOMPARE(slot("rev2").queue, QStringList{two});
+        QCOMPARE(task(one).round, 1);
+        teams_->reviewFinished("lead", late, "Verdict: no findings", true);
+        QCOMPARE(task(one).state, state::inReview);
+
+        QVERIFY(teams_->removeMember(team_, "rev2", "user").ok());
+        QCOMPARE(team().reviews.size(), 1);
+        QCOMPARE(slot("lead").reviewing, one);
+        QCOMPARE(slot("lead").queue, QStringList{two});
+        QCOMPARE(task(one).round, 1);
+        QCOMPARE(reviewsTo("lead").size(), 2);
+    }
+
+    // A deleted last reviewer leaves the reviews to a leader that can review, without a pause;
+    // a leader that cannot leaves the team paused for a reviewer, as before.
+    void aDeletedLastReviewerPausesOnlyWhenTheLeaderCannotReview() {
+        const QString one = inReview("One", "dev1");
+        host_.add("lead", "claude");
+        teams_->conversationDeleted("rev");
+        QVERIFY(!team().paused);
+        QCOMPARE(slot("lead").reviewing, one);
+
+        init();
+        inReview("Two", "dev1");
+        teams_->conversationDeleted("rev");
+        QVERIFY(team().paused);
+        QCOMPARE(team().pausedReason, QStringLiteral("empty_role"));
+        QVERIFY(team().reviews.isEmpty());
     }
 
     // Criterion 5: "reviewer" names the reviewer of the sender's work, or no one.

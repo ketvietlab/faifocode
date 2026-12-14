@@ -385,14 +385,15 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
             member.lane = member.name;
         members.append(member);
     }
-    // T-23: "reviewers" names one or two; a plan without it names one as "reviewer".
+    // T-23: "reviewers" names up to two; a plan without it names one as "reviewer". An empty
+    // list is a team without a reviewer, whose leader reviews.
     const QJsonArray reviewers =
         plan.contains(QStringLiteral("reviewers"))
             ? plan.value(QStringLiteral("reviewers")).toArray()
             : QJsonArray{plan.value(QStringLiteral("reviewer")).toObject()};
-    if (reviewers.isEmpty() || reviewers.size() > teams::maximumReviewers)
+    if (reviewers.size() > teams::maximumReviewers)
         return failure(QStringLiteral("invalid_payload"),
-                       QStringLiteral("A team has one or two reviewers."), teams::role::reviewer);
+                       QStringLiteral("A team has at most two reviewers."), teams::role::reviewer);
     for (qsizetype index = 0; index < reviewers.size(); ++index)
         members.append(planOf(teams::role::reviewer, reviewers.at(index).toObject(),
                               reviewers.size() == 1
@@ -405,6 +406,14 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
         if (!knownProvider(member.provider))
             return failure(QStringLiteral("provider_unavailable"),
                            QStringLiteral("Choose the agent of the %1.").arg(member.role),
+                           member.role);
+        // Without a reviewer the leader reviews, under the team's own policy.
+        if (member.role == teams::role::leader && reviewers.isEmpty() &&
+            !reviewer::supported(member.provider,
+                                 payload.value(QStringLiteral("execution_policy")).toString()))
+            return failure(QStringLiteral("reviewer_unsupported"),
+                           QStringLiteral("With no reviewer the leader reviews the tasks. %1")
+                               .arg(reviewer::unsupportedMessage(member.provider)),
                            member.role);
         // The team's policy is validated below; a Codex reviewer needs it to be Full access.
         if (member.role == teams::role::reviewer &&

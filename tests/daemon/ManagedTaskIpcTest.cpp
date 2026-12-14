@@ -10,6 +10,7 @@
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
 #include "runtime/ManagedTaskBridge.h"
+#include "runtime/ManagedTaskRuntime.h"
 #include "runtime/SessionHost.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
@@ -75,6 +76,16 @@ class Client final {
 class ManagedTaskIpcTest final : public QObject {
     Q_OBJECT
   private slots:
+    // A workflow run has no event stream to wake its monitor: a run that ended must be seen
+    // within seconds, not after a pull request's longer wait.
+    void workflowRunsAreReadMoreOftenThanPullRequests() {
+        const qint64 run = ManagedTaskRuntime::gitHubPollingMs({{"run_id", "101"}, {"attempt", 2}});
+        const qint64 pullRequest =
+            ManagedTaskRuntime::gitHubPollingMs({{"pull_request", 4}, {"head_commit", "a"}});
+        QVERIFY(run <= 10000);
+        QCOMPARE(pullRequest, 30000);
+    }
+
     void verifiedCleanupUsesAnIsolatedReadOnlyChild_data() {
         QTest::addColumn<QString>("provider");
         QTest::addColumn<int>("attempt");

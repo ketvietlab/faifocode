@@ -652,8 +652,8 @@ explorer, Quick search or Source Control opens in the Editor view, Open file in 
 too, and Git > Source Control and the Changes tab's Open Source Control open the Git view (a
 folder without Git keeps the Source Control screen). Column widths come from
 `ConversationViewLayout`: below a 1600-point window the explorer or change list is 211 points,
-15% narrower; from 1600 it keeps 248 and the conversation beside Editor and Git takes 40% of
-the workspace, from 480 to 720 points. The content keeps at least 280 points: a narrow window
+15% narrower; from 1600 it keeps 248 and the conversation beside Editor and Git takes 32% of
+the workspace, from 384 to 576 points. The content keeps at least 280 points: a narrow window
 drops the explorer first, then narrows the conversation to 240. The sidebar narrows at the same
 breakpoint (above). Widths the user drags the explorer or change list and the conversation to
 replace these defaults for the window (in points, so they follow the zoom), shared by Editor and
@@ -666,7 +666,13 @@ The local desktop reads `pull_requests.get` for a team ID or the selected
 conversation's Engine session ID, and refreshes its snapshot on
 `pull_requests.changed`. The Engine projects verified GitHub monitor facts for
 recorded team links. The full reads keep their own refresh interval so a
-monitor update can refresh one PR while other rows are still due. For a
+monitor update can refresh one PR while other rows are still due. They run on
+their own worker, not behind the team monitor's queue. A team's full read asks
+GitHub once per repository through `gh api graphql` (up to 50 PRs per request,
+state, head, branches and check rollup) and reads only what that answer leaves
+out one PR at a time, starting with the PRs the current snapshot lacks so a read
+cut short by its time budget does not starve the same ones. Team rows read this
+way take CI from the check rollup only. For a
 conversation the Engine performs a bounded lookup of its checkout's
 GitHub origin, branch and exact head. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI

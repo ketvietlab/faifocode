@@ -45,8 +45,6 @@ namespace {
 
 constexpr auto maximumResponseBytes = 1024 * 1024;
 
-constexpr auto requestTimeoutMilliseconds = 30'000;
-
 QString stateForCloud(const QString& state) {
     // A failed or interrupted turn leaves an idle session that still takes the next turn.
     // Reported as "unreachable", the phone showed the Mac offline and made the thread
@@ -252,7 +250,7 @@ void CloudControlClient::request(const QByteArray& method, const QString& path,
     QNetworkRequest request(controlEndpoint(baseUrl_, path));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::SameOriginRedirectPolicy);
-    request.setTransferTimeout(requestTimeoutMilliseconds);
+    request.setTransferTimeout(requestTimeoutMilliseconds_);
     // Over HTTP/2 every request shares one connection. Through the relay's Cloudflare tunnel an
     // event upload of 60 KB stalled it, and heartbeats, command polls and acks all timed out
     // behind it: phones saw the Mac offline and commands were claimed a dozen times. HTTP/1.1
@@ -283,37 +281,55 @@ void CloudControlClient::request(const QByteArray& method, const QString& path,
         if (reply->bytesAvailable() > maximumResponseBytes)
             reply->abort();
     });
-    connect(reply, &QNetworkReply::finished, this, [reply, callback = std::move(callback)] {
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        // An aborted reply (transfer timeout, oversized body) is closed and has nothing to read.
-        QByteArray bytes = reply->isOpen() ? reply->read(maximumResponseBytes + 1) : QByteArray{};
-        QString error;
-        QJsonValue value;
-        if (bytes.size() > maximumResponseBytes) {
-            error = QStringLiteral("Control response exceeds 1 MiB.");
-        } else if (!bytes.isEmpty()) {
-            QJsonParseError parseError;
-            const QJsonDocument document = QJsonDocument::fromJson(bytes, &parseError);
-            if (parseError.error != QJsonParseError::NoError) {
-                error = QStringLiteral("Control returned invalid JSON.");
-            } else if (document.isObject()) {
-                value = document.object();
-            } else if (document.isArray()) {
-                value = document.array();
-            }
-        }
-        // Qt also reports 4xx/5xx as reply errors; those carry the relay's own answer. A
-        // connection, timeout or HTTP/2 failure can arrive after a 200 header, and its body is
-        // lost: treating that as success dropped every command a poll had leased, so the relay
-        // re-leased them dozens of times while the phone waited.
-        const QNetworkReply::NetworkError failure = reply->error();
-        if (failure != QNetworkReply::NoError &&
-            (status == 0 || (failure > QNetworkReply::NoError && failure < 100) ||
-             failure == QNetworkReply::ProtocolFailure))
-            error = reply->errorString();
-        reply->deleteLater();
-        callback(status, value, error);
-    });
+    connect(reply, &QNetworkReply::finished, this,
+            [this, reply, answers = transportAnswers_, resets = transportResets_,
+             callback = std::move(callback)] {
+                const int status =
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                // An aborted reply (transfer timeout, oversized body) is closed and has nothing to
+                // read.
+                QByteArray bytes =
+                    reply->isOpen() ? reply->read(maximumResponseBytes + 1) : QByteArray{};
+                QString error;
+                QJsonValue value;
+                if (bytes.size() > maximumResponseBytes) {
+                    error = QStringLiteral("Control response exceeds 1 MiB.");
+                } else if (!bytes.isEmpty()) {
+                    QJsonParseError parseError;
+                    const QJsonDocument document = QJsonDocument::fromJson(bytes, &parseError);
+                    if (parseError.error != QJsonParseError::NoError) {
+                        error = QStringLiteral("Control returned invalid JSON.");
+                    } else if (document.isObject()) {
+                        value = document.object();
+                    } else if (document.isArray()) {
+                        value = document.array();
+                    }
+                }
+                // Qt also reports 4xx/5xx as reply errors; those carry the relay's own answer. A
+                // connection, timeout or HTTP/2 failure can arrive after a 200 header, and its body
+                // is lost: treating that as success dropped every command a poll had leased, so the
+                // relay re-leased them dozens of times while the phone waited.
+                const QNetworkReply::NetworkError failure = reply->error();
+                if (failure != QNetworkReply::NoError &&
+                    (status == 0 || (failure > QNetworkReply::NoError && failure < 100) ||
+                     failure == QNetworkReply::ProtocolFailure))
+                    error = reply->errorString();
+                reply->deleteLater();
+                if (status != 0) {
+                    ++transportAnswers_;
+                } else if (failure == QNetworkReply::TimeoutError && answers == transportAnswers_ &&
+                           resets == transportResets_) {
+                    // A connection whose TLS handshake never ends (the Mac changed network after
+                    // sending its hello) holds Qt's slot for the host: every later request queued
+                    // behind it and timed out, and no new connection was opened for as long as the
+                    // engine ran. Nothing answered since this request was sent, so the pool is
+                    // dropped and the next request connects afresh. Requests still in flight end as
+                    // canceled, with their callbacks, and retry as after any other failure.
+                    ++transportResets_;
+                    transport_->clearConnectionCache();
+                }
+                callback(status, value, error);
+            });
 }
 
 void CloudControlClient::stopAtlasRuntimes(

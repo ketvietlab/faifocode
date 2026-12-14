@@ -103,18 +103,22 @@ QHash<QString, QString> resolveWorktreeRepositories(LocalJournal& journal) {
         QString repository = registered.value(path);
         // Once pruned, only the name is left. The desktop creates a worktree beside its
         // repository as <repository>-<branch>, so the longest such sibling checkout is taken.
+        // Only the names before each '-' are looked up: listing the parent ran on every
+        // heartbeat for every deleted worktree, and a temporary folder holding tens of
+        // thousands of entries blocked the daemon for seconds each time.
         if (repository.isEmpty()) {
             const QFileInfo info(path);
             const QDir parent(info.absolutePath());
-            QString name;
-            for (const QString& sibling : parent.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-                if (sibling.size() > name.size() &&
-                    info.fileName().startsWith(sibling + QLatin1Char('-')) &&
-                    QFileInfo(parent.filePath(sibling + QStringLiteral("/.git"))).isDir())
-                    name = sibling;
+            const QString fileName = info.fileName();
+            for (qsizetype dash = fileName.lastIndexOf(QLatin1Char('-')); dash > 0;
+                 dash = fileName.lastIndexOf(QLatin1Char('-'), dash - 1)) {
+                const QString sibling = fileName.left(dash);
+                if (!sibling.startsWith(QLatin1Char('.')) &&
+                    QFileInfo(parent.filePath(sibling + QStringLiteral("/.git"))).isDir()) {
+                    repository = parent.filePath(sibling);
+                    break;
+                }
             }
-            if (!name.isEmpty())
-                repository = parent.filePath(name);
         }
         if (!repository.isEmpty() && journal.rememberWorktreeRepository(worktree, repository))
             repositories.insert(worktree, repository);

@@ -739,6 +739,11 @@ class TeamCoordinator : public QObject {
     // T-23: the reviewer a member's "reviewer" names: the only one, else the one that reviews
     // or last reviewed its tasks; empty when that is not one reviewer.
     [[nodiscard]] static QString reviewerFor(const Team& team, const QString& sessionId);
+    // With no reviewer the leader reviews, if its agent can: it holds the team's one review
+    // slot. A reviewer that joins takes that slot's reviews over, the one in flight first.
+    // Called after every change of the team's members.
+    void syncLeaderReview(Team& team);
+    [[nodiscard]] bool leaderReviews(const Team& team) const;
     void reviewFinished(const QString& reviewerSession, const QString& messageId,
                         const QString& text, bool noFindings, const QString& failure = {});
     // faifocode#295 (TeamCoordinatorTamper.cpp): what the review bound to `messageId` reviews;

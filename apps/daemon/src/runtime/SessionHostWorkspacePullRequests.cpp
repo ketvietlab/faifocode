@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "runtime/SessionHost.h"
+#include "runtime/TeamPullRequestStreams.h"
 #include "runtime/WorkspacePullRequests.h"
+
+#include <QSet>
+#include <algorithm>
 
 #include <QJsonArray>
 #include <QPointer>
@@ -86,6 +90,19 @@ void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandC
     auto& entry = workspacePullRequests_[key];
     if (entry.source != source)
         entry = {.source = source};
+    // A read cut short leaves the last pull requests out: ask those first next time, so every
+    // pull request is read in turn and none waits behind the same first ones.
+    QSet<QString> shown;
+    for (const auto& value : entry.result.value("rows").toArray()) {
+        const auto row = value.toObject();
+        shown.insert(QStringLiteral("https://github.com/%1/pull/%2")
+                         .arg(row.value("repository").toString())
+                         .arg(row.value("number").toInteger())
+                         .toLower());
+    }
+    std::stable_partition(links.begin(), links.end(), [&shown](const auto& link) {
+        return !shown.contains(TeamPullRequestStreams::route(link.url));
+    });
     const auto now = QDateTime::currentDateTimeUtc();
     const int refreshMs = checkout.isEmpty() ? teamRefreshMs : conversationRefreshMs;
     if (!entry.reading &&
@@ -94,9 +111,9 @@ void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandC
         entry.reading = true;
         entry.request = ++nextWorkspacePullRequestRead_;
         ++workspacePullRequestReads_;
-        teamRemote_.start([guard = QPointer<SessionHost>(this), key, scope, id, checkout,
-                           generation, request = entry.request, links = std::move(links),
-                           stopping = teamRemoteStopping_] {
+        workspacePullRequestPool_.start([guard = QPointer<SessionHost>(this), key, scope, id,
+                                         checkout, generation, request = entry.request,
+                                         links = std::move(links), stopping = teamRemoteStopping_] {
             const auto result = workspace_pull_requests::read(checkout, links, stopping.get());
             QMetaObject::invokeMethod(
                 guard,

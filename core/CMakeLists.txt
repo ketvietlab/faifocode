@@ -314,6 +314,8 @@ add_library(faifocode_editor STATIC
     src/editor/SymbolExtractor.h
     src/editor/SyntaxDefinition.cpp
     src/editor/SyntaxDefinition.h
+    src/editor/ImageView.cpp
+    src/editor/ImageView.h
 )
 target_link_libraries(faifocode_editor
     PUBLIC
@@ -646,6 +648,12 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     faifocode_enable_warnings(faifocode_scheme_manager_tests)
     faifocode_cm_add_test(faifocode_scheme_manager_tests faifocode_scheme_manager_tests)
     set_tests_properties(faifocode_scheme_manager_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(faifocode_image_view_tests tests/ImageViewTest.cpp)
+    target_link_libraries(faifocode_image_view_tests PRIVATE Qt6::Test faifocode_editor)
+    faifocode_enable_warnings(faifocode_image_view_tests)
+    faifocode_cm_add_test(faifocode_image_view_tests faifocode_image_view_tests)
+    set_tests_properties(faifocode_image_view_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(faifocode_scheme_consumer_tests tests/SchemeConsumerTest.cpp)
     target_link_libraries(faifocode_scheme_consumer_tests PRIVATE Qt6::Test faifocode_editor faifocode_terminal_ui)

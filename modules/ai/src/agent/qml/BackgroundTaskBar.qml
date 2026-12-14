@@ -74,6 +74,49 @@ Rectangle {
             parts.push("Task " + task.task_id);
         return parts.join(" · ");
     }
+    // A GitHub job watches a workflow run or a pull request's checks; it has no output of its own.
+    function github(task) {
+        return task.kind === "github";
+    }
+    function githubTarget(task) {
+        const execution = task.execution || {};
+        const host = String(execution.host || "github.com");
+        const repository = String(execution.repository || "");
+        if (!/^[a-z0-9.-]+$/i.test(host) || !/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(repository))
+            return null;
+        const pullRequest = Number(execution.pull_request || 0);
+        if (pullRequest > 0)
+            return { label: "GitHub pull request", name: repository + " #" + pullRequest, url: "https://" + host + "/" + repository + "/pull/" + pullRequest };
+        const run = String(execution.run_id || "");
+        if (!/^[0-9]+$/.test(run))
+            return null;
+        const attempt = Number(execution.attempt || 0);
+        return { label: "GitHub run", name: repository + " run " + run + (attempt > 1 ? " · attempt " + attempt : ""), url: "https://" + host + "/" + repository + "/actions/runs/" + run + (attempt > 0 ? "/attempts/" + attempt : "") };
+    }
+    function githubLabel(task) {
+        const target = githubTarget(task);
+        return target ? target.label : "GitHub";
+    }
+    // What GitHub reported when the watch ended, in words.
+    function githubOutcome(task) {
+        const result = task.result && typeof task.result === "object" ? task.result : {};
+        const outcome = String(result.outcome || task.reason || "");
+        return ({
+                success: "succeeded",
+                neutral: "ended neutral",
+                skipped: "was skipped",
+                failure: "failed",
+                cancelled: "was cancelled",
+                timed_out: "timed out",
+                action_required: "needs action",
+                startup_failure: "failed to start",
+                stale: "went stale",
+                head_changed: "has a new head commit",
+                pr_closed: "was closed",
+                connection_error: "could not be read from GitHub",
+                unknown_conclusion: "ended without a conclusion"
+            })[outcome] || (outcome ? "ended: " + outcome : "");
+    }
     function plural(count, word) {
         return count + " " + word + (count === 1 ? "" : "s");
     }
@@ -108,7 +151,8 @@ Rectangle {
         if (state(task) === "starting")
             return "Starting…";
         if (!live(task)) {
-            const reported = task.reason === "worker_restart" ? "FaifoCode restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : task.error || task.result || "";
+            const outcome = github(task) ? githubOutcome(task) : "";
+            const reported = task.reason === "worker_restart" ? "FaifoCode restarted while it ran" : task.reason === "session_closed" ? "Ended with its conversation" : outcome ? githubLabel(task) + " " + outcome : task.error || task.result || "";
             const duration = elapsed(task);
             if (reported.length > 0)
                 return duration ? reported + " · " + duration : reported;
@@ -127,7 +171,7 @@ Rectangle {
         const duration = elapsed(task);
         const summary = task.kind === "agent"
             ? "Subagent · " + plural(task.tool_uses || 0, "tool") + " · " + tokens(task.total_tokens || 0) + " tokens"
-            : "Shell";
+            : github(task) ? githubLabel(task) : "Shell";
         return duration ? summary + " · " + duration : summary;
     }
     function statusColor(task) {
@@ -289,7 +333,7 @@ Rectangle {
         onTriggered: bar.now = Date.now()
     }
     Timer {
-        running: bar.windowVisible && !bar.offline && bar.openedTask !== undefined && (bar.openedTask.kind !== "agent" || bar.openedTask.schema_version !== undefined) && bar.live(bar.openedTask) && !bar.attention(bar.openedTask) && !bar.pane.loading && !bar.pane.error
+        running: bar.windowVisible && !bar.offline && bar.openedTask !== undefined && (bar.openedTask.kind !== "agent" || bar.openedTask.schema_version !== undefined) && !bar.github(bar.openedTask) && bar.live(bar.openedTask) && !bar.attention(bar.openedTask) && !bar.pane.loading && !bar.pane.error
         interval: 2000
         onTriggered: agentHost.requestBackgroundTaskOutput(bar.pane.taskId)
     }

@@ -606,9 +606,8 @@ class SidebarTeamsTest final : public QObject {
         };
         QCOMPARE(leave(team("7", 2), "s-lead").second,
                  QStringLiteral("The leader leads the team. Delete the team instead."));
-        QCOMPARE(leave(team("7", 2), "s-rev").second,
-                 QStringLiteral("A team keeps at least one reviewer: add another before removing "
-                                "this one."));
+        // The last reviewer may leave too: the leader reviews then.
+        QVERIFY(leave(team("7", 2), "s-rev").first);
         // T-23: one of two reviewers leaves.
         QJsonObject reviewed = team("7", 2);
         QJsonArray members = reviewed.value("members").toArray();

@@ -316,7 +316,16 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
                {{QStringLiteral("round"), task->round},
                 {QStringLiteral("reviewer"), reviewerName},
                 {QStringLiteral("place"), task->reviewPlace}});
-    const QString body = reviewText(*team, *task, diff);
+    const bool byLeader = reviewer->role == role::leader;
+    QString body = reviewText(*team, *task, diff);
+    if (byLeader)
+        body = QStringLiteral("The team has no reviewer, so you review this task yourself, in "
+                              "this conversation. This turn is a review: you may read, build and "
+                              "test, but not change the work. The task's worktree is %1; read "
+                              "and test it there by its path. Reply with the review and its "
+                              "verdict line as a reviewer would; the team records it as yours.\n\n")
+                   .arg(task->worktree) +
+               body;
     const QString worktree = task->worktree;
     if (commit(
             *team, before, QStringLiteral("daemon"),
@@ -326,6 +335,9 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
                           .arg(task->round),
               .taskId = taskId}}))
         return;
+    // ADR 0140: the review reads the branch in the task's own worktree, which stays until the
+    // work is merged; no worktree is made for the reviewer. A leader that reviews stays where
+    // it is: it leads from its own checkout and reads the task's worktree by its path.
     wake(*team, {.teamId = team->id,
                  .teamName = team->name,
                  .toSession = reviewerSession,
@@ -334,9 +346,7 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
                  .body = body,
                  .expectReply = true,
                  .id = requestId,
-                 // ADR 0140: the review reads the branch in the task's own worktree, which
-                 // stays until the work is merged; no worktree is made for the reviewer.
-                 .pointAt = worktree});
+                 .pointAt = byLeader ? QString{} : worktree});
 }
 
 void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QString& messageId,
@@ -391,9 +401,11 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
     const bool unbound = slot->message.isEmpty();
     if (!unbound && messageId != slot->message)
         return;
+    // The slot is a reviewer's, or the leader's while the team has no reviewer.
     const Member* member = team->member(reviewerSession);
-    if (!member || member->role != role::reviewer)
+    if (!member || (member->role != role::reviewer && member->role != role::leader))
         return;
+    const bool byLeader = member->role == role::leader;
     const QString reviewerName = member->name;
     const Team before = *team;
     ReviewSlot* answered = team->reviewSlot(reviewerSession);
@@ -561,8 +573,8 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                           QT_TRANSLATE_NOOP("Team", "reviewed, nonblocking preferences only")),
                 updates);
             told(!noFindings, false);
-            completion::seal(*team, *task, "independent_review", reviewerSession,
-                             host_->completionRepository(*team, *task));
+            completion::seal(*team, *task, byLeader ? "leader_review" : "independent_review",
+                             reviewerSession, host_->completionRepository(*team, *task));
             offerMerges(*team, updates);
         } else {
             addHistory(

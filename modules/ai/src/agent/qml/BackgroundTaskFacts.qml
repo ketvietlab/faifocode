@@ -31,6 +31,16 @@ GridLayout {
         const created = Number(task.created_at || 0);
         if (live && created > 0)
             result.push([state === "queued" ? "Queued" : "Created", duration(taskBar.now - created) + " ago" + (state === "queued" ? " · not started" : "")]);
+        if (taskBar.github(task)) {
+            const target = taskBar.githubTarget(task);
+            if (target)
+                result.push(["Watching", target.name]);
+            if (live)
+                // ManagedTaskRuntime::gitHubPollingMs: a pull request is also read on a GitHub event.
+                result.push(["Checks", target && target.label === "GitHub pull request" ? "Every 30 s, sooner on a GitHub event" : "Every 10 s"]);
+            else if (taskBar.githubOutcome(task))
+                result.push(["Result", taskBar.githubLabel(task) + " " + taskBar.githubOutcome(task)]);
+        }
         const timeout = Number(task.timeout_ms || 0);
         if (live && timeout > 0)
             result.push(["Timeout", duration(timeout)]);

@@ -36,8 +36,9 @@ void TeamCoordinator::reviewTampered(const QString& reviewerSession, const QStri
     ReviewSlot* slot = team ? team->reviewSlot(reviewerSession) : nullptr;
     if (!slot || slot->reviewing.isEmpty() || slot->message != messageId)
         return;
+    // A reviewer's slot, or the leader's while the team has no reviewer.
     const Member* member = team->member(reviewerSession);
-    if (!member || member->role != role::reviewer)
+    if (!member || (member->role != role::reviewer && member->role != role::leader))
         return;
     const QString reviewerName = member->name;
     const Team before = *team;

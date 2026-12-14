@@ -34,10 +34,13 @@ namespace rules {
            provider == QStringLiteral("cursor") || provider == QStringLiteral("copilot");
 }
 
-// A new team: exactly one leader, one or two reviewers (T-23), one to five developers, all distinct
-// conversations of `repository` on no team, a Claude reviewer.
+// A new team: exactly one leader, up to two reviewers (T-23), one to five developers, all distinct
+// conversations of `repository` on no team, each reviewer an agent that can review. With no
+// reviewer the leader reviews, so its agent has to be one that can.
 [[nodiscard]] std::optional<TeamError> canCreate(const Team& team,
                                                  const QList<Candidate>& candidates);
+// Whether the leader on `provider` can review the team's tasks itself, under the team's policy.
+[[nodiscard]] std::optional<TeamError> leaderCanReview(const Team& team, const QString& provider);
 [[nodiscard]] std::optional<TeamError> canAddMember(const Team& team, const Member& member,
                                                     const Candidate& candidate);
 [[nodiscard]] std::optional<TeamError> canRemoveMember(const Team& team, const QString& sessionId);

@@ -5,6 +5,7 @@
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
 #include "editor/EditorWidget.h"
+#include "editor/ImageView.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -27,6 +28,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -295,6 +297,31 @@ class LiteWindowTest final : public QObject {
         theme.setMode(faifocode::ThemeManager::Mode::Dark);
         QCOMPARE(tabs->currentWidget(), diff);
         QVERIFY(theme.palette().dark);
+    }
+
+    // An image opens as a picture in its own tab, not as text, and opening it again focuses
+    // that tab instead of adding a second one.
+    void anImageOpensInAnImageTab() {
+        QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("icon.png"));
+        QImage image(12, 8, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(path));
+        QTemporaryDir selection;
+        faifocode::ThemeManager theme(*qApp, nullptr, selection.path());
+        faifocode::MainWindow window(theme);
+        auto* tabs = window.findChild<QTabWidget*>();
+        QVERIFY(tabs);
+        window.openFile(path);
+        auto* view = qobject_cast<faifocode::ImageView*>(tabs->currentWidget());
+        QVERIFY(view);
+        QCOMPARE(view->imageSize(), QSize(12, 8));
+        QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("icon.png"));
+        const int count = tabs->count();
+        window.openFile(workspace_.filePath(QStringLiteral("main.cpp")));
+        window.openFile(path);
+        QCOMPARE(tabs->currentWidget(), view);
+        QCOMPARE(tabs->count(), count + 1);
     }
 
     void openingAFolderDropsThePreviousSearch() {

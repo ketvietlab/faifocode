@@ -723,12 +723,16 @@ Team teamFromJson(const QJsonObject& json) {
     }
     // One slot per reviewer, in the order they joined. A document from before T-23 gives its
     // one review and queue to the team's reviewer, or keeps the queue waiting without one.
+    // Without a reviewer, the leader's slot is kept as it was stored: the leader reviews.
     QList<ReviewSlot> ordered;
     for (const Member& member : team.members)
         if (member.role == role::reviewer) {
             const ReviewSlot* stored = team.reviewSlot(member.sessionId);
             ordered.append(stored ? *stored : ReviewSlot{.reviewer = member.sessionId});
         }
+    if (const Member* leader = team.memberWithRole(role::leader); ordered.isEmpty() && leader)
+        if (const ReviewSlot* stored = team.reviewSlot(leader->sessionId))
+            ordered.append(*stored);
     team.reviews = ordered;
     if (!json.contains(QStringLiteral("reviews"))) {
         const QStringList queue = stringList(json.value(QStringLiteral("review_queue")));

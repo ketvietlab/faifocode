@@ -695,8 +695,9 @@ class TeamDialogsTest final : public QObject {
         NewTeamForm form(teams_.get(), "/repo", bothProviders);
         auto* count = form.findChild<faifo::SegmentedControl*>("teamReviewerCount");
         QVERIFY(count);
+        QCOMPARE(count->currentIndex(), 1);
         const int members = form.memberCount();
-        count->setCurrentIndex(1);
+        count->setCurrentIndex(2);
         QCOMPARE(form.memberCount(), members + 1);
         const QJsonObject plan = form.payload().value("plan").toObject();
         QVERIFY(!plan.contains("reviewer"));
@@ -704,8 +705,33 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(reviewers.size(), 2);
         for (const auto& value : reviewers)
             QCOMPARE(value.toObject().value("provider").toString(), QStringLiteral("claude"));
-        count->setCurrentIndex(0);
+        count->setCurrentIndex(1);
         QVERIFY(form.payload().value("plan").toObject().contains("reviewer"));
+    }
+
+    // No reviewer: the leader reviews. The plan names none, the reviewer's agent is not
+    // chosen, and a leader that could not review is refused on its row before asking.
+    void aTeamIsCreatedWithoutAReviewer() {
+        NewTeamForm form(teams_.get(), "/repo", bothProviders);
+        auto* count = form.findChild<faifo::SegmentedControl*>("teamReviewerCount");
+        QVERIFY(count);
+        const int members = form.memberCount();
+        count->setCurrentIndex(0);
+        QCOMPARE(form.memberCount(), members - 1);
+        auto* reviewerAgent = form.findChild<QAbstractButton*>("teamAgent_reviewer");
+        QVERIFY(reviewerAgent && !reviewerAgent->isEnabled());
+        const QJsonObject plan = form.payload().value("plan").toObject();
+        QVERIFY(!plan.contains("reviewer"));
+        QVERIFY(plan.contains("reviewers"));
+        QVERIFY(plan.value("reviewers").toArray().isEmpty());
+        form.nameField()->setText("Shop");
+        form.setAgent("leader", {"codex", "gpt-5", "high"});
+        QVERIFY(!form.validate());
+        QVERIFY(form.error("leader").contains("the leader reviews"));
+        form.setAgent("leader", {"claude", "opus", "high"});
+        QVERIFY(form.validate());
+        count->setCurrentIndex(1);
+        QVERIFY(reviewerAgent->isEnabled());
     }
 
     // T-23: Add a member's Role offers Reviewer while the team has one; the reviewer

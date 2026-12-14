@@ -41,6 +41,15 @@ QString blockingState(const QString& state) {
     return {};
 }
 
+// The role a switch is checked against: the leader of a team without a reviewer reviews its
+// tasks, so it has to stay on an agent that can review. It runs under the team's policy, which
+// for the agents that can review is the policy a reviewer would take.
+QString reviewingRole(const teams::Team& team, const teams::Member& member) {
+    return member.role == teams::role::leader && team.count(teams::role::reviewer) == 0
+               ? teams::role::reviewer
+               : member.role;
+}
+
 } // namespace
 
 QJsonObject SessionHost::providerNotReady(const QString& provider) const {
@@ -121,14 +130,19 @@ QJsonObject SessionHost::setTeamProvider(const QJsonObject& payload) {
     // keeps its permissions, and Full access is the user's own choice, asked for separately.
     for (const QString& sessionId : std::as_const(chosen)) {
         const teams::Member* member = team->member(sessionId);
-        if (member->role == teams::role::reviewer &&
+        if (reviewingRole(*team, *member) == teams::role::reviewer &&
             !reviewer::supported(target.provider,
                                  reviewer::teamReviewerPolicy(target.provider, teamPolicy))) {
-            QJsonObject refused = failure(QStringLiteral("reviewer_unsupported"),
-                                          reviewer::unsupportedMessage(target.provider) +
-                                              QStringLiteral(" Give the team Full access first, "
-                                                             "or keep the reviewer's agent."));
-            refused.insert(QStringLiteral("role"), teams::role::reviewer);
+            const bool leader = member->role == teams::role::leader;
+            QJsonObject refused = failure(
+                QStringLiteral("reviewer_unsupported"),
+                reviewer::unsupportedMessage(target.provider) +
+                    (leader ? QStringLiteral(" The leader reviews while the team has no "
+                                             "reviewer: give the team Full access or a reviewer "
+                                             "first, or keep the leader's agent.")
+                            : QStringLiteral(" Give the team Full access first, or keep the "
+                                             "reviewer's agent.")));
+            refused.insert(QStringLiteral("role"), member->role);
             refused.insert(QStringLiteral("session_id"), sessionId);
             return refused;
         }
@@ -148,7 +162,8 @@ QJsonObject SessionHost::setTeamProvider(const QJsonObject& payload) {
                        {QStringLiteral("reason"),
                         QStringLiteral("The member's conversation no longer exists.")}};
         else
-            blocker = providerSwitchBlocker(*session, member->role, target.provider, teamPolicy);
+            blocker = providerSwitchBlocker(*session, reviewingRole(*team, *member),
+                                            target.provider, teamPolicy);
         if (!blocker.isEmpty()) {
             for (auto it = blocker.constBegin(); it != blocker.constEnd(); ++it)
                 result.insert(it.key(), it.value());
@@ -203,8 +218,8 @@ SessionHost::TeamProviderSwitch SessionHost::takeTeamProviderSwitch(const Sessio
         return change;
     // What held when the switch was asked may not hold now: the member may have moved to a
     // task worktree, or the provider may have signed out. It then stays where it is.
-    QJsonObject blocker =
-        providerSwitchBlocker(session, member->role, pending->provider, team->executionPolicy);
+    QJsonObject blocker = providerSwitchBlocker(session, reviewingRole(*team, *member),
+                                                pending->provider, team->executionPolicy);
     if (blocker.isEmpty())
         if (const QJsonObject refused = providerNotReady(pending->provider); !refused.isEmpty())
             blocker = {{QStringLiteral("reason"), refused.value(QStringLiteral("error_message"))}};

@@ -131,6 +131,10 @@ class BackgroundTaskLedger final {
     bool holdOwner(const BackgroundTaskOwner& owner, const QString& reason, QString* error);
     // Changes the projected reason for a reversible hold. Returns true if the reason changed.
     bool setCompletionHoldReason(const QString& eventId, const QString& reason);
+    // Whether the owner has been told that this event is held by its team; nullopt on a
+    // storage error. recordHoldNotice is idempotent.
+    [[nodiscard]] std::optional<bool> holdNoticeRecorded(const QString& eventId) const;
+    bool recordHoldNotice(const QString& eventId, const QString& taskId);
     // A dispatching inference is never claimed again after restart.
     QJsonObject claimWake(const QString& eventId, const BackgroundTaskOwner& owner);
     QJsonObject claimWakes(const QStringList& eventIds, const BackgroundTaskOwner& owner);

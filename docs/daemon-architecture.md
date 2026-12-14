@@ -421,6 +421,16 @@ one connection, and through a Cloudflare tunnel one event upload stalled it:
 heartbeats, command polls and acks timed out behind it for 30 s, so phones saw
 the Mac offline and commands were claimed again and again.
 
+A control request that times out with no reply answered since it was sent
+drops the daemon's pooled connections, so the next request opens a new one.
+A connection whose TLS handshake never finishes, as when the Mac changes
+network just after sending its hello, otherwise kept Qt's slot for the host:
+every later request queued behind it and timed out, and the engine stayed
+offline until it restarted. Requests in flight when the pool is dropped end as
+canceled and retry like any other transport failure. A timeout while other
+requests are being answered leaves the connections alone. Desktop's Control v2 client
+recovers the same way.
+
 A control reply that fails in transport (connection loss, transfer timeout,
 protocol error) is a failure even when its status line had already arrived.
 Treated as success, a `200` command poll whose body was lost dropped the

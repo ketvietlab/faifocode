@@ -276,6 +276,10 @@ class CloudControlClient final : public QObject {
                                                            const QJsonObject& content) const;
     void restoreEnrollment();
     [[nodiscard]] QString storedString(const QString& account) const;
+    // This host's installation id, created and stored on first sign-in. Empty with *error naming
+    // the credential store's own failure (for example a Keychain refusal) when it cannot be read
+    // or kept: a read failure is never taken as "no id yet".
+    [[nodiscard]] QString installationIdentity(QString* error);
     bool storeString(const QString& account, const QString& value, QString* error = nullptr);
 
     LocalJournal* journal_{nullptr};
@@ -286,6 +290,11 @@ class CloudControlClient final : public QObject {
     SessionCredentials sessionCredentials_;
     QNetworkAccessManager network_;
     QNetworkAccessManager* transport_{&network_};
+    int requestTimeoutMilliseconds_{30'000};
+    // Replies that carried an HTTP status, and times the connection pool was dropped: a request
+    // that timed out with neither changing since it was sent found the pool stuck.
+    quint64 transportAnswers_{0};
+    quint64 transportResets_{0};
     QTimer syncTimer_;
     QTimer commandTimer_;
     QTimer stateSyncTimer_;

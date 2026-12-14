@@ -1203,7 +1203,8 @@ holding them), it waits for a runner, or it is not admitted yet.
 Both go through the completion wake's acceptance and fences, and are dropped when the
 job has moved on before the owner could take them. If the team is paused or has
 used all its automatic turns, the conversation shows one notice per held wake.
-Resume the team to release eligible wakes.
+The task ledger records that notice, so journal cleanup after clients have read it
+and engine restarts do not repeat it. Resume the team to release eligible wakes.
 
 Output is plain text for both managed process and agent jobs. Reads return at most
 8 KiB and the UI passes `next_cursor` back unchanged. Read more/Refresh and live

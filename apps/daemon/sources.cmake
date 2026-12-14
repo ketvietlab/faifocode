@@ -304,6 +304,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h
     src/runtime/TeamPullRequestStreams.cpp
+    src/runtime/TeamPullRequestBatch.cpp
+    src/runtime/TeamPullRequestBatch.h
     src/runtime/TeamPullRequests.cpp
     src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
