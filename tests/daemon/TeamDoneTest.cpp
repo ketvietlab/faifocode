@@ -5,6 +5,7 @@
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamPullRequestBatch.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
 #include "runtime/WorkspacePullRequests.h"
@@ -628,6 +629,110 @@ esac
         const auto obsolete =
             workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
         QVERIFY(obsolete.value("rows").toArray().isEmpty());
+#endif
+    }
+
+    // A team's pull requests are read with one GraphQL request per repository; only what
+    // that answer leaves out is asked one by one.
+    void teamPullRequestsAreReadInOneRequestPerRepository() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        const QString query = team_pull_requests::batchQuery({418, 419});
+        QVERIFY(query.contains("p0:pullRequest(number:418)"));
+        QVERIFY(query.contains("p1:pullRequest(number:419)"));
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString head = QString(40, u'a');
+        const QString first = "https://github.com/cinder-labs/cinder-trail/pull/418";
+        const QString second = "https://github.com/cinder-labs/cinder-trail/pull/419";
+        const QString missing = "https://github.com/cinder-labs/cinder-trail/pull/420";
+        const auto node = [&head](const QString& url, const QString& state,
+                                  const QJsonArray& checks) {
+            return QJsonObject{
+                {"url", url},
+                {"state", state},
+                {"title", "Docs"},
+                {"isDraft", false},
+                {"headRefOid", head},
+                {"headRefName", "draft-docs"},
+                {"baseRefName", "integration"},
+                {"mergeCommit", QJsonValue::Null},
+                {"commits",
+                 QJsonObject{
+                     {"nodes",
+                      QJsonArray{QJsonObject{
+                          {"commit",
+                           QJsonObject{
+                               {"statusCheckRollup",
+                                QJsonObject{{"contexts", QJsonObject{{"nodes", checks}}}}}}}}}}}}};
+        };
+        const QJsonArray passed{QJsonObject{
+            {"__typename", "CheckRun"}, {"status", "COMPLETED"}, {"conclusion", "SUCCESS"}}};
+        const QJsonArray running{
+            QJsonObject{{"__typename", "CheckRun"}, {"status", "IN_PROGRESS"}, {"conclusion", ""}}};
+        const auto answer =
+            QJsonDocument(
+                QJsonObject{
+                    {"data",
+                     QJsonObject{{"repository", QJsonObject{{"p0", node(first, "OPEN", passed)},
+                                                            {"p1", node(second, "MERGED", running)},
+                                                            {"p2", QJsonValue::Null}}}}}})
+                .toJson(QJsonDocument::Compact);
+        const auto parsed = team_pull_requests::parseBatch(answer, {first, second, missing});
+        QCOMPARE(parsed.size(), 2);
+        QCOMPARE(parsed.value(first).state, QStringLiteral("open"));
+        QCOMPARE(parsed.value(first).checkRollup.value("succeeded").toInt(), 1);
+        QCOMPARE(parsed.value(second).state, QStringLiteral("merged"));
+        QCOMPARE(parsed.value(second).checkRollup.value("pending").toInt(), 1);
+        QVERIFY(!parsed.contains(missing));
+
+        // The fixture answers GraphQL and counts every `gh pr view`; a pull request the
+        // GraphQL answer leaves out is still read one by one.
+        QFile answerFile(directory.filePath("graphql.json"));
+        QVERIFY(answerFile.open(QIODevice::WriteOnly));
+        answerFile.write(answer);
+        answerFile.close();
+        QFile gh(directory.filePath("gh"));
+        QVERIFY(gh.open(QIODevice::WriteOnly));
+        const QByteArray script = QStringLiteral(R"sh(#!/bin/sh
+dir="$(dirname "$0")"
+case "$1 $2" in
+  'api graphql') echo graphql >> "$dir/calls"; cat "$dir/graphql.json" ;;
+  'pr view')
+    echo "view $3" >> "$dir/calls"
+    printf '%s\n' '{"url":"'"$3"'","headRefName":"draft-docs","headRefOid":"%1","baseRefName":"integration","state":"CLOSED","title":"Late","isDraft":false,"statusCheckRollup":[]}'
+    ;;
+  *) printf '%s\n' '{"workflow_runs":[]}' ;;
+esac
+)sh")
+                                      .arg(head)
+                                      .toUtf8();
+        QCOMPARE(gh.write(script), script.size());
+        gh.close();
+        QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                  QFileDevice::ExeOwner));
+        using workspace_pull_requests::Link;
+        const QList<Link> links{
+            {first, directory.path(), "draft-docs", "integration", "T-1", {}},
+            {second, directory.path(), "draft-docs", "integration", "T-2", {}},
+            {missing, directory.path(), "draft-docs", "integration", "T-3", {}}};
+        const auto result = workspace_pull_requests::read({}, links, nullptr, gh.fileName());
+        const auto rows = result.value("rows").toArray();
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(result.value("freshness").toString(), QStringLiteral("current"));
+        QCOMPARE(rows.at(0).toObject().value("ci").toString(), QStringLiteral("passed"));
+        QCOMPARE(rows.at(1).toObject().value("state").toString(), QStringLiteral("merged"));
+        QCOMPARE(rows.at(1).toObject().value("ci").toString(), QStringLiteral("running"));
+        QCOMPARE(rows.at(2).toObject().value("state").toString(), QStringLiteral("closed"));
+        QFile calls(directory.filePath("calls"));
+        QVERIFY(calls.open(QIODevice::ReadOnly));
+        const auto asked = calls.readAll().trimmed().split('\n');
+        QCOMPARE(asked.count("graphql"), 1);
+        QCOMPARE(asked.first(), QByteArray("graphql"));
+        for (const auto& call : asked.mid(1))
+            QCOMPARE(call, "view " + missing.toUtf8());
 #endif
     }
 

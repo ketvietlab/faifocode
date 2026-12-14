@@ -666,7 +666,13 @@ The local desktop reads `pull_requests.get` for a team ID or the selected
 conversation's Engine session ID, and refreshes its snapshot on
 `pull_requests.changed`. The Engine projects verified GitHub monitor facts for
 recorded team links. The full reads keep their own refresh interval so a
-monitor update can refresh one PR while other rows are still due. For a
+monitor update can refresh one PR while other rows are still due. They run on
+their own worker, not behind the team monitor's queue. A team's full read asks
+GitHub once per repository through `gh api graphql` (up to 50 PRs per request,
+state, head, branches and check rollup) and reads only what that answer leaves
+out one PR at a time, starting with the PRs the current snapshot lacks so a read
+cut short by its time budget does not starve the same ones. Team rows read this
+way take CI from the check rollup only. For a
 conversation the Engine performs a bounded lookup of its checkout's
 GitHub origin, branch and exact head. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI

@@ -963,6 +963,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool reading{};
     };
     QHash<QString, WorkspacePullRequestSnapshot> workspacePullRequests_;
+    // Reads for the Pull requests pane, apart from teamRemote_ so an open pane never waits
+    // behind the team monitor's batches.
+    QThreadPool workspacePullRequestPool_;
     quint64 nextWorkspacePullRequestRead_{0};
     int workspacePullRequestReads_{0};
     void readWorkspacePullRequests(const QJsonObject& payload, CommandCallback done);
