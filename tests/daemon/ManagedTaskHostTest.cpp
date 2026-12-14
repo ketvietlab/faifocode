@@ -11,6 +11,8 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QScopeGuard>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUuid>
@@ -542,15 +544,20 @@ class ManagedTaskHostTest final : public QObject {
     void teamFencesReportOneHeldWakeAndResumeIt_data() {
         QTest::addColumn<bool>("budget");
         QTest::addColumn<bool>("restart");
-        QTest::newRow("paused_in_process") << false << false;
-        QTest::newRow("paused_after_restart") << false << true;
-        QTest::newRow("budget_in_process") << true << false;
-        QTest::newRow("budget_after_restart") << true << true;
+        QTest::addColumn<bool>("read");
+        QTest::newRow("paused_in_process") << false << false << false;
+        QTest::newRow("paused_after_restart") << false << true << false;
+        QTest::newRow("budget_in_process") << true << false << false;
+        QTest::newRow("budget_after_restart") << true << true << false;
+        // Every client reads the notice and the journal drops it from its delivery rows.
+        QTest::newRow("budget_read_in_process") << true << false << true;
+        QTest::newRow("budget_read_after_restart") << true << true << true;
     }
 
     void teamFencesReportOneHeldWakeAndResumeIt() {
         QFETCH(bool, budget);
         QFETCH(bool, restart);
+        QFETCH(bool, read);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
@@ -572,6 +579,38 @@ class ManagedTaskHostTest final : public QObject {
             }
             return result;
         };
+        // Held notices in a journal table: `events` loses a row once every client has read it,
+        // `replay_events` keeps every notice that was written.
+        const auto heldRows = [&](const QString& table) {
+            const QString name = QStringLiteral("held-notices-") + QUuid::createUuid().toString();
+            qint64 count = -1;
+            {
+                auto database = QSqlDatabase::addDatabase("QSQLITE", name);
+                database.setDatabaseName(path);
+                if (database.open()) {
+                    QSqlQuery query(database);
+                    query.prepare(
+                        QStringLiteral("SELECT count(*) FROM %1 WHERE session_id='owner' AND "
+                                       "event_type='agent_message.state' AND "
+                                       "json_extract(payload,'$.kind')='background_wake_held' "
+                                       "AND json_extract(payload,'$.task_id')=?")
+                            .arg(table));
+                    query.addBindValue(taskId);
+                    if (query.exec() && query.next())
+                        count = query.value(0).toLongLong();
+                }
+            }
+            QSqlDatabase::removeDatabase(name);
+            return count;
+        };
+        const auto readAndDrop = [&](LocalJournal& journal) {
+            QVERIFY(journal.acknowledgeCursor("reader", "owner", 1,
+                                              journal.sessionHead("owner").cursor));
+            for (int pass = 0; pass < 8 && heldRows("events") > 0; ++pass)
+                QVERIFY(journal.pruneAcknowledgedEvents());
+            QCOMPARE(heldRows("events"), 0);
+            QCOMPARE(heldRows("replay_events"), 1);
+        };
         const auto resumeAndVerify = [&](SessionHost& host, LocalJournal& journal) {
             QVERIFY(command(host, "team.update", {{"team_id", teamId}, {"paused", false}})
                         .value("ok")
@@ -580,7 +619,9 @@ class ManagedTaskHostTest final : public QObject {
             const auto completion = task(host, taskId).value("completion").toObject();
             QCOMPARE(completion.value("status"), "delivered");
             QVERIFY(completion.value("reason").isNull());
-            QCOMPARE(notices(journal).size(), 1);
+            QCOMPARE(heldRows("replay_events"), 1);
+            if (!read)
+                QCOMPARE(notices(journal).size(), 1);
         };
         {
             LocalJournal journal(path);
@@ -611,6 +652,11 @@ class ManagedTaskHostTest final : public QObject {
                      notice.value("reason"));
             QVERIFY(!notice.value("event_id").toString().isEmpty());
             QCOMPARE(turns(log), 0);
+            if (read) {
+                readAndDrop(journal);
+                QTest::qWait(1100); // Let the dispatcher revisit the held wake.
+                QCOMPARE(heldRows("replay_events"), 1);
+            }
             if (!restart) {
                 resumeAndVerify(host, journal);
                 return;
@@ -622,7 +668,8 @@ class ManagedTaskHostTest final : public QObject {
             SessionHost host(&journal, &adapter);
             const auto stop = qScopeGuard([&] { adapter.stop(); });
             QTest::qWait(1100); // Let the reopened dispatcher revisit the held wake.
-            QCOMPARE(notices(journal).size(), 1);
+            QCOMPARE(heldRows("replay_events"), 1);
+            QCOMPARE(notices(journal).size(), read ? 0 : 1);
             QCOMPARE(turns(log), 0);
             resumeAndVerify(host, journal);
         }

@@ -194,15 +194,24 @@ void ManagedTaskBridge::dispatchWakes() {
                 // Apply the existing budget pause so the user's Resume can reset the budget.
                 if (!team->paused)
                     (void)host_->teams_->takeMemberTurn(teamMember);
-                const auto recorded = host_->journal_->hasBackgroundWakeHoldNotice(
-                    owner.sessionId, owner.generation, eventId);
-                if (recorded && !*recorded)
-                    host_->appendAgentNotice(owner.sessionId, owner.generation,
-                                             {{"kind", "background_wake_held"},
-                                              {"event_id", eventId},
-                                              {"task_id", turn.value("task_id")},
-                                              {"background_task_result", wakePresentation(turn)},
-                                              {"reason", reason}});
+                // One notice per held event. The journal drops the notice once every client
+                // has read it; checked there alone, every later poll wrote it again.
+                const auto noticed = ledger_.holdNoticeRecorded(eventId);
+                if (noticed && !*noticed) {
+                    // Daemons before the ledger mark recorded the notice only in the journal.
+                    const auto journaled = host_->journal_->hasBackgroundWakeHoldNotice(
+                        owner.sessionId, owner.generation, eventId);
+                    if (journaled && !*journaled)
+                        host_->appendAgentNotice(
+                            owner.sessionId, owner.generation,
+                            {{"kind", "background_wake_held"},
+                             {"event_id", eventId},
+                             {"task_id", turn.value("task_id")},
+                             {"background_task_result", wakePresentation(turn)},
+                             {"reason", reason}});
+                    if (journaled)
+                        (void)ledger_.recordHoldNotice(eventId, turn.value("task_id").toString());
+                }
                 continue;
             }
             updateHold({});

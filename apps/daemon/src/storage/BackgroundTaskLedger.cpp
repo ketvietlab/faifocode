@@ -76,7 +76,13 @@ bool BackgroundTaskLedger::initialize(QString* error) {
           "task_id TEXT NOT NULL,kind TEXT NOT NULL,owner_session_id TEXT NOT NULL,"
           "owner_generation INTEGER NOT NULL,payload BLOB NOT NULL,status TEXT NOT NULL,"
           "reason TEXT)",
-          "CREATE INDEX IF NOT EXISTS managed_job_notices_task ON managed_job_notices(task_id)"}) {
+          "CREATE INDEX IF NOT EXISTS managed_job_notices_task ON managed_job_notices(task_id)",
+          // The owner was told this completion or notice is held by its team. The journal drops
+          // that notice once every client has read it, so the mark lives here.
+          "CREATE TABLE IF NOT EXISTS managed_job_hold_notices(event_id TEXT PRIMARY KEY,"
+          "task_id TEXT NOT NULL)",
+          "CREATE INDEX IF NOT EXISTS managed_job_hold_notices_task ON "
+          "managed_job_hold_notices(task_id)"}) {
         if (!query.exec(QLatin1String(statement))) {
             if (error)
                 *error = query.lastError().text();
