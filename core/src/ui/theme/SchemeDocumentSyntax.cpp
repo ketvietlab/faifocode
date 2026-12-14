@@ -47,6 +47,24 @@ bool looksLikeShell(const QStringList& lines) {
     return commands > 0 && commands * 5 >= counted * 4;
 }
 
+QString roleName(faifo::SyntaxRole role) {
+    switch (role) {
+    case faifo::SyntaxRole::Keyword:
+        return QStringLiteral("keyword");
+    case faifo::SyntaxRole::String:
+        return QStringLiteral("string");
+    case faifo::SyntaxRole::Number:
+        return QStringLiteral("number");
+    case faifo::SyntaxRole::Type:
+        return QStringLiteral("type");
+    case faifo::SyntaxRole::Comment:
+        return QStringLiteral("comment");
+    case faifo::SyntaxRole::Attribute:
+        return QStringLiteral("attribute");
+    }
+    return {};
+}
+
 class SchemeDocumentSyntax final : public QSyntaxHighlighter {
   public:
     explicit SchemeDocumentSyntax(QTextDocument* document) : QSyntaxHighlighter(document) {
