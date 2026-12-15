@@ -1334,8 +1334,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             return error("preparation_scope_changed", "The prepared worktree cannot change.");
         auto submittedOptions = payload.value("options").toObject();
         if (!submittedOptions.isEmpty()) {
+            // Preparing named the default agent; one submitted without an agent means it.
             if (!submittedOptions.contains("provider"))
-                submittedOptions.insert("provider", "codex");
+                submittedOptions.insert("provider", preparation->options.value("provider"));
             if (submittedOptions != preparation->options)
                 return error("preparation_scope_changed", "The prepared options cannot change.");
         }
@@ -1385,8 +1386,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         return error("retry_scope_changed",
                      "A provider or permission change is pending. Discard the unsent message "
                      "and submit it again to apply the new settings.");
-    const QString adapter = requestedAdapter(
-        options, it == sessions_.end() ? QStringLiteral("codex") : it->stored.adapter);
+    const QString adapter =
+        requestedAdapter(options, it == sessions_.end() ? defaultAdapter() : it->stored.adapter);
     // A handoff starts a fresh native context, so it needs only a provider that runs in a
     // switched worktree (as session.worktree.switch allows Codex and Claude).
     if (it != sessions_.end() && it->stored.contextRevision > 1 && adapter != "codex" &&

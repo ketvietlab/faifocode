@@ -130,6 +130,18 @@ class DaemonProtocolTest final : public QObject {
                  qPrintable(QJsonDocument(applied).toJson()));
     }
 
+    void aConversationThatNamesNoAgentStartsOnOneTheHostHas() {
+        const auto only = [](QStringList installed) {
+            return [installed](const QString& adapter) { return installed.contains(adapter); };
+        };
+        QCOMPARE(SessionHost::defaultAdapter(only({"codex", "claude"})), QStringLiteral("codex"));
+        // A Linux server with only Claude: the phone's first message does not start Codex.
+        QCOMPARE(SessionHost::defaultAdapter(only({"claude"})), QStringLiteral("claude"));
+        QCOMPARE(SessionHost::defaultAdapter(only({"cursor"})), QStringLiteral("cursor"));
+        // With none installed, Codex reports its missing CLI as before.
+        QCOMPARE(SessionHost::defaultAdapter(only({})), QStringLiteral("codex"));
+    }
+
     void aConversationStartedFromThePhoneBeginsWithTheSettingsItChose() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

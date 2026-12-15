@@ -132,6 +132,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] ProviderAdapter* provider(const QString& adapter) const;
     [[nodiscard]] ProviderAdapter* availableProvider(const QString& adapter) const;
     [[nodiscard]] QString missingProviderMessage(const QString& adapter) const;
+    // The agent a new conversation that names none starts on: Codex, or on a host without it
+    // (a Linux server with only Claude) the first agent it has.
+    [[nodiscard]] QString defaultAdapter() const;
+    [[nodiscard]] static QString
+    defaultAdapter(const std::function<bool(const QString&)>& available);
     // ADR 0027: the local socket and executable the injected faifocode_agents server uses. Until
     // set (tests that drive SessionHost directly), turns get no agent tools.
     void setAgentEndpoint(const QString& socketName, const QString& executable);

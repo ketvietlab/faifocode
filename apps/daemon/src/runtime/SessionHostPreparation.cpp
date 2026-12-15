@@ -45,7 +45,7 @@ QJsonObject SessionHost::prepareSession(const QJsonObject& request) {
     if (worktree.isEmpty())
         return failure("invalid_worktree");
     auto options = payload.value("options").toObject();
-    const auto provider = options.value("provider").toString("codex");
+    const auto provider = options.value("provider").toString(defaultAdapter());
     if (provider != "codex" && provider != "claude" && provider != "cursor")
         return failure("provider_unavailable");
     options.insert("provider", provider);

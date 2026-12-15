@@ -202,6 +202,20 @@ ProviderAdapter* SessionHost::availableProvider(const QString& adapter) const {
     return candidate != nullptr && candidate->isAvailable() ? candidate : nullptr;
 }
 
+QString SessionHost::defaultAdapter() const {
+    return defaultAdapter(
+        [this](const QString& adapter) { return availableProvider(adapter) != nullptr; });
+}
+
+QString SessionHost::defaultAdapter(const std::function<bool(const QString&)>& available) {
+    // The order a new conversation's agents are offered in. With none installed it stays Codex,
+    // whose start then reports the missing CLI as before.
+    for (const auto* adapter : {"codex", "claude", "cursor"})
+        if (available(QLatin1String(adapter)))
+            return QLatin1String(adapter);
+    return QStringLiteral("codex");
+}
+
 QString SessionHost::missingProviderMessage(const QString& adapter) const {
     if (const ProviderAdapter* const candidate = provider(adapter))
         return candidate->missingMessage();
