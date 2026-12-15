@@ -26,6 +26,7 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QProgressBar>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSet>
@@ -774,6 +775,14 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     QVERIFY(scrollBar->styleSheet().contains(
         faifo::Tokens::color(u"text-disabled", appearance.theme()).name(QColor::HexArgb)));
     QTRY_VERIFY(scrollBar->styleSheet().contains(clear));
+
+    // A colour scheme reaches the sidebar through the kit's token overrides.
+    const auto shown = appearance.theme();
+    const QColor schemed(QStringLiteral("#123456"));
+    const auto clearOverrides = qScopeGuard([&] { appearance.clearColorOverrides(shown); });
+    QVERIFY(
+        appearance.setColorOverrides(shown, {{QStringLiteral("sidebar-bg"), schemed}}).isEmpty());
+    QCOMPARE(bar.grab().toImage().pixelColor(2, bar.height() / 2), schemed);
 }
 
 QTEST_MAIN(ExplorerPanelTest)
