@@ -327,8 +327,10 @@ run only while the signed-in account holds the hosted service entitlement (ADR 0
 upgrade hint and offers no Connect; SSH stays free. A row named by the pinned
 host identity shows it as verified in Details. An unpinned host is
 `hosted service:<hosted service id>` and its Details reads "Not verified yet". The listing's
-`machineDisplayName` names the row, and the newest worktree `updatedAt` (the
-host heartbeat, every 15 s) is when the host was last seen. Connected over the
+`machineDisplayName` names the row. The host's `lastSeenAt` in the machine list
+(its heartbeat, every 15 s) is when the host was last seen. A worktree's
+`updatedAt` changes only when the host changes the worktree, so it is used only
+when the machine list is unavailable. Connected over the
 Hosted service means only that the hosted service answers. When the host has not been seen for
 more than two minutes, the row, Details and picker say "Host offline, last
 seen …", and Connect and Details say that requests wait for the host for up to

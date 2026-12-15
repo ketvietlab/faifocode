@@ -155,42 +155,71 @@ void LinuxMachines::refreshMachines() {
     client_->listWorktrees([this, guard](const QJsonValue& value, const QString& error) {
         if (!guard)
             return;
-        loading_ = false;
         if (!error.isEmpty()) {
+            loading_ = false;
             emit notice(error, true);
             emit changed();
             return;
         }
-        // ADR 0119: each host is named by the fingerprint pinned when it was paired.
-        // Each worktree carries its host's display name and when the host last refreshed it
-        // (its heartbeat): the newest one is when the host was last seen.
-        QList<LinuxRelayListing> listed;
-        QHash<QString, qsizetype> seen;
-        for (const auto& item : value.toArray()) {
-            const auto worktree = item.toObject();
-            const auto id = worktree.value(QStringLiteral("machineId")).toString();
-            if (id.isEmpty() || id == localMachineId_)
-                continue;
-            const auto updated = QDateTime::fromString(
-                worktree.value(QStringLiteral("updatedAt")).toString(), Qt::ISODateWithMs);
-            const auto name = worktree.value(QStringLiteral("machineDisplayName")).toString();
-            if (!seen.contains(id)) {
-                seen.insert(id, listed.size());
-                listed.append({id, client_->pinnedFingerprint(id), name, updated});
-                continue;
-            }
-            auto& listing = listed[seen.value(id)];
-            if (updated.isValid() && (!listing.lastSeen.isValid() || updated > listing.lastSeen))
-                listing.lastSeen = updated;
-            if (listing.name.isEmpty())
-                listing.name = name;
-        }
-        if (relay_)
-            relay_->setListed(listed);
-        else
-            model_->setRelayMachines(listed);
-        emit changed();
+        // A host's presence is its heartbeat, which the machine list carries. A relay without
+        // that read still lists the worktrees, and their refresh times stand in for it.
+        client_->listMachines(
+            [this, guard, worktrees = value](const QJsonValue& machines, const QString& failure) {
+                if (!guard)
+                    return;
+                loading_ = false;
+                const auto listed = relayListings(
+                    worktrees, failure.isEmpty() ? machines : QJsonValue(), localMachineId_,
+                    [this](const QString& id) { return client_->pinnedFingerprint(id); });
+                if (relay_)
+                    relay_->setListed(listed);
+                else
+                    model_->setRelayMachines(listed);
+                emit changed();
+            });
     });
+}
+
+QList<LinuxRelayListing>
+LinuxMachines::relayListings(const QJsonValue& worktrees, const QJsonValue& machines,
+                             const QString& localMachineId,
+                             const std::function<QString(const QString&)>& fingerprint) {
+    // ADR 0119: each host is named by the fingerprint pinned when it was paired. Each worktree
+    // carries its host's display name and when the host last changed it.
+    QList<LinuxRelayListing> listed;
+    QHash<QString, qsizetype> seen;
+    for (const auto& item : worktrees.toArray()) {
+        const auto worktree = item.toObject();
+        const auto id = worktree.value(QStringLiteral("machineId")).toString();
+        if (id.isEmpty() || id == localMachineId)
+            continue;
+        const auto updated = QDateTime::fromString(
+            worktree.value(QStringLiteral("updatedAt")).toString(), Qt::ISODateWithMs);
+        const auto name = worktree.value(QStringLiteral("machineDisplayName")).toString();
+        if (!seen.contains(id)) {
+            seen.insert(id, listed.size());
+            listed.append({id, fingerprint(id), name, updated});
+            continue;
+        }
+        auto& listing = listed[seen.value(id)];
+        if (updated.isValid() && (!listing.lastSeen.isValid() || updated > listing.lastSeen))
+            listing.lastSeen = updated;
+        if (listing.name.isEmpty())
+            listing.name = name;
+    }
+    // A worktree changes only when the host changes it, so a host idle for hours would read as
+    // away. Its last heartbeat in the machine list says when the relay last heard it.
+    for (const auto& item : machines.toArray()) {
+        const auto machine = item.toObject();
+        const auto at = seen.constFind(machine.value(QStringLiteral("id")).toString());
+        if (at == seen.cend())
+            continue;
+        const auto heard = QDateTime::fromString(
+            machine.value(QStringLiteral("lastSeenAt")).toString(), Qt::ISODateWithMs);
+        if (heard.isValid())
+            listed[*at].lastSeen = heard;
+    }
+    return listed;
 }
 
 void LinuxMachines::addSection(LinuxMachinesSection* section) {
