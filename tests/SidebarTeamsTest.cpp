@@ -418,7 +418,7 @@ class SidebarTeamsTest final : public QObject {
                 // The real sidebar too, with its margins and scroll area, at the same zoom.
                 ThemeManager theme(*qApp);
                 ActivityBar bar;
-                bar.applyPalette(theme.palette(), percent);
+                bar.applyZoom(percent);
                 bar.setSidebarWidth(width);
                 bar.resize(bar.width(), 700);
                 bar.setRepositories({repository("/repo", 1), plain});
@@ -473,7 +473,7 @@ class SidebarTeamsTest final : public QObject {
         for (const bool dark : {false, true}) {
             theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
             ActivityBar bar;
-            bar.applyPalette(theme.palette());
+            bar.applyZoom();
             bar.resize(ActivityBar::kWidth, 700);
             bar.setRepositories({shop, folded});
             bar.show();

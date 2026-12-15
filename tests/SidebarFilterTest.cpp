@@ -368,7 +368,7 @@ class SidebarFilterTest final : public QObject {
                 faifo::Appearance::instance().setMode(mode);
                 for (const int zoom : InterfaceZoomMetrics::steps()) {
                     faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
-                    sidebar.applyPalette(theme.palette(), zoom);
+                    sidebar.applyZoom(zoom);
                     for (const auto& query :
                          {QStringLiteral("Needle"), QStringLiteral("Other work"),
                           QStringLiteral("missing"), QStringLiteral("TOOLS/BETA"), QString{}}) {
@@ -484,8 +484,8 @@ class SidebarFilterTest final : public QObject {
         ThemeManager theme(*qApp);
         ActivityBar sidebar;
         connect(&theme, &ThemeManager::themeChanged, &sidebar,
-                [&] { sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent()); });
-        sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent());
+                [&] { sidebar.applyZoom(theme.interfaceZoomPercent()); });
+        sidebar.applyZoom(theme.interfaceZoomPercent());
         sidebar.setSidebarWidth(180);
         sidebar.setRepositories(fixture());
         sidebar.show();
@@ -542,8 +542,8 @@ class SidebarFilterTest final : public QObject {
         theme.setInterfaceScale(14, zoom == 100 ? 150 : 100);
         ActivityBar sidebar;
         connect(&theme, &ThemeManager::themeChanged, &sidebar,
-                [&] { sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent()); });
-        sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent());
+                [&] { sidebar.applyZoom(theme.interfaceZoomPercent()); });
+        sidebar.applyZoom(theme.interfaceZoomPercent());
         sidebar.setSidebarWidth(width);
         auto repositories = fixture();
         repositories[1].teams[0].name = "A team whose name is far longer than any sidebar is wide";
@@ -586,7 +586,7 @@ class SidebarFilterTest final : public QObject {
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         theme.setInterfaceScale(14, qRound(zoom * 100));
         ActivityBar sidebar;
-        sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent());
+        sidebar.applyZoom(theme.interfaceZoomPercent());
         sidebar.setSidebarWidth(width);
         sidebar.setRepositories(fixture());
         sidebar.show();

@@ -344,7 +344,7 @@ for line in sys.stdin:
         for (const bool dark : {false, true}) {
             theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
             ActivityBar bar;
-            bar.applyPalette(theme.palette());
+            bar.applyZoom();
             bar.resize(260, 680);
             QVariantList conversations;
             for (const auto& title : {"Working", "Question", "Confirmation", "Async question"}) {

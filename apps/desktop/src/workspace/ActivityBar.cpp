@@ -12,10 +12,11 @@
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
 #include "FaifoSegmentedControl.h"
+#include "FaifoTokens.h"
 #include "FaifoUpdateCard.h"
 #include "ThisMachine.h"
-#include "ui/Theme.h"
 #include "ui/TypeScale.h"
+#include "workspace/SidebarChrome.h"
 #include "workspace/SidebarControls.h"
 #include "workspace/SymbolIcons.h"
 
@@ -29,6 +30,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPixmap>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -36,8 +38,6 @@
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStyle>
-#include <QStyleOptionComboBox>
-#include <QStylePainter>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -47,7 +47,18 @@ namespace {
 // Keep the popup name-first, but preserve the state in the narrow closed label.
 class MachineSelect final : public QComboBox {
   public:
-    using QComboBox::QComboBox;
+    explicit MachineSelect(QWidget* parent) : QComboBox(parent) {
+        setAttribute(Qt::WA_Hover);
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
+                qOverload<>(&QWidget::update));
+    }
+
+    // The gap the mock keeps after the machine's name, before the chooser beside it, at the
+    // zoom the sidebar set as the "zoomPercent" property.
+    int padding() const {
+        const QVariant zoom = property("zoomPercent");
+        return InterfaceZoomMetrics::geometry(18, zoom.isValid() ? zoom.toInt() : 100);
+    }
 
     // The width at which the closed picker shows each listed machine's state whole, the
     // machine name after it eliding; 0 while only this Mac is listed.
@@ -55,47 +66,39 @@ class MachineSelect final : public QComboBox {
         int state = 0;
         for (int i = 0; i < count(); ++i) {
             const QString closed = itemData(i, Qt::UserRole + 1).toString();
+            // The state, then room for the separator and the ellipsis the rest elides to.
             if (!closed.isEmpty())
                 state = qMax(state, fontMetrics().horizontalAdvance(
-                                        closed.section(QStringLiteral(" · "), 0, 0)));
+                                        closed.section(QStringLiteral(" · "), 0, 0) +
+                                        QStringLiteral(" · ") + QChar(0x2026)));
         }
-        if (state == 0)
-            return 0;
-        QStyleOptionComboBox option;
-        initStyleOption(&option);
-        constexpr int probe = 1000;
-        option.rect = QRect(0, 0, probe, qMax(height(), 1));
-        const int edit =
-            style()
-                ->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this)
-                .width();
-        return state + probe - edit;
+        return state == 0 ? 0 : state + padding();
     }
 
     // A combo box's minimum fits its longest item, measured again on every style change, so a
     // long machine name made the sidebar's body wider than the sidebar after a zoom or theme
     // switch and a row scrolled into view cut every name at the left. The closed picker elides.
     QSize minimumSizeHint() const override {
-        QStyleOptionComboBox option;
-        initStyleOption(&option);
-        const QSize text(fontMetrics().averageCharWidth() * 4, fontMetrics().height());
-        return {style()->sizeFromContents(QStyle::CT_ComboBox, &option, text, this).width(),
+        return {fontMetrics().averageCharWidth() * 4 + padding(),
                 QComboBox::minimumSizeHint().height()};
     }
 
   protected:
+    // The closed picker is the machine's name alone, in text-secondary and text-main under the
+    // pointer; the list it opens is drawn by faifo::Style.
     void paintEvent(QPaintEvent*) override {
-        QStylePainter painter(this);
-        QStyleOptionComboBox option;
-        initStyleOption(&option);
+        QPainter painter(this);
+        const QRect text = rect().adjusted(0, 0, -padding(), 0);
         const QString closed = currentData(Qt::UserRole + 1).toString();
-        if (!closed.isEmpty()) {
-            const QRect text = style()->subControlRect(QStyle::CC_ComboBox, &option,
-                                                       QStyle::SC_ComboBoxEditField, this);
-            option.currentText = fontMetrics().elidedText(closed, Qt::ElideRight, text.width());
+        painter.setPen(
+            sidebar_chrome::color(underMouse() || hasFocus() ? u"text-main" : u"text-secondary"));
+        painter.drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
+                         fontMetrics().elidedText(closed.isEmpty() ? currentText() : closed,
+                                                  Qt::ElideRight, text.width()));
+        if (hasFocus()) {
+            painter.setPen(QPen(sidebar_chrome::color(u"accent-text"), 1));
+            painter.drawRect(rect().adjusted(0, 0, -1, -1));
         }
-        painter.drawComplexControl(QStyle::CC_ComboBox, option);
-        painter.drawControl(QStyle::CE_ComboBoxLabel, option);
     }
 };
 
@@ -160,18 +163,10 @@ class SidebarResizeHandle final : public QWidget {
     int startWidth_{ActivityBar::kWidth};
 };
 
-// Icons render at the size they are shown so the stroke keeps its on-screen width.
-QIcon symbolIcon(const QByteArray& body, const QSize& size,
-                 const QColor& color = QApplication::palette().color(QPalette::PlaceholderText)) {
-    return QIcon(symbol_icon::pixmap(body, color, size));
-}
-
 } // namespace
 
 ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("activityBar"));
-    setProperty("kvRole", QStringLiteral("productSidebar"));
-    setAttribute(Qt::WA_StyledBackground, true);
     sidebarWidth_ = qBound(kMinWidth, QSettings().value(kWidthSetting, kWidth).toInt(), kMaxWidth);
     auto* layout = new QVBoxLayout(this);
     chrome_geometry::margins(layout, 6, 0, 4, 0);
@@ -201,7 +196,6 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
 
     auto* brand = new QWidget(this);
     brand->setObjectName(QStringLiteral("productBrand"));
-    brand->setProperty("kvRole", QStringLiteral("productBrand"));
     // The mock: 4 above the lockup and 14 below, at the lockup's own height at every zoom.
     brand->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto* brandLayout = new QHBoxLayout(brand);
@@ -229,6 +223,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     contextScroll->setWidgetResizable(true);
     contextScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     contextScroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    // The sidebar's own background shows through.
+    contextScroll->viewport()->setAutoFillBackground(false);
     // The handle is transparent at rest and appears while scrolling. Only its color changes, so
     // the viewport width (and every row) stays put.
     auto* scrollBar = contextScroll->verticalScrollBar();
@@ -236,13 +232,11 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     auto* hideScrollBar = new QTimer(this);
     hideScrollBar->setSingleShot(true);
     hideScrollBar->setInterval(900);
-    const auto setScrolling = [scrollBar](const bool scrolling) {
+    const auto setScrolling = [this, scrollBar](const bool scrolling) {
         if (scrollBar->property("scrolling").toBool() == scrolling)
             return;
         scrollBar->setProperty("scrolling", scrolling);
-        scrollBar->style()->unpolish(scrollBar);
-        scrollBar->style()->polish(scrollBar);
-        scrollBar->update();
+        scrollBar->setStyleSheet(sidebar_chrome::scrollBarSheet(zoomPercent_, scrolling));
     };
     connect(scrollBar, &QScrollBar::valueChanged, this, [setScrolling, hideScrollBar] {
         setScrolling(true);
@@ -255,7 +249,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     chrome_geometry::margins(contextLayout, 0, 0, 0, 8);
     chrome_geometry::spacing(contextLayout, 0);
     chrome_geometry::addSpacing(contextLayout, 8);
-    auto* contextRule = new QFrame(context);
+    auto* contextRule = new sidebar_chrome::Rule(context);
     contextRule->setObjectName(QStringLiteral("productSidebarRule"));
     chrome_geometry::fixedHeight(contextRule, 1);
     contextLayout->addWidget(contextRule);
@@ -287,16 +281,15 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     machineChooser->setControlSize(faifo::ControlSize::Small);
     connect(machineChooser, &QAbstractButton::clicked, machineSelect_, &QComboBox::showPopup);
     machineLayout->addWidget(machineChooser);
-    repositoryAction_ = new QToolButton(machineRow);
-    repositoryAction_->setProperty("kvRole", QStringLiteral("productSectionAction"));
-    repositoryAction_->setProperty("symbolName", QByteArray(symbols::plus));
-    repositoryAction_->setAccessibleName(tr("Add repository"));
+    auto* addRepository = new faifo::IconButton(
+        faifo::Icons::icon(faifo::Icons::codeForLucide(u"plus")), tr("Add repository"), machineRow);
+    addRepository->setControlSize(faifo::ControlSize::Small);
+    repositoryAction_ = addRepository;
     repositoryAction_->setToolTip(tr("Add repository"));
-    chrome_geometry::fixedSize(repositoryAction_, 22, 22);
     machineLayout->addWidget(repositoryAction_);
     contextLayout->addWidget(machineRow);
     repositoryAction_->setObjectName(QStringLiteral("productAddRepositoryButton"));
-    connect(repositoryAction_, &QToolButton::clicked, this, &ActivityBar::repositoryRequested);
+    connect(repositoryAction_, &QAbstractButton::clicked, this, &ActivityBar::repositoryRequested);
     machineNotice_ = new QLabel(context);
     machineNotice_->setObjectName(QStringLiteral("productMachineNotice"));
     machineNotice_->setWordWrap(true);
@@ -326,6 +319,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     contextLayout->addWidget(repositoryList_);
     contextLayout->addStretch();
     contextScroll->setWidget(context);
+    // setWidget fills the body with the palette's window colour; the sidebar's shows through.
+    context->setAutoFillBackground(false);
     layout->addWidget(contextScroll, 1);
 
     storageNotice_ = new QWidget(this);
@@ -349,15 +344,13 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
 
     updateReadyButton_ = new faifo::UpdatePill(tr("Update ready"), {}, this);
     updateReadyButton_->setObjectName(QStringLiteral("productUpdateReadyButton"));
-    updateReadyButton_->setProperty("kvRole", QStringLiteral("productUpdateReady"));
     updateReadyButton_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     updateReadyButton_->hide();
     connect(updateReadyButton_, &QAbstractButton::clicked, this, &ActivityBar::updatesRequested);
     layout->addWidget(updateReadyButton_);
 
-    identityButton_ = new QToolButton(this);
+    identityButton_ = new sidebar_chrome::IdentityButton(this);
     identityButton_->setObjectName(QStringLiteral("productIdentityButton"));
-    identityButton_->setProperty("kvRole", QStringLiteral("productIdentity"));
     // The button draws no text: a QToolButton centres it, and the mock starts both lines after
     // the avatar. The labels below carry it, and the button keeps it as its accessible name.
     identityButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -365,10 +358,9 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     // The sidebar sets the width; a long account name is elided, never widens it.
     identityButton_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     identityButton_->installEventFilter(this);
-    identityAvatar_ = new QLabel(QStringLiteral("KP"), identityButton_);
+    identityAvatar_ = new faifo::Avatar(QStringLiteral("KP"), identityButton_);
     identityAvatar_->setObjectName(QStringLiteral("productIdentityAvatar"));
-    identityAvatar_->setAlignment(Qt::AlignCenter);
-    identityAvatar_->setGeometry(7, 11, 29, 29);
+    identityAvatar_->setDiameter(29);
     identityAvatar_->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto* identityChevron = new QLabel(identityButton_);
     identityChevron->setObjectName(QStringLiteral("productIdentityChevron"));
@@ -406,15 +398,15 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
         tr("Settings") + QLatin1Char('\t') +
         QKeySequence(QKeySequence::Preferences).toString(QKeySequence::NativeText));
     settingsAction->setObjectName(QStringLiteral("productSettingsAction"));
-    settingsAction->setIcon(symbolIcon(symbols::settings, QSize(16, 16)));
+    settingsAction->setProperty("symbolName", QByteArray(symbols::settings));
     connect(settingsAction, &QAction::triggered, this, &ActivityBar::settingsRequested);
     auto* accountAction = userMenu_->addAction(tr("Account & devices"));
     accountAction->setObjectName(QStringLiteral("productAccountAction"));
-    accountAction->setIcon(symbolIcon(symbols::unplug, QSize(16, 16)));
+    accountAction->setProperty("symbolName", QByteArray(symbols::unplug));
     connect(accountAction, &QAction::triggered, this, &ActivityBar::identityRequested);
     auto* updatesAction = userMenu_->addAction(tr("Check for Updates…"));
     updatesAction->setObjectName(QStringLiteral("productCheckForUpdatesAction"));
-    updatesAction->setIcon(symbolIcon(symbols::refreshCw, QSize(16, 16)));
+    updatesAction->setProperty("symbolName", QByteArray(symbols::refreshCw));
     connect(updatesAction, &QAction::triggered, this, &ActivityBar::updatesRequested);
     connect(identityButton_, &QToolButton::clicked, this, [this] {
         const QSize size = userMenu_->sizeHint();
@@ -425,6 +417,11 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     resizeHandle_ = new SidebarResizeHandle(this);
     resizeHandle_->raise();
 
+    connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this, [this] {
+        refreshAppearance();
+        update();
+    });
+    refreshAppearance();
     refreshWidth();
     shownWidth_ = width();
     setMode(Mode::Explorer);
@@ -475,8 +472,9 @@ void ActivityBar::setAccount(const QString& name) {
     accountName_ = shown;
     identityButton_->setToolTip(shown);
     refreshIdentityText();
-    const QString initials = faifo::Avatar::initialsOf(shown);
-    identityAvatar_->setText(initials.isEmpty() ? QStringLiteral("KP") : initials);
+    // Signed out, the avatar reads KP, the product's own initials.
+    identityAvatar_->setName(faifo::Avatar::initialsOf(shown).isEmpty() ? QStringLiteral("KP")
+                                                                        : shown);
 }
 
 void ActivityBar::refreshIdentityText() {

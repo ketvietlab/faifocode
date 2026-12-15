@@ -16,10 +16,10 @@
 #include "remote/RemoteControlView.h"
 #include "ssh/SshMachineBackend.h"
 #include "ssh/SshMachineStore.h"
+#include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include <QScopeGuard>
-#include <QStyleOptionComboBox>
 
 #include <QAbstractItemView>
 #include <QComboBox>
@@ -205,7 +205,7 @@ class MachineEndToEndTest final : public QObject {
         const auto restoreTheme = qScopeGuard([&] { theme.setMode(ThemeManager::Mode::Light); });
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         ActivityBar bar;
-        bar.applyPalette(theme.palette(), 100);
+        bar.applyZoom(100);
         bar.resize(ActivityBar::kWidth, 760);
         bar.show();
         QCOMPARE(bar.width(), ActivityBar::kWidth);
@@ -228,12 +228,13 @@ class MachineEndToEndTest final : public QObject {
                 stateLabel.chop(1);
             QVERIFY(closed.startsWith(stateLabel + QStringLiteral(" · ")));
             QVERIFY(!closed.contains(QStringLiteral("...")));
-            QStyleOptionComboBox option;
-            option.initFrom(picker);
-            option.currentText = closed;
-            const QRect text = picker->style()->subControlRect(
-                QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, picker);
-            QVERIFY(picker->fontMetrics().horizontalAdvance(stateLabel) <= text.width());
+            // The closed picker draws the state first, in its width less the gap the mock keeps
+            // before the chooser.
+            const int text = picker->width() - InterfaceZoomMetrics::geometry(18, 100);
+            QVERIFY(picker->fontMetrics().horizontalAdvance(stateLabel) <= text);
+            QVERIFY(picker->fontMetrics()
+                        .elidedText(closed, Qt::ElideRight, text)
+                        .startsWith(stateLabel));
             // The default width holds or widens just enough for the state.
             QVERIFY(bar.width() >= ActivityBar::kWidth);
             QVERIFY(picker->geometry().right() < bar.width());

@@ -4,6 +4,7 @@
 #include "FaifoButton.h"
 #include "FaifoSidebarTree.h"
 #include "ui/ChromeGeometry.h"
+#include "workspace/SidebarChrome.h"
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
@@ -136,12 +137,10 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
         held->addPart(row);
     }
     if (repository.conversations.size() > sidebar_list::kPreviewConversationCount) {
-        // A QPushButton honours text-align, so the label starts under the titles.
-        auto* showMore = new QPushButton(held);
+        // Its text starts under the titles of the rows it adds.
+        auto* showMore = new sidebar_chrome::TextButton(held);
         showMore->setObjectName(QStringLiteral("productShowMoreConversations"));
-        showMore->setProperty("kvRole", QStringLiteral("productShowMoreConversations"));
         showMore->setProperty("repositoryPath", repository.path);
-        showMore->setFlat(true);
         showMore->setCursor(Qt::PointingHandCursor);
         showMore->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(showMore, &QPushButton::clicked, this, [this, path = repository.path] {

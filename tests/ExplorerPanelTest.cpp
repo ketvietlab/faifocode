@@ -1,9 +1,11 @@
 #include "workspace/ExplorerPanel.h"
+#include "FaifoAppearance.h"
 #include "FaifoAvatar.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoProfile.h"
 #include "FaifoSidebarTree.h"
+#include "FaifoTokens.h"
 #include "SidebarDestinations.h"
 #include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
@@ -24,6 +26,9 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QProgressBar>
+#include <QScopeGuard>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
@@ -138,11 +143,11 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     auto* identity = bar.findChild<QToolButton*>(QStringLiteral("productIdentityButton"));
     auto* name = bar.findChild<QLabel*>(QStringLiteral("productIdentityName"));
     auto* subtitle = bar.findChild<QLabel*>(QStringLiteral("productIdentitySubtitle"));
-    auto* avatar = bar.findChild<QLabel*>(QStringLiteral("productIdentityAvatar"));
+    auto* avatar = bar.findChild<faifo::Avatar*>(QStringLiteral("productIdentityAvatar"));
     QVERIFY(identity && name && subtitle && avatar);
     QCOMPARE(name->text(), QStringLiteral("FaifoCode"));
     QCOMPARE(subtitle->text(), QStringLiteral("Personal workspace"));
-    QCOMPARE(avatar->text(), QStringLiteral("KP"));
+    QCOMPARE(avatar->initials(), QStringLiteral("KP"));
     // The button draws no text of its own: a QToolButton would centre it.
     QVERIFY(identity->text().isEmpty());
     // remote.status names the account (ADR 0109); the name is plain text.
@@ -150,9 +155,9 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QCOMPARE(name->text(), QStringLiteral("Minh & Lan"));
     QCOMPARE(name->textFormat(), Qt::PlainText);
     QCOMPARE(identity->accessibleName(), QStringLiteral("Minh & Lan Personal workspace"));
-    QCOMPARE(avatar->text(), faifo::Avatar::initialsOf(QStringLiteral("Minh & Lan")));
+    QCOMPARE(avatar->initials(), faifo::Avatar::initialsOf(QStringLiteral("Minh & Lan")));
     bar.setAccount(QStringLiteral("Minh Tran"));
-    QCOMPARE(avatar->text(), QStringLiteral("MT"));
+    QCOMPARE(avatar->initials(), QStringLiteral("MT"));
     QCOMPARE(identity->toolTip(), QStringLiteral("Minh Tran"));
     // Both lines start after the avatar, as in the mock, not centred in the button.
     bar.resize(faifocode::ActivityBar::kWidth, 600);
@@ -172,7 +177,7 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     // Signing out returns to the product name.
     bar.setAccount({});
     QCOMPARE(name->text(), QStringLiteral("FaifoCode"));
-    QCOMPARE(avatar->text(), QStringLiteral("KP"));
+    QCOMPARE(avatar->initials(), QStringLiteral("KP"));
 }
 
 void ExplorerPanelTest::switchesActivityModes() {
@@ -313,7 +318,7 @@ void ExplorerPanelTest::switchesActivityModes() {
     bar.setSidebarWidth(faifocode::ActivityBar::kWidth);
     widthChanged.clear();
     const int large = 125;
-    bar.applyPalette(theme.palette(), large);
+    bar.applyZoom(large);
     const int scaled =
         faifocode::InterfaceZoomMetrics::geometry(faifocode::ActivityBar::kWidth, large);
     QVERIFY(scaled > faifocode::ActivityBar::kWidth);
@@ -321,7 +326,7 @@ void ExplorerPanelTest::switchesActivityModes() {
     QCOMPARE(bar.sidebarWidth(), faifocode::ActivityBar::kWidth);
     QCOMPARE(widthChanged.count(), 1);
     QCOMPARE(widthChanged.last().first().toInt(), scaled);
-    bar.applyPalette(theme.palette(), faifocode::InterfaceZoomMetrics::defaultPercent);
+    bar.applyZoom(faifocode::InterfaceZoomMetrics::defaultPercent);
     QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
 
     // In a window narrower than 1600 points the sidebar gives up 15% and keeps the chosen width;
@@ -550,7 +555,7 @@ void ExplorerPanelTest::runningAgentTurnNamesItsSender() {
     QVERIFY(conversation);
     QCOMPARE(conversation->number(), QStringLiteral("1093"));
     faifocode::ThemeManager theme(*qApp);
-    bar.applyPalette(theme.palette());
+    bar.applyZoom();
     bar.resize(bar.width(), 400);
     bar.show();
     const auto capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_CAPTURE");
@@ -710,23 +715,6 @@ void ExplorerPanelTest::drawsNoTagsAndUsesAuthoritativeStorageWarning() {
 }
 
 void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
-    faifocode::ThemePalette palette;
-    palette.border = QStringLiteral("#2B3037");
-    palette.sidebarBackground = QStringLiteral("#1B1F24");
-    palette.textMain = QStringLiteral("#F2F4F7");
-    palette.panelBackground = QStringLiteral("#1D2228");
-    palette.textMuted = QStringLiteral("#858D99");
-    palette.textSecondary = QStringLiteral("#B4BAC4");
-    palette.surfaceHover = QStringLiteral("#292F37");
-    palette.accentSubtle = QStringLiteral("#252B42");
-    palette.textDisabled = QStringLiteral("#505862");
-    palette.borderStrong = QStringLiteral("#3B424C");
-    palette.accent = QStringLiteral("#5968DF");
-    palette.positive = QStringLiteral("#40C97B");
-    palette.warning = QStringLiteral("#E5A93C");
-    palette.danger = QStringLiteral("#EF665C");
-    palette.dark = true;
-
     const auto& profile = faifo::Profile::current();
     QCOMPARE(faifocode::TypeScale::pixels(faifocode::TypeStep::Body, 100),
              qRound(profile.buttonFontPixels));
@@ -735,18 +723,66 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     QCOMPARE(faifocode::TypeScale::pixels(faifocode::TypeStep::Reading, 125),
              faifocode::InterfaceZoomMetrics::scale(qRound(profile.readingPixels), 125));
 
+    // The sidebar builds no style sheet (#402): its type follows the zoom through fonts, and
+    // its colours come from faifo::Tokens at the theme shown.
     faifocode::ActivityBar bar;
-    bar.applyPalette(palette, faifocode::InterfaceZoomMetrics::defaultPercent);
-    const QString medium = bar.styleSheet();
+    QVERIFY(bar.styleSheet().isEmpty());
+    auto* name = bar.findChild<QLabel*>(QStringLiteral("productIdentityName"));
+    auto* subtitle = bar.findChild<QLabel*>(QStringLiteral("productIdentitySubtitle"));
+    auto* machine = bar.findChild<QComboBox*>(QStringLiteral("productMachineSelect"));
+    QVERIFY(name && subtitle && machine);
+    const auto caption = [](int zoom) {
+        return faifocode::TypeScale::pixels(faifocode::TypeStep::Caption, zoom);
+    };
+    bar.applyZoom(faifocode::InterfaceZoomMetrics::defaultPercent);
+    QCOMPARE(name->font().pixelSize(), caption(100));
+    QCOMPARE(machine->font().pixelSize(), caption(100));
+    QCOMPARE(subtitle->font().pixelSize(),
+             faifocode::TypeScale::pixels(faifocode::TypeStep::Micro, 100));
+    bar.applyZoom(125);
+    QCOMPARE(name->font().pixelSize(), caption(125));
+    QCOMPARE(machine->font().pixelSize(), caption(125));
+    QVERIFY(caption(125) > caption(100));
+    bar.applyZoom(100);
+    QCOMPARE(name->font().pixelSize(), caption(100));
+
+    auto& appearance = faifo::Appearance::instance();
+    const auto mode = appearance.mode();
+    for (const auto shown : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+        appearance.setMode(shown);
+        const auto theme = appearance.theme();
+        QCOMPARE(name->palette().color(QPalette::WindowText),
+                 faifo::Tokens::color(u"text-main", theme));
+        QCOMPARE(subtitle->palette().color(QPalette::WindowText),
+                 faifo::Tokens::color(u"text-muted", theme));
+        QCOMPARE(bar.grab().toImage().pixelColor(2, bar.height() / 2),
+                 faifo::Tokens::color(u"sidebar-bg", theme));
+    }
+    QVERIFY(faifo::Tokens::color(u"text-main", faifo::Theme::Light) !=
+            faifo::Tokens::color(u"text-main", faifo::Theme::Dark));
+    appearance.setMode(mode);
+
+    // The thin scroll bar's handle is clear at rest and takes its token colour while scrolling.
+    auto* scroll = bar.findChild<QScrollArea*>(QStringLiteral("productSidebarContext"));
+    QVERIFY(scroll);
+    auto* scrollBar = scroll->verticalScrollBar();
+    const QString clear = QStringLiteral("border-radius: 2px; background: transparent; }");
+    QVERIFY(scrollBar->styleSheet().contains(clear));
+    scrollBar->setRange(0, 100);
+    scrollBar->setValue(10);
+    QVERIFY(scrollBar->property("scrolling").toBool());
+    QVERIFY(!scrollBar->styleSheet().contains(clear));
+    QVERIFY(scrollBar->styleSheet().contains(
+        faifo::Tokens::color(u"text-disabled", appearance.theme()).name(QColor::HexArgb)));
+    QTRY_VERIFY(scrollBar->styleSheet().contains(clear));
+
+    // A colour scheme reaches the sidebar through the kit's token overrides.
+    const auto shown = appearance.theme();
+    const QColor schemed(QStringLiteral("#123456"));
+    const auto clearOverrides = qScopeGuard([&] { appearance.clearColorOverrides(shown); });
     QVERIFY(
-        medium.contains(QStringLiteral("font-size: %1px").arg(qRound(profile.buttonFontPixels))));
-    QVERIFY(!medium.contains(QStringLiteral("{{")));
-    bar.applyPalette(palette, 125);
-    const QString large = bar.styleSheet();
-    QVERIFY(large.contains(QStringLiteral("font-size: %1px")
-                               .arg(faifocode::TypeScale::pixels(faifocode::TypeStep::Body, 125))));
-    bar.applyPalette(palette, 100);
-    QCOMPARE(bar.styleSheet(), medium);
+        appearance.setColorOverrides(shown, {{QStringLiteral("sidebar-bg"), schemed}}).isEmpty());
+    QCOMPARE(bar.grab().toImage().pixelColor(2, bar.height() / 2), schemed);
 }
 
 QTEST_MAIN(ExplorerPanelTest)

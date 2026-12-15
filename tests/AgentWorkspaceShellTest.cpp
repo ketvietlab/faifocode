@@ -1088,7 +1088,7 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* sidebar = window.findChild<faifocode::ActivityBar*>(QStringLiteral("activityBar"));
         auto* search = window.findChild<QLineEdit*>(QStringLiteral("sidebarRepositoryFilter"));
         auto* addRepository =
-            window.findChild<QToolButton*>(QStringLiteral("productAddRepositoryButton"));
+            window.findChild<QAbstractButton*>(QStringLiteral("productAddRepositoryButton"));
         auto* settingsAction = window.findChild<QAction*>(QStringLiteral("productSettingsAction"));
         auto* identity = window.findChild<QToolButton*>(QStringLiteral("productIdentityButton"));
         QVERIFY(sidebar && search && addRepository && settingsAction && identity);
@@ -1096,7 +1096,6 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* mainSplit = window.findChild<QSplitter*>(QStringLiteral("mainSplit"));
         QVERIFY(productSurface);
         QVERIFY(mainSplit);
-        QVERIFY(sidebar->testAttribute(Qt::WA_StyledBackground));
         QVERIFY(productSurface->testAttribute(Qt::WA_StyledBackground));
         QCOMPARE(sidebar->grab().toImage().pixelColor(1, 1),
                  QColor(theme.palette().sidebarBackground));
@@ -2510,7 +2509,7 @@ class AgentWorkspaceShellTest final : public QObject {
         // Repositories are added from the persistent product sidebar, which opens a
         // folder chooser; Spotlight only searches files and Atlases. Source Control has
         // no duplicate picker in its 224 px context panel.
-        auto* addRepository = window.findChild<QToolButton*>("productAddRepositoryButton");
+        auto* addRepository = window.findChild<QAbstractButton*>("productAddRepositoryButton");
         QVERIFY(addRepository);
         QCOMPARE(addRepository->toolTip(), QStringLiteral("Add repository"));
         QVERIFY(!window.findChild<faifocode::SpotlightDialog*>());

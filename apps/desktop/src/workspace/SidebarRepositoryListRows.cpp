@@ -104,7 +104,6 @@ faifo::SidebarRow* SidebarRepositoryList::createRow(QWidget* parent,
 
     auto* row = new faifo::SidebarRow(title, parent);
     row->setObjectName(QStringLiteral("productConversationButton"));
-    row->setProperty("kvRole", QStringLiteral("productConversation"));
     row->setProperty("worktreePath", worktreePath);
     row->setProperty("conversationId", id);
     row->setProperty("sessionId", conversation.value(QStringLiteral("sessionId")));

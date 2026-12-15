@@ -161,7 +161,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     git_ = new GitService(this);
     createActions();
     setupWindowChrome();
-    activityBar_->applyPalette(theme_.palette(), theme_.interfaceZoomPercent());
+    activityBar_->applyZoom(theme_.interfaceZoomPercent());
     connect(activityBar_, &ActivityBar::repositoryRequested, this, &MainWindow::chooseFolder);
     connect(activityBar_, &ActivityBar::machineRequested, this, &MainWindow::selectMachine);
     connect(activityBar_, &ActivityBar::repositoryActivationRequested, this,
@@ -378,7 +378,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     });
 
     connect(&theme_, &ThemeManager::themeChanged, this, [this, productSurface] {
-        activityBar_->applyPalette(theme_.palette(), theme_.interfaceZoomPercent());
+        activityBar_->applyZoom(theme_.interfaceZoomPercent());
         productSurface->setStyleSheet(QStringLiteral("QWidget#productSurface { background: %1; }")
                                           .arg(theme_.palette().pageBackground));
         applyThemeToEditors();

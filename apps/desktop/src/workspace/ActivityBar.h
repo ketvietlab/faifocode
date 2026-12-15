@@ -12,12 +12,14 @@ namespace faifocode {
 class BrandLockup;
 class TitleBand;
 } // namespace faifocode
+class QAbstractButton;
 class QComboBox;
 class QLabel;
 class QMenu;
 class QResizeEvent;
 class QToolButton;
 namespace faifo {
+class Avatar;
 class SegmentedControl;
 class UpdatePill;
 class Banner;
@@ -26,8 +28,6 @@ class Banner;
 namespace faifocode {
 
 class SidebarFilterField;
-
-struct ThemePalette;
 
 class ActivityBar final : public QWidget {
     Q_OBJECT
@@ -70,7 +70,9 @@ class ActivityBar final : public QWidget {
     void setPendingUpdate(const QString& version, bool downloaded = false);
     // The signed-in account from remote.status (ADR 0109); empty shows the product name.
     void setAccount(const QString& name);
-    void applyPalette(const ThemePalette& palette, int zoomPercent = 100);
+    // Lays the sidebar out at the interface zoom. Colours come from faifo::Tokens and follow
+    // faifo::Appearance's theme on their own.
+    void applyZoom(int zoomPercent = 100);
     [[nodiscard]] Mode mode() const noexcept;
 
   signals:
@@ -91,6 +93,7 @@ class ActivityBar final : public QWidget {
     void sidebarWidthChanged(int width);
 
   protected:
+    void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -102,6 +105,8 @@ class ActivityBar final : public QWidget {
     // runs under the sidebar toggle.
     void refreshWidth();
     void refreshIdentityText();
+    // Fonts, text colours and icons from faifo::Tokens at the current theme and zoom.
+    void refreshAppearance();
     void refreshIcons();
 
     SidebarFilterField* repositoryFilter_{nullptr};
@@ -112,13 +117,13 @@ class ActivityBar final : public QWidget {
     faifo::Banner* storageBanner_{nullptr};
     SidebarRepositoryList* repositoryList_{nullptr};
     QComboBox* machineSelect_{nullptr};
-    QToolButton* repositoryAction_{nullptr};
+    QAbstractButton* repositoryAction_{nullptr};
     QLabel* machineNotice_{nullptr};
     bool remoteMachineSelected_{false};
     int repositoryCount_{0};
     faifo::UpdatePill* updateReadyButton_{nullptr};
     QToolButton* identityButton_{nullptr};
-    QLabel* identityAvatar_{nullptr};
+    faifo::Avatar* identityAvatar_{nullptr};
     QLabel* identityName_{nullptr};
     QLabel* identitySubtitle_{nullptr};
     QString accountName_;
@@ -127,12 +132,7 @@ class ActivityBar final : public QWidget {
     int sidebarWidth_{kWidth};
     int shownWidth_{0};
     bool narrow_{false};
-    QString iconMainColor_;
-    QString iconMutedColor_;
-    QString iconAccentColor_;
-    QString iconPositiveColor_;
-    QString iconWarningColor_;
-    QString iconDangerColor_;
+    int zoomPercent_{100};
     Mode mode_{Mode::Explorer};
 };
 
