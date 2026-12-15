@@ -245,8 +245,23 @@ if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
         DESTINATION lib/faifocode COMPONENT Runtime)
 endif()
 
+# `faifoctl probe`: connection measurements of a relay endpoint; Qt Core, Network and WebSockets.
+add_library(faifocode_relay_probe STATIC
+    src/probe/HttpProbe.cpp src/probe/HttpProbe.h
+    src/probe/ProbeCommand.cpp src/probe/ProbeCommand.h
+    src/probe/ProbeOptions.cpp src/probe/ProbeOptions.h
+    src/probe/ProbeRunner.cpp src/probe/ProbeRunner.h
+    src/probe/ProbeSample.cpp src/probe/ProbeSample.h
+    src/probe/ProbeSummary.cpp src/probe/ProbeSummary.h
+    src/probe/WebSocketProbe.cpp src/probe/WebSocketProbe.h)
+target_link_libraries(faifocode_relay_probe PUBLIC
+    Qt6::Core Qt6::Concurrent Qt6::Network Qt6::WebSockets)
+target_include_directories(faifocode_relay_probe PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/probe>")
+faifocode_enable_warnings(faifocode_relay_probe)
+
 add_executable(faifoctl src/cli/main.cpp)
-target_link_libraries(faifoctl PRIVATE faifocode_remote FaifoCodeCM::core)
+target_link_libraries(faifoctl PRIVATE faifocode_remote faifocode_relay_probe FaifoCodeCM::core)
 faifocode_enable_warnings(faifoctl)
 install(TARGETS faifoctl RUNTIME DESTINATION bin COMPONENT Runtime)
 

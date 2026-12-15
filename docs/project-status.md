@@ -13,6 +13,13 @@ The UI stack now composes shared pane headers, find controls, Quick Open, Markdo
 This file distinguishes current code from target architecture. Update it when a
 milestone changes state.
 
+Relay probe: `faifoctl probe http|ws` measures DNS, TCP, TLS, first-byte and total time of HTTP
+requests (HTTP/1.1, minimal h2), and a WebSocket's upgrade, ping round trips, idle life and
+drops, with JSON-lines and summary output (`docs/relay-probe.md`). It takes the endpoint as an
+argument, sends at most one request per second and is tested on loopback only; it has not been
+run against a real relay, and the relay's WebSocket authentication scheme is assumed to be a
+bearer token.
+
 Tombstone catalog hardening (ADR 0091) adds bounded, opt-in keyset pages and
 revision-fenced shared transport consumption by Desktop refresh and
 `faifoctl sessions`. Concurrent mutation/reopen invalidates a cursor; retries

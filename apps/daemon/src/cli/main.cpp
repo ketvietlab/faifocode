@@ -1,4 +1,5 @@
 #include "DaemonClient.h"
+#include "ProbeCommand.h"
 #include "SessionCatalogReader.h"
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -12,6 +13,10 @@
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("faifoctl");
+    // `faifoctl probe` measures a relay endpoint given on its command line; it never talks to
+    // the daemon, so it takes the arguments before the daemon options below.
+    if (argc > 1 && QByteArrayView(argv[1]) == "probe")
+        return faifocode::probe::runProbeCommand(app, app.arguments().mid(2));
     QCommandLineParser parser;
     parser.setApplicationDescription("Manage a running FaifoEngine without a Desktop UI.");
     parser.addHelpOption();
@@ -22,7 +27,7 @@ int main(int argc, char** argv) {
     parser.addPositionalArgument(
         "command",
         "status | login | logout | doctor | workspace | pairing | device | runner | sessions | "
-        "call");
+        "call | probe (see `faifoctl probe --help`)");
     parser.addPositionalArgument("arguments",
                                  "workspace add/list/remove; pairing create/status/revoke TICKET, "
                                  "pairing approve TICKET CLAIM_DIGEST; "

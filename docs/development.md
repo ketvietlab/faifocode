@@ -546,6 +546,13 @@ Changing a pinned dependency invalidates the source cache key in CI. Changing
 source normally invalidates only the affected compiler objects and downstream
 links. For a cold build, remove only the stage being investigated.
 
+## Relay probe
+
+`faifoctl probe http|ws` (target `faifocode_relay_probe`, sources in `apps/daemon/src/probe`,
+Qt Core, Network, Concurrent and WebSockets only) measures a relay endpoint given on its command
+line. Build `faifoctl` and `faifocode_relay_probe_tests`; see [relay-probe.md](relay-probe.md).
+It has no default endpoint, and no real address or measurement is committed.
+
 ## Formatting and review
 
 Format changed C++ sources before committing:
