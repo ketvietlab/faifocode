@@ -164,4 +164,82 @@ void TeamCoordinator::settleStoredRelocations() {
     }
 }
 
+// A Planning assignment waits in the outbox until its owner's conversation stands in the task's
+// worktree. A worktree that is gone, deleted or on a volume that is not mounted, does not come
+// back by waiting: the message is withdrawn, the task says why and the leader is told. A task
+// its owner has not started goes back to nobody, so it is assigned again once the worktree is
+// restored, or closed.
+void TeamCoordinator::withdrawForMissingWorktree(const qint64 teamId, const QJsonObject& entry,
+                                                 const TeamMessage& message) {
+    if (!stillDelivers(teamId, message)) {
+        finishOutboxEntry(teamId, entry, false);
+        return;
+    }
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return;
+    const Team before = *team;
+    team->outbox.removeIf([&entry](const QJsonValue& value) {
+        return value.toObject().value(QStringLiteral("id")) == entry.value(QStringLiteral("id"));
+    });
+    const bool assignment = message.kind == QStringLiteral("assignment");
+    // Found after the copy: the stored list detaches from `before` only when written.
+    Task* task = team->task(message.taskId);
+    const bool unassign = task && assignment && task->owner == message.toSession &&
+                          task->state == state::todo && !task->hasStarted();
+    QString text =
+        (assignment ? say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The worktree %1 no longer exists, so the "
+                                                    "assignment to %2 was withdrawn."))
+                    : say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The worktree %1 no longer exists, so the "
+                                                    "team's message to %2 was withdrawn.")))
+            .arg(message.pointAt, actorName(*team, message.toSession));
+    if (unassign) {
+        task->owner.clear();
+        text += QLatin1Char(' ') +
+                say(team->language,
+                    QT_TRANSLATE_NOOP("Team", "The task has no owner now: restore the worktree "
+                                              "and assign it again, or close it."));
+    }
+    const QJsonObject data{{QStringLiteral("path"), message.pointAt},
+                           {QStringLiteral("to"), message.toSession},
+                           {QStringLiteral("unassigned"), unassign}};
+    if (task)
+        addHistory(*task, QStringLiteral("daemon"), QStringLiteral("worktree_missing"), text, data);
+    if (const auto failed = commit(*team, before, QStringLiteral("daemon"),
+                                   {{.kind = QStringLiteral("worktree_missing"),
+                                     .text = QStringLiteral("%1: %2").arg(message.taskId, text),
+                                     .taskId = message.taskId,
+                                     .actionable = true,
+                                     .data = data}})) {
+        // The entry is still stored: it is tried again, and withdrawn then.
+        qWarning("Unable to withdraw a team message whose worktree is gone: %s",
+                 qUtf8Printable(failed->message));
+        retryOutboxEntry(message.id);
+        return;
+    }
+    const Team* current = this->team(teamId);
+    const Member* leader = current ? current->memberWithRole(role::leader) : nullptr;
+    if (leader && leader->sessionId != message.toSession)
+        wake(
+            *current,
+            {.teamId = teamId,
+             .teamName = current->name,
+             .toSession = leader->sessionId,
+             .kind = QStringLiteral("team"),
+             .taskId = message.taskId,
+             .body =
+                 QStringList{
+                     QStringLiteral("Team %1, %2: %3").arg(current->name, message.taskId, text),
+                     unassign ? QStringLiteral("Ask the user to restore the worktree, then assign "
+                                               "the task again, or close it. Raise a decision with "
+                                               "team_decision_raise if only the user can.")
+                              : QStringLiteral("Ask the user to restore the worktree, or decide "
+                                               "with them what the task does without it "
+                                               "(team_decision_raise).")}
+                     .join(QLatin1Char('\n'))});
+    scheduleOutbox();
+}
+
 } // namespace faifocode::daemon::teams

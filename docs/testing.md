@@ -635,7 +635,10 @@ Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
-except before an entry whose whole text the journal keeps by index.
+except before an entry whose whole text the journal keeps by index. A Planning assignment
+whose worktree is gone is withdrawn across a restart: it is noted once, the task loses its
+owner, the leader is told, the member's later message goes out, nothing retries after another
+restart, and the task is assigned again into the restored worktree.
 The Agent Workspace View suite checks the locked control with both the configured
 branch and a different actual checkout. Shared daemon and Desktop changes use
 the full Pro build and suite.

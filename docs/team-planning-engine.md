@@ -267,7 +267,11 @@ head even when the local clone does not track the remote Planning ref. Cleanup u
 removal of dirty, busy, unpublished or unowned worktrees. Treat repository and integration
 changes as conflicts while an active round pins them.
 A Planning assignment or handover stays in the durable outbox if the task's checkout
-cannot be confirmed. A handover saves its delivery binding with the ownership change.
+cannot be confirmed. A checkout whose folder is gone (deleted, or on a volume that is not
+mounted) is not waited for: the message is withdrawn with a `worktree_missing` note on the
+task, a task its owner has not started loses its owner so it can be assigned again once the
+worktree is restored, and the leader is told. A handover saves its delivery binding with the
+ownership change.
 The outbox keeps the exact message-to-task binding until the broker consumes or rejects it.
 Just before dispatch, a Git worker confirms that the registered worktree is on the task's
 branch. A different branch or detached HEAD keeps the message pending without switching Git

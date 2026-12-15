@@ -218,6 +218,10 @@ void SessionHost::askPointConversationAt(const QString& sessionId, const QString
     });
 }
 
+bool SessionHost::worktreeExists(const QString& worktree) const {
+    return QFileInfo(worktree).isDir();
+}
+
 std::optional<bool> SessionHost::hasUncommittedWork(const QString& worktree) const {
     return team_git::hasUncommittedWork(worktree);
 }
