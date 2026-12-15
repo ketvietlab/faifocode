@@ -323,6 +323,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     contextLayout->addWidget(repositoryList_);
     contextLayout->addStretch();
     contextScroll->setWidget(context);
+    // setWidget fills the body with the palette's window colour; the sidebar's shows through.
+    context->setAutoFillBackground(false);
     layout->addWidget(contextScroll, 1);
 
     storageNotice_ = new QWidget(this);
