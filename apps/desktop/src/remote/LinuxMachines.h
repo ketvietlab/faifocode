@@ -56,6 +56,12 @@ class LinuxMachines final : public QObject {
     void start();
     void refreshMachines();
     void signIn();
+    // Signs the Relay client in unless it already is: Connections calls it when this Mac's
+    // account sign-in finishes, so one sign-in covers both (no second prompt for Linux).
+    void signInUnlessSignedIn();
+    // This Mac's own engine as the Relay names it (remote.status machine_id). The Relay lists it
+    // with the other hosts of the account, but it is already "This Mac": it is left out.
+    void setLocalMachineId(const QString& machineId);
     [[nodiscard]] bool loading() const { return loading_; }
 
     // A window's section shows these machines. The connect card a prompt opens (after Forget
@@ -73,6 +79,8 @@ class LinuxMachines final : public QObject {
     // The account, the entitlement or the loading state changed: sections render again.
     void changed();
     void notice(const QString& message, bool error);
+    // A browser sign-in of the Relay client finished.
+    void signedIn();
 
   private:
     friend class RemoteControlViewTest;
@@ -92,6 +100,7 @@ class LinuxMachines final : public QObject {
     QList<QPointer<LinuxMachinesSection>> sections_;
     QPointer<LinuxMachinesSection> promptSection_;
     bool loading_{false};
+    QString localMachineId_;
 };
 
 } // namespace faifocode

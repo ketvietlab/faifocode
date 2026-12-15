@@ -2914,6 +2914,93 @@ class CloudPrivacyTest final : public QObject {
         QVERIFY(!Access::pins(*c.client).trustsKeys("phone", 1, phone));
     }
 
+    // ADR "Pairing without a second approval": the code's holder is approved without a click.
+    void aCreatedPairingIsApprovedOnceItsVerifiedClaimArrives() {
+        QTemporaryDir dir;
+        Context c(dir.filePath("journal.sqlite"));
+        c.start();
+        QVERIFY(Access::pins(*c.client).reset());
+        Access::pairingWatchInterval(*c.client, 20);
+        CredentialStore phoneStore("auto-approved-phone");
+        CredentialStore relayStore("auto-approval-substitute");
+        const QJsonObject phone = CloudCrypto(&phoneStore).publicKeys();
+        const QJsonObject relay = CloudCrypto(&relayStore).publicKeys();
+        const auto digest = [](const QJsonObject& keys) {
+            const QByteArray json = QStringLiteral("[\"ticket-1\",\"phone\",1,\"%1\",\"%2\"]")
+                                        .arg(keys.value("agreementPublicKey").toString(),
+                                             keys.value("signingPublicKey").toString())
+                                        .toUtf8();
+            return QString::fromLatin1(
+                QCryptographicHash::hash(json, QCryptographicHash::Sha256)
+                    .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+        };
+        const QString ticketPath = QStringLiteral("/v2/pairing/tickets/ticket-1");
+        const auto ticket = [&](const QString& state, const QJsonObject& keys = {},
+                                const QString& claimDigest = {}) {
+            QJsonObject value{{"id", "ticket-1"}, {"status", state}};
+            if (!keys.isEmpty()) {
+                value.insert("claimedDevice", QJsonObject{{"id", "phone"},
+                                                          {"keyVersion", 1},
+                                                          {"status", "pending"},
+                                                          {"keys", keys}});
+                value.insert("claimDigest", claimDigest);
+            }
+            c.transport.statusForPath.insert(ticketPath, 200);
+            c.transport.responseForPath.insert(ticketPath,
+                                               QJsonDocument(value).toJson(QJsonDocument::Compact));
+        };
+        const auto create = [&] {
+            c.transport.statusForPath.insert("/v2/pairing/tickets", 201);
+            c.transport.responseForPath.insert(
+                "/v2/pairing/tickets",
+                R"({"ticket":{"id":"ticket-1","status":"open"},"secret":"s"})");
+            bool answered = false;
+            Access::createPairing(*c.client, [&](const QJsonObject&, const QString& error) {
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+                answered = true;
+            });
+            [&] { QTRY_VERIFY(answered); }();
+        };
+        const auto approvals = [&] {
+            return std::count_if(c.transport.requests.cbegin(), c.transport.requests.cend(),
+                                 [&](const auto& request) {
+                                     return request.url().path() == ticketPath + "/approve";
+                                 });
+        };
+        c.transport.statusForPath.insert(ticketPath + "/approve", 200);
+
+        // A claim whose keys do not reproduce its digest ends the watch unapproved.
+        ticket("open");
+        create();
+        QVERIFY(Access::watchingPairing(*c.client, "ticket-1"));
+        QTest::qWait(60);
+        QCOMPARE(approvals(), 0);
+        ticket("claimed", relay, digest(phone));
+        QTRY_VERIFY(!Access::watchingPairing(*c.client, "ticket-1"));
+        QCOMPARE(approvals(), 0);
+        QVERIFY(!Access::pins(*c.client).trustsKeys("phone", 1, relay));
+
+        // The phone's own claim is approved and pinned with no confirmation from the user.
+        ticket("open");
+        create();
+        ticket("claimed", phone, digest(phone));
+        QTRY_COMPARE(approvals(), 1);
+        QTRY_VERIFY(!Access::watchingPairing(*c.client, "ticket-1"));
+        QVERIFY(Access::pins(*c.client).trustsKeys("phone", 1, phone));
+        QTest::qWait(60);
+        QCOMPARE(approvals(), 1);
+
+        // A cancelled code is no longer watched.
+        ticket("open");
+        create();
+        bool revoked = false;
+        c.transport.statusForPath.insert(ticketPath + "/revoke", 200);
+        Access::revokePairing(*c.client, "ticket-1",
+                              [&](const QJsonObject&, const QString&) { revoked = true; });
+        QVERIFY(!Access::watchingPairing(*c.client, "ticket-1"));
+        QTRY_VERIFY(revoked);
+    }
+
     void machineSignsOnlyAThirtyTwoByteChallenge() {
         QTemporaryDir dir;
         Context c(dir.filePath("journal.sqlite"));

@@ -381,15 +381,18 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   switched from inside the conversation.
   Connections follows the mock's signed-in page: a page up to 1000 px wide, one
   card per phone and per Linux machine, kit badge metrics, inset activity
-  separators and the kit empty state and avatar. Its phone pairing dialog follows
-  the app's scan, compare and approve flow (no typed pairing code). Since #419
+  separators and the kit empty state and avatar. Its phone pairing dialog shows
+  the QR code and closes once the phone that scanned it is connected: the daemon
+  approves a verified claim by itself, with no code to compare (ADR "Pairing without
+  a second approval"). Since #419
   (ADR 0119) the Linux rows come from `LinuxMachineModel` and show the route
   (SSH or hosted service), the Connecting / Connected / Reconnecting / Offline state or an
   actionable error (host key changed, SSH key refused, daemon not installed),
   Details with the verified fingerprint, and Connect / Disconnect. "Connect a
   Linux machine" has an SSH (free) mode (host alias or user@host[:port], a
   first-use host key to accept or reject, no password field) and a FaifoCode
-  Hosted service (Pro) mode (the existing pairing link). The SSH route is wired to
+  Hosted service (Pro) mode (one pasted pairing link; it opens on this mode when
+  signed in with the entitlement). The SSH route is wired to
   `SshMachineBackend` through `LinuxSshMachines` (docs/ssh-transport.md
   "Connections"): live state, the verified host key, a mismatched key shown as
   such, Connect / Disconnect / Remove, Forget old key after a mismatch of a

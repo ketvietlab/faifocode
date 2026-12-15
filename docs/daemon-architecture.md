@@ -349,8 +349,9 @@ domain-separated challenge signature needs a matching hosted service change and 
 tracked in #85. A failed command poll or credential request waits before the
 next poll like a failed upload (one second doubling, up to five minutes after
 a refusal and one minute otherwise, with jitter); a hosted service wake-up or a
-successful poll ends the wait. Pairing is explicitly confirmed on the Mac, and
-the daemon recomputes the claim digest from the claimed keys before approving.
+successful poll ends the wait. The daemon approves a ticket it created as soon as
+it is claimed, after recomputing the claim digest from the claimed keys (ADR
+"Pairing without a second approval").
 Only devices pinned on this Mac receive session keys, have their
 commands accepted or open peer links; the devices active when pins were
 introduced were adopted once; a
@@ -760,7 +761,7 @@ mobile app
 - Redact secrets and user content from routine logs. Security audit events must
   identify subjects/devices without recording command payloads by default.
 
-**Devices are pinned, never taken from a service's word.** The daemon assumes the hosted service can be actively malicious: content, device identity and host identity must stay safe against it, while availability and metadata (sizes, timing, ids) are out of scope. `DevicePins` records each trusted device's id, key version and a fingerprint of both public keys in the daemon's credential file. A device row the service returns is only a hint. Session keys are wrapped, device-key answers accepted, peer offers verified and message-socket event links opened only for pinned devices whose keys match their pins; a removed or replaced pin closes that device's links at once. A pin comes only from an approval on this Mac: the user compares a confirmation code the daemon computed from the claimed keys with the one on the phone, and `remote.pairing.approve` carries the digest the user confirmed, so the service cannot swap keys and digest together. The daemon never recomputes trust from what the service later says: it recomputes the claim digest itself and refuses a mismatch.
+**Devices are pinned, never taken from a service's word.** The daemon assumes the hosted service can be actively malicious: content, device identity and host identity must stay safe against it, while availability and metadata (sizes, timing, ids) are out of scope. `DevicePins` records each trusted device's id, key version and a fingerprint of both public keys in the daemon's credential file. A device row the service returns is only a hint. Session keys are wrapped, device-key answers accepted, peer offers verified and message-socket event links opened only for pinned devices whose keys match their pins; a removed or replaced pin closes that device's links at once. A pin comes only from an approval on this host of a claim whose keys reproduce its digest. Since ADR [Pairing without a second approval](decisions/2026-12-15-pairing-without-a-second-approval.md), the daemon approves the first such claim on a ticket it created by itself, with no confirmation code compared. Because the service issues the pairing secret, a malicious service that claims a ticket before the user's device does is paired. This is the one place the model trusts the service. `remote.pairing.approve` still carries the digest it approves, so the service cannot swap keys and digest together in between. The daemon never recomputes trust from what the service later says: it recomputes the claim digest itself and refuses a mismatch.
 
 ### Daemon challenge authentication
 

@@ -24,8 +24,10 @@ class LinuxMachineModel;
 //
 // Until the model's backends are attached only the Relay mode is offered.
 //
-// The Relay mode is the existing pairing flow (a one-time ketplus:// link from faifoctl and
-// the claim digest check). Without the Pro entitlement it explains that instead of pairing.
+// The Relay mode pairs from a one-time ketplus:// link from faifoctl: pasting it claims the
+// ticket, the Linux engine approves the claim by itself, and the card pins the host keys the
+// link named. Signed in with the Pro entitlement, the card opens on it unless an SSH host is
+// named; without the entitlement it explains that instead of pairing.
 struct LinuxConnectHooks final {
     // The Relay needs a KetSuite account; called when the user asks to sign in.
     std::function<void()> signIn;

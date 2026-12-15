@@ -87,6 +87,23 @@ class SecretServiceTest final : public QObject {
         QVERIFY2(store.write("private-key", "synthetic", &error), qPrintable(error));
         QCOMPARE(store.read("private-key"), "synthetic");
     }
+    // gnome-keyring answers text/plain for an item it reloaded from disk, whatever content type
+    // it was written with: a reboot must not lose the record.
+    void aRecordReadBackAsPlainTextIsStillFound() {
+        QTemporaryDir dir;
+        CredentialStore store("synthetic", secretServiceCredentialBackend(connection_),
+                              dir.filePath("legacy.json"));
+        QString error;
+        QVERIFY2(store.write("private-key", "synthetic", &error), qPrintable(error));
+        configure("reloaded");
+        // A new store, as the daemon after a restart: nothing comes from a cache.
+        CredentialStore restarted("synthetic", secretServiceCredentialBackend(connection_),
+                                  dir.filePath("legacy.json"));
+        QCOMPARE(restarted.read("private-key", &error), "synthetic");
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        configure({});
+        QVERIFY(restarted.remove("private-key", &error));
+    }
     void malformedReplyIsNotMissingStorage() {
         QTemporaryDir dir;
         CredentialStore store("synthetic", secretServiceCredentialBackend(connection_),

@@ -529,6 +529,32 @@ class RemoteControlClientTest final : public QObject {
         QCOMPARE(stored().value("refreshToken"), rotated.value("refreshToken"));
         QVERIFY(RemoteControlTestAccess::hostPins(client).contains("linux-host/1"));
     }
+    void aRotationWithoutEntitlementsKeepsTheSessionsEntitlements() {
+        FixtureTransport network;
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
+        RemoteControlTestAccess::transport(client, network);
+        QVERIFY(client.setCredential(credential()));
+        const QJsonArray pro{QStringLiteral("ketplus.relay")};
+        RemoteControlTestAccess::entitle(client, pro);
+        RemoteControlTestAccess::expireCredential(client);
+        // A rotation that names none keeps them: Desktop must not hide the Relay after a refresh.
+        network.replies.insert(prefix + "/v2/auth/refresh", credential());
+        network.replies.insert(prefix + "/v2/mobile/worktrees", QJsonArray{});
+        QString failure = "unanswered";
+        client.listWorktrees([&](auto, auto error) { failure = error; });
+        QTRY_VERIFY(failure != "unanswered");
+        QCOMPARE(failure, QString{});
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{"ketplus.relay"}));
+        // A rotation that names them is the service's answer, even an empty one.
+        RemoteControlTestAccess::expireCredential(client);
+        auto rotated = credential();
+        rotated.insert("entitlements", QJsonArray{});
+        network.replies.insert(prefix + "/v2/auth/refresh", rotated);
+        failure = "unanswered";
+        client.listWorktrees([&](auto, auto error) { failure = error; });
+        QTRY_VERIFY(failure != "unanswered");
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{}));
+    }
     void refreshRetriesKeepOneOperationIdentityAfterTransportLoss() {
         FixtureTransport network;
         ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));

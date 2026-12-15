@@ -289,7 +289,12 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     machineNotice_ = new QLabel(context);
     machineNotice_->setObjectName(QStringLiteral("productMachineNotice"));
     machineNotice_->setWordWrap(true);
-    machineNotice_->setText(tr("Repositories on this machine are not available yet."));
+    // A machine lists only the repositories its engine knows; a new engine knows none yet, and
+    // they are added on the machine itself.
+    machineNotice_->setText(tr("No repositories on this machine yet. Add one on the machine with "
+                               "faifoctl workspace add /path/to/repository, and it appears "
+                               "here."));
+    machineNotice_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     machineNotice_->hide();
     contextLayout->addWidget(machineNotice_);
     chrome_geometry::addSpacing(contextLayout, 2);

@@ -12,7 +12,6 @@
 
 #include <QAbstractButton>
 #include <QApplication>
-#include <QCheckBox>
 #include <QFrame>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -376,12 +375,6 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
         emit modes->currentChanged(1);
         return dialog;
     };
-    const auto checkLink = [](faifo::Dialog* dialog) -> QAbstractButton* {
-        for (auto* candidate : dialog->findChildren<QAbstractButton*>())
-            if (candidate->text() == QStringLiteral("Check link"))
-                return candidate;
-        return nullptr;
-    };
 
     // Signed out: the Relay mode asks for the account instead of a link.
     auto* dialog = open();
@@ -391,11 +384,10 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
     QVERIFY(!button(dialog, QStringLiteral("linuxSshConnect"))->isVisible());
     QVERIFY(button(relay, QStringLiteral("linuxRelaySignIn"))->isVisible());
     QVERIFY(!relay->findChild<QLineEdit*>(QStringLiteral("linuxPairingLink"))->isVisible());
-    QVERIFY(!checkLink(dialog)->isEnabled());
     dialog->reject();
     QTRY_VERIFY(!connectDialog(section));
 
-    // Signed in with the entitlement: the existing pairing link flow.
+    // Signed in with the entitlement: one pasted link pairs; there is nothing to check or approve.
     remote::RemoteControlTestAccess::signIn(*section.machines()->client_);
     remote::RemoteControlTestAccess::entitle(*section.machines()->client_,
                                              QJsonArray{QString::fromLatin1(relayEntitlementName)});
@@ -406,10 +398,11 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
     QVERIFY(!relay->findChild<QLabel*>(QStringLiteral("linuxRelayGate"))->isVisible());
     auto* link = relay->findChild<QLineEdit*>(QStringLiteral("linuxPairingLink"));
     QVERIFY(link->isVisible());
-    auto* check = checkLink(dialog);
-    QVERIFY(check && check->isVisible() && check->isEnabled());
+    for (auto* candidate : dialog->findChildren<QAbstractButton*>())
+        QVERIFY(candidate->text() != QStringLiteral("Check link") &&
+                candidate->text() != QStringLiteral("Check approval"));
     link->setText(QStringLiteral("https://example.com"));
-    check->click();
+    emit link->returnPressed();
     auto* feedback = relay->findChild<QLabel*>(QStringLiteral("linuxPairingFeedback"));
     QVERIFY(feedback->text().contains(QStringLiteral("pairing link")));
 
@@ -419,7 +412,6 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
     QVERIFY(gate->isVisible());
     QVERIFY(gate->text().contains(QStringLiteral("FaifoCode Pro")));
     QVERIFY(!link->isVisible());
-    QVERIFY(!check->isEnabled());
     QVERIFY(!button(relay, QStringLiteral("linuxRelaySignIn"))->isVisible());
     dialog->reject();
 }
