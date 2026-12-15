@@ -126,10 +126,14 @@ bool RemotePeers::authorized(const QString& id, const QJsonObject& command) cons
     if (!peer || peer->relay || !peer->hello || !current(id, *peer))
         return false;
     const auto kind = command.value("kind").toString();
+    // Commands on a worktree before its conversation exists are part of creating one, and carry
+    // the session.create capability as they do through the relay.
+    const bool creating = kind == "worktree.branches.read" ||
+                          kind == "worktree.configuration.read" || kind == "session.prepare";
     const auto expected = kind.startsWith("workspace.files.") || kind == "session.resource.resolve"
                               ? QStringLiteral("workspace.files.read")
-                          : kind == "worktree.branches.read" ? QStringLiteral("session.create")
-                                                             : kind;
+                          : creating ? QStringLiteral("session.create")
+                                     : kind;
     const auto content = command.value("content").toObject();
     // ADR 0116 §2: team commands travel only through the mailbox in this version.
     return !kind.isEmpty() && kind != "session.delete" && !kind.startsWith("team.") &&
@@ -382,6 +386,8 @@ void RemotePeers::close(const QString& id, const QString& reason) {
     const auto peer = peers_.take(id);
     if (!peer)
         return;
+    // The connection id is random per attempt; no device, address or key is logged.
+    qInfo("peer %s closed: %s", qUtf8Printable(id), qUtf8Printable(reason));
     if (peer->link) {
         peer->link->disconnect(this);
         peer->link->close();

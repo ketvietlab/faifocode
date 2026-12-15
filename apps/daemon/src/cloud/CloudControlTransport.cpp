@@ -1,5 +1,6 @@
 #include "cloud/CloudControlBatching.h"
 #include "cloud/CloudControlClient.h"
+#include "cloud/CloudControlSupport.h"
 #include "cloud/CloudEventProjection.h"
 #include "storage/LocalJournal.h"
 #include <QJsonArray>
@@ -83,8 +84,9 @@ void CloudControlClient::initializePeerTransport() {
     });
     connect(peers_, &transport::RemotePeers::command, this,
             [this](const QString& id, QJsonObject command) {
-                const auto kind = command.value("kind").toString();
-                if (kind != "session.create" && kind != "worktree.branches.read") {
+                // A worktree command names no conversation: the phone reads a new
+                // conversation's settings and prepares its first turn before one exists.
+                if (!cloud_control::isWorktreeCommand(command)) {
                     const auto sessionId = command.value("sessionId").toString();
                     const auto head = journal_->sessionHead(sessionId);
                     const bool found =

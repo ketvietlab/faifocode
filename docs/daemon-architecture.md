@@ -369,6 +369,13 @@ new enrollment's peers. Legacy adoption is an explicit, one-time permission esta
 restoring an existing enrollment without a pin record; an initialized empty set or a pin record
 removed later is not migration authority. See "Trust boundaries" and the native trust-lifecycle tests.
 
+A peer link takes a command that names a conversation only for a conversation this host has.
+The commands on a worktree before its conversation exists (`session.create`,
+`worktree.branches.read`, `worktree.configuration.read`, `session.prepare`) name none: they
+carry the `session.create` capability, as through the relay, and are sealed to the host. The
+daemon logs each offer it receives, refuses or ignores (when the relay did not negotiate peer
+transport) and each link it closes, by the attempt's random connection id and the reason only.
+
 The sender-key cache is an optimization, not pairing authority: every hit checks the
 current local pin and the account epoch, enrollment revision and machine/workspace scope.
 Sign-in start/cancellation, sign-out and enrollment commit clear the cache. Successful

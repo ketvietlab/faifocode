@@ -91,8 +91,13 @@ void Signaling::receive(const QJsonObject& message) {
         return;
     }
     // A revocation ends the device's access whether or not peer transport is negotiated.
-    if (!enabled_ && type != "device.revoked")
+    if (!enabled_ && type != "device.revoked") {
+        // The phone waits for an answer that will not come; say why.
+        if (type == "signal.offer")
+            qInfo("peer %s offer ignored: peer transport is not negotiated with the relay",
+                  qUtf8Printable(id));
         return;
+    }
     if (type == "device.revoked") {
         const auto device = message.value("deviceId").toString();
         peers_->revoke(device);
@@ -147,9 +152,11 @@ void Signaling::offer(const QJsonObject& message) {
         sdp.size() > 16 * 1024 || grant.value("workspaceId") != workspace_ ||
         grant.value("machineId") != machine_ ||
         !RemotePeers::validGrant(grant, id, device, version, now())) {
+        qInfo("peer %s offer refused: invalid_offer", qUtf8Printable(id));
         emit outgoing({{"type", "signal.end"}, {"connectionId", id}, {"reason", "invalid_offer"}});
         return;
     }
+    qInfo("peer %s offer received", qUtf8Printable(id));
     used_.insert(id, now() + 10 * 60'000);
     Attempt attempt;
     attempt.offer = message;
@@ -234,10 +241,12 @@ void Signaling::end(const QString& id, const QString& reason) {
         return;
     const bool linked = bool(attempts_[id].link);
     attempts_.remove(id);
-    if (linked)
+    if (linked) {
         peers_->close(id, reason);
-    else
+    } else {
+        qInfo("peer %s ended before linking: %s", qUtf8Printable(id), qUtf8Printable(reason));
         emit outgoing({{"type", "signal.end"}, {"connectionId", id}, {"reason", reason}});
+    }
 }
 
 void Signaling::setForwardOnly(bool enabled) {

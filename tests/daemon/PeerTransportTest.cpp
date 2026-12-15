@@ -183,6 +183,28 @@ class PeerTransportTest final : public QObject {
         wrong = command();
         wrong.insert("capability", "session.read");
         QVERIFY(!peers.authorized("one", wrong));
+        // Reading a new conversation's settings and preparing its first turn are part of
+        // creating it: they carry session.create, as through the relay. The link is another
+        // device's, so its hello does not supersede the first.
+        auto creating = grant("two", "other");
+        creating.insert("capabilities", QJsonArray{"session.read", "session.create"});
+        auto* creator = new Link;
+        QVERIFY(peers.accept("two", "other", 1, creating, creator, 2));
+        creator->hello("two");
+        for (const auto* kind :
+             {"worktree.branches.read", "worktree.configuration.read", "session.prepare"}) {
+            auto worktree = command();
+            worktree.insert("kind", QString::fromLatin1(kind));
+            worktree.insert("capability", "session.create");
+            worktree.insert("sessionId", "");
+            worktree.insert("sessionGeneration", 0);
+            worktree.insert("content",
+                            QJsonObject{{"senderDeviceId", "other"}, {"senderKeyVersion", 1}});
+            QVERIFY2(peers.authorized("two", worktree), kind);
+            worktree.insert("capability", QString::fromLatin1(kind));
+            QVERIFY2(!peers.authorized("two", worktree), kind);
+        }
+        peers.close("two", "test_done");
         auto expired = grant();
         expired.insert("expiresAt",
                        QDateTime::currentDateTimeUtc().addSecs(-1).toString(Qt::ISODateWithMs));
@@ -463,6 +485,47 @@ class PeerTransportTest final : public QObject {
                                               machineKey, "session", 1, &error);
         QVERIFY2(!plaintext.isEmpty(), qPrintable(error));
         QVERIFY(Access::peerEvents(cloud, "session", 2, 0).reset);
+        peers.closeAll();
+    }
+    // A new conversation's settings are read, and its first turn prepared, before it exists: a
+    // peer link carries those commands with no session instead of closing on them.
+    void worktreeCommandsNeedNoSessionOnAPeerLink() {
+        QTemporaryDir dir;
+        LocalJournal journal(dir.filePath("journal.sqlite"));
+        CodexAdapter provider(dir.filePath("never-run-provider"));
+        SessionHost host(&journal, &provider);
+        r03::Transport network;
+        CloudControlClient cloud(&journal, &host);
+        Access::configure(cloud, network);
+        CredentialStore deviceStore("peer-worktree-device");
+        CloudCrypto device(&deviceStore);
+        Access::pinDevice(cloud, "device", 1, device.publicKeys());
+        auto creating = grant();
+        creating.insert("capabilities",
+                        QJsonArray{"session.read", "session.create", "session.rename"});
+        auto& peers = Access::peers(cloud);
+        auto* link = new Link;
+        QVERIFY(peers.accept("one", "device", 1, creating, link, 1));
+        link->hello("one");
+        const auto sessionless = [](const QString& kind, const QString& capability) {
+            auto sent = command();
+            sent.insert("id", "command-" + kind);
+            sent.insert("idempotencyKey", "command-" + kind);
+            sent.insert("kind", kind);
+            sent.insert("capability", capability);
+            sent.insert("sessionId", "");
+            sent.insert("sessionGeneration", 0);
+            return sent;
+        };
+        for (const auto* kind : {"worktree.configuration.read", "session.prepare"}) {
+            link->frame({{"type", "command"},
+                         {"command", sessionless(QString::fromLatin1(kind), "session.create")}});
+            QVERIFY2(peers.link("one"), kind);
+        }
+        // A conversation command still needs the conversation it names.
+        link->frame(
+            {{"type", "command"}, {"command", sessionless("session.rename", "session.rename")}});
+        QVERIFY(!peers.link("one"));
         peers.closeAll();
     }
     // The relay's device list is only a hint: a relay link opens for a pinned device alone, and

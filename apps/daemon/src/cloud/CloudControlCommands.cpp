@@ -38,20 +38,13 @@
 // Relay commands from paired devices: polling, executing and acknowledging them.
 
 namespace faifocode::daemon {
+using cloud_control::isWorktreeCommand;
 using cloud_control::object;
 using cloud_control::opaquePathId;
 using cloud_control::responseCode;
 using cloud_control::sourceContext;
 
 namespace {
-
-// Scoped to a catalog worktree rather than a session, and sealed to this Mac.
-bool isWorktreeCommand(const QJsonObject& command) {
-    const QString kind = command.value(QStringLiteral("kind")).toString();
-    return kind == QStringLiteral("session.create") || kind == QStringLiteral("session.prepare") ||
-           kind == QStringLiteral("worktree.branches.read") ||
-           kind == QStringLiteral("worktree.configuration.read");
-}
 
 // ADR 0116 §2: a team command has no conversation either, and is sealed to this Mac too.
 bool isTeamCommand(const QJsonObject& command) {
@@ -272,8 +265,12 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
             if (!accountCurrent(fence))
                 return;
             const auto peerId = command.value("_peerConnection").toString();
-            if (!peerId.isEmpty() && !peers_->authorized(peerId, command))
+            if (!peerId.isEmpty() && !peers_->authorized(peerId, command)) {
+                qInfo("command %s refused on peer %s: not authorized",
+                      qUtf8Printable(command.value(QStringLiteral("id")).toString()),
+                      qUtf8Printable(peerId));
                 return;
+            }
             QJsonObject localResult;
             if (!keyError.isEmpty()) {
                 localResult = {
