@@ -294,7 +294,9 @@ class AtlasWorkspaceTest final : public QObject {
         }
         auto* machineSelect = bar->findChild<QComboBox*>(QStringLiteral("productMachineSelect"));
         QVERIFY(machineSelect);
-        QVERIFY(bar->styleSheet().contains(QStringLiteral("QComboBox#productMachineSelect")));
+        // The sidebar and its picker paint from the kit's tokens; no style sheet of their own.
+        QVERIFY(bar->styleSheet().isEmpty());
+        QVERIFY(machineSelect->styleSheet().isEmpty());
         // The user's own computer is named as its system names it.
         QCOMPARE(machineSelect->itemText(0), faifocode::remote::thisMachineName());
 #if defined(Q_OS_MACOS)

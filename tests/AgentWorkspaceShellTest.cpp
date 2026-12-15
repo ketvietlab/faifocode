@@ -1096,7 +1096,6 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* mainSplit = window.findChild<QSplitter*>(QStringLiteral("mainSplit"));
         QVERIFY(productSurface);
         QVERIFY(mainSplit);
-        QVERIFY(sidebar->testAttribute(Qt::WA_StyledBackground));
         QVERIFY(productSurface->testAttribute(Qt::WA_StyledBackground));
         QCOMPARE(sidebar->grab().toImage().pixelColor(1, 1),
                  QColor(theme.palette().sidebarBackground));
