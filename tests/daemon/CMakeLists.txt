@@ -633,6 +633,14 @@ if(NOT WIN32)
     set_tests_properties(faifocode_daemon_runner_link_tests PROPERTIES TIMEOUT 180)
 endif()
 
+# `faifoctl probe` on loopback servers; needs neither the daemon core nor any real endpoint.
+qt_add_executable(faifocode_relay_probe_tests RelayProbeTest.cpp)
+faifocode_enable_warnings(faifocode_relay_probe_tests)
+target_link_libraries(faifocode_relay_probe_tests PRIVATE
+    Qt6::Test faifocode_relay_probe OpenSSL::Crypto)
+add_test(NAME faifocode_relay_probe_tests COMMAND faifocode_relay_probe_tests)
+set_tests_properties(faifocode_relay_probe_tests PROPERTIES TIMEOUT 120)
+
 faifocode_add_daemon_test(faifocode_async_question_lifetime_tests AsyncQuestionLifetimeTest.cpp)
 
 faifocode_tests_offscreen()

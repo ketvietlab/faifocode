@@ -59,6 +59,12 @@ Copilot fixture verifies that a missing read-only mode prevents admission. Provi
 scripted fakes. Shared host and provider wiring requires the full Pro build
 and suite in addition to the focused tests.
 
+Relay probe (`faifoctl probe`): run `faifocode_relay_probe_tests`. It uses loopback servers
+made by the test (plain HTTP, TLS with a throwaway self-signed identity, a hand-made h2 answer
+and a WebSocket server that drops a connection) and covers a successful sample, a timeout, a
+reset and a refusal, connection reuse, the refusal of an interval below one second, a missing
+token, and a WebSocket drop followed by a reconnection. It contacts no real endpoint.
+
 Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_tests_offscreen()`
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
