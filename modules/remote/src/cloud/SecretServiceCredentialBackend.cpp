@@ -117,8 +117,11 @@ class SecretService final : public CredentialBackend {
         if (!valid(reply, "(oayays)", error))
             return Result::Error;
         const auto secret = qdbus_cast<SecretServiceValue>(reply.arguments().first());
-        if (secret.session.path() != session || !secret.parameters.isEmpty() ||
-            secret.contentType != "application/json") {
+        // The content type is a label, not part of the record: gnome-keyring keeps it only in
+        // memory and answers text/plain once it reloads the keyring from disk (after a reboot),
+        // so a check on it lost every headless sign-in on restart. The record is checked by
+        // whoever parses it.
+        if (secret.session.path() != session || !secret.parameters.isEmpty()) {
             if (error)
                 *error = QStringLiteral("The OS credential record has an invalid secret envelope.");
             return Result::Error;

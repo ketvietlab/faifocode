@@ -39,7 +39,8 @@ class Service final : public QDBusVirtualObject {
             const SecretServiceValue secret{QDBusObjectPath("/org/freedesktop/secrets/session"),
                                             {},
                                             record_,
-                                            "application/json"};
+                                            mode_ == "reloaded" ? "text/plain"
+                                                                : "application/json"};
             out = {QVariant::fromValue(secret)};
         } else if (method == "CreateItem" || method == "SetSecret") {
             if (mode_ == "denied") {
