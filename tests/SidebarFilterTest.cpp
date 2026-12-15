@@ -538,8 +538,11 @@ class SidebarFilterTest final : public QObject {
         QFETCH(int, width);
         QFETCH(int, zoom);
         ThemeManager theme(*qApp);
-        theme.setInterfaceScale(14, zoom);
+        // Shown at another zoom first: a zoom switch measures every widget again.
+        theme.setInterfaceScale(14, zoom == 100 ? 150 : 100);
         ActivityBar sidebar;
+        connect(&theme, &ThemeManager::themeChanged, &sidebar,
+                [&] { sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent()); });
         sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent());
         sidebar.setSidebarWidth(width);
         auto repositories = fixture();
@@ -547,12 +550,14 @@ class SidebarFilterTest final : public QObject {
         repositories[1].conversations.append(conversation(
             "long", "A conversation title that is far longer than any sidebar is wide"));
         sidebar.setRepositories(repositories);
-        // A machine picker as wide as its longest machine name made the body that wide.
+        // A machine picker at least as wide as its longest machine made the body that wide.
         sidebar.setMachines({"local", "remote"},
                             {"This Mac", "ubuntu-s5-1vcpu-1gb-30gb-sfo3 · Relay · Online"},
                             "remote");
         sidebar.resize(sidebar.width(), 900);
         sidebar.show();
+        QTest::qWait(1);
+        theme.setInterfaceScale(14, zoom);
         auto* scroll = sidebar.findChild<QScrollArea*>("productSidebarContext");
         QVERIFY(scroll && scroll->widget());
         QTRY_VERIFY2(scroll->viewport()->width() > 0 &&

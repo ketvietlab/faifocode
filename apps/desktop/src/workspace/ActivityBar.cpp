@@ -72,6 +72,17 @@ class MachineSelect final : public QComboBox {
         return state + probe - edit;
     }
 
+    // A combo box's minimum fits its longest item, measured again on every style change, so a
+    // long machine name made the sidebar's body wider than the sidebar after a zoom or theme
+    // switch and a row scrolled into view cut every name at the left. The closed picker elides.
+    QSize minimumSizeHint() const override {
+        QStyleOptionComboBox option;
+        initStyleOption(&option);
+        const QSize text(fontMetrics().averageCharWidth() * 4, fontMetrics().height());
+        return {style()->sizeFromContents(QStyle::CT_ComboBox, &option, text, this).width(),
+                QComboBox::minimumSizeHint().height()};
+    }
+
   protected:
     void paintEvent(QPaintEvent*) override {
         QStylePainter painter(this);
@@ -154,24 +165,6 @@ QIcon symbolIcon(const QByteArray& body, const QSize& size,
                  const QColor& color = QApplication::palette().color(QPalette::PlaceholderText)) {
     return QIcon(symbol_icon::pixmap(body, color, size));
 }
-
-// The sidebar scrolls only vertically: its body always takes the viewport's width, and rows
-// elide. A body even a scroll bar's width wider than the viewport moved sideways under a
-// trackpad swipe or a row scrolled into view, cutting every name at the left.
-class ViewportWidth final : public QObject {
-  public:
-    explicit ViewportWidth(QScrollArea* area) : QObject(area), area_(area) {
-        area->viewport()->installEventFilter(this);
-    }
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        if (watched == area_->viewport() && event->type() == QEvent::Resize && area_->widget())
-            area_->widget()->setFixedWidth(area_->viewport()->width());
-        return QObject::eventFilter(watched, event);
-    }
-
-  private:
-    QScrollArea* area_;
-};
 
 } // namespace
 
@@ -258,7 +251,6 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     connect(hideScrollBar, &QTimer::timeout, this, [setScrolling] { setScrolling(false); });
     auto* context = new QWidget(contextScroll);
     context->setObjectName(QStringLiteral("productSidebarContextBody"));
-    new ViewportWidth(contextScroll);
     auto* contextLayout = new QVBoxLayout(context);
     chrome_geometry::margins(contextLayout, 0, 0, 0, 8);
     chrome_geometry::spacing(contextLayout, 0);
