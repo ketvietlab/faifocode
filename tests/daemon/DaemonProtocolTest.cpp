@@ -155,6 +155,14 @@ class DaemonProtocolTest final : public QObject {
         QVERIFY(offered.value(QStringLiteral("ok")).toBool());
         // Every agent's models, since the phone picks the agent of a new conversation.
         QCOMPARE(offered.value(QStringLiteral("models")).toArray(), merged);
+        QCOMPARE(offered.value(QStringLiteral("adapter")).toString(), QStringLiteral("codex"));
+        // A host without Codex (a Linux server with only Claude) starts it on the agent it has.
+        const QJsonArray claudeOnly{merged.at(1)};
+        const QJsonObject withoutCodex = host.newConversationConfiguration(claudeOnly);
+        QVERIFY(withoutCodex.value(QStringLiteral("ok")).toBool());
+        QCOMPARE(withoutCodex.value(QStringLiteral("adapter")).toString(),
+                 QStringLiteral("claude"));
+        QCOMPARE(withoutCodex.value(QStringLiteral("models")).toArray(), claudeOnly);
         QCOMPARE(offered.value(QStringLiteral("revision")).toInteger(), 1);
         QCOMPARE(offered.value(QStringLiteral("effective"))
                      .toObject()

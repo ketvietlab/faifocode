@@ -926,13 +926,23 @@ QJsonObject SessionHost::configuration(const QJsonObject& request,
 }
 
 QJsonObject SessionHost::newConversationConfiguration(const QJsonArray& mergedCatalog) const {
-    StoredSession fresh;
-    fresh.adapter = QStringLiteral("codex");
-    QJsonObject configuration = configurationOf(fresh, mergedCatalog);
     // Not started yet, the conversation can run on any agent this Mac has: every agent's
     // models go out, each naming its agent, and the phone sends the agent chosen with the
     // first message.
     const QJsonArray models = agentCatalog(mergedCatalog);
+    // It starts on Codex when this host lists a Codex model, else on the first agent that lists
+    // one: on a host without Codex (a Linux server with only Claude), a Codex conversation
+    // would have no model or permission to offer.
+    StoredSession fresh;
+    fresh.adapter = QStringLiteral("codex");
+    const auto lists = [&models](const QString& provider) {
+        return std::any_of(models.cbegin(), models.cend(), [&provider](const QJsonValue& model) {
+            return model.toObject().value(QStringLiteral("provider")).toString() == provider;
+        });
+    };
+    if (!lists(fresh.adapter) && !models.isEmpty())
+        fresh.adapter = models.first().toObject().value(QStringLiteral("provider")).toString();
+    QJsonObject configuration = configurationOf(fresh, mergedCatalog);
     configuration.insert(QStringLiteral("models"), models);
     configuration.insert(QStringLiteral("catalog_revision"), modelCatalogRevision(models));
     return configuration;
