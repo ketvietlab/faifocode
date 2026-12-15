@@ -284,6 +284,8 @@ catalog scope in a `worktree.configuration.read` result (ADR 0119, decision C).
 That result also says which agent a new conversation starts on: Codex when the
 host lists a Codex model, otherwise the first agent that lists one. A server with
 only Claude therefore offers Claude's models and permissions, not an empty Codex.
+A conversation whose first message names no agent follows the same rule by what is
+installed: Codex when its CLI is found, otherwise Claude, then Cursor.
 Desktop composes it through ADR 0119's `MachineBackend` like the other routes;
 `tests/MachineEndToEndTest.cpp` drives that composition end to end against the
 loopback hosted service of `tests/daemon/SyntheticRelay.h`, and over SSH through a
