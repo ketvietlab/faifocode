@@ -96,10 +96,13 @@ class SecretServiceTest final : public QObject {
         QString error;
         QVERIFY2(store.write("private-key", "synthetic", &error), qPrintable(error));
         configure("reloaded");
-        QCOMPARE(store.read("private-key", &error), "synthetic");
+        // A new store, as the daemon after a restart: nothing comes from a cache.
+        CredentialStore restarted("synthetic", secretServiceCredentialBackend(connection_),
+                                  dir.filePath("legacy.json"));
+        QCOMPARE(restarted.read("private-key", &error), "synthetic");
         QVERIFY2(error.isEmpty(), qPrintable(error));
         configure({});
-        QVERIFY(store.remove("private-key", &error));
+        QVERIFY(restarted.remove("private-key", &error));
     }
     void malformedReplyIsNotMissingStorage() {
         QTemporaryDir dir;
