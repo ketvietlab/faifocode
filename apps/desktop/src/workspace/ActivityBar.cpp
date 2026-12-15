@@ -240,6 +240,10 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     connect(hideScrollBar, &QTimer::timeout, this, [setScrolling] { setScrolling(false); });
     auto* context = new QWidget(contextScroll);
     context->setObjectName(QStringLiteral("productSidebarContextBody"));
+    // The sidebar scrolls only vertically: the body is always the viewport's width, and rows
+    // elide. A body as wide as its widest row was wider than the sidebar, and scrolling a row
+    // into view moved the hidden horizontal scroll bar, cutting every name at the left.
+    context->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto* contextLayout = new QVBoxLayout(context);
     chrome_geometry::margins(contextLayout, 0, 0, 0, 8);
     chrome_geometry::spacing(contextLayout, 0);
