@@ -241,4 +241,44 @@ void ManagedTaskBridge::pollChildren() {
             stoppingChildren_.remove(id);
     }
 }
+
+// A verified cleanup child is the daemon's own acknowledgement turn, run in a temporary
+// directory; its conversation is not work to show. Once its job has ended it is archived, so
+// the sidebar and the phone stop listing it, and archive retention deletes it in time.
+bool ManagedTaskBridge::archiveCleanupChild(const QJsonObject& task) {
+    if (!task.value("ended_at").isDouble() ||
+        !task.value("execution").toObject().value("verified_cleanup").toBool())
+        return false;
+    const auto identity = task.value("execution_identity").toObject();
+    const auto childId = identity.value("child_session_id").toString();
+    const auto generation = identity.value("child_generation").toInteger();
+    const auto child = host_->sessions_.constFind(childId);
+    if (childId.isEmpty() || child == host_->sessions_.cend() ||
+        child->stored.generation != generation || !child->stored.archivedAt.isEmpty())
+        return false;
+    const auto result = host_->setSessionArchived({{"session_id", childId},
+                                                   {"session_generation", generation},
+                                                   {"payload", QJsonObject{{"archived", true}}}});
+    if (!result.value("ok").toBool()) {
+        qWarning("managed tasks: could not archive cleanup conversation %s: %s",
+                 qPrintable(childId), qPrintable(result.value("error_message").toString()));
+        return false;
+    }
+    return true;
+}
+
+int ManagedTaskBridge::archiveEndedCleanupChildren() {
+    int archived = 0;
+    QList<std::pair<QString, qint64>> candidates;
+    for (const auto& session : std::as_const(host_->sessions_))
+        if (session.stored.archivedAt.isEmpty())
+            candidates.append({session.stored.id, session.stored.generation});
+    for (const auto& [id, generation] : std::as_const(candidates)) {
+        const auto linked = ledger_.linkedTask(id, generation).value("task").toObject();
+        if (!linked.isEmpty() && archiveCleanupChild(linked))
+            ++archived;
+    }
+    return archived;
+}
+
 } // namespace faifocode::daemon

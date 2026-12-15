@@ -92,6 +92,7 @@ class ManagedTaskIpcTest final : public QObject {
         QTest::addColumn<QString>("model");
         QTest::newRow("codex") << "codex" << 1 << "gpt-5.6-luna";
         QTest::newRow("codex-fallback") << "codex" << 2 << "gpt-5.6-terra";
+        QTest::newRow("codex-browser-launched") << "codex" << 1 << "gpt-5.6-luna";
         QTest::newRow("claude") << "claude" << 1 << "haiku";
         QTest::newRow("claude-fallback") << "claude" << 2 << "sonnet";
         QTest::newRow("cursor") << "cursor" << 1 << "auto";
@@ -141,6 +142,13 @@ class ManagedTaskIpcTest final : public QObject {
             QVERIFY(journal.upsertSession(filler));
         }
         CodexAdapter adapter(executable);
+        // Browser tools come from the launch arguments; only such a server can be disabled.
+        const bool browserLaunched = scenario == "codex-browser-launched";
+        adapter.setBrowserArgumentsProvider([browserLaunched] {
+            return browserLaunched
+                       ? QStringList{"-c", "mcp_servers.faifocode_browser.command=\"node\""}
+                       : QStringList{};
+        });
         ClaudeAdapter claude(claudePath);
         CursorAdapter cursor(cursorPath);
         const QString copilotPath = directory.filePath("fake-copilot");
@@ -230,6 +238,26 @@ class ManagedTaskIpcTest final : public QObject {
         }
         QVERIFY2(terminal.value("state") == (rejectMode ? "failed" : "completed"),
                  qPrintable(terminal.value("reason").toString() + ": " + errors.join(", ")));
+        // The ended child's conversation leaves every list, failed or completed.
+        const auto childId = child.value("child_session_id").toString();
+        const auto archivedChild = [&] {
+            for (const auto& stored : journal.sessions())
+                if (stored.id == childId)
+                    return !stored.archivedAt.isEmpty();
+            return false;
+        };
+        QTRY_VERIFY(archivedChild());
+        QVERIFY(!host.sessions_.value(childId).stored.archivedAt.isEmpty());
+        // A child that ended before this version is archived when the daemon starts.
+        QVERIFY(
+            journal.setSessionArchived(childId, child.value("child_generation").toInteger(), {}));
+        host.sessions_[childId].stored.archivedAt.clear();
+        QCOMPARE(host.managedTasks_->archiveEndedCleanupChildren(), 1);
+        QVERIFY(archivedChild());
+        QCOMPARE(host.managedTasks_->archiveEndedCleanupChildren(), 0);
+        for (const auto& stored : journal.sessions())
+            if (stored.id == owner.id)
+                QVERIFY(stored.archivedAt.isEmpty());
         host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
         QCOMPARE(result, rejectMode ? QStringLiteral("retry") : QStringLiteral("completed"));
         QCOMPARE(jobs().size(), 1);
@@ -240,8 +268,14 @@ class ManagedTaskIpcTest final : public QObject {
             QVERIFY(calls.contains("set_mode:ask"));
             QVERIFY(!calls.contains("prompt:"));
         }
-        if (provider == "codex")
+        if (provider == "codex") {
             QVERIFY(calls.contains("readOnly"));
+            // Codex refuses `enabled` alone for a server nothing defined ("invalid transport").
+            QVERIFY(!calls.contains("mcp_servers.faifocode_agents"));
+            QVERIFY(!calls.contains("mcp_servers.faifocode_computer"));
+            QCOMPARE(calls.contains("\"mcp_servers.faifocode_browser.enabled\": false"),
+                     browserLaunched);
+        }
         QVERIFY(!calls.contains("private-task-checkout"));
     }
 

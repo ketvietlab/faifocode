@@ -39,6 +39,9 @@ class ManagedTaskBridge final : public QObject {
     }
     [[nodiscard]] QJsonObject snapshot(const BackgroundTaskOwner& owner);
     void childOutput(const QString& sessionId, qint64 generation, qint64 turn, const QString& text);
+    // Archives the conversation of every verified cleanup child whose job has ended.
+    // Returns how many it archived.
+    int archiveEndedCleanupChildren();
 
   private:
     friend class ManagedTaskIpcTest;
@@ -56,6 +59,7 @@ class ManagedTaskBridge final : public QObject {
     void changed(const QJsonObject& task);
     void createChild(const QJsonObject& task, const QJsonObject& execution);
     void stopChild(const QJsonObject& task);
+    bool archiveCleanupChild(const QJsonObject& task);
     void ensurePolling();
     void poll();
     void pollChildren();
