@@ -272,6 +272,55 @@ class RelayProbeTest : public QObject {
         QCOMPARE(refused.first().errorPhase, "tls");
     }
 
+    void reusedHttp2ConnectionSurvivesMoreThanTheDefaultWindow() {
+        // A server that honours flow control: 30000 body bytes per response against a
+        // connection window that only grows when the client sends WINDOW_UPDATE.
+        QHash<QTcpSocket*, qint64> windows;
+        Server server(
+            [&windows](QTcpSocket* socket, QByteArray& buffer) {
+                static const QByteArray preface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+                if (buffer.startsWith(preface)) {
+                    buffer.remove(0, preface.size());
+                    windows[socket] = 65535;
+                }
+                while (buffer.size() >= 9) {
+                    const int size =
+                        (quint8(buffer[0]) << 16) | (quint8(buffer[1]) << 8) | quint8(buffer[2]);
+                    if (buffer.size() < 9 + size)
+                        return;
+                    const quint8 type = quint8(buffer[3]);
+                    const quint32 stream = (quint8(buffer[5]) << 24) | (quint8(buffer[6]) << 16) |
+                                           (quint8(buffer[7]) << 8) | quint8(buffer[8]);
+                    if (type == 8 && stream == 0 && size == 4) {
+                        windows[socket] += (quint8(buffer[9]) << 24) | (quint8(buffer[10]) << 16) |
+                                           (quint8(buffer[11]) << 8) | quint8(buffer[12]);
+                    }
+                    buffer.remove(0, 9 + size);
+                    if (type != 1)
+                        continue;
+                    constexpr int kBody = 30000;
+                    if (windows[socket] < kBody)
+                        continue; // blocked by flow control: the response never arrives
+                    windows[socket] -= kBody;
+                    socket->write(frame(4, 0, 0, {}) +
+                                  frame(1, 0x4, stream, QByteArray("\x88", 1)) +
+                                  frame(0, 0, stream, QByteArray(15000, 'x')) +
+                                  frame(0, 0x1, stream, QByteArray(15000, 'x')));
+                }
+            },
+            true, {"h2", "http/1.1"});
+        auto options = httpOptions(server.url(true), 6); // 180000 bytes in all
+        options.insecure = true;
+        options.http2 = true;
+        options.reuse = true;
+        const auto samples = run(options);
+        QCOMPARE(samples.size(), 6);
+        for (const auto& sample : samples) {
+            QVERIFY2(sample.error.isEmpty(), qPrintable(sample.error + sample.detail));
+            QCOMPARE(sample.status, 200);
+        }
+    }
+
     void speaksHttp2WhenTheServerSelectsIt() {
         QString negotiated;
         Server server(

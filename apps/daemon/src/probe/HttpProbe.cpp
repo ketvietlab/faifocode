@@ -52,6 +52,13 @@ QByteArray frame(quint8 type, quint8 flags, quint32 stream, const QByteArray& pa
     return bytes + payload;
 }
 
+QByteArray windowIncrement(quint32 value) {
+    QByteArray bytes;
+    bytes.append(char(value >> 24)).append(char(value >> 16));
+    bytes.append(char(value >> 8)).append(char(value));
+    return bytes;
+}
+
 // An HPACK integer with an `prefix`-bit prefix, `first` holding the bits above the prefix.
 QByteArray hpackInt(quint8 first, int prefix, quint32 value) {
     const quint32 limit = (1u << prefix) - 1;
@@ -267,7 +274,12 @@ void HttpProbe::sendHttp2Request() {
     QByteArray out;
     if (!http2Started_) {
         http2Started_ = true;
-        out = QByteArray("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") + frame(4, 0, 0, {});
+        // Announce large flow-control windows: the defaults are 64 KiB, which a reused
+        // connection would exhaust after a few responses (RFC 9113 section 6.9.2).
+        QByteArray settings;
+        settings += QByteArray("\x00\x04", 2) + windowIncrement(1u << 24); // INITIAL_WINDOW_SIZE
+        out = QByteArray("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") + frame(4, 0, 0, settings) +
+              frame(8, 0, 0, windowIncrement(0x7fff0000u));
     }
     stream_ = nextStream_;
     nextStream_ += 2;
@@ -370,6 +382,10 @@ void HttpProbe::parseHttp2() {
             fail("reset", "the server reset the stream");
             return;
         } else if (stream == stream_ && (type == 1 || type == 0)) {
+            if (type == 0 && size > 0) { // give the consumed DATA bytes back to the server
+                socket_->write(frame(8, 0, 0, windowIncrement(size)) +
+                               frame(8, 0, stream, windowIncrement(size)));
+            }
             if (type == 1) {
                 if (!gotFirstByte_) {
                     gotFirstByte_ = true;
