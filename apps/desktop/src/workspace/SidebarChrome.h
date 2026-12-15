@@ -16,9 +16,10 @@ namespace faifocode::sidebar_chrome {
 // A token's colour at the theme shown now.
 [[nodiscard]] QColor color(QStringView token);
 
-// The thin scroll bar the sidebar shows while scrolling, a hair at rest. The kit has no such
-// scroll bar yet, so it stays a style sheet on the scroll bar alone, coloured from tokens.
-[[nodiscard]] QString scrollBarSheet(int zoomPercent);
+// The thin scroll bar the sidebar shows while scrolling and under the pointer, and hides at
+// rest. The kit has no such scroll bar yet, so it stays a style sheet on the scroll bar alone,
+// coloured from tokens; only its colour changes, so the viewport width stays put.
+[[nodiscard]] QString scrollBarSheet(int zoomPercent, bool scrolling);
 
 // The one-pixel rule between the sidebar's header and its tree, in panel-border.
 class Rule final : public QWidget {

@@ -234,13 +234,11 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     auto* hideScrollBar = new QTimer(this);
     hideScrollBar->setSingleShot(true);
     hideScrollBar->setInterval(900);
-    const auto setScrolling = [scrollBar](const bool scrolling) {
+    const auto setScrolling = [this, scrollBar](const bool scrolling) {
         if (scrollBar->property("scrolling").toBool() == scrolling)
             return;
         scrollBar->setProperty("scrolling", scrolling);
-        scrollBar->style()->unpolish(scrollBar);
-        scrollBar->style()->polish(scrollBar);
-        scrollBar->update();
+        scrollBar->setStyleSheet(sidebar_chrome::scrollBarSheet(zoomPercent_, scrolling));
     };
     connect(scrollBar, &QScrollBar::valueChanged, this, [setScrolling, hideScrollBar] {
         setScrolling(true);

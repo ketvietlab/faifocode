@@ -26,6 +26,8 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QProgressBar>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
@@ -758,6 +760,20 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     QVERIFY(faifo::Tokens::color(u"text-main", faifo::Theme::Light) !=
             faifo::Tokens::color(u"text-main", faifo::Theme::Dark));
     appearance.setMode(mode);
+
+    // The thin scroll bar's handle is clear at rest and takes its token colour while scrolling.
+    auto* scroll = bar.findChild<QScrollArea*>(QStringLiteral("productSidebarContext"));
+    QVERIFY(scroll);
+    auto* scrollBar = scroll->verticalScrollBar();
+    const QString clear = QStringLiteral("border-radius: 2px; background: transparent; }");
+    QVERIFY(scrollBar->styleSheet().contains(clear));
+    scrollBar->setRange(0, 100);
+    scrollBar->setValue(10);
+    QVERIFY(scrollBar->property("scrolling").toBool());
+    QVERIFY(!scrollBar->styleSheet().contains(clear));
+    QVERIFY(scrollBar->styleSheet().contains(
+        faifo::Tokens::color(u"text-disabled", appearance.theme()).name(QColor::HexArgb)));
+    QTRY_VERIFY(scrollBar->styleSheet().contains(clear));
 }
 
 QTEST_MAIN(ExplorerPanelTest)

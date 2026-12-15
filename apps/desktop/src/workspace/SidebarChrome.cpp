@@ -21,17 +21,17 @@ QColor color(const QStringView token) {
     return faifo::Tokens::color(token, faifo::Appearance::instance().theme());
 }
 
-QString scrollBarSheet(const int zoomPercent) {
+QString scrollBarSheet(const int zoomPercent, const bool scrolling) {
     const QString handle = color(u"text-disabled").name(QColor::HexArgb);
     return TypeScale::apply(QStringLiteral(R"(
         QScrollBar:vertical { width: 5px; border: 0; background: transparent; }
         QScrollBar::handle:vertical { min-height: 24px; border-radius: 2px; background: %1; }
-        QScrollBar[scrolling="false"]::handle:vertical { background: transparent; }
-        QScrollBar[scrolling="false"]:hover::handle:vertical { background: %1; }
+        QScrollBar::handle:vertical:hover { background: %2; }
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
     )"),
                             zoomPercent)
-        .arg(handle);
+        .arg(scrolling ? handle : QStringLiteral("transparent"), handle);
 }
 
 Rule::Rule(QWidget* parent) : QWidget(parent) { followTheme(this); }

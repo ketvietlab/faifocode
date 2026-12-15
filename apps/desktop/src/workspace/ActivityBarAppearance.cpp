@@ -54,8 +54,11 @@ void ActivityBar::refreshAppearance() {
     setTextColor(identitySubtitle_, u"text-muted");
     const auto px = [zoom](const int n) { return InterfaceZoomMetrics::geometry(n, zoom); };
     identityAvatar_->setGeometry(px(7), px(11), px(29), px(29));
-    if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("productSidebarContext")))
-        scroll->verticalScrollBar()->setStyleSheet(sidebar_chrome::scrollBarSheet(zoom));
+    if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("productSidebarContext"))) {
+        auto* bar = scroll->verticalScrollBar();
+        bar->setStyleSheet(
+            sidebar_chrome::scrollBarSheet(zoom, bar->property("scrolling").toBool()));
+    }
     refreshIcons();
 }
 
