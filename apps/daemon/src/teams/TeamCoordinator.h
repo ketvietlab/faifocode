@@ -292,6 +292,12 @@ class TeamHostPort {
                                         PointDone done) {
         done(pointConversationAt(sessionId, worktree));
     }
+    // Whether a worktree a conversation is to stand in is still a folder. Asked after a move
+    // failed, to tell a checkout that is gone from one that cannot be entered yet.
+    [[nodiscard]] virtual bool worktreeExists(const QString& worktree) const {
+        (void)worktree;
+        return true;
+    }
     // Whether the worktree has changes that are not committed; nothing when git failed.
     [[nodiscard]] virtual std::optional<bool> hasUncommittedWork(const QString& worktree) const {
         (void)worktree;
@@ -954,6 +960,9 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;
     void forgetRelocations(qint64 teamId, const QString& sessionId);
     void notePointError(qint64 teamId, const TeamMessage& message, const QString& error);
+    // Ends a Planning outbox entry whose worktree is gone: noted on the task, the leader told.
+    void withdrawForMissingWorktree(qint64 teamId, const QJsonObject& entry,
+                                    const TeamMessage& message);
     void applyMergeFacts(qint64 teamId, const QList<Task>& asked,
                          const QHash<QString, TaskFacts>& facts);
     void applyPullRequestFacts(qint64 teamId, const QHash<QString, PullRequestFact>& facts);
