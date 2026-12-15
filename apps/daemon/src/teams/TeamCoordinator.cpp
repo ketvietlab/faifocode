@@ -106,6 +106,22 @@ void TeamCoordinator::load() {
         Team team = teamFromJson(document);
         if (team.id <= 0)
             continue;
+        // Earlier versions noted every retried move of a conversation; drop the repeats once.
+        qsizetype dropped = 0;
+        for (Task& task : team.tasks)
+            dropped += collapseRepeatedWorktreeHistory(task, [this, &team, &task] {
+                return journal_->teamHistoryTextEntries(team.id, task.id);
+            });
+        if (dropped > 0) {
+            QString error;
+            ++team.revision;
+            if (!journal_->saveTeam(team.id, team.revision - 1, toJson(team), team.memberSessions(),
+                                    &error)) {
+                qWarning("Unable to drop repeated history of team %lld: %s",
+                         static_cast<long long>(team.id), qUtf8Printable(error));
+                team = teamFromJson(document);
+            }
+        }
         if (const auto* plan = team.lastMergedPlan();
             plan && !team.planning && !team.planningDocument) {
             const auto needsReleaseRepair = [plan](const Task& task) {

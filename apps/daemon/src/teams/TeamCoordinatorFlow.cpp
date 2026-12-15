@@ -8,6 +8,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <utility>
 
 namespace faifocode::daemon::teams {
 namespace {
@@ -323,17 +324,24 @@ void TeamCoordinator::notePointError(const qint64 teamId, const TeamMessage& mes
     Team* stored = mutableTeam(teamId);
     if (!stored || !stored->task(message.taskId))
         return;
+    const Task& task = *std::as_const(*stored).task(message.taskId);
+    const bool reviewer =
+        message.kind == QStringLiteral("review") && task.owner != message.toSession;
+    const QString text =
+        (reviewer ? say(stored->language, QT_TRANSLATE_NOOP("Team", "The reviewer's conversation "
+                                                                    "was not moved to %1: %2"))
+                  : say(stored->language, QT_TRANSLATE_NOOP("Team", "The owner's conversation was "
+                                                                    "not moved to %1: %2")))
+            .arg(message.pointAt, error);
+    // An outbox entry retries its move every few seconds until it can be made. The same
+    // failure is told once: each commit writes the whole team, so a note per retry grows the
+    // team without bound and holds the daemon's thread longer with every attempt.
+    if (repeatsLastHistory(task, QStringLiteral("daemon"), QStringLiteral("worktree"), text))
+        return;
     const Team before = *stored;
-    const bool reviewer = message.kind == QStringLiteral("review") &&
-                          stored->task(message.taskId)->owner != message.toSession;
+    // Found again after the copy: the stored list detaches from `before` only when written.
     addHistory(*stored->task(message.taskId), QStringLiteral("daemon"), QStringLiteral("worktree"),
-               (reviewer ? say(stored->language,
-                               QT_TRANSLATE_NOOP("Team", "The reviewer's conversation was not "
-                                                         "moved to %1: %2"))
-                         : say(stored->language,
-                               QT_TRANSLATE_NOOP("Team", "The owner's conversation was not moved "
-                                                         "to %1: %2")))
-                   .arg(message.pointAt, error));
+               text);
     (void)commit(*stored, before, QStringLiteral("daemon"), {});
 }
 

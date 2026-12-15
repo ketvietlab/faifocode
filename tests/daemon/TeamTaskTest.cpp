@@ -1033,6 +1033,100 @@ class TeamTaskTest final : public QObject {
         QVERIFY(!host_.pointed.contains("dev1"));
     }
 
+    void aMoveRetriedWithTheSameFailureIsNotedOnce() {
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        // A Planning assignment waits in the outbox until its owner stands in the checkout.
+        Team stored = *teams_->team(team_);
+        stored.outbox.append(QJsonObject{{"id", "planned-cart"},
+                                         {"kind", "assignment"},
+                                         {"to", "dev1"},
+                                         {"task_id", id},
+                                         {"body", "Work on Cart."},
+                                         {"point_at", get(id).worktree},
+                                         {"planning_assignment", true}});
+        const qsizetype queued = stored.outbox.size();
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        host_.pointError = QStringLiteral("The target worktree does not exist.");
+        const auto noted = [&] {
+            const auto& history = get(id).history;
+            return std::count_if(history.cbegin(), history.cend(), [](const HistoryEntry& entry) {
+                return entry.kind == "worktree" && entry.text.contains("was not moved");
+            });
+        };
+        auto attempts = host_.pointAttempts;
+        reopen();
+        QTRY_VERIFY(host_.pointAttempts > attempts);
+        QCOMPARE(noted(), 1);
+        const qint64 revision = teams_->team(team_)->revision;
+        // Each restart sends the outbox at once; the retry fails the same way.
+        for (int retry = 0; retry < 2; ++retry) {
+            attempts = host_.pointAttempts;
+            reopen();
+            QTRY_VERIFY(host_.pointAttempts > attempts);
+        }
+        QCOMPARE(noted(), 1);
+        QCOMPARE(teams_->team(team_)->revision, revision);
+        QCOMPARE(teams_->team(team_)->outbox.size(), queued);
+        // Another failure is told.
+        host_.pointError = QStringLiteral("The conversation is running a turn.");
+        attempts = host_.pointAttempts;
+        reopen();
+        QTRY_VERIFY(host_.pointAttempts > attempts);
+        QCOMPARE(noted(), 2);
+    }
+
+    void repeatedMoveNotesOfEarlierVersionsAreDroppedOnLoad() {
+        const QString cart = task("Cart");
+        const QString shop = task("Shop");
+        Team stored = *teams_->team(team_);
+        const HistoryEntry failed{.at = "2026-12-12T14:07:12.256Z",
+                                  .actor = "daemon",
+                                  .kind = "worktree",
+                                  .text = "The owner's conversation was not moved to /wt/gone: "
+                                          "The target worktree does not exist."};
+        const HistoryEntry criteria{.at = "2026-12-12T14:08:00.000Z",
+                                    .actor = "lead",
+                                    .kind = "criteria",
+                                    .text = "Criteria changed by Lead."};
+        Task& first = *stored.task(cart);
+        const qsizetype cartBefore = first.history.size();
+        for (int index = 0; index < 4; ++index)
+            first.history.append(failed);
+        first.history.append(criteria);
+        first.history.append(failed);
+        first.history.append(failed);
+        // A whole text is stored by entry index: entries before it keep their places.
+        Task& second = *stored.task(shop);
+        for (int index = 0; index < 3; ++index)
+            second.history.append(failed);
+        second.history.append(criteria);
+        const qsizetype wholeEntry = second.history.size() - 1;
+        second.history.append(failed);
+        second.history.append(failed);
+        const qsizetype shopStored = second.history.size();
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        QVERIFY(journal_->saveTeamHistoryText(team_, shop, wholeEntry, "The whole criteria."));
+
+        reopen();
+        QCOMPARE(get(cart).history.size(), cartBefore + 3);
+        QCOMPARE(get(cart).history.at(cartBefore).text, failed.text);
+        QCOMPARE(get(cart).history.at(cartBefore + 1).kind, QStringLiteral("criteria"));
+        QCOMPARE(get(cart).history.last().text, failed.text);
+        QCOMPARE(get(shop).history.size(), shopStored - 1);
+        QCOMPARE(get(shop).history.at(wholeEntry).kind, QStringLiteral("criteria"));
+        QCOMPARE(teams_->wholeHistoryText(team_, shop, wholeEntry).value_or(QString{}),
+                 QStringLiteral("The whole criteria."));
+        // The repair is stored: the next start finds nothing to drop.
+        const qint64 revision = teams_->team(team_)->revision;
+        QCOMPARE(revision, stored.revision + 1);
+        reopen();
+        QCOMPARE(teams_->team(team_)->revision, revision);
+        QCOMPARE(get(cart).history.size(), cartBefore + 3);
+    }
+
     void removingTheOwnerUnassignsAndKeepsTheBranchAndHistory() {
         const QString id = task("Cart");
         QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());

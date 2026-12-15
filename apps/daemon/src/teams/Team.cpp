@@ -6,6 +6,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 namespace faifocode::daemon::teams {
 namespace {
@@ -189,6 +190,45 @@ HistoryEntry bounded(HistoryEntry entry) {
     entry.text = boundedText(std::move(entry.text));
     entry.data = boundedData(std::move(entry.data));
     return entry;
+}
+
+bool repeatsLastHistory(const Task& task, const QString& actor, const QString& kind,
+                        const QString& text, const QJsonObject& data) {
+    if (task.history.isEmpty())
+        return false;
+    const HistoryEntry& last = task.history.last();
+    return last.actor == actor && last.kind == kind && last.text == boundedText(text) &&
+           last.data == boundedData(data);
+}
+
+qsizetype
+collapseRepeatedWorktreeHistory(Task& task,
+                                const std::function<QSet<qsizetype>()>& wholeTextEntries) {
+    const auto repeats = [](const HistoryEntry& previous, const HistoryEntry& entry) {
+        return entry.actor == QStringLiteral("daemon") &&
+               entry.kind == QStringLiteral("worktree") && entry.actor == previous.actor &&
+               entry.kind == previous.kind && entry.text == previous.text &&
+               entry.data == previous.data;
+    };
+    const auto& history = std::as_const(task.history);
+    if (std::adjacent_find(history.cbegin(), history.cend(), repeats) == history.cend())
+        return 0;
+    // Removing an entry moves every later index; one with a whole text would then read
+    // another entry's text, so only entries after the last such index are dropped.
+    qsizetype start = 0;
+    for (const qsizetype index : wholeTextEntries())
+        start = std::max(start, index + 1);
+    QList<HistoryEntry> kept;
+    kept.reserve(history.size());
+    for (qsizetype index = 0; index < history.size(); ++index) {
+        if (index >= start && !kept.isEmpty() && repeats(kept.last(), history.at(index)))
+            continue;
+        kept.append(history.at(index));
+    }
+    const qsizetype dropped = history.size() - kept.size();
+    if (dropped > 0)
+        task.history = std::move(kept);
+    return dropped;
 }
 
 QJsonObject summaryJson(const Task& task) { return toJson(task, false); }
