@@ -2372,6 +2372,24 @@ class CloudPrivacyTest final : public QObject {
         QVERIFY(gitDirectory.value(QStringLiteral("sidebarExecutionRepositoryVisible")).toBool());
     }
 
+    // The relay lists the conversations archived here under Archived on the phone; it reads
+    // the time in the clear, as it reads the conversation's state.
+    void snapshotsSayWhetherTheConversationIsArchived() {
+        StoredSession session;
+        session.id = QStringLiteral("session-archived");
+        session.generation = 1;
+        session.adapter = QStringLiteral("codex");
+        session.state = QStringLiteral("exited");
+        session.worktreePath = QStringLiteral("/synthetic/worktree");
+        const auto open = Access::snapshots({session}).first().toObject();
+        QVERIFY(open.contains(QStringLiteral("archivedAt")));
+        QVERIFY(open.value(QStringLiteral("archivedAt")).isNull());
+        session.archivedAt = QStringLiteral("2026-12-15T01:00:00.000Z");
+        const auto archived = Access::snapshots({session}).first().toObject();
+        QCOMPARE(archived.value(QStringLiteral("archivedAt")).toString(),
+                 QStringLiteral("2026-12-15T01:00:00.000Z"));
+    }
+
     // #125 and #429: the phone reads "Waiting for you" and the tags only from sealed metadata;
     // the plaintext snapshot the relay sees carries neither.
     void sealedMetadataCarriesWaitingAndTags() {
@@ -2910,8 +2928,16 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(approvals(), 1);
         QVERIFY(Access::pins(*c.client).trustsKeys("phone", 1, phone));
         QVERIFY(!Access::pins(*c.client).trustsKeys("phone", 1, relay));
+        // The log says why a sender is refused.
+        QVERIFY(Access::pins(*c.client).refusal("phone", 1, phone).isEmpty());
+        QCOMPARE(Access::pins(*c.client).refusal("phone", 1, relay),
+                 QStringLiteral("its keys are not the ones pinned"));
+        QCOMPARE(Access::pins(*c.client).refusal("phone", 2, phone),
+                 QStringLiteral("no pin for this device among the 1 this Mac trusts"));
         QVERIFY(Access::pins(*c.client).unpin("phone"));
         QVERIFY(!Access::pins(*c.client).trustsKeys("phone", 1, phone));
+        QCOMPARE(Access::pins(*c.client).refusal("phone", 1, phone),
+                 QStringLiteral("this Mac trusts no device; pair it again"));
     }
 
     // ADR "Pairing without a second approval": the code's holder is approved without a click.

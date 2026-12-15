@@ -1,6 +1,7 @@
 #include "cloud/SessionCredentials.h"
 
 #include "cloud/CredentialStore.h"
+#include "cloud/DevicePins.h"
 
 #include <QCryptographicHash>
 
@@ -107,6 +108,21 @@ void SessionCredentials::adoptWorkspace(QHash<QString, QByteArray>& accounts,
         accounts.insert(moved);
     }
     accounts.insert(workspaceAccount, workspaceId.toUtf8());
+}
+
+void SessionCredentials::enrollInWorkspace(QHash<QString, QByteArray>& accounts,
+                                           const QString& workspaceId) {
+    const QString pins = DevicePins::account();
+    const QString recorded = QString::fromUtf8(accounts.value(workspaceAccount));
+    if (recorded != workspaceId) {
+        const QByteArray leaving = accounts.take(pins);
+        if (!recorded.isEmpty() && !leaving.isEmpty())
+            accounts.insert(setAside(recorded) + pins, leaving);
+    }
+    // Takes back the pins set aside for workspaceId with its keys.
+    adoptWorkspace(accounts, workspaceId);
+    if (!accounts.contains(pins))
+        accounts.insert(pins, DevicePins::emptyRecord());
 }
 
 } // namespace faifocode::daemon

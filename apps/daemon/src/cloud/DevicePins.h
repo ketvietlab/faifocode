@@ -28,6 +28,11 @@ class DevicePins final {
     // pairing QR code carries, so the phone can pin this Mac (#89). Empty for invalid keys.
     [[nodiscard]] static QString hostFingerprint(const QJsonObject& keys);
 
+    // The credential account that holds the pins.
+    [[nodiscard]] static QString account();
+    // An empty pin set, as stored.
+    [[nodiscard]] static QByteArray emptyRecord();
+
     // Whether a versioned pin set (including an empty one) is stored.
     [[nodiscard]] bool initialized(QString* error = nullptr) const;
     // Pins every active row once, only with explicit legacy-enrollment migration permission.
@@ -41,6 +46,10 @@ class DevicePins final {
     [[nodiscard]] bool trusts(const QJsonObject& device) const;
     // Keys read for a sender id and version (`/v2/device-keys`), matched against its pin.
     [[nodiscard]] bool trustsKeys(const QString& deviceId, int keyVersion,
+                                  const QJsonObject& keys) const;
+    // Why trustsKeys refuses these keys, for the log: the record cannot be read, this Mac
+    // trusts no device, the device has no pin, or its keys are not the pinned ones.
+    [[nodiscard]] QString refusal(const QString& deviceId, int keyVersion,
                                   const QJsonObject& keys) const;
     // The active rows of a device list whose keys match their pins.
     [[nodiscard]] QJsonArray trusted(const QJsonArray& devices, QString* error = nullptr) const;

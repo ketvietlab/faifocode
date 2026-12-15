@@ -112,7 +112,10 @@ core target. The local slice includes:
   `session.mark_done`; set by the `request_user_decision` MCP tool or a final
   answer ending with a question; feature `session.awaiting_reply/1`, ADR 0112);
 - archiving through `session.set_archived` (`archived_at` in the journal and in
-  `session.list`, feature `session.archive/1`). The idle pass deletes one
+  `session.list`, feature `session.archive/1`). Each heartbeat snapshot carries
+  `archivedAt` (null when the conversation is not archived), so the hosted
+  service lists the conversations archived here as archived on phones; a phone's
+  own archive or restore stands until the host's state changes. The idle pass deletes one
   conversation archived for longer than the Storage option (30 days, 90 by default,
   1 year or Never) per pass, through `session.delete` and its guards
   ([ADR 0100](decisions/0100-archived-conversation-retention.md),
@@ -356,7 +359,15 @@ Only devices pinned on this Mac receive session keys, have their
 commands accepted or open peer links; the devices active when pins were
 introduced were adopted once; a
 closed pairing dialog revokes its outstanding ticket and paired devices can be
-revoked from Connections. Device distribution, sender-key fallback, pairing and peer-admission
+revoked from Connections. Pins belong to the workspace, as session keys do: signing in again
+to the same workspace (the hosted service enrolls the same machine again) keeps them, since
+the relay still lists those devices and they still trust this Mac; signing in to another
+workspace sets them aside with that workspace's keys and takes back its own, and sign-out
+removes them. The daemon
+logs once, with the reason, each device it refuses that the relay lists active or that sent a
+command. A sealed command refused with `sender_key_unavailable` has no key to seal the refusal
+to; it is sealed to a throwaway key so the hosted service records the outcome instead of
+leasing the command again. Device distribution, sender-key fallback, pairing and peer-admission
 callbacks are fenced by account epoch, enrollment revision and machine/workspace identity.
 Enrollment advances the trust revision before its storage transaction, so operations started
 before the commit cannot survive a same-identity enrollment. The same fence protects credential

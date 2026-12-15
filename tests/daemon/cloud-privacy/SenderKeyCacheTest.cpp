@@ -1,6 +1,7 @@
 #include "CloudPrivacyTestAccess.h"
 #include "FakeTransport.h"
 #include "MemoryCredentials.h"
+#include "cloud/SessionCredentials.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 
@@ -170,12 +171,61 @@ class SenderKeyCacheTest final : public QObject {
         pair(f);
         lookup(f, true);
     }
+    void enrollmentWithoutSignOutClearsCache_data() {
+        QTest::addColumn<bool>("recorded");
+        // A Mac signing in again to its workspace is enrolled as the same machine and keeps
+        // the phones it paired; pins of no recorded workspace are not kept.
+        QTest::newRow("same-workspace") << true;
+        QTest::newRow("workspace-unknown") << false;
+    }
     void enrollmentWithoutSignOutClearsCache() {
+        QFETCH(bool, recorded);
         Fixture f;
+        if (recorded) {
+            CredentialStore store;
+            QVERIFY(SessionCredentials(&store).adoptWorkspace("workspace-synthetic"));
+        }
         lookup(f, true);
         enroll(f);
         QCOMPARE(Access::cachedSenderKeys(f.client), 0);
-        lookup(f, false);
+        const auto requests = f.transport.requests.size();
+        lookup(f, recorded);
+        QVERIFY(f.transport.requests.size() > requests);
+    }
+    // A sealed command from a sender this Mac does not trust has no key to seal the refusal
+    // to; it is still acknowledged, or the relay leases it again and again.
+    void unpairedSenderSealedCommandIsAcknowledged() {
+        Fixture f;
+        QVERIFY(Access::pins(f.client).unpin("device-synthetic"));
+        const QString id = "team-command-synthetic";
+        const QString ackPath = "/v2/commands/" + id + "/ack";
+        f.reply(ackPath, {{"status", "rejected"}});
+        f.transport.requests.clear();
+        f.transport.bodies.clear();
+        Access::execute(f.client, {{"id", id},
+                                   {"idempotencyKey", id},
+                                   {"attempt", 3},
+                                   {"claimToken", "synthetic"},
+                                   {"kind", "team.list"},
+                                   {"workspaceId", "workspace-synthetic"},
+                                   {"machineId", "machine-synthetic"},
+                                   {"sessionGeneration", 0},
+                                   {"content", QJsonObject{{"senderDeviceId", "device-synthetic"},
+                                                           {"senderKeyVersion", 1}}}});
+        QJsonObject ack;
+        QTRY_VERIFY([&] {
+            for (qsizetype i = 0; i < f.transport.requests.size(); ++i)
+                if (f.transport.requests.at(i).url().path() == ackPath)
+                    ack = QJsonDocument::fromJson(f.transport.bodies.at(i)).object();
+            return !ack.isEmpty();
+        }());
+        QCOMPARE(ack.value("status").toString(), "rejected");
+        QCOMPARE(ack.value("resultCode").toString(), "sender_key_unavailable");
+        QCOMPARE(ack.value("attempt").toInt(), 3);
+        const auto result = ack.value("encryptedResult").toObject();
+        QCOMPARE(result.value("keyId").toString(), "team-result:" + id);
+        QCOMPARE(result.value("recipientDeviceId").toString(), "device-synthetic");
+        QCOMPARE(result.value("recipientKeyVersion").toInt(), 1);
     }
     void deviceSignInAndCancelClearCache() {
         Fixture f;

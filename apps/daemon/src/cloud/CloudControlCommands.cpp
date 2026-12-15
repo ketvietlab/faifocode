@@ -4,11 +4,13 @@
 #include "cloud/CloudControlSupport.h"
 #include "cloud/CloudEventProjection.h"
 #include "cloud/ControlEndpoint.h"
+#include "cloud/CryptoPrimitives.h"
 #include "cloud/RemoteAudit.h"
 #include "cloud/WorktreeBranches.h"
 #include "cloud/WorktreeRepositories.h"
 #include <QRandomGenerator>
 #include <QUrlQuery>
+#include <openssl/evp.h>
 
 #include "FaifoCodeProductVersion.h"
 #include "protocol/DaemonProtocol.h"
@@ -888,10 +890,21 @@ void CloudControlClient::acknowledgeCommand(const QJsonObject& command,
         {QStringLiteral("senderKeyVersion"), machineKeyVersion_}};
     const QByteArray aad = commandResultAssociatedData(command, attempt, status, resultCode, shell);
     QString cryptoError;
+    QByteArray recipient = recipientAgreementKey;
+    if (creating && recipient.isEmpty()) {
+        // A sealed command refused before its sender's keys were trusted (sender_key_unavailable)
+        // has no key to seal the refusal to. Unacknowledged, the relay leased it again and again
+        // (team.list reached attempt 332), so the refusal is sealed to a key nobody holds: the
+        // relay records the outcome and its code, and the result says nothing more.
+        namespace primitives = faifocode::control_crypto;
+        recipient =
+            primitives::publicKey(primitives::generatePrivateKey(EVP_PKEY_X25519, &cryptoError),
+                                  EVP_PKEY_X25519, &cryptoError);
+    }
     const QJsonObject encrypted =
         creating
             ? crypto_.encryptSealedAs(QJsonDocument(localResult).toJson(QJsonDocument::Compact),
-                                      aad, recipientAgreementKey,
+                                      aad, recipient,
                                       command.value(QStringLiteral("id")).toString(), sealedKeyId,
                                       command.value(QStringLiteral("content"))
                                           .toObject()
@@ -906,6 +919,8 @@ void CloudControlClient::acknowledgeCommand(const QJsonObject& command,
                               sessionId, generation, 1, machineId_, machineKeyVersion_,
                               &cryptoError);
     if (encrypted.isEmpty()) {
+        qWarning("command %s was not acknowledged: %s", qUtf8Printable(commandId),
+                 qUtf8Printable(cryptoError));
         lastError_ = cryptoError;
         return;
     }

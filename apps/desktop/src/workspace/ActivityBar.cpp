@@ -72,6 +72,17 @@ class MachineSelect final : public QComboBox {
         return state + probe - edit;
     }
 
+    // A combo box's minimum fits its longest item, measured again on every style change, so a
+    // long machine name made the sidebar's body wider than the sidebar after a zoom or theme
+    // switch and a row scrolled into view cut every name at the left. The closed picker elides.
+    QSize minimumSizeHint() const override {
+        QStyleOptionComboBox option;
+        initStyleOption(&option);
+        const QSize text(fontMetrics().averageCharWidth() * 4, fontMetrics().height());
+        return {style()->sizeFromContents(QStyle::CT_ComboBox, &option, text, this).width(),
+                QComboBox::minimumSizeHint().height()};
+    }
+
   protected:
     void paintEvent(QPaintEvent*) override {
         QStylePainter painter(this);

@@ -18,6 +18,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -522,6 +524,57 @@ class SidebarFilterTest final : public QObject {
         QCOMPARE(shownGroups(*sidebar.repositoryList()).size(), 0);
         if (!capture.isEmpty())
             QVERIFY(sidebar.grab().save(QDir(capture).filePath("vi-empty-live-zoom.png")));
+    }
+    // The sidebar scrolls only vertically. Content wider than it moved under the hidden
+    // horizontal scroll bar when a row was scrolled into view, cutting names at the left.
+    void contentNeverScrollsSideways_data() {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<int>("zoom");
+        for (const int width : {ActivityBar::kMinWidth, 240})
+            for (const int zoom : {100, 150})
+                QTest::addRow("%d-%d", width, zoom) << width << zoom;
+    }
+    void contentNeverScrollsSideways() {
+        QFETCH(int, width);
+        QFETCH(int, zoom);
+        ThemeManager theme(*qApp);
+        // Shown at another zoom first: a zoom switch measures every widget again.
+        theme.setInterfaceScale(14, zoom == 100 ? 150 : 100);
+        ActivityBar sidebar;
+        connect(&theme, &ThemeManager::themeChanged, &sidebar,
+                [&] { sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent()); });
+        sidebar.applyPalette(theme.palette(), theme.interfaceZoomPercent());
+        sidebar.setSidebarWidth(width);
+        auto repositories = fixture();
+        repositories[1].teams[0].name = "A team whose name is far longer than any sidebar is wide";
+        repositories[1].conversations.append(conversation(
+            "long", "A conversation title that is far longer than any sidebar is wide"));
+        sidebar.setRepositories(repositories);
+        // A machine picker at least as wide as its longest machine made the body that wide.
+        sidebar.setMachines({"local", "remote"},
+                            {"This Mac", "ubuntu-s5-1vcpu-1gb-30gb-sfo3 · Relay · Online"},
+                            "remote");
+        sidebar.resize(sidebar.width(), 900);
+        sidebar.show();
+        QTest::qWait(1);
+        theme.setInterfaceScale(14, zoom);
+        auto* scroll = sidebar.findChild<QScrollArea*>("productSidebarContext");
+        QVERIFY(scroll && scroll->widget());
+        QTRY_VERIFY2(scroll->viewport()->width() > 0 &&
+                         scroll->widget()->width() <= scroll->viewport()->width(),
+                     qPrintable(QStringLiteral("content %1, viewport %2")
+                                    .arg(scroll->widget()->width())
+                                    .arg(scroll->viewport()->width())));
+        // Nothing for a trackpad swipe to move.
+        QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+        for (auto* row : sidebar.findChildren<faifo::SidebarRow*>("productConversationButton")) {
+            if (!row->isVisible())
+                continue;
+            scroll->ensureWidgetVisible(row);
+            QCOMPARE(scroll->horizontalScrollBar()->value(), 0);
+        }
+        QVERIFY2(sidebar.repositoryList()->layoutProblems().isEmpty(),
+                 qPrintable(sidebar.repositoryList()->layoutProblems().join("; ")));
     }
     void renderedField() {
         QFETCH(QString, locale);

@@ -268,6 +268,25 @@ class CloudTrustLifecycleTest final : public QObject {
         QCOMPARE(f.transport.requests.size(), requests);
         QCOMPARE(Access::error(*f.client), error);
     }
+    // Signing in again enrolls again, and the relay answers with the same machine. Its phones
+    // still trust it and the relay still lists them, so this Mac keeps trusting them; signing in
+    // to another account sets them aside until it comes back.
+    void signingInAgainKeepsTheDevicesPairedInItsWorkspace() {
+        Fixture f;
+        QVERIFY(Access::pins(*f.client).pin(f.device));
+        reEnroll(f, true);
+        QVERIFY(Access::pins(*f.client).trusts(f.device));
+        reEnroll(f);
+        QVERIFY(Access::pins(*f.client).initialized());
+        QVERIFY(!Access::pins(*f.client).trusts(f.device));
+        reEnroll(f, true);
+        QVERIFY(Access::pins(*f.client).trusts(f.device));
+        // Signing out still forgets them.
+        f.signOut();
+        reEnroll(f, true);
+        QVERIFY(Access::pins(*f.client).initialized());
+        QVERIFY(!Access::pins(*f.client).trusts(f.device));
+    }
     void senderPinReadFailureIsReportedWithoutAdoption() {
         Fixture f;
         const auto before = r03::credentials;

@@ -9,7 +9,7 @@
 namespace faifocode::daemon {
 namespace {
 
-const QString account = QStringLiteral("device-pins");
+const QString pinsAccount = QStringLiteral("device-pins");
 
 bool active(const QJsonObject& device) {
     return !device.contains(QStringLiteral("status")) ||
@@ -32,6 +32,10 @@ QString fingerprint(const QJsonObject& keys) {
 }
 
 } // namespace
+
+QString DevicePins::account() { return pinsAccount; }
+
+QByteArray DevicePins::emptyRecord() { return QByteArrayLiteral("{\"version\":1,\"devices\":{}}"); }
 
 DevicePins::DevicePins(CredentialStore* store) : store_(store) {}
 
@@ -58,7 +62,7 @@ QString DevicePins::hostFingerprint(const QJsonObject& keys) {
 
 QJsonObject DevicePins::read(QString* error) const {
     QString readError;
-    const QByteArray bytes = store_->read(account, &readError);
+    const QByteArray bytes = store_->read(pinsAccount, &readError);
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(bytes, &parseError);
     const auto pins = document.object();
@@ -74,7 +78,7 @@ QJsonObject DevicePins::read(QString* error) const {
 }
 
 bool DevicePins::write(const QJsonObject& pins, QString* error) const {
-    return store_->write(account, QJsonDocument(pins).toJson(QJsonDocument::Compact), error);
+    return store_->write(pinsAccount, QJsonDocument(pins).toJson(QJsonDocument::Compact), error);
 }
 
 bool DevicePins::initialized(QString* error) const {
@@ -170,6 +174,21 @@ bool DevicePins::trusts(const QJsonObject& device) const {
                                         device.value(QStringLiteral("keys")).toObject());
 }
 
+QString DevicePins::refusal(const QString& deviceId, const int keyVersion,
+                            const QJsonObject& keys) const {
+    QString readError;
+    const QJsonObject devices = read(&readError).value(QStringLiteral("devices")).toObject();
+    if (!readError.isEmpty())
+        return readError;
+    if (devices.isEmpty())
+        return QStringLiteral("this Mac trusts no device; pair it again");
+    const QString pinned = devices.value(pinKey(deviceId, keyVersion)).toString();
+    if (pinned.isEmpty())
+        return QStringLiteral("no pin for this device among the %1 this Mac trusts")
+            .arg(devices.size());
+    return pinned == fingerprint(keys) ? QString{}
+                                       : QStringLiteral("its keys are not the ones pinned");
+}
 QJsonArray DevicePins::trusted(const QJsonArray& devices, QString* error) const {
     QString readError;
     const auto pinned = read(&readError).value(QStringLiteral("devices")).toObject();
