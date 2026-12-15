@@ -1041,6 +1041,13 @@ with `--claude` / `FAIFOCODE_CLAUDE_SIDECAR`, or `FAIFOCODE_CLAUDE_NODE` to pick
 different Node. A source checkout can `npm install` in
 `apps/daemon/providers/claude-sidecar` and point the env vars at that tree.
 
+A dev build (not staging or production) also keeps the provider CLIs current: between
+turns it reinstalls an npm-installed Codex or Copilot CLI at its newest version, upgrades
+a Homebrew one, runs `agent update` for Cursor, and installs the newest Claude Agent SDK
+into a copy of the bundled sidecar under the daemon's `agent-updates/claude-sidecar`,
+which it then runs instead of the bundled one. See
+[the decision](decisions/2026-12-15-dev-build-agent-updates.md).
+
 Claude turns accept steering. The sidecar passes each turn's prompt to the SDK
 as an open input stream (`input.mjs`) and pushes a steer onto it with
 `priority: "next"`, so it never interrupts the running step: Claude Code lets

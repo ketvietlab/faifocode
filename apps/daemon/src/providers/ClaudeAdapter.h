@@ -30,6 +30,10 @@ class ClaudeAdapter final : public ProviderAdapter {
     [[nodiscard]] QString name() const override { return QStringLiteral("claude"); }
     [[nodiscard]] QString missingMessage() const override;
     [[nodiscard]] bool isAvailable() const override;
+    // The bundled sidecar alone, which a dev build's agent updates copy.
+    [[nodiscard]] static QString findBundledExecutable();
+    // Looks the sidecar up again now, after an update replaced it.
+    void rediscoverExecutable() { executable_.rediscoverNow(); }
     [[nodiscard]] bool isReady() const override;
     [[nodiscard]] QString executable() const override;
 
@@ -73,6 +77,7 @@ class ClaudeAdapter final : public ProviderAdapter {
     void failPending(const QString& reason);
     void setReady(bool ready);
     void noteUnexpectedStop();
+    // The sidecar a dev build updated (AgentUpdatePlan.h) when there is one, else the bundled.
     [[nodiscard]] static QString findExecutable();
     [[nodiscard]] static QString findNode();
     [[nodiscard]] static bool sidecarLooksRunnable(const QString& indexPath);

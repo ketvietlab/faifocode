@@ -9,6 +9,10 @@
 class QLockFile;
 class QTimer;
 
+namespace faifocode::daemon::agent_updates {
+class AgentUpdater;
+}
+
 namespace faifocode::daemon {
 
 class ClaudeAdapter;
@@ -68,6 +72,8 @@ class DaemonService final : public QObject {
     std::unique_ptr<LocalIpcServer> ipc_;
     // After cloud_, whose Relay socket and runner port it uses; destroyed before it.
     std::unique_ptr<runner::remote::RemoteJobsService> remoteJobs_;
+    // Dev builds only; reads the adapters and host_, so destroyed before them.
+    std::unique_ptr<agent_updates::AgentUpdater> agentUpdates_;
     QTimer* spaceTimer_{nullptr};
 };
 

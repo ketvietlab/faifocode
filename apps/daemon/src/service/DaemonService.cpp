@@ -11,12 +11,16 @@
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
+#include "providers/updates/AgentUpdatePlan.h"
+#include "providers/updates/AgentUpdater.h"
 #include "runner/entry/RemoteJobEntry.h"
 #include "runner/remote/RemoteJobsService.h"
 #include "runtime/SessionHost.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
 #include "storage/McpMediaStore.h"
+
+#include "ToolLocations.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -222,6 +226,12 @@ bool DaemonService::start() {
                                            "#admin-analytics"),
         claudeCredentials_.get());
     claudeCredentials_->setAccountUsage(accountUsage);
+    // Before the Claude adapter looks for its sidecar: a dev build may have updated it.
+    const bool agentUpdates = agent_updates::enabled(QProcessEnvironment::systemEnvironment());
+    const QString sidecarRoot =
+        QDir(stateInfo.absolutePath()).filePath(QStringLiteral("agent-updates/claude-sidecar"));
+    if (agentUpdates)
+        agent_updates::setUpdatedSidecarRoot(sidecarRoot);
     claude_ = std::make_unique<ClaudeAdapter>(configuration_.claudeExecutable);
     claude_->setCredentials(claudeCredentials_.get());
     cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
@@ -258,6 +268,32 @@ bool DaemonService::start() {
     remoteJobs_ = std::make_unique<runner::remote::RemoteJobsService>(
         journal_->backgroundTasks(), *cloud_, stateInfo.absolutePath());
     remoteJobs_->start();
+    if (agentUpdates) {
+        agent_updates::AgentUpdater::Options options;
+        // An explicit path is the user's own choice of CLI: it is left as it is.
+        if (configuration_.codexExecutable.isEmpty())
+            options.clis.append({QStringLiteral("codex"), QStringLiteral("@openai/codex"),
+                                 [codex = adapter_.get()] { return codex->executable(); }});
+        if (configuration_.cursorExecutable.isEmpty())
+            options.clis.append({QStringLiteral("cursor"),
+                                 {},
+                                 [cursor = cursor_.get()] { return cursor->executable(); },
+                                 {QStringLiteral("update")}});
+        if (configuration_.copilotExecutable.isEmpty())
+            options.clis.append({QStringLiteral("copilot"), QStringLiteral("@github/copilot"),
+                                 [copilot = copilot_.get()] { return copilot->executable(); }});
+        if (configuration_.claudeExecutable.isEmpty() &&
+            qEnvironmentVariableIsEmpty("FAIFOCODE_CLAUDE_SIDECAR")) {
+            options.bundledSidecar = &ClaudeAdapter::findBundledExecutable;
+            options.sidecarRoot = sidecarRoot;
+            options.sidecarUpdated = [claude = claude_.get()] { claude->rediscoverExecutable(); };
+        }
+        options.busy = [host = host_.get()] { return host->hasActiveSessions(); };
+        options.findTool = [](const QString& name) { return tool_locations::findTool(name); };
+        agentUpdates_ = std::make_unique<agent_updates::AgentUpdater>(std::move(options));
+        agentUpdates_->start();
+        qInfo("agent updates: on (dev build)");
+    }
     host_->setRemoteJobs(&remoteJobs_->entry());
     cloud_->start();
     spaceTimer_ = new QTimer(this);

@@ -72,7 +72,7 @@ if(FAIFOCODE_PRODUCTION_RELEASE OR (DEFINED FAIFOCODE_CONTROL_URL AND NOT FAIFOC
     endif()
     include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/FaifoCodeProductionControl.cmake")
     faifocode_verify_control_build_info("${build_info}" "${FAIFOCODE_CONTROL_URL}"
-        "${FAIFOCODE_PRODUCTION_RELEASE}")
+        "${FAIFOCODE_PRODUCTION_RELEASE}" "${FAIFOCODE_AGENT_UPDATES_ENABLED}")
 endif()
 
 execute_process(

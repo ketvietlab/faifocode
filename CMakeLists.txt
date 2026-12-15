@@ -59,7 +59,8 @@ option(FAIFOCODE_ENABLE_REMOTE_DEMO "Enable Debug-only synthetic remote-control 
 # name it here. `faifoengine --build-info` and the bundle check report the one compiled in.
 include(cmake/FaifoCodeProductionControl.cmake)
 faifocode_configure_production_control()
-set(FAIFOCODE_CONTROL_URL "https://ketplus-staging.ketviet.vn" CACHE STRING
+set(faifocode_staging_control_url "https://ketplus-staging.ketviet.vn")
+set(FAIFOCODE_CONTROL_URL "${faifocode_staging_control_url}" CACHE STRING
     "Relay (Control API) base URL compiled into the daemon")
 if(NOT FAIFOCODE_CONTROL_URL MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*$" AND
    NOT FAIFOCODE_CONTROL_URL MATCHES
@@ -72,6 +73,9 @@ message(STATUS "FaifoCode daemon relay: ${FAIFOCODE_CONTROL_URL}")
 if(FAIFOCODE_BUILD_DESKTOP)
     include(cmake/Sparkle.cmake)
 endif()
+# After the relay and the Sparkle channel: both say whether this is a staging or production build.
+include(cmake/FaifoCodeAgentUpdates.cmake)
+faifocode_configure_agent_updates("${faifocode_staging_control_url}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -193,8 +197,11 @@ if(FAIFOCODE_BUILD_TESTS)
         COMMAND "${CMAKE_COMMAND}" "-DFAIFOCODE_DAEMON=$<TARGET_FILE:faifoengine>"
             "-DFAIFOCODE_CONTROL_URL=${FAIFOCODE_CONTROL_URL}"
             "-DFAIFOCODE_PRODUCTION_RELEASE=${FAIFOCODE_PRODUCTION_RELEASE}"
+            "-DFAIFOCODE_AGENT_UPDATES_ENABLED=${FAIFOCODE_AGENT_UPDATES_ENABLED}"
             -P "${PROJECT_SOURCE_DIR}/tests/packaging/DaemonControlBuildInfoTest.cmake")
     set_tests_properties(faifocode_daemon_control_build_info_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_test(NAME faifocode_agent_updates_policy_tests
+        COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/tests/packaging/AgentUpdatesPolicyTest.cmake")
     faifocode_label_tests(packaging)
     find_package(Qt6 6.11 REQUIRED COMPONENTS Test)
     if(FAIFOCODE_BUILD_DESKTOP)

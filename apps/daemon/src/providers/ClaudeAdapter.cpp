@@ -9,6 +9,7 @@
 #include "providers/ProviderFrameValidation.h"
 #include "providers/ProviderResponseEnvelope.h"
 #include "providers/ProviderResponseId.h"
+#include "providers/updates/AgentUpdatePlan.h"
 #include "runtime/ResponseGuidance.h"
 #include <QRegularExpression>
 
@@ -606,6 +607,13 @@ QString ClaudeAdapter::findExecutable() {
     if (!fromEnv.isEmpty() && QFileInfo::exists(fromEnv)) {
         return QFileInfo(fromEnv).absoluteFilePath();
     }
+    const QString bundled = findBundledExecutable();
+    if (const QString updated = agent_updates::updatedSidecarEntry(bundled); !updated.isEmpty())
+        return updated;
+    return bundled;
+}
+
+QString ClaudeAdapter::findBundledExecutable() {
     const QDir executableDirectory(QCoreApplication::applicationDirPath());
     const QStringList candidates{
         executableDirectory.filePath(QStringLiteral("claude-sidecar/index.mjs")),
