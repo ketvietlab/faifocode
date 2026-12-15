@@ -126,6 +126,7 @@ void LinuxMachinesSection::connectMachines() {
             &LinuxMachinesSection::render);
     connect(machines_, &LinuxMachines::changed, this, &LinuxMachinesSection::render);
     connect(machines_, &LinuxMachines::notice, this, &LinuxMachinesSection::setNotice);
+    connect(machines_, &LinuxMachines::signedIn, this, &LinuxMachinesSection::relaySignedIn);
     render();
 }
 

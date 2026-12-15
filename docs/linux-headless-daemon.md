@@ -136,14 +136,14 @@ iOS can create the first conversation remotely. A retained session prevents
 unregistration. Paths are encrypted in remote metadata; the hosted service does not expose
 the filesystem path as a routing identifier.
 
-Enter the pairing ticket/code in the iOS app (or a future Desktop pairing UI).
-Inspect the pending claim with `faifoctl pairing status TICKET_ID`. For a claim
-whose keys reproduce its digest it prints `claim_verified: true`, the
-`confirmation_code` to compare with the code the phone shows, and the
-`claim_digest`; an unverified claim has no code and cannot be approved. Approve
-that exact claim with `faifoctl pairing approve TICKET_ID CLAIM_DIGEST`. The daemon refuses the
-approval when the ticket's digest changed or does not match the claimed keys,
-and pins the device only on this machine.
+Paste the `ketplus://pair` link that `pairing create` prints into Desktop
+(Connections → Connect a Linux machine → FaifoCode Relay), or scan it in the
+mobile app. The daemon approves the claim by itself as soon as it arrives (ADR
+[Pairing without a second approval](decisions/2026-12-15-pairing-without-a-second-approval.md)):
+it recomputes the claim digest from the claimed keys and approves only a claim
+that matches, then pins the device on this machine. An unverified claim is never
+approved. `faifoctl pairing status TICKET_ID` shows the ticket, and
+`faifoctl pairing approve TICKET_ID CLAIM_DIGEST` still approves a claim by hand.
 Enrollment is account authentication; pairing separately grants the device
 access to host-wrapped session keys. Revoke a ticket or device with
 `faifoctl pairing revoke TICKET_ID` / `faifoctl device revoke DEVICE_ID`.

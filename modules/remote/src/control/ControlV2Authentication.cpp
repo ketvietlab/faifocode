@@ -197,6 +197,12 @@ void ControlV2Client::accessToken(std::function<void(const QString&, const QStri
                 auto value = withDeadline(response.toObject());
                 value.insert("deviceId", deviceId_);
                 value.insert("deviceKeyVersion", keyVersion_);
+                // A rotation that names no entitlements keeps the ones the session had: without
+                // them Desktop would hide the Relay (Pro) and ask the user to sign in again. The
+                // service still enforces every paid route itself.
+                if (!value.value("entitlements").isArray() &&
+                    credential_.value("entitlements").isArray())
+                    value.insert("entitlements", credential_.value("entitlements"));
                 // The old refresh token may already be spent: this process keeps the rotated
                 // one, and the write is retried on the next access. The refresh operation stays
                 // until it is stored, so a restart replays the same rotation (#88).

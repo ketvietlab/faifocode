@@ -219,6 +219,16 @@ class CloudPrivacyTestAccess {
     static DevicePins& pins(CloudControlClient& client) { return client.pins_; }
     static QString machineId(const CloudControlClient& client) { return client.machineId_; }
     static void distributeKeys(CloudControlClient& client) { client.distributeKeys(); }
+    static void pairingWatchInterval(CloudControlClient& client, int milliseconds) {
+        client.pairingWatchMilliseconds_ = milliseconds;
+    }
+    static bool watchingPairing(const CloudControlClient& client, const QString& ticketId) {
+        return client.pairingWatches_.contains(ticketId);
+    }
+    static void revokePairing(CloudControlClient& client, const QString& ticketId,
+                              CloudControlClient::LocalCallback done) {
+        client.revokePairing({{"ticket_id", ticketId}}, std::move(done));
+    }
     static void createPairing(CloudControlClient& client, CloudControlClient::LocalCallback done) {
         client.createPairing(std::move(done));
     }

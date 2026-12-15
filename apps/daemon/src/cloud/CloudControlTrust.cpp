@@ -187,6 +187,8 @@ void CloudControlClient::createPairing(LocalCallback callback) {
                                                 ticket.value(QStringLiteral("id")).toString())),
                                             QString::fromUtf8(QUrl::toPercentEncoding(secret))) +
                                    host;
+                watchPairing(ticket.value(QStringLiteral("id")).toString(),
+                             ticket.value(QStringLiteral("expiresAt")));
                 callback({{QStringLiteral("ok"), true},
                           {QStringLiteral("ticket"), ticket},
                           {QStringLiteral("pairing_code"), qr}},
@@ -352,6 +354,7 @@ void CloudControlClient::approvePairing(const QJsonObject& payload, LocalCallbac
 void CloudControlClient::revokePairing(const QJsonObject& payload, LocalCallback callback) {
     const auto fence = accountFence();
     const QString ticketId = payload.value(QStringLiteral("ticket_id")).toString();
+    pairingWatches_.remove(ticketId);
     if (ticketId.isEmpty()) {
         callback({}, QStringLiteral("A pairing ticket is required."));
         return;

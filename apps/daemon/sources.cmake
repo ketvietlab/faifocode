@@ -66,6 +66,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/LocalJournalTags.cpp
     src/cloud/CloudControlCredentials.cpp
     src/cloud/MachineChallenge.cpp
+    src/cloud/CloudControlPairingWatch.cpp
     src/cloud/CloudControlTrust.cpp
     src/cloud/CloudControlClient.cpp
     src/cloud/CloudControlCommands.cpp

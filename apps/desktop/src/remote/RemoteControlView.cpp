@@ -300,8 +300,6 @@ QWidget[remoteRole="modalBody"] { background:@panel@; }
 QLabel[remoteRole="modalTitle"] { color:@text@; font-size:{{title}}px; font-weight:600; }
 QLabel[remoteRole="modalBodyText"] { color:@text@; font-size:{{reading}}px; line-height:1.5; }
 QLabel[remoteRole="pairSteps"] { color:@secondary@; font-size:{{reading}}px; line-height:2; }
-QLabel[remoteRole="pairCode"] { min-height:70px; padding:0 18px; border:1px solid @border@;
- border-radius:7px; background:@raised@; color:@text@; font-size:{{display}}px; font-weight:550; letter-spacing:7px; }
 QLabel[remoteRole="pairFacts"] { padding:14px; border:1px solid @border@; border-radius:7px;
  background:@raised@; color:@secondary@; font-size:{{reading}}px; }
 QFrame[remoteRole="notice"] { border:1px solid @accentBorder@; border-left:3px solid @accent@; border-radius:5px; background:@accentSubtle@; }
@@ -793,11 +791,6 @@ QWidget* RemoteControlView::createControlPage() {
     chrome_geometry::addSpacing(scanLayout, 19);
     scanLayout->addWidget(pairingSteps_, 0, Qt::AlignHCenter);
     pairingBodyLayout->addWidget(pairingScanSection_);
-    pairingConfirmationCode_ = label({}, "pairCode");
-    pairingConfirmationCode_->setObjectName(QStringLiteral("remotePairingConfirmationCode"));
-    pairingConfirmationCode_->setAlignment(Qt::AlignCenter);
-    pairingConfirmationCode_->hide();
-    pairingBodyLayout->addWidget(pairingConfirmationCode_);
     pairingCode_ = new faifo::TextField;
     pairingCode_->setReadOnly(true);
     pairingCode_->setObjectName(QStringLiteral("remotePairingCode"));
@@ -860,14 +853,15 @@ QWidget* RemoteControlView::createControlPage() {
         }
         if (action == QStringLiteral("simulate")) {
             showPairing({{QStringLiteral("status"), QStringLiteral("claimed")},
-                         {QStringLiteral("claimDigest"), QStringLiteral("482619")},
                          {QStringLiteral("claimedDevice"),
                           QJsonObject{{QStringLiteral("displayName"), QStringLiteral("Pixel 9")},
-                                      {QStringLiteral("platform"), QStringLiteral("android")}}}},
-                        QStringLiteral("482619"));
+                                      {QStringLiteral("platform"), QStringLiteral("android")}}}});
+            QTimer::singleShot(900, this, [this] {
+                if (demoMode_ && !ticketId_.isEmpty())
+                    showPairing({{QStringLiteral("status"), QStringLiteral("approved")}});
+            });
             return;
         }
-        approvePairing();
     });
     pairingActions->addWidget(approveButton_);
     pairing->addWidget(pairingFooter);
@@ -891,6 +885,12 @@ QWidget* RemoteControlView::createControlPage() {
     linuxMachines_->setPairingEntryShown(!configured_);
     connect(linuxMachines_, &LinuxMachinesSection::machinesChanged, this,
             &RemoteControlView::machinesChanged);
+    // One sign-in for both accounts: a Linux sign-in also signs this Mac in when it is not yet,
+    // in the window the user signed in from.
+    connect(linuxMachines_, &LinuxMachinesSection::relaySignedIn, this, [this] {
+        if (isVisible() && !configured_ && !signInWaiting_ && !demoMode_ && daemon_->isReady())
+            signIn();
+    });
     bodyLayout->addWidget(linuxColumn);
     bodyLayout->addWidget(linkedFooter_);
     bodyLayout->addStretch(1);
@@ -922,9 +922,8 @@ void RemoteControlView::setBusy(const bool busy) {
     pairButton_->setEnabled(configured_);
     signOutButton_->setEnabled(!busy && configured_);
     const QString pairAction = approveButton_->property("pairAction").toString();
-    const bool actionable = pairingState_->property("claimReady").toBool() ||
-                            pairAction == QStringLiteral("retry") ||
-                            pairAction == QStringLiteral("simulate");
+    const bool actionable =
+        pairAction == QStringLiteral("retry") || pairAction == QStringLiteral("simulate");
     approveButton_->setEnabled(!busy && !ticketId_.isEmpty() && actionable);
 }
 
@@ -1067,6 +1066,9 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
         if (configured_) {
             setSignInNotice({});
             signInDialog_->accept();
+            // ...and this Mac's sign-in signs the Relay client for Linux machines in too.
+            if (linuxMachines_ && !demoMode_)
+                linuxMachines_->machines()->signInUnlessSignedIn();
         } else {
             const QString error = status.value(QStringLiteral("sign_in_error")).toString();
             setSignInNotice(error.isEmpty() ? QStringLiteral("Sign-in did not finish. Try again.")
@@ -1100,8 +1102,12 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
     const QString lastError = status.value(QStringLiteral("last_error")).toString();
     offline_ = configured_ && !lastError.isEmpty();
     pairButton_->setEnabled(configured_);
-    if (linuxMachines_)
+    if (linuxMachines_) {
         linuxMachines_->setPairingEntryShown(!configured_);
+        if (!demoMode_)
+            linuxMachines_->machines()->setLocalMachineId(
+                configured_ ? status.value(QStringLiteral("machine_id")).toString() : QString{});
+    }
     overviewDescription_->setText(offline_ ? QStringLiteral("Working locally")
                                            : QStringLiteral("Ready for your connected devices"));
     overviewStatus_->setText(offline_ ? QStringLiteral("Offline") : QStringLiteral("Connected"));
@@ -1257,20 +1263,18 @@ void RemoteControlView::createPairing() {
     pairingDialogTitle_->setText(QStringLiteral("Connect your phone"));
     pairingState_->setText(QStringLiteral("Take your workspace with you."));
     pairingHelp_->setText(QStringLiteral("In FaifoCode on your phone, choose Scan QR code."));
-    pairingState_->setProperty("claimReady", false);
     pairingScanSection_->show();
     qrCode_->show();
     pairingTimer_->setText(QStringLiteral("Preparing a secure pairing code…"));
     pairingTimer_->show();
     pairingSteps_->show();
-    pairingConfirmationCode_->hide();
     deviceClaim_->hide();
     pairingNotice_->hide();
     pairingDemoNoteHost_->show();
     pairingCancelButton_->setText(QStringLiteral("Close"));
     pairingCancelButton_->setProperty("pairAction", QStringLiteral("close"));
     pairingCancelButton_->show();
-    approveButton_->setProperty("pairAction", QStringLiteral("approve"));
+    approveButton_->setProperty("pairAction", QString{});
     approveButton_->hide();
     if (demoMode_) {
         ticketId_ = QStringLiteral("demo-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -1328,8 +1332,6 @@ void RemoteControlView::createPairing() {
             }
             const QJsonObject ticket = result.value(QStringLiteral("ticket")).toObject();
             ticketId_ = ticket.value(QStringLiteral("id")).toString();
-            shownClaimDigest_.clear();
-            claimChanged_ = false;
             if (!pairingDialog_->isVisible()) {
                 closePairing();
                 return;
@@ -1382,23 +1384,17 @@ QString pairingExpiryText(const QJsonValue& expiresAt) {
 
 void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& confirmationCode) {
     const QJsonObject device = ticket.value(QStringLiteral("claimedDevice")).toObject();
-    const QString claimDigest = ticket.value(QStringLiteral("claimDigest")).toString();
-    // Once a code was shown, only that claim may be approved. A digest that changes or disappears
-    // ends this ticket, even if a later refresh shows the first digest again.
-    claimChanged_ =
-        claimChanged_ || (!shownClaimDigest_.isEmpty() && claimDigest != shownClaimDigest_);
-    QString state = claimChanged_ ? QStringLiteral("claim changed")
-                                  : ticket.value(QStringLiteral("status")).toString();
-    // The daemon gives a code only for a claim whose keys reproduce its digest (#89).
-    if (state == QStringLiteral("claimed") && confirmationCode.size() != 6)
+    QString state = ticket.value(QStringLiteral("status")).toString();
+    // The daemon approves a claim by itself once its keys reproduce its digest (ADR "Pairing
+    // without a second approval"); a claim it cannot verify has no code and is never approved.
+    if (state == QStringLiteral("claimed") && !demoMode_ && confirmationCode.size() != 6)
         state = QStringLiteral("claim unverified");
-    const bool ready = state == QStringLiteral("claimed") && !device.isEmpty();
+    const bool connecting = state == QStringLiteral("claimed") && !device.isEmpty();
     // A finished ticket's QR code and secret are of no further use.
-    if (state != QStringLiteral("open") && !ready) {
+    if (state != QStringLiteral("open")) {
         pairingCode_->clear();
         qrCode_->clear();
     }
-    pairingState_->setProperty("claimReady", ready);
     pairingNotice_->hide();
     if (state == QStringLiteral("open")) {
         pairingDialogTitle_->setText(QStringLiteral("Connect your phone"));
@@ -1409,33 +1405,27 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
         pairingTimer_->setText(pairingExpiryText(ticket.value(QStringLiteral("expiresAt"))));
         pairingTimer_->show();
         pairingSteps_->show();
-        pairingConfirmationCode_->hide();
         deviceClaim_->hide();
         pairingDemoNoteHost_->show();
         pairingCancelButton_->setText(QStringLiteral("Close"));
         pairingCancelButton_->setProperty("pairAction", QStringLiteral("close"));
-    } else if (ready) {
-        pairingDialogTitle_->setText(QStringLiteral("Confirm device"));
-        pairingState_->setText(QStringLiteral("Is this your phone?"));
-        pairingHelp_->setText(QStringLiteral("Compare the code on both devices."));
+    } else if (connecting) {
+        pairingDialogTitle_->setText(QStringLiteral("Connecting device"));
+        pairingState_->setText(QStringLiteral("Your phone scanned the code."));
+        pairingHelp_->setText(QStringLiteral("FaifoCode is connecting it to this Mac."));
         pairingScanSection_->hide();
         qrCode_->hide();
         pairingTimer_->hide();
         pairingSteps_->hide();
-        shownClaimDigest_ = claimDigest;
-        pairingConfirmationCode_->setText(confirmationCode.left(3) + QChar(' ') +
-                                          confirmationCode.mid(3, 3));
-        pairingConfirmationCode_->show();
         const QString deviceName =
             device.value(QStringLiteral("displayName")).toString(QStringLiteral("Mobile device"));
         // Only what was checked: the relay does not report the phone's account.
         deviceClaim_->setText(QStringLiteral("Device     %1").arg(deviceName));
         deviceClaim_->show();
         pairingDemoNoteHost_->hide();
-        pairingCancelButton_->setText(QStringLiteral("Decline"));
+        pairingCancelButton_->setText(QStringLiteral("Cancel"));
         pairingCancelButton_->setProperty("pairAction", QStringLiteral("close"));
-        approveButton_->setText(QStringLiteral("Yes, connect this device"));
-        approveButton_->setProperty("pairAction", QStringLiteral("approve"));
+        approveButton_->setProperty("pairAction", QString{});
     } else if (state == QStringLiteral("approved")) {
         pairingDialogTitle_->setText(QStringLiteral("Device connected"));
         pairingState_->setText(QStringLiteral("Your phone is ready"));
@@ -1444,7 +1434,6 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
         qrCode_->hide();
         pairingTimer_->hide();
         pairingSteps_->hide();
-        pairingConfirmationCode_->hide();
         deviceClaim_->hide();
         pairingDemoNoteHost_->hide();
         pairingCancelButton_->setText(QStringLiteral("Close"));
@@ -1464,7 +1453,6 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
         qrCode_->hide();
         pairingTimer_->hide();
         pairingSteps_->hide();
-        pairingConfirmationCode_->hide();
         deviceClaim_->hide();
         pairingDemoNoteHost_->hide();
         pairingCancelButton_->setText(QStringLiteral("Close"));
@@ -1479,7 +1467,6 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
         qrCode_->hide();
         pairingTimer_->hide();
         pairingSteps_->hide();
-        pairingConfirmationCode_->hide();
         deviceClaim_->hide();
         pairingDemoNoteHost_->hide();
         pairingNotice_->setText(QStringLiteral("Pairing status: %1").arg(state));
@@ -1490,42 +1477,9 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
         approveButton_->setProperty("pairAction", QStringLiteral("retry"));
     }
     const bool retry = approveButton_->property("pairAction").toString() == QStringLiteral("retry");
-    approveButton_->setVisible(ready || retry);
-    approveButton_->setEnabled((ready || retry) && !requestInFlight_);
+    approveButton_->setVisible(retry);
+    approveButton_->setEnabled(retry && !requestInFlight_);
     pairingPanel_->layout()->activate();
-}
-
-void RemoteControlView::approvePairing() {
-    if (ticketId_.isEmpty() || requestInFlight_)
-        return;
-    if (demoMode_) {
-        showPairing({{QStringLiteral("status"), QStringLiteral("approved")},
-                     {QStringLiteral("claimDigest"), shownClaimDigest_}});
-        return;
-    }
-    setBusy(true);
-    approveButton_->setText(QStringLiteral("Connecting…"));
-    const QString ticketId = ticketId_;
-    const quint64 pairingEpoch = pairingEpoch_;
-    // The daemon approves only the claim whose code this dialog showed.
-    daemon_->call(QStringLiteral("remote.pairing.approve"),
-                  {{QStringLiteral("ticket_id"), ticketId},
-                   {QStringLiteral("claim_digest"), shownClaimDigest_}},
-                  {}, -1,
-                  [this, pairingEpoch, ticketId](const QJsonObject& result, const QString& error) {
-                      if (pairingEpoch != pairingEpoch_ || ticketId != ticketId_)
-                          return;
-                      setBusy(false);
-                      if (!error.isEmpty()) {
-                          approveButton_->setText(QStringLiteral("Yes, connect this device"));
-                          pairingNotice_->setText(
-                              QStringLiteral("Confirmation failed. No access has been granted. %1")
-                                  .arg(error));
-                          pairingNotice_->show();
-                          return;
-                      }
-                      showPairing(result.value(QStringLiteral("ticket")).toObject());
-                  });
 }
 
 void RemoteControlView::revokeDevice(const QString& deviceId) {
@@ -1560,8 +1514,6 @@ void RemoteControlView::revokeDevice(const QString& deviceId) {
 
 void RemoteControlView::closePairing() {
     ++pairingEpoch_;
-    shownClaimDigest_.clear();
-    claimChanged_ = false;
     pairingCode_->clear();
     qrCode_->clear();
     const QString ticketId = std::exchange(ticketId_, {});
@@ -1584,7 +1536,6 @@ void RemoteControlView::closePairing() {
                       pairingHelp_->setText(QStringLiteral(
                           "We could not confirm ticket cancellation while disconnected."));
                       pairingScanSection_->hide();
-                      pairingConfirmationCode_->hide();
                       deviceClaim_->hide();
                       pairingDemoNoteHost_->hide();
                       pairingNotice_->setText(QStringLiteral(

@@ -12,7 +12,6 @@
 #include "control/ControlV2Client.h"
 #include "remote/LinuxMachineModel.h"
 
-#include <QCheckBox>
 #include <QCoreApplication>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -20,6 +19,7 @@
 #include <QLabel>
 #include <QPointer>
 #include <QStyle>
+#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -127,13 +127,12 @@ SshPage makeSshPage(QWidget* parent) {
     return ssh;
 }
 
-// The Relay page: the pairing link, its feedback and the identity check.
+// The Relay page: the pairing link and its feedback.
 struct RelayPage final {
     QWidget* page;
     QWidget* pairing;
     faifo::TextField* link;
     QLabel* feedback;
-    QCheckBox* match;
     QLabel* gate;
     faifo::Button* signIn;
 };
@@ -166,15 +165,13 @@ RelayPage makeRelayPage(QWidget* parent) {
     // The mock's field row: the label beside the field, the instruction as its help.
     auto* row = new faifo::FieldRow(tr("Pairing link"), relay.link,
                                     tr("Run faifoctl pairing create on the machine and paste "
-                                       "the ketplus:// link it shows."),
+                                       "the ketplus:// link it shows. The machine connects "
+                                       "as soon as the link is pasted."),
                                     relay.pairing);
     row->setObjectName(QStringLiteral("linuxPairingRow"));
     pairing->addWidget(row);
     relay.feedback = feedbackLabel("linuxPairingFeedback", relay.pairing);
     pairing->addWidget(relay.feedback);
-    relay.match = new QCheckBox(tr("I checked the identity on both machines."), relay.pairing);
-    relay.match->hide();
-    pairing->addWidget(relay.match);
     layout->addWidget(relay.pairing);
     return relay;
 }
@@ -211,9 +208,6 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
     auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
     auto* sshConnect = dialog->addButton(tr("Connect"), faifo::ButtonVariant::Primary);
     sshConnect->setObjectName(QStringLiteral("linuxSshConnect"));
-    auto* check = dialog->addButton(tr("Check link"));
-    auto* approve = dialog->addButton(tr("Check approval"), faifo::ButtonVariant::Primary);
-    approve->setEnabled(false);
 
     const QPointer<faifo::Dialog> dialogGuard(dialog);
     const QPointer<LinuxMachineModel> modelGuard(model);
@@ -223,7 +217,7 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
     auto pendingHost = std::make_shared<QString>();
     auto ticketId = std::make_shared<QString>();
 
-    const auto applyRelayGate = [relay, check, approve, modelGuard, clientGuard] {
+    const auto applyRelayGate = [relay, modelGuard, clientGuard] {
         // Signed out, the account cannot be known yet: sign in first, then the plan decides.
         const bool signedIn = clientGuard && clientGuard->signedIn();
         const bool entitled = signedIn && modelGuard && modelGuard->relayEntitled();
@@ -236,17 +230,12 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
                           "through the FaifoCode Relay."));
         relay.signIn->setVisible(!signedIn);
         relay.pairing->setVisible(entitled);
-        check->setEnabled(entitled);
-        if (!entitled)
-            approve->setEnabled(false);
     };
     const auto showMode = [=](const int index) {
         const bool isSsh = index == 0;
         ssh.page->setVisible(isSsh);
         relay.page->setVisible(!isSsh);
         sshConnect->setVisible(isSsh);
-        check->setVisible(!isSsh);
-        approve->setVisible(!isSsh);
         if (!isSsh)
             applyRelayGate();
     };
@@ -388,81 +377,85 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
         });
     QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
 
-    // Relay: the existing pairing flow (#88): check the link, compare the digest, approve.
-    QObject::connect(relay.match, &QCheckBox::toggled, approve, &QAbstractButton::setEnabled);
+    // Relay: paste the link and the machine is trusted. The Linux engine approves a claim whose
+    // keys reproduce its digest by itself (ADR "Pairing without a second approval"); the card
+    // waits for that approval and pins the host keys the link named (#88).
+    auto* approval = new QTimer(dialog);
+    approval->setInterval(2000);
+    auto claiming = std::make_shared<bool>(false);
+    const auto claim = [relay, approval, ticketId, claiming, dialogGuard, clientGuard] {
+        const QUrl link(relay.link->text().trimmed());
+        const QUrlQuery query(link);
+        const auto ticket = query.queryItemValue(QStringLiteral("ticket"));
+        const auto secret = query.queryItemValue(QStringLiteral("secret"));
+        if (link.scheme() != QStringLiteral("ketplus") || link.host() != QStringLiteral("pair") ||
+            ticket.isEmpty() || secret.size() < 32) {
+            showFeedback(relay.feedback,
+                         tr("Paste the complete, unexpired pairing link from Linux."));
+            relay.link->setFocus();
+            return;
+        }
+        if (!clientGuard || *claiming)
+            return;
+        *claiming = true;
+        approval->stop();
+        relay.link->clear();
+        showFeedback(relay.feedback, tr("Connecting to the Linux machine…"));
+        const QJsonObject host{
+            {QStringLiteral("machineId"),
+             query.queryItemValue(QStringLiteral("machine"), QUrl::FullyDecoded)},
+            {QStringLiteral("keyVersion"), query.queryItemValue(QStringLiteral("kv")).toInt()},
+            {QStringLiteral("fingerprint"), query.queryItemValue(QStringLiteral("fp"))}};
+        clientGuard->claimPairing(ticket, secret, QStringLiteral("FaifoCode Desktop"), host,
+                                  [relay, approval, ticketId, ticket, claiming,
+                                   dialogGuard](const QJsonValue&, const QString& error) {
+                                      if (!dialogGuard)
+                                          return;
+                                      *claiming = false;
+                                      if (!error.isEmpty()) {
+                                          showFeedback(relay.feedback, error, true);
+                                          return;
+                                      }
+                                      *ticketId = ticket;
+                                      approval->start();
+                                  });
+    };
+    // A pasted link connects at once; Enter retries one that was refused.
+    QObject::connect(relay.link, &QLineEdit::textChanged, dialog, [claim](const QString& text) {
+        if (text.trimmed().startsWith(QStringLiteral("ketplus://pair?")) &&
+            text.contains(QStringLiteral("secret=")))
+            claim();
+    });
+    QObject::connect(relay.link, &QLineEdit::returnPressed, dialog, claim);
     QObject::connect(
-        check, &QAbstractButton::clicked, dialog,
-        [relay, check, ticketId, dialogGuard, clientGuard] {
-            const QUrl link(relay.link->text().trimmed());
-            relay.link->clear();
-            const QUrlQuery query(link);
-            const auto ticket = query.queryItemValue(QStringLiteral("ticket"));
-            const auto secret = query.queryItemValue(QStringLiteral("secret"));
-            if (link.scheme() != QStringLiteral("ketplus") ||
-                link.host() != QStringLiteral("pair") || ticket.isEmpty() || secret.size() < 32) {
-                showFeedback(relay.feedback,
-                             tr("Paste the complete, unexpired pairing link from Linux."));
-                relay.link->setFocus();
+        approval, &QTimer::timeout, dialog,
+        [relay, approval, ticketId, claiming, dialogGuard, clientGuard, shared] {
+            if (!clientGuard || ticketId->isEmpty() || *claiming)
                 return;
-            }
-            if (!clientGuard)
-                return;
-            check->setEnabled(false);
-            showFeedback(relay.feedback, tr("Checking the Linux pairing request…"));
-            // The link names the Linux host's keys; the client pins them (#88).
-            const QJsonObject host{
-                {QStringLiteral("machineId"),
-                 query.queryItemValue(QStringLiteral("machine"), QUrl::FullyDecoded)},
-                {QStringLiteral("keyVersion"), query.queryItemValue(QStringLiteral("kv")).toInt()},
-                {QStringLiteral("fingerprint"), query.queryItemValue(QStringLiteral("fp"))}};
-            clientGuard->claimPairing(
-                ticket, secret, QStringLiteral("FaifoCode Desktop"), host,
-                [relay, check, ticketId, ticket, dialogGuard](const QJsonValue& value,
-                                                              const QString& error) {
-                    if (!dialogGuard)
-                        return;
-                    check->setEnabled(true);
-                    if (!error.isEmpty()) {
-                        showFeedback(relay.feedback, error);
-                        return;
-                    }
-                    *ticketId = ticket;
-                    const auto digest =
-                        value.toObject().value(QStringLiteral("claimDigest")).toString();
-                    showFeedback(relay.feedback,
-                                 tr("Compare the first six characters of claimDigest "
-                                    "shown by faifoctl pairing status: %1")
-                                     .arg(digest.left(6).toUpper()));
-                    relay.match->show();
-                });
-        });
-    QObject::connect(
-        approve, &QAbstractButton::clicked, dialog,
-        [relay, approve, ticketId, dialogGuard, clientGuard, shared] {
-            if (!clientGuard)
-                return;
-            approve->setEnabled(false);
+            *claiming = true;
             clientGuard->pairingStatus(
-                *ticketId, [relay, approve, dialogGuard, clientGuard,
+                *ticketId, [relay, approval, claiming, dialogGuard, clientGuard,
                             shared](const QJsonValue& value, const QString& error) {
                     if (!dialogGuard || !clientGuard)
                         return;
-                    if (!error.isEmpty()) {
-                        showFeedback(relay.feedback, error);
-                        approve->setEnabled(true);
-                        return;
-                    }
+                    *claiming = false;
+                    if (!error.isEmpty())
+                        return; // the next tick asks again
                     const auto ticket = value.toObject();
-                    if (ticket.value(QStringLiteral("status")) != QStringLiteral("approved")) {
+                    const auto status = ticket.value(QStringLiteral("status")).toString();
+                    if (status == QStringLiteral("claimed"))
+                        return;
+                    approval->stop();
+                    QString failure;
+                    if (status != QStringLiteral("approved")) {
                         showFeedback(relay.feedback,
-                                     tr("Approve the request on Linux, then check again."));
-                        approve->setEnabled(true);
+                                     tr("The pairing link is no longer valid. Run faifoctl "
+                                        "pairing create on the machine and paste the new link."),
+                                     true);
                         return;
                     }
-                    QString failure;
                     if (!clientGuard->acceptPairing(ticket, &failure)) {
-                        showFeedback(relay.feedback, failure);
-                        approve->setEnabled(true);
+                        showFeedback(relay.feedback, failure, true);
                         return;
                     }
                     if (shared->finished)
@@ -471,7 +464,12 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
                 });
         });
 
-    const int index = initialMode == LinuxConnectMode::Ssh && sshAvailable ? 0 : 1;
+    // Signed in with the Relay, it is the shortest way in: one pasted link. A named SSH host or
+    // engine management stays on SSH.
+    const bool relayReady = client && client->signedIn() && model && model->relayEntitled();
+    const bool sshFirst =
+        initialMode == LinuxConnectMode::Ssh && (!relayReady || !sshHost.isEmpty() || manageDaemon);
+    const int index = sshFirst && sshAvailable ? 0 : 1;
     modes->setCurrentIndex(index);
     showMode(index);
     dialog->open();

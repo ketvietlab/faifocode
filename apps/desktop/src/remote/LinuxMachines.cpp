@@ -36,8 +36,10 @@ LinuxMachines::LinuxMachines(QObject* parent)
         emit notice(error.isEmpty() ? tr("Signed in. You can pair a Linux machine.") : error,
                     !error.isEmpty());
         emit changed();
-        if (error.isEmpty())
+        if (error.isEmpty()) {
             refreshMachines();
+            emit signedIn();
+        }
     });
     // A revoked session is signed out: the Relay stops and its rows offer no Connect.
     connect(client_, &remote::ControlV2Client::credentialRevoked, this, [this] {
@@ -132,6 +134,18 @@ void LinuxMachines::signIn() {
     });
 }
 
+void LinuxMachines::signInUnlessSignedIn() {
+    if (!client_->signedIn())
+        signIn();
+}
+
+void LinuxMachines::setLocalMachineId(const QString& machineId) {
+    if (machineId == localMachineId_)
+        return;
+    localMachineId_ = machineId;
+    refreshMachines();
+}
+
 void LinuxMachines::refreshMachines() {
     if (loading_ || !client_->signedIn())
         return;
@@ -155,7 +169,7 @@ void LinuxMachines::refreshMachines() {
         for (const auto& item : value.toArray()) {
             const auto worktree = item.toObject();
             const auto id = worktree.value(QStringLiteral("machineId")).toString();
-            if (id.isEmpty())
+            if (id.isEmpty() || id == localMachineId_)
                 continue;
             const auto updated = QDateTime::fromString(
                 worktree.value(QStringLiteral("updatedAt")).toString(), Qt::ISODateWithMs);

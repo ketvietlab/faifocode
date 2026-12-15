@@ -474,9 +474,11 @@ void RemoteControlViewTest::linuxPairingStaysReachableWithoutThePhoneRelay() {
     QVERIFY(pairingFeedback && pairingFeedback->isHidden());
     QCOMPARE(pairing->card()->width(), 500); // the mock's dialog width
     captureWindow(view, QStringLiteral("linux-pairing"));
+    // No Check link or approval buttons: Enter (or a pasted link) pairs.
     for (auto* button : pairing->findChildren<QAbstractButton*>())
-        if (button->text() == QStringLiteral("Check link"))
-            button->click();
+        QVERIFY(button->text() != QStringLiteral("Check link") &&
+                button->text() != QStringLiteral("Check approval"));
+    emit qobject_cast<QLineEdit*>(pairingRow->control())->returnPressed();
     QVERIFY(!pairingFeedback->isHidden());
     QVERIFY(pairingFeedback->text().contains(QStringLiteral("pairing link")));
     pairing->reject();
@@ -732,14 +734,13 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     auto* pairHelp = view.findChild<QLabel*>(QStringLiteral("remotePairingHelp"));
     auto* pairTimer = view.findChild<QLabel*>(QStringLiteral("remotePairingTimer"));
     auto* pairSteps = view.findChild<QLabel*>(QStringLiteral("remotePairingSteps"));
-    auto* pairCode = view.findChild<QLabel*>(QStringLiteral("remotePairingConfirmationCode"));
     auto* pairAction = view.findChild<QAbstractButton*>(QStringLiteral("remoteApproveButton"));
     auto* pairCancel =
         view.findChild<QAbstractButton*>(QStringLiteral("remotePairingCancelButton"));
     // The page's own close draws a glyph (the icon name was wrong, so it was blank).
     QVERIFY(close && !close->icon().isNull());
     QVERIFY(prompt && signIn && add && dialog && qr && close && pairTitle && pairDialogTitle &&
-            pairHelp && pairTimer && pairSteps && pairCode && pairAction && pairCancel);
+            pairHelp && pairTimer && pairSteps && pairAction && pairCancel);
     QCOMPARE(add->text(), QStringLiteral("Add"));
     QCOMPARE(qr->size(), QSize(204, 204));
     // Chooses the Add menu's first entry once it opens. The menu is found through its button,
@@ -960,12 +961,11 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     QVERIFY(pairSteps->isVisible());
     QCOMPARE(pairAction->text(), QStringLiteral("Simulate scan"));
     QTest::mouseClick(pairAction, Qt::LeftButton);
-    QCOMPARE(pairTitle->text(), QStringLiteral("Is this your phone?"));
+    // A scan connects the phone: no code to compare and nothing to approve.
+    QCOMPARE(pairTitle->text(), QStringLiteral("Your phone scanned the code."));
     QVERIFY(!qr->isVisible());
-    QVERIFY(pairCode->isVisible());
-    QCOMPARE(pairCode->text(), QStringLiteral("482 619"));
-    QCOMPARE(pairAction->text(), QStringLiteral("Yes, connect this device"));
-    QTest::mouseClick(pairAction, Qt::LeftButton);
+    QVERIFY(!pairAction->isVisible());
+    QTRY_COMPARE(pairTitle->text(), QStringLiteral("Your phone is ready"));
     QTRY_VERIFY(!dialog->isVisible());
     QTest::mouseClick(close, Qt::LeftButton);
     QVERIFY(!dialog->isVisible());

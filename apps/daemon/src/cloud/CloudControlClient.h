@@ -134,6 +134,15 @@ class CloudControlClient final : public QObject {
     void pairingStatus(const QJsonObject& payload, LocalCallback callback);
     void approvePairing(const QJsonObject& payload, LocalCallback callback);
     void revokePairing(const QJsonObject& payload, LocalCallback callback);
+    // Tickets this daemon created, approved as soon as a claim whose keys reproduce its digest
+    // arrives (ADR "Pairing without a second approval"): ticket id -> when to stop watching, in
+    // ms since the epoch.
+    QHash<QString, qint64> pairingWatches_;
+    QSet<QString> pairingWatchesBusy_;
+    QTimer* pairingWatchTimer_{nullptr};
+    int pairingWatchMilliseconds_{2000};
+    void watchPairing(const QString& ticketId, const QJsonValue& expiresAt);
+    void pollPairingWatches();
     void revokeDevice(const QJsonObject& payload, LocalCallback callback);
     QString uploadScope() const;
     qint64 uploadedCursor(const QString& sessionId, qint64 generation);

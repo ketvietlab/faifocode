@@ -63,7 +63,6 @@ class RemoteControlView final : public QWidget {
     void setSignInNotice(const QString& text, bool failure = false);
     void createPairing();
     void refreshPairing();
-    void approvePairing();
     void showDeviceDetails(const QString& deviceId, const QString& displayName);
     void revokeDevice(const QString& deviceId);
     void closePairing();
@@ -116,7 +115,6 @@ class RemoteControlView final : public QWidget {
     QLabel* pairingHelp_{nullptr};
     QLabel* pairingTimer_{nullptr};
     QLabel* pairingSteps_{nullptr};
-    QLabel* pairingConfirmationCode_{nullptr};
     QLabel* pairingNotice_{nullptr};
     QLabel* pairingDemoNote_{nullptr};
     QWidget* pairingDemoNoteHost_{nullptr};
@@ -124,9 +122,6 @@ class RemoteControlView final : public QWidget {
     QAbstractButton* pairingCancelButton_{nullptr};
     QAbstractButton* approveButton_{nullptr};
     QString ticketId_;
-    // The claim digest whose code the dialog showed; approval is bound to it.
-    QString shownClaimDigest_;
-    bool claimChanged_{false};
     quint64 pairingEpoch_{0};
     bool requestInFlight_{false};
     bool devicesRequestInFlight_{false};
