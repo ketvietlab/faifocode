@@ -66,9 +66,11 @@ class MachineSelect final : public QComboBox {
         int state = 0;
         for (int i = 0; i < count(); ++i) {
             const QString closed = itemData(i, Qt::UserRole + 1).toString();
+            // The state, then room for the separator and the ellipsis the rest elides to.
             if (!closed.isEmpty())
                 state = qMax(state, fontMetrics().horizontalAdvance(
-                                        closed.section(QStringLiteral(" · "), 0, 0)));
+                                        closed.section(QStringLiteral(" · "), 0, 0) +
+                                        QStringLiteral(" · ") + QChar(0x2026)));
         }
         return state == 0 ? 0 : state + padding();
     }
