@@ -122,7 +122,7 @@ class DesktopZoomTest final : public QObject {
         QVERIFY(header && footer);
         for (int zoom : {90, 100, 110, 125, 90, 110, 100}) {
             theme.setInterfaceScale(14, zoom);
-            bar->applyPalette(theme.palette(), zoom);
+            bar->applyZoom(zoom);
             agent->applyTheme(theme.palette(), zoom);
             QTest::qWait(80);
             QCOMPARE(faifo::Appearance::instance().zoom(), InterfaceZoomMetrics::factor(zoom));

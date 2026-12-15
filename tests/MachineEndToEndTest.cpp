@@ -205,7 +205,7 @@ class MachineEndToEndTest final : public QObject {
         const auto restoreTheme = qScopeGuard([&] { theme.setMode(ThemeManager::Mode::Light); });
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         ActivityBar bar;
-        bar.applyPalette(theme.palette(), 100);
+        bar.applyZoom(100);
         bar.resize(ActivityBar::kWidth, 760);
         bar.show();
         QCOMPARE(bar.width(), ActivityBar::kWidth);

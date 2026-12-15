@@ -75,6 +75,8 @@ add_library(faifocode_desktop_support STATIC
     src/app/WaitingBadge.h
     src/workspace/ActivityBar.cpp
     src/workspace/ActivityBarAppearance.cpp
+    src/workspace/SidebarChrome.cpp
+    src/workspace/SidebarChrome.h
     src/workspace/SidebarControls.cpp
     src/workspace/SidebarControls.h
     src/workspace/ActivityBar.h

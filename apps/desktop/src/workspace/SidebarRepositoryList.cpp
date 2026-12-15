@@ -6,6 +6,7 @@
 #include "FaifoStyle.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
+#include "workspace/SidebarChrome.h"
 #include "workspace/SidebarPinMark.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
@@ -241,11 +242,8 @@ void SidebarRepositoryList::applyPresentation() {
             // Under the titles of the rows it adds.
             const int text =
                 qRound(faifo::sidebarTreeColumns(0, faifo::Appearance::instance().zoom()).text);
-            // A style sheet is parsed and polished again on every set; most presentations only
-            // change selection.
-            const QString padding = QStringLiteral("padding-left: %1px;").arg(text);
-            if (showMore->styleSheet() != padding)
-                showMore->setStyleSheet(padding);
+            if (auto* button = dynamic_cast<sidebar_chrome::TextButton*>(showMore))
+                button->setIndent(text);
             showMore->setFixedHeight(px(kShowMoreHeight));
         }
         presentTeamFolders(held);
