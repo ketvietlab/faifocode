@@ -432,14 +432,25 @@ void TeamCoordinator::sendFromOutbox() {
         }
         // A failed switch may fall back to settling a previous move for legacy messages.
         // A Planning assignment instead stays queued for the exact task checkout.
-        whenConversationFree(message.toSession, [self, id, message, finish] {
+        whenConversationFree(message.toSession, [self, id, entry, message, finish] {
             if (!self)
                 return;
             self->host_->askPointConversationAt(
                 message.toSession, message.pointAt,
-                [self, id, message, finish](const QString& error) {
+                [self, id, entry, message, finish](const QString& error) {
                     if (!self)
                         return;
+                    // A Planning assignment waits for its exact checkout, but one that is gone
+                    // does not come back by waiting: retried, it would also hold every later
+                    // message to this member.
+                    if (!error.isEmpty() && message.planningAssignment &&
+                        !self->host_->teamMessagePosted(message.id) &&
+                        !self->host_->worktreeExists(message.pointAt)) {
+                        self->outboxSending_ = false;
+                        self->withdrawForMissingWorktree(id, entry, message);
+                        self->conversationFree(message.toSession);
+                        return;
+                    }
                     self->notePointError(id, message, error);
                     if (error.isEmpty()) {
                         self->forgetRelocations(id, message.toSession);

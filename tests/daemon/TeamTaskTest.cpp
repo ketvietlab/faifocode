@@ -48,6 +48,9 @@ class FakeHost final : public TeamHostPort {
         conversations[sessionId].worktree = worktree;
         return {};
     }
+    bool worktreeExists(const QString& worktree) const override {
+        return !missingWorktrees.contains(worktree);
+    }
     std::optional<bool> hasUncommittedWork(const QString& worktree) const override {
         return dirty.contains(worktree);
     }
@@ -86,6 +89,8 @@ class FakeHost final : public TeamHostPort {
     // Conversations that run a turn: they cannot change worktree until it ends.
     QSet<QString> busy;
     QSet<QString> dirty;
+    // Worktree folders that are gone.
+    QSet<QString> missingWorktrees;
     QList<TeamMessage> messages;
     QList<std::pair<QString, QJsonObject>> notes;
 };
@@ -1048,7 +1053,8 @@ class TeamTaskTest final : public QObject {
         const qsizetype queued = stored.outbox.size();
         QVERIFY(
             journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
-        host_.pointError = QStringLiteral("The target worktree does not exist.");
+        host_.pointError =
+            QStringLiteral("Wait for the turn to finish before switching worktrees.");
         const auto noted = [&] {
             const auto& history = get(id).history;
             return std::count_if(history.cbegin(), history.cend(), [](const HistoryEntry& entry) {
@@ -1075,6 +1081,68 @@ class TeamTaskTest final : public QObject {
         reopen();
         QTRY_VERIFY(host_.pointAttempts > attempts);
         QCOMPARE(noted(), 2);
+    }
+
+    void aPlanningAssignmentWhoseWorktreeIsGoneIsWithdrawn() {
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        const QString gone = get(id).worktree;
+        // Stored before a restart: the Planning assignment, and a later message to the same
+        // member, which waits behind it.
+        Team stored = *teams_->team(team_);
+        stored.outbox.append(QJsonObject{{"id", "planned-cart"},
+                                         {"kind", "assignment"},
+                                         {"to", "dev1"},
+                                         {"task_id", id},
+                                         {"body", "Work on Cart."},
+                                         {"point_at", gone},
+                                         {"planning_assignment", true}});
+        stored.outbox.append(QJsonObject{
+            {"id", "later"}, {"kind", "team"}, {"to", "dev1"}, {"body", "Later news."}});
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        host_.pointError = QStringLiteral("The target worktree does not exist.");
+        host_.missingWorktrees.insert(gone);
+        const auto sent = [&](const QString& to, const QString& text) {
+            return std::count_if(host_.messages.cbegin(), host_.messages.cend(),
+                                 [&](const TeamMessage& message) {
+                                     return message.toSession == to && message.body.contains(text);
+                                 });
+        };
+        const auto withdrawn = [&] {
+            const auto& history = get(id).history;
+            return std::count_if(history.cbegin(), history.cend(), [](const HistoryEntry& entry) {
+                return entry.kind == "worktree_missing";
+            });
+        };
+        const auto assigned = sent("dev1", "Work on Cart.");
+        reopen();
+        QTRY_COMPARE(sent("dev1", "Later news."), 1);
+        QTRY_COMPARE(sent("lead", "no longer exists"), 1);
+        QVERIFY(teams_->team(team_)->outbox.isEmpty());
+        QCOMPARE(sent("dev1", "Work on Cart."), assigned);
+        QCOMPARE(withdrawn(), 1);
+        QVERIFY(get(id).history.constLast().text.contains(gone));
+        QVERIFY(get(id).owner.isEmpty());
+        QCOMPARE(get(id).worktree, gone);
+        // Nothing is left to retry after another restart.
+        const qint64 revision = teams_->team(team_)->revision;
+        const int attempts = host_.pointAttempts;
+        const qsizetype messages = host_.messages.size();
+        reopen();
+        QCoreApplication::processEvents();
+        QCOMPARE(host_.pointAttempts, attempts);
+        QCOMPARE(host_.messages.size(), messages);
+        QCOMPARE(teams_->team(team_)->revision, revision);
+        QCOMPARE(withdrawn(), 1);
+        // Restored, the task is assigned again into its worktree.
+        host_.missingWorktrees.clear();
+        host_.pointError.clear();
+        host_.conversations["dev1"].worktree = absoluteTestPath(QStringLiteral("repo"));
+        host_.pointed.clear();
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QCOMPARE(get(id).owner, QStringLiteral("dev1"));
+        QCOMPARE(host_.pointed.value("dev1"), gone);
     }
 
     void repeatedMoveNotesOfEarlierVersionsAreDroppedOnLoad() {

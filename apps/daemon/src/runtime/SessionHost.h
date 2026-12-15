@@ -508,6 +508,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QString pointConversationAt(const QString& sessionId, const QString& worktree) override;
     void askPointConversationAt(const QString& sessionId, const QString& worktree,
                                 teams::PointDone done) override;
+    [[nodiscard]] bool worktreeExists(const QString& worktree) const override;
     [[nodiscard]] std::optional<bool> hasUncommittedWork(const QString& worktree) const override;
     void askTasks(const teams::Team& team, const QList<teams::Task>& tasks,
                   teams::TaskQuestion question, teams::TaskFactsDone done) override;

@@ -164,4 +164,67 @@ void TeamCoordinator::settleStoredRelocations() {
     }
 }
 
+// A Planning assignment waits in the outbox until its owner's conversation stands in the task's
+// worktree. A worktree that is gone, deleted or on a volume that is not mounted, does not come
+// back by waiting: the message is withdrawn and the task says why, in an update that wakes the
+// leader. A task its owner has not started goes back to nobody, so it is assigned again once
+// the worktree is restored, or closed.
+void TeamCoordinator::withdrawForMissingWorktree(const qint64 teamId, const QJsonObject& entry,
+                                                 const TeamMessage& message) {
+    if (!stillDelivers(teamId, message)) {
+        finishOutboxEntry(teamId, entry, false);
+        return;
+    }
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return;
+    const Team before = *team;
+    for (qsizetype index = 0; index < team->outbox.size(); ++index)
+        if (team->outbox.at(index).toObject().value(QStringLiteral("id")) ==
+            entry.value(QStringLiteral("id"))) {
+            team->outbox.removeAt(index);
+            break;
+        }
+    const bool assignment = message.kind == QStringLiteral("assignment");
+    // Found after the copy: the stored list detaches from `before` only when written.
+    Task* task = team->task(message.taskId);
+    const bool unassign = task && assignment && task->owner == message.toSession &&
+                          task->state == state::todo && !task->hasStarted();
+    QString text =
+        (assignment ? say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The worktree %1 no longer exists, so the "
+                                                    "assignment to %2 was withdrawn."))
+                    : say(team->language,
+                          QT_TRANSLATE_NOOP("Team", "The worktree %1 no longer exists, so the "
+                                                    "team's message to %2 was withdrawn.")))
+            .arg(message.pointAt, actorName(*team, message.toSession));
+    if (unassign)
+        task->owner.clear();
+    text += QLatin1Char(' ') +
+            (unassign ? say(team->language,
+                            QT_TRANSLATE_NOOP("Team", "The task has no owner now: restore the "
+                                                      "worktree and assign it again, or close it."))
+                      : say(team->language,
+                            QT_TRANSLATE_NOOP("Team", "Restore the worktree, or decide what the "
+                                                      "task does without it.")));
+    const QJsonObject data{{QStringLiteral("path"), message.pointAt},
+                           {QStringLiteral("to"), message.toSession},
+                           {QStringLiteral("unassigned"), unassign}};
+    if (task)
+        addHistory(*task, QStringLiteral("daemon"), QStringLiteral("worktree_missing"), text, data);
+    if (const auto failed = commit(*team, before, QStringLiteral("daemon"),
+                                   {{.kind = QStringLiteral("worktree_missing"),
+                                     .text = QStringLiteral("%1: %2").arg(message.taskId, text),
+                                     .taskId = message.taskId,
+                                     .actionable = true,
+                                     .data = data}})) {
+        // The entry is still stored: it is tried again, and withdrawn then.
+        qWarning("Unable to withdraw a team message whose worktree is gone: %s",
+                 qUtf8Printable(failed->message));
+        retryOutboxEntry(message.id);
+        return;
+    }
+    scheduleOutbox();
+}
+
 } // namespace faifocode::daemon::teams
