@@ -281,6 +281,9 @@ owner-only file before it is sent, only that ciphertext is retried after a
 restart or reconnect, and a host-signed result is verified and applied once.
 Index worktrees with no conversation are shown only after the host signs their
 catalog scope in a `worktree.configuration.read` result (ADR 0119, decision C).
+That result also says which agent a new conversation starts on: Codex when the
+host lists a Codex model, otherwise the first agent that lists one. A server with
+only Claude therefore offers Claude's models and permissions, not an empty Codex.
 Desktop composes it through ADR 0119's `MachineBackend` like the other routes;
 `tests/MachineEndToEndTest.cpp` drives that composition end to end against the
 loopback hosted service of `tests/daemon/SyntheticRelay.h`, and over SSH through a
