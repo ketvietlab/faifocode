@@ -155,6 +155,13 @@ struct RestoreHost {
         command.insert("sessionId", session);
         command.insert("capability", "transcript.restore_window");
         command.insert("ownerSubjectId", "fixture-owner");
+        // The relay stores the deadline as a time and leases it to the host as JavaScript's
+        // toISOString() writes it, so the host opens the request over that spelling.
+        const auto deadline =
+            QDateTime::fromString(command.value("deadlineAt").toString(), Qt::ISODateWithMs);
+        if (!deadline.isValid())
+            qFatal("Restore request without a deadline");
+        command.insert("deadlineAt", deadline.toUTC().toString(Qt::ISODateWithMs));
         const auto content = command.value("content").toObject();
         QString error;
         const auto plaintext =

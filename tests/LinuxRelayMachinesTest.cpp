@@ -2,12 +2,15 @@
 #include "FakeRelayLink.h"
 #include "remote/LinuxMachineModel.h"
 #include "remote/LinuxMachineRow.h"
+#include "remote/LinuxMachines.h"
 
 #include "FaifoDialog.h"
 
 #include <QAbstractButton>
 #include <QDateTime>
 #include <QFrame>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
 #include <QSignalSpy>
 #include <QTest>
@@ -278,6 +281,51 @@ class LinuxRelayMachinesTest : public QObject {
         QVERIFY(!dialog->findChild<QAbstractButton*>(QStringLiteral("linuxDetailsRemove")));
         dialog->reject();
         delete row;
+    }
+
+    void anIdleHostIsSeenByItsHeartbeatNotItsWorktrees() {
+        // The Relay changes a worktree only when the host changes it, so a host idle for hours
+        // has old worktrees and a heartbeat from seconds ago; the heartbeat says it is there.
+        const auto now = QDateTime::currentDateTimeUtc();
+        const auto stamp = [](const QDateTime& at) { return at.toString(Qt::ISODateWithMs); };
+        const QJsonArray worktrees{
+            QJsonObject{{"machineId", "relay-1"},
+                        {"machineDisplayName", "builder"},
+                        {"updatedAt", stamp(now.addSecs(-8 * 3600))}},
+            QJsonObject{{"machineId", "relay-1"}, {"updatedAt", stamp(now.addSecs(-9 * 3600))}},
+            QJsonObject{{"machineId", "this-mac"}, {"updatedAt", stamp(now)}},
+            QJsonObject{{"machineId", "relay-2"},
+                        {"machineDisplayName", "old"},
+                        {"updatedAt", stamp(now.addSecs(-3600))}}};
+        const QJsonArray machines{
+            QJsonObject{{"id", "relay-1"}, {"lastSeenAt", stamp(now.addSecs(-5))}},
+            // Not listed with worktrees: no host row comes from the machine list alone.
+            QJsonObject{{"id", "relay-3"}, {"lastSeenAt", stamp(now)}},
+            QJsonObject{{"id", "relay-2"}}};
+        const auto fingerprint = [](const QString& id) { return id == "relay-1" ? pinned : ""; };
+        auto listed = LinuxMachines::relayListings(worktrees, machines, "this-mac", fingerprint);
+        QCOMPARE(listed.size(), 2);
+        QCOMPARE(listed.at(0).relayId, QStringLiteral("relay-1"));
+        QCOMPARE(listed.at(0).fingerprint, pinned);
+        QCOMPARE(listed.at(0).name, QStringLiteral("builder"));
+        QCOMPARE(listed.at(0).lastSeen, now.addSecs(-5));
+        // A machine entry without a heartbeat keeps the worktree time.
+        QCOMPARE(listed.at(1).relayId, QStringLiteral("relay-2"));
+        QCOMPARE(listed.at(1).lastSeen, now.addSecs(-3600));
+
+        LinuxMachineModel model;
+        model.setBackendsAttached(true);
+        LinuxRelayMachines relay(&model, factory());
+        relay.setEnabled(true);
+        relay.setListed(listed);
+        const auto* builder = model.machine(pinned);
+        QVERIFY(builder);
+        QVERIFY(!LinuxMachineModel::hostAway(*builder, now));
+        QCOMPARE(LinuxMachineModel::presenceText(*builder, now), QStringLiteral("Host online"));
+
+        // A relay without the machine list (or one that refused it) falls back to the worktrees.
+        listed = LinuxMachines::relayListings(worktrees, {}, "this-mac", fingerprint);
+        QCOMPARE(listed.at(0).lastSeen, now.addSecs(-8 * 3600));
     }
 
     void pendingOutcomesAreShownUntilTheyComplete() {

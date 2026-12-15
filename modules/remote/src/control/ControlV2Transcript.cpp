@@ -46,6 +46,9 @@ void ControlV2Client::beginRoot(const std::shared_ptr<RestoreState>& state) {
     state->deadline = QDateTime::currentDateTimeUtc().addSecs(540);
     state->deadline.setTime(QTime(state->deadline.time().hour(), state->deadline.time().minute(),
                                   state->deadline.time().second()));
+    // The relay keeps the deadline as a time and hands it to the host as JavaScript writes one,
+    // with milliseconds ("…T10:10:00.000Z"). The request is sealed over this text and the host
+    // checks it over the relay's, so both must be that one spelling.
     const auto token = QUuid::createUuid().toString(QUuid::Id128);
     const auto& session = state->session;
     state->root = {{"id", "restore_" + token},
@@ -61,7 +64,7 @@ void ControlV2Client::beginRoot(const std::shared_ptr<RestoreState>& state) {
                    {"snapshotCursor", state->snapshotCursor},
                    {"requestedByteCap", state->byteCap},
                    {"continuationSequence", 0},
-                   {"deadlineAt", state->deadline.toString(Qt::ISODate)}};
+                   {"deadlineAt", state->deadline.toString(Qt::ISODateWithMs)}};
     startRestore(state, state->root,
                  {{"before_cursor", state->beforeCursor},
                   {"event_limit", state->eventLimit},

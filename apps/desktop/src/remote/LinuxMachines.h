@@ -4,9 +4,12 @@
 #include "remote/LinuxRelayMachines.h"
 #include "remote/LinuxSshMachines.h"
 
+#include <QJsonValue>
 #include <QList>
 #include <QObject>
 #include <QPointer>
+
+#include <functional>
 
 class QTimer;
 class MachineEndToEndTest;
@@ -55,6 +58,12 @@ class LinuxMachines final : public QObject {
     // a section each time Connections is shown.
     void start();
     void refreshMachines();
+    // The Relay hosts in a worktree listing, without this Mac. A host's last-seen time is its
+    // heartbeat from the machine list when that list names it, else its newest worktree change.
+    [[nodiscard]] static QList<LinuxRelayListing>
+    relayListings(const QJsonValue& worktrees, const QJsonValue& machines,
+                  const QString& localMachineId,
+                  const std::function<QString(const QString&)>& fingerprint);
     void signIn();
     // Signs the Relay client in unless it already is: Connections calls it when this Mac's
     // account sign-in finishes, so one sign-in covers both (no second prompt for Linux).
