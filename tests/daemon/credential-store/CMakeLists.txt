@@ -8,8 +8,10 @@ include("${REPO}/cmake/Warnings.cmake")
 set(REMOTE "${REPO}/modules/remote/src")
 add_library(credential_storage STATIC "${REMOTE}/cloud/CredentialStore.cpp"
     "${REMOTE}/cloud/CredentialBackend.cpp" "${REMOTE}/DaemonPaths.cpp"
-    "${REMOTE}/cloud/SecretServiceCredentialBackend.cpp")
-target_include_directories(credential_storage PUBLIC "${REMOTE}")
+    "${REMOTE}/cloud/SecretServiceCredentialBackend.cpp"
+    # DaemonPaths names the product data directory.
+    "${REPO}/core/src/core/ProductData.cpp")
+target_include_directories(credential_storage PUBLIC "${REMOTE}" "${REPO}/core/src")
 target_link_libraries(credential_storage PUBLIC Qt6::Core Qt6::Network Qt6::DBus)
 if(APPLE)
     target_sources(credential_storage PRIVATE "${REMOTE}/cloud/KeychainCredentialBackend.cpp")
