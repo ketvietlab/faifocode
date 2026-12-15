@@ -55,3 +55,4 @@ decision, retain the old record and link both documents.
 - [Team Planning is a shared Markdown document](2026-12-12-team-plan-document.md)
 - [Team Planning is the leader's pull request](2026-12-14-team-planning-by-pull-request.md)
 - [A team may have no reviewer; its leader reviews](2026-12-14-leader-reviews-without-reviewer.md)
+- [A dev build keeps the provider CLIs and the Claude sidecar current](2026-12-15-dev-build-agent-updates.md)

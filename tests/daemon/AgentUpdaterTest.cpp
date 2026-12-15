@@ -1,0 +1,348 @@
+#include "providers/updates/AgentUpdater.h"
+#include "providers/updates/AgentUpdatePlan.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QtTest>
+
+using namespace faifocode::daemon::agent_updates;
+
+namespace {
+
+bool writeFile(const QString& path, const QByteArray& content, const bool executable = false) {
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+        return false;
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(content) != content.size())
+        return false;
+    file.close();
+    return !executable ||
+           file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+}
+
+QByteArray packageJson(const QString& name, const QString& version,
+                       const QString& claudeCode = {}) {
+    QJsonObject package{{"name", name}, {"version", version}};
+    if (!claudeCode.isEmpty())
+        package.insert("claudeCodeVersion", claudeCode);
+    return QJsonDocument(package).toJson();
+}
+
+QString readText(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+}
+
+// Answers each command from `answer` after the event loop turns, as a process would.
+struct FakeRunner final {
+    QList<AgentUpdater::Command> commands;
+    std::function<AgentUpdater::Result(const AgentUpdater::Command&)> answer;
+
+    AgentUpdater::Runner runner() {
+        return [this](const AgentUpdater::Command& command, AgentUpdater::Done done) {
+            commands.append(command);
+            const AgentUpdater::Result result = answer(command);
+            QTimer::singleShot(0, [done = std::move(done), result] { done(result); });
+        };
+    }
+};
+
+AgentUpdater::Result output(const QString& text, const int exitCode = 0) {
+    return {true, exitCode, text};
+}
+
+} // namespace
+
+class AgentUpdaterTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void cleanup() { setUpdatedSidecarRoot({}); }
+
+    void anEnvironmentVariableTurnsUpdatesOff() {
+        QProcessEnvironment environment;
+        QCOMPARE(enabled(environment), compiledIn());
+        environment.insert("FAIFOCODE_DISABLE_AGENT_UPDATES", "0");
+        QCOMPARE(enabled(environment), compiledIn());
+        environment.insert("FAIFOCODE_DISABLE_AGENT_UPDATES", "1");
+        QVERIFY(!enabled(environment));
+    }
+
+    void theInstallerIsReadFromTheResolvedPath() {
+#if defined(Q_OS_WIN)
+        QSKIP("npm and Homebrew installs are not updated on Windows");
+#else
+        const InstallMethod npm = installMethod(
+            "/home/me/.nvm/versions/node/v24/lib/node_modules/@openai/codex/bin/codex.js",
+            "@openai/codex");
+        QCOMPARE(npm.kind, InstallMethod::Kind::NpmGlobal);
+        QCOMPARE(npm.prefix, QString("/home/me/.nvm/versions/node/v24"));
+        QCOMPARE(
+            installMethod("/usr/lib/node_modules/@github/copilot/index.js", "@openai/codex").kind,
+            InstallMethod::Kind::Unknown);
+
+        const InstallMethod formula =
+            installMethod("/opt/homebrew/Cellar/copilot-cli/1.2.0/bin/copilot", "@github/copilot");
+        QCOMPARE(formula.kind, InstallMethod::Kind::HomebrewFormula);
+        QCOMPARE(formula.name, QString("copilot-cli"));
+        QCOMPARE(formula.prefix, QString("/opt/homebrew"));
+
+        const InstallMethod cask = installMethod(
+            "/opt/homebrew/Caskroom/codex/0.160.0/codex-aarch64-apple-darwin", "@openai/codex");
+        QCOMPARE(cask.kind, InstallMethod::Kind::HomebrewCask);
+        QCOMPARE(cask.name, QString("codex"));
+
+        QCOMPARE(installMethod("/home/me/.local/share/cursor-agent/versions/1/agent", {}).kind,
+                 InstallMethod::Kind::Unknown);
+        QCOMPARE(installMethod({}, "@openai/codex").kind, InstallMethod::Kind::Unknown);
+#endif
+    }
+
+    void versionsCompareByNumber() {
+        QCOMPARE(compareVersions("0.160.0", "0.154.0"), 1);
+        QCOMPARE(compareVersions("0.99.0", "0.100.0"), -1);
+        QCOMPARE(compareVersions("1.0", "1.0.0"), 0);
+        QCOMPARE(compareVersions("1.0.0-beta.1", "1.0.0"), -1);
+        QCOMPARE(compareVersions("1.0.0", "1.0.0-beta.1"), 1);
+        QCOMPARE(compareVersions("1.0.0+build.5", "1.0.0"), 0);
+        QCOMPARE(compareVersions("2026.10.02", "2026.09.18"), 1);
+        QCOMPARE(parsedVersion("npm notice something\n0.160.0\n"), QString("0.160.0"));
+        QCOMPARE(parsedVersion("'0.3.400'\n"), QString("0.3.400"));
+        QCOMPARE(parsedVersion("npm error 404 Not Found"), QString());
+    }
+
+    void anNpmCliIsReinstalledAtTheNewestVersion() {
+#if defined(Q_OS_WIN)
+        QSKIP("npm installs are not updated on Windows");
+#else
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString prefix = QFileInfo(directory.path()).canonicalFilePath();
+        const QString package = prefix + "/lib/node_modules/@openai/codex";
+        QVERIFY(writeFile(package + "/package.json", packageJson("@openai/codex", "0.150.0")));
+        QVERIFY(writeFile(package + "/bin/codex.js", "#!/usr/bin/env node\n", true));
+        QVERIFY(writeFile(prefix + "/bin/npm", "#!/bin/sh\n", true));
+        QVERIFY(QFile::link(package + "/bin/codex.js", prefix + "/bin/codex"));
+
+        QString newest = "0.160.0";
+        bool busy = false;
+        FakeRunner fake;
+        fake.answer = [&](const AgentUpdater::Command& command) {
+            return command.arguments.value(0) == "view" ? output(newest + "\n") : output("ok");
+        };
+        AgentUpdater::Options options;
+        options.clis.append(
+            {"codex", "@openai/codex", [&] { return QString(prefix + "/bin/codex"); }});
+        options.busy = [&] { return busy; };
+        options.runner = fake.runner();
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 2);
+        QCOMPARE(fake.commands.at(0).program, prefix + "/bin/npm");
+        QCOMPARE(fake.commands.at(0).arguments, QStringList({"view", "@openai/codex", "version"}));
+        QCOMPARE(fake.commands.at(1).arguments,
+                 QStringList({"install", "--global", "--prefix", prefix, "@openai/codex@0.160.0"}));
+        // npm's own Node comes first, as a terminal using that prefix would find it.
+        QVERIFY(fake.commands.at(1).environment.value("PATH").startsWith(prefix + "/bin"));
+
+        // Already current: only the lookup runs.
+        fake.commands.clear();
+        newest = "0.150.0";
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 1);
+
+        // A running turn holds the install back.
+        fake.commands.clear();
+        newest = "0.170.0";
+        busy = true;
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 1);
+        QCOMPARE(fake.commands.at(0).arguments.value(0), QString("view"));
+#endif
+    }
+
+    void aBusyPassIsRetriedSooner() {
+        bool busy = true;
+        FakeRunner fake;
+        fake.answer = [](const AgentUpdater::Command&) { return output("ok"); };
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString agent = directory.filePath("agent");
+        QVERIFY(writeFile(agent, "#!/bin/sh\n", true));
+        AgentUpdater::Options options;
+        options.clis.append({"cursor", {}, [&] { return agent; }, {"update"}});
+        options.busy = [&] { return busy; };
+        options.runner = fake.runner();
+        options.firstDelayMs = 10;
+        options.busyRetryMs = 50;
+        options.intervalMs = 60 * 60 * 1000;
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+        updater.start();
+        QVERIFY(finished.wait(5000));
+        QVERIFY(fake.commands.isEmpty());
+        busy = false;
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 1);
+        QCOMPARE(fake.commands.at(0).program, agent);
+        QCOMPARE(fake.commands.at(0).arguments, QStringList({"update"}));
+    }
+
+    void aMissingCliOrNpmRunsNothing() {
+        FakeRunner fake;
+        fake.answer = [](const AgentUpdater::Command&) { return output("1.0.0"); };
+        AgentUpdater::Options options;
+        options.clis.append({"codex", "@openai/codex", [] { return QString(); }});
+        options.bundledSidecar = [] { return QString("/nowhere/claude-sidecar/index.mjs"); };
+        options.sidecarRoot = QDir::tempPath() + "/kp-au-unused";
+        options.findTool = [](const QString&) { return QString(); };
+        options.runner = fake.runner();
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QVERIFY(fake.commands.isEmpty());
+        QVERIFY(!QFileInfo::exists(options.sidecarRoot));
+    }
+
+    void theSidecarIsUpdatedInACopyOfTheBundle() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString bundled = base + "/app/claude-sidecar";
+        QVERIFY(writeFile(bundled + "/index.mjs", "import './input.mjs';\n"));
+        QVERIFY(writeFile(bundled + "/input.mjs", "export {};\n"));
+        QVERIFY(
+            writeFile(bundled + "/package.json", packageJson("faifocode-claude-sidecar", "0.1.0")));
+        QVERIFY(writeFile(bundled + "/package-lock.json", "{}\n"));
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"sdkVersion":"0.3.322"})"));
+        QVERIFY(writeFile(bundled + "/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
+                          packageJson("@anthropic-ai/claude-agent-sdk", "0.3.322")));
+        const QString npm = base + "/tools/npm";
+        QVERIFY(writeFile(npm, "#!/bin/sh\n", true));
+        const QString root = base + "/state/agent-updates/claude-sidecar";
+        setUpdatedSidecarRoot(root);
+
+        QString newest = "0.3.400";
+        QString installs = newest;
+        FakeRunner fake;
+        fake.answer = [&](const AgentUpdater::Command& command) {
+            if (command.arguments.value(0) == "view")
+                return output(newest + "\n");
+            // npm installs the SDK into the copy it runs in.
+            writeFile(command.workingDirectory +
+                          "/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
+                      packageJson("@anthropic-ai/claude-agent-sdk", installs, "2.5.0"));
+            return output("added 3 packages");
+        };
+        int updates = 0;
+        AgentUpdater::Options options;
+        options.bundledSidecar = [&] { return QString(bundled + "/index.mjs"); };
+        options.sidecarRoot = root;
+        options.sidecarUpdated = [&] { ++updates; };
+        options.findTool = [&](const QString& name) { return name == "npm" ? npm : QString(); };
+        options.runner = fake.runner();
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+
+        QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), QString());
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 2);
+        QCOMPARE(fake.commands.at(1).arguments,
+                 QStringList({"install", "--omit=dev", "--save-exact",
+                              "@anthropic-ai/claude-agent-sdk@0.3.400"}));
+        QCOMPARE(fake.commands.at(1).workingDirectory, root + "/0.3.400.partial");
+        QCOMPARE(updates, 1);
+        QCOMPARE(readText(root + "/current"), QString("0.3.400"));
+        QVERIFY(!QFileInfo::exists(root + "/0.3.400.partial"));
+        QVERIFY(!QFileInfo::exists(root + "/0.3.400/runtime.json.partial"));
+        QCOMPARE(readText(root + "/0.3.400/input.mjs"), QString("export {};"));
+        QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), root + "/0.3.400/index.mjs");
+        QCOMPARE(sidecarSdkVersion(root + "/0.3.400"), QString("0.3.400"));
+        // The bundle itself is never touched.
+        QCOMPARE(sidecarSdkVersion(bundled), QString("0.3.322"));
+
+        // The copy is current: the next pass only looks.
+        fake.commands.clear();
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 1);
+
+        // npm installing something else leaves the current copy in place.
+        fake.commands.clear();
+        newest = "0.3.500";
+        installs = "0.3.499";
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 2);
+        QCOMPARE(updates, 1);
+        QCOMPARE(readText(root + "/current"), QString("0.3.400"));
+        QVERIFY(!QFileInfo::exists(root + "/0.3.500.partial"));
+        QVERIFY(!QFileInfo::exists(root + "/0.3.500"));
+
+        // A newer app ships other sidecar files: the copy made from the old ones is not used.
+        QVERIFY(writeFile(bundled + "/index.mjs", "import './input.mjs'; // v2\n"));
+        QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), QString());
+        // Nor is a copy whose SDK the bundle has caught up with.
+        QVERIFY(writeFile(bundled + "/index.mjs", "import './input.mjs';\n"));
+        QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), root + "/0.3.400/index.mjs");
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"sdkVersion":"0.3.400"})"));
+        QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), QString());
+        // Nothing is used without a root: staging and production daemons never set one.
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"sdkVersion":"0.3.322"})"));
+        setUpdatedSidecarRoot({});
+        QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), QString());
+    }
+
+    void onlyTheCurrentAndPreviousSidecarsAreKept() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString bundled = base + "/claude-sidecar";
+        QVERIFY(writeFile(bundled + "/index.mjs", "export {};\n"));
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"sdkVersion":"1.0.0"})"));
+        const QString npm = base + "/npm";
+        QVERIFY(writeFile(npm, "#!/bin/sh\n", true));
+        const QString root = base + "/updates";
+        setUpdatedSidecarRoot(root);
+        QString newest;
+        FakeRunner fake;
+        fake.answer = [&](const AgentUpdater::Command& command) {
+            if (command.arguments.value(0) == "view")
+                return output(newest);
+            writeFile(command.workingDirectory +
+                          "/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
+                      packageJson("@anthropic-ai/claude-agent-sdk", newest));
+            return output("ok");
+        };
+        AgentUpdater::Options options;
+        options.bundledSidecar = [&] { return QString(bundled + "/index.mjs"); };
+        options.sidecarRoot = root;
+        options.findTool = [&](const QString&) { return npm; };
+        options.runner = fake.runner();
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+        for (const QString& version : {"1.1.0", "1.2.0", "1.3.0"}) {
+            newest = version;
+            updater.runPass();
+            QVERIFY(finished.wait(5000));
+            QCOMPARE(readText(root + "/current"), version);
+        }
+        QCOMPARE(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot),
+                 QStringList({"1.2.0", "1.3.0"}));
+    }
+};
+
+QTEST_GUILESS_MAIN(AgentUpdaterTest)
+#include "AgentUpdaterTest.moc"

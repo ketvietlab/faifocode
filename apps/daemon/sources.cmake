@@ -180,6 +180,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/compat/ProviderCompatibility.h
     src/providers/compat/ProviderVersionProbe.cpp
     src/providers/compat/ProviderVersionProbe.h
+    src/providers/updates/AgentUpdatePlan.cpp
+    src/providers/updates/AgentUpdatePlan.h
+    src/providers/updates/AgentUpdater.cpp
+    src/providers/updates/AgentUpdater.h
     src/runtime/ApprovalBroker.cpp
     src/runtime/ProviderHandoff.cpp
     src/runtime/ProviderHandoff.h

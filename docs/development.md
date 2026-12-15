@@ -319,6 +319,14 @@ each deployment, then verify the bundled daemon's `--build-info` before use.
 Any QA launch must also follow the native-settings isolation requirements in
 [`testing.md`](testing.md).
 
+A build for any other relay is a dev build: its daemon keeps Codex CLI, the ACP CLIs
+and the Claude sidecar at their newest release
+([decision](decisions/2026-12-15-dev-build-agent-updates.md)).
+`FAIFOCODE_DEV_AGENT_UPDATES` (`AUTO` by default, `ON` or `OFF`) controls it; staging
+and production builds resolve it to `OFF`, and `ON` there stops the configure. Check
+`agent_updates` in the daemon's `--build-info`. On a dev machine,
+`FAIFOCODE_DISABLE_AGENT_UPDATES=1` in the daemon's environment turns it off.
+
 For a macOS app-only build (no DMG), use
 `cmake --build --preset release --target faifocode_bundle_browser_runtime` so the app
 includes its matching daemon, Claude sidecar and browser/Node runtime. With browser

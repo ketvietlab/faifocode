@@ -1,6 +1,7 @@
 #include "agents/AgentMcpServer.h"
 #include "cloud/CloudControlClient.h"
 #include "platform/ProcessTree.h"
+#include "providers/updates/AgentUpdatePlan.h"
 #include "service/DaemonApplication.h"
 #include "service/DaemonService.h"
 #include "service/UnixSignals.h"
@@ -83,6 +84,8 @@ int main(int argc, char* argv[]) {
 #else
             {QStringLiteral("control_url_overridable"), false},
 #endif
+            // Dev builds only: whether the daemon updates provider CLIs and the Claude sidecar.
+            {QStringLiteral("agent_updates"), agent_updates::compiledIn()},
         };
         QTextStream(stdout) << QJsonDocument(info).toJson(QJsonDocument::Compact) << '\n';
         return 0;

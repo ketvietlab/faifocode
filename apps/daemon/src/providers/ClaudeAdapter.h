@@ -73,7 +73,11 @@ class ClaudeAdapter final : public ProviderAdapter {
     void failPending(const QString& reason);
     void setReady(bool ready);
     void noteUnexpectedStop();
+    // The sidecar a dev build updated (AgentUpdatePlan.h) when there is one, else the bundled.
     [[nodiscard]] static QString findExecutable();
+    [[nodiscard]] static QString findBundledExecutable();
+    // Looks the sidecar up again now, after an update replaced it.
+    void rediscoverExecutable() { executable_.rediscoverNow(); }
     [[nodiscard]] static QString findNode();
     [[nodiscard]] static bool sidecarLooksRunnable(const QString& indexPath);
     void configureProcess();
