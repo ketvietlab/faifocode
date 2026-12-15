@@ -195,6 +195,7 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
         streamedItems_.remove(id);
         cleanupDirectories_.remove(id);
         finishStartReply(id);
+        (void)archiveCleanupChild(ledger_.runtimeTask(id));
     }
     if (task.value("state") != "queued") {
         const auto routes = permissions_.keys();

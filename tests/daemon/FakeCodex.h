@@ -38,6 +38,22 @@ def safe_setup(params):
                 if key in env: env[key]='[redacted]'
     return value
 
+def invalid_mcp_server(params):
+    # Codex refuses a server whose settings name no transport, such as `enabled` alone
+    # ("invalid transport"); the launch arguments may define it instead.
+    launched = ' '.join(sys.argv[1:])
+    servers = set()
+    for key in params.get('config', {}):
+        parts = key.split('.')
+        if len(parts) >= 3 and parts[0] == 'mcp_servers':
+            servers.add(parts[1])
+    for name in sorted(servers):
+        prefix = 'mcp_servers.' + name + '.'
+        defined = any(prefix + field in params['config'] for field in ('command', 'url'))
+        if not defined and not any(prefix + field + '=' in launched for field in ('command', 'url')):
+            return name
+    return None
+
 def emit(value):
     with lock:
         print(json.dumps(value), flush=True)
@@ -93,6 +109,11 @@ for line in sys.stdin:
         emit({'id': message_id, 'result': {}})
     elif method == 'thread/start':
         log('setup:' + json.dumps(safe_setup(message['params'])))
+        invalid = invalid_mcp_server(message['params'])
+        if invalid:
+            emit({'id': message_id, 'error': {'message':
+                'failed to load configuration: invalid transport\nin `mcp_servers.' + invalid + '`\n'}})
+            continue
         threads += 1
         thread_id = 'thread-' + str(threads)
         if message['params'].get('config',{}).get('mcp_servers.faifocode_agents.env',{}).get('FAIFOCODE_AGENT_TRANSPORT_EPOCH'):

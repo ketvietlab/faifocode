@@ -583,6 +583,11 @@ write prevents Git from starting. After Git succeeds, retries save its receipt
 without invoking Git again. A restart reconciles against the saved registration.
 If the checkout path has already been reused when the daemon records a removal
 receipt, cleanup records `kept` and preserves the replacement checkout.
+The cleanup child's conversation, in its temporary directory, is archived as soon as its job
+ends, completed or failed, so neither the sidebar nor the phone lists it; the daemon archives
+children that ended under an older version when it starts. A Codex child runs without
+FaifoCode's MCP servers: only a server the Codex process was launched with is disabled,
+because Codex refuses `enabled = false` for a server that names no transport.
 
 ## UI and team content language
 

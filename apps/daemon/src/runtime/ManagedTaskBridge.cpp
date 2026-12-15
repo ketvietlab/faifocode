@@ -123,6 +123,9 @@ bool ManagedTaskBridge::initialize(QString* error) {
     }
     connect(&timer_, &QTimer::timeout, this, [this] { poll(); });
     timer_.start();
+    // Children that ended before this version kept their conversations in every list.
+    if (const int archived = archiveEndedCleanupChildren())
+        qInfo("managed tasks: archived %d verified cleanup conversations", archived);
     return true;
 }
 
