@@ -167,7 +167,6 @@ class SidebarResizeHandle final : public QWidget {
 
 ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("activityBar"));
-    setProperty("kvRole", QStringLiteral("productSidebar"));
     sidebarWidth_ = qBound(kMinWidth, QSettings().value(kWidthSetting, kWidth).toInt(), kMaxWidth);
     auto* layout = new QVBoxLayout(this);
     chrome_geometry::margins(layout, 6, 0, 4, 0);
@@ -197,7 +196,6 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
 
     auto* brand = new QWidget(this);
     brand->setObjectName(QStringLiteral("productBrand"));
-    brand->setProperty("kvRole", QStringLiteral("productBrand"));
     // The mock: 4 above the lockup and 14 below, at the lockup's own height at every zoom.
     brand->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto* brandLayout = new QHBoxLayout(brand);
