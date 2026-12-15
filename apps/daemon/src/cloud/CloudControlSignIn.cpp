@@ -291,8 +291,6 @@ void CloudControlClient::enrollMachine(const quint64 signInEpoch, const QString&
                         accounts.removeIf([](const auto& entry) {
                             return SessionCredentials::isUploadCursor(entry.key());
                         });
-                    accounts.insert(QStringLiteral("device-pins"),
-                                    QByteArrayLiteral("{\"version\":1,\"devices\":{}}"));
                     // A new enrollment trusts no runner the old one paired.
                     accounts.remove(QStringLiteral("runner-pins"));
                     accounts.insert(QStringLiteral("control-url"), baseUrl_.toString().toUtf8());
@@ -302,7 +300,9 @@ void CloudControlClient::enrollMachine(const quint64 signInEpoch, const QString&
                                     QByteArray::number(machineKeyVersion));
                     accounts.insert(QStringLiteral("account-name"), accountName.toUtf8());
                     accounts.insert(QStringLiteral("account-username"), accountUsername.toUtf8());
-                    SessionCredentials::adoptWorkspace(accounts, workspaceId);
+                    // Keeps the devices paired in this workspace; signing in again used to
+                    // forget them while the relay and the phones still had them paired.
+                    SessionCredentials::enrollInWorkspace(accounts, workspaceId);
                 },
                 &storageError);
             crypto_.forgetKeys();

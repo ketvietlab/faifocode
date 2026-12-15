@@ -41,14 +41,44 @@ QJsonArray CloudControlClient::trustedDevices(const QJsonArray& devices,
     }
     QString error;
     const auto trusted = pins_.trusted(devices, &error);
-    if (!error.isEmpty())
+    if (!error.isEmpty()) {
         lastError_ = error;
+        return trusted;
+    }
+    // The relay lists it active and the phone still trusts this Mac, but this Mac refuses it:
+    // the phone's conversations get no keys and its commands are refused until it pairs again.
+    for (const QJsonValue& value : devices) {
+        const QJsonObject device = value.toObject();
+        if (device.value(QStringLiteral("status")).toString(QStringLiteral("active")) !=
+                QStringLiteral("active") ||
+            trusted.contains(value))
+            continue;
+        const QString id = device.value(QStringLiteral("id")).toString();
+        const int version = device.value(QStringLiteral("keyVersion")).toInt();
+        logUntrustedDevice(
+            id, version,
+            pins_.refusal(id, version, device.value(QStringLiteral("keys")).toObject()));
+    }
     return trusted;
+}
+
+void CloudControlClient::logUntrustedDevice(const QString& deviceId, const int keyVersion,
+                                            const QString& reason) {
+    const QString key = QStringLiteral("%1/%2").arg(deviceId).arg(keyVersion);
+    if (loggedUntrustedDevices_.contains(key))
+        return;
+    if (loggedUntrustedDevices_.size() >= 256)
+        loggedUntrustedDevices_.clear();
+    loggedUntrustedDevices_.insert(key);
+    qWarning("device %s is active on the relay but not paired with this Mac: %s",
+             qUtf8Printable(key), qUtf8Printable(reason));
 }
 
 void CloudControlClient::invalidateSenderKeys() {
     ++senderKeysRevision_;
     senderKeys_.clear();
+    // Pins changed: a device refused again is logged again.
+    loggedUntrustedDevices_.clear();
     crypto_.forgetKeys();
 }
 
@@ -110,6 +140,7 @@ void CloudControlClient::withSenderKeys(const QString& senderId, const int versi
                 }
 
                 if (!pins_.trustsKeys(senderId, version, keys)) {
+                    logUntrustedDevice(senderId, version, pins_.refusal(senderId, version, keys));
                     callback({}, QStringLiteral("The sender is not paired with this Mac."));
                     return;
                 }

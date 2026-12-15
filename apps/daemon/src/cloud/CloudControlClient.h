@@ -193,6 +193,8 @@ class CloudControlClient final : public QObject {
     [[nodiscard]] bool accountCurrent(const AccountFence& fence) const;
     // Only a restored legacy enrollment can adopt its first device list.
     QJsonArray trustedDevices(const QJsonArray& devices, const AccountFence& fence);
+    // Logs once why this Mac refuses a device the relay lists or that sent a command.
+    void logUntrustedDevice(const QString& deviceId, int keyVersion, const QString& reason);
     void invalidateSenderKeys();
     using SenderKeysCallback = std::function<void(const QJsonObject&, const QString&)>;
     // Cached published keys remain usable only within the current enrollment and local pin.
@@ -374,6 +376,8 @@ class CloudControlClient final : public QObject {
     // "device/version" -> keys scoped to the enrollment that authorized them.
     QHash<QString, SenderKeyEntry> senderKeys_;
     quint64 senderKeysRevision_{0};
+    // Devices whose refusal was logged, so a phone that keeps polling logs it once.
+    QSet<QString> loggedUntrustedDevices_;
     // Command id -> when this daemon claimed it, for the result log line.
     QHash<QString, qint64> commandStartedAt_;
     RemoteWorktreeQuota worktreeQuota_;

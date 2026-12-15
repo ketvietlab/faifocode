@@ -566,20 +566,25 @@ QJsonArray CloudControlClient::sessionSnapshots(
                                         .contains(session.adapter)
                                     ? session.adapter
                                     : QStringLiteral("codex");
-        QJsonObject snapshot{{QStringLiteral("id"), session.id},
-                             {QStringLiteral("workspaceId"), workspaceId},
-                             {QStringLiteral("machineId"), machineId},
-                             {QStringLiteral("processInstanceId"), session.id},
-                             {QStringLiteral("adapter"), adapter},
-                             {QStringLiteral("generation"), session.generation},
-                             {QStringLiteral("title"), session.title.isEmpty()
-                                                           ? QStringLiteral("Codex session")
-                                                           : session.title},
-                             {QStringLiteral("workspaceLabel"), label},
-                             {QStringLiteral("state"), stateForCloud(session.state)},
-                             {QStringLiteral("lastEventCursor"), session.lastCursor},
-                             {QStringLiteral("currentTurnSequence"), session.currentTurnSequence},
-                             {QStringLiteral("contextRevision"), session.contextRevision}};
+        QJsonObject snapshot{
+            {QStringLiteral("id"), session.id},
+            {QStringLiteral("workspaceId"), workspaceId},
+            {QStringLiteral("machineId"), machineId},
+            {QStringLiteral("processInstanceId"), session.id},
+            {QStringLiteral("adapter"), adapter},
+            {QStringLiteral("generation"), session.generation},
+            {QStringLiteral("title"),
+             session.title.isEmpty() ? QStringLiteral("Codex session") : session.title},
+            {QStringLiteral("workspaceLabel"), label},
+            {QStringLiteral("state"), stateForCloud(session.state)},
+            {QStringLiteral("lastEventCursor"), session.lastCursor},
+            {QStringLiteral("currentTurnSequence"), session.currentTurnSequence},
+            {QStringLiteral("contextRevision"), session.contextRevision},
+            // The relay lists an archived conversation under Archived on every
+            // phone; null says it is not archived here. A relay that predates
+            // the field ignores it.
+            {QStringLiteral("archivedAt"),
+             session.archivedAt.isEmpty() ? QJsonValue() : QJsonValue(session.archivedAt)}};
         QJsonObject context = sourceContext(session.worktreePath, pathIdSalt,
                                             repositories.value(session.worktreePath));
         // The branch name leaks repository detail in plaintext; only the phone reads it, sealed.
