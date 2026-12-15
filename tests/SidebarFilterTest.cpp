@@ -547,6 +547,10 @@ class SidebarFilterTest final : public QObject {
         repositories[1].conversations.append(conversation(
             "long", "A conversation title that is far longer than any sidebar is wide"));
         sidebar.setRepositories(repositories);
+        // A machine picker as wide as its longest machine name made the body that wide.
+        sidebar.setMachines({"local", "remote"},
+                            {"This Mac", "ubuntu-s5-1vcpu-1gb-30gb-sfo3 · Relay · Online"},
+                            "remote");
         sidebar.resize(sidebar.width(), 900);
         sidebar.show();
         auto* scroll = sidebar.findChild<QScrollArea*>("productSidebarContext");
