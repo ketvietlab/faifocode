@@ -155,6 +155,24 @@ QIcon symbolIcon(const QByteArray& body, const QSize& size,
     return QIcon(symbol_icon::pixmap(body, color, size));
 }
 
+// The sidebar scrolls only vertically: its body always takes the viewport's width, and rows
+// elide. A body even a scroll bar's width wider than the viewport moved sideways under a
+// trackpad swipe or a row scrolled into view, cutting every name at the left.
+class ViewportWidth final : public QObject {
+  public:
+    explicit ViewportWidth(QScrollArea* area) : QObject(area), area_(area) {
+        area->viewport()->installEventFilter(this);
+    }
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == area_->viewport() && event->type() == QEvent::Resize && area_->widget())
+            area_->widget()->setFixedWidth(area_->viewport()->width());
+        return QObject::eventFilter(watched, event);
+    }
+
+  private:
+    QScrollArea* area_;
+};
+
 } // namespace
 
 ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
@@ -240,10 +258,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     connect(hideScrollBar, &QTimer::timeout, this, [setScrolling] { setScrolling(false); });
     auto* context = new QWidget(contextScroll);
     context->setObjectName(QStringLiteral("productSidebarContextBody"));
-    // The sidebar scrolls only vertically: the body is always the viewport's width, and rows
-    // elide. A body as wide as its widest row was wider than the sidebar, and scrolling a row
-    // into view moved the hidden horizontal scroll bar, cutting every name at the left.
-    context->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    new ViewportWidth(contextScroll);
     auto* contextLayout = new QVBoxLayout(context);
     chrome_geometry::margins(contextLayout, 0, 0, 0, 8);
     chrome_geometry::spacing(contextLayout, 0);

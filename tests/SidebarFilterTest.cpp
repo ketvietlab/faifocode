@@ -551,11 +551,13 @@ class SidebarFilterTest final : public QObject {
         sidebar.show();
         auto* scroll = sidebar.findChild<QScrollArea*>("productSidebarContext");
         QVERIFY(scroll && scroll->widget());
-        QTRY_VERIFY(scroll->viewport()->width() > 0);
-        QVERIFY2(scroll->widget()->width() <= scroll->viewport()->width(),
-                 qPrintable(QStringLiteral("content %1, viewport %2")
-                                .arg(scroll->widget()->width())
-                                .arg(scroll->viewport()->width())));
+        QTRY_VERIFY2(scroll->viewport()->width() > 0 &&
+                         scroll->widget()->width() <= scroll->viewport()->width(),
+                     qPrintable(QStringLiteral("content %1, viewport %2")
+                                    .arg(scroll->widget()->width())
+                                    .arg(scroll->viewport()->width())));
+        // Nothing for a trackpad swipe to move.
+        QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
         for (auto* row : sidebar.findChildren<faifo::SidebarRow*>("productConversationButton")) {
             if (!row->isVisible())
                 continue;
