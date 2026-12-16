@@ -709,7 +709,7 @@ class TeamDialogsTest final : public QObject {
         for (const auto& value : reviewers)
             QCOMPARE(value.toObject().value("provider").toString(), QStringLiteral("claude"));
         // Three is the most.
-        QCOMPARE(count->count(), 4);
+        QCOMPARE(count->options(), (QStringList{"0", "1", "2", "3"}));
         count->setCurrentIndex(3);
         QCOMPARE(form.memberCount(), members + 2);
         QCOMPARE(form.payload().value("plan").toObject().value("reviewers").toArray().size(), 3);
