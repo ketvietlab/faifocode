@@ -119,7 +119,8 @@ class BackgroundTaskLedger final {
     // Persist the recoverable executor address before spawning its supervisor.
     QJsonObject registerExecutor(const QString& taskId, qint64 expectedRevision,
                                  const QJsonObject& identity);
-    // Reserve an immutable child address before creating its conversation/inference.
+    // Reserve an immutable child address before creating its conversation/inference. A job
+    // that continues an earlier one (ADR 0143) links the earlier job's child instead.
     QJsonObject reserveChild(const QString& taskId, qint64 expectedRevision);
     // Whether `owner` has a queued, starting, running or stopping job; runtime only.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const;
@@ -140,6 +141,7 @@ class BackgroundTaskLedger final {
     QJsonObject claimWakes(const QStringList& eventIds, const BackgroundTaskOwner& owner);
     // Runtime-only scans/links; never expose these without the IPC owner/grant checks.
     [[nodiscard]] QJsonObject runtimeTask(const QString& taskId) const { return task(taskId); }
+    // The job most recently linked to a child; a continued child has a sequence of jobs.
     [[nodiscard]] QJsonObject linkedTask(const QString& childSessionId, qint64 generation) const;
     [[nodiscard]] QJsonObject deliveryPage(bool acceptedWakes, qint64 after = 0) const;
     // Owner notices (BackgroundTaskNotices.cpp): events that wake the owner while a job is
@@ -178,6 +180,12 @@ class BackgroundTaskLedger final {
     QJsonObject changeImpl(const QString& taskId, qint64 expectedRevision,
                            const BackgroundTaskChange& change);
     bool migrateRetiredAttention(QString* error);
+    // Lets one child be linked to a sequence of jobs (ADR 0143).
+    bool migrateChildLinks(QString* error);
+    // Inside create's transaction: why a job cannot continue the earlier job its intent names.
+    // Empty when it can, and for a job that continues none.
+    [[nodiscard]] QString continuationRefusal(const BackgroundTaskIntent& intent,
+                                              QString* message) const;
     QJsonObject task(const QString& taskId) const;
     QSqlDatabase database_;
     std::shared_ptr<StartReplyReservations> startReplies_;

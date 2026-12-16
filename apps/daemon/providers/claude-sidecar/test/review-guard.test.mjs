@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import test from "node:test";
+import { reviewDecision } from "../review-guard.mjs";
 
 test("a review turn stays in plan mode and refuses every write without a prompt", { timeout: 10000 }, async (t) => {
   // Run the real sidecar against a fake SDK; never import or call an authenticated provider.
@@ -67,4 +68,12 @@ test("a review turn stays in plan mode and refuses every write without a prompt"
     mcp__faifocode_agents__agents_send: "allow",
   });
   assert.equal(stderr, "");
+});
+
+test("a review turn cannot start, continue or stop background work", () => {
+  for (const tool of ["background_task_start", "background_task_continue", "background_task_stop"])
+    assert.equal(reviewDecision("read", `mcp__faifocode_agents__${tool}`, {}, { agentsInjected: true }).behavior,
+      "deny", tool);
+  assert.equal(reviewDecision("read", "mcp__faifocode_agents__background_task_get", {},
+    { agentsInjected: true }).behavior, "allow");
 });

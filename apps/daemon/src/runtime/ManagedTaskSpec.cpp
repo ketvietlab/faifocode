@@ -23,6 +23,23 @@ bool text(const QJsonValue& value, int maximum, bool allowEmpty = false) {
     return value.isString() && (allowEmpty || !value.toString().isEmpty()) &&
            !value.toString().contains(QChar::Null) && value.toString().toUtf8().size() <= maximum;
 }
+// JSON's exact integer range, leaving room for an epoch-millisecond deadline.
+bool validTimeout(const QJsonValue& value) {
+    const auto timeout = value.toDouble(-1);
+    return value.isDouble() && std::isfinite(timeout) && timeout > 0 &&
+           std::floor(timeout) == timeout && timeout <= 9007199254740991.0;
+}
+bool validCompletion(const QJsonObject& payload) {
+    const auto policy = payload.value("on_completion");
+    return !payload.contains("on_completion") || policy == "resume" || policy == "notify" ||
+           policy == "resume_on_failure";
+}
+bool validPrompt(const QJsonValue& prompt) {
+    return text(prompt, 64 * 1024) && !prompt.toString().trimmed().isEmpty();
+}
+int policyRank(const QString& policy) {
+    return policy == "read-only" ? 0 : policy == "ask" ? 1 : policy == "full" ? 2 : -1;
+}
 } // namespace
 
 ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
@@ -43,22 +60,16 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
     const auto kind = payload.value("kind").toString();
     if (kind != "process" && kind != "agent" && kind != "github")
         return fail("invalid_request", "The task kind must be process, agent or github.");
-    if (payload.contains("on_completion")) {
-        const auto policy = payload.value("on_completion");
-        if (policy != "resume" && policy != "notify" && policy != "resume_on_failure")
-            return fail("invalid_request",
-                        "on_completion must be resume, notify or resume_on_failure.");
-    }
+    if (!validCompletion(payload))
+        return fail("invalid_request",
+                    "on_completion must be resume, notify or resume_on_failure.");
     const auto runsOn = runner::entry::readRunsOn(payload);
     if (!runsOn.ok())
         return fail(runsOn.errorCode, runsOn.error);
-    const auto timeoutValue = payload.value("timeout_ms");
-    const auto timeout = timeoutValue.toDouble(-1);
-    // JSON's exact integer range, leaving room for an epoch-millisecond deadline.
-    if (!timeoutValue.isDouble() || !std::isfinite(timeout) || timeout <= 0 ||
-        std::floor(timeout) != timeout || timeout > 9007199254740991.0)
+    if (!validTimeout(payload.value("timeout_ms")))
         return fail("invalid_request",
                     "The timeout must be a positive, exact integer number of milliseconds.");
+    const auto timeout = payload.value("timeout_ms").toDouble();
     auto execution = payload.value("execution_spec").toObject();
     const auto requestedCwd =
         execution.contains("cwd") ? execution.value("cwd") : QJsonValue(context.cwd);
@@ -137,8 +148,7 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
         metadata = execution;
     } else {
         if (!keysAllowed(execution, {"provider", "model", "effort", "prompt", "cwd"}) ||
-            !text(execution.value("prompt"), 64 * 1024) ||
-            execution.value("prompt").toString().trimmed().isEmpty())
+            !validPrompt(execution.value("prompt")))
             return fail(
                 "invalid_execution",
                 "A managed agent needs a bounded prompt and supported configuration fields.");
@@ -176,6 +186,69 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
                      fingerprint,   qint64(timeout),
                      metadata,      payload};
     result.intent.runsOn = runsOn.runsOn;
+    result.execution = execution;
+    return result;
+}
+
+QString managedContinueRequestError(const QJsonObject& payload) {
+    if (!keysAllowed(payload,
+                     {"client_request_id", "task_id", "prompt", "timeout_ms", "on_completion"}) ||
+        !text(payload.value("client_request_id"), 128) || !text(payload.value("task_id"), 128))
+        return "A continue needs a request key, the earlier job's task_id and a prompt.";
+    if (!validPrompt(payload.value("prompt")))
+        return "The prompt must be a nonempty string of at most 64 KiB.";
+    if (!validTimeout(payload.value("timeout_ms")))
+        return "The timeout must be a positive, exact integer number of milliseconds.";
+    if (!validCompletion(payload))
+        return "on_completion must be resume, notify or resume_on_failure.";
+    return {};
+}
+
+QJsonObject managedContinueRequest(QJsonObject payload) {
+    payload.insert("operation", "continue");
+    return payload;
+}
+
+ManagedTaskAdmission admitManagedContinue(const QJsonObject& payload,
+                                          const ManagedTaskContext& context,
+                                          const ManagedContinueTarget& target) {
+    ManagedTaskAdmission result;
+    const auto fail = [&](const QString& code, const QString& error) {
+        result.errorCode = code;
+        result.error = error;
+        return result;
+    };
+    if (const auto error = managedContinueRequestError(payload); !error.isEmpty())
+        return fail("invalid_request", error);
+    if (context.owner.sessionId.isEmpty() || context.owner.generation <= 0 ||
+        target.sessionId.isEmpty() || target.generation <= 0 || target.cwd.isEmpty())
+        return fail("child_unavailable", "The earlier job's child conversation is gone.");
+    // The child runs under its own policy, so it may not be broader than the one granting this
+    // job. The user can have widened the child's policy since the earlier job.
+    const int granted = policyRank(context.executionPolicy);
+    const int child = policyRank(target.executionPolicy);
+    if (granted < 0 || child < 0 || child > granted)
+        return fail("permission_denied",
+                    "The child conversation's permissions are broader than this owner's.");
+    QJsonObject execution{{"prompt", payload.value("prompt")},
+                          {"provider", target.provider},
+                          {"model", target.model},
+                          {"effort", target.effort},
+                          {"cwd", target.cwd},
+                          {"continues_task_id", target.previous.value("task_id")},
+                          {"continued_child_session_id", target.sessionId},
+                          {"continued_child_generation", target.generation}};
+    auto metadata = execution;
+    metadata.insert("origin_execution_policy", context.executionPolicy);
+    const auto request = managedContinueRequest(payload);
+    result.intent = {context.owner,
+                     payload.value("client_request_id").toString(),
+                     "agent",
+                     target.previous.value("title").toString(),
+                     backgroundTaskFingerprint(request, {}),
+                     qint64(payload.value("timeout_ms").toDouble()),
+                     metadata,
+                     request};
     result.execution = execution;
     return result;
 }

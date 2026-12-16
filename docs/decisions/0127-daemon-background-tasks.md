@@ -60,6 +60,7 @@ neither becomes a background job merely because it waits or runs automatically.
 | `background_task_get` | `session.task.get` | Read authoritative task metadata; paginate any collection |
 | `background_task_stop` | `session.task.stop` | Request cancellation of this job only |
 | `background_task_output` | `session.task.output` | Read a bounded byte-cursor output page |
+| `background_task_continue` | `session.task.continue` | Start an ended agent job's child on its next job ([ADR 0143](0143-managed-agent-fork-and-continue.md)) |
 
 Start accepts `client_request_id`, `kind`, `title`, a typed execution spec and
 `timeout_ms`. A process spec supplies exactly one of an argv invocation or an

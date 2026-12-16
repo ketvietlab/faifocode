@@ -583,7 +583,7 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
                    ? answerUserDecision(request)
                    : error("forbidden", "Decision replies require local owner IPC.");
     if (isManagedTaskCommand(type)) {
-        if (type == "session.task.start")
+        if (type == "session.task.start" || type == "session.task.continue")
             return error("async_required", "Managed task admission uses handleCommandDeferred.");
         if (type == "session.task.stop" || type == "session.task.output") {
             Session* owner = nullptr;

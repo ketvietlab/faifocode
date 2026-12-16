@@ -142,9 +142,10 @@ void ManagedTaskBridge::command(const QJsonObject& request, const QString& clien
     // cleanup incidents whose conversation has been deleted. Never grant this to
     // an agent credential or the remote control transport.
     const bool localAdministration = !agentCaller && clientId != "cloud-control-v2";
-    if (!error.isEmpty() && (!localAdministration || type == "session.task.start" ||
-                             request.value("session_id").toString().isEmpty() ||
-                             request.value("session_generation").toInteger() <= 0)) {
+    if (!error.isEmpty() &&
+        (!localAdministration || type == "session.task.start" || type == "session.task.continue" ||
+         request.value("session_id").toString().isEmpty() ||
+         request.value("session_generation").toInteger() <= 0)) {
         done(error);
         return;
     }
@@ -157,7 +158,8 @@ void ManagedTaskBridge::command(const QJsonObject& request, const QString& clien
                                       request.value("session_generation").toInteger(),
                                       {}};
     const auto payload = request.value("payload").toObject();
-    if (agentCaller && (type == "session.task.start" || type == "session.task.stop")) {
+    if (agentCaller && (type == "session.task.start" || type == "session.task.continue" ||
+                        type == "session.task.stop")) {
         const auto authenticated =
             session && origin ? session->mutationOrigin.authorize(origin->credential,
                                                                   owner.sessionId, owner.generation)
@@ -170,7 +172,7 @@ void ManagedTaskBridge::command(const QJsonObject& request, const QString& clien
         }
         origin->snapshot = *authenticated;
     }
-    if (type == "session.task.start") {
+    if (type == "session.task.start" || type == "session.task.continue") {
         start(request, owner, std::move(done), std::move(origin));
         return;
     }
@@ -228,12 +230,14 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         return;
     }
     const bool grace = mode == "grace_v1";
+    // A continue (ADR 0143) is admitted as an agent job on the earlier job's child.
+    const bool continuation = request.value("message_type") == "session.task.continue";
     const auto deadline =
         grace ? std::optional{QDeadlineTimer(startReplyGraceMs_, Qt::PreciseTimer)} : std::nullopt;
-    const auto payload = runner::entry::normalizedRequest(arguments);
+    const auto payload = continuation ? arguments : runner::entry::normalizedRequest(arguments);
     BackgroundTaskIntent retryIntent;
     retryIntent.owner = owner;
-    retryIntent.requestPayload = payload;
+    retryIntent.requestPayload = continuation ? managedContinueRequest(payload) : payload;
     retryIntent.clientRequestId = payload.value("client_request_id").toString();
     retryIntent.specFingerprint = QCryptographicHash::hash(
         QJsonDocument(payload).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256);
@@ -308,7 +312,7 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             });
     }
     auto submit = [this, owner, payload, context, answer, canReplyToOrigin, deadline, reusedReply,
-                   acceptedId](const QJsonArray& catalog) mutable {
+                   acceptedId, continuation](const QJsonArray& catalog) mutable {
         if (deadline && deadline->hasExpired()) {
             answer(
                 failure("admission_timeout", "Task admission did not finish. Retry the same key."));
@@ -340,7 +344,8 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             }
             return model.isEmpty() && effort.isEmpty() && !catalog.isEmpty();
         };
-        auto admitted = validateManagedTask(payload, context);
+        auto admitted = continuation ? admitContinuation(payload, context)
+                                     : validateManagedTask(payload, context);
         if (!admitted.error.isEmpty())
             answer(failure(admitted.errorCode, admitted.error));
         else if (host_->workspaceWorktreeRemovalPending(admitted.execution.value("cwd").toString()))
@@ -370,7 +375,7 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                             });
         }
     };
-    if (payload.value("kind") != "agent") {
+    if (continuation || payload.value("kind") != "agent") {
         submit({});
         return;
     }

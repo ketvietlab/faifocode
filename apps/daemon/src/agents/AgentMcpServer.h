@@ -7,7 +7,8 @@
 
 namespace faifocode::daemon::agent_mcp {
 
-// Calls one agents.* or session.task.* operation using the bound agent token.
+// Calls one agents.* or session.task.* operation using the bound agent token. The operation
+// daemon.hello returns the Engine's handshake reply instead of sending a request.
 using DaemonCall = std::function<QJsonObject(const QString& operation, const QJsonObject& payload)>;
 // Captures one bootstrap secret once; never consults a later turn's current token.
 [[nodiscard]] DaemonCall withMutationCredential(DaemonCall call, QString credential);

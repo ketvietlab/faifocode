@@ -3,6 +3,7 @@
 #include "agents/AgentMutationOrigin.h"
 
 #include "runtime/ManagedTaskRuntime.h"
+#include "runtime/ManagedTaskSpec.h"
 
 #include <QDeadlineTimer>
 #include <QTemporaryDir>
@@ -58,6 +59,13 @@ class ManagedTaskBridge final : public QObject {
     void requestPermission(const QJsonObject& task, const QJsonObject& execution);
     void changed(const QJsonObject& task);
     void createChild(const QJsonObject& task, const QJsonObject& execution);
+    // ADR 0143: a continue names an ended agent job; its child takes the new job's turn.
+    ManagedTaskAdmission admitContinuation(const QJsonObject& payload,
+                                           const ManagedTaskContext& context);
+    void continueChild(const QJsonObject& task, const QJsonObject& execution);
+    // Sends a reserved child its job's prompt and records the job as running.
+    void launchChild(const QJsonObject& task, const QJsonObject& identity, const QString& prompt,
+                     const QJsonObject& link);
     void stopChild(const QJsonObject& task);
     bool archiveCleanupChild(const QJsonObject& task);
     void ensurePolling();

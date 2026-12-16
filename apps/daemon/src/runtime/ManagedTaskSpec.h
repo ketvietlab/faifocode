@@ -28,4 +28,24 @@ struct ManagedTaskContext final {
 
 ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
                                          const ManagedTaskContext& context);
+
+// The child a session.task.continue request names, as the bridge found it (ADR 0143 §1).
+struct ManagedContinueTarget final {
+    QJsonObject previous; // the earlier agent job: owned by the caller and ended
+    QString sessionId;
+    qint64 generation{0};
+    QString cwd;
+    QString provider;
+    QString model;
+    QString effort;
+    QString executionPolicy; // the child conversation's own policy
+};
+
+// Why a continue request is malformed; empty when it is well formed.
+QString managedContinueRequestError(const QJsonObject& payload);
+// The request as its retry key records it: never equal to a start request.
+QJsonObject managedContinueRequest(QJsonObject payload);
+ManagedTaskAdmission admitManagedContinue(const QJsonObject& payload,
+                                          const ManagedTaskContext& context,
+                                          const ManagedContinueTarget& target);
 } // namespace faifocode::daemon

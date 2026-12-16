@@ -19,6 +19,8 @@ const attempts = [
   ['mcp__faifocode_agents__background_task_start', { client_request_id: 'managed-child', kind: 'agent',
     title: 'Inspect code', execution_spec: { prompt: 'Inspect code', provider: 'claude',
       model: 'sonnet', effort: 'medium' }, timeout_ms: 5000 }],
+  ['mcp__faifocode_agents__background_task_continue', { client_request_id: 'managed-fix',
+    task_id: 'existing', prompt: 'Fix what you found', timeout_ms: 5000 }],
   ['mcp__faifocode_agents__background_task_stop', { task_id: 'existing' }],
   ['mcp__faifocode_agents__background_task_output', { task_id: 'existing' }],
 ];
@@ -129,8 +131,10 @@ for (const profile of ['', 'read', 'verify']) {
     }
     assert.equal(decisions[8].decision.behavior, profile ? 'deny' : 'allow');
     if (!profile) assert.deepEqual(decisions[8].decision.updatedInput, attempts[8][1]);
+    // background_task_continue and background_task_stop, then background_task_output.
     assert.equal(decisions[9].decision.behavior, profile ? 'deny' : 'allow');
-    assert.equal(decisions[10].decision.behavior, 'allow');
+    assert.equal(decisions[10].decision.behavior, profile ? 'deny' : 'allow');
+    assert.equal(decisions[11].decision.behavior, 'allow');
     if (!profile) assert.equal(decisions[7].decision.behavior, 'allow');
     await f.wait(e => e.params?.type === 'turn.completed');
     assert.equal(f.events.filter(e => e.method === 'permission.request').length, 0);

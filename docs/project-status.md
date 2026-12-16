@@ -1086,9 +1086,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   still requires its documented systemd/namespace capabilities. Provider migration
   (including enforced Claude blocking), shared UI
   and integration acceptance remain gates; this is not a completed product claim.
-  Proposed in [ADR 0143](decisions/0143-managed-agent-fork-and-continue.md): a managed agent
-  can fork its owner, continue an earlier child and work in its own worktree, and children
-  are listed under their owner.
+  [ADR 0143](decisions/0143-managed-agent-fork-and-continue.md) (proposed) lets a managed agent
+  fork its owner, continue an earlier child and work in its own worktree, with children listed
+  under their owner. Its first phase is implemented: `background_task_continue` sends an
+  ended agent job's child its next job, and the agent guidance says when to continue, when to
+  start fresh and which children may run at once. Fork, worktree isolation and the nested
+  display remain planned.
 
 - Agent teams ([ADR 0114](decisions/0114-agent-teams.md), epic #450): a leader, one
   to five developers and a Claude reviewer on one goal, with tasks, lanes, per-task

@@ -6,6 +6,9 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <tuple>
+#include <utility>
+
 using namespace faifocode::daemon;
 
 namespace {
@@ -137,6 +140,96 @@ class ManagedTaskSpecTest final : public QObject {
             QCOMPARE(validateManagedTask(input, owner).errorCode, "invalid_execution");
             spec.remove(QLatin1String(forbidden));
             input.insert("execution_spec", spec);
+        }
+    }
+
+    // ADR 0143 §1: a continue takes only a key, the earlier job, a prompt and its delivery, and
+    // runs under the child's own configuration.
+    void continueRequestsAreStrictAndKeepTheirOwnFingerprint() {
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const ManagedContinueTarget target{
+            .previous = {{"task_id", "earlier"}, {"title", "Review"}},
+            .sessionId = "child",
+            .generation = 2,
+            .cwd = cwd,
+            .provider = "fake-provider",
+            .model = "model-b",
+            .effort = "normal",
+            .executionPolicy = "ask"};
+        const QJsonObject input{{"client_request_id", "fix"},
+                                {"task_id", "earlier"},
+                                {"prompt", "Fix what you found"},
+                                {"timeout_ms", 1000}};
+        const auto admitted = admitManagedContinue(input, context(cwd), target);
+        QVERIFY2(admitted.error.isEmpty(), qPrintable(admitted.error));
+        QCOMPARE(admitted.intent.kind, "agent");
+        QCOMPARE(admitted.intent.title, "Review");
+        QCOMPARE(admitted.intent.timeoutMs, 1000);
+        QCOMPARE(admitted.execution.value("prompt"), "Fix what you found");
+        QCOMPARE(admitted.execution.value("model"), "model-b");
+        QCOMPARE(admitted.execution.value("cwd"), cwd);
+        QCOMPARE(admitted.execution.value("continues_task_id"), "earlier");
+        QCOMPARE(admitted.execution.value("continued_child_session_id"), "child");
+        QCOMPARE(admitted.execution.value("continued_child_generation"), 2);
+        QCOMPARE(admitted.intent.executionMetadata.value("origin_execution_policy"), "ask");
+        QCOMPARE(admitted.intent.requestPayload.value("operation"), "continue");
+        QCOMPARE(backgroundTaskFingerprint(managedContinueRequest(input), {}),
+                 admitted.intent.specFingerprint);
+        auto changed = input;
+        changed.insert("prompt", "Fix something else");
+        QVERIFY(admitManagedContinue(changed, context(cwd), target).intent.specFingerprint !=
+                admitted.intent.specFingerprint);
+        // A continue never changes the child's configuration or names another conversation.
+        for (const auto& [key, value] :
+             {std::pair<QString, QJsonValue>{"execution_spec", QJsonObject{}},
+              {"provider", "fake-provider"},
+              {"model", "model-a"},
+              {"session_id", "other"},
+              {"title", "Renamed"}}) {
+            auto extra = input;
+            extra.insert(key, value);
+            QCOMPARE(admitManagedContinue(extra, context(cwd), target).errorCode,
+                     "invalid_request");
+        }
+        for (const auto& [key, value] : {std::pair<QString, QJsonValue>{"prompt", "   "},
+                                         {"prompt", 7},
+                                         {"timeout_ms", 0},
+                                         {"task_id", ""},
+                                         {"on_completion", "later"}}) {
+            auto bad = input;
+            bad.insert(key, value);
+            QVERIFY(!managedContinueRequestError(bad).isEmpty());
+        }
+        auto notify = input;
+        notify.insert("on_completion", "notify");
+        QVERIFY(managedContinueRequestError(notify).isEmpty());
+    }
+
+    void continueRefusesAChildWithBroaderPermissions() {
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        const QJsonObject input{{"client_request_id", "fix"},
+                                {"task_id", "earlier"},
+                                {"prompt", "Fix it"},
+                                {"timeout_ms", 1000}};
+        for (const auto& [owner, child, allowed] :
+             {std::tuple<QString, QString, bool>{"ask", "full", false},
+              {"read-only", "ask", false},
+              {"full", "read-only", true},
+              {"ask", "ask", true},
+              {"", "ask", false}}) {
+            auto granted = context(cwd);
+            granted.executionPolicy = owner;
+            const ManagedContinueTarget target{.previous = {{"task_id", "earlier"}},
+                                               .sessionId = "child",
+                                               .generation = 1,
+                                               .cwd = cwd,
+                                               .executionPolicy = child};
+            const auto admitted = admitManagedContinue(input, granted, target);
+            QCOMPARE(admitted.errorCode.isEmpty(), allowed);
+            if (!allowed)
+                QCOMPARE(admitted.errorCode, "permission_denied");
         }
     }
 };

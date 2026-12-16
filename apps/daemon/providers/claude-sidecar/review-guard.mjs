@@ -126,6 +126,7 @@ export function reviewDecision(profile, tool, toolInput, { scratch = "", cwd = p
   const allow = { behavior: "allow", updatedInput: input };
   const deny = (message) => ({ behavior: "deny", message });
   if (tool === "mcp__faifocode_agents__background_task_start" ||
+      tool === "mcp__faifocode_agents__background_task_continue" ||
       tool === "mcp__faifocode_agents__background_task_stop")
     return deny(refusal("change background work outside the review's guarded tools"));
   if (agentsInjected && tool.startsWith("mcp__faifocode_agents__")) return allow;
