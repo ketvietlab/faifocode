@@ -75,11 +75,13 @@ Document::LoadResult Document::loadWith(const QString& filePath,
                                         const std::optional<TextEncoding> encoding) {
     QByteArray raw;
     if (fileSystem_) {
-        auto read = fileSystem_->read(filePath);
+        // A machine's path is cleaned, never resolved against This Mac (ADR 0144).
+        const QString path = QDir::cleanPath(filePath);
+        auto read = fileSystem_->read(path);
         if (!read.ok)
             return {false, read.error, {}};
         raw = std::move(read.bytes);
-        filePath_ = QDir::cleanPath(filePath);
+        filePath_ = path;
     } else {
         QFile file(filePath);
         if (!file.open(QIODevice::ReadOnly)) {
