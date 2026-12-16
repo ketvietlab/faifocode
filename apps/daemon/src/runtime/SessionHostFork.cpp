@@ -64,13 +64,27 @@ void SessionHost::forkSession(const QJsonObject& request,
         return;
     }
 
-    const QString sourceId = source->stored.id;
-    const qint64 sourceGeneration = source->stored.generation;
+    forkConversation(source->stored.id, source->stored.generation, {.forkId = forkId}, finish);
+}
+
+void SessionHost::forkConversation(const QString& sourceId, const qint64 sourceGeneration,
+                                   const ForkOptions& options,
+                                   std::function<void(const QJsonObject&)> finish) {
+    const auto source = sessions_.constFind(sourceId);
+    if (source == sessions_.cend() || source->stored.generation != sourceGeneration) {
+        finish(forkError(QStringLiteral("session_not_found"),
+                         QStringLiteral("The conversation no longer exists.")));
+        return;
+    }
+    const QString adapter = source->stored.adapter;
+    const QString forkId = options.forkId;
     const QJsonObject params{{QStringLiteral("threadId"), source->stored.threadId},
-                             {QStringLiteral("cwd"), source->stored.worktreePath}};
+                             {QStringLiteral("cwd"), options.worktreePath.isEmpty()
+                                                         ? source->stored.worktreePath
+                                                         : options.worktreePath}};
     const QPointer<SessionHost> self(this);
-    auto forked = [self, finish, sourceId, sourceGeneration, forkId](const QJsonObject& result,
-                                                                     const QString& providerError) {
+    auto forked = [self, finish, sourceId, sourceGeneration,
+                   options](const QJsonObject& result, const QString& providerError) {
         if (self.isNull())
             return;
         if (!providerError.isEmpty()) {
@@ -86,7 +100,7 @@ void SessionHost::forkSession(const QJsonObject& request,
                              QStringLiteral("The provider returned no forked thread id.")));
             return;
         }
-        self->storeFork(sourceId, sourceGeneration, forkId, threadId, finish);
+        self->storeFork(sourceId, sourceGeneration, options, threadId, finish);
     };
     if (adapter == QStringLiteral("claude")) {
         ProviderAdapter* const claude = provider(adapter);
@@ -128,8 +142,9 @@ struct SessionHost::PendingFork {
 };
 
 void SessionHost::storeFork(const QString& sourceId, const qint64 sourceGeneration,
-                            const QString& forkId, const QString& threadId,
+                            const ForkOptions& options, const QString& threadId,
                             std::function<void(const QJsonObject&)> finish) {
+    const QString& forkId = options.forkId;
     const auto source = sessions_.constFind(sourceId);
     if (source == sessions_.cend() || source->stored.generation != sourceGeneration) {
         finish(forkError(QStringLiteral("session_not_found"),
@@ -157,9 +172,16 @@ void SessionHost::storeFork(const QString& sourceId, const qint64 sourceGenerati
     // Its row starts without labels; the user tags the fork for what it becomes.
     fork.stored.tags.clear();
     fork.stored.awaitingReply = false;
-    fork.stored.title = source->stored.title.isEmpty()
+    fork.stored.title = !options.title.isEmpty() ? options.title
+                        : source->stored.title.isEmpty()
                             ? QStringLiteral("Fork")
                             : source->stored.title + QStringLiteral(" (fork)");
+    // A managed fork in its own checkout (ADR 0143 §3) keeps the source's sidebar repository:
+    // the checkout is a linked worktree of the same repository.
+    if (!options.worktreePath.isEmpty())
+        fork.stored.worktreePath = options.worktreePath;
+    if (!options.executionPolicy.isEmpty())
+        fork.stored.executionPolicy = options.executionPolicy;
     // The copy is the source at this instant, including a turn that is still running.
     pending->copiedActiveTurn = source->startingTurn ||
                                 source->stored.state == QStringLiteral("starting") ||

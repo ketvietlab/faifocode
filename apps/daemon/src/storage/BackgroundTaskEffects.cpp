@@ -44,8 +44,13 @@ QJsonObject BackgroundTaskLedger::applyTransition(const QString& id, QJsonObject
         record.insert("output_size", *change.outputSize);
     if (change.outputTruncated)
         record.insert("output_truncated", *change.outputTruncated);
-    if (terminal(change.state) && record.value("kind") == "github" && !change.result.isEmpty())
+    // A GitHub job's verdict, or the checkout an agent kept (ADR 0143 §3).
+    if (terminal(change.state) &&
+        (record.value("kind") == "github" || record.value("kind") == "agent") &&
+        !change.result.isEmpty())
         record.insert("result", change.result);
+    if (change.cacheColdAtStart)
+        record.insert("cache_cold_at_start", *change.cacheColdAtStart);
     if (!change.errorCode.isEmpty())
         record.insert("error", change.errorCode);
     if (change.state == "running") {

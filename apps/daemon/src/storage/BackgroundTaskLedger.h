@@ -63,6 +63,8 @@ struct BackgroundTaskChange final {
     std::optional<qint64> outputSize;
     std::optional<bool> outputTruncated;
     QJsonObject result;
+    // ADR 0143 §2: a fork started after its owner's prompt cache had expired.
+    std::optional<bool> cacheColdAtStart;
 };
 
 // The cleanup evidence an executor result carries. Native process-group evidence is a weaker
@@ -122,6 +124,21 @@ class BackgroundTaskLedger final {
     // Reserve an immutable child address before creating its conversation/inference. A job
     // that continues an earlier one (ADR 0143) links the earlier job's child instead.
     QJsonObject reserveChild(const QString& taskId, qint64 expectedRevision);
+    // ADR 0143 (BackgroundTaskAgentLinks.cpp). Who started an agent child, and how: its
+    // spawned_by {session_id, task_id, context, depth} plus owner_generation. Written once,
+    // when the child conversation is made, and never changed. Empty when the session was not
+    // started by an agent job; nullopt on a storage error.
+    bool recordAgentOrigin(const QString& childSessionId, qint64 childGeneration,
+                           const QJsonObject& origin);
+    [[nodiscard]] std::optional<QJsonObject> agentOrigin(const QString& childSessionId,
+                                                         qint64 childGeneration) const;
+    // Every recorded origin by child session id, for the catalog.
+    [[nodiscard]] QHash<QString, QJsonObject> agentOrigins() const;
+    // The checkout an isolated agent child works in: {path, branch, base_commit, repository}.
+    // Kept while the checkout exists; forgotten once it is removed.
+    bool recordAgentWorktree(const QString& childSessionId, const QJsonObject& worktree);
+    [[nodiscard]] QJsonObject agentWorktree(const QString& childSessionId) const;
+    bool forgetAgentWorktree(const QString& childSessionId);
     // Whether `owner` has a queued, starting, running or stopping job; runtime only.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const;
     // Runtime-only recovery scan; callers must apply authorization to every API projection.
@@ -182,6 +199,7 @@ class BackgroundTaskLedger final {
     bool migrateRetiredAttention(QString* error);
     // Lets one child be linked to a sequence of jobs (ADR 0143).
     bool migrateChildLinks(QString* error);
+    bool initializeAgentLinks(QString* error);
     // Inside create's transaction: why a job cannot continue the earlier job its intent names.
     // Empty when it can, and for a job that continues none.
     [[nodiscard]] QString continuationRefusal(const BackgroundTaskIntent& intent,

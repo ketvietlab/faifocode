@@ -39,6 +39,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/BackgroundTaskRetention.cpp
     src/storage/BackgroundTaskExecutors.cpp
     src/storage/BackgroundTaskChildren.cpp
+    src/storage/BackgroundTaskAgentLinks.cpp
     src/storage/BackgroundTaskEffects.cpp
     src/storage/RemoteJobRows.cpp
     src/storage/RemoteJobRows.h
@@ -59,6 +60,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
     src/runtime/ManagedTaskContinue.cpp
+    src/runtime/ManagedTaskAgentJobs.cpp
+    src/runtime/ManagedTaskWorktree.cpp
+    src/runtime/ManagedTaskWorktree.h
     src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp

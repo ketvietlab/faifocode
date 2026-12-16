@@ -255,6 +255,19 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
         detail = provider.isEmpty()
                      ? QStringLiteral("Its history comes along")
                      : providerName(provider) + (model.isEmpty() ? QString{} : " · " + model);
+    } else if (type == "task.child_linked") {
+        // ADR 0143: the conversation an agent started for a background job, or continued. A
+        // fork already begins with its session.forked notice.
+        if (data.value("context").toString() == QLatin1String("fork"))
+            return {};
+        const auto number = data.value("owner_conversation_number").toString();
+        const bool continued = data.contains("continues_task_id");
+        const QString owner =
+            number.isEmpty() ? QStringLiteral("another conversation") : "@agent/" + number;
+        title =
+            (continued ? QStringLiteral("Continued by ") : QStringLiteral("Started by ")) + owner;
+        detail = continued ? QStringLiteral("Its context continues for the next job")
+                           : QStringLiteral("A background job with a fresh context");
     } else if (type == "session.context_reset") {
         // T-1: a turn the team started began a fresh native context with the same provider.
         title = "Started a fresh context";

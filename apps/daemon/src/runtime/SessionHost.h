@@ -684,7 +684,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void discardMemberConversation(const QString& sessionId);
     // Copies the source history in bounded event-loop passes (ADR 0094), then answers.
     struct PendingFork;
-    void storeFork(const QString& sourceId, qint64 sourceGeneration, const QString& forkId,
+    // ADR 0143: a managed fork's job title, checkout and policy; empty ones are the source's.
+    struct ForkOptions final {
+        QString forkId, title, worktreePath, executionPolicy;
+    };
+    void forkConversation(const QString& sourceId, qint64 sourceGeneration, const ForkOptions&,
+                          std::function<void(const QJsonObject&)> finish);
+    void storeFork(const QString& sourceId, qint64 sourceGeneration, const ForkOptions& options,
                    const QString& threadId, std::function<void(const QJsonObject&)> finish);
     void advanceFork(const std::shared_ptr<PendingFork>& pending);
     void completeFork(const std::shared_ptr<PendingFork>& pending);

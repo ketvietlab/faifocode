@@ -36,6 +36,46 @@ QJsonObject continuingEngine(const QString& operation, const QJsonObject&) {
 class AgentBackgroundToolsTest final : public QObject {
     Q_OBJECT
   private slots:
+    // ADR 0143: context and isolation are offered only by an Engine that accepts them.
+    void forkAndWorktreeFollowTheHandshake() {
+        const auto agentFields = [](const agent_mcp::DaemonCall& call) {
+            const auto response = agent_mcp::handleMessage(
+                {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}}, call);
+            for (const auto value : response.value("result").toObject().value("tools").toArray())
+                if (value.toObject().value("name") == "background_task_start")
+                    return value.toObject()
+                        .value("inputSchema")
+                        .toObject()
+                        .value("properties")
+                        .toObject()
+                        .value("execution_spec")
+                        .toObject()
+                        .value("oneOf")
+                        .toArray()[1]
+                        .toObject()
+                        .value("properties")
+                        .toObject();
+            return QJsonObject{};
+        };
+        const auto older = agentFields(continuingEngine);
+        QVERIFY(older.contains("prompt"));
+        QVERIFY(!older.contains("context"));
+        QVERIFY(!older.contains("isolation"));
+        const auto current = agentFields([](const QString& operation, const QJsonObject&) {
+            if (operation == "daemon.hello")
+                return QJsonObject{
+                    {"ok", true},
+                    {"managed_agent", QJsonObject{{"contexts", QJsonArray{"fresh", "fork"}},
+                                                  {"isolation", QJsonArray{"none", "worktree"}},
+                                                  {"continue", true}}}};
+            return QJsonObject{{"ok", true}};
+        });
+        QCOMPARE(current.value("context").toObject().value("enum").toArray(),
+                 (QJsonArray{"fresh", "fork"}));
+        QCOMPARE(current.value("isolation").toObject().value("enum").toArray(),
+                 (QJsonArray{"none", "worktree"}));
+    }
+
     void readOnlyBootstrapDoesNotAdvertiseMutation() {
         const auto names = listedNames(continuingEngine, false);
         QVERIFY(!names.contains("background_task_start"));

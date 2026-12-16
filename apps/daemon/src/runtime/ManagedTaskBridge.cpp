@@ -346,8 +346,21 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         };
         auto admitted = continuation ? admitContinuation(payload, context)
                                      : validateManagedTask(payload, context);
+        // ADR 0143 §2-§4: forks and nesting depth; a new child's id is reserved now.
+        const bool agent = admitted.error.isEmpty() && admitted.intent.kind == "agent";
+        const auto agentRefused =
+            agent ? agentRefusal(owner, admitted.execution, continuation) : QJsonObject{};
+        if (agent && agentRefused.isEmpty() && !continuation && !admitted.intent.runsOn) {
+            const auto reserved = reserveAgentChild(owner);
+            for (auto it = reserved.begin(); it != reserved.end(); ++it) {
+                admitted.intent.executionMetadata.insert(it.key(), it.value());
+                admitted.execution.insert(it.key(), it.value());
+            }
+        }
         if (!admitted.error.isEmpty())
             answer(failure(admitted.errorCode, admitted.error));
+        else if (!agentRefused.isEmpty())
+            answer(agentRefused);
         else if (host_->workspaceWorktreeRemovalPending(admitted.execution.value("cwd").toString()))
             answer(failure("repository_busy",
                            "This worktree is being removed. Choose another worktree."));
@@ -357,22 +370,36 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
             answer(refused);
         else {
             admitted.intent.startReplyDeadline = deadline;
-            runtime_->start(admitted.intent, admitted.execution,
-                            [this, owner, answer, canReplyToOrigin, deadline, reusedReply,
-                             acceptedId](QJsonObject reply) {
-                                if (!reply.value("ok").toBool() || reply.value("reused").toBool()) {
-                                    answer(reusedReply(reply));
-                                    return;
-                                }
-                                if (!deadline || deadline->hasExpired() || !canReplyToOrigin()) {
-                                    answer(startReply(reply, deadline.has_value()));
-                                    return;
-                                }
-                                *acceptedId =
-                                    reply.value("task").toObject().value("task_id").toString();
-                                ledger_.reserveStartReply(*acceptedId, *deadline);
-                                startReplies_.insert(*acceptedId, {owner, *deadline, answer});
-                            });
+            runtime_->start(
+                admitted.intent, admitted.execution,
+                [this, owner, answer = Done(answer), canReplyToOrigin, deadline, reusedReply,
+                 acceptedId](QJsonObject reply) mutable {
+                    if (!reply.value("ok").toBool() || reply.value("reused").toBool()) {
+                        answer(reusedReply(reply));
+                        return;
+                    }
+                    const auto task = reply.value("task").toObject();
+                    if (task.value("execution").toObject().contains("reserved_child_session_id")) {
+                        // The facts go with whichever reply answers the start.
+                        const auto facts = agentStartFacts(task);
+                        prepareAgent(task);
+                        if (!facts.isEmpty())
+                            answer = [answer, facts](const QJsonObject& reply) {
+                                auto extended = reply;
+                                if (extended.value("ok").toBool())
+                                    for (auto it = facts.begin(); it != facts.end(); ++it)
+                                        extended.insert(it.key(), it.value());
+                                answer(extended);
+                            };
+                    }
+                    if (!deadline || deadline->hasExpired() || !canReplyToOrigin()) {
+                        answer(startReply(reply, deadline.has_value()));
+                        return;
+                    }
+                    *acceptedId = reply.value("task").toObject().value("task_id").toString();
+                    ledger_.reserveStartReply(*acceptedId, *deadline);
+                    startReplies_.insert(*acceptedId, {owner, *deadline, answer});
+                });
         }
     };
     if (continuation || payload.value("kind") != "agent") {

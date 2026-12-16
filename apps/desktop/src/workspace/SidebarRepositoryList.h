@@ -68,6 +68,14 @@ struct SidebarRepository final {
 // activity and the active selection never change the order of repository groups.
 void sortSidebarRepositories(QVector<SidebarRepository>& repositories);
 
+// ADR 0143: a conversation an agent started (its "spawnedBy" names the owner's daemon session)
+// is listed under its owner, in the owner's "agentChildren", when the owner is listed in the
+// same repository: under a conversation of no team or under a team member. Two levels below a
+// conversation of no team, one below a team member; deeper ones are listed at the last level.
+// A child whose owner is elsewhere stays where it was. Nested input is flattened first, so
+// nesting twice gives the same tree; children keep the order of sortSidebarRepositories.
+void nestSidebarAgentChildren(QVector<SidebarRepository>& repositories);
+
 // The repository list of FaifoCode Pro is the tree of the Qt mock (mockups/qt, "Sidebar tree"):
 // a repository is the root, its teams are branches under it, "Conversations (n)" labels the
 // conversations of no team where the repository has teams, and every conversation is one line.
@@ -131,6 +139,17 @@ class SidebarRepositoryList final : public QWidget {
     bool repositoryRemovalAvailable_{false};
     faifo::SidebarRow* createRow(QWidget* parent, const QVariantMap& conversation, int level);
     void updateRow(faifo::SidebarRow* row, const QVariantMap& conversation) const;
+    // The conversations an agent of `owner`'s row started: a label with their count and a fold,
+    // then their rows along a guide one level deeper. Null when it started none.
+    QWidget* createAgentChildren(QWidget* parent, faifo::SidebarRow* ownerRow,
+                                 const QVariantMap& owner, int ownerLevel,
+                                 const QString& repositoryPath);
+    // Shows each owner's children as its fold says, and counts them.
+    void presentAgentChildren();
+    // While filtering: children are shown when they match, with every owner above them.
+    void filterAgentChildren(QWidget* group, const QString& query, bool repositoryMatch);
+    [[nodiscard]] bool agentChildrenExpanded(const QString& ownerId) const;
+    void toggleAgentChildren(const QString& ownerId);
     QWidget* createTeamFolder(QWidget* group, const SidebarRepository& repository,
                               const SidebarTeam& team);
     void updateTeamFolders(const QVector<SidebarRepository>& repositories);
@@ -184,6 +203,13 @@ class SidebarRepositoryList final : public QWidget {
     SidebarRepositoryPins pins_;
     QSet<QString> collapsedTeams_;
     bool collapsedTeamsLoaded_{false};
+    // Owners of agent children by conversation id, as last listed, and their children's blocks.
+    QHash<QString, QVariantMap> agentOwners_;
+    QVector<QPointer<QWidget>> agentBlocks_;
+    // Folds the user chose, by owner conversation id; the others follow their live children.
+    QHash<QString, bool> agentFolds_;
+    QStringList agentFoldOrder_;
+    bool agentFoldsLoaded_{false};
     QPointer<faifo::SidebarRow> pressedRow_;
     QPoint pressPosition_;
     bool teamsAvailable_{false};

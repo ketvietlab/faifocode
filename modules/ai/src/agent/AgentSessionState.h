@@ -32,6 +32,9 @@ struct AgentSessionManager::Session final {
     QString agentTurnNumber;
     QString agentTurnTitle;
     bool agentTurnReply{false};
+    // ADR 0143 §6: the agent job that started this conversation, as the catalog's spawned_by
+    // names it ({session_id, task_id, context, depth}); empty when the user started it.
+    QVariantMap spawnedBy;
     bool customTitle{false};
     // #125: the last turn ended asking the user to approve or decide ("Waiting for you").
     bool awaitingReply{false};
@@ -213,9 +216,10 @@ struct AgentSessionManager::Session final {
 
 // The jobs a conversation still waits on, as its sidebar row and header word them:
 // liveJobs (queued through stopping, but not a job stopping toward cancellation, which
-// wakes no one), queuedJobs and jobTitle, the job the row names. Empty when none is live.
+// wakes no one), queuedJobs and jobTitle, the job the row names, and liveChildren, the agent
+// jobs among them (ADR 0143). Empty when none is live.
 // From the cached rows, or from the daemon's owner summary ({live_jobs, queued_jobs,
-// job_title}).
+// job_title, live_children}).
 QVariantMap backgroundJobSummary(const QVariantList& tasks);
 QVariantMap backgroundJobSummary(const QJsonObject& daemonSummary);
 

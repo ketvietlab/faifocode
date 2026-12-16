@@ -173,8 +173,15 @@ QJsonObject ManagedTaskBridge::snapshot(const BackgroundTaskOwner& owner) {
                 projected.append(value);
     }
     // The projection is bounded; the summary covers every job the owner's turn waits on.
-    page.insert("summary",
-                backgroundTaskSummary(active, owned ? current->backgroundTasks : QJsonArray{}));
+    auto summary = backgroundTaskSummary(active, owned ? current->backgroundTasks : QJsonArray{});
+    // The owner's agent children that have not ended, for its sidebar row (ADR 0143 §6).
+    const auto liveChildren = std::count_if(active.cbegin(), active.cend(), [](const auto& task) {
+        return task.value("kind") == "agent" &&
+               !task.value("execution").toObject().value("verified_cleanup").toBool();
+    });
+    if (liveChildren > 0)
+        summary.insert("live_children", qint64(liveChildren));
+    page.insert("summary", summary);
     for (const auto value : page.value("tasks").toArray()) {
         auto task = value.toObject();
         if (projected.size() == 16)
@@ -196,6 +203,7 @@ void ManagedTaskBridge::changed(const QJsonObject& task) {
         cleanupDirectories_.remove(id);
         finishStartReply(id);
         (void)archiveCleanupChild(ledger_.runtimeTask(id));
+        discardUnlaunchedAgent(task);
     }
     if (task.value("state") != "queued") {
         const auto routes = permissions_.keys();

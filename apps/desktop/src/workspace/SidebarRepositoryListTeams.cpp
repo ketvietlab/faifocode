@@ -232,6 +232,9 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
         member->setProperty("teamMember", true);
         member->setProperty("repositoryPath", repository.path);
         members->addPart(member);
+        if (QWidget* children =
+                createAgentChildren(members, member, value.toMap(), 1, repository.path))
+            members->addPart(children);
     }
     folders_.append(folder);
     return folder;

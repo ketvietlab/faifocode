@@ -24,7 +24,14 @@ inline QJsonObject tool(const QString& name, const QString& description, const Q
     return {{"name", name}, {"description", description}, {"inputSchema", input}};
 }
 
-inline QJsonArray tools() {
+// What the Engine's handshake advertises of ADR 0143: the agent spec shows context and
+// isolation only when the Engine accepts more than their defaults.
+struct ManagedAgentModes final {
+    bool fork{false};
+    bool worktree{false};
+};
+
+inline QJsonArray tools(const ManagedAgentModes& modes = {}) {
     auto process = object(
         {{"argv",
           QJsonObject{{"type", "array"},
@@ -43,15 +50,32 @@ inline QJsonArray tools() {
     process.insert("oneOf",
                    QJsonArray{QJsonObject{{"required", QJsonArray{"argv"}}},
                               QJsonObject{{"required", QJsonArray{"explicit_shell_command"}}}});
-    const auto agent = object(
-        {{"prompt",
-          string(
-              "Work for a separate managed child conversation; its result returns to this owner.")},
-         {"provider", string("Optional supported provider; defaults to the owner.")},
-         {"model", string("Optional supported model; defaults to the owner.")},
-         {"effort", string("Optional supported effort; defaults to the owner.")},
-         {"cwd", string("Optional existing directory within the owner's workspace.")}},
-        {"prompt"});
+    QJsonObject agentFields{
+        {"prompt",
+         string("Work for a separate managed child conversation; its result returns to this owner. "
+                "For a fork, a directive: the scope, what is out of it and what other children "
+                "handle.")},
+        {"provider", string("Optional supported provider; defaults to the owner. Not with fork.")},
+        {"model", string("Optional supported model; defaults to the owner. Not with fork.")},
+        {"effort", string("Optional supported effort; defaults to the owner. Not with fork.")},
+        {"cwd", string("Optional existing directory within the owner's workspace.")}};
+    if (modes.fork)
+        agentFields.insert(
+            "context",
+            QJsonObject{{"type", "string"},
+                        {"enum", QJsonArray{"fresh", "fork"}},
+                        {"description", "fresh (default): a new conversation that sees only the "
+                                        "prompt. fork: a copy of this conversation so far, with "
+                                        "its provider, model and effort."}});
+    if (modes.worktree)
+        agentFields.insert(
+            "isolation",
+            QJsonObject{{"type", "string"},
+                        {"enum", QJsonArray{"none", "worktree"}},
+                        {"description", "none (default): the child works in cwd. worktree: its "
+                                        "own branch and checkout from cwd's HEAD, without "
+                                        "uncommitted changes; kept when it holds work."}});
+    const auto agent = object(agentFields, {"prompt"});
     auto github =
         object({{"run_id", string("GitHub Actions run ID as a decimal string.")},
                 {"attempt", QJsonObject{{"type", "integer"},
@@ -167,20 +191,31 @@ inline QString instructions() {
         "foreground tools and read-only list/get/output. Start takes "
         "client_request_id, kind, title, execution_spec and timeout_ms. A process spec uses "
         "argv or explicit_shell_command, plus cwd and env_delta ({} when none); an agent spec "
-        "uses prompt and optional provider/model/effort/cwd. Reuse the same request key and "
+        "uses prompt and optional provider/model/effort/cwd/context/isolation. Reuse the same "
+        "request key and "
         "exact spec on retry. FaifoEngine binds ownership and enforces existing permissions. "
         "Native Claude background/subagent tools are disabled. "
         "Agent prompt/model/effort intent maps to a managed agent spec. "
-        "Choose how each child gets its context. When an agent job you started has ended and "
-        "its child already holds what the next step needs (for example, the reviewer of an "
-        "area should fix what it found), give it that step with background_task_continue "
-        "instead of starting a new child that would read everything again. Otherwise start a "
-        "fresh child with a self-contained prompt: it does not see this conversation, so name "
-        "the files, the goal, what is already known and what done looks like. Children that "
-        "change files in the same checkout must not run at the same time; children that only "
-        "read can run in parallel. Do not read a running child's output to check on it, and "
+        "Choose how each child gets its context, in this order. (1) When an agent job you "
+        "started has ended and its child already holds the context the next work needs (for "
+        "example, the reviewer of an area should fix what it found), give it that step with "
+        "background_task_continue instead of starting a new child that would read everything "
+        "again. (2) When the work needs most of what this conversation has read or decided, or "
+        "is short, and this conversation is well below its compact window, start it with "
+        "execution_spec context \"fork\" if the tool lists it. A fork's prompt is a directive: "
+        "the scope, what is out of it and what other children handle; do not restate "
+        "background it inherits. The start reply's inherited_tokens is the context it carries. "
+        "(3) Otherwise start a fresh child with a self-contained prompt: it does not see this "
+        "conversation, so name the goal, what is known or ruled out, the file paths and what "
+        "is out of scope. Each inherited token a child does not need costs again on every one "
+        "of its requests. When two or more children will change files, give each isolation "
+        "\"worktree\" if the tool lists it; otherwise they must not run at the same time in "
+        "one checkout (shared_checkout in a start reply says another writer is live there). "
+        "Children that only read can run in parallel. A worktree child's result names its "
+        "kept branch; a checkout left with nothing in it is removed. Agent jobs nest two levels "
+        "deep and a fork starts none. Do not read a running child's output to check on it, and "
         "never predict or report a child's result before its completion arrives. Native "
-        "subagent_type, fork and remote isolation and workflow script caches have no direct "
+        "subagent_type, remote isolation and workflow script caches have no direct "
         "equivalent; do not claim native workflow resume semantics. Do not use a native detached "
         "tool as a fallback when admission fails. Only jobs started through this API are managed. "
         "For background delivery, set on_completion to resume when you need the result "

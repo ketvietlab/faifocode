@@ -32,9 +32,13 @@ SidebarRepositoryList::listedConversationIds(const SidebarRepository& repository
     QSet<QString> ids;
     for (const QVariant& value : repository.conversations) {
         const auto conversation = value.toMap();
-        if (repositoryMatch || conversation.value(QStringLiteral("title"))
-                                   .toString()
-                                   .contains(query, Qt::CaseInsensitive))
+        // An owner is built for a match among the conversations its agents started.
+        if (repositoryMatch ||
+            sidebar_list::anyListed(conversation, [&query](const QVariantMap& listed) {
+                return listed.value(QStringLiteral("title"))
+                    .toString()
+                    .contains(query, Qt::CaseInsensitive);
+            }))
             ids.insert(conversation.value(QStringLiteral("id")).toString());
     }
     return ids;
@@ -62,35 +66,40 @@ void SidebarRepositoryList::applyFilter() {
                                      repository.path.contains(query, Qt::CaseInsensitive);
         auto* held = group->findChild<faifo::SidebarTreeGuide*>(
             QStringLiteral("productRepositoryHeld"), Qt::FindDirectChildrenOnly);
+        const auto direct = held->findChildren<faifo::SidebarRow*>(
+            QStringLiteral("productConversationButton"), Qt::FindDirectChildrenOnly);
+        for (auto* row : direct)
+            row->setVisible(repositoryMatch || row->text().contains(query, Qt::CaseInsensitive));
+        const auto folders = held->findChildren<QWidget*>(QStringLiteral("productTeamFolder"),
+                                                          Qt::FindDirectChildrenOnly);
+        for (auto* folder : folders)
+            for (auto* row : folder->findChildren<faifo::SidebarRow*>())
+                row->setVisible(repositoryMatch ||
+                                row->text().contains(query, Qt::CaseInsensitive));
+        // Shows the owners of matching children, so the counts below take them.
+        filterAgentChildren(group, query, repositoryMatch);
         int conversations = 0;
-        for (auto* row : held->findChildren<faifo::SidebarRow*>(
-                 QStringLiteral("productConversationButton"), Qt::FindDirectChildrenOnly)) {
-            const bool match = repositoryMatch || row->text().contains(query, Qt::CaseInsensitive);
-            row->setVisible(match);
-            conversations += match;
-        }
+        for (auto* row : direct)
+            conversations += row->isHidden() ? 0 : 1;
         if (auto* section = held->findChild<faifo::SidebarSectionLabel*>(
                 QStringLiteral("productConversationsSection"), Qt::FindDirectChildrenOnly)) {
             section->setCount(conversations);
             section->setVisible(conversations > 0);
         }
         bool hasContent = conversations > 0;
-        for (auto* folder : held->findChildren<QWidget*>(QStringLiteral("productTeamFolder"),
-                                                         Qt::FindDirectChildrenOnly)) {
+        for (auto* folder : folders) {
             int members = 0;
-            for (auto* row : folder->findChildren<faifo::SidebarRow*>()) {
-                const bool match =
-                    repositoryMatch || row->text().contains(query, Qt::CaseInsensitive);
-                row->setVisible(match);
-                members += match;
-            }
+            for (auto* row : folder->findChildren<faifo::SidebarRow*>())
+                members += row->isHidden() ? 0 : 1;
             const bool match = repositoryMatch || members > 0;
             folder->setVisible(match);
             hasContent = hasContent || match;
-            auto* branch = folder->findChild<faifo::SidebarTeamBranch*>();
+            auto* branch = folder->findChild<faifo::SidebarTeamBranch*>(
+                QStringLiteral("productTeamFolderHeader"), Qt::FindDirectChildrenOnly);
             branch->setExpanded(true);
             // The guide is the container of the team's conversation rows.
-            auto* guide = folder->findChild<faifo::SidebarTreeGuide*>();
+            auto* guide = folder->findChild<faifo::SidebarTreeGuide*>(
+                QStringLiteral("productTeamMembers"), Qt::FindDirectChildrenOnly);
             guide->setVisible(members > 0);
         }
         if (auto* more =

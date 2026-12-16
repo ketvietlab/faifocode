@@ -28,9 +28,16 @@ QSet<QString> previewedConversationIds(const QVariantList& conversations, const 
     for (const QVariant& value : conversations) {
         const QVariantMap conversation = value.toMap();
         const QString id = conversation.value(QStringLiteral("id")).toString();
-        if (showAll || position++ < kPreviewConversationCount || revealed.contains(id) ||
-            conversation.value(QStringLiteral("running")).toBool() ||
-            conversation.value(QStringLiteral("selected")).toBool())
+        // A conversation an agent of it started counts as its own: running, selected or opened
+        // under it, it keeps its owner's row.
+        if (showAll || position++ < kPreviewConversationCount ||
+            anyListed(
+                conversation,
+                [&revealed](const QVariantMap& listed) {
+                    return revealed.contains(listed.value(QStringLiteral("id")).toString()) ||
+                           listed.value(QStringLiteral("running")).toBool() ||
+                           listed.value(QStringLiteral("selected")).toBool();
+                }))
             kept.insert(id);
     }
     return kept;
@@ -39,6 +46,22 @@ QSet<QString> previewedConversationIds(const QVariantList& conversations, const 
 } // namespace sidebar_list
 
 using sidebar_list::runningAgentSender;
+
+namespace {
+
+// What an owner's children show, in the order they are listed.
+void appendAgentChildren(QStringList& structure, const QVariantMap& owner) {
+    sidebar_list::forEachListed(
+        sidebar_list::agentChildrenOf(owner), [&structure](const QVariantMap& child) {
+            structure << QStringLiteral("child:") + child.value(QStringLiteral("id")).toString()
+                      << child.value(QStringLiteral("path")).toString()
+                      << child.value(QStringLiteral("title")).toString()
+                      << child.value(QStringLiteral("number")).toString()
+                      << runningAgentSender(child);
+        });
+}
+
+} // namespace
 
 QStringList SidebarRepositoryList::groupStructure(const SidebarRepository& repository) const {
     // The active repository is state, not structure: switching repositories must not rebuild.
@@ -55,6 +78,7 @@ QStringList SidebarRepositoryList::groupStructure(const SidebarRepository& repos
                       << member.value(QStringLiteral("number")).toString()
                       << member.value(QStringLiteral("teamRole")).toString()
                       << runningAgentSender(member);
+            appendAgentChildren(structure, member);
         }
     }
     // Only the rows that are built: a title further down the history changes nothing shown.
@@ -70,6 +94,7 @@ QStringList SidebarRepositoryList::groupStructure(const SidebarRepository& repos
                   << conversation.value(QStringLiteral("title")).toString()
                   << conversation.value(QStringLiteral("number")).toString()
                   << runningAgentSender(conversation);
+        appendAgentChildren(structure, conversation);
     }
     return structure;
 }
@@ -135,6 +160,8 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
         auto* row = createRow(held, conversation, 0);
         row->setProperty("repositoryPath", repository.path);
         held->addPart(row);
+        if (QWidget* children = createAgentChildren(held, row, conversation, 0, repository.path))
+            held->addPart(children);
     }
     if (repository.conversations.size() > sidebar_list::kPreviewConversationCount) {
         // Its text starts under the titles of the rows it adds.
@@ -258,13 +285,19 @@ void SidebarRepositoryList::expandGroup(const QString& path) {
     for (const QVariant& value : repository.conversations) {
         const QVariantMap conversation = value.toMap();
         if (auto* row = rows.value(conversation.value(QStringLiteral("id")).toString())) {
-            position = parts->indexOf(row) + 1;
+            auto* children =
+                qobject_cast<QWidget*>(row->property("agentChildrenBlock").value<QObject*>());
+            position = parts->indexOf(children != nullptr ? children : row) + 1;
             continue;
         }
         auto* row = createRow(held, conversation, 0);
         row->setProperty("repositoryPath", repository.path);
         parts->insertWidget(position++, row);
         row->show();
+        if (QWidget* children = createAgentChildren(held, row, conversation, 0, repository.path)) {
+            parts->insertWidget(position++, children);
+            children->show();
+        }
     }
     buildingRows_ = nullptr;
     groupStructures_[index] = groupStructure(repository);

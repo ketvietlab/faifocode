@@ -232,6 +232,70 @@ class ManagedTaskSpecTest final : public QObject {
                 QCOMPARE(admitted.errorCode, "permission_denied");
         }
     }
+
+    // ADR 0143 §2-§3: an agent job's context and isolation.
+    void agentContextAndIsolationAreChecked() {
+        QTemporaryDir directory;
+        const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
+        auto input = payload(cwd);
+        input.insert("kind", "agent");
+        const auto admit = [&](const QJsonObject& spec) {
+            input.insert("execution_spec", spec);
+            return validateManagedTask(input, context(cwd));
+        };
+        const auto plain = admit({{"prompt", "Work"}});
+        QVERIFY(plain.error.isEmpty());
+        QCOMPARE(plain.execution.value("context"), "fresh");
+        QCOMPARE(plain.execution.value("isolation"), "none");
+        const auto fork =
+            admit({{"prompt", "Work"}, {"context", "fork"}, {"isolation", "worktree"}});
+        QVERIFY(fork.error.isEmpty());
+        QCOMPARE(fork.execution.value("context"), "fork");
+        QCOMPARE(fork.execution.value("isolation"), "worktree");
+        // The defaults spelled out hash as before the fields existed: retries keep their key.
+        QCOMPARE(admit({{"prompt", "Work"}, {"context", "fresh"}, {"isolation", "none"}})
+                     .intent.specFingerprint,
+                 plain.intent.specFingerprint);
+        QVERIFY(fork.intent.specFingerprint != plain.intent.specFingerprint);
+        for (const auto& wrong :
+             {QJsonObject{{"prompt", "Work"}, {"context", "clone"}},
+              QJsonObject{{"prompt", "Work"}, {"isolation", "container"}},
+              QJsonObject{{"prompt", "Work"}, {"context", 1}},
+              // A fork is its owner: it keeps the owner's provider, model and effort.
+              QJsonObject{{"prompt", "Work"}, {"context", "fork"}, {"model", "model-b"}},
+              QJsonObject{{"prompt", "Work"}, {"context", "fork"}, {"provider", "fake-provider"}},
+              QJsonObject{{"prompt", "Work"}, {"context", "fork"}, {"effort", "normal"}}})
+            QVERIFY2(!admit(wrong).errorCode.isEmpty(),
+                     QJsonDocument(wrong).toJson(QJsonDocument::Compact).constData());
+    }
+
+    void aChildsFirstTurnSaysWhatItIs() {
+        QCOMPARE(managedChildPrompt({.context = "fresh"}, "Do it"), "Do it");
+        const QJsonObject worktree{{"path", "/work/repo-agent-fix-1234"},
+                                   {"branch", "agent/fix-1234"}};
+        const auto isolated = managedChildPrompt(
+            {.context = "fresh", .ownerCheckout = "/work/repo", .worktree = worktree}, "Do it");
+        QVERIFY(isolated.startsWith("[FaifoCode worktree]\n"));
+        QVERIFY(isolated.contains("/work/repo-agent-fix-1234 on branch agent/fix-1234"));
+        QVERIFY(isolated.endsWith("[/FaifoCode worktree]\n\nDo it"));
+        const auto fork = managedChildPrompt(
+            {.context = "fork", .ownerNumber = "12", .childNumber = "40"}, "Do it");
+        QVERIFY(fork.startsWith("[FaifoCode fork]\nYou are a fork of #12."));
+        QVERIFY(fork.contains("Do not start agent jobs."));
+        QVERIFY(fork.contains("This conversation is #40 (@agent/40)."));
+        QVERIFY(!fork.contains("own checkout"));
+        QVERIFY(fork.endsWith("[/FaifoCode fork]\n\nDo it"));
+        const auto isolatedFork = managedChildPrompt(
+            {.context = "fork", .ownerCheckout = "/work/repo", .worktree = worktree}, "Do it");
+        QVERIFY(isolatedFork.contains("fork of the conversation that started you"));
+        QVERIFY(isolatedFork.contains("use the same paths under /work/repo-agent-fix-1234"));
+    }
+
+    void theOwnersCacheLifetimeFollowsItsProvider() {
+        QCOMPARE(ownerCacheLifetimeMs("claude", {}), 5LL * 60 * 1000);
+        QCOMPARE(ownerCacheLifetimeMs("claude", "1h"), 60LL * 60 * 1000);
+        QCOMPARE(ownerCacheLifetimeMs("codex", {}), 30LL * 60 * 1000);
+    }
 };
 QTEST_GUILESS_MAIN(ManagedTaskSpecTest)
 #include "ManagedTaskSpecTest.moc"
