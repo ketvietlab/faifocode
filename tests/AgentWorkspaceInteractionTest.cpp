@@ -788,6 +788,20 @@ void AgentWorkspaceViewTest::presentsStateAxesIndependently() {
                  QStringLiteral("available"));
     }
 
+    {
+        // ADR 0144: another machine's folder is not looked for on this computer, and this
+        // computer's skill folders are not offered there.
+        faifocode::AgentWorkspaceView machineView;
+        machineView.setHostName(QStringLiteral("build-node"));
+        machineView.setActivePath(QStringLiteral("/path-that-must-not-exist/machine-worktree"));
+        QCOMPARE(machineView.presentationState().value("folder").toString(),
+                 QStringLiteral("available"));
+        const QVariantList worktrees = machineView.worktrees();
+        QCOMPARE(worktrees.size(), 1);
+        QCOMPARE(worktrees.first().toMap().value("status").toString(), QStringLiteral("Ready"));
+        QVERIFY(machineView.skills().isEmpty());
+    }
+
     qputenv("FAIFOCODE_REDUCED_MOTION", "1");
     {
         faifocode::AgentWorkspaceView reducedMotionView;

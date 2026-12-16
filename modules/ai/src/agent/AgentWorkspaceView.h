@@ -259,6 +259,8 @@ class AgentWorkspaceView final : public QWidget {
         emit executionBranchChanged();
         emit presentationStateChanged();
     }
+    [[nodiscard]] bool folderPresent(const QString& path) const;
+    [[nodiscard]] bool executionFolderPresent() const;
     QString executionPath() const {
         return executionPath_.isEmpty() ? activePath() : executionPath_;
     }
@@ -406,7 +408,10 @@ class AgentWorkspaceView final : public QWidget {
     void setAgentAvailable(bool available);
     void setHostName(const QString& name) {
         hostName_ = name;
+        rebuildSkillModel();
+        rebuildWorktreeModel();
         emit agentAvailableChanged();
+        emit presentationStateChanged();
     }
     [[nodiscard]] QString hostName() const { return hostName_; }
     void setRestoring(bool restoring);

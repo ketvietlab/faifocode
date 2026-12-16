@@ -411,7 +411,7 @@ void AgentWorkspaceView::rebuildWorktreeModel() {
             {QStringLiteral("path"), activePath_},
             {QStringLiteral("displayPath"), displayPath(activePath_)},
             {QStringLiteral("status"),
-             QFileInfo(activePath_).isDir()
+             folderPresent(activePath_)
                  ? (liveSessionPaths_.contains(activePath_) ? QStringLiteral("Agent working")
                                                             : QStringLiteral("Ready"))
                  : QStringLiteral("Worktree missing")},
@@ -438,7 +438,7 @@ void AgentWorkspaceView::rebuildWorktreeModel() {
                      .arg(branch, QFileInfo(path).fileName(), displayPath(path))
                      .toCaseFolded()},
                 {QStringLiteral("status"),
-                 !QFileInfo(path).isDir()
+                 !folderPresent(path)
                      ? QStringLiteral("Worktree missing")
                      : (runningAgent ? QStringLiteral("Agent working") : QStringLiteral("Ready"))},
                 {QStringLiteral("running"), runningAgent},
@@ -456,7 +456,8 @@ void AgentWorkspaceView::rebuildSkillModel() {
     // A synchronous scan supersedes one still running on the pool.
     ++skillScanGeneration_;
     skillScanPending_ = false;
-    skills_ = scanSkills(activePath_, enabledSkillPaths_);
+    // ADR 0144: this computer's skill folders are not another machine's.
+    skills_ = hostName_.isEmpty() ? scanSkills(activePath_, enabledSkillPaths_) : QVariantList{};
     emit skillsChanged();
 }
 
@@ -464,6 +465,10 @@ void AgentWorkspaceView::rebuildSkillModel() {
 // scan on the pool. Until the result lands the previous list stays; a prompt sent in that window
 // settles the scan first, so it never carries another worktree's skills.
 void AgentWorkspaceView::rebuildSkillModelLater() {
+    if (!hostName_.isEmpty()) {
+        rebuildSkillModel();
+        return;
+    }
     const quint64 generation = ++skillScanGeneration_;
     skillScanPending_ = true;
     QThreadPool::globalInstance()->start([self = QPointer<AgentWorkspaceView>(this), generation,

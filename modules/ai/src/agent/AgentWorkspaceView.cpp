@@ -185,7 +185,7 @@ AgentWorkspaceView::AgentWorkspaceView(QWidget* parent)
     folderPresenceTimer_->setInterval(2'000);
     folderPresenceTimer_->setTimerType(Qt::CoarseTimer);
     connect(folderPresenceTimer_, &QTimer::timeout, this, [this] {
-        const bool present = activePath_.isEmpty() || QFileInfo(executionPath()).isDir();
+        const bool present = executionFolderPresent();
         if (present == folderPresent_)
             return;
         folderPresent_ = present;
@@ -463,11 +463,19 @@ QVariantMap AgentWorkspaceView::presentationState() const {
 
     return {{QStringLiteral("connection"),
              agentAvailable_ ? QStringLiteral("connected") : QStringLiteral("unavailable")},
-            {QStringLiteral("folder"), activePath_.isEmpty() || QFileInfo(executionPath()).isDir()
-                                           ? QStringLiteral("available")
-                                           : QStringLiteral("missing")},
+            {QStringLiteral("folder"),
+             executionFolderPresent() ? QStringLiteral("available") : QStringLiteral("missing")},
             {QStringLiteral("history"), history},
             {QStringLiteral("turn"), turn}};
+}
+
+// ADR 0144: another machine's folders are not on this computer; its daemon says what is there.
+bool AgentWorkspaceView::folderPresent(const QString& path) const {
+    return !hostName_.isEmpty() || QFileInfo(path).isDir();
+}
+
+bool AgentWorkspaceView::executionFolderPresent() const {
+    return activePath_.isEmpty() || folderPresent(executionPath());
 }
 
 void AgentWorkspaceView::setConversationConfiguration(const QVariantMap& configuration) {
