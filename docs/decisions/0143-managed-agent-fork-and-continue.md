@@ -257,9 +257,9 @@ the agent sees the size it hands on.
 ## Implementation sequence
 
 1. `background_task_continue`, the guidance of §5 and the handshake fields.
-   Implemented. The handshake advertises only what is built:
-   `managed_agent: {contexts: ["fresh"], isolation: ["none"], continue: true}`; later phases add
-   values to the lists.
+   Implemented. The handshake advertised only what was built,
+   `managed_agent: {contexts: ["fresh"], isolation: ["none"], continue: true}`, until phase 2
+   added `fork` and `worktree` to the lists.
    - A continue runs under the child's own provider, model, effort and working directory. It
      names no configuration; any other field is `invalid_request`. The child's permission mode
      may not be broader than the caller's (read-only, ask, full), or the continue is
@@ -276,7 +276,46 @@ the agent sees the size it hands on.
      job a child is running. An older Engine opening a registry that holds continuations reads
      the first link, so its notices for a continued child name the earlier job.
    - Review turns deny `background_task_continue` with start and stop.
-2. `context: "fork"`, `isolation: "worktree"` and the depth rules.
-3. Catalog fields and the nested sidebar and transcript.
+2. `context: "fork"`, `isolation: "worktree"` and the depth rules. Implemented. The handshake
+   is `managed_agent: {contexts: ["fresh", "fork"], isolation: ["none", "worktree"],
+   continue: true}`; the MCP bridge lists `context` and `isolation` in the agent spec only when
+   the Engine advertises them.
+   - The child's session id is reserved when the job is accepted. Its origin is recorded then
+     too, before the child exists: `{owner session and generation, task, context, depth}`,
+     written once. A fork is made at acceptance through the same provider `thread/fork` path
+     as a user's fork; its title is the job's title. A job that reaches its slot first waits
+     for it. After a restart, a fork or worktree that was not made fails the job.
+   - A worktree is made at acceptance on the Engine's Git thread: branch
+     `agent/<title slug>-<first 8 of the task id>` at the HEAD of the job's `cwd`, checked out
+     beside the repository as `<repository>-agent-<slug>-<short id>`. When the job ends, a
+     checkout that is clean and still at its base is removed with its branch (never forced);
+     any other is kept, and the job's result carries `worktree: {path, branch, head_commit}`.
+     A job that ends before its child starts discards an unused fork and a clean checkout.
+     A continue of a child whose checkout was removed is `child_unavailable`.
+   - The child's first turn starts with a `[FaifoCode fork]` or `[FaifoCode worktree]` block
+     before the prompt, saying what it is, where it works and, for a fork, that it starts no
+     agent jobs and reports once.
+   - New error codes: `agent_depth_exceeded` (the owner is a fork, or already two levels deep;
+     for starts and continues alike), `nothing_to_fork` (the owner has no provider history
+     yet), `unsupported_provider_operation` (its provider cannot fork), and `fork_failed` and
+     `worktree_failed` as the `spawn_failed` error of a job whose fork or checkout could not be
+     made. A fork that names a provider, model or effort, and `runs_on` with a fork or a
+     worktree, are `invalid_request`.
+   - A fork's start reply carries `inherited_tokens`; a writer sharing the owner's checkout
+     with another live writing agent job, `shared_checkout: true`. A fork's job records
+     `cache_cold_at_start` when it waited past the owner's cache lifetime (five minutes, an
+     hour with the one-hour TTL, or 30 minutes for Codex).
+   - The spelled-out defaults (`context: "fresh"`, `isolation: "none"`) leave a request's
+     fingerprint as it was before the fields existed.
+3. Catalog fields and the nested sidebar and transcript. Implemented, except the owner's card:
+   the owner's transcript does not show its managed tool calls, so the child's state and its
+   Open action stay in the sidebar and the background jobs panel.
+   - Catalog rows carry `spawned_by` and `live_children` as in §6; the snapshot summary
+     counts `live_children` beside the live jobs.
+   - The sidebar lists children under their owner with a label, "Running agents (n)" or
+     "Agents (n)", whose fold is kept per owner conversation in the desktop's settings.
+     While filtering, a matching child is shown with every owner above it.
+   - The child's transcript says "Started by @agent/N" or "Continued by @agent/N"; a fork's
+     inherited history is the one "Forked from" notice of ADR 0016.
 4. Before this becomes accepted: rerun the measurement on the default Claude model and measure
    Codex `thread/fork`.

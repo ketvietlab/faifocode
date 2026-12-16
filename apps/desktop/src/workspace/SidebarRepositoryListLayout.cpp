@@ -1,7 +1,8 @@
 // The tree's own check of its geometry, as the mock's Sidebar.layoutProblems: the section and the
 // conversations of no team start at their repository's name, a team's members at the team's name
 // with their marks under the team's mark,
-// and every conversation is one line of the kit's height that fits the sidebar.
+// and every conversation is one line of the kit's height that fits the sidebar. The conversations
+// an agent started start at the text of their label, a level under their owner's title.
 #include "FaifoAppearance.h"
 #include "FaifoSidebarTree.h"
 #include "workspace/SidebarRepositoryList.h"
@@ -38,7 +39,7 @@ QStringList SidebarRepositoryList::layoutProblems() const {
             continue;
         const int heading = leftIn(this, header, header->nameRect());
         for (auto* section : group->findChildren<faifo::SidebarSectionLabel*>()) {
-            if (!section->isVisible())
+            if (!section->isVisible() || section->level() != 0)
                 continue;
             const int edge = leftIn(this, section, section->textRect());
             check(std::abs(edge - heading) <= 1,
@@ -54,7 +55,8 @@ QStringList SidebarRepositoryList::layoutProblems() const {
             const int name = leftIn(this, branch, branch->nameRect());
             const int mark = leftIn(this, branch, branch->markRect());
             for (auto* member : branch->parentWidget()->findChildren<faifo::SidebarRow*>()) {
-                if (!member->isVisible())
+                // An agent's conversations under a member are a level deeper.
+                if (!member->isVisible() || member->level() != branch->level())
                     continue;
                 const int title = leftIn(this, member, member->titleRect());
                 check(std::abs(title - name) <= 1, QStringLiteral("%1: title at %2, team %3 at %4")
@@ -68,6 +70,26 @@ QStringList SidebarRepositoryList::layoutProblems() const {
                           .arg(where(member))
                           .arg(memberMark)
                           .arg(mark));
+            }
+        }
+        for (auto* block : group->findChildren<QWidget*>(QStringLiteral("productAgentChildren"))) {
+            auto* label = block->findChild<faifo::SidebarSectionLabel*>(
+                QStringLiteral("productAgentChildrenLabel"), Qt::FindDirectChildrenOnly);
+            auto* guide = block->findChild<faifo::SidebarTreeGuide*>(
+                QStringLiteral("productAgentChildrenRows"), Qt::FindDirectChildrenOnly);
+            if (label == nullptr || guide == nullptr || !label->isVisible())
+                continue;
+            const int text = leftIn(this, label, label->textRect());
+            for (auto* child : guide->findChildren<faifo::SidebarRow*>(
+                     QStringLiteral("productConversationButton"), Qt::FindDirectChildrenOnly)) {
+                if (!child->isVisible())
+                    continue;
+                const int title = leftIn(this, child, child->titleRect());
+                check(std::abs(title - text) <= 1,
+                      QStringLiteral("%1: title at %2, its agents' label at %3")
+                          .arg(where(child))
+                          .arg(title)
+                          .arg(text));
             }
         }
         for (auto* row : group->findChildren<faifo::SidebarRow*>()) {

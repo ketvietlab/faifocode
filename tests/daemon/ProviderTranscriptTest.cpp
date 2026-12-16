@@ -89,6 +89,20 @@ class ProviderTranscriptTest : public QObject {
         const auto oldFork = daemonEventNotice("session.forked", {{"from_session_id", "s"}}, "o");
         QCOMPARE(oldFork.value("title").toString(), "Forked from another conversation");
         QCOMPARE(oldFork.value("body").toString(), "Its history comes along");
+        // ADR 0143: who started or continued an agent's conversation; a fork has its own notice.
+        const auto started = daemonEventNotice(
+            "task.child_linked", {{"context", "fresh"}, {"owner_conversation_number", "12"}}, "c");
+        QCOMPARE(started.value("title").toString(), "Started by @agent/12");
+        QCOMPARE(started.value("body").toString(), "A background job with a fresh context");
+        const auto continued = daemonEventNotice(
+            "task.child_linked",
+            {{"continues_task_id", "earlier"}, {"owner_conversation_number", "12"}}, "c");
+        QCOMPARE(continued.value("title").toString(), "Continued by @agent/12");
+        QCOMPARE(daemonEventNotice("task.child_linked", {{"context", "fresh"}}, "c")
+                     .value("title")
+                     .toString(),
+                 "Started by another conversation");
+        QVERIFY(daemonEventNotice("task.child_linked", {{"context", "fork"}}, "c").isEmpty());
         for (const auto& state : {"failed", "interrupted", "completed"}) {
             const auto note = daemonEventNotice("turn.completed", {{"status", state}}, "receipt");
             QCOMPARE(note.value("status").toString(), QString::fromLatin1(state));

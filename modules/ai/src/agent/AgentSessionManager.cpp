@@ -375,6 +375,7 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
             {QStringLiteral("agentTurnNumber"), session->agentTurnNumber},
             {QStringLiteral("agentTurnTitle"), session->agentTurnTitle},
             {QStringLiteral("agentTurnReply"), session->agentTurnReply},
+            {QStringLiteral("spawnedBy"), session->spawnedBy},
             {QStringLiteral("status"), session->status},
             {QStringLiteral("started"), !session->threadId.isEmpty()},
             {QStringLiteral("running"), session->running},
@@ -1689,6 +1690,7 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
     if (const QString number = stored.value(QStringLiteral("number")).toString(); !number.isEmpty())
         session->number = number;
     session->awaitingReply = stored.value(QStringLiteral("awaiting_reply")).toBool();
+    session->spawnedBy = stored.value(QStringLiteral("spawned_by")).toObject().toVariantMap();
     const QJsonObject agentTurn = stored.value(QStringLiteral("agent_turn")).toObject();
     session->agentTurnNumber = agentTurn.value(QStringLiteral("number")).toString();
     session->agentTurnTitle = agentTurn.value(QStringLiteral("title")).toString();

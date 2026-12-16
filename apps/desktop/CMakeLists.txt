@@ -89,6 +89,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarRepositoryListLayout.cpp
     src/workspace/SidebarRepositoryListGroups.cpp
     src/workspace/SidebarRepositoryListRows.cpp
+    src/workspace/SidebarRepositoryListChildren.cpp
     src/workspace/SidebarRepositoryListTeams.cpp
     src/workspace/SidebarRepositoryPins.cpp
     src/workspace/SidebarRepositoryPins.h

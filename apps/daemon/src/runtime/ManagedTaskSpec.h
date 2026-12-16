@@ -48,4 +48,16 @@ QJsonObject managedContinueRequest(QJsonObject payload);
 ManagedTaskAdmission admitManagedContinue(const QJsonObject& payload,
                                           const ManagedTaskContext& context,
                                           const ManagedContinueTarget& target);
+
+// ADR 0143 §2-§3: what a new agent child's first turn says before its job's prompt.
+struct ManagedChildBrief final {
+    QString context;     // "fresh" or "fork"
+    QString ownerNumber; // the owner's conversation number
+    QString childNumber; // the child's own
+    QString ownerCheckout;
+    QJsonObject worktree; // {path, branch, ...} when the child has its own checkout
+};
+[[nodiscard]] QString managedChildPrompt(const ManagedChildBrief& brief, const QString& prompt);
+// How long the owner's prompt cache lives, for cache_cold_at_start.
+[[nodiscard]] qint64 ownerCacheLifetimeMs(const QString& adapter, const QString& cacheTtl);
 } // namespace faifocode::daemon

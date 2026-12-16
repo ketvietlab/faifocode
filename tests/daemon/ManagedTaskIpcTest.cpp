@@ -524,10 +524,10 @@ class ManagedTaskIpcTest final : public QObject {
         QTRY_COMPARE(inspector.socket.state(), QLocalSocket::ConnectedState);
         const auto hello = inspector.call(request("daemon.hello", {{"agent_token", token}}));
         QCOMPARE(hello.value("managed_start_reply"), "grace_v1");
-        // ADR 0143, phase 1: a continue, and fresh children in the owner's checkout only.
+        // ADR 0143: a continue, forks, and children in a worktree of their own.
         const auto agent = hello.value("managed_agent").toObject();
-        QCOMPARE(agent.value("contexts").toArray(), QJsonArray{"fresh"});
-        QCOMPARE(agent.value("isolation").toArray(), QJsonArray{"none"});
+        QCOMPARE(agent.value("contexts").toArray(), (QJsonArray{"fresh", "fork"}));
+        QCOMPARE(agent.value("isolation").toArray(), (QJsonArray{"none", "worktree"}));
         QVERIFY(agent.value("continue").toBool());
 
         const auto startMcp = [&](QProcess& mcp) {

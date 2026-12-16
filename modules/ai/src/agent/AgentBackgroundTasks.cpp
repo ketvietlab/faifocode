@@ -55,7 +55,7 @@ QVariantList merge(const QVariantList& base, const QVariantList& incoming) {
 } // namespace
 
 QVariantMap backgroundJobSummary(const QVariantList& tasks) {
-    int count = 0, queued = 0;
+    int count = 0, queued = 0, children = 0;
     QString title;
     for (const auto& value : tasks) {
         const auto task = value.toMap();
@@ -65,21 +65,28 @@ QVariantMap backgroundJobSummary(const QVariantList& tasks) {
             continue;
         ++count;
         queued += state(task) == "queued";
+        children += task.value("kind") == "agent";
         if (title.isEmpty())
             title = task.value("title").toString();
     }
     if (count == 0)
         return {};
-    return {{"liveJobs", count}, {"queuedJobs", queued}, {"jobTitle", title}};
+    QVariantMap summary{{"liveJobs", count}, {"queuedJobs", queued}, {"jobTitle", title}};
+    if (children > 0)
+        summary.insert("liveChildren", children);
+    return summary;
 }
 
 QVariantMap backgroundJobSummary(const QJsonObject& daemonSummary) {
     const int count = daemonSummary.value("live_jobs").toInt();
     if (count <= 0)
         return {};
-    return {{"liveJobs", count},
-            {"queuedJobs", daemonSummary.value("queued_jobs").toInt()},
-            {"jobTitle", daemonSummary.value("job_title").toString()}};
+    QVariantMap summary{{"liveJobs", count},
+                        {"queuedJobs", daemonSummary.value("queued_jobs").toInt()},
+                        {"jobTitle", daemonSummary.value("job_title").toString()}};
+    if (const int children = daemonSummary.value("live_children").toInt(); children > 0)
+        summary.insert("liveChildren", children);
+    return summary;
 }
 
 bool AgentSessionManager::noteUserMessage(const SessionPtr& session, const QVariantMap& entry) {

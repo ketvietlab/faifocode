@@ -1662,12 +1662,22 @@ continues an ended agent job: the new job runs in the same provider thread, its 
 deduplicates, and a changed request or a start under that key is refused.
 `faifocode_managed_task_spec_tests` checks the strict continue request, its own
 fingerprint, and the refusal of a child whose permissions are broader than its owner's;
-`faifocode_agent_background_tools_tests` that the MCP bridge lists the continue tool only
-when the Engine's handshake accepts it.
+`faifocode_agent_background_tools_tests` that the MCP bridge lists the continue tool, and
+the agent spec's `context` and `isolation`, only when the Engine's handshake accepts them.
+The spec tests also check `context` and `isolation`, that a fork names no configuration, that
+the spelled-out defaults keep a request's fingerprint, and the child's first-turn block.
+`faifocode_managed_task_fork_tests` runs through FakeCodex: a fork is the provider's fork of
+the owner's thread, named for its job and listed with `spawned_by`; a fork starts no agent job,
+an owner without provider history cannot be forked, and fresh children nest two levels deep. A
+clean worktree job leaves no checkout or branch, and a checkout with uncommitted or committed
+work is kept and described. `faifocode_sidebar_agent_children_tests` checks the desktop side:
+nesting in the sidebar, two levels at most, a team member's children under it, the fold that
+follows live children and the user's choice, and filtering.
+`faifocode_provider_transcript_tests` covers the "Started by" and "Continued by" notices.
 
 ```sh
-cmake --build build/daemon-dev --target faifocode_managed_task_host_tests faifocode_managed_task_ipc_tests faifocode_managed_task_continue_tests
-ctest --test-dir build/daemon-dev -R 'faifocode_managed_task_(host|ipc|continue)_tests' --output-on-failure
+cmake --build build/daemon-dev --target faifocode_managed_task_host_tests faifocode_managed_task_ipc_tests faifocode_managed_task_continue_tests faifocode_managed_task_fork_tests
+ctest --test-dir build/daemon-dev -R 'faifocode_managed_task_(host|ipc|continue|fork)_tests' --output-on-failure
 ```
 
 The Pro `faifocode_managed_background_e2e_tests` fixture connects the real local IPC

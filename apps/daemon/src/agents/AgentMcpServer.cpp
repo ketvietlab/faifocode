@@ -467,13 +467,20 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
     if (method == QStringLiteral("tools/list")) {
         // ADR 0114: the team tools only for a member; the daemon refuses them for others.
         QJsonArray listed = tools();
-        // ADR 0143: an older Engine does not accept a continue, so its tool stays hidden.
-        const bool continues = advertiseMutation && call(QStringLiteral("daemon.hello"), {})
-                                                        .value(QStringLiteral("managed_agent"))
-                                                        .toObject()
-                                                        .value(QStringLiteral("continue"))
-                                                        .toBool();
-        for (const auto& tool : background_tools::tools()) {
+        // ADR 0143: an older Engine does not accept a continue, a fork or a worktree, so
+        // those stay hidden.
+        const QJsonObject modes = advertiseMutation ? call(QStringLiteral("daemon.hello"), {})
+                                                          .value(QStringLiteral("managed_agent"))
+                                                          .toObject()
+                                                    : QJsonObject{};
+        const bool continues = modes.value(QStringLiteral("continue")).toBool();
+        const background_tools::ManagedAgentModes agentModes{
+            .fork =
+                modes.value(QStringLiteral("contexts")).toArray().contains(QStringLiteral("fork")),
+            .worktree = modes.value(QStringLiteral("isolation"))
+                            .toArray()
+                            .contains(QStringLiteral("worktree"))};
+        for (const auto& tool : background_tools::tools(agentModes)) {
             const auto name = tool.toObject().value("name").toString();
             if (!advertiseMutation &&
                 (name == "background_task_start" || name == "background_task_continue" ||

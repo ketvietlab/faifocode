@@ -1,5 +1,6 @@
 #include "runtime/ManagedTaskSpec.h"
 #include "runner/entry/RunsOnRequest.h"
+#include "runtime/IdleCompaction.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -147,11 +148,31 @@ ManagedTaskAdmission validateManagedTask(const QJsonObject& payload,
             execution.insert("head_commit", execution.value("head_commit").toString().toLower());
         metadata = execution;
     } else {
-        if (!keysAllowed(execution, {"provider", "model", "effort", "prompt", "cwd"}) ||
+        if (!keysAllowed(execution, {"provider", "model", "effort", "prompt", "cwd", "context",
+                                     "isolation"}) ||
             !validPrompt(execution.value("prompt")))
             return fail(
                 "invalid_execution",
                 "A managed agent needs a bounded prompt and supported configuration fields.");
+        // ADR 0143 §2-§3: a fresh child or a fork of the owner, in its checkout or its own.
+        const auto contextValue = execution.value("context").toString("fresh");
+        const auto isolation = execution.value("isolation").toString("none");
+        if ((execution.contains("context") && !execution.value("context").isString()) ||
+            (execution.contains("isolation") && !execution.value("isolation").isString()) ||
+            (contextValue != "fresh" && contextValue != "fork") ||
+            (isolation != "none" && isolation != "worktree"))
+            return fail("invalid_request",
+                        "context must be fresh or fork, and isolation none or worktree.");
+        // A fork continues the owner's own thread, so it keeps the owner's configuration.
+        if (contextValue == "fork" && (execution.contains("provider") ||
+                                       execution.contains("model") || execution.contains("effort")))
+            return fail("invalid_request",
+                        "A fork runs with the owner's provider, model and effort.");
+        if (runsOn.runsOn && (contextValue == "fork" || isolation == "worktree"))
+            return fail("invalid_request",
+                        "A job on a runner cannot fork this conversation or use a worktree.");
+        execution.insert("context", contextValue);
+        execution.insert("isolation", isolation);
         for (const auto& key :
              {QStringLiteral("provider"), QStringLiteral("model"), QStringLiteral("effort")}) {
             if (execution.contains(key) && !text(execution.value(key), 256, true))
@@ -251,5 +272,50 @@ ManagedTaskAdmission admitManagedContinue(const QJsonObject& payload,
                      request};
     result.execution = execution;
     return result;
+}
+QString managedChildPrompt(const ManagedChildBrief& brief, const QString& prompt) {
+    const auto owner = brief.ownerNumber.isEmpty()
+                           ? QStringLiteral("the conversation that started you")
+                           : QStringLiteral("#") + brief.ownerNumber;
+    const auto path = brief.worktree.value("path").toString();
+    const auto branch = brief.worktree.value("branch").toString();
+    QStringList lines;
+    if (brief.context == "fork") {
+        lines << QStringLiteral("[FaifoCode fork]")
+              << QStringLiteral("You are a fork of %1. The history above is %1's, up to the moment "
+                                "it started you.")
+                     .arg(owner)
+              << QStringLiteral("You do not see the call that started you, or any other fork it "
+                                "started.")
+              << QStringLiteral("Do only the directive below. If something outside it needs "
+                                "doing, say so in one sentence and leave it.")
+              << QStringLiteral("Do not start agent jobs.")
+              << QStringLiteral("Report once, when you are done: restate the task in your first "
+                                "line, then list your commits and the paths you changed.");
+        if (!path.isEmpty())
+            lines << QStringLiteral("You work in your own checkout %1 on branch %2, made from the "
+                                    "HEAD of %3; uncommitted changes there are not in it. Paths in "
+                                    "the history above are in %3: use the same paths under %1, "
+                                    "and reread a file before you edit it.")
+                         .arg(path, branch, brief.ownerCheckout);
+        if (!brief.childNumber.isEmpty())
+            lines << QStringLiteral("This conversation is #%1 (@agent/%1).").arg(brief.childNumber);
+        lines << QStringLiteral("[/FaifoCode fork]");
+    } else if (!path.isEmpty()) {
+        lines << QStringLiteral("[FaifoCode worktree]")
+              << QStringLiteral("You work in your own checkout %1 on branch %2, made from the "
+                                "HEAD of %3; uncommitted changes there are not in it.")
+                     .arg(path, branch, brief.ownerCheckout)
+              << QStringLiteral("[/FaifoCode worktree]");
+    } else {
+        return prompt;
+    }
+    return lines.join(QLatin1Char('\n')) + QStringLiteral("\n\n") + prompt;
+}
+
+qint64 ownerCacheLifetimeMs(const QString& adapter, const QString& cacheTtl) {
+    if (adapter == "codex")
+        return idle_compaction::codexAssumedLifetimeMs;
+    return cacheTtl == "1h" ? idle_compaction::claudeOneHourMs : 5LL * 60 * 1000;
 }
 } // namespace faifocode::daemon

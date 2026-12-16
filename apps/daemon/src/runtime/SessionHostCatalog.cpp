@@ -1,6 +1,7 @@
 #include "SidebarRepository.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/BackgroundTaskSummary.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 #include "teams/TeamCoordinator.h"
 
@@ -135,6 +136,8 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
     qsizetype pageBytes = 0;
     QString next;
     const auto recordedRepositories = journal_->worktreeRepositories();
+    const auto agentOrigins =
+        managedTasks_ ? managedTasks_->agentOrigins() : QHash<QString, QJsonObject>{};
     QHash<QString, QString> navigationRoots;
     const auto navigationRoot = [&navigationRoots](const QString& path) {
         auto it = navigationRoots.constFind(path);
@@ -192,6 +195,20 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
                                         : taskSnapshot.value(QStringLiteral("summary")).toObject();
         // Always sent, so a zero tells a client that its cached live rows have ended.
         value.insert(QStringLiteral("background_task_summary"), summary);
+        // ADR 0143 §6: the agent job that started this conversation, never changed, and how
+        // many of its own agent children have not ended.
+        if (const auto origin = agentOrigins.constFind(stored.id);
+            origin != agentOrigins.cend() &&
+            origin->value(QStringLiteral("child_generation")).toInteger() == stored.generation)
+            value.insert(
+                QStringLiteral("spawned_by"),
+                QJsonObject{
+                    {QStringLiteral("session_id"), origin->value(QStringLiteral("session_id"))},
+                    {QStringLiteral("task_id"), origin->value(QStringLiteral("task_id"))},
+                    {QStringLiteral("context"), origin->value(QStringLiteral("context"))},
+                    {QStringLiteral("depth"), origin->value(QStringLiteral("depth"))}});
+        value.insert(QStringLiteral("live_children"),
+                     summary.value(QStringLiteral("live_children")).toInteger());
         if (livePaged) {
             const qsizetype bytes = QJsonDocument(value).toJson(QJsonDocument::Compact).size() + 1;
             if (!values.isEmpty() && (values.size() >= maximumLiveSessionPageRows ||

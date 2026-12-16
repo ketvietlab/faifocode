@@ -122,7 +122,8 @@ bool BackgroundTaskLedger::initialize(QString* error) {
             return false;
         }
     }
-    if (!remote_job_rows::initialize(database_, error) || !migrateChildLinks(error))
+    if (!remote_job_rows::initialize(database_, error) || !migrateChildLinks(error) ||
+        !initializeAgentLinks(error))
         return false;
     return migrateRetiredAttention(error);
 }

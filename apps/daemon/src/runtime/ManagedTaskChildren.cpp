@@ -2,6 +2,7 @@
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 
 namespace faifocode::daemon {
@@ -50,16 +51,26 @@ void ManagedTaskBridge::createChild(const QJsonObject& task, const QJsonObject& 
         (void)runtime_->stop(id, owner);
         return;
     }
+    // ADR 0143: its fork or its own checkout is made at acceptance.
+    if (!agentPrepared(task, execution))
+        return;
     const auto reserved = runtime_->reserveChild(id);
     if (!reserved.value("ok").toBool())
         return;
     const auto identity = reserved.value("task").toObject().value("execution_identity").toObject();
     const auto childId = identity.value("child_session_id").toString();
+    const auto recorded = task.value("execution").toObject();
+    if (recorded.value("context") == "fork") {
+        launchFork(task, identity, execution);
+        return;
+    }
+    const auto worktree = ledger_.agentWorktree(childId).value("path").toString();
     QString error;
     const auto created = host_->createMemberConversation(
-        execution.value("cwd").toString(), execution.value("provider").toString(),
-        execution.value("model").toString(), execution.value("effort").toString(),
-        task.value("title").toString(), &error, policy, childId);
+        worktree.isEmpty() ? execution.value("cwd").toString() : worktree,
+        execution.value("provider").toString(), execution.value("model").toString(),
+        execution.value("effort").toString(), task.value("title").toString(), &error, policy,
+        childId);
     if (created.isEmpty()) {
         BackgroundTaskChange failed;
         failed.state = "failed";
@@ -73,10 +84,11 @@ void ManagedTaskBridge::createChild(const QJsonObject& task, const QJsonObject& 
         return;
     child->verifiedCleanupChild =
         task.value("execution").toObject().value("verified_cleanup").toBool();
-    launchChild(task, identity, execution.value("prompt").toString(),
+    launchChild(task, identity, newChildPrompt(task, childId, execution),
                 {{"parent_task_id", id},
                  {"owner_session_id", owner.sessionId},
-                 {"owner_generation", owner.generation}});
+                 {"owner_generation", owner.generation},
+                 {"context", "fresh"}});
 }
 
 void ManagedTaskBridge::launchChild(const QJsonObject& task, const QJsonObject& identity,
@@ -86,7 +98,14 @@ void ManagedTaskBridge::launchChild(const QJsonObject& task, const QJsonObject& 
     auto child = host_->sessions_.find(childId);
     if (child == host_->sessions_.end())
         return;
-    host_->appendEvent(*child, "task.child_linked", link);
+    // "Started by #N", "Continued by #N" or, for a fork, its session.forked notice (ADR 0143 §6).
+    auto linked = link;
+    const auto ownerId = task.value("owner_session_id").toString();
+    const auto ownerGeneration = task.value("owner_generation").toInteger();
+    if (const auto number = host_->journal_->conversationNumber(ownerId, ownerGeneration);
+        !number.isEmpty())
+        linked.insert("owner_conversation_number", number);
+    host_->appendEvent(*child, "task.child_linked", linked);
     QJsonObject origin{{"kind", "managed_background_child"}, {"parent_task_id", id}};
     if (link.contains("continues_task_id"))
         origin.insert("continues_task_id", link.value("continues_task_id"));
@@ -105,6 +124,16 @@ void ManagedTaskBridge::launchChild(const QJsonObject& task, const QJsonObject& 
     running.state = "running";
     running.handshakeCommitted = true;
     running.executionIdentity = identity;
+    // A fork that waited for its slot past the owner's cache lifetime reads its history at
+    // full price (ADR 0143 §2).
+    if (link.value("context") == "fork") {
+        const auto owner = host_->sessions_.constFind(ownerId);
+        const auto waited =
+            QDateTime::currentMSecsSinceEpoch() - task.value("created_at").toInteger();
+        running.cacheColdAtStart =
+            owner != host_->sessions_.cend() &&
+            waited > ownerCacheLifetimeMs(owner->stored.adapter, owner->cacheTtl);
+    }
     runtime_->childChanged(id, running);
 }
 
@@ -227,7 +256,12 @@ void ManagedTaskBridge::pollChildren() {
                  .toArray()
                  .isEmpty())
             continue;
+        // An agent's own checkout is removed when nothing is in it, or reported (§3).
+        QJsonObject worktreeResult;
+        if (!agentWorktreeSettled(id, childId, &worktreeResult))
+            continue;
         BackgroundTaskChange done;
+        done.result = worktreeResult;
         done.state = stoppingChildren_.value(
             id, task.value("state") == "stopping"
                     ? task.value("terminal_target").toString("cancelled")

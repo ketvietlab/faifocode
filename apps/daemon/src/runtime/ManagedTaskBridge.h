@@ -39,6 +39,10 @@ class ManagedTaskBridge final : public QObject {
         return ledger_.ownsLiveJobs(owner);
     }
     [[nodiscard]] QJsonObject snapshot(const BackgroundTaskOwner& owner);
+    // Who started each agent child, by child session id (ADR 0143 §6).
+    [[nodiscard]] QHash<QString, QJsonObject> agentOrigins() const {
+        return ledger_.agentOrigins();
+    }
     void childOutput(const QString& sessionId, qint64 generation, qint64 turn, const QString& text);
     // Archives the conversation of every verified cleanup child whose job has ended.
     // Returns how many it archived.
@@ -69,6 +73,39 @@ class ManagedTaskBridge final : public QObject {
                      const QJsonObject& link);
     void stopChild(const QJsonObject& task);
     bool archiveCleanupChild(const QJsonObject& task);
+    // ADR 0143 §2-§4 (ManagedTaskAgentJobs.cpp).
+    // Why the owner may not start (or continue) an agent job; empty when it may.
+    [[nodiscard]] QJsonObject agentRefusal(const BackgroundTaskOwner& owner,
+                                           const QJsonObject& execution, bool continuation) const;
+    // Reserves a new agent job's child before it is accepted: its id and depth.
+    [[nodiscard]] QJsonObject reserveAgentChild(const BackgroundTaskOwner& owner) const;
+    // What an accepted agent job's start reply adds: inherited_tokens, shared_checkout.
+    [[nodiscard]] QJsonObject agentStartFacts(const QJsonObject& task) const;
+    // Records an accepted job's child origin, then makes its checkout and its fork.
+    void prepareAgent(const QJsonObject& task);
+    void finishAgentPreparation(const QString& id, const QString& errorCode, const QString& error);
+    // Whether createChild may go on: false after it deferred the job or failed it.
+    bool agentPrepared(const QJsonObject& task, const QJsonObject& execution);
+    // Launches a fork, whose conversation the preparation made.
+    void launchFork(const QJsonObject& task, const QJsonObject& identity,
+                    const QJsonObject& execution);
+    // The first turn's prompt of a new child: its job's prompt after the ADR 0143 brief.
+    [[nodiscard]] QString newChildPrompt(const QJsonObject& task, const QString& childId,
+                                         const QJsonObject& execution) const;
+    // Whether the ended child's checkout is settled; `result` gets what the job reports.
+    bool agentWorktreeSettled(const QString& id, const QString& childId, QJsonObject* result);
+    // A job whose child never ran: its fork and its checkout go.
+    void discardUnlaunchedAgent(const QJsonObject& task);
+    struct AgentPreparation {
+        bool ready{false};
+        bool abandoned{false};
+        QString errorCode;
+        QString error;
+        std::function<void()> resume;
+    };
+    QHash<QString, AgentPreparation> agentPreparations_;
+    QSet<QString> settlingWorktrees_;
+    QHash<QString, QJsonObject> settledWorktrees_;
     void ensurePolling();
     void poll();
     void pollChildren();

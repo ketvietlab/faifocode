@@ -174,7 +174,11 @@ QJsonObject BackgroundTaskLedger::reserveChild(const QString& id, qint64 expecte
     auto child = execution.value("continued_child_session_id").toString();
     qint64 generation = 1;
     if (child.isEmpty()) {
-        child = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        // A new job's child id is reserved at acceptance (ADR 0143): a fork, its origin and
+        // its checkout are made before the job reaches a slot.
+        child = execution.value("reserved_child_session_id").toString();
+        if (child.isEmpty())
+            child = QUuid::createUuid().toString(QUuid::WithoutBraces);
     } else {
         // A continuation links the earlier job's child, which must still be there and free.
         generation = execution.value("continued_child_generation").toInteger();

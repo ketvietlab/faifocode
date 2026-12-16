@@ -55,6 +55,9 @@ ManagedTaskAdmission ManagedTaskBridge::admitContinuation(const QJsonObject& pay
         return fail("child_unavailable", "The earlier job's child conversation is archived.");
     if (!childIdle(childId))
         return fail("child_busy", "The child conversation is busy. Try again when it is idle.");
+    // A clean worktree is removed when its job ends (ADR 0143 §3).
+    if (!QFileInfo(child->stored.worktreePath).isDir())
+        return fail("child_unavailable", "The earlier job's worktree was removed.");
     return admitManagedContinue(
         payload, context,
         {.previous = previous,

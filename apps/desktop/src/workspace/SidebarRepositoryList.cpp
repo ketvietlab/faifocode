@@ -40,9 +40,11 @@ qint64 turnStartedAt(const QVariant& conversation) {
 }
 
 int conversationCount(const SidebarRepository& repository) {
-    int count = static_cast<int>(repository.conversations.size());
+    int count = 0;
+    const auto add = [&count](const QVariantMap&) { ++count; };
+    sidebar_list::forEachListed(repository.conversations, add);
     for (const SidebarTeam& team : repository.teams)
-        count += static_cast<int>(team.members.size());
+        sidebar_list::forEachListed(team.members, add);
     return count;
 }
 
@@ -108,14 +110,15 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
     // T-92: the pins are this list's; a repository that cannot be pinned never sorts as one.
     for (SidebarRepository& repository : repositories)
         repository.pinOrder = repository.pinnable ? pins_.order(repository.path) : -1;
-    sortSidebarRepositories(repositories);
+    // Sorted, with each agent's conversations under the conversation that started them.
+    nestSidebarAgentChildren(repositories);
     bool seenChanged = false;
+    QHash<QString, QVariantMap> agentOwners;
     for (const SidebarRepository& repository : repositories) {
         QVariantList listed = repository.conversations;
         for (const SidebarTeam& team : repository.teams)
             listed += team.members;
-        for (const QVariant& value : std::as_const(listed)) {
-            const QVariantMap conversation = value.toMap();
+        sidebar_list::forEachListed(listed, [&](const QVariantMap& conversation) {
             const QString id = conversation.value(QStringLiteral("id")).toString();
             // A conversation once opened keeps its row: dropping it when another is selected
             // moved every row under it, and the switch passes through states with none selected.
@@ -132,8 +135,11 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
             } else if (seenConversationIds_.remove(id)) {
                 seenChanged = true;
             }
-        }
+            if (!sidebar_list::agentChildrenOf(conversation).isEmpty())
+                agentOwners.insert(id, conversation);
+        });
     }
+    agentOwners_ = agentOwners;
     // Streaming status updates often repeat the same projection; keep the rows stable.
     if (built_ && repositories == repositories_) {
         if (seenChanged) {
@@ -162,11 +168,10 @@ void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& reposit
         const SidebarRepository& repository = repositories.at(group);
         const QHash<QString, faifo::SidebarRow*>& rows = groupRows_.at(group);
         const auto update = [this, &rows](const QVariantList& listed) {
-            for (const QVariant& value : listed) {
-                const QVariantMap conversation = value.toMap();
+            sidebar_list::forEachListed(listed, [this, &rows](const QVariantMap& conversation) {
                 if (auto* row = rows.value(conversation.value(QStringLiteral("id")).toString()))
                     updateRow(row, conversation);
-            }
+            });
         };
         for (const SidebarTeam& team : repository.teams)
             update(team.members);
@@ -182,12 +187,11 @@ int SidebarRepositoryList::waitingCount(const SidebarRepository& repository) con
         listed += team.members;
         waiting += team.openDecisions;
     }
-    for (const QVariant& value : std::as_const(listed)) {
-        const QVariantMap conversation = value.toMap();
+    sidebar_list::forEachListed(listed, [this, &waiting](const QVariantMap& conversation) {
         const bool seen = conversation.value(QStringLiteral("seen")).toBool() ||
                           seenConversationIds_.contains(conversation.value("id").toString());
         waiting += sidebar_list::waitsForUser(conversation, seen) ? 1 : 0;
-    }
+    });
     return waiting;
 }
 
@@ -248,6 +252,7 @@ void SidebarRepositoryList::applyPresentation() {
         }
         presentTeamFolders(held);
     }
+    presentAgentChildren();
     applyFilter();
     const auto refreshLayout = [](QWidget* widget) {
         if (widget != nullptr && widget->layout() != nullptr) {
@@ -258,8 +263,17 @@ void SidebarRepositoryList::applyPresentation() {
     // Refresh from the leaves up: hiding rows/Show more invalidates a guide's hint,
     // but its ancestors do not receive that LayoutRequest until the next event turn.
     // Measuring sooner retains the hidden content's height and spreads the surplus.
+    // Agents' conversations nest deepest; a nested block was created after the one holding it.
+    for (auto it = agentBlocks_.crbegin(); it != agentBlocks_.crend(); ++it) {
+        if (it->isNull())
+            continue;
+        refreshLayout((*it)->findChild<faifo::SidebarTreeGuide*>(
+            QStringLiteral("productAgentChildrenRows"), Qt::FindDirectChildrenOnly));
+        refreshLayout(*it);
+    }
     for (QWidget* folder : std::as_const(folders_)) {
-        refreshLayout(folder->findChild<faifo::SidebarTreeGuide*>());
+        refreshLayout(folder->findChild<faifo::SidebarTreeGuide*>(
+            QStringLiteral("productTeamMembers"), Qt::FindDirectChildrenOnly));
         refreshLayout(folder);
     }
     for (QWidget* group : std::as_const(groups_)) {
