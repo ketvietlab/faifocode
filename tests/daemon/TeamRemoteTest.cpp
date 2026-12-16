@@ -270,10 +270,14 @@ class TeamRemoteTest final : public QObject {
         QVERIFY2(added.value("ok").toBool(), qPrintable(text(added)));
         QCOMPARE(phone(fixture, "team.member.add", payload).value("error_code").toString(),
                  QString("stale_team"));
+        // A third reviewer joins; a fourth is refused.
+        payload.insert("expected_revision", revision(fixture, team.id));
+        const auto third = phone(fixture, "team.member.add", payload);
+        QVERIFY2(third.value("ok").toBool(), qPrintable(text(third)));
         payload.insert("expected_revision", revision(fixture, team.id));
         QCOMPARE(phone(fixture, "team.member.add", payload).value("error_code").toString(),
                  QString("role_taken"));
-        QCOMPARE(local(fixture, "session.list", {}).value("sessions").toArray().size(), before + 1);
+        QCOMPARE(local(fixture, "session.list", {}).value("sessions").toArray().size(), before + 2);
     }
 
     void pairedLanguageRejectsWholeMutationAndActorSpoofing() {
@@ -903,13 +907,18 @@ class TeamRemoteTest final : public QObject {
             QCOMPARE(fixture.journal->sessions().size(), sessions);
         };
         const QJsonObject two{{"name", "Developer 2"}};
+        // Developer 2 to Developer `last`.
+        const auto named = [&](const int last) {
+            QJsonArray rows{two};
+            for (int number = 3; number <= last; ++number)
+                rows.append(QJsonObject{{"name", QStringLiteral("Developer %1").arg(number)}});
+            return rows;
+        };
         // Shapes the contract does not allow are refused before the local path runs.
         refused({{"developers", QJsonArray{}}}, "invalid_payload");
-        refused(
-            {{"developers", QJsonArray{two, QJsonObject{{"name", "a"}}, QJsonObject{{"name", "b"}},
-                                       QJsonObject{{"name", "c"}}, QJsonObject{{"name", "d"}},
-                                       QJsonObject{{"name", "e"}}}}},
-            "invalid_payload");
+        refused({{"developers", named(12)}}, "invalid_payload"); // eleven at once
+        QCOMPARE(add({{"developers", named(12)}}).value("error_message").toString(),
+                 QStringLiteral("Name one to ten developers to add."));
         refused({{"developers", two}}, "invalid_payload");
         refused({{"developers", QJsonArray{"Developer 2"}}}, "invalid_payload");
         refused({{"developers", QJsonArray{QJsonObject{{"lane", "Docs"}}}}}, "invalid_payload");
@@ -931,11 +940,8 @@ class TeamRemoteTest final : public QObject {
         refused({{"developers", QJsonArray{two, two}}}, "invalid_payload");
         refused({{"developers", QJsonArray{QJsonObject{{"name", "Developer 2"}, {"lane", "Web"}}}}},
                 "invalid_payload");
-        refused({{"developers", QJsonArray{two, QJsonObject{{"name", "Developer 3"}},
-                                           QJsonObject{{"name", "Developer 4"}},
-                                           QJsonObject{{"name", "Developer 5"}},
-                                           QJsonObject{{"name", "Developer 6"}}}}},
-                "team_full");
+        // Ten at once is a shape the contract allows, but one developer leaves room for nine.
+        refused({{"developers", named(11)}}, "team_full");
 
         const qint64 seen = revision(fixture, team.id);
         const QJsonObject added =

@@ -152,7 +152,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
       goalEditor_(new TeamGoalEditor(goal_, std::move(conversations))),
       branch_(new faifo::TextField(this)), leaderMerges_(new faifo::Radio(tr("The leader"), this)),
       userMerges_(new faifo::Radio(tr("Me"), this)), permissions_(new faifo::Select(this)),
-      developers_(new faifo::SegmentedControl(counts(1, team_roles::maximumDevelopers), this)),
+      developers_(new faifo::Select(this)),
       reviewers_(new faifo::SegmentedControl(counts(0, team_roles::maximumReviewers), this)),
       requirements_(new faifo::Checkbox(tr("The leader also writes the requirements"), this)),
       planning_(new faifo::Checkbox(tr("Plan with the leader first: no tasks until I end planning"),
@@ -265,6 +265,8 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     agents_.insert(reviewer, defaults.reviewer);
     developers_->setObjectName(QStringLiteral("teamDeveloperCount"));
     developers_->setAccessibleName(tr("Developers"));
+    // The index is the count less one.
+    developers_->addItems(counts(1, team_roles::maximumDevelopers));
     developers_->setCurrentIndex(kDefaultDevelopers - 1);
     reviewers_->setObjectName(QStringLiteral("teamReviewerCount"));
     reviewers_->setAccessibleName(tr("Reviewers"));
@@ -357,7 +359,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         permissions_};
     for (qsizetype index = 1; index < tabOrder.size(); ++index)
         QWidget::setTabOrder(tabOrder.at(index - 1), tabOrder.at(index));
-    connect(developers_, &faifo::SegmentedControl::currentChanged, this,
+    connect(developers_, &QComboBox::currentIndexChanged, this,
             [this] { emit memberCountChanged(memberCount()); });
     connect(reviewers_, &faifo::SegmentedControl::currentChanged, this, [this] {
         // No reviewer, no reviewer's agent to choose.
@@ -569,9 +571,6 @@ void NewTeamForm::setCompact(const bool compact) {
     mergeRow_->setDirection(direction);
     developerRow_->setDirection(direction);
     reviewerRow_->setDirection(direction);
-    // Stacked, the count takes the row's width and may give some of its own up.
-    developers_->setExpanding(compact);
-    developers_->setMinimumWidth(compact ? developers_->sizeHint().width() * 3 / 4 : 0);
     for (faifo::FieldRow* row : findChildren<faifo::FieldRow*>())
         row->setStacked(true);
 }

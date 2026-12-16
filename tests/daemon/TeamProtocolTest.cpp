@@ -631,7 +631,7 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(result.value("error_code").toString(), QStringLiteral("reviewer_unsupported"));
         QCOMPARE(result.value("role").toString(), QStringLiteral("reviewer"));
         QCOMPARE(sessions(fixture), 0);
-        result = create(fixture, plan(QStringLiteral("claude"), 6));
+        result = create(fixture, plan(QStringLiteral("claude"), 11));
         QCOMPARE(result.value("error_code").toString(), QStringLiteral("team_full"));
         QCOMPARE(sessions(fixture), 0);
         QVERIFY(command(fixture, "team.list", {}).value("teams").toArray().isEmpty());

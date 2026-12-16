@@ -55,7 +55,7 @@ class NewTeamForm final : public QWidget {
     [[nodiscard]] faifo::TextField* nameField() const { return name_; }
     [[nodiscard]] faifo::TextArea* goalField() const { return goal_; }
     [[nodiscard]] faifo::TextField* budgetField() const { return budget_; }
-    [[nodiscard]] faifo::SegmentedControl* developerCount() const { return developers_; }
+    [[nodiscard]] faifo::Select* developerCount() const { return developers_; }
     [[nodiscard]] faifo::Select* languageField() const { return language_; }
     [[nodiscard]] TeamAgent agent(const QString& role) const { return agents_.value(role); }
     void setAgent(const QString& role, const TeamAgent& agent);
@@ -102,7 +102,8 @@ class NewTeamForm final : public QWidget {
     // The team's own automatic turns, filled with Settings → Teams (ADR 0114, open point 2).
     faifo::TextField* budget_{nullptr};
     TeamReviewFields* review_{nullptr};
-    faifo::SegmentedControl* developers_;
+    // One to ten developers: a list, since ten segments do not fit a narrow card.
+    faifo::Select* developers_;
     // T-23: zero to three reviewers; each reviews its own task at the same time.
     faifo::SegmentedControl* reviewers_;
     faifo::Checkbox* requirements_;
