@@ -3,6 +3,9 @@
 Status: accepted (contract; runtime implementation and platform verification pending)
 Date: 2026-11-16
 
+[ADR 0143](0143-managed-agent-fork-and-continue.md) (proposed) amends §2 and §9: a managed
+agent can fork its owner, continue an earlier child, and work in its own worktree.
+
 ## Context
 
 Background work needs the same lifecycle, output, Stop action and completion
@@ -718,6 +721,8 @@ decompose a workflow into independent managed children and use their terminal
 results for dependent steps, rather than pretending to resume a native script
 cache. Existing authorized managed-child creation, child approvals and ownership
 remain T-2's implementation; the MCP adapter forwards their typed spec unchanged.
+[ADR 0143](0143-managed-agent-fork-and-continue.md) (proposed) maps forked context,
+worktree isolation and continuing a named child.
 
 The SDK's background-disable flag covers its automatic foreground-to-background
 path, while the host hook independently blocks explicit requests. Offline

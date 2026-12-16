@@ -40,6 +40,7 @@ decision, retain the old record and link both documents.
 - [0140: A team task's worktree lives until its work is merged](0140-team-worktree-lives-until-merge.md)
 - [0141: Rename the product to FaifoCode](0141-faifocode-rename.md)
 - [0142: A team member resumes its context when it returns to a task](0142-team-member-resumes-task-context.md)
+- [0143: A managed agent can fork its owner, continue an earlier child, and work in its own worktree](0143-managed-agent-fork-and-continue.md) (proposed)
 
 - [English UI and prompt-driven team content](2026-11-18-english-ui-team-content.md)
 - [The leader keeps its context, team messages arrive in batches, the leader can interrupt](2026-11-25-team-batched-delivery-and-leader-interrupt.md)
