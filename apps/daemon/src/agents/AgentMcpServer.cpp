@@ -468,11 +468,11 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
         // ADR 0114: the team tools only for a member; the daemon refuses them for others.
         QJsonArray listed = tools();
         // ADR 0143: an older Engine does not accept a continue, so its tool stays hidden.
-        const bool continues = call(QStringLiteral("daemon.hello"), {})
-                                   .value(QStringLiteral("managed_agent"))
-                                   .toObject()
-                                   .value(QStringLiteral("continue"))
-                                   .toBool();
+        const bool continues = advertiseMutation && call(QStringLiteral("daemon.hello"), {})
+                                                        .value(QStringLiteral("managed_agent"))
+                                                        .toObject()
+                                                        .value(QStringLiteral("continue"))
+                                                        .toBool();
         for (const auto& tool : background_tools::tools()) {
             const auto name = tool.toObject().value("name").toString();
             if (!advertiseMutation &&

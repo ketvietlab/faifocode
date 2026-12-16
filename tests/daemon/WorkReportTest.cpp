@@ -1017,8 +1017,9 @@ class WorkReportTest final : public QObject {
               QJsonObject{{"name", "work_report"}, {"arguments", call({item("a", "active")})}}}},
             daemon);
         QVERIFY(!answer.value("result").toObject().value("isError").toBool());
-        // tools/list asks whoami whether to add the team tools (ADR 0114).
-        QCOMPARE(operations, (QStringList{"agents.whoami", "agents.work_report"}));
+        // tools/list reads the Engine handshake (ADR 0143) and asks whoami whether to add the
+        // team tools (ADR 0114).
+        QCOMPARE(operations, (QStringList{"daemon.hello", "agents.whoami", "agents.work_report"}));
         QVERIFY(AgentBroker::isOperation("agents.work_report"));
     }
 };

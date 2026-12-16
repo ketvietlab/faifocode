@@ -1032,8 +1032,10 @@ class AgentMessagingTest final : public QObject {
                      .value("code")
                      .toInt(),
                  -32602);
-        // tools/list asks whoami whether to add the team tools (ADR 0114).
-        QCOMPARE(operations, (QStringList{"agents.whoami", "agents.whoami", "agents.send"}));
+        // tools/list reads the stored Engine handshake for the continue tool (ADR 0143) and asks
+        // whoami whether to add the team tools (ADR 0114).
+        QCOMPARE(operations,
+                 (QStringList{"daemon.hello", "agents.whoami", "agents.whoami", "agents.send"}));
         const auto callSchedule = [&](int id, const QString& name, const QJsonObject& arguments) {
             agent_mcp::handleMessage(
                 {{"jsonrpc", "2.0"},
@@ -1048,9 +1050,9 @@ class AgentMessagingTest final : public QObject {
         callSchedule(7, QStringLiteral("schedule_list"), {});
         callSchedule(8, QStringLiteral("schedule_cancel"),
                      {{QStringLiteral("id"), QStringLiteral("sched-1")}});
-        QCOMPARE(operations, (QStringList{"agents.whoami", "agents.whoami", "agents.send",
-                                          "agents.schedule_create", "agents.schedule_list",
-                                          "agents.schedule_cancel"}));
+        QCOMPARE(operations, (QStringList{"daemon.hello", "agents.whoami", "agents.whoami",
+                                          "agents.send", "agents.schedule_create",
+                                          "agents.schedule_list", "agents.schedule_cancel"}));
     }
 };
 
