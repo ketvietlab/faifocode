@@ -30,6 +30,12 @@ void MainWindow::setupSchedules() {
         break;
     }
 
+    if (machine_.isRemote()) {
+        // ADR 0144: schedules are not on Linux machines yet; This Mac's are never shown here.
+        schedulesAction_->setEnabled(false);
+        schedulesAction_->setToolTip(tr("Not available on Linux machines yet."));
+        return;
+    }
     auto* daemon = accountDaemon();
     auto* client = schedules_->client();
     client->setTransport([daemon](const QString& type, const QJsonObject& payload,

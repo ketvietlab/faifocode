@@ -51,7 +51,8 @@ Flickable {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: agentHost.agentAvailable ? "What will you create today?"
-                                           : "Codex is not available on this Mac."
+                  : agentHost.hostName.length > 0 ? "FaifoEngine is not reachable on " + agentHost.hostName + "."
+                  : "Codex is not available on this Mac."
             color: FaifoTheme.t.textMain
             wrapMode: Text.Wrap
             font.family: FaifoTheme.fontFamily

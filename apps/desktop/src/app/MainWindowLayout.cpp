@@ -1,5 +1,6 @@
 #include "app/MainWindow.h"
 
+#include "DaemonClient.h"
 #include "editor/EditorSplitPane.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -211,6 +212,11 @@ void MainWindow::setDistractionFree(const bool enabled) {
 
 void MainWindow::changeEvent(QEvent* event) {
     QMainWindow::changeEvent(event);
+    // ADR 0144: a repository registered on the machine (faifoctl workspace add) sends no notice;
+    // coming back to its window lists it.
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() && machine_.isRemote() &&
+        machine_.daemon != nullptr && machine_.daemon->isReady())
+        refreshMachineRepositories();
     if (event->type() != QEvent::WindowStateChange || fullScreenAction_ == nullptr) {
         return;
     }

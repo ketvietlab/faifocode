@@ -416,6 +416,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   route and state. On every `machinesChanged`, `MainWindowRemote.cpp` registers
   `LinuxMachinesSection::machineBackend(id)` in the window's `MachineSelection`
   through `syncBackends()`, so a picked Linux machine shows its own workspace.
+  ADR 0144 phase 1: in the app, a machine reached over SSH opens in its own
+  window instead (`MachineWindows`), with the Agent Workspace and sidebar over
+  that machine's daemon, Add repository on the machine and the Chat view; Git,
+  the editor and the terminal there are later phases.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores

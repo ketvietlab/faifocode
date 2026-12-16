@@ -256,7 +256,9 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowDetailActions.cpp
     src/app/MainWindowWorkReport.cpp
     src/app/MainWindowPullRequests.cpp
+    src/app/MachineWindows.cpp
     src/app/MainWindowMachine.cpp
+    src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowRemote.cpp
     src/app/MainWindowSidebar.cpp
     src/app/MainWindowRepositoryRemoval.cpp

@@ -1,3 +1,4 @@
+#include "DaemonClient.h"
 #include "FaifoDialog.h"
 #include "agent/CodexAppServer.h"
 #include "app/AgentConversationWidth.h"
@@ -138,6 +139,13 @@ void MainWindow::ensureAgentWorkspace() {
         if (lastPath == path)
             return;
         lastPath = path;
+        if (machine_.isRemote()) {
+            // ADR 0144: a path on the machine; its repository is the one the daemon listed.
+            agentWorkspace_->setRepositoryName(
+                QFileInfo(machineRepositoryByWorktree_.value(QDir::cleanPath(path), path))
+                    .fileName());
+            return;
+        }
         agentWorkspace_->setRepositoryName(
             QFileInfo(RepositoryRouter::cachedRepositoryRoot(path)).fileName());
         auto* lookup = new QFutureWatcher<QString>(agentWorkspace_);
@@ -150,9 +158,22 @@ void MainWindow::ensureAgentWorkspace() {
             &repositoryLookupPool_, [path] { return RepositoryRouter::repositoryRoot(path); }));
     };
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this, updateRepositoryName);
+    // Another folder clears the last conversation's execution path only after activePathChanged.
+    connect(agentWorkspace_, &AgentWorkspaceView::executionBranchChanged, this,
+            updateRepositoryName);
     updateRepositoryName();
     agentWorktreeCreator_ = new AgentWorktreeCreator(this);
-    agentManager_ = new AgentSessionManager(this);
+    if (machine_.isRemote()) {
+        // ADR 0144: the conversations of the machine's daemon, over the client its SSH backend
+        // shares. The server never starts or upgrades a daemon there.
+        auto* server = new CodexAppServer(machine_.daemon.data());
+        agentManager_ = new AgentSessionManager(server, this);
+        server->setParent(agentManager_);
+        agentManager_->setRemoteHost(true);
+        agentManager_->providerStatus()->setRemoteHost(machine_.name);
+    } else {
+        agentManager_ = new AgentSessionManager(this);
+    }
     connect(this, &QObject::destroyed,
             [owner = static_cast<QObject*>(this)] { WaitingBadge::instance().forget(owner); });
     setupSidebarStorage();
@@ -167,13 +188,17 @@ void MainWindow::ensureAgentWorkspace() {
                 // T-92: the execution context only; the conversation's sidebar group stays
                 // the repository it was created in.
                 agentWorkspace_->setRepositoryName(
-                    QFileInfo(sidebarRepositoryForPath(executionPath)).fileName());
+                    QFileInfo(machine_.isRemote()
+                                  ? machineRepositoryByWorktree_.value(
+                                        QDir::cleanPath(executionPath), executionPath)
+                                  : sidebarRepositoryForPath(executionPath))
+                        .fileName());
                 if (normalizedPath(executionPath) !=
                     normalizedPath(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
                     setFileContextWorktree(executionPath);
                 scheduleSidebarRefresh(true);
                 agentWorkspace_->setSessionState(agentManager_->title(path),
-                                                 QFileInfo(executionPath).isDir()
+                                                 agentManager_->worktreeExists(executionPath)
                                                      ? agentManager_->status(path)
                                                      : QStringLiteral("Worktree missing"),
                                                  agentManager_->isRunning(path));
@@ -190,6 +215,8 @@ void MainWindow::ensureAgentWorkspace() {
         const auto role =
             agentWorkspace_->teamRoles().value(conversationSessionId(path, conversation)).toMap();
         if (!role.value(QStringLiteral("integration_branch")).toString().isEmpty())
+            return;
+        if (refuseOnMachine(tr("Choosing a worktree")))
             return;
         QStringList roots = RepositoryRouter::cachedRecentRepositories();
         const auto currentRepository = sidebarRepositoryForPath(agentWorkspace_->executionPath());
@@ -234,6 +261,8 @@ void MainWindow::ensureAgentWorkspace() {
     workspaceSplit_->insertWidget(0, agentWorkspace_);
     agentWorkspace_->applyColorScheme(theme_.colorScheme(),
                                       appearanceSettings_.interfaceZoomPercent);
+    if (machine_.isRemote())
+        agentWorkspace_->setHostName(machine_.name);
     agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
     // ADR 0027: `#` completion lists every numbered conversation on this computer.
     agentWorkspace_->setConversationDirectory(
@@ -314,6 +343,12 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(
         agentWorkspace_, &AgentWorkspaceView::worktreeActivated, this, [this](const QString& path) {
+            if (machine_.isRemote()) {
+                // ADR 0144: the machine's worktree; the daemon decides whether it still exists.
+                agentWorkspace_->setActivePath(path);
+                agentManager_->activate(path);
+                return;
+            }
             if (!QFileInfo(path).isDir()) {
                 agentWorkspace_->setActivePath(path);
                 agentManager_->activate(path);
@@ -379,6 +414,8 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::steeringFinished, agentWorkspace_,
             &AgentWorkspaceView::finishSteering);
     connect(agentWorkspace_, &AgentWorkspaceView::terminalRequested, this, [this] {
+        if (refuseOnMachine(tr("The terminal")))
+            return;
         if (!QFileInfo(agentWorkspace_->activePath()).isDir()) {
             statusBar()->showMessage(
                 QStringLiteral("Worktree missing. Restore the folder to open a terminal."), 7000);
@@ -923,6 +960,18 @@ void MainWindow::removeNextPendingLinkedWorktree() {
 void MainWindow::refreshAgentWorktrees() {
     updateAtlasActivity();
     if (agentWorkspace_ == nullptr) {
+        return;
+    }
+    if (machine_.isRemote()) {
+        // ADR 0144: the machine's worktrees are its daemon's; none of This Mac's Git state.
+        scheduleSidebarRefresh();
+        if (agentManager_ != nullptr) {
+            const QString path = agentWorkspace_->activePath();
+            agentWorkspace_->setSessionState(agentManager_->title(path),
+                                             agentManager_->status(path),
+                                             agentManager_->isRunning(path));
+            agentWorkspace_->setWorkingDetail(agentManager_->workingDetail(path));
+        }
         return;
     }
     const QStringList archivedValues =

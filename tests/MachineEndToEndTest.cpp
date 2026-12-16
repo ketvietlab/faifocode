@@ -1,9 +1,12 @@
+#include "FaifoDialog.h"
 #include "FaifoSidebarTree.h"
+#include "FaifoTextField.h"
 #include "FakeCodex.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "machine/MachineComposition.h"
 #include "machine/MachineSelection.h"
@@ -25,10 +28,12 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QSettings>
 #include <QStandardItemModel>
 #include <QStandardPaths>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -461,6 +466,182 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
         QVERIFY(window.machineComposition()->sidebarRepositories().isEmpty());
         QTRY_VERIFY(!sidebarTitles(window).join('\n').contains("approve"));
+    }
+
+    // ADR 0144: with the app's window registry, picking a machine reached over SSH opens its
+    // own window. That window is the same workbench over the machine's daemon: its sidebar lists
+    // the machine's conversations, a turn goes to the machine's provider, the surfaces that
+    // still read This Mac refuse, and it closes when Connections forgets the machine.
+    void aLinuxMachineOverSshOpensItsOwnWindow() {
+        SshFixture fixture;
+        if (!fixture.start(true, false))
+            QSKIP(qPrintable(fixture.skip));
+        fixture.trust(fixture.hostKey);
+        const QString worktree = fixture.path("worktree");
+        QVERIFY(QDir().mkpath(worktree));
+        LoopbackDaemon daemon(fixture);
+        QVERIFY(daemon.start());
+        const SshTarget target{"fixture", {}, 0};
+        {
+            SshMachineStore saved(fixture.path("machines.json"));
+            QVERIFY(saved.add(target));
+        }
+        LinuxMachines machines;
+        machines.attachSshBackend(
+            fixture.path("machines.json"), [&fixture](const SshTarget& machine) {
+                return std::make_unique<SshTunnelLink>(machine, fixture.options());
+            });
+        LinuxMachineModel& model = *machines.model();
+        LinuxSshMachines& ssh = *machines.ssh_;
+        QStringList listed;
+        connect(&machines, &LinuxMachines::machinesChanged, this,
+                [&listed](const QStringList& ids, const QStringList&) { listed = ids; });
+
+        ThemeManager theme(*qApp);
+        MachineWindows windows(machines, [&](const WindowMachine& machine) {
+            auto* window = new MainWindow(theme, machine);
+            window->setAttribute(Qt::WA_DeleteOnClose);
+            window->useLinuxMachines(&machines);
+            window->resize(1100, 760);
+            return window;
+        });
+        const QPointer<MainWindow> mac = windows.showThisMac();
+        QVERIFY(mac != nullptr);
+        mac->openFolder(workspace_.path());
+        auto* macBar = mac->findChild<ActivityBar*>();
+
+        QCOMPARE(model.machines().size(), 1);
+        model.requestConnect(model.machines().first().id);
+        QTRY_VERIFY_WITH_TIMEOUT(!listed.isEmpty() && ssh.backend(listed.first()) != nullptr &&
+                                     ssh.backend(listed.first())->connectionState() ==
+                                         State::Connected,
+                                 patience);
+        const QString machineId = listed.first();
+        SshMachineBackend* backend = ssh.backend(machineId);
+        struct Started {
+            bool done{false};
+            QString error;
+        } seeded;
+        backend->startTurn(
+            {}, -1, {{"worktree_path", worktree}, {"prompt", "continue"}},
+            [&seeded](const QJsonObject&, const QString& error) { seeded = {true, error}; });
+        QTRY_VERIFY_WITH_TIMEOUT(seeded.done, patience);
+        QVERIFY2(seeded.error.isEmpty(), qPrintable(seeded.error));
+        const auto turns = [&fixture] {
+            QFile log(fixture.path("provider.log"));
+            if (!log.open(QIODevice::ReadOnly))
+                return 0;
+            int count = 0;
+            for (const QByteArray& line : log.readAll().split('\n'))
+                count += line.startsWith("turn:") ? 1 : 0;
+            return count;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(turns(), 1, patience);
+
+        // The This Mac window's picker opens the machine's window and stays on This Mac.
+        QTRY_VERIFY(pick(macBar, machineId));
+        const QPointer<MainWindow> remote = windows.machineWindow(machineId);
+        QVERIFY(remote != nullptr);
+        QVERIFY(remote != mac);
+        QCOMPARE(machinePicker(macBar)->currentData().toString(), QStringLiteral("local"));
+        QVERIFY(!shown(mac->findChild<MachineWorkspaceView*>()));
+        QCOMPARE(remote->windowMachine().id, machineId);
+        QVERIFY(remote->windowTitle().contains(remote->windowMachine().name));
+        auto* remoteBar = remote->findChild<ActivityBar*>();
+        QTRY_COMPARE(machinePicker(remoteBar)->currentData().toString(), machineId);
+
+        // The machine window's Agent Workspace and sidebar are the machine's.
+        auto* agent = remote->findChild<AgentWorkspaceView*>("agentWorkspaceView");
+        QTRY_VERIFY(shown(agent));
+        QTRY_VERIFY(agent->agentAvailable());
+        QCOMPARE(agent->hostName(), remote->windowMachine().name);
+        QTRY_VERIFY_WITH_TIMEOUT(sidebarTitles(*remote).contains(QStringLiteral("continue")),
+                                 patience);
+        faifo::SidebarRow* row = nullptr;
+        for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
+            if (candidate->isVisibleTo(remote) && candidate->text() == QStringLiteral("continue"))
+                row = candidate;
+        QVERIFY(row != nullptr);
+        QTest::mouseClick(row, Qt::LeftButton);
+        QTRY_VERIFY_WITH_TIMEOUT(!agent->activePath().isEmpty(), patience);
+        QCOMPARE(QFileInfo(agent->activePath()).canonicalFilePath(),
+                 QFileInfo(worktree).canonicalFilePath());
+        // A turn from the window reaches the machine's provider (FakeCodex), not This Mac's.
+        QStringList messages;
+        connect(remote->statusBar(), &QStatusBar::messageChanged, this,
+                [&messages](const QString& message) {
+                    if (!message.isEmpty())
+                        messages.append(message);
+                });
+        // As the user does: while the machine's history still loads, the window says so and
+        // the prompt is sent again once it has.
+        const auto send = [&] {
+            if (turns() == 2)
+                return true;
+            if (messages.isEmpty() || messages.constLast().startsWith("Please wait")) {
+                messages.clear();
+                emit agent->promptSubmitted(QStringLiteral("from the machine window"));
+            }
+            return false;
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(send(), qPrintable(messages.join(" | ")), patience);
+        screenshot(remote, "ssh-machine-window");
+
+        // What has not moved to the machine refuses there and keeps the conversation.
+        emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
+        QVERIFY(shown(agent));
+        QVERIFY(remote->statusBar()->currentMessage().contains(
+            QStringLiteral("Not available on Linux machines yet.")));
+        auto* explorer = remote->findChild<QAction*>(QStringLiteral("explorerAction"));
+        QVERIFY(explorer != nullptr && !explorer->isEnabled());
+        // The conversation's view switch is there; Git and Editor refuse and keep the chat.
+        QVERIFY(agent->conversationViewsEnabled());
+        auto* gitView = remote->findChild<QAction*>(QStringLiteral("gitViewAction"));
+        QVERIFY(gitView != nullptr);
+        gitView->trigger();
+        QVERIFY(remote->statusBar()->currentMessage().startsWith(QStringLiteral("Git View: ")));
+        QCOMPARE(agent->conversationView(), QStringLiteral("chat"));
+        QVERIFY(shown(agent));
+
+        // Add repository asks for a path on the machine; its daemon registers the checkout
+        // and the window opens it. A folder that is not a checkout's root keeps the dialog.
+        const QString second = fixture.path("second");
+        QVERIFY(QDir().mkpath(second + "/sub"));
+        QProcess git;
+        git.setWorkingDirectory(second);
+        git.start("git", {"init", "-q"});
+        QVERIFY(git.waitForFinished(10'000) && git.exitCode() == 0);
+        auto* add = remoteBar->findChild<QAbstractButton*>("productAddRepositoryButton");
+        QVERIFY(add != nullptr && add->isEnabled());
+        add->click();
+        QPointer<faifo::Dialog> dialog =
+            remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+        QVERIFY(dialog != nullptr);
+        auto* path = dialog->findChild<faifo::TextField*>("machineRepositoryPath");
+        auto* confirm = dialog->findChild<QAbstractButton*>("machineRepositoryAdd");
+        QVERIFY(path != nullptr && confirm != nullptr);
+        path->setText(second + "/sub");
+        confirm->click();
+        QTRY_VERIFY_WITH_TIMEOUT(confirm->isEnabled(), patience);
+        QVERIFY(dialog != nullptr);
+        path->setText(second);
+        confirm->click();
+        QTRY_VERIFY_WITH_TIMEOUT(dialog == nullptr, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(agent->activePath()).canonicalFilePath(),
+                                  QFileInfo(second).canonicalFilePath(), patience);
+        QCOMPARE(agent->repositoryName(), QStringLiteral("second"));
+
+        // Picking the machine again raises the same window; This Mac from there goes back.
+        QVERIFY(windows.openMachine(machineId));
+        QCOMPARE(windows.machineWindow(machineId), remote.data());
+        QVERIFY(pick(remoteBar, QStringLiteral("local")));
+        QCOMPARE(machinePicker(remoteBar)->currentData().toString(), machineId);
+
+        // Connections forgets the machine: its window closes before the backend goes away.
+        model.requestRemove(machineId);
+        QTRY_VERIFY_WITH_TIMEOUT(remote == nullptr, patience);
+        QVERIFY(mac != nullptr);
+        delete mac.data();
     }
 
     void aLinuxMachineOverTheRelayDrivesTheWindow() {

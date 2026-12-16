@@ -7,6 +7,7 @@
 #include <QJsonValue>
 #include <QMap>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QStringList>
 #include <QVariantList>
@@ -29,7 +30,9 @@ class DaemonClient;
 // workspace. It has two transports:
 // - daemon (default constructor): the application's only mode. Calls and journal events go
 //   through remote::DaemonClient (CodexAppServerDaemonSessions.cpp,
-//   CodexAppServerDaemonEvents.cpp).
+//   CodexAppServerDaemonEvents.cpp). The default constructor owns a client for This Mac's
+//   daemon; a machine window (ADR 0144) passes the client of the machine it shows, which it
+//   neither owns nor replaces.
 // - direct (executable constructor): a codex app-server child process over stdio
 //   (CodexAppServerProcess.cpp). Only tests use it, with a fake executable.
 class CodexAppServer final : public QObject {
@@ -39,6 +42,8 @@ class CodexAppServer final : public QObject {
     using ResponseCallback = std::function<void(const QJsonObject&, const QString&)>;
 
     explicit CodexAppServer(QObject* parent = nullptr);
+    // Daemon mode over another machine's client (ADR 0144), shared with that machine's backend.
+    explicit CodexAppServer(remote::DaemonClient* machineDaemon, QObject* parent = nullptr);
     // Direct mode, for tests: runs `executable` as a codex app-server.
     explicit CodexAppServer(const QString& executable, QObject* parent = nullptr);
     ~CodexAppServer() override;
@@ -46,7 +51,7 @@ class CodexAppServer final : public QObject {
     [[nodiscard]] bool isAvailable() const noexcept;
     [[nodiscard]] bool isReady() const noexcept;
     [[nodiscard]] QString executable() const;
-    [[nodiscard]] bool usesDaemon() const noexcept { return daemon_ != nullptr; }
+    [[nodiscard]] bool usesDaemon() const noexcept { return daemonMode_; }
     [[nodiscard]] QVariantMap backgroundTaskAccess() const;
     [[nodiscard]] bool hasCompactWindowSupport() const noexcept;
     [[nodiscard]] bool hasArchiveSupport() const noexcept;
@@ -152,7 +157,7 @@ class CodexAppServer final : public QObject {
                                   ResponseCallback callback);
     void setReady(bool ready);
     void setupProcessTransport();
-    void setupDaemonTransport();
+    void setupDaemonTransport(remote::DaemonClient* machineDaemon = nullptr);
     void daemonCall(const QString& method, const QJsonObject& params, ResponseCallback callback);
     void refreshDaemonSessions();
     void readDaemonSessionCatalogPage(quint64 epoch, ResponseCallback callback);
@@ -202,7 +207,11 @@ class CodexAppServer final : public QObject {
     bool daemonHasTranscriptAfterCursor_{false};
     int daemonTranscriptWindowMaxTurns_{3};
     bool daemonHasLargeEvents_{false};
-    remote::DaemonClient* daemon_{nullptr};
+    // Owned (This Mac) or shared (a machine window); cleared if a shared client goes away.
+    QPointer<remote::DaemonClient> daemon_;
+    // Set for good by setupDaemonTransport(): a shared client that went away leaves the server
+    // in daemon mode with no daemon, so its calls fail instead of starting a provider process.
+    bool daemonMode_{false};
     struct DaemonSession final {
         QString cwd;
         qint64 contextRevision{1};

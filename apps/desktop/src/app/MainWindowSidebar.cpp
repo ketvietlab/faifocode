@@ -127,6 +127,10 @@ void MainWindow::refreshSidebarRepositories() {
     QElapsedTimer timer;
     if (trace)
         timer.start();
+    if (machine_.isRemote()) {
+        refreshMachineSidebar();
+        return;
+    }
     if (selectedMachineId_ != QStringLiteral("local")) {
         // ADR 0119: the selected machine's lists, never This Mac's.
         activityBar_->setRepositories(machines_ != nullptr ? machines_->sidebarRepositories()
@@ -283,6 +287,25 @@ void MainWindow::openSidebarConversation(const QString& worktreePath,
         setMachineWorkspaceVisible(true);
         if (machines_->shown() && !conversationId.isEmpty())
             machines_->existingView()->openConversation(conversationId);
+        return;
+    }
+    if (machine_.isRemote()) {
+        // ADR 0144: a path on the machine. The daemon says whether its worktree still exists.
+        const QString path = QDir::cleanPath(worktreePath);
+        if (worktreePath.isEmpty() || conversationId.isEmpty())
+            return;
+        setAgentWorkspaceVisible(true);
+        navigatingConversationId_ = conversationId;
+        if (path != QDir::cleanPath(workspaceRoot_))
+            openWorkspaceFolder(path, false);
+        navigatingConversationId_.clear();
+        if (agentWorkspace_ != nullptr)
+            agentWorkspace_->setActivePath(path);
+        if (agentManager_ != nullptr) {
+            agentManager_->activate(path, true, conversationId);
+            agentManager_->selectConversation(path, conversationId);
+        }
+        scheduleSidebarRefresh();
         return;
     }
     const QString path = normalizedPath(worktreePath);

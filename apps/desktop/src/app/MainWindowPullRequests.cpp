@@ -24,7 +24,7 @@ PullRequestsPane* pullRequestsPane(QTabWidget* tabs) {
 } // namespace
 
 void MainWindow::openAgentPullRequestsTab() {
-    if (!agentWorkspaceMode_)
+    if (!agentWorkspaceMode_ || refuseOnMachine(tr("Pull requests")))
         return;
     if (compactConversationWindow_)
         setCompactConversationWindow(false);
@@ -43,6 +43,9 @@ void MainWindow::openAgentPullRequestsTab() {
 }
 
 void MainWindow::syncPullRequestScope() {
+    // ADR 0144: This Mac's pull request feed never follows a machine window.
+    if (machine_.isRemote())
+        return;
     if (!pullRequestFeed_) {
         if (!agentWorkspaceMode_ && !teamPage_)
             return;

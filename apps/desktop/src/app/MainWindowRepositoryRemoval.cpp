@@ -49,6 +49,10 @@ void setDetails(faifo::Dialog* dialog, const QString& text, const QString& name)
 } // namespace
 
 void MainWindow::setupRepositoryRemoval() {
+    // ADR 0144: a machine window lists the machine's repositories; This Mac's removals and the
+    // removal action do not apply there.
+    if (machine_.isRemote())
+        return;
     const auto cached = QSettings().value(removedKey).toStringList();
     removedSidebarRepositories_ = QSet<QString>(cached.cbegin(), cached.cend());
     auto* daemon = accountDaemon();

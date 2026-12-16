@@ -118,8 +118,9 @@ void MainWindow::installConversationViewActions(QMenu* viewMenu) {
 
 bool MainWindow::conversationViewsAvailable() const {
     // A remote machine's conversation has its own workspace and keeps the chat.
+    // ADR 0144: a machine window keeps the chat until Git and the editor reach the machine.
     return agentWorkspace_ != nullptr && selectedMachineId_ == QStringLiteral("local") &&
-           !agentWorkspace_->transcriptOnly();
+           !machine_.isRemote() && !agentWorkspace_->transcriptOnly();
 }
 
 QString MainWindow::conversationViewKey() const {
@@ -136,12 +137,22 @@ View MainWindow::conversationView() const {
 }
 
 void MainWindow::showConversationView(const View view, const bool fillEditor) {
+    // ADR 0144: a machine window offers the switch, but Git and Editor wait for Git and the
+    // files to reach the machine; the switch stays on Chat.
+    if (view != View::Chat &&
+        refuseOnMachine(view == View::Git ? tr("Git View") : tr("Editor View"))) {
+        applyConversationView();
+        return;
+    }
     if (compactConversationWindow_ && view != View::Chat)
         setCompactConversationWindow(false);
     if (!agentWorkspaceMode_)
         setAgentWorkspaceVisible(true);
-    if (!agentWorkspaceMode_ || !conversationViewsAvailable())
+    if (!agentWorkspaceMode_ || !conversationViewsAvailable()) {
+        if (agentWorkspaceMode_)
+            applyConversationView();
         return;
+    }
     conversationViewKey_ = conversationViewKey();
     if (view == View::Chat) {
         conversationViews_.remove(conversationViewKey_);
@@ -184,8 +195,11 @@ void MainWindow::applyConversationView() {
     if (agentWorkspace_ == nullptr)
         return;
     const View view = conversationView();
-    agentWorkspace_->setConversationView(
-        conversation_view::name(view), conversationViewsAvailable() && !compactConversationWindow_);
+    // A machine window shows the switch too; showConversationView refuses its Git and Editor.
+    const bool switchShown =
+        conversationViewsAvailable() || (machine_.isRemote() && !agentWorkspace_->transcriptOnly());
+    agentWorkspace_->setConversationView(conversation_view::name(view),
+                                         switchShown && !compactConversationWindow_);
     for (QAction* action : std::as_const(conversationViewActions_)) {
         const QSignalBlocker blocker(action);
         action->setChecked(agentWorkspaceMode_ &&

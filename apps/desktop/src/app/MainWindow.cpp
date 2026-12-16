@@ -83,6 +83,9 @@ QString normalizedPath(const QString& path) {
 } // namespace
 
 MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
+    : MainWindow(theme, WindowMachine{}, parent) {}
+
+MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent)
     : QMainWindow(parent), theme_(theme), appearanceSettings_(AppearanceSettings::load()),
       viewOptions_(EditorViewOptions::load()), activityBar_(new ActivityBar(this)),
       mainSplit_(new QSplitter(Qt::Vertical, this)),
@@ -92,6 +95,8 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
       cursorPositionLabel_(new QLabel(QStringLiteral("Ln 1, Col 1"), this)),
       documentStateLabel_(new QLabel(QStringLiteral("New"), this)),
       gitButton_(new QToolButton(this)) {
+    // First: setting up Teams, Schedules and the account reads the window's machine.
+    machine_ = std::move(machine);
     repositoryLookupPool_.setMaxThreadCount(2);
     theme_.setInterfaceScale(appearanceSettings_.interfaceFontSizePixels,
                              appearanceSettings_.interfaceZoomPercent);
@@ -424,6 +429,8 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     if (qEnvironmentVariableIsSet("FAIFOCODE_OPEN_REMOTE_WORKSPACE")) {
         QTimer::singleShot(0, this, [this] { setRemoteWorkspaceVisible(true); });
     }
+    if (machine_.isRemote())
+        setupMachineWindow();
 }
 
 MainWindow::~MainWindow() {
@@ -549,6 +556,21 @@ void MainWindow::openFolder(const QString& folderPath) {
 }
 
 void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool explicitlyOpened) {
+    if (machine_.isRemote()) {
+        // ADR 0144: a folder on the machine. Its conversations open here; Files, Source Control
+        // and Atlas are not on the machine yet, and nothing of it is resolved on This Mac or
+        // remembered among This Mac's recent folders.
+        Q_UNUSED(explicitlyOpened)
+        workspaceRoot_ = QDir::cleanPath(folderPath);
+        repositoryDisplayRoot_ = machineRepositoryByWorktree_.value(workspaceRoot_, workspaceRoot_);
+        fileContextRoot_.clear();
+        scheduleSidebarRefresh(true);
+        ensureAgentWorkspace();
+        syncAgentWorkspaceContext(true);
+        setWindowTitle(QStringLiteral("%1 — %2 — FaifoCode Pro")
+                           .arg(QFileInfo(workspaceRoot_).fileName(), machine_.name));
+        return;
+    }
     const QFileInfo folder(folderPath);
     if (!folder.isDir()) {
         QMessageBox::critical(this, QStringLiteral("Unable to open folder"),
@@ -604,6 +626,8 @@ void MainWindow::setShellMode(const ActivityBar::Mode mode) {
 }
 
 bool MainWindow::restoreLastWorkspace() {
+    if (machine_.isRemote())
+        return false;
     const QString path = QSettings().value(QStringLiteral("workspace/lastRoot")).toString();
     if (path.isEmpty() || !QFileInfo(path).isDir()) {
         return false;

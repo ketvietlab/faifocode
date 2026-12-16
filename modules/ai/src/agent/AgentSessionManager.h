@@ -34,6 +34,15 @@ class AgentSessionManager final : public QObject {
     explicit AgentSessionManager(CodexAppServer* server, QObject* parent = nullptr);
     ~AgentSessionManager() override;
 
+    // ADR 0144: the conversations of a machine reached over SSH. Paths are that host's: they are
+    // normalized lexically and never resolved or checked on this computer; whether a worktree
+    // still exists is the host daemon's to say. Set before the first activation.
+    void setRemoteHost(bool remote) { remoteHost_ = remote; }
+    [[nodiscard]] bool isRemoteHost() const noexcept { return remoteHost_; }
+    // Whether a worktree folder exists where the conversations run. A remote host's folders are
+    // assumed present: its daemon refuses work in one that is gone and the error is shown.
+    [[nodiscard]] bool worktreeExists(const QString& path) const;
+
     [[nodiscard]] bool isAvailable() const noexcept;
     [[nodiscard]] bool isRestoring() const noexcept { return restoring_; }
     CodexRateLimits* rateLimits() const { return rateLimits_; }
@@ -213,9 +222,9 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] SessionPtr ensureSession(const QString& worktreePath);
     // The composer's attachments as provider input after `text`: images by path (and as file
     // URLs for the transcript), text files folded into the text. Returns why one cannot be sent.
-    [[nodiscard]] static QString attachmentInput(const QVariantList& attachments,
-                                                 const QString& text, QJsonArray& input,
-                                                 QStringList& imageSources, bool pinImages = false);
+    [[nodiscard]] QString attachmentInput(const QVariantList& attachments, const QString& text,
+                                          QJsonArray& input, QStringList& imageSources,
+                                          bool pinImages = false) const;
     [[nodiscard]] SessionPtr sessionForThread(const QString& threadId) const;
     [[nodiscard]] bool isForkable(const SessionPtr& session) const;
     void ensureThread(const SessionPtr& session);
@@ -421,7 +430,11 @@ class AgentSessionManager final : public QObject {
     // Work report reads that failed, often because the daemon had not listed its sessions yet.
     // Each is tried once more when the daemon finishes restoring.
     QSet<QString> workReportReadsToRetry_;
-    [[nodiscard]] static QString normalizedPath(const QString& path);
+    // This computer's canonical path, or the remote host's path cleaned lexically.
+    [[nodiscard]] QString normalizedPath(const QString& path) const;
+    // A path on This Mac, canonical; normalizedPath() for a remote host is lexical only.
+    [[nodiscard]] static QString localPath(const QString& path);
+    bool remoteHost_{false};
 
     CodexAppServer* server_{nullptr};
     // The server may outlive the manager (or, as its child, be destroyed after the members its

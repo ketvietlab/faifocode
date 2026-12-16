@@ -801,7 +801,13 @@ real `faifoengine` with FakeCodex; the hosted service case uses
 `tests/daemon/SyntheticRelay.h` and in-memory credentials. Set
 `FAIFOCODE_E2E_SCREENSHOTS=<folder>` to save the Connections page, the window and
 the open machine picker for each route (the PR evidence under
-`mockups/qt/evidence/linux-e2e/`).
+`mockups/qt/evidence/linux-e2e/`). Its ADR 0144 case gives the same SSH fixture
+to `MachineWindows`: picking the machine in a This Mac window opens the
+machine's own window, whose sidebar lists the machine's conversation, whose turn
+reaches the machine's FakeCodex, whose Explorer and Git view refuse, whose Add
+repository registers a checkout on the machine (and keeps the dialog for a
+folder that is not a checkout's root), and which closes when Connections
+removes the machine.
 
 `faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's

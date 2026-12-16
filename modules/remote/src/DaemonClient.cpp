@@ -236,7 +236,10 @@ DaemonClient::~DaemonClient() {
     queued_.clear();
 }
 
-bool DaemonClient::isAvailable() const noexcept { return !daemonExecutable().isEmpty(); }
+// A remote client's daemon is installed on its host; whether it runs is the route's to report.
+bool DaemonClient::isAvailable() const noexcept {
+    return adopted_ || !daemonExecutable().isEmpty();
+}
 
 bool DaemonClient::isReady() const noexcept { return ready_; }
 

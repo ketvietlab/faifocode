@@ -77,9 +77,10 @@ void MainWindow::ensureRemoteControl() {
                 auto* section = remoteControl_->linuxMachines();
                 machineComposition()->selection()->syncBackends(
                     ids, [section](const QString& id) { return section->machineBackend(id); });
-                activityBar_->setMachines(choices, labels, selectedMachineId_);
-                activityBar_->setRemoteMachineSelected(selectedMachineId_ !=
-                                                       QStringLiteral("local"));
+                // ADR 0144: a machine window's picker always shows its own machine.
+                const QString shown = machine_.isRemote() ? machine_.id : selectedMachineId_;
+                activityBar_->setMachines(choices, labels, shown);
+                activityBar_->setRemoteMachineSelected(shown != QStringLiteral("local"));
                 refreshSidebarRepositories();
             });
     connect(remoteControl_, &RemoteControlView::accountChanged, activityBar_,

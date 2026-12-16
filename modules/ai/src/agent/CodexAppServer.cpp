@@ -26,13 +26,20 @@ namespace faifocode {
 
 CodexAppServer::CodexAppServer(QObject* parent) : QObject(parent) { setupDaemonTransport(); }
 
+CodexAppServer::CodexAppServer(remote::DaemonClient* machineDaemon, QObject* parent)
+    : QObject(parent) {
+    setupDaemonTransport(machineDaemon);
+}
+
 CodexAppServer::CodexAppServer(const QString& executable, QObject* parent)
     : QObject(parent), executable_(executable), process_(new QProcess(this)) {
     setupProcessTransport();
 }
 
 bool CodexAppServer::isAvailable() const noexcept {
-    return daemon_ ? (daemon_->isReady() || daemon_->isAvailable()) : !executable_.isEmpty();
+    if (daemonMode_)
+        return daemon_ != nullptr && (daemon_->isReady() || daemon_->isAvailable());
+    return !executable_.isEmpty();
 }
 
 bool CodexAppServer::isReady() const noexcept { return ready_; }
@@ -49,7 +56,7 @@ QString CodexAppServer::executable() const { return executable_; }
 
 void CodexAppServer::call(const QString& method, const QJsonObject& params,
                           ResponseCallback callback) {
-    if (daemon_ != nullptr) {
+    if (daemonMode_) {
         daemonCall(method, params, std::move(callback));
         return;
     }
@@ -84,7 +91,7 @@ void CodexAppServer::call(const QString& method, const QJsonObject& params,
 }
 
 void CodexAppServer::notify(const QString& method, const QJsonObject& params) {
-    if (daemon_ != nullptr) {
+    if (daemonMode_) {
         Q_UNUSED(method)
         Q_UNUSED(params)
         return;
@@ -100,7 +107,9 @@ void CodexAppServer::respondToUserInput(const QJsonValue& requestId, const QJson
     if (requestId.isUndefined() || requestId.isNull()) {
         return;
     }
-    if (daemon_ != nullptr) {
+    if (daemonMode_) {
+        if (daemon_ == nullptr)
+            return;
         const QString approvalId = requestId.toString();
         const PendingDaemonApproval approval = daemonApprovals_.value(approvalId);
         auto session = daemonSessions_.find(approval.sessionId);
@@ -203,7 +212,7 @@ void CodexAppServer::respondToUserInput(const QJsonValue& requestId, const QJson
 
 void CodexAppServer::rejectUserInput(const QJsonValue& requestId, const QString& code,
                                      const QString& message) {
-    if (requestId.isUndefined() || requestId.isNull() || daemon_ != nullptr)
+    if (requestId.isUndefined() || requestId.isNull() || daemonMode_)
         return;
     sendObject(
         {{QStringLiteral("id"), requestId},
@@ -214,7 +223,7 @@ void CodexAppServer::rejectUserInput(const QJsonValue& requestId, const QString&
 }
 
 void CodexAppServer::stop() {
-    if (daemon_ != nullptr) {
+    if (daemonMode_) {
         setReady(false);
         return;
     }

@@ -473,13 +473,24 @@ void AgentSessionManager::applyModelOverride(QJsonObject& params, const bool inc
     }
 }
 
-QString AgentSessionManager::normalizedPath(const QString& path) {
+QString AgentSessionManager::normalizedPath(const QString& path) const {
     if (path.isEmpty()) {
         return {};
     }
+    // ADR 0144: a path on the machine is never resolved against This Mac's disk.
+    return remoteHost_ ? QDir::cleanPath(path) : localPath(path);
+}
+
+QString AgentSessionManager::localPath(const QString& path) {
+    if (path.isEmpty())
+        return {};
     const QFileInfo info(path);
     const QString canonical = info.canonicalFilePath();
     return QDir::cleanPath(canonical.isEmpty() ? info.absoluteFilePath() : canonical);
+}
+
+bool AgentSessionManager::worktreeExists(const QString& path) const {
+    return remoteHost_ ? !path.isEmpty() : QFileInfo(path).isDir();
 }
 
 } // namespace faifocode

@@ -8,8 +8,11 @@
 
 namespace faifocode::provider_setup {
 namespace {
-// The guide names the computer the way its system does.
-QString thisComputer() {
+// The guide names the computer the way its system does; a Linux machine's window (ADR 0144)
+// names that machine, where the provider runs.
+QString thisComputer(const QString& remoteHost) {
+    if (!remoteHost.isEmpty())
+        return remoteHost;
 #if defined(Q_OS_MACOS)
     return QCoreApplication::translate("ProviderSetupGuide", "this Mac");
 #else
@@ -18,7 +21,9 @@ QString thisComputer() {
 }
 
 // `codex login --with-api-key` reads the key on standard input (OpenAI's Codex auth docs).
-QString codexApiKeyLogin() {
+QString codexApiKeyLogin(const bool remote) {
+    if (remote)
+        return QStringLiteral("printenv OPENAI_API_KEY | codex login --with-api-key");
 #if defined(Q_OS_WIN)
     return QStringLiteral("$env:OPENAI_API_KEY | codex login --with-api-key");
 #else
@@ -125,16 +130,19 @@ QString resetText(const qint64 secondsSinceEpoch) {
                   QStringLiteral("MMM d 'at' HH:mm"));
 }
 
-QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, const QString& model) {
+QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, const QString& model,
+                  const QString& remoteHost) {
     const QString id = provider.value(QStringLiteral("provider")).toString();
     if (id == QStringLiteral("copilot")) {
 #if defined(Q_OS_WIN)
-        const QString platform = QStringLiteral("windows");
+        QString platform = QStringLiteral("windows");
 #elif defined(Q_OS_MACOS)
-        const QString platform = QStringLiteral("macos");
+        QString platform = QStringLiteral("macos");
 #else
-        const QString platform = QStringLiteral("linux");
+        QString platform = QStringLiteral("linux");
 #endif
+        if (!remoteHost.isEmpty())
+            platform = QStringLiteral("linux");
         if (const auto result = copilotGuide(provider, turnError, platform); !result.isEmpty())
             return result;
     }
@@ -179,10 +187,10 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                      id == QStringLiteral("cursor")
                          ? tr("FaifoCode runs Cursor through the Cursor CLI on %1 and couldn't "
                               "find it. The Cursor app alone is not enough.")
-                               .arg(thisComputer())
+                               .arg(thisComputer(remoteHost))
                          : tr("FaifoCode runs Codex through the Codex CLI on %1 and couldn't "
                               "find it.")
-                               .arg(thisComputer()));
+                               .arg(thisComputer(remoteHost)));
         value.insert(QStringLiteral("error"), firstLine(message));
         value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
         steps << step(tr("Install the %1 in a terminal.").arg(cli), install)
@@ -233,7 +241,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                          tr("Cursor is installed but the Cursor CLI has no account on %1. "
                             "The Cursor app signs in separately, and FaifoCode does not store "
                             "Cursor credentials.")
-                             .arg(thisComputer()));
+                             .arg(thisComputer(remoteHost)));
             steps << step(tr("Sign in in a terminal with the account that has your Cursor plan. "
                              "A browser window opens."),
                           login);
@@ -241,12 +249,12 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
             value.insert(QStringLiteral("reason"),
                          tr("Codex is installed but has no account on %1. FaifoCode uses the "
                             "CLI's own sign-in and does not store Codex credentials.")
-                             .arg(thisComputer()));
+                             .arg(thisComputer(remoteHost)));
             steps << step(tr("Sign in in a terminal. A browser window opens for your ChatGPT "
                              "account."),
                           login)
                   << step(tr("Using an OpenAI API key instead? Pass it on standard input."),
-                          codexApiKeyLogin());
+                          codexApiKeyLogin(!remoteHost.isEmpty()));
         }
         steps << step(tr("Check again."));
         value.insert(QStringLiteral("ready"), tr("%1 is signed in").arg(name));
@@ -353,7 +361,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                       login);
         if (codex)
             steps << step(tr("Or pass a working OpenAI API key on standard input."),
-                          codexApiKeyLogin());
+                          codexApiKeyLogin(!remoteHost.isEmpty()));
         else
             steps << step(tr("Or set CURSOR_API_KEY to a working key, then quit and reopen "
                              "FaifoCode."));

@@ -562,8 +562,8 @@ QSet<QString> AgentSessionManager::completedPaths() const {
 }
 
 QSet<QString> AgentSessionManager::runningCheckoutPaths() const {
-    const auto canonical = [](const QString& path) {
-        const QString resolved = QFileInfo(path).canonicalFilePath();
+    const auto canonical = [this](const QString& path) {
+        const QString resolved = remoteHost_ ? QString() : QFileInfo(path).canonicalFilePath();
         return resolved.isEmpty() ? normalizedPath(path) : resolved;
     };
     QSet<QString> result;
@@ -714,7 +714,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
                                        const QVariantMap& options,
                                        const QVariantList& attachments) {
     const SessionPtr session = ensureSession(worktreePath);
-    if (!QFileInfo(normalizedPath(worktreePath)).isDir() &&
+    if (!worktreeExists(normalizedPath(worktreePath)) &&
         (!server_->usesDaemon() || !session || session->threadId.isEmpty())) {
         emit errorOccurred(
             QStringLiteral("Worktree missing. Choose another worktree before sending a prompt."));
@@ -922,7 +922,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
 
 QString AgentSessionManager::attachmentInput(const QVariantList& attachments, const QString& text,
                                              QJsonArray& input, QStringList& imageSources,
-                                             bool pinImages) {
+                                             bool pinImages) const {
     QString attachmentText;
     for (const QVariant& entry : attachments) {
         const QString path = entry.toMap().value(QStringLiteral("path")).toString();
@@ -930,6 +930,11 @@ QString AgentSessionManager::attachmentInput(const QVariantList& attachments, co
         if (!file.open(QIODevice::ReadOnly) || file.size() > 20 * 1024 * 1024)
             return QStringLiteral("Cannot attach file (unreadable or over 20 MB): %1").arg(path);
         if (QImageReader(&file).canRead()) {
+            // The host's daemon cannot read a path on this computer (ADR 0144); text files are
+            // sent inline below and still work.
+            if (remoteHost_)
+                return QStringLiteral("Images can't be attached on a Linux machine yet: %1")
+                    .arg(QFileInfo(path).fileName());
             imageSources.append(QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()).toString());
             QJsonObject image{{"type", "localImage"}, {"path", QFileInfo(path).absoluteFilePath()}};
             if (pinImages) {
@@ -976,7 +981,7 @@ void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString
         emit steeringFinished(session ? session->path : normalizedPath(worktreePath),
                               session ? session->id : QString{}, value, false);
     };
-    if (!QFileInfo(normalizedPath(worktreePath)).isDir() && !server_->usesDaemon()) {
+    if (!worktreeExists(normalizedPath(worktreePath)) && !server_->usesDaemon()) {
         reject(
             QStringLiteral("Worktree missing. Choose another worktree before sending input. Your "
                            "draft has been kept."));
@@ -1066,7 +1071,7 @@ void AgentSessionManager::cancelSession(const SessionPtr& session) {
 }
 
 void AgentSessionManager::newSession(const QString& worktreePath) {
-    if (!QFileInfo(normalizedPath(worktreePath)).isDir()) {
+    if (!worktreeExists(normalizedPath(worktreePath))) {
         emit errorOccurred(
             QStringLiteral("Worktree missing. Restore the folder before starting a conversation."));
         return;
@@ -1364,7 +1369,7 @@ void AgentSessionManager::forgetDeletedConversation(const SessionPtr& target) {
                 break;
             }
         }
-        if (!replacement && QFileInfo(path).isDir()) {
+        if (!replacement && worktreeExists(path)) {
             replacement = std::make_shared<Session>();
             replacement->path = path;
             current.append(replacement);
@@ -1539,7 +1544,7 @@ AgentSessionManager::SessionPtr AgentSessionManager::ensureSession(const QString
         }
     }
     if (restored.isEmpty()) {
-        if (!QFileInfo(path).isDir()) {
+        if (!worktreeExists(path)) {
             return {};
         }
         auto session = std::make_shared<Session>();

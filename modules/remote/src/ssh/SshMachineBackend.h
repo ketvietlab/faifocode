@@ -97,6 +97,9 @@ class SshMachineBackend final : public MachineBackend {
     [[nodiscard]] static QString routeLabel() { return QStringLiteral("SSH"); }
     [[nodiscard]] SshTarget target() const { return target_; }
     [[nodiscard]] SshTunnel* installationTunnel() const { return link_->installationTunnel(); }
+    // The remote-mode client of this machine's daemon, owned by the backend. A machine window
+    // (ADR 0144) runs its Agent Workspace over it; it lives as long as the backend.
+    [[nodiscard]] DaemonClient* daemonClient() const { return client_; }
     [[nodiscard]] QString targetKey() const;
     [[nodiscard]] SshTunnel::State tunnelState() const { return link_->state(); }
     // The verified SSH host key; empty unless the tunnel verified it.
