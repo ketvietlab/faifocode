@@ -121,6 +121,28 @@ never hidden, and it never reads This Mac.
 
 After phase 3, `MachineWorkspaceView` serves only the hosted-service route.
 
+**Phase 3, as implemented.** The first slice moves the Explorer and the editor.
+This Mac's windows and Lite keep `QFileSystemModel`, `QFile`, `QSaveFile` and
+`QFileSystemWatcher` unchanged: the interface (`WorkspaceFileSystem`, core) is
+used only where a window sets one, instead of wrapping the local path.
+
+- **Explorer.** `ExplorerPanel` lists the machine through `WorkspaceFileTreeModel`
+  and keeps New File, New Folder, inline Rename and Move to Trash, which go to the
+  machine's trash. Copy, Cut, Paste, drag and drop, Open Containing Folder and
+  View Git Diff are not offered there.
+- **Editor.** `Document` reads and saves through it. A save sends the SHA-256 of
+  what was read and fails as a conflict when the file changed on the machine,
+  until the user chooses Overwrite in the change prompt. Save As asks for a path
+  on the machine.
+- **Waiting.** Read, save, create, rename and trash wait for the daemon (at most
+  20 seconds) with user input held, so the save and close prompts keep their
+  synchronous shape.
+- **Limits.** Files up to 512 KiB open and save, inside the 1 MiB frame.
+- **Deferred.** Watch, Search, Quick Open, the image view and a file's Git
+  status stay for a later slice. Until watch exists, the Explorer lists again
+  after the window's own operations and on Refresh, and a file changed on the
+  machine is noticed when the editor checks it on focus or save.
+
 ### The new operations are for the owner only
 
 `git.run`, `fs.*` and the watch events are accepted only on the daemon's local

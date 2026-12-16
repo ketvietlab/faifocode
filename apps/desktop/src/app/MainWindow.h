@@ -573,7 +573,7 @@ class MainWindow final : public QMainWindow {
     std::function<bool(const QString& machineId)> machineWindowOpener_;
     // In a machine window, says that `surface` is not available there yet and returns true;
     // returns false in a This Mac window.
-    bool refuseOnMachine(const QString& surface);
+    bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;

@@ -739,6 +739,31 @@ most 4,096 in-order fragments, so its bookkeeping stays bounded however the send
 event remains below the existing cap. Mobile must implement the ADR handoff and
 an authenticated cold-fragment fetch before claiming cold large-item coverage.
 
+### Owner file operations (ADR 0144 phase 3)
+
+A machine window's Explorer and editor read and write the machine's files with
+`fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.rename`, `fs.remove` and
+`fs.mkdir`, advertised as the hello feature `fs/1` (`OwnerWorkspaceFiles`,
+apps/daemon/src/workspace). They are accepted only on the local socket, the one
+the owner forwards over SSH included; Control v2 gets `forbidden`. They give the
+account's own access, not the paired-device view above: ignored and credential
+paths are listed and writes are allowed.
+
+- **Scope.** A path must be absolute and, once its nearest existing ancestor is
+  canonicalized, lie inside a registered worktree (`outside_workspace`), so `..`
+  and symlinks cannot leave it. A worktree's root cannot be renamed or removed
+  (`forbidden`).
+- **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
+  frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
+- **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
+  replaces the file atomically (`QSaveFile`) only while it still has
+  `expected_sha256` (`conflict`), and `create_only` refuses an existing name
+  (`exists`).
+- **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
+  on Linux).
+- **No watch.** Nothing reports changes made on the machine; the Explorer lists
+  again after the window's own operations and on Refresh.
+
 ## Target structure
 
 ```text

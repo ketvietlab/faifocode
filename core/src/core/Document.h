@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/WorkspaceFileSystem.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QPointer>
@@ -9,7 +11,6 @@
 
 namespace faifocode {
 
-class WorkspaceFileSystem;
 
 enum class TextEncoding { Utf8, Utf8Bom, Utf16LE, Utf16BE, Latin1 };
 enum class LineEnding { Lf, CrLf, Cr };

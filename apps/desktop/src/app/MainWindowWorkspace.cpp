@@ -134,7 +134,7 @@ ExplorerPanel* MainWindow::ensureExplorer() {
 void MainWindow::setExplorerVisible(const bool visible) {
     // ADR 0144 phase 3: a machine's daemon that predates fs/1 has no Files to show.
     if (visible && machine_.isRemote() && !MachineFileSystem::supportedBy(machine_.daemon) &&
-        refuseOnMachine(tr("Files")))
+        refuseOnMachine(tr("Files"), tr("Update FaifoEngine on this machine.")))
         return;
     if (visible) {
         hideUtilityWorkspaces();

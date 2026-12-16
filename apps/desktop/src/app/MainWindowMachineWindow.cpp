@@ -66,7 +66,7 @@ void MainWindow::setupMachineWindow() {
     setAgentWorkspaceVisible(true);
 }
 
-bool MainWindow::refuseOnMachine(const QString& surface) {
+bool MainWindow::refuseOnMachine(const QString& surface, const QString& reason) {
     if (!machine_.isRemote())
         return false;
     for (QAction* action : {explorerAction_, sourceControlAction_, terminalAction_}) {
@@ -75,7 +75,8 @@ bool MainWindow::refuseOnMachine(const QString& surface) {
         const QSignalBlocker blocker(action);
         action->setChecked(false);
     }
-    statusBar()->showMessage(tr("%1: %2").arg(surface, notOnMachine), 6000);
+    statusBar()->showMessage(tr("%1: %2").arg(surface, reason.isEmpty() ? notOnMachine : reason),
+                             6000);
     // The activity bar may already show the refused mode: back to the conversation.
     if (agentWorkspaceMode_)
         setShellMode(ActivityBar::Mode::AgentWorkspace);
