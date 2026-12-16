@@ -8,20 +8,22 @@
 // ADR 0143 §1: background_task_continue gives an ended agent job's child more work. The new job
 // is an ordinary agent job whose child already exists; the ledger links it to that child.
 namespace faifocode::daemon {
-namespace {
 // Whether the child has no turn, approval or journal write in progress.
-bool idle(const SessionHost::Session& child, ApprovalBroker& approvals) {
+bool ManagedTaskBridge::childIdle(const QString& id) const {
+    const auto found = host_->sessions_.constFind(id);
+    if (found == host_->sessions_.cend())
+        return false;
+    const auto& child = *found;
     const auto& state = child.stored.state;
     return !child.startingTurn && !child.stopRequested && !child.interruptPending &&
            state != "starting" && state != "running" && state != "waiting_for_input" &&
            state != "stopping" && child.deferredJournal.isEmpty() &&
            child.pendingDeltaType.isEmpty() &&
-           approvals.pendingPage(child.stored.id, child.stored.generation)
+           host_->approvals_->pendingPage(child.stored.id, child.stored.generation)
                .value("pending_approvals")
                .toArray()
                .isEmpty();
 }
-} // namespace
 
 ManagedTaskAdmission ManagedTaskBridge::admitContinuation(const QJsonObject& payload,
                                                           const ManagedTaskContext& context) {
@@ -51,7 +53,7 @@ ManagedTaskAdmission ManagedTaskBridge::admitContinuation(const QJsonObject& pay
         return fail("child_unavailable", "The earlier job's child conversation is gone.");
     if (!child->stored.archivedAt.isEmpty() || child->verifiedCleanupChild)
         return fail("child_unavailable", "The earlier job's child conversation is archived.");
-    if (!idle(*child, *host_->approvals_))
+    if (!childIdle(childId))
         return fail("child_busy", "The child conversation is busy. Try again when it is idle.");
     return admitManagedContinue(
         payload, context,
@@ -104,7 +106,7 @@ void ManagedTaskBridge::continueChild(const QJsonObject& task, const QJsonObject
         neverLaunched("child_unavailable");
         return;
     }
-    if (!idle(*child, *host_->approvals_)) {
+    if (!childIdle(child.key())) {
         neverLaunched("child_busy");
         return;
     }

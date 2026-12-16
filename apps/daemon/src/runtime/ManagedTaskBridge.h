@@ -63,6 +63,7 @@ class ManagedTaskBridge final : public QObject {
     ManagedTaskAdmission admitContinuation(const QJsonObject& payload,
                                            const ManagedTaskContext& context);
     void continueChild(const QJsonObject& task, const QJsonObject& execution);
+    [[nodiscard]] bool childIdle(const QString& id) const;
     // Sends a reserved child its job's prompt and records the job as running.
     void launchChild(const QJsonObject& task, const QJsonObject& identity, const QString& prompt,
                      const QJsonObject& link);
