@@ -3,6 +3,9 @@
 Status: accepted
 Date: 2026-09-25
 
+[ADR 0143](0143-managed-agent-fork-and-continue.md) (proposed) lets a managed agent job fork its
+owner through the same path.
+
 ## Context
 
 Codex (`thread/fork`) and the Claude Agent SDK (`forkSession`) can copy a
