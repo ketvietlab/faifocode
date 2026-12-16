@@ -1193,7 +1193,7 @@ std::optional<TeamError> TeamCoordinator::archiveRefusal(const QString& sessionI
     const Team* team = teamOf(sessionId);
     if (!team)
         return std::nullopt;
-    // A developer, or one of two reviewers, can be removed; the leader and the last reviewer
+    // A developer, or one of several reviewers, can be removed; the leader and the last reviewer
     // stay as long as the team does.
     const Member* member = team->member(sessionId);
     const QString role = member ? member->role : QString{};

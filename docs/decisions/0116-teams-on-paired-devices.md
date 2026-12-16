@@ -284,7 +284,7 @@ objects carries a local path or a tag.
 | `paused`, `paused_reason` | the reason is `user`, `budget`, `empty_role` or empty |
 | `open_decisions` | drives the warning mark |
 | `tasks_total`, `tasks_done` | |
-| `members` | every member, at most 8 entries `{session_id, number, role, state?, task?}`: the leader, five developers and two reviewers. `state` is the member's state as in the summary (`working`, `waiting_for_review`, `blocked` or `idle`) and `task` the id of the task it works on (`in_progress`), or empty (T-8) |
+| `members` | every member, at most 14 entries `{session_id, number, role, state?, task?}`: the leader, ten developers and three reviewers ([2026-12-16](2026-12-16-larger-teams.md)). `state` is the member's state as in the summary (`working`, `waiting_for_review`, `blocked` or `idle`) and `task` the id of the task it works on (`in_progress`), or empty (T-8) |
 | `working` | optional: how many members are `working` now (T-8) |
 
 `sidebar_repository_id` is additive display metadata in the existing encrypted answer,
@@ -340,7 +340,7 @@ refusal.
     first review in flight and every waiting task).
   - Counts: `tasks_total`, `tasks_done`, `open_decisions`, `decisions_total`.
   - Times: `created_at`, `changed_at`.
-- **Members**, every one, at most 8 (the leader, five developers and two reviewers), each with these fields:
+- **Members**, every one, at most 14 (the leader, ten developers and three reviewers), each with these fields:
   - `session_id`, `session_generation`, and `number` (the conversation number,
     `@agent/NNNN`).
   - `title`: the member's name.

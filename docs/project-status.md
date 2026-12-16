@@ -332,7 +332,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
-  change to the work), one to five developers and each role's agent (Claude leads and
+  change to the work), one to ten developers, zero to three reviewers and each role's agent (Claude leads and
   reviews, another ready provider develops; the reviewer's chooser offers Claude only).
   A refusal keeps the dialog open with the error at the role it names. Add a developer
   sends `team.member.add` with a required name, an optional lane and the agent, hints at the
@@ -1097,7 +1097,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   card for a child and the measurement on the default Claude model and Codex remain.
 
 - Agent teams ([ADR 0114](decisions/0114-agent-teams.md), epic #450): a leader, one
-  to five developers and a Claude reviewer on one goal, with tasks, lanes, per-task
+  to ten developers and up to three Claude reviewers on one goal, with tasks, lanes, per-task
   review, decisions on the team page and a digest instead of status messages. Each
   step of #450 moves its part to Implemented.
 

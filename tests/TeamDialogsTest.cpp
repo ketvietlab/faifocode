@@ -69,12 +69,15 @@ struct FakeDaemon {
     }
 };
 
-QJsonObject team(int developers) {
+QJsonObject team(int developers, int reviewers = 1) {
     QJsonArray members{QJsonObject{{"session_id", "lead"}, {"role", "leader"}}};
     for (int index = 0; index < developers; ++index)
         members.append(
             QJsonObject{{"session_id", QStringLiteral("dev%1").arg(index)}, {"role", "developer"}});
-    members.append(QJsonObject{{"session_id", "rev"}, {"role", "reviewer"}});
+    for (int index = 1; index <= reviewers; ++index)
+        members.append(QJsonObject{
+            {"session_id", index == 1 ? QStringLiteral("rev") : QStringLiteral("rev%1").arg(index)},
+            {"role", "reviewer"}});
     return {{"id", "7"}, {"name", "Shop"}, {"repository", "/repo"}, {"members", members}};
 }
 
@@ -690,8 +693,8 @@ class TeamDialogsTest final : public QObject {
         dialog->reject();
     }
 
-    // T-23: two reviewers go as "reviewers", both on the reviewer's agent.
-    void aTeamIsCreatedWithTwoReviewers() {
+    // T-23: two or three reviewers go as "reviewers", all on the reviewer's agent.
+    void aTeamIsCreatedWithSeveralReviewers() {
         NewTeamForm form(teams_.get(), "/repo", bothProviders);
         auto* count = form.findChild<faifo::SegmentedControl*>("teamReviewerCount");
         QVERIFY(count);
@@ -705,6 +708,11 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(reviewers.size(), 2);
         for (const auto& value : reviewers)
             QCOMPARE(value.toObject().value("provider").toString(), QStringLiteral("claude"));
+        // Three is the most.
+        QCOMPARE(count->count(), 4);
+        count->setCurrentIndex(3);
+        QCOMPARE(form.memberCount(), members + 2);
+        QCOMPARE(form.payload().value("plan").toObject().value("reviewers").toArray().size(), 3);
         count->setCurrentIndex(1);
         QVERIFY(form.payload().value("plan").toObject().contains("reviewer"));
     }
@@ -736,7 +744,7 @@ class TeamDialogsTest final : public QObject {
 
     // T-23: Add a member's Role offers Reviewer while the team has one; the reviewer
     // has no lane, runs on Claude and may leave its name to the daemon.
-    void aSecondReviewerIsAddedAndAThirdIsNot() {
+    void moreReviewersAreAddedUpToThree() {
         AddMemberForm form(teams_.get(), team(3), bothProviders);
         QCOMPARE(form.role(), QStringLiteral("developer"));
         auto* second = form.findChild<faifo::Choice*>("addMemberReviewer");
@@ -759,17 +767,17 @@ class TeamDialogsTest final : public QObject {
         AddMemberForm preset(teams_.get(), team(3), bothProviders, QStringLiteral("reviewer"));
         QCOMPARE(preset.role(), QStringLiteral("reviewer"));
         QVERIFY(preset.findChild<faifo::Choice*>("addMemberReviewer")->isChecked());
-        // Two reviewers: the choice is off and a reviewer request is not sent.
-        QJsonObject full = team(3);
-        QJsonArray members = full.value("members").toArray();
-        members.append(QJsonObject{{"session_id", "rev2"}, {"role", "reviewer"}});
-        full.insert("members", members);
-        AddMemberForm third(teams_.get(), full, bothProviders, QStringLiteral("reviewer"));
-        QCOMPARE(third.role(), QStringLiteral("developer"));
-        QVERIFY(!third.findChild<faifo::Choice*>("addMemberReviewer")->isEnabled());
+        // Two reviewers take a third, named after it.
+        AddMemberForm third(teams_.get(), team(3, 2), bothProviders, QStringLiteral("reviewer"));
+        QCOMPARE(third.role(), QStringLiteral("reviewer"));
+        QCOMPARE(third.nameField()->placeholderText(), QStringLiteral("Reviewer 3"));
+        // Three reviewers: the choice is off and a reviewer request is not sent.
+        AddMemberForm fourth(teams_.get(), team(3, 3), bothProviders, QStringLiteral("reviewer"));
+        QCOMPARE(fourth.role(), QStringLiteral("developer"));
+        QVERIFY(!fourth.findChild<faifo::Choice*>("addMemberReviewer")->isEnabled());
     }
 
-    void addingADeveloperNeedsANameAndStopsAtFive() {
+    void addingADeveloperNeedsANameAndStopsAtTen() {
         AddMemberForm form(teams_.get(), team(2), bothProviders);
         QVERIFY(form.hint().contains("single reviewer"));
         form.submit({});
@@ -791,19 +799,19 @@ class TeamDialogsTest final : public QObject {
         // One developer: no queue hint yet.
         AddMemberForm small(teams_.get(), team(1), bothProviders);
         QVERIFY(small.hint().isEmpty());
-        // Five: the entry is disabled.
+        // Ten: the entry is disabled.
         QWidget window;
         window.resize(1024, 640);
         window.show();
-        auto* dialog = AddMemberForm::present(&window, teams_.get(), team(5), bothProviders);
+        auto* dialog = AddMemberForm::present(&window, teams_.get(), team(10), bothProviders);
         auto* form5 = dialog->findChild<AddMemberForm*>();
-        // T-23: five developers and one reviewer open on Reviewer, which may be added.
+        // T-23: ten developers and one reviewer open on Reviewer, which may be added.
         QCOMPARE(form5->role(), QStringLiteral("reviewer"));
         QVERIFY(dialog->findChild<faifo::Button*>("addMemberButton")->isEnabled());
         QVERIFY(!form5->findChild<faifo::Choice*>("addMemberDeveloper")->isEnabled());
         form5->setRole(QStringLiteral("developer"));
         QVERIFY(!dialog->findChild<faifo::Button*>("addMemberButton")->isEnabled());
-        QVERIFY(form5->hint().contains("five"));
+        QVERIFY(form5->hint().contains("ten"));
         dialog->reject();
     }
 
@@ -830,7 +838,7 @@ class TeamDialogsTest final : public QObject {
         auto* add = dialog->findChild<faifo::Button*>("addMemberButton");
         faifo::Select* count = form->countSelect();
         QVERIFY(count && count->isVisibleTo(form));
-        QCOMPARE(count->count(), 3); // five developers at most, two there
+        QCOMPARE(count->count(), 8); // ten developers at most, two there
         QCOMPARE(add->text(), QStringLiteral("Add"));
         // The first row keeps what the single fields held.
         form->nameField()->setText("Payments");
@@ -883,10 +891,10 @@ class TeamDialogsTest final : public QObject {
                              QJsonObject{{"name", "Billing"}, {"lane", "Billing"}}}));
         dialog->reject();
 
-        // A reviewer is added alone; four developers leave room for one, so no count shows.
+        // A reviewer is added alone; nine developers leave room for one, so no count shows.
         AddMemberForm reviewer(teams_.get(), team(3), bothProviders, QStringLiteral("reviewer"));
         QVERIFY(!reviewer.countSelect()->isVisibleTo(&reviewer));
-        AddMemberForm last(teams_.get(), team(4), bothProviders);
+        AddMemberForm last(teams_.get(), team(9), bothProviders);
         QCOMPARE(last.countSelect()->count(), 1);
     }
 

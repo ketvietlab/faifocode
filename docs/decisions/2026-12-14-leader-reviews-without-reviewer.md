@@ -1,7 +1,7 @@
 # A team may have no reviewer; its leader reviews
 
 Status: accepted. Amends [ADR 0114](0114-agent-teams.md) §1 (one or two reviewers) and §2
-(review rounds).
+(review rounds). [2026-12-16](2026-12-16-larger-teams.md) allows up to three reviewers.
 
 ## Problem
 

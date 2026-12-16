@@ -8,6 +8,8 @@
 #include <QJsonArray>
 #include <QSet>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -31,6 +33,17 @@ struct NewMember final {
 };
 
 QString folded(const QString& text) { return text.trimmed().toCaseFolded(); }
+
+// T-23: a reviewer added without a name is "Reviewer 2", "Reviewer 3", whichever no member has.
+QString nextReviewerName(const teams::Team& team) {
+    for (int number = qMax(2, team.count(teams::role::reviewer) + 1);; ++number) {
+        const QString name = QStringLiteral("Reviewer %1").arg(number);
+        if (std::none_of(
+                team.members.cbegin(), team.members.cend(),
+                [&](const teams::Member& member) { return folded(member.name) == folded(name); }))
+            return name;
+    }
+}
 
 // T-4: the developers of one request are told apart from each other and from the team's members
 // by their names, and by their lanes from the team's developers.
@@ -80,7 +93,7 @@ QJsonObject SessionHost::addTeamMembers(const qint64 teamId, const QJsonObject& 
         const QJsonArray developers = payload.value(QStringLiteral("developers")).toArray();
         if (reviewer || developers.isEmpty() || developers.size() > teams::maximumDevelopers)
             return failure(QStringLiteral("invalid_payload"),
-                           QStringLiteral("Name one to five developers to add."), role);
+                           QStringLiteral("Name one to ten developers to add."), role);
         for (const QJsonValue& value : developers) {
             const QJsonObject developer = value.toObject();
             const QString name = developer.value(QStringLiteral("name")).toString().trimmed();
@@ -90,7 +103,7 @@ QJsonObject SessionHost::addTeamMembers(const qint64 teamId, const QJsonObject& 
     } else {
         const QString name = payload.value(QStringLiteral("name")).toString().trimmed();
         const QString lane = payload.value(QStringLiteral("lane")).toString().trimmed();
-        added.append({.name = name.isEmpty() && reviewer ? QStringLiteral("Reviewer 2") : name,
+        added.append({.name = name.isEmpty() && reviewer ? nextReviewerName(*team) : name,
                       .lane = lane.isEmpty() ? name : lane});
     }
     // Every member is checked before any conversation starts: all or nothing.
@@ -105,13 +118,13 @@ QJsonObject SessionHost::addTeamMembers(const qint64 teamId, const QJsonObject& 
     const int room = teams::maximumDevelopers - team->count(teams::role::developer);
     if (!reviewer && room < added.size())
         return failure(QStringLiteral("team_full"),
-                       room <= 0 ? QStringLiteral("The team has five developers.")
+                       room <= 0 ? QStringLiteral("The team has ten developers.")
                        : room == 1
                            ? QStringLiteral("The team has room for one more developer.")
                            : QStringLiteral("The team has room for %1 more developers.").arg(room));
     if (reviewer && team->count(teams::role::reviewer) >= teams::maximumReviewers)
         return failure(QStringLiteral("role_taken"),
-                       QStringLiteral("The team has two reviewers, the most a team has."), role);
+                       QStringLiteral("The team has three reviewers, the most a team has."), role);
     // T-2: a member added without an agent starts with the team's provider, at its default
     // model; a model is not carried over from another member.
     QString provider = payload.value(QStringLiteral("provider")).toString();

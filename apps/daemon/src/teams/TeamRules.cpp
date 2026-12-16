@@ -168,14 +168,14 @@ std::optional<TeamError> canCreate(const Team& team, const QList<Candidate>& can
         return refusal(QStringLiteral("role_taken"), QStringLiteral("A team has one leader."));
     if (team.count(role::reviewer) > maximumReviewers)
         return refusal(QStringLiteral("role_taken"),
-                       QStringLiteral("A team has at most two reviewers."));
+                       QStringLiteral("A team has at most three reviewers."));
     const int developers = team.count(role::developer);
     if (developers < 1)
         return refusal(QStringLiteral("last_developer"),
                        QStringLiteral("A team needs at least one developer."));
     if (developers > maximumDevelopers)
         return refusal(QStringLiteral("team_full"),
-                       QStringLiteral("A team has at most five developers."));
+                       QStringLiteral("A team has at most ten developers."));
     if (team.mergePolicy != role::leader && team.mergePolicy != QStringLiteral("user"))
         return refusal(QStringLiteral("invalid_payload"),
                        QStringLiteral("Who merges tasks is \"leader\" or \"user\"."));
@@ -237,7 +237,7 @@ std::optional<TeamError> canAddMember(const Team& team, const Member& member,
         return refusal(QStringLiteral("role_taken"), QStringLiteral("The team has a leader."));
     if (member.role == role::reviewer && team.count(role::reviewer) >= maximumReviewers)
         return refusal(QStringLiteral("role_taken"),
-                       QStringLiteral("The team has two reviewers, the most a team has."));
+                       QStringLiteral("The team has three reviewers, the most a team has."));
     if (member.role == role::reviewer &&
         !reviewer::supported(candidate.provider, candidate.executionPolicy))
         return refusal(QStringLiteral("reviewer_unsupported"),
@@ -245,7 +245,7 @@ std::optional<TeamError> canAddMember(const Team& team, const Member& member,
     if (member.role == role::developer) {
         if (team.count(role::developer) >= maximumDevelopers)
             return refusal(QStringLiteral("team_full"),
-                           QStringLiteral("The team has five developers."));
+                           QStringLiteral("The team has ten developers."));
     }
     return std::nullopt;
 }

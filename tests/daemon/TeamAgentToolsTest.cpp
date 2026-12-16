@@ -352,9 +352,9 @@ class TeamAgentToolsTest final : public QObject {
         QCOMPARE(request->error, QStringLiteral("turn_failed"));
     }
 
-    // T-23: a second reviewer is added in the settings; "reviewer" then names the one of the
+    // T-23: more reviewers are added in the settings; "reviewer" then names the one of the
     // sender's work, and a sender with no such work is told to use a number.
-    void twoReviewersAreAddressedByTheirWork() {
+    void severalReviewersAreAddressedByTheirWork() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const Team team = create(fixture);
@@ -374,33 +374,46 @@ class TeamAgentToolsTest final : public QObject {
         QCOMPARE(second.value("role").toString(), QStringLiteral("reviewer"));
         QCOMPARE(second.value("name").toString(), QStringLiteral("Reviewer 2"));
         const QString secondReviewer = second.value("session_id").toString();
+        const QJsonObject third =
+            command(fixture, "team.member.add",
+                    {{"team_id", team.id}, {"role", "reviewer"}, {"provider", "claude"}});
+        QVERIFY2(third.value("ok").toBool(), qPrintable(text(third)));
+        const QJsonObject thirdMember =
+            third.value("team").toObject().value("members").toArray().last().toObject();
+        QCOMPARE(thirdMember.value("name").toString(), QStringLiteral("Reviewer 3"));
+        const QString thirdReviewer = thirdMember.value("session_id").toString();
         QCOMPARE(command(fixture, "team.member.add",
                          {{"team_id", team.id}, {"role", "reviewer"}, {"provider", "claude"}})
                      .value("error_code")
                      .toString(),
                  QStringLiteral("role_taken"));
-        // The team's description lists both.
+        // The team's description lists them all.
         const QJsonArray reviewers = fixture.agents(team.developer, "agents.whoami")
                                          .value("team")
                                          .toObject()
                                          .value("reviewers")
                                          .toArray();
-        QCOMPARE(reviewers.size(), 2);
+        QCOMPARE(reviewers.size(), 3);
         QCOMPARE(reviewers.at(1).toObject().value("number").toString(),
                  fixture.number(secondReviewer));
+        QCOMPARE(reviewers.at(2).toObject().value("number").toString(),
+                 fixture.number(thirdReviewer));
         // No task of the developer is with either: it is told to use a number.
         const QJsonObject unclear = fixture.agents(team.developer, "agents.send",
                                                    {{"to", "reviewer"}, {"text", "Which one?"}});
         QCOMPARE(unclear.value("error_code").toString(), QStringLiteral("ambiguous_role"));
         const QString message = unclear.value("error_message").toString();
-        QVERIFY2(message.contains("#" + fixture.number(team.reviewer)) &&
-                     message.contains("#" + fixture.number(secondReviewer)),
+        QVERIFY2(message.contains("has 3 reviewers") &&
+                     message.contains("#" + fixture.number(team.reviewer)) &&
+                     message.contains("#" + fixture.number(secondReviewer)) &&
+                     message.contains("#" + fixture.number(thirdReviewer)),
                  qPrintable(text(unclear)));
-        // Removing one of two is allowed, and so is the last one: the Claude leader reviews.
-        QVERIFY(command(fixture, "team.member.remove",
-                        {{"team_id", team.id}, {"session_id", secondReviewer}})
-                    .value("ok")
-                    .toBool());
+        // Removing one of several is allowed, and so is the last one: the Claude leader reviews.
+        for (const QString& reviewer : {thirdReviewer, secondReviewer})
+            QVERIFY(command(fixture, "team.member.remove",
+                            {{"team_id", team.id}, {"session_id", reviewer}})
+                        .value("ok")
+                        .toBool());
         QVERIFY(command(fixture, "team.member.remove",
                         {{"team_id", team.id}, {"session_id", team.reviewer}})
                     .value("ok")

@@ -103,7 +103,7 @@ class NewTeamForm final : public QWidget {
     faifo::TextField* budget_{nullptr};
     TeamReviewFields* review_{nullptr};
     faifo::SegmentedControl* developers_;
-    // T-23: one or two reviewers; two review two tasks at the same time.
+    // T-23: zero to three reviewers; each reviews its own task at the same time.
     faifo::SegmentedControl* reviewers_;
     faifo::Checkbox* requirements_;
     // The leader plans with the user and creates no task until the user ends planning.
@@ -136,7 +136,7 @@ class AddMemberForm final : public QWidget {
     [[nodiscard]] QJsonObject payload() const;
     bool validate();
     void submit(std::function<void()> added);
-    // The chosen role has no room left: five developers, or two reviewers.
+    // The chosen role has no room left: ten developers, or three reviewers.
     [[nodiscard]] bool isFull() const;
     // The team starts its members with Full access, so a Codex reviewer may join (faifocode#295).
     [[nodiscard]] bool fullAccessTeam() const;

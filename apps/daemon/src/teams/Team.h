@@ -100,9 +100,9 @@ inline const QString board = QStringLiteral("board");
 inline const QString pullRequest = QStringLiteral("pull_request");
 } // namespace place
 
-inline constexpr int maximumDevelopers = 5;
-// T-23: a team has one or two reviewers.
-inline constexpr int maximumReviewers = 2;
+inline constexpr int maximumDevelopers = 10;
+// T-23: a team has up to three reviewers; with none, the leader reviews.
+inline constexpr int maximumReviewers = 3;
 inline constexpr int maximumCriteria = 20;
 // T-40, T-53: the review passes a team gives a task before the leader decides, one to five
 // (Max review passes per PR). The default stays at the user's rule of two.

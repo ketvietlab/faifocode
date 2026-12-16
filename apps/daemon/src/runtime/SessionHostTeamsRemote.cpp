@@ -76,7 +76,7 @@ const QHash<QString, QSet<QString>>& allowedFields() {
     return fields;
 }
 
-// T-18: the shape of `developers` the contract allows: one to five {name, lane?}, and never
+// T-18: the shape of `developers` the contract allows: one to ten {name, lane?}, and never
 // beside a single `name`, `lane` or `paths`. Names, lanes and room are checked as for a local
 // client, before any conversation starts.
 std::optional<QJsonObject> developersRefusal(const QJsonObject& payload) {
@@ -89,7 +89,7 @@ std::optional<QJsonObject> developersRefusal(const QJsonObject& payload) {
     const QJsonValue value = payload.value(QStringLiteral("developers"));
     const QJsonArray developers = value.toArray();
     if (!value.isArray() || developers.isEmpty() || developers.size() > teams::maximumDevelopers)
-        return invalid(QStringLiteral("Name one to five developers to add."));
+        return invalid(QStringLiteral("Name one to ten developers to add."));
     for (const QJsonValue& entry : developers) {
         const QJsonObject developer = entry.toObject();
         const QJsonValue lane = developer.value(QStringLiteral("lane"));

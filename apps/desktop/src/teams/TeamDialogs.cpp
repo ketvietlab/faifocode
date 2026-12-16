@@ -48,6 +48,14 @@ QString addKey(const QJsonObject& team) {
 QString tr(const char* text) { return QCoreApplication::translate("TeamDialogs", text); }
 
 constexpr int kDefaultDevelopers = 2;
+
+// The segments of a count: "1" to "10" developers, "0" to "3" reviewers.
+QStringList counts(const int from, const int to) {
+    QStringList labels;
+    for (int value = from; value <= to; ++value)
+        labels.append(QString::number(value));
+    return labels;
+}
 constexpr int kQueueHintDevelopers = 3;
 const QString leader = QStringLiteral("leader");
 const QString developer = QStringLiteral("developer");
@@ -144,8 +152,8 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
       goalEditor_(new TeamGoalEditor(goal_, std::move(conversations))),
       branch_(new faifo::TextField(this)), leaderMerges_(new faifo::Radio(tr("The leader"), this)),
       userMerges_(new faifo::Radio(tr("Me"), this)), permissions_(new faifo::Select(this)),
-      developers_(new faifo::SegmentedControl({"1", "2", "3", "4", "5"}, this)),
-      reviewers_(new faifo::SegmentedControl({"0", "1", "2"}, this)),
+      developers_(new faifo::SegmentedControl(counts(1, team_roles::maximumDevelopers), this)),
+      reviewers_(new faifo::SegmentedControl(counts(0, team_roles::maximumReviewers), this)),
       requirements_(new faifo::Checkbox(tr("The leader also writes the requirements"), this)),
       planning_(new faifo::Checkbox(tr("Plan with the leader first: no tasks until I end planning"),
                                     this)),
@@ -429,12 +437,15 @@ QJsonObject NewTeamForm::payload() const {
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("document"));
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
-    // T-23: two reviewers go as "reviewers", both on the reviewer's agent; one stays "reviewer".
-    // None goes as an empty "reviewers": the leader reviews.
+    // T-23: two or more reviewers go as "reviewers", all on the reviewer's agent; one stays
+    // "reviewer". None goes as an empty "reviewers": the leader reviews.
     QJsonObject plan = result.value(QStringLiteral("plan")).toObject();
-    if (reviewers_->currentIndex() == 2) {
+    if (reviewers_->currentIndex() > 1) {
         const QJsonObject agent = agents_.value(reviewer).json();
-        plan.insert(QStringLiteral("reviewers"), QJsonArray{agent, agent});
+        QJsonArray reviewers;
+        for (int index = 0; index < reviewers_->currentIndex(); ++index)
+            reviewers.append(agent);
+        plan.insert(QStringLiteral("reviewers"), reviewers);
     } else if (reviewers_->currentIndex() == 0) {
         plan.insert(QStringLiteral("reviewers"), QJsonArray{});
     } else {
@@ -767,9 +778,10 @@ void AddMemberForm::describe() {
     const bool reviewing = role_ == reviewer;
     const int reviewerCount = TeamDirectory::count(team_, reviewer);
     roleRow_->setHelp(reviewerCount == 0 ? tr("A reviewer takes the reviews over from the leader.")
-                      : canAdd(reviewer) ? tr("A second reviewer shortens the queue: each task in "
-                                              "review goes to one of the two.")
-                                         : tr("The team has two reviewers, the most a team has."));
+                      : canAdd(reviewer)
+                          ? tr("Another reviewer shortens the queue: each task in "
+                               "review goes to one of them.")
+                          : tr("The team has three reviewers, the most a team has."));
     const bool several = !reviewing && developerCount() > 1;
     countRow_->setVisible(!reviewing && canAdd(developer));
     countRow_->setHelp(tr("They share the agent below; each gets its own conversation."));
@@ -794,10 +806,10 @@ void AddMemberForm::describe() {
     showNote(error_, {});
     const int developers = TeamDirectory::count(team_, developer);
     if (isFull())
-        showNote(hint_, reviewing ? tr("The team has two reviewers, the most a team has.")
-                                  : tr("A team has at most five developers."));
+        showNote(hint_, reviewing ? tr("The team has three reviewers, the most a team has.")
+                                  : tr("A team has at most ten developers."));
     else if (!reviewing && developers + developerCount() >= kQueueHintDevelopers &&
-             TeamDirectory::count(team_, reviewer) < team_roles::maximumReviewers)
+             TeamDirectory::count(team_, reviewer) <= 1)
         showNote(hint_, tr("With %1 developers the single reviewer becomes the queue: tasks "
                            "wait their turn for review. A second reviewer shortens it.")
                             .arg(developers + developerCount()));
@@ -848,7 +860,7 @@ QJsonObject AddMemberForm::payload() const {
     result.insert(QStringLiteral("team_id"), team_.value(QStringLiteral("id")).toString());
     const QString name = name_->text().trimmed();
     if (role_ == reviewer) {
-        // Without a name the daemon calls it "Reviewer 2".
+        // Without a name the daemon calls it "Reviewer 2", "Reviewer 3".
         result.insert(QStringLiteral("role"), reviewer);
         if (!name.isEmpty())
             result.insert(QStringLiteral("name"), name);

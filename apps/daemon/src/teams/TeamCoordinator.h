@@ -1002,6 +1002,8 @@ class TeamCoordinator : public QObject {
     static void reviewerJoined(Team& team, const QString& sessionId);
     static void reviewerLeft(Team& team, const QString& sessionId);
     static bool rebalanceReviewQueues(Team& team);
+    // Moves one queued review the source slot has not started to the idle slot.
+    static bool moveQueuedReview(Team& team, qsizetype sourceIndex, qsizetype idleIndex);
     // The questions of a task the review blocked.
     [[nodiscard]] static QString noVerdictQuestion(const QString& language, int round, int replies);
     [[nodiscard]] static QString roundLimitQuestion(const QString& language, int round,

@@ -34,9 +34,9 @@ and a digest instead of status messages — and leaves messaging as it is.
 - A **team** belongs to one repository and has a name, a goal, an integration branch,
   a merge setting (`mergePolicy`), `leaderWritesRequirements`, a `paused` switch,
   members, tasks, decisions and updates. The daemon stores it.
-- Exactly **one leader**, **one to five developers** and **up to two reviewers**
-  (T-23). With no reviewer the leader reviews
-  ([2026-12-14](2026-12-14-leader-reviews-without-reviewer.md)).
+- Exactly **one leader**, **one to ten developers** and **up to three reviewers**
+  (T-23; five and two until [2026-12-16](2026-12-16-larger-teams.md)). With no reviewer
+  the leader reviews ([2026-12-14](2026-12-14-leader-reviews-without-reviewer.md)).
   A conversation is on at most one team. Members belong to the team's repository.
   The repository is the main worktree git names for a path. The daemon asks git for it
   only where a repository is named or a conversation is to join a team (`team.list`,
@@ -93,10 +93,11 @@ and a digest instead of status messages — and leaves messaging as it is.
   reviewers. A second reviewer was rejected here at first, because "it only hides a
   queue that a second team removes". The user reversed that on 2026-11-12: a second
   reviewer shortens the queue of one team. Each task is still reviewed by one reviewer,
-  never by both (§2). New team offers one or two reviewers. In the team's settings
+  never by two (§2). New team offers one or two reviewers. In the team's settings
   (`team.member.add` with `role: "reviewer"`, `team.member.remove`) a second one is added,
   and either one is removed while the other stays. A third reviewer is refused with
-  `role_taken`. Removing the last one was refused with `last_reviewer` until
+  `role_taken`. [The 2026-12-16 decision](2026-12-16-larger-teams.md) raises this to
+  three reviewers; a fourth is refused. Removing the last one was refused with `last_reviewer` until
   [the 2026-12-14 decision](2026-12-14-leader-reviews-without-reviewer.md), which lets the
   leader review instead. A paired phone's New team
   keeps one reviewer. On the desktop, the Team page's queue banner offers "Add a second
@@ -111,10 +112,10 @@ and a digest instead of status messages — and leaves messaging as it is.
   reviews its own work, and it never merges.
 - **No new authority**: nothing a member sends approves a permission request, answers a
   decision or merges a protected branch. ADR 0027 is unchanged; members may address
-  `leader` and `reviewer` by role as well as by number. With two reviewers,
+  `leader` and `reviewer` by role as well as by number. With several reviewers,
   `reviewer` names the one that reviews the sender's tasks. When that is not one
-  reviewer, the send is refused with `ambiguous_role`, which names both numbers. The
-  team's description (`team_get`'s `you.reviewers`) lists both.
+  reviewer, the send is refused with `ambiguous_role`, which names every number. The
+  team's description (`team_get`'s `you.reviewers`) lists them all.
 
 ### 2. The reviewer reuses ADR 0067 and reviews per task (decided)
 
@@ -145,19 +146,19 @@ history (`verdict_voided`, `review_accepted`) and need no new commit.
 
 A busy reviewer **queues** requests first in, first out, instead of skipping them.
 **Sharing requests (T-23).** Each reviewer has its own review in flight and its own
-queue, so two reviewers review two tasks at the same time. A task entering `in_review`
-goes to exactly one of them:
+queue, so several reviewers review several tasks at the same time. A task entering
+`in_review` goes to exactly one of them:
 1. the reviewer of its last round, while that reviewer is on the team;
-2. otherwise the idle one;
-3. otherwise the one with the shorter queue (the first to join on a tie).
+2. otherwise an idle one;
+3. otherwise the one with the shortest queue (the first to join on a tie).
 
 A reviewer with no review in flight or queue takes the oldest eligible queued
-task from the other reviewer. This applies when an empty slot opens, including
+task from the busiest other reviewer that has one. This applies when an empty slot opens, including
 when a reviewer joins, and when the daemon reloads a team. The other reviewer
 keeps its review in flight or its next task, and a later round or retry stays
 with the reviewer that already reviewed the task.
 
-When a reviewer leaves (removed or deleted), the other one takes its queue. The review
+When a reviewer leaves (removed or deleted), the others take its queue. The review
 it had not finished goes first, as the same round: it is not counted again. A team
 without a reviewer keeps its tasks waiting, and the next reviewer takes them. The
 team's document stores this as `reviews` (`reviewer`, `reviewing`, `reviewing_message`,
@@ -983,7 +984,7 @@ conversation never reaches that point.
    `INTEGER PRIMARY KEY AUTOINCREMENT`, so it is never reused. `team_members` maps a
    session to its team with the session as primary key, so "at most one team" is a
    constraint of the database. `team_updates` is the append-only log with a digest
-   mark. A team is small (eight members, tens of tasks) and always changes as a unit
+   mark. A team is small (at most fourteen members, tens of tasks) and always changes as a unit
    under one revision, so a document avoids six join tables and keeps every change
    atomic. Deleting a team deletes its three kinds of rows and no conversation. Delete
    team… offers "Also delete its conversations", off by default and unavailable while a
@@ -1001,7 +1002,7 @@ conversation never reaches that point.
    kept ones with their reasons. The phone's `team.delete` removes no worktree.
    - A **deleted** conversation leaves its team: a developer as if removed (its open
      tasks become unassigned); for the leader or the last reviewer the team is paused and
-     a decision names the empty role; one of two reviewers leaves as if removed.
+     a decision names the empty role; one of several reviewers leaves as if removed.
    - **Archiving** a member is refused with `team_member`.
    - A **fork** of a member is not a member.
 5. **The first plan.** *Chosen*: the leader's first list of tasks waits for the user as

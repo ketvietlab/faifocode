@@ -368,7 +368,7 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
                        teams::role::developer);
     if (count > teams::maximumDevelopers)
         return failure(QStringLiteral("team_full"),
-                       QStringLiteral("A team has at most five developers."),
+                       QStringLiteral("A team has at most ten developers."),
                        teams::role::developer);
     QList<MemberPlan> members{planOf(teams::role::leader,
                                      plan.value(QStringLiteral("leader")).toObject(),
@@ -385,7 +385,7 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
             member.lane = member.name;
         members.append(member);
     }
-    // T-23: "reviewers" names up to two; a plan without it names one as "reviewer". An empty
+    // T-23: "reviewers" names up to three; a plan without it names one as "reviewer". An empty
     // list is a team without a reviewer, whose leader reviews.
     const QJsonArray reviewers =
         plan.contains(QStringLiteral("reviewers"))
@@ -393,7 +393,8 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
             : QJsonArray{plan.value(QStringLiteral("reviewer")).toObject()};
     if (reviewers.size() > teams::maximumReviewers)
         return failure(QStringLiteral("invalid_payload"),
-                       QStringLiteral("A team has at most two reviewers."), teams::role::reviewer);
+                       QStringLiteral("A team has at most three reviewers."),
+                       teams::role::reviewer);
     for (qsizetype index = 0; index < reviewers.size(); ++index)
         members.append(planOf(teams::role::reviewer, reviewers.at(index).toObject(),
                               reviewers.size() == 1

@@ -993,13 +993,14 @@ class TeamRemoteTest final : public QObject {
                  members);
     }
 
-    // T-69: a full team (its leader, five developers and two reviewers) reaches the phone whole.
-    // The second reviewer joins last, so a cap below eight members cut it off the phone's Home.
-    void aFullTeamReachesThePhoneWithItsSecondReviewer() {
+    // T-69: a full team (its leader, ten developers and three reviewers) reaches the phone whole.
+    // The last reviewer joins last, so a cap below fourteen members cut it off the phone's Home.
+    void aFullTeamReachesThePhoneWithItsLastReviewer() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const Team team = create(fixture);
-        for (const QString& lane : QStringList{"api", "ios", "relay", "docs"}) {
+        for (const QString& lane : QStringList{"api", "ios", "relay", "docs", "web", "android",
+                                               "cli", "infra", "design"}) {
             const QJsonObject added = phone(fixture, "team.member.add",
                                             {{"team_id", team.id},
                                              {"name", lane},
@@ -1008,12 +1009,14 @@ class TeamRemoteTest final : public QObject {
                                              {"expected_revision", revision(fixture, team.id)}});
             QVERIFY2(added.value("ok").toBool(), qPrintable(text(added)));
         }
-        const QJsonObject second = phone(fixture, "team.member.add",
-                                         {{"team_id", team.id},
-                                          {"role", "reviewer"},
-                                          {"provider", "claude"},
-                                          {"expected_revision", revision(fixture, team.id)}});
-        QVERIFY2(second.value("ok").toBool(), qPrintable(text(second)));
+        for (int added = 0; added < 2; ++added) {
+            const QJsonObject reviewer = phone(fixture, "team.member.add",
+                                               {{"team_id", team.id},
+                                                {"role", "reviewer"},
+                                                {"provider", "claude"},
+                                                {"expected_revision", revision(fixture, team.id)}});
+            QVERIFY2(reviewer.value("ok").toBool(), qPrintable(text(reviewer)));
+        }
         QCOMPARE(phone(fixture, "team.member.add",
                        {{"team_id", team.id},
                         {"role", "developer"},
@@ -1032,8 +1035,10 @@ class TeamRemoteTest final : public QObject {
             return roles;
         };
         // The leader, the developers in the order they joined, then the reviewers.
-        const QStringList full{"leader",    "developer", "developer", "developer",
-                               "developer", "developer", "reviewer",  "reviewer"};
+        QStringList full{"leader"};
+        for (int developer = 0; developer < 10; ++developer)
+            full.append("developer");
+        full << "reviewer" << "reviewer" << "reviewer";
         const QJsonObject list = phone(fixture, "team.list", {});
         const QJsonObject entry = list.value("teams").toArray().first().toObject();
         QCOMPARE(members(entry), full);
@@ -1041,7 +1046,7 @@ class TeamRemoteTest final : public QObject {
             phone(fixture, "team.get", {{"team_id", team.id}}).value("team").toObject();
         QCOMPARE(members(snapshot), full);
         QCOMPARE(snapshot.value("members").toArray().size(), remote::maximumMembers);
-        // The member who joined last is the second reviewer, a Claude conversation of its own.
+        // The member who joined last is the third reviewer, a Claude conversation of its own.
         const QJsonObject last = snapshot.value("members").toArray().last().toObject();
         QVERIFY(!last.value("session_id").toString().isEmpty());
         QVERIFY(last.value("session_id").toString() != team.reviewer);
