@@ -62,6 +62,8 @@ class ActivityBar final : public QWidget {
     [[nodiscard]] faifo::SegmentedControl* destinationSwitch() const { return destinationSwitch_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
                      const QString& selectedId);
+    // Shows `machineId` in the picker without asking for it (machineRequested is not emitted).
+    void showMachine(const QString& machineId);
     // A remote machine is picked: no Add repository, and a notice while it lists none.
     void setRemoteMachineSelected(bool selected);
     // Shows the "Update ready" reminder above the identity button; empty hides it.

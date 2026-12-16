@@ -31,6 +31,10 @@ namespace faifocode {
 
 void MainWindow::setupTeams() {
     teams_ = new TeamDirectory(this);
+    // ADR 0144: teams are not on Linux machines yet. The directory stays empty and unavailable,
+    // so a machine window never lists This Mac's teams.
+    if (machine_.isRemote())
+        return;
     auto* daemon = accountDaemon();
     teams_->setTransport([daemon](const QString& type, const QJsonObject& payload,
                                   TeamDirectory::Reply reply) {

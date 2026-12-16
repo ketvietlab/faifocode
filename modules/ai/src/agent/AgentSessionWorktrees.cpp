@@ -55,7 +55,7 @@ void AgentSessionManager::listRepositoryWorktrees(
     const QString& cwd, std::function<void(bool, const QStringList&)> done) {
     const QString root = normalizedPath(cwd);
     const QString git = gitExecutable();
-    if (root.isEmpty() || !QFileInfo(root).isDir() || git.isEmpty()) {
+    if (remoteHost_ || root.isEmpty() || !QFileInfo(root).isDir() || git.isEmpty()) {
         done(false, {});
         return;
     }
@@ -84,7 +84,7 @@ void AgentSessionManager::listRepositoryWorktrees(
                      git_parser::parseWorktrees(process->readAllStandardOutput(), root)) {
                     if (worktree.bare || worktree.prunable || worktree.path.isEmpty())
                         continue;
-                    paths.append(normalizedPath(worktree.path));
+                    paths.append(localPath(worktree.path));
                 }
                 deliver(true, paths);
             });
@@ -181,6 +181,9 @@ QString AgentSessionManager::mainCheckoutPath(const QStringList& worktrees) {
 }
 
 QString AgentSessionManager::recentWorkingCheckout(const QString& worktreePath) const {
+    // ADR 0144: a machine's checkouts are not looked up on This Mac's disk.
+    if (remoteHost_)
+        return {};
     const QString own = normalizedPath(worktreePath);
     const SessionPtr session = sessions_.value(own);
     if (!session)
@@ -195,7 +198,7 @@ QString AgentSessionManager::recentWorkingCheckout(const QString& worktreePath) 
             if (!folder.exists())
                 continue;
             if (QFileInfo::exists(folder.filePath(QStringLiteral(".git")))) {
-                const QString checkout = normalizedPath(folder.absolutePath());
+                const QString checkout = localPath(folder.absolutePath());
                 return checkout == own ? QString{} : checkout;
             }
         } while (folder.cdUp());

@@ -118,8 +118,9 @@ void MainWindow::installConversationViewActions(QMenu* viewMenu) {
 
 bool MainWindow::conversationViewsAvailable() const {
     // A remote machine's conversation has its own workspace and keeps the chat.
+    // ADR 0144: a machine window keeps the chat until Git and the editor reach the machine.
     return agentWorkspace_ != nullptr && selectedMachineId_ == QStringLiteral("local") &&
-           !agentWorkspace_->transcriptOnly();
+           !machine_.isRemote() && !agentWorkspace_->transcriptOnly();
 }
 
 QString MainWindow::conversationViewKey() const {

@@ -2,6 +2,7 @@
 
 #include "app/AppearanceSettings.h"
 #include "app/ConversationViewLayout.h"
+#include "app/WindowMachine.h"
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
@@ -22,7 +23,9 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <utility>
 
 class QCloseEvent;
 
@@ -99,6 +102,19 @@ class MainWindow final : public QMainWindow {
     // given a set (tests) make their own when Connections opens.
     void useLinuxMachines(LinuxMachines* machines);
     explicit MainWindow(ThemeManager& theme, QWidget* parent = nullptr);
+    // ADR 0144: a window that belongs to `machine` for its whole life. A Linux machine's window
+    // shows the same workbench over that machine's daemon and never reads This Mac's disk,
+    // processes or daemon; what has not moved to the machine yet is disabled with the reason.
+    MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent = nullptr);
+    [[nodiscard]] const WindowMachine& windowMachine() const { return machine_; }
+    // Opens or raises the window of a machine reached over SSH; false leaves the pick to this
+    // window (no such machine, or no opener: the ADR 0119 composition). main() sets it.
+    void setMachineWindowOpener(std::function<bool(const QString& machineId)> opener) {
+        machineWindowOpener_ = std::move(opener);
+    }
+    // The picker's choice. ADR 0119: a remote machine is composed through its MachineBackend
+    // (MainWindowMachine); ADR 0144: one reached over SSH opens in its own window instead.
+    void selectMachine(const QString& machineId);
     ~MainWindow() override;
 
     void openFile(const QString& filePath);
@@ -116,6 +132,9 @@ class MainWindow final : public QMainWindow {
 
   signals:
     void newWindowRequested();
+    // A machine window's picker chose This Mac or a machine shown in a This Mac window (ADR
+    // 0144): raise one and select `machineId` there.
+    void thisMacWindowRequested(const QString& machineId);
     void repositoryRequested(const QString& path);
     void repositoryFileRequested(const QString& filePath);
     void repositoryFileDiffRequested(const QString& filePath);
@@ -164,8 +183,6 @@ class MainWindow final : public QMainWindow {
     void editAtlasInFaifoCode(const AtlasDescriptor& atlas);
     void setAtlasWorkspaceVisible(bool visible);
     void setRemoteWorkspaceVisible(bool visible);
-    // ADR 0119: a remote machine is composed through its MachineBackend (MainWindowMachine).
-    void selectMachine(const QString& machineId);
     void setMachineWorkspaceVisible(bool visible);
     // Creates the Connections page, hidden, with its SSH and Relay backends (ADR 0119).
     void ensureRemoteControl();
@@ -550,6 +567,19 @@ class MainWindow final : public QMainWindow {
     WorkspacePullRequestFeed* pullRequestFeed_{nullptr};
     QStringList remoteMachineIds_;
     QString selectedMachineId_{QStringLiteral("local")};
+    // ADR 0144: the machine this window belongs to, and how it opens another machine's window.
+    WindowMachine machine_;
+    std::function<bool(const QString& machineId)> machineWindowOpener_;
+    // In a machine window, says that `surface` is not available there yet and returns true;
+    // returns false in a This Mac window.
+    bool refuseOnMachine(const QString& surface);
+    // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
+    // grouped by repository_path, and the repository of each listed worktree.
+    QStringList machineRepositories_;
+    QHash<QString, QString> machineRepositoryByWorktree_;
+    void refreshMachineRepositories();
+    void refreshMachineSidebar();
+    void setupMachineWindow();
     MachineComposition* machines_{nullptr};
     // The Create worktree card asked to open Agent Workspace on what it creates.
     bool openCreatedWorktree_{false};

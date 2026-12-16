@@ -442,6 +442,8 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
 }
 
 void MainWindow::typeInTerminal(const QString& command) {
+    if (refuseOnMachine(tr("The terminal")))
+        return;
     // Beside the conversation in Agent Workspace, below the page elsewhere. The command is typed,
     // never run: the user presses Return.
     // Settings covers the window, so it closes first.
@@ -465,6 +467,8 @@ void MainWindow::typeInTerminal(const QString& command) {
 
 void MainWindow::setTerminalVisible(const bool visible) {
     if (visible && atlasWorkspaceMode_)
+        return;
+    if (visible && refuseOnMachine(tr("The terminal")))
         return;
     if (visible) {
         if (agentWorkspaceMode_) {

@@ -33,7 +33,8 @@ ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* pa
     });
 }
 
-QVariantMap ProviderRuntimeStatus::stateFrom(const QJsonArray& providers) {
+QVariantMap ProviderRuntimeStatus::stateFrom(const QJsonArray& providers,
+                                             const QString& remoteHost) {
     QVariantMap capabilities;
     QVariantMap setups;
     for (const QJsonValue& value : providers) {
@@ -43,7 +44,7 @@ QVariantMap ProviderRuntimeStatus::stateFrom(const QJsonArray& providers) {
             continue;
         capabilities.insert(id, provider.value(QStringLiteral("capabilities")).toVariant());
         // A capacity or plan error is about one model and stays with its turn.
-        const QVariantMap guide = provider_setup::guide(provider);
+        const QVariantMap guide = provider_setup::guide(provider, {}, {}, remoteHost);
         if (!guide.isEmpty() && !guide.value(QStringLiteral("transient")).toBool())
             setups.insert(id, guide);
     }
@@ -74,7 +75,8 @@ QVariantMap ProviderRuntimeStatus::turnGuide(const QString& provider, const QStr
         if (value.toObject().value(QStringLiteral("provider")).toString() == provider)
             entry = value.toObject();
     return provider_setup::guide(
-        entry, {{QStringLiteral("code"), code}, {QStringLiteral("message"), message}}, model);
+        entry, {{QStringLiteral("code"), code}, {QStringLiteral("message"), message}}, model,
+        remoteHost_);
 }
 
 void ProviderRuntimeStatus::refresh(const bool recheck) {
@@ -87,7 +89,7 @@ void ProviderRuntimeStatus::refresh(const bool recheck) {
                       if (!self || generation != self->generation_ || !error.isEmpty())
                           return;
                       self->providers_ = result.value(QStringLiteral("providers")).toArray();
-                      self->publish(stateFrom(self->providers_));
+                      self->publish(stateFrom(self->providers_, self->remoteHost_));
                   });
 }
 

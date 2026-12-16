@@ -52,6 +52,11 @@ class LinuxMachines final : public QObject {
     // The ADR 0119 backend of a machine: the route its row shows, SSH or the Relay while it is
     // the fallback; null while no backend carries it.
     [[nodiscard]] remote::MachineBackend* machineBackend(const QString& id) const;
+    // The SSH backend of a machine, whichever route its row shows; null when it has none. A
+    // machine with one opens in its own window (ADR 0144).
+    [[nodiscard]] remote::ssh::SshMachineBackend* sshBackend(const QString& id) const;
+    // The machine's name as its row shows it; empty for an unknown id.
+    [[nodiscard]] QString machineName(const QString& id) const;
 
     // Connects the saved SSH machines the user did not close, follows the session's Relay
     // entitlement and refreshes the Relay listing when signed in. main() calls it at launch, and

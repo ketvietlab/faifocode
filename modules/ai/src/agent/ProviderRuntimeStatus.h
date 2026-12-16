@@ -27,7 +27,11 @@ class ProviderRuntimeStatus final : public QObject {
     // `recheck` asks the daemon to forget reported failures and probe again (Check again).
     void refresh(bool recheck = false);
     // Exposed for tests: builds the published state from a runtime_status providers array.
-    [[nodiscard]] static QVariantMap stateFrom(const QJsonArray& providers);
+    // `remoteHost` names the Linux machine that reported it (provider_setup::guide).
+    [[nodiscard]] static QVariantMap stateFrom(const QJsonArray& providers,
+                                               const QString& remoteHost = {});
+    // ADR 0144: the providers are those of this Linux machine, named in every guide.
+    void setRemoteHost(const QString& name) { remoteHost_ = name; }
 
   signals:
     void changed(const QVariantMap& state);
@@ -39,6 +43,7 @@ class ProviderRuntimeStatus final : public QObject {
     QVariantMap state_;
     QJsonArray providers_;
     quint64 generation_{0};
+    QString remoteHost_;
 };
 
 } // namespace faifocode

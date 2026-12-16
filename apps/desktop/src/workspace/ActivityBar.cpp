@@ -594,6 +594,14 @@ void ActivityBar::setMachines(const QStringList& ids, const QStringList& names,
     refreshWidth();
 }
 
+void ActivityBar::showMachine(const QString& machineId) {
+    const int index = machineSelect_->findData(machineId);
+    if (index < 0)
+        return;
+    const QSignalBlocker blocker(machineSelect_);
+    machineSelect_->setCurrentIndex(index);
+}
+
 void ActivityBar::setRemoteMachineSelected(const bool selected) {
     remoteMachineSelected_ = selected;
     repositoryAction_->setEnabled(!selected);

@@ -91,7 +91,7 @@ void MainWindow::refreshAgentWorkReport(const bool force) {
 
 // The mock's header Changes opens the details pane's Changes tab, not Source Control.
 void MainWindow::openAgentChangesTab() {
-    if (!agentWorkspaceMode_)
+    if (!agentWorkspaceMode_ || refuseOnMachine(tr("Changes")))
         return;
     if (compactConversationWindow_)
         setCompactConversationWindow(false);

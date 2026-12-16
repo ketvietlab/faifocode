@@ -53,7 +53,7 @@ void AgentSessionManager::archiveConversationsForWorktree(const QString& worktre
 
 bool AgentSessionManager::restoreConversation(const QString& worktreePath,
                                               const QString& conversationId) {
-    if (!QFileInfo(worktreePath).isDir())
+    if (!worktreeExists(worktreePath))
         return false;
     const QString path = normalizedPath(worktreePath);
     (void)ensureSession(path);

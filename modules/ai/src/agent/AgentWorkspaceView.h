@@ -67,6 +67,8 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(int atlasRunningCount READ atlasRunningCount NOTIFY atlasRunningCountChanged)
     Q_PROPERTY(bool openPullRequests READ hasOpenPullRequests NOTIFY openPullRequestsChanged)
     Q_PROPERTY(bool agentAvailable READ agentAvailable NOTIFY agentAvailableChanged)
+    // ADR 0144: the Linux machine the conversations run on; empty on This Mac.
+    Q_PROPERTY(QString hostName READ hostName NOTIFY agentAvailableChanged)
     Q_PROPERTY(bool restoring READ restoring NOTIFY restoringChanged)
     Q_PROPERTY(bool motionEnabled READ motionEnabled CONSTANT)
     Q_PROPERTY(bool workingMotionEnabled READ workingMotionEnabled CONSTANT)
@@ -402,6 +404,11 @@ class AgentWorkspaceView final : public QWidget {
     void applyColorScheme(const ColorScheme& scheme, int interfaceFontSizePixels = 14);
     void focusPrompt();
     void setAgentAvailable(bool available);
+    void setHostName(const QString& name) {
+        hostName_ = name;
+        emit agentAvailableChanged();
+    }
+    [[nodiscard]] QString hostName() const { return hostName_; }
     void setRestoring(bool restoring);
     void setCompactMode(bool compact);
     void setProductSidebarVisible(bool visible);
@@ -929,6 +936,7 @@ class AgentWorkspaceView final : public QWidget {
     bool hasOpenPullRequests_{false};
     bool findActionsProvided_{false};
     bool agentAvailable_{true};
+    QString hostName_;
     bool restoring_{false};
     // Keep status indicators static to avoid a continuous Qt Quick render loop.
     bool motionEnabled_{false};

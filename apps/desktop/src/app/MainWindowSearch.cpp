@@ -55,6 +55,8 @@ SearchPanel* MainWindow::ensureSearchPanel() {
 }
 
 void MainWindow::setSearchPanelVisible(const bool visible) {
+    if (visible && refuseOnMachine(tr("Search")))
+        return;
     if (visible) {
         setRemoteWorkspaceVisible(false);
         setAtlasWorkspaceVisible(false);

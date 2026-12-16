@@ -60,6 +60,9 @@ SshMachineBackend::SshMachineBackend(SshTarget target, SshMachineStore* store,
     client_ = new DaemonClient([link_raw] { return link_raw->daemonCredential(); }, this);
     client_->setHostIdentityRequired(true);
     client_->setTrustedHostKeyFingerprint(machineId_);
+    // The machine's window renders with This Mac's Agent Workspace (ADR 0144), which reads
+    // summary-only activity groups as it does locally.
+    client_->setActivityGroupsEnabled(true);
     operations_ = new DaemonMachineBackend(
         machineId_, Route::Ssh,
         [this](const QString& type, const QJsonObject& payload, const QString& sessionId,

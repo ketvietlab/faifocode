@@ -107,6 +107,15 @@ remote::MachineBackend* LinuxMachines::machineBackend(const QString& id) const {
     return relay;
 }
 
+remote::ssh::SshMachineBackend* LinuxMachines::sshBackend(const QString& id) const {
+    return ssh_ ? ssh_->backend(id) : nullptr;
+}
+
+QString LinuxMachines::machineName(const QString& id) const {
+    const auto* machine = model_->machine(id);
+    return machine != nullptr ? machine->name : QString();
+}
+
 void LinuxMachines::start() {
     if (ssh_)
         ssh_->connectSaved();

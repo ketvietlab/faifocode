@@ -54,9 +54,16 @@ QString normalizedLocalPath(const QString& path) {
 
 } // namespace
 
-void CodexAppServer::setupDaemonTransport() {
-    daemon_ = new remote::DaemonClient(this);
-    daemon_->setActivityGroupsEnabled(true);
+void CodexAppServer::setupDaemonTransport(remote::DaemonClient* machineDaemon) {
+    daemonMode_ = true;
+    if (machineDaemon != nullptr) {
+        // Another machine's client: its route set it up and owns it (ADR 0144).
+        daemon_ = machineDaemon;
+        connect(machineDaemon, &QObject::destroyed, this, [this] { setReady(false); });
+    } else {
+        daemon_ = new remote::DaemonClient(this);
+        daemon_->setActivityGroupsEnabled(true);
+    }
     executable_ = daemon_->isAvailable() ? QStringLiteral("faifoengine") : QString{};
     connect(daemon_, &remote::DaemonClient::readyChanged, this, [this](const bool ready) {
         setReady(ready);
@@ -77,6 +84,16 @@ void CodexAppServer::setupDaemonTransport() {
     connect(daemon_, &remote::DaemonClient::eventReceived, this,
             &CodexAppServer::consumeDaemonEvent);
     connect(daemon_, &remote::DaemonClient::disconnected, this, [](const QString&) {});
+    if (machineDaemon != nullptr && daemon_->isReady())
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                if (daemon_ != nullptr && daemon_->isReady()) {
+                    setReady(true);
+                    refreshDaemonSessions();
+                }
+            },
+            Qt::QueuedConnection);
 }
 
 CodexAppServer::~CodexAppServer() {

@@ -24,6 +24,27 @@ undo step. The idle composer regression verifies that document notifications set
 
 ## Remote machines
 
+**Machine windows (ADR 0144).** In the app, a Linux machine that Connections
+reaches over SSH opens in its own window: picking it in any window's picker
+opens it, or raises it when it is open (`MachineWindows`, apps/desktop/src/app),
+and the picker of the window it was picked in stays on that window's machine.
+New Window opens This Mac. A machine window is `MainWindow` with a
+`WindowMachine`: its Agent Workspace is the same view over an
+`AgentSessionManager` whose `CodexAppServer` shares the SSH backend's
+`DaemonClient` (never starting, upgrading or stopping that daemon), with
+`setRemoteHost(true)`, so worktree paths stay lexical and the daemon decides
+whether a worktree exists. Its sidebar lists the machine's `workspace.list`
+repositories and the conversations of that daemon, grouped as on This Mac; no
+path is resolved on This Mac. The title, the picker, the provider setup guides
+and the empty state name the machine. Files, Search, Source Control, the
+terminal, Atlas, the Git and Editor conversation views, Changes, Pull requests,
+Teams, Schedules, opening a folder or a file link, and image attachments refuse
+there with "Not available on Linux machines yet." until ADR 0144's later phases
+move them. The window closes when Connections no longer lists the machine's SSH
+route, before its backend is deleted. Without the registry (tests, and a
+machine reached only through the hosted service) a pick still binds the window
+as below.
+
 ADR 0119 "Binding to the selected machine". The window keeps one
 `MachineSelection` (`apps/desktop/src/machine`): This Mac's
 `DaemonMachineBackend` under `local`, and the backend Connections registers for

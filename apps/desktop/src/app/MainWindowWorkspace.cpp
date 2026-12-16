@@ -129,6 +129,8 @@ ExplorerPanel* MainWindow::ensureExplorer() {
 }
 
 void MainWindow::setExplorerVisible(const bool visible) {
+    if (visible && refuseOnMachine(tr("Files")))
+        return;
     if (visible) {
         hideUtilityWorkspaces();
         setRemoteWorkspaceVisible(false);
@@ -206,6 +208,8 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
 }
 
 void MainWindow::setSourceControlVisible(const bool visible) {
+    if (visible && refuseOnMachine(tr("Source Control")))
+        return;
     if (visible) {
         hideUtilityWorkspaces();
         setRemoteWorkspaceVisible(false);
@@ -478,6 +482,11 @@ void MainWindow::updateGitActions() {
 }
 
 void MainWindow::switchToWorktree(const QString& path) {
+    if (machine_.isRemote()) {
+        // ADR 0144: a worktree on the machine opens as its folder, never resolved on This Mac.
+        openWorkspaceFolder(path, false);
+        return;
+    }
     const QString targetRoot = normalizedPath(path);
     if (targetRoot == normalizedPath(workspaceRoot_)) {
         syncAgentWorkspaceContext(agentWorkspaceMode_);
@@ -526,6 +535,9 @@ void MainWindow::switchToWorktree(const QString& path) {
 }
 
 void MainWindow::setFileContextWorktree(const QString& path) {
+    // ADR 0144: Files and Source Control are not on Linux machines yet.
+    if (machine_.isRemote())
+        return;
     const QString target = normalizedPath(path);
     if (!QFileInfo(target).isDir() || !QFileInfo(QDir(target).filePath(".git")).exists()) {
         statusBar()->showMessage(tr("This worktree is unavailable."), 5000);
@@ -544,7 +556,7 @@ void MainWindow::setFileContextWorktree(const QString& path) {
 // its own folder. Files and Source Control then show the checkout its agent last worked
 // in, or say which folder they show instead.
 void MainWindow::followConversationCheckout() {
-    if (agentWorkspace_ == nullptr || agentManager_ == nullptr)
+    if (agentWorkspace_ == nullptr || agentManager_ == nullptr || machine_.isRemote())
         return;
     const QString path = agentWorkspace_->activePath();
     if (path.isEmpty() || QFileInfo(path).isDir())
@@ -587,7 +599,8 @@ QString MainWindow::workspaceStateKey() const {
 }
 
 void MainWindow::saveWorkspaceState() const {
-    if (workspaceRoot_.isEmpty()) {
+    // ADR 0144: a machine's folder is never restored as This Mac's last workspace.
+    if (workspaceRoot_.isEmpty() || machine_.isRemote()) {
         return;
     }
     QString mode = QStringLiteral("editor");

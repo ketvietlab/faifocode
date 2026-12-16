@@ -496,6 +496,8 @@ void MainWindow::setAtlasWorkspaceVisible(const bool visible) {
         updateEditorActions();
         return;
     }
+    if (refuseOnMachine(tr("Atlas")))
+        return;
     setRemoteWorkspaceVisible(false);
     setAgentWorkspaceVisible(false);
     if (!atlasTabs_) {

@@ -120,7 +120,7 @@ void CodexAppServer::setBrowserArgumentsProvider(std::function<QStringList()> pr
 }
 
 void CodexAppServer::restartForBrowserSettings() {
-    if (daemon_ != nullptr || process_->state() == QProcess::NotRunning || !isIdle())
+    if (daemonMode_ || process_->state() == QProcess::NotRunning || !isIdle())
         return;
     // serverStopped() marks sessions as not loaded in this process, so their next turn resumes
     // the thread; the new process starts lazily on the next call with the new arguments.

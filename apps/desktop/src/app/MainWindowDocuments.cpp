@@ -100,6 +100,9 @@ void MainWindow::openDocument() {
 }
 
 void MainWindow::chooseFolder() {
+    // ADR 0144: no folder picker for the machine yet; its repositories come from its daemon.
+    if (refuseOnMachine(tr("Opening a folder")))
+        return;
     const QString startPath = workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_;
     const QString path =
         QFileDialog::getExistingDirectory(this, QStringLiteral("Open Folder"), startPath);

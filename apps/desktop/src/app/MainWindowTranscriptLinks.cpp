@@ -61,6 +61,9 @@ TranscriptFileLocation transcriptFileLocation(const QString& link) {
 // the platform: text opens in the editor, viewer types open after a check, everything else is
 // revealed, and URLs other than web and mail ask first.
 void MainWindow::openTranscriptLink(const QString& link, bool diff) {
+    // ADR 0144: a path in a machine's transcript names the machine's file, not This Mac's.
+    if (refuseOnMachine(tr("Opening files")))
+        return;
     if (isRemoteFileLink(link)) {
         statusBar()->showMessage(
             QStringLiteral("Refused a link to a network location: %1").arg(link), 5000);
@@ -104,6 +107,8 @@ void MainWindow::openTranscriptLink(const QString& link, bool diff) {
 }
 
 void MainWindow::openRecordedTranscriptLink(const QString& link, qint64 cursor) {
+    if (refuseOnMachine(tr("Opening files")))
+        return;
     const auto location = transcriptFileLocation(link);
     if (isRemoteFileLink(link) || isRemoteFileLink(location.path)) {
         statusBar()->showMessage(tr("Refused a link to a network location: %1").arg(link), 5000);

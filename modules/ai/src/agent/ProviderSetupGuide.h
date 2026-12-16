@@ -21,8 +21,10 @@ namespace provider_setup {
 
 // `provider` is a runtime_status entry. `turnError`, when given, is the payload of the
 // runtime.error that ended a turn ({code, message}); `model` names the turn's model.
+// `remoteHost` names the Linux machine whose daemon reported it (ADR 0144); empty for this
+// computer. The guide then names that machine and gives its commands.
 [[nodiscard]] QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError = {},
-                                const QString& model = {});
+                                const QString& model = {}, const QString& remoteHost = {});
 // The guide id for a readiness state or error code, as Fixtures.providerSetup names it
 // ("cli-missing", "signed-out", "expired", "limit", ...); empty when there is none.
 [[nodiscard]] QString guideId(const QString& provider, const QString& stateOrCode);
