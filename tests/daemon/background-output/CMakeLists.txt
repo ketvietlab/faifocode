@@ -55,6 +55,7 @@ add_executable(faifocode_background_ledger_tests
     "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskRetention.cpp"
     "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskExecutors.cpp"
     "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskChildren.cpp"
+    "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskAgentLinks.cpp"
 )
 target_include_directories(faifocode_background_ledger_tests PRIVATE
     "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src"
@@ -115,6 +116,7 @@ if(APPLE)
     "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskRetention.cpp"
     "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskExecutors.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskChildren.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskAgentLinks.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskQuota.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskList.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskOutput.cpp")
