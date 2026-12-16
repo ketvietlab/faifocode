@@ -32,6 +32,10 @@ QJsonObject ManagedTaskBridge::prepareTurn(const BackgroundTaskOwner& owner) {
 }
 
 void ManagedTaskBridge::createChild(const QJsonObject& task, const QJsonObject& execution) {
+    if (task.value("execution").toObject().contains("continues_task_id")) {
+        continueChild(task, execution);
+        return;
+    }
     const auto id = task.value("task_id").toString();
     const BackgroundTaskOwner owner{
         task.value("owner_session_id").toString(), task.value("owner_generation").toInteger(), {}};
@@ -69,14 +73,25 @@ void ManagedTaskBridge::createChild(const QJsonObject& task, const QJsonObject& 
         return;
     child->verifiedCleanupChild =
         task.value("execution").toObject().value("verified_cleanup").toBool();
-    host_->appendEvent(*child, "task.child_linked",
-                       {{"parent_task_id", id},
-                        {"owner_session_id", owner.sessionId},
-                        {"owner_generation", owner.generation}});
-    const auto failure =
-        host_->startAgentTurn(created, identity.value("child_generation").toInteger(),
-                              execution.value("prompt").toString(),
-                              {{"kind", "managed_background_child"}, {"parent_task_id", id}});
+    launchChild(task, identity, execution.value("prompt").toString(),
+                {{"parent_task_id", id},
+                 {"owner_session_id", owner.sessionId},
+                 {"owner_generation", owner.generation}});
+}
+
+void ManagedTaskBridge::launchChild(const QJsonObject& task, const QJsonObject& identity,
+                                    const QString& prompt, const QJsonObject& link) {
+    const auto id = task.value("task_id").toString();
+    const auto childId = identity.value("child_session_id").toString();
+    auto child = host_->sessions_.find(childId);
+    if (child == host_->sessions_.end())
+        return;
+    host_->appendEvent(*child, "task.child_linked", link);
+    QJsonObject origin{{"kind", "managed_background_child"}, {"parent_task_id", id}};
+    if (link.contains("continues_task_id"))
+        origin.insert("continues_task_id", link.value("continues_task_id"));
+    const auto failure = host_->startAgentTurn(
+        childId, identity.value("child_generation").toInteger(), prompt, origin);
     if (!failure.isEmpty()) {
         BackgroundTaskChange stopping;
         stopping.state = "stopping";

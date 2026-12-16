@@ -15,7 +15,8 @@ QJsonObject failure(const QString& code, const QString& message) {
 QJsonObject BackgroundTaskLedger::linkedTask(const QString& child, qint64 generation) const {
     QSqlQuery query(database_);
     query.prepare(
-        "SELECT task_id FROM managed_job_children WHERE child_session_id=? AND child_generation=?");
+        "SELECT task_id FROM managed_job_children WHERE child_session_id=? AND child_generation=? "
+        "ORDER BY rowid DESC LIMIT 1");
     query.addBindValue(child);
     query.addBindValue(generation);
     if (!query.exec())

@@ -1654,9 +1654,20 @@ observed before it injects the completion, with the original time limits. On fai
 prints the parent, leaf and child-session state; the native executor reconnect case prints
 its completion and persisted receipts.
 
+`faifocode_managed_task_continue_tests` covers `background_task_continue` (ADR 0143). It
+rebuilds an older registry's child table without losing a link, refuses a continuation of a
+job that is still running, that another owner holds, or whose child is gone or already has
+a job, and checks that work the child starts belongs to its newest job. Through FakeCodex it
+continues an ended agent job: the new job runs in the same provider thread, its request key
+deduplicates, and a changed request or a start under that key is refused.
+`faifocode_managed_task_spec_tests` checks the strict continue request, its own
+fingerprint, and the refusal of a child whose permissions are broader than its owner's;
+`faifocode_agent_background_tools_tests` that the MCP bridge lists the continue tool only
+when the Engine's handshake accepts it.
+
 ```sh
-cmake --build build/daemon-dev --target faifocode_managed_task_host_tests faifocode_managed_task_ipc_tests
-ctest --test-dir build/daemon-dev -R 'faifocode_managed_task_(host|ipc)_tests' --output-on-failure
+cmake --build build/daemon-dev --target faifocode_managed_task_host_tests faifocode_managed_task_ipc_tests faifocode_managed_task_continue_tests
+ctest --test-dir build/daemon-dev -R 'faifocode_managed_task_(host|ipc|continue)_tests' --output-on-failure
 ```
 
 The Pro `faifocode_managed_background_e2e_tests` fixture connects the real local IPC

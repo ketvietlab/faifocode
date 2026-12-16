@@ -17,19 +17,29 @@ QJsonObject invoke(const QString& name, const QJsonObject& arguments,
          {"params", QJsonObject{{"name", name}, {"arguments", arguments}}}},
         call);
 }
+QSet<QString> listedNames(const agent_mcp::DaemonCall& call, bool mutation = true) {
+    const auto response = agent_mcp::handleMessage(
+        {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}}, call, mutation);
+    QSet<QString> names;
+    for (const auto& tool : response.value("result").toObject().value("tools").toArray())
+        names.insert(tool.toObject().value("name").toString());
+    return names;
+}
+// An Engine whose handshake accepts background_task_continue (ADR 0143).
+QJsonObject continuingEngine(const QString& operation, const QJsonObject&) {
+    if (operation == "daemon.hello")
+        return {{"ok", true}, {"managed_agent", QJsonObject{{"continue", true}}}};
+    return {{"ok", true}};
+}
 } // namespace
 
 class AgentBackgroundToolsTest final : public QObject {
     Q_OBJECT
   private slots:
     void readOnlyBootstrapDoesNotAdvertiseMutation() {
-        const auto response = agent_mcp::handleMessage(
-            {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}},
-            [](const QString&, const QJsonObject&) { return QJsonObject{{"ok", true}}; }, false);
-        QSet<QString> names;
-        for (const auto& tool : response.value("result").toObject().value("tools").toArray())
-            names.insert(tool.toObject().value("name").toString());
+        const auto names = listedNames(continuingEngine, false);
         QVERIFY(!names.contains("background_task_start"));
+        QVERIFY(!names.contains("background_task_continue"));
         QVERIFY(!names.contains("background_task_stop"));
         for (const auto* name :
              {"background_task_list", "background_task_get", "background_task_output"})
@@ -86,6 +96,10 @@ class AgentBackgroundToolsTest final : public QObject {
         QVERIFY(!names.contains("background_task_resolve_cleanup"));
         const auto instructions = agent_messaging::toolInstructions();
         QVERIFY(instructions.contains("background_task_start"));
+        // ADR 0143 §5: continue a child that holds the context; otherwise a self-contained prompt.
+        QVERIFY(instructions.contains("background_task_continue"));
+        QVERIFY(instructions.contains("self-contained prompt"));
+        QVERIFY(instructions.contains("never predict or report a child's result"));
         QVERIFY(instructions.contains("do not poll", Qt::CaseInsensitive));
         QVERIFY(instructions.contains("delivery=inline, continue this turn"));
         QVERIFY(instructions.contains("delivery=background"));
@@ -93,6 +107,45 @@ class AgentBackgroundToolsTest final : public QObject {
         QVERIFY(instructions.contains("background_task_start with kind github"));
         QVERIFY(instructions.contains("never schedule a later look at CI", Qt::CaseInsensitive));
         QVERIFY(instructions.contains("Do not schedule a check of work a command can wait on"));
+    }
+
+    // ADR 0143: the continue tool appears only when the Engine's handshake accepts it.
+    void continueToolFollowsTheEngineHandshake() {
+        const auto older = listedNames(
+            [](const QString&, const QJsonObject&) { return QJsonObject{{"ok", true}}; });
+        QVERIFY(!older.contains("background_task_continue"));
+        const auto response = agent_mcp::handleMessage(
+            {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}}, continuingEngine);
+        QJsonObject schema;
+        int count = 0;
+        for (const auto value : response.value("result").toObject().value("tools").toArray()) {
+            ++count;
+            if (value.toObject().value("name") == "background_task_continue")
+                schema = value.toObject().value("inputSchema").toObject();
+        }
+        QCOMPARE(count, 15);
+        QVERIFY(!schema.value("additionalProperties").toBool(true));
+        const auto required = schema.value("required").toArray();
+        for (const auto* key : {"client_request_id", "task_id", "prompt", "timeout_ms"})
+            QVERIFY(required.contains(key));
+        const auto properties = schema.value("properties").toObject();
+        QVERIFY(properties.contains("on_completion"));
+        for (const auto* key : {"execution_spec", "provider", "model", "owner_session_id"})
+            QVERIFY(!properties.contains(key));
+        const QJsonObject payload{{"client_request_id", "fix-request"},
+                                  {"task_id", "review-job"},
+                                  {"prompt", "Fix what you found"},
+                                  {"timeout_ms", 5000}};
+        QString observed;
+        QJsonObject sent;
+        invoke("background_task_continue", payload,
+               [&](const QString& method, const QJsonObject& value) {
+                   observed = method;
+                   sent = value;
+                   return QJsonObject{{"ok", true}};
+               });
+        QCOMPARE(observed, "session.task.continue");
+        QCOMPARE(sent, payload);
     }
 
     void forwardsExactSpecsCursorsAndErrorsWithoutInventingOwner() {
@@ -167,7 +220,8 @@ class AgentBackgroundToolsTest final : public QObject {
             },
             bootstrap);
         bootstrap = "next-turn-fixture-secret";
-        for (const auto* operation : {"session.task.start", "session.task.stop"}) {
+        for (const auto* operation :
+             {"session.task.start", "session.task.continue", "session.task.stop"}) {
             call(operation, {{mutationOriginField, "spoofed"}, {"task_id", "fixture"}});
             QCOMPARE(sent.value(mutationOriginField), "original-fixture-secret");
         }

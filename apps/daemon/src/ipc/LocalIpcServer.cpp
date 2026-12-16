@@ -11,6 +11,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -264,14 +265,21 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
             it->agentToken = agentToken;
             it->clientId =
                 QStringLiteral("agent:") + QUuid::createUuid().toString(QUuid::WithoutBraces);
-            send(socket,
-                 protocol::response(
-                     request, {{QStringLiteral("ok"), true},
-                               {QStringLiteral("protocol_version"), protocol::currentVersion},
-                               {QStringLiteral("agent"), true},
-                               {QStringLiteral("managed_start_reply"), QStringLiteral("grace_v1")},
-                               {QStringLiteral("daemon_version"),
-                                QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}));
+            send(
+                socket,
+                protocol::response(
+                    request,
+                    {{QStringLiteral("ok"), true},
+                     {QStringLiteral("protocol_version"), protocol::currentVersion},
+                     {QStringLiteral("agent"), true},
+                     {QStringLiteral("managed_start_reply"), QStringLiteral("grace_v1")},
+                     // ADR 0143: the delegation modes this Engine accepts.
+                     {QStringLiteral("managed_agent"),
+                      QJsonObject{{QStringLiteral("contexts"), QJsonArray{QStringLiteral("fresh")}},
+                                  {QStringLiteral("isolation"), QJsonArray{QStringLiteral("none")}},
+                                  {QStringLiteral("continue"), true}}},
+                     {QStringLiteral("daemon_version"),
+                      QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}));
             return;
         }
         if (!tokenMatches(payload.value(QStringLiteral("token")).toString().toUtf8())) {

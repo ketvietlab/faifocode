@@ -319,7 +319,13 @@ class DaemonConnection final {
                 continue;
             auto arguments = payload;
             arguments.remove(QStringLiteral("_faifocode_start_reply"));
-            if (operation == "session.task.start" && graceStartReply_)
+            if (operation == QStringLiteral("daemon.hello")) {
+                socket_.abort();
+                buffer_.clear();
+                return hello_;
+            }
+            if ((operation == "session.task.start" || operation == "session.task.continue") &&
+                graceStartReply_)
                 arguments.insert(QStringLiteral("_faifocode_start_reply"),
                                  QStringLiteral("grace_v1"));
             QJsonObject answer;
@@ -362,6 +368,7 @@ class DaemonConnection final {
             return false;
         }
         graceStartReply_ = hello.value(QStringLiteral("managed_start_reply")) == "grace_v1";
+        hello_ = hello;
         return true;
     }
 
@@ -410,6 +417,7 @@ class DaemonConnection final {
     QByteArray buffer_;
     QString lastError_;
     bool graceStartReply_{false};
+    QJsonObject hello_;
 };
 
 } // namespace
@@ -419,7 +427,8 @@ DaemonCall withMutationCredential(DaemonCall call, QString credential) {
                const QString& operation, const QJsonObject& arguments) {
         auto payload = arguments;
         payload.remove(QLatin1String(mutationOriginField));
-        if (operation == "session.task.start" || operation == "session.task.stop")
+        if (operation == "session.task.start" || operation == "session.task.continue" ||
+            operation == "session.task.stop")
             payload.insert(QLatin1String(mutationOriginField), credential);
         return call(operation, payload);
     };
@@ -458,10 +467,19 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
     if (method == QStringLiteral("tools/list")) {
         // ADR 0114: the team tools only for a member; the daemon refuses them for others.
         QJsonArray listed = tools();
+        // ADR 0143: an older Engine does not accept a continue, so its tool stays hidden.
+        const bool continues = advertiseMutation && call(QStringLiteral("daemon.hello"), {})
+                                                        .value(QStringLiteral("managed_agent"))
+                                                        .toObject()
+                                                        .value(QStringLiteral("continue"))
+                                                        .toBool();
         for (const auto& tool : background_tools::tools()) {
             const auto name = tool.toObject().value("name").toString();
             if (!advertiseMutation &&
-                (name == "background_task_start" || name == "background_task_stop"))
+                (name == "background_task_start" || name == "background_task_continue" ||
+                 name == "background_task_stop"))
+                continue;
+            if (name == "background_task_continue" && !continues)
                 continue;
             listed.append(tool);
         }

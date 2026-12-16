@@ -76,6 +76,16 @@ inline QJsonArray tools() {
                         "again."}};
     const auto taskId = string(
         "Task id returned by background_task_start/list; ownership is checked by FaifoEngine.");
+    const QJsonObject completion{
+        {"type", "string"},
+        {"enum", QJsonArray{"resume", "notify", "resume_on_failure"}},
+        {"description", "When to start a follow-up: always (resume), never (notify), "
+                        "or only on failure, timeout or interruption (resume_on_failure). "
+                        "User Stop and pause still apply."}};
+    const QJsonObject timeout{{"type", "integer"},
+                              {"minimum", 1},
+                              {"maximum", 9007199254740991.0},
+                              {"description", "Positive timeout in milliseconds."}};
     return {
         tool(
             "background_task_start",
@@ -90,26 +100,29 @@ inline QJsonArray tools() {
             "Waits up to 10 seconds for a result. If delivery is inline, use the terminal "
             "result in this turn. If delivery is background (or absent on an older Engine), "
             "end the turn when waiting for the job. Do not sleep or poll.",
-            object(
-                {{"client_request_id",
-                  string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
-                 {"kind", QJsonObject{{"type", "string"},
-                                      {"enum", QJsonArray{"process", "agent", "github"}}}},
-                 {"title", string("Short description, at most 256 UTF-8 bytes.")},
-                 {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent, github}}}},
-                 {"runs_on", runsOn},
-                 {"on_completion",
-                  QJsonObject{{"type", "string"},
-                              {"enum", QJsonArray{"resume", "notify", "resume_on_failure"}},
-                              {"description",
-                               "When to start a follow-up: always (resume), never (notify), "
-                               "or only on failure, timeout or interruption (resume_on_failure). "
-                               "User Stop and pause still apply."}}},
-                 {"timeout_ms", QJsonObject{{"type", "integer"},
-                                            {"minimum", 1},
-                                            {"maximum", 9007199254740991.0},
-                                            {"description", "Positive timeout in milliseconds."}}}},
-                {"client_request_id", "kind", "title", "execution_spec", "timeout_ms"})),
+            object({{"client_request_id",
+                     string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
+                    {"kind", QJsonObject{{"type", "string"},
+                                         {"enum", QJsonArray{"process", "agent", "github"}}}},
+                    {"title", string("Short description, at most 256 UTF-8 bytes.")},
+                    {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent, github}}}},
+                    {"runs_on", runsOn},
+                    {"on_completion", completion},
+                    {"timeout_ms", timeout}},
+                   {"client_request_id", "kind", "title", "execution_spec", "timeout_ms"})),
+        tool("background_task_continue",
+             "Give more work to the child conversation of an agent job you started that has "
+             "ended. The child keeps everything it read and did, so the prompt only needs the "
+             "next step. Starts a new job with its own task_id; request keys, delivery, Stop and "
+             "timeout work as for background_task_start. Refused while the child is busy.",
+             object({{"client_request_id",
+                      string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
+                     {"task_id", string("The ended agent job whose child should continue.")},
+                     {"prompt", string("The next work for the child. It already has the earlier "
+                                       "job's context; do not restate it.")},
+                     {"on_completion", completion},
+                     {"timeout_ms", timeout}},
+                    {"client_request_id", "task_id", "prompt", "timeout_ms"})),
         tool("background_task_list",
              "Page this owner's complete registry, including terminal jobs. "
              "Return next_cursor unchanged; refetch from the first page on a stale cursor.",
@@ -139,7 +152,7 @@ inline QJsonArray tools() {
 }
 
 inline QString operationFor(const QString& name) {
-    for (const auto& operation : {"start", "list", "get", "stop", "output"})
+    for (const auto& operation : {"start", "continue", "list", "get", "stop", "output"})
         if (name == QStringLiteral("background_task_") + QLatin1String(operation))
             return QStringLiteral("session.task.") + QLatin1String(operation);
     return {};
@@ -148,8 +161,8 @@ inline QString operationFor(const QString& name) {
 inline QString instructions() {
     return QStringLiteral(
         "[FaifoCode background tasks]\n"
-        "Use background_task_start/list/get/stop/output on faifocode_agents for managed "
-        "background processes and delegated agents when the tools are available. "
+        "Use background_task_start/continue/list/get/stop/output on faifocode_agents for "
+        "managed background processes and delegated agents when the tools are available. "
         "If start/stop are absent, this transport has no mutation grant; use available "
         "foreground tools and read-only list/get/output. Start takes "
         "client_request_id, kind, title, execution_spec and timeout_ms. A process spec uses "
@@ -157,10 +170,18 @@ inline QString instructions() {
         "uses prompt and optional provider/model/effort/cwd. Reuse the same request key and "
         "exact spec on retry. FaifoEngine binds ownership and enforces existing permissions. "
         "Native Claude background/subagent tools are disabled. "
-        "Agent prompt/model/effort intent maps to a managed agent spec. Native subagent_type, "
-        "fork/remote isolation and workflow script caches have no direct equivalent: explain "
-        "the work in a child prompt, or decompose it into managed children; do not silently "
-        "claim native workflow resume semantics. Do not use a native detached "
+        "Agent prompt/model/effort intent maps to a managed agent spec. "
+        "Choose how each child gets its context. When an agent job you started has ended and "
+        "its child already holds what the next step needs (for example, the reviewer of an "
+        "area should fix what it found), give it that step with background_task_continue "
+        "instead of starting a new child that would read everything again. Otherwise start a "
+        "fresh child with a self-contained prompt: it does not see this conversation, so name "
+        "the files, the goal, what is already known and what done looks like. Children that "
+        "change files in the same checkout must not run at the same time; children that only "
+        "read can run in parallel. Do not read a running child's output to check on it, and "
+        "never predict or report a child's result before its completion arrives. Native "
+        "subagent_type, fork and remote isolation and workflow script caches have no direct "
+        "equivalent; do not claim native workflow resume semantics. Do not use a native detached "
         "tool as a fallback when admission fails. Only jobs started through this API are managed. "
         "For background delivery, set on_completion to resume when you need the result "
         "to continue (for example, open a PR after tests pass); use resume_on_failure when "

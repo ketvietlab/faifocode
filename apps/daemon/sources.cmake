@@ -58,6 +58,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/BackgroundTaskSummary.cpp
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
+    src/runtime/ManagedTaskContinue.cpp
     src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp

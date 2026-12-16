@@ -6,6 +6,10 @@
 
 namespace faifocode::daemon {
 QByteArray backgroundTaskFingerprint(QJsonObject request, const QJsonObject& defaults) {
+    // A continue names its earlier job and has no spec to resolve (ADR 0143).
+    if (request.value("operation") == "continue")
+        return QCryptographicHash::hash(QJsonDocument(request).toJson(QJsonDocument::Compact),
+                                        QCryptographicHash::Sha256);
     auto execution = request.value("execution_spec").toObject();
     if (request.value("kind") == "agent")
         for (const auto& key : {"provider", "model", "effort"})

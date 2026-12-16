@@ -257,6 +257,25 @@ the agent sees the size it hands on.
 ## Implementation sequence
 
 1. `background_task_continue`, the guidance of §5 and the handshake fields.
+   Implemented. The handshake advertises only what is built:
+   `managed_agent: {contexts: ["fresh"], isolation: ["none"], continue: true}`; later phases add
+   values to the lists.
+   - A continue runs under the child's own provider, model, effort and working directory. It
+     names no configuration; any other field is `invalid_request`. The child's permission mode
+     may not be broader than the caller's (read-only, ask, full), or the continue is
+     `permission_denied`.
+   - A continue's request fingerprint is its own canonical request plus
+     `"operation": "continue"`, so a start and a continue never share a key.
+   - New error codes: `invalid_state` (the earlier job is still running), `child_busy` (the
+     child is mid-turn, awaits an approval, or another job already names it) and
+     `child_unavailable` (the child was deleted, archived, cleaned up or retired). A child that
+     becomes busy or goes away between the reply and the launch fails the new job as
+     `spawn_failed`, never launched.
+   - The registry's child table drops its uniqueness on `child_session_id`; an Engine opening an
+     older registry rebuilds the table once and keeps every link. The newest link names the
+     job a child is running. An older Engine opening a registry that holds continuations reads
+     the first link, so its notices for a continued child name the earlier job.
+   - Review turns deny `background_task_continue` with start and stop.
 2. `context: "fork"`, `isolation: "worktree"` and the depth rules.
 3. Catalog fields and the nested sidebar and transcript.
 4. Before this becomes accepted: rerun the measurement on the default Claude model and measure

@@ -92,7 +92,8 @@ void SessionHost::handleAgentCommandDeferred(const QString& token, const QString
         auto arguments = payload;
         const auto credential = arguments.take(QLatin1String(mutationOriginField)).toString();
         std::optional<AgentMutationGrant> origin;
-        if (type == "session.task.start" || type == "session.task.stop") {
+        if (type == "session.task.start" || type == "session.task.continue" ||
+            type == "session.task.stop") {
             const auto current = sessions_.constFind(caller->sessionId);
             const auto snapshot = current == sessions_.cend()
                                       ? std::nullopt

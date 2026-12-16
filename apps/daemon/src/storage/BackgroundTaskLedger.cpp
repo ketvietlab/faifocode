@@ -62,7 +62,7 @@ bool BackgroundTaskLedger::initialize(QString* error) {
           "CREATE INDEX IF NOT EXISTS managed_jobs_nonterminal ON managed_jobs(sequence) WHERE "
           "state NOT IN ('completed','failed','cancelled','timed_out','interrupted')",
           "CREATE TABLE IF NOT EXISTS managed_job_children(task_id TEXT PRIMARY KEY,"
-          "child_session_id TEXT NOT NULL UNIQUE,child_generation INTEGER NOT NULL)",
+          "child_session_id TEXT NOT NULL,child_generation INTEGER NOT NULL)",
           "CREATE TABLE IF NOT EXISTS managed_job_outbox (event_id TEXT PRIMARY KEY,"
           "task_id TEXT NOT NULL UNIQUE,owner_session_id TEXT NOT NULL,"
           "owner_generation INTEGER NOT NULL,payload BLOB NOT NULL,status TEXT NOT NULL,reason "
@@ -122,7 +122,7 @@ bool BackgroundTaskLedger::initialize(QString* error) {
             return false;
         }
     }
-    if (!remote_job_rows::initialize(database_, error))
+    if (!remote_job_rows::initialize(database_, error) || !migrateChildLinks(error))
         return false;
     return migrateRetiredAttention(error);
 }
@@ -285,6 +285,9 @@ QJsonObject BackgroundTaskLedger::create(const BackgroundTaskIntent& intent) {
         return {{"ok", true}, {"task", task(id)}, {"reused", true}};
     }
     query.finish();
+    QString refusal;
+    if (const auto code = continuationRefusal(intent, &refusal); !code.isEmpty())
+        return fail(code, refusal);
     if (!query.exec(
             "SELECT sum(state='queued'),sum(state NOT IN "
             "('completed','failed','cancelled','timed_out','interrupted')) FROM managed_jobs"))
@@ -300,7 +303,7 @@ QJsonObject BackgroundTaskLedger::create(const BackgroundTaskIntent& intent) {
     QString parentTask;
     query.prepare("SELECT j.root_session_id,j.root_generation,j.task_id,c.child_generation,j.state "
                   "FROM managed_job_children c LEFT JOIN managed_jobs j ON j.task_id=c.task_id "
-                  "WHERE c.child_session_id=?");
+                  "WHERE c.child_session_id=? ORDER BY c.rowid DESC LIMIT 1");
     query.addBindValue(intent.owner.sessionId);
     if (!query.exec())
         return fail("storage_error", query.lastError().text());
@@ -317,7 +320,7 @@ QJsonObject BackgroundTaskLedger::create(const BackgroundTaskIntent& intent) {
         return fail("stale_owner", "The root owner generation is no longer current.");
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    const QJsonObject record{
+    QJsonObject record{
         {"task_id", id},
         {"schema_version", 1},
         {"owner_session_id", intent.owner.sessionId},
@@ -350,6 +353,9 @@ QJsonObject BackgroundTaskLedger::create(const BackgroundTaskIntent& intent) {
         {"completion_event_id", QJsonValue::Null},
         {"execution_identity", QJsonObject{}},
         {"completion", QJsonValue::Null}};
+    if (const auto continued = intent.executionMetadata.value("continues_task_id");
+        continued.isString())
+        record.insert("continues_task_id", continued);
     query.prepare(
         "INSERT INTO managed_jobs(task_id,owner_session_id,owner_generation,"
         "client_request_id,spec_fingerprint,record,root_session_id,root_generation,state) "
