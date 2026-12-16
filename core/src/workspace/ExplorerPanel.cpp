@@ -1,5 +1,8 @@
 #include "workspace/ExplorerPanel.h"
 
+#include "core/WorkspaceFileSystem.h"
+#include "workspace/WorkspaceFileTreeModel.h"
+
 #include "FaifoButton.h"
 #include "FaifoChrome.h"
 #include "FaifoEmptyState.h"
@@ -123,9 +126,8 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
 
     connect(tree_, &QTreeView::clicked, this, &ExplorerPanel::activateIndex);
     connect(tree_, &QTreeView::doubleClicked, this, [this](const QModelIndex& index) {
-        const QFileInfo entry(model_->filePath(index));
-        if (entry.isFile())
-            emit fileKeepRequested(entry.absoluteFilePath());
+        if (const QString path = pathAt(index); isFile(path))
+            emit fileKeepRequested(path);
     });
     connect(tree_, &QTreeView::customContextMenuRequested, this, &ExplorerPanel::showContextMenu);
     connect(openButton, &QAbstractButton::clicked, this, &ExplorerPanel::openFolderRequested);
@@ -146,14 +148,15 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
 QString ExplorerPanel::rootPath() const { return rootPath_; }
 
 void ExplorerPanel::setRootPath(const QString& path) {
-    const QFileInfo root(path);
-    if (!root.isDir()) {
+    // A machine's folder is not on This Mac's disk; its listing says whether it is there.
+    if (!onMachine() && !QFileInfo(path).isDir()) {
         return;
     }
 
     if (entryRow_)
         entryRow_->hide();
-    rootPath_ = root.absoluteFilePath();
+    rootPath_ = absolutePath(path);
+    const QFileInfo root(rootPath_);
     pendingReveal_.clear();
     rootRow_->setText(root.fileName().isEmpty() ? rootPath_ : root.fileName());
     rootRow_->setAccessibleName(root.fileName().isEmpty() ? rootPath_ : root.fileName());
@@ -172,6 +175,11 @@ void ExplorerPanel::applyPendingRoot() {
     if (!rootPending_)
         return;
     rootPending_ = false;
+    if (onMachine()) {
+        machineModel_->setRootPath(rootPath_);
+        tree_->setRootIndex({});
+        return;
+    }
     tree_->setRootIndex(model_->setRootPath(rootPath_));
 }
 
@@ -192,10 +200,10 @@ void ExplorerPanel::revealPath(const QString& path) {
     }
     if (rootPending_) {
         // The tree still shows the previous folder; reveal once the panel loads this one.
-        pendingReveal_ = QFileInfo(path).absoluteFilePath();
+        pendingReveal_ = absolutePath(path);
         return;
     }
-    const QString target = QFileInfo(path).absoluteFilePath();
+    const QString target = absolutePath(path);
     if (target != rootPath_ && !target.startsWith(rootPath_ + QLatin1Char('/'))) {
         // A file outside the open folder has nothing to select here.
         return;
@@ -214,7 +222,7 @@ bool ExplorerPanel::tryRevealPath(const QString& path) {
     QString walked = rootPath_;
     for (const QString& part : relative.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
         walked += QLatin1Char('/') + part;
-        const QModelIndex index = model_->index(walked);
+        const QModelIndex index = indexOfPath(walked);
         if (!index.isValid()) {
             return false;
         }
@@ -223,7 +231,7 @@ bool ExplorerPanel::tryRevealPath(const QString& path) {
         }
     }
 
-    const QModelIndex index = model_->index(path);
+    const QModelIndex index = indexOfPath(path);
     if (!index.isValid()) {
         return false;
     }
@@ -242,11 +250,11 @@ void ExplorerPanel::focusTree() {
 }
 
 void ExplorerPanel::activateIndex(const QModelIndex& index) {
-    const QFileInfo entry(model_->filePath(index));
-    if (entry.isDir()) {
+    const QString path = pathAt(index);
+    if (isFolder(path)) {
         tree_->setExpanded(index, !tree_->isExpanded(index));
-    } else if (entry.isFile()) {
-        emit fileOpenRequested(entry.absoluteFilePath());
+    } else if (isFile(path)) {
+        emit fileOpenRequested(path);
     }
 }
 
@@ -256,15 +264,16 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
         tree_->setCurrentIndex(index);
     }
     const QString path = selectedPath();
-    const QFileInfo entry(path);
 
     QMenu menu(this);
-    if (entry.isFile()) {
+    if (isFile(path)) {
         auto* openAction = menu.addAction(QStringLiteral("Open"));
         connect(openAction, &QAction::triggered, this, [this, index] { activateIndex(index); });
-        auto* diffAction = menu.addAction(QStringLiteral("View Git Diff"));
-        connect(diffAction, &QAction::triggered, this,
-                [this, path] { emit gitDiffRequested(path); });
+        if (!onMachine()) {
+            auto* diffAction = menu.addAction(QStringLiteral("View Git Diff"));
+            connect(diffAction, &QAction::triggered, this,
+                    [this, path] { emit gitDiffRequested(path); });
+        }
         menu.addSeparator();
     }
 
@@ -274,7 +283,7 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
     connect(newFolderAction, &QAction::triggered, this, [this] { createEntry(true); });
 
     menu.addSeparator();
-    if (index.isValid() && path != rootPath_) {
+    if (!onMachine() && index.isValid() && path != rootPath_) {
         auto* cutAction = menu.addAction(QStringLiteral("Cut"));
         cutAction->setShortcut(QKeySequence::Cut);
         connect(cutAction, &QAction::triggered, this, [this] { copySelectedToClipboard(true); });
@@ -282,10 +291,12 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
         copyAction->setShortcut(QKeySequence::Copy);
         connect(copyAction, &QAction::triggered, this, [this] { copySelectedToClipboard(false); });
     }
-    auto* pasteAction = menu.addAction(QStringLiteral("Paste"));
-    pasteAction->setShortcut(QKeySequence::Paste);
-    pasteAction->setEnabled(canPaste());
-    connect(pasteAction, &QAction::triggered, this, &ExplorerPanel::pasteFromClipboard);
+    if (!onMachine()) {
+        auto* pasteAction = menu.addAction(QStringLiteral("Paste"));
+        pasteAction->setShortcut(QKeySequence::Paste);
+        pasteAction->setEnabled(canPaste());
+        connect(pasteAction, &QAction::triggered, this, &ExplorerPanel::pasteFromClipboard);
+    }
 
     if (index.isValid() && path != rootPath_) {
         menu.addSeparator();
@@ -296,9 +307,11 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
     }
 
     menu.addSeparator();
-    auto* containingFolderAction = menu.addAction(QStringLiteral("Open Containing Folder"));
-    connect(containingFolderAction, &QAction::triggered, this,
-            &ExplorerPanel::openContainingFolder);
+    if (!onMachine()) {
+        auto* containingFolderAction = menu.addAction(QStringLiteral("Open Containing Folder"));
+        connect(containingFolderAction, &QAction::triggered, this,
+                &ExplorerPanel::openContainingFolder);
+    }
     auto* copyPathAction = menu.addAction(QStringLiteral("Copy Path"));
     connect(copyPathAction, &QAction::triggered, this, &ExplorerPanel::copySelectedPath);
     auto* copyRelativePathAction = menu.addAction(QStringLiteral("Copy Relative Path"));
@@ -320,7 +333,7 @@ void ExplorerPanel::showContextMenu(const QPoint& position) {
 
 void ExplorerPanel::renameSelected() {
     const QModelIndex index = tree_->currentIndex();
-    if (index.isValid() && model_->filePath(index) != rootPath_) {
+    if (index.isValid() && pathAt(index) != rootPath_) {
         tree_->edit(index);
     }
 }
@@ -331,6 +344,9 @@ void ExplorerPanel::moveSelectedToTrash() {
         return;
     }
     QString question = QStringLiteral("Move “%1” to Trash?").arg(QFileInfo(path).fileName());
+    if (onMachine())
+        question = tr("Move “%1” to the Trash on %2?")
+                       .arg(QFileInfo(path).fileName(), fileSystem_->machineName());
     if (const int unsaved = unsavedTabs_ ? unsavedTabs_(path) : 0; unsaved > 0) {
         question +=
             QStringLiteral("\n\n%1 open %2 unsaved changes. %3 open, and saving "
@@ -343,6 +359,10 @@ void ExplorerPanel::moveSelectedToTrash() {
         message_dialog::question(this, QStringLiteral("Move to Trash"), question,
                                  QMessageBox::Cancel | QMessageBox::Yes, QMessageBox::Cancel);
     if (answer != QMessageBox::Yes) {
+        return;
+    }
+    if (onMachine()) {
+        trashOnMachine(path);
         return;
     }
     if (!QFile::moveToTrash(path)) {
@@ -383,10 +403,16 @@ void ExplorerPanel::copySelectedRelativePath() {
 
 void ExplorerPanel::setShowHiddenFiles(const bool show) {
     showHiddenFiles_ = show;
+    if (onMachine())
+        machineModel_->setShowHidden(show);
     model_->setFilter(explorerFilters(showHiddenFiles_));
 }
 
 void ExplorerPanel::refresh() {
+    if (onMachine()) {
+        machineModel_->refresh();
+        return;
+    }
     if (!rootPath_.isEmpty()) {
         rootPending_ = false;
         tree_->setRootIndex(model_->setRootPath(rootPath_));
@@ -396,16 +422,16 @@ void ExplorerPanel::refresh() {
 
 QString ExplorerPanel::selectedPath() const {
     const QModelIndex index = tree_->currentIndex();
-    return index.isValid() ? model_->filePath(index) : rootPath_;
+    return index.isValid() ? pathAt(index) : rootPath_;
 }
 
 QString ExplorerPanel::targetDirectory() const {
-    const QFileInfo entry(selectedPath());
-    if (entry.isDir()) {
-        return entry.absoluteFilePath();
+    const QString path = selectedPath();
+    if (isFolder(path)) {
+        return absolutePath(path);
     }
-    if (entry.isFile()) {
-        return entry.absolutePath();
+    if (isFile(path)) {
+        return QFileInfo(absolutePath(path)).path();
     }
     return rootPath_;
 }

@@ -1,0 +1,207 @@
+#include "workspace/OwnerWorkspaceFiles.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QSaveFile>
+
+namespace faifocode::daemon {
+namespace {
+
+QJsonObject failed(const QString& code, const QString& message) {
+    return {{"ok", false}, {"error_code", code}, {"error_message", message}};
+}
+
+QString sha256(const QByteArray& bytes) {
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+bool inside(const QString& path, const QString& root) {
+    return path == root || path.startsWith(root.endsWith('/') ? root : root + '/');
+}
+
+// The path as the file system resolves it: the nearest existing ancestor canonicalized, with
+// the part that does not exist yet appended.
+QString resolved(const QString& path) {
+    QString existing = path;
+    QStringList missing;
+    while (!QFileInfo::exists(existing)) {
+        const QString parent = QFileInfo(existing).path();
+        if (parent == existing)
+            return {};
+        missing.prepend(QFileInfo(existing).fileName());
+        existing = parent;
+    }
+    QString result = QFileInfo(existing).canonicalFilePath();
+    if (result.isEmpty())
+        return {};
+    for (const auto& part : missing)
+        result = QDir(result).filePath(part);
+    return result;
+}
+
+} // namespace
+
+OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
+    for (const auto& root : roots) {
+        const QString canonical = QFileInfo(root).canonicalFilePath();
+        if (!canonical.isEmpty() && !roots_.contains(canonical))
+            roots_.append(canonical);
+    }
+}
+
+bool OwnerWorkspaceFiles::handles(const QString& type) {
+    return type.startsWith(QStringLiteral("fs."));
+}
+
+QJsonObject OwnerWorkspaceFiles::handle(const QString& type, const QJsonObject& payload) const {
+    QJsonObject failure;
+    const QString path = checked(payload.value("path").toString(), &failure);
+    if (path.isEmpty())
+        return failure;
+    if (type == "fs.list")
+        return list(path);
+    if (type == "fs.stat")
+        return stat(path);
+    if (type == "fs.read")
+        return read(path);
+    if (type == "fs.write")
+        return write(path, payload);
+    if (type == "fs.remove")
+        return remove(path);
+    if (type == "fs.mkdir")
+        return makeDirectory(path);
+    if (type == "fs.rename") {
+        const QString target = checked(payload.value("to").toString(), &failure);
+        return target.isEmpty() ? failure : rename(path, target);
+    }
+    return failed("unknown_operation", "Unknown file operation.");
+}
+
+QString OwnerWorkspaceFiles::checked(const QString& supplied, QJsonObject* failure) const {
+    if (!QDir::isAbsolutePath(supplied) || supplied.contains(QChar(0))) {
+        *failure = failed("invalid_path", "Enter an absolute path on this machine.");
+        return {};
+    }
+    const QString path = QDir::cleanPath(supplied);
+    const QString target = resolved(path);
+    for (const auto& root : roots_)
+        if (!target.isEmpty() && inside(target, root))
+            return path;
+    *failure =
+        failed("outside_workspace", "The path is not in a repository added on this machine.");
+    return {};
+}
+
+bool OwnerWorkspaceFiles::isRoot(const QString& path) const {
+    return roots_.contains(resolved(path));
+}
+
+QJsonObject OwnerWorkspaceFiles::list(const QString& path) const {
+    const QFileInfo directory(path);
+    if (!directory.isDir())
+        return failed("not_found", "The folder no longer exists.");
+    const auto entries = QDir(path).entryInfoList(
+        QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDir::NoSort);
+    QJsonArray result;
+    for (const auto& entry : entries) {
+        if (result.size() == maximumEntries)
+            break;
+        result.append(QJsonObject{{"name", entry.fileName()},
+                                  {"directory", entry.isDir()},
+                                  {"size", entry.isDir() ? 0 : entry.size()}});
+    }
+    return {{"ok", true}, {"entries", result}, {"truncated", entries.size() > maximumEntries}};
+}
+
+QJsonObject OwnerWorkspaceFiles::stat(const QString& path) const {
+    const QFileInfo entry(path);
+    if (!entry.exists())
+        return {{"ok", true}, {"exists", false}};
+    QJsonObject result{{"ok", true},
+                       {"exists", true},
+                       {"directory", entry.isDir()},
+                       {"size", entry.isDir() ? 0 : entry.size()}};
+    if (entry.isFile() && entry.size() <= maximumFileBytes) {
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly))
+            result.insert("sha256", sha256(file.readAll()));
+    }
+    return result;
+}
+
+QJsonObject OwnerWorkspaceFiles::read(const QString& path) const {
+    QFile file(path);
+    if (!QFileInfo(path).isFile())
+        return failed("not_found", "The file no longer exists.");
+    if (file.size() > maximumFileBytes)
+        return failed("too_large", QStringLiteral("Files larger than %1 KiB do not open from a "
+                                                  "Linux machine yet.")
+                                       .arg(maximumFileBytes / 1024));
+    if (!file.open(QIODevice::ReadOnly))
+        return failed("unreadable", file.errorString());
+    const QByteArray bytes = file.read(maximumFileBytes + 1);
+    if (bytes.size() > maximumFileBytes)
+        return failed("too_large", "The file grew past the size limit while it was read.");
+    return {{"ok", true},
+            {"content_base64", QString::fromLatin1(bytes.toBase64())},
+            {"sha256", sha256(bytes)}};
+}
+
+QJsonObject OwnerWorkspaceFiles::write(const QString& path, const QJsonObject& payload) const {
+    const QByteArray bytes =
+        QByteArray::fromBase64(payload.value("content_base64").toString().toLatin1());
+    if (bytes.size() > maximumFileBytes)
+        return failed("too_large", "The file is too large to save on a Linux machine yet.");
+    const QFileInfo entry(path);
+    if (entry.isDir())
+        return failed("is_directory", "A folder has this name.");
+    if (payload.value("create_only").toBool() && entry.exists())
+        return failed("exists", "An item with this name already exists.");
+    if (payload.contains("expected_sha256")) {
+        // Saving over what someone else wrote since the editor read the file loses their work.
+        QFile current(path);
+        const bool readable = current.open(QIODevice::ReadOnly);
+        if (!readable || sha256(current.readAll()) != payload.value("expected_sha256").toString())
+            return failed("conflict", "The file changed on the machine after it was opened.");
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return failed("unwritable", file.errorString());
+    return {{"ok", true}, {"sha256", sha256(bytes)}};
+}
+
+QJsonObject OwnerWorkspaceFiles::rename(const QString& from, const QString& to) const {
+    if (isRoot(from))
+        return failed("forbidden", "The repository's own folder cannot be renamed here.");
+    if (!QFileInfo::exists(from))
+        return failed("not_found", "The item no longer exists.");
+    if (QFileInfo::exists(to))
+        return failed("exists", "An item with this name already exists.");
+    if (!QDir().rename(from, to))
+        return failed("unwritable", "The item could not be renamed.");
+    return {{"ok", true}};
+}
+
+QJsonObject OwnerWorkspaceFiles::remove(const QString& path) const {
+    if (isRoot(path))
+        return failed("forbidden", "The repository's own folder cannot be moved to the Trash.");
+    if (!QFileInfo::exists(path))
+        return failed("not_found", "The item no longer exists.");
+    // The account's Trash (XDG on Linux), as Move to Trash does on This Mac.
+    if (!QFile::moveToTrash(path))
+        return failed("unwritable", "The item could not be moved to the Trash.");
+    return {{"ok", true}};
+}
+
+QJsonObject OwnerWorkspaceFiles::makeDirectory(const QString& path) const {
+    if (QFileInfo::exists(path))
+        return failed("exists", "An item with this name already exists.");
+    if (!QDir().mkdir(path))
+        return failed("unwritable", "The folder could not be created.");
+    return {{"ok", true}};
+}
+
+} // namespace faifocode::daemon

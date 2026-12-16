@@ -4,25 +4,29 @@
 #include "FaifoTextField.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/TreeRowColumns.h"
-#include <QFileSystemModel>
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QTreeView>
+
+#include <functional>
+#include <utility>
 namespace faifocode {
 namespace {
-// FileRow recipes on a virtualized filesystem model; inline edits keep QFileSystemModel's
+// FileRow recipes on a virtualized filesystem model; inline edits keep the model's
 // rename operation instead of creating a widget for every file. The folder's name above the tree
 // has no icons, so its entries start at depth 0 under that name; folders lead with a chevron
 // and read as open while expanded.
 class ExplorerRowDelegate final : public QStyledItemDelegate {
   public:
-    ExplorerRowDelegate(QFileSystemModel* model, QTreeView* tree,
+    ExplorerRowDelegate(std::function<bool(const QModelIndex&)> isDir,
+                        std::function<QString(const QModelIndex&)> path, QTreeView* tree,
                         const QHash<QString, QString>& statuses, QObject* parent)
-        : QStyledItemDelegate(parent), model_(model), tree_(tree), statuses_(statuses) {}
+        : QStyledItemDelegate(parent), isDir_(std::move(isDir)), path_(std::move(path)),
+          tree_(tree), statuses_(statuses) {}
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex& index) const override {
         auto& a = faifo::Appearance::instance();
         const auto r = faifo::fileRowRecipe(false, {}, a.theme());
-        return {0, qRound(a.scaled(model_->isDir(index) ? r.folderHeight : r.height))};
+        return {0, qRound(a.scaled(isDir_(index) ? r.folderHeight : r.height))};
     }
     QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem&,
                           const QModelIndex&) const override {
@@ -40,7 +44,7 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
         painter->save();
         painter->setClipRect(option.rect);
         painter->fillRect(option.rect, r.background);
-        const bool folder = model_->isDir(index);
+        const bool folder = isDir_(index);
         const bool open = folder && tree_->isExpanded(index);
         const qreal ratio = painter->device()->devicePixelRatioF();
         const int centre = option.rect.center().y();
@@ -69,7 +73,7 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
                             faifo::Icons::pixmap(code, icon, ratio, r.text));
         const int x = left + columns.text;
         const int gap = px(r.folderSpacing);
-        const QString status = statuses_.value(model_->filePath(index));
+        const QString status = statuses_.value(path_(index));
         QFont statusFont = option.font;
         statusFont.setPixelSize(px(r.statusPixels));
         const int statusWidth =
@@ -108,13 +112,16 @@ class ExplorerRowDelegate final : public QStyledItemDelegate {
         return qMax(0, value);
     }
 
-    QFileSystemModel* model_;
+    std::function<bool(const QModelIndex&)> isDir_;
+    std::function<QString(const QModelIndex&)> path_;
     QTreeView* tree_;
     const QHash<QString, QString>& statuses_;
 };
 } // namespace
 void ExplorerPanel::installRowDelegate() {
-    tree_->setItemDelegate(new ExplorerRowDelegate(model_, tree_, fileStatuses_, tree_));
+    tree_->setItemDelegate(new ExplorerRowDelegate(
+        [this](const QModelIndex& index) { return isDirectoryAt(index); },
+        [this](const QModelIndex& index) { return pathAt(index); }, tree_, fileStatuses_, tree_));
     tree_->setMouseTracking(true);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, tree_,
             [this] { tree_->doItemsLayout(); });

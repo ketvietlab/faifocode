@@ -57,6 +57,7 @@ class DaemonClient;
 namespace faifocode {
 
 class DocumentFormatControls;
+class MachineFileSystem;
 
 class QuickOpenPopup;
 class SearchPanel;
@@ -585,6 +586,11 @@ class MainWindow final : public QMainWindow {
     // (workspace.register), which checks it is the root of a checkout.
     void addMachineRepository();
     void setupMachineWindow();
+    // ADR 0144 phase 3: the machine's files, for the Explorer and every editor of this window;
+    // null in a This Mac window.
+    MachineFileSystem* machineFiles_{nullptr};
+    // Asks for the absolute path on the machine to save a file at; empty when cancelled.
+    [[nodiscard]] QString askMachineSavePath(const QString& suggested);
     MachineComposition* machines_{nullptr};
     // The Create worktree card asked to open Agent Workspace on what it creates.
     bool openCreatedWorktree_{false};

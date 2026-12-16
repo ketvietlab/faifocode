@@ -63,6 +63,17 @@ void ExplorerPanel::commitNewEntry() {
         return;
     }
     const QString path = QDir(entryParent_).filePath(name);
+    if (onMachine()) {
+        if (QString error; !createOnMachine(path, entryDirectory_, &error)) {
+            fail(error);
+            return;
+        }
+        entryRow_->hide();
+        revealPath(path);
+        if (!entryDirectory_)
+            emit fileOpenRequested(path);
+        return;
+    }
     if (QFileInfo::exists(path)) {
         fail(tr("An item with this name already exists."));
         return;

@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QModelIndex>
+#include <QPointer>
 #include <QWidget>
 
 #include <functional>
@@ -18,6 +19,9 @@ class QStackedWidget;
 class QTreeView;
 
 namespace faifocode {
+
+class WorkspaceFileSystem;
+class WorkspaceFileTreeModel;
 
 class ExplorerPanel final : public QWidget {
     Q_OBJECT
@@ -37,6 +41,10 @@ class ExplorerPanel final : public QWidget {
     void setFileStatuses(const QHash<QString, QString>& statuses);
     // How many open tabs with unsaved edits are at or under a path, so Move to Trash can say.
     void setUnsavedTabsQuery(std::function<int(const QString& path)> query);
+    // ADR 0144 phase 3: the folder is on another machine, listed and changed through
+    // `fileSystem`. Moving files between machines (drag and drop, the clipboard) and opening
+    // Finder are not offered there.
+    void setFileSystem(WorkspaceFileSystem* fileSystem);
 
   public slots:
     void createEntry(bool directory = false);
@@ -84,6 +92,17 @@ class ExplorerPanel final : public QWidget {
     // Moves or copies entries into a folder of the tree; moves report pathRenamed.
     bool transferInto(const QStringList& paths, bool move, const QString& directory);
     QFileSystemModel* createModel();
+    // The open folder's entries, whichever model lists them.
+    [[nodiscard]] QString pathAt(const QModelIndex& index) const;
+    [[nodiscard]] bool isDirectoryAt(const QModelIndex& index) const;
+    [[nodiscard]] QModelIndex indexOfPath(const QString& path) const;
+    [[nodiscard]] bool isFolder(const QString& path) const;
+    [[nodiscard]] bool isFile(const QString& path) const;
+    [[nodiscard]] QString absolutePath(const QString& path) const;
+    [[nodiscard]] bool onMachine() const { return machineModel_ != nullptr; }
+    // Creates or trashes an entry on the machine; false with `error` set when it could not.
+    bool createOnMachine(const QString& path, bool directory, QString* error);
+    void trashOnMachine(const QString& path);
     void setShowHiddenFiles(bool show);
     void refresh();
     bool tryRevealPath(const QString& path);
@@ -91,6 +110,8 @@ class ExplorerPanel final : public QWidget {
     [[nodiscard]] QString targetDirectory() const;
 
     QFileSystemModel* model_{nullptr};
+    QPointer<WorkspaceFileSystem> fileSystem_;
+    WorkspaceFileTreeModel* machineModel_{nullptr};
     QTreeView* tree_{nullptr};
     QStackedWidget* pages_{nullptr};
     QWidget* emptyPage_{nullptr};

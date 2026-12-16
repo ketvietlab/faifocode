@@ -1,3 +1,4 @@
+#include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
@@ -91,6 +92,8 @@ ExplorerPanel* MainWindow::ensureExplorer() {
 
     explorer_ = new ExplorerPanel(workspaceSplit_);
     explorer_->setAttribute(Qt::WA_StyledBackground, true);
+    if (machineFiles_ != nullptr)
+        explorer_->setFileSystem(machineFiles_);
     workspaceSplit_->insertWidget(0, explorer_);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(explorer_), 0);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(editorSplit_), 1);
@@ -129,7 +132,9 @@ ExplorerPanel* MainWindow::ensureExplorer() {
 }
 
 void MainWindow::setExplorerVisible(const bool visible) {
-    if (visible && refuseOnMachine(tr("Files")))
+    // ADR 0144 phase 3: a machine's daemon that predates fs/1 has no Files to show.
+    if (visible && machine_.isRemote() && !MachineFileSystem::supportedBy(machine_.daemon) &&
+        refuseOnMachine(tr("Files")))
         return;
     if (visible) {
         hideUtilityWorkspaces();
@@ -535,9 +540,14 @@ void MainWindow::switchToWorktree(const QString& path) {
 }
 
 void MainWindow::setFileContextWorktree(const QString& path) {
-    // ADR 0144: Files and Source Control are not on Linux machines yet.
-    if (machine_.isRemote())
+    // ADR 0144: Files show the conversation's worktree on the machine; Source Control is not
+    // there yet, and the path is never checked against This Mac.
+    if (machine_.isRemote()) {
+        fileContextRoot_ = QDir::cleanPath(path);
+        if (explorer_ != nullptr)
+            explorer_->setRootPath(fileContextRoot_);
         return;
+    }
     const QString target = normalizedPath(path);
     if (!QFileInfo(target).isDir() || !QFileInfo(QDir(target).filePath(".git")).exists()) {
         statusBar()->showMessage(tr("This worktree is unavailable."), 5000);

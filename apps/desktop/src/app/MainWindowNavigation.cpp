@@ -44,7 +44,8 @@ void MainWindow::showFileSpotlight() {
 
 void MainWindow::refreshWorkspaceFileIndex(const bool force) {
     const auto root = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
-    if (root.isEmpty() || workspaceIndexing_) {
+    // ADR 0144: the index walks This Mac's disk, so a machine window has none yet.
+    if (root.isEmpty() || workspaceIndexing_ || machine_.isRemote()) {
         return;
     }
     const bool fresh =

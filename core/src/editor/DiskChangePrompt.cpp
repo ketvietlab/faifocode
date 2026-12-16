@@ -3,7 +3,6 @@
 #include "editor/EditorWidget.h"
 
 #include "ui/MessageDialog.h"
-#include <QFileInfo>
 #include <QPushButton>
 #include <QTabWidget>
 
@@ -29,7 +28,7 @@ bool confirmSave(QWidget* parent, EditorWidget* editor) {
         return true;
     }
 
-    const bool exists = QFileInfo::exists(document.filePath());
+    const bool exists = document.existsOnDisk();
     const QString message =
         (exists
              ? QStringLiteral("%1 was changed on disk after you opened it.\n\nSaving replaces "
@@ -43,8 +42,10 @@ bool confirmSave(QWidget* parent, EditorWidget* editor) {
     choices.append({QMessageBox::Cancel, QStringLiteral("Cancel")});
     const auto answer =
         message_dialog::choose(parent, QStringLiteral("File changed on disk"), message, choices);
-    if (answer == QMessageBox::Save)
+    if (answer == QMessageBox::Save) {
+        editor->document().overwriteOnNextSave();
         return true;
+    }
     if (exists && answer == QMessageBox::Discard) {
         if (const auto result = editor->reloadFromDisk(); !result.ok) {
             message_dialog::critical(parent, QStringLiteral("Unable to reload file"), result.error);

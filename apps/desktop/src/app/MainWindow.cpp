@@ -471,15 +471,23 @@ void MainWindow::openFile(const QString& filePath) {
         setExplorerVisible(true);
     if (showAgentFile(filePath))
         return;
-    const QString absolutePath = normalizedPath(filePath);
+    // ADR 0144 phase 3: a machine's paths are only cleaned, never resolved on This Mac.
+    const auto windowPath = [this](const QString& path) {
+        return machine_.isRemote() ? QDir::cleanPath(path) : normalizedPath(path);
+    };
+    const QString absolutePath = windowPath(filePath);
     if (ImageView::canShow(absolutePath)) {
+        if (machine_.isRemote()) {
+            statusBar()->showMessage(tr("Images do not open from a Linux machine yet."), 6000);
+            return;
+        }
         openImageTab(absolutePath);
         return;
     }
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(tabs_->widget(index));
         if (existing != nullptr && !existing->document().isUntitled() &&
-            normalizedPath(existing->document().filePath()) == absolutePath) {
+            windowPath(existing->document().filePath()) == absolutePath) {
             const auto refreshed = existing->refreshFromDisk();
             if (!refreshed.ok)
                 QMessageBox::warning(this, QStringLiteral("Unable to refresh file"),
@@ -515,7 +523,8 @@ void MainWindow::openFile(const QString& filePath) {
     const int index = tabs_->addTab(editor, editor->document().displayName());
     configureTabCloseButton(index, editor);
     tabs_->setCurrentIndex(index);
-    rememberRecentFile(absolutePath);
+    if (!machine_.isRemote())
+        rememberRecentFile(absolutePath);
     if (editor->isLargeFileMode()) {
         statusBar()->showMessage(
             QStringLiteral("Large file mode: syntax highlighting and undo are disabled"), 5000);
@@ -557,13 +566,15 @@ void MainWindow::openFolder(const QString& folderPath) {
 
 void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool explicitlyOpened) {
     if (machine_.isRemote()) {
-        // ADR 0144: a folder on the machine. Its conversations open here; Files, Source Control
-        // and Atlas are not on the machine yet, and nothing of it is resolved on This Mac or
-        // remembered among This Mac's recent folders.
+        // ADR 0144: a folder on the machine. Its conversations open here and its Files read the
+        // machine; Source Control and Atlas are not on the machine yet, and nothing of it is
+        // resolved on This Mac or remembered among This Mac's recent folders.
         Q_UNUSED(explicitlyOpened)
         workspaceRoot_ = QDir::cleanPath(folderPath);
         repositoryDisplayRoot_ = machineRepositoryByWorktree_.value(workspaceRoot_, workspaceRoot_);
         fileContextRoot_.clear();
+        if (explorer_ != nullptr)
+            explorer_->setRootPath(workspaceRoot_);
         scheduleSidebarRefresh(true);
         ensureAgentWorkspace();
         syncAgentWorkspaceContext(true);

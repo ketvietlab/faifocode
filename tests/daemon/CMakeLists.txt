@@ -101,6 +101,7 @@ target_compile_definitions(faifocode_headless_daemon_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>" FAIFOCODE_TEST_CTL="$<TARGET_FILE:faifoctl>")
 add_dependencies(faifocode_headless_daemon_tests faifocode_fixture_daemon faifoctl)
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
 faifocode_add_daemon_test(faifocode_atlas_access_tests AtlasAccessTest.cpp)
 target_sources(faifocode_device_authorization_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 target_sources(faifocode_atlas_access_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
