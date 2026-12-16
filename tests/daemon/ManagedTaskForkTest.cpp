@@ -213,10 +213,12 @@ class ManagedTaskForkTest final : public QObject {
         const auto cwd = QFileInfo(fixture.directory.path()).canonicalFilePath();
         QVERIFY(fixture.start(cwd, "owner-thread"));
         SessionHost& host = *fixture.host;
+        // A child starts jobs while its own job runs: FakeCodex leaves a "hang" turn running.
         const auto first =
-            taskId(command(host, "session.task.start", agentJob("first", {{"prompt", "Plan it"}})));
-        QTRY_COMPARE_WITH_TIMEOUT(task(host, first).value("state"), "completed", 8000);
+            taskId(command(host, "session.task.start", agentJob("first", {{"prompt", "hang"}})));
+        QTRY_COMPARE_WITH_TIMEOUT(task(host, first).value("state"), "running", 8000);
         const auto child = childOf(host, first);
+        QTRY_VERIFY_WITH_TIMEOUT(readAll(fixture.log).contains("turn:"), 6000);
         QCOMPARE(listed(host, child).value("spawned_by").toObject().value("context"), "fresh");
         QVERIFY(eventTypes(fixture.journal, child).contains("task.child_linked"));
 

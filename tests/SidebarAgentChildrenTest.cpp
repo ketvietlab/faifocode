@@ -147,6 +147,15 @@ class SidebarAgentChildrenTest final : public QObject {
         QCOMPARE(label->count(), 1);
         QCOMPARE(label->level(), 1);
         QVERIFY(rowsOf(block)->isVisibleTo(&list));
+        QVERIFY(row(&list, "c2")->isVisibleTo(&list));
+        // The running child's own children have ended: folded, with their count.
+        auto* nested = blockOf(&list, "c2");
+        QVERIFY(nested);
+        QCOMPARE(labelOf(nested)->text(), QStringLiteral("Agents"));
+        QCOMPARE(labelOf(nested)->count(), 2);
+        QCOMPARE(labelOf(nested)->level(), 2);
+        QVERIFY(!row(&list, "c4")->isVisibleTo(&list));
+        labelOf(nested)->action()->click();
         QVERIFY(row(&list, "c4")->isVisibleTo(&list));
         list.show();
         QVERIFY(QTest::qWaitForWindowExposed(&list));

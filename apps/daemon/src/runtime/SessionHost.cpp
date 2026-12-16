@@ -12,6 +12,7 @@
 #include "providers/compat/ProviderCapabilities.h"
 #include "runtime/ApprovalBroker.h"
 #include "runtime/ManagedTaskBridge.h"
+#include "runtime/ManagedTaskSpec.h"
 #include "runtime/ProviderHandoff.h"
 
 #include "CodexBrowserTools.h"
@@ -2756,9 +2757,10 @@ void SessionHost::refreshProviderTitle(const QString& sessionId, const qint64 ge
             const QString candidate =
                 customTitle ? providerName : thread.value(QStringLiteral("preview")).toString();
             // A team member keeps its member name, and no conversation is titled from the
-            // envelope of an agent message a turn started with (T-26).
+            // envelope of an agent message (T-26) or of an agent job's brief (ADR 0143).
             if (!customTitle &&
-                (self->onTeam(sessionId) || agent_messaging::isDeliveryText(candidate)))
+                (self->onTeam(sessionId) || agent_messaging::isDeliveryText(candidate) ||
+                 startsWithManagedChildBrief(candidate)))
                 return;
             if (!candidate.trimmed().isEmpty() && candidate != current->stored.title) {
                 (void)self->updateSessionTitle(*current, conversation_title::suggest(candidate),

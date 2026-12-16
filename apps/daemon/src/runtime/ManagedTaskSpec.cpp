@@ -273,6 +273,12 @@ ManagedTaskAdmission admitManagedContinue(const QJsonObject& payload,
     result.execution = execution;
     return result;
 }
+bool startsWithManagedChildBrief(const QString& text) {
+    const auto trimmed = text.trimmed();
+    return trimmed.startsWith(QStringLiteral("[FaifoCode fork]")) ||
+           trimmed.startsWith(QStringLiteral("[FaifoCode worktree]"));
+}
+
 QString managedChildPrompt(const ManagedChildBrief& brief, const QString& prompt) {
     const auto owner = brief.ownerNumber.isEmpty()
                            ? QStringLiteral("the conversation that started you")

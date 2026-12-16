@@ -58,6 +58,8 @@ struct ManagedChildBrief final {
     QJsonObject worktree; // {path, branch, ...} when the child has its own checkout
 };
 [[nodiscard]] QString managedChildPrompt(const ManagedChildBrief& brief, const QString& prompt);
+// Whether a first message starts with that block; such a child keeps its job's title.
+[[nodiscard]] bool startsWithManagedChildBrief(const QString& text);
 // How long the owner's prompt cache lives, for cache_cold_at_start.
 [[nodiscard]] qint64 ownerCacheLifetimeMs(const QString& adapter, const QString& cacheTtl);
 } // namespace faifocode::daemon
