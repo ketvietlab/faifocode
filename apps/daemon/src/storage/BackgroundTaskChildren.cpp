@@ -13,9 +13,10 @@ namespace faifocode::daemon {
 namespace {
 // Whether a job other than `except` is linked to the child, or waits to continue it, and has not
 // ended. Nullopt on a storage error.
+// A null except (a request not yet created) excludes no job: IS NOT, unlike <>, holds against NULL.
 std::optional<bool> childBusy(QSqlDatabase database, const QString& except, const QString& child) {
     QSqlQuery query(database);
-    query.prepare("SELECT 1 FROM managed_jobs j WHERE j.task_id<>? AND j.state NOT IN "
+    query.prepare("SELECT 1 FROM managed_jobs j WHERE j.task_id IS NOT ? AND j.state NOT IN "
                   "('completed','failed','cancelled','timed_out','interrupted') AND "
                   "(EXISTS(SELECT 1 FROM managed_job_children c WHERE c.task_id=j.task_id AND "
                   "c.child_session_id=?) OR "
