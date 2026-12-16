@@ -577,8 +577,13 @@ class MainWindow final : public QMainWindow {
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;
     QHash<QString, QString> machineRepositoryByWorktree_;
+    // The repository just added on the machine, opened once the list has it.
+    QString pendingMachineRepository_;
     void refreshMachineRepositories();
     void refreshMachineSidebar();
+    // Asks for a Git checkout's path on the machine and registers it with the machine's daemon
+    // (workspace.register), which checks it is the root of a checkout.
+    void addMachineRepository();
     void setupMachineWindow();
     MachineComposition* machines_{nullptr};
     // The Create worktree card asked to open Agent Workspace on what it creates.

@@ -6,6 +6,11 @@
 #include "agent/AgentWorkspaceView.h"
 #include "workspace/ActivityBar.h"
 
+#include "FaifoButton.h"
+#include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
+#include "FaifoTextField.h"
+
 #include <QAction>
 #include <QDir>
 #include <QFileInfo>
@@ -16,6 +21,7 @@
 #include <QStatusBar>
 
 #include <algorithm>
+#include <utility>
 
 namespace faifocode {
 
@@ -37,6 +43,7 @@ void MainWindow::setupMachineWindow() {
         action->setToolTip(notOnMachine);
     }
     activityBar_->showMachine(machine_.id);
+    activityBar_->setAddsOnMachine(true);
     activityBar_->setRemoteMachineSelected(true);
     auto* daemon = machine_.daemon.data();
     if (daemon == nullptr)
@@ -105,10 +112,80 @@ void MainWindow::refreshMachineRepositories() {
             window->machineRepositories_ = repositories;
             window->machineRepositoryByWorktree_ = byWorktree;
             window->scheduleSidebarRefresh(true);
-            // Opens the first repository, so a new window has a conversation to show.
-            if (window->workspaceRoot_.isEmpty() && !repositories.isEmpty())
+            // Opens the repository just added, or the first one, so a new window has a
+            // conversation to show.
+            const QString added = std::exchange(window->pendingMachineRepository_, QString{});
+            if (!added.isEmpty() && byWorktree.contains(added))
+                window->openWorkspaceFolder(added, true);
+            else if (window->workspaceRoot_.isEmpty() && !repositories.isEmpty())
                 window->openWorkspaceFolder(repositories.constFirst(), false);
         });
+}
+
+void MainWindow::addMachineRepository() {
+    auto* dialog = new faifo::Dialog(tr("Add repository on %1").arg(machine_.name), this);
+    dialog->setObjectName(QStringLiteral("machineRepositoryDialog"));
+    connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
+    auto* field = new faifo::TextField;
+    field->setObjectName(QStringLiteral("machineRepositoryPath"));
+    field->setAccessibleName(tr("Path"));
+    field->setPlaceholderText(QStringLiteral("/home/you/project"));
+    // Next to the repository open now, which is the likeliest place for another one.
+    const QString parent = workspaceRoot_.isEmpty() ? QString{} : QFileInfo(workspaceRoot_).path();
+    if (!parent.isEmpty() && parent != QStringLiteral("."))
+        field->setText(parent + QLatin1Char('/'));
+    auto* row = new faifo::FieldRow(
+        tr("Path"), field,
+        tr("The absolute path of a Git checkout's root on %1.").arg(machine_.name));
+    row->setStacked(true);
+    dialog->setBody(row);
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
+    auto* add = dialog->addButton(tr("Add"), faifo::ButtonVariant::Primary);
+    add->setObjectName(QStringLiteral("machineRepositoryAdd"));
+    connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    const QPointer<MainWindow> window(this);
+    const QPointer<faifo::Dialog> guard(dialog);
+    const auto submit = [window, guard, field, row, add] {
+        if (!window || !guard || !add->isEnabled())
+            return;
+        const QString path = field->text().trimmed();
+        // Paths are the machine's: only cleaned lexically, never resolved on This Mac.
+        if (!QDir::isAbsolutePath(path)) {
+            row->setError(tr("Use an absolute path, such as /home/you/project."));
+            return;
+        }
+        auto* daemon = window->machine_.daemon.data();
+        if (daemon == nullptr || !daemon->isReady()) {
+            row->setError(tr("%1 is not connected.").arg(window->machine_.name));
+            return;
+        }
+        row->setError({});
+        add->setEnabled(false);
+        daemon->call(QStringLiteral("workspace.register"),
+                     {{QStringLiteral("path"), QDir::cleanPath(path)}}, {}, -1,
+                     [window, guard, row, add](const QJsonObject& result, const QString& error) {
+                         if (guard)
+                             add->setEnabled(true);
+                         if (!error.isEmpty()) {
+                             if (guard)
+                                 row->setError(error);
+                             return;
+                         }
+                         if (guard)
+                             guard->accept();
+                         if (!window)
+                             return;
+                         // The daemon sends no notice for a registration: list again, then open it.
+                         window->pendingMachineRepository_ =
+                             QDir::cleanPath(result.value(QStringLiteral("path")).toString());
+                         window->refreshMachineRepositories();
+                     });
+    };
+    connect(add, &QAbstractButton::clicked, this, submit);
+    connect(field, &QLineEdit::returnPressed, this, submit);
+    dialog->open();
+    field->setFocus(Qt::OtherFocusReason);
+    field->setCursorPosition(field->text().size());
 }
 
 void MainWindow::refreshMachineSidebar() {

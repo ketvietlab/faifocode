@@ -100,9 +100,12 @@ void MainWindow::openDocument() {
 }
 
 void MainWindow::chooseFolder() {
-    // ADR 0144: no folder picker for the machine yet; its repositories come from its daemon.
-    if (refuseOnMachine(tr("Opening a folder")))
+    // ADR 0144: This Mac's folder picker cannot browse the machine; its daemon registers the
+    // checkout typed in instead.
+    if (machine_.isRemote()) {
+        addMachineRepository();
         return;
+    }
     const QString startPath = workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_;
     const QString path =
         QFileDialog::getExistingDirectory(this, QStringLiteral("Open Folder"), startPath);

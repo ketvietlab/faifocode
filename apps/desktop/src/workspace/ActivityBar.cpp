@@ -604,8 +604,16 @@ void ActivityBar::showMachine(const QString& machineId) {
 
 void ActivityBar::setRemoteMachineSelected(const bool selected) {
     remoteMachineSelected_ = selected;
-    repositoryAction_->setEnabled(!selected);
+    repositoryAction_->setEnabled(!selected || addsOnMachine_);
     refreshMachineNotice();
+}
+
+void ActivityBar::setAddsOnMachine(const bool adds) {
+    addsOnMachine_ = adds;
+    if (adds)
+        machineNotice_->setText(
+            tr("No repositories on this machine yet. Add one with Add repository."));
+    setRemoteMachineSelected(remoteMachineSelected_);
 }
 
 void ActivityBar::refreshMachineNotice() {

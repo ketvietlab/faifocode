@@ -80,6 +80,13 @@ never hidden, and it never reads This Mac.
      window keeps its own local client.
    - **Sidebar.** Repositories come from the machine's `listRepositories`.
      Conversations come from that same `AgentSessionManager`.
+   - **Adding a repository.** Add repository asks for the absolute path of a
+     checkout's root on the machine and sends `workspace.register`; the
+     daemon checks it, as for `faifoctl workspace add`. This Mac's folder
+     picker is never used there.
+   - **Views.** The header keeps the Git | Editor | Chat switch. Git and
+     Editor refuse with the reason until phases 2 and 3; the switch stays on
+     Chat.
    - **Paths.** Paths are the host's paths, normalized lexically. They are
      never canonicalized against This Mac.
    - **Worktree and provider checks.** Whether a worktree exists comes from

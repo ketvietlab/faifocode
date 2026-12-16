@@ -66,6 +66,8 @@ class ActivityBar final : public QWidget {
     void showMachine(const QString& machineId);
     // A remote machine is picked: no Add repository, and a notice while it lists none.
     void setRemoteMachineSelected(bool selected);
+    // ADR 0144: a machine window adds repositories on its machine, so it keeps Add repository.
+    void setAddsOnMachine(bool adds);
     // Shows the "Update ready" reminder above the identity button; empty hides it.
     void setStorageStatus(const QVariantMap& result);
     // `downloaded` reads "Restart to install"; otherwise the update still needs a review.
@@ -122,6 +124,7 @@ class ActivityBar final : public QWidget {
     QAbstractButton* repositoryAction_{nullptr};
     QLabel* machineNotice_{nullptr};
     bool remoteMachineSelected_{false};
+    bool addsOnMachine_{false};
     int repositoryCount_{0};
     faifo::UpdatePill* updateReadyButton_{nullptr};
     QToolButton* identityButton_{nullptr};

@@ -1,4 +1,6 @@
+#include "FaifoDialog.h"
 #include "FaifoSidebarTree.h"
+#include "FaifoTextField.h"
 #include "FakeCodex.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
@@ -26,6 +28,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QSettings>
 #include <QStandardItemModel>
@@ -591,6 +594,41 @@ class MachineEndToEndTest final : public QObject {
             QStringLiteral("Not available on Linux machines yet.")));
         auto* explorer = remote->findChild<QAction*>(QStringLiteral("explorerAction"));
         QVERIFY(explorer != nullptr && !explorer->isEnabled());
+        // The conversation's view switch is there; Git and Editor refuse and keep the chat.
+        QVERIFY(agent->conversationViewsEnabled());
+        auto* gitView = remote->findChild<QAction*>(QStringLiteral("gitViewAction"));
+        QVERIFY(gitView != nullptr);
+        gitView->trigger();
+        QVERIFY(remote->statusBar()->currentMessage().startsWith(QStringLiteral("Git View: ")));
+        QCOMPARE(agent->conversationView(), QStringLiteral("chat"));
+        QVERIFY(shown(agent));
+
+        // Add repository asks for a path on the machine; its daemon registers the checkout
+        // and the window opens it. A folder that is not a checkout's root keeps the dialog.
+        const QString second = fixture.path("second");
+        QVERIFY(QDir().mkpath(second + "/sub"));
+        QProcess git;
+        git.setWorkingDirectory(second);
+        git.start("git", {"init", "-q"});
+        QVERIFY(git.waitForFinished(10'000) && git.exitCode() == 0);
+        auto* add = remoteBar->findChild<QAbstractButton*>("productAddRepositoryButton");
+        QVERIFY(add != nullptr && add->isEnabled());
+        add->click();
+        QPointer<faifo::Dialog> dialog =
+            remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+        QVERIFY(dialog != nullptr);
+        auto* path = dialog->findChild<faifo::TextField*>("machineRepositoryPath");
+        auto* confirm = dialog->findChild<QAbstractButton*>("machineRepositoryAdd");
+        QVERIFY(path != nullptr && confirm != nullptr);
+        path->setText(second + "/sub");
+        confirm->click();
+        QTRY_VERIFY_WITH_TIMEOUT(confirm->isEnabled(), patience);
+        QVERIFY(dialog != nullptr);
+        path->setText(second);
+        confirm->click();
+        QTRY_VERIFY_WITH_TIMEOUT(dialog == nullptr, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(agent->activePath()).canonicalFilePath(),
+                                  QFileInfo(second).canonicalFilePath(), patience);
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));
