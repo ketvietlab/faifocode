@@ -606,14 +606,14 @@ class MachineEndToEndTest final : public QObject {
                                   QFileInfo(worktree).canonicalFilePath(), patience);
         auto* tree = files->findChild<QTreeView*>(QStringLiteral("explorerTree"));
         QVERIFY(tree != nullptr);
-        const auto row = [tree](const QString& name) {
+        const auto fileRow = [tree](const QString& name) {
             for (int index = 0; index < tree->model()->rowCount(); ++index)
                 if (tree->model()->index(index, 0).data().toString() == name)
                     return tree->model()->index(index, 0);
             return QModelIndex{};
         };
-        QTRY_VERIFY_WITH_TIMEOUT(row("notes.md").isValid(), patience);
-        emit tree->clicked(row("notes.md"));
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("notes.md").isValid(), patience);
+        emit tree->clicked(fileRow("notes.md"));
         const auto editorFor = [&remote](const QString& name) -> EditorWidget* {
             for (auto* editor : remote->findChildren<EditorWidget*>())
                 if (QFileInfo(editor->document().filePath()).fileName() == name)
