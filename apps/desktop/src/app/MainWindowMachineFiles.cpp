@@ -8,6 +8,7 @@
 #include "ui/MessageDialog.h"
 
 #include <QDir>
+#include <QEventLoop>
 #include <QFileInfo>
 
 namespace faifocode {
@@ -15,8 +16,10 @@ namespace faifocode {
 // ADR 0144 phase 3: Save As in a machine window names a path on the machine, which This Mac's
 // save panel cannot browse.
 QString MainWindow::askMachineSavePath(const QString& suggested) {
-    faifo::Dialog dialog(tr("Save on %1").arg(machine_.name), this);
-    dialog.setObjectName(QStringLiteral("machineSaveDialog"));
+    // The dialog is drawn inside the window and does not block, so the save waits for it here.
+    auto* dialog = new faifo::Dialog(tr("Save on %1").arg(machine_.name), this);
+    dialog->setObjectName(QStringLiteral("machineSaveDialog"));
+    const QPointer<faifo::Dialog> guard(dialog);
     auto* field = new faifo::TextField;
     field->setObjectName(QStringLiteral("machineSavePath"));
     field->setAccessibleName(tr("Path"));
@@ -29,13 +32,13 @@ QString MainWindow::askMachineSavePath(const QString& suggested) {
                                        "one of its repositories.")
                                         .arg(machine_.name));
     row->setStacked(true);
-    dialog.setBody(row);
-    auto* cancel = dialog.addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
-    auto* save = dialog.addButton(tr("Save"), faifo::ButtonVariant::Primary);
+    dialog->setBody(row);
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
+    auto* save = dialog->addButton(tr("Save"), faifo::ButtonVariant::Primary);
     save->setObjectName(QStringLiteral("machineSaveConfirm"));
-    connect(cancel, &QAbstractButton::clicked, &dialog, &faifo::Dialog::reject);
+    connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     QString chosen;
-    const auto submit = [this, &dialog, &chosen, field, row] {
+    const auto submit = [this, dialog, &chosen, field, row] {
         const QString path = field->text().trimmed();
         if (!QDir::isAbsolutePath(path) || path.endsWith(QLatin1Char('/'))) {
             row->setError(
@@ -52,20 +55,31 @@ QString MainWindow::askMachineSavePath(const QString& suggested) {
             return;
         }
         if (status.exists &&
-            message_dialog::question(&dialog, tr("Replace file"),
+            message_dialog::question(dialog, tr("Replace file"),
                                      tr("“%1” already exists on %2. Replace it?")
                                          .arg(QFileInfo(path).fileName(), machine_.name),
                                      QMessageBox::Cancel | QMessageBox::Yes,
                                      QMessageBox::Cancel) != QMessageBox::Yes)
             return;
         chosen = QDir::cleanPath(path);
-        dialog.accept();
+        dialog->accept();
     };
-    connect(save, &QAbstractButton::clicked, &dialog, submit);
-    connect(field, &QLineEdit::returnPressed, &dialog, submit);
+    connect(save, &QAbstractButton::clicked, dialog, submit);
+    connect(field, &QLineEdit::returnPressed, dialog, submit);
+    bool accepted = false;
+    QEventLoop loop;
+    connect(dialog, &faifo::Dialog::finished, &loop, [&loop, &accepted](const bool ok) {
+        accepted = ok;
+        loop.quit();
+    });
+    connect(dialog, &QObject::destroyed, &loop, &QEventLoop::quit);
+    dialog->open();
     field->setFocus(Qt::OtherFocusReason);
-    field->setCursorPosition(field->text().size());
-    return dialog.exec() == QDialog::Accepted ? chosen : QString{};
+    field->setCursorPosition(static_cast<int>(field->text().size()));
+    loop.exec();
+    if (guard)
+        guard->deleteLater();
+    return accepted ? chosen : QString{};
 }
 
 } // namespace faifocode

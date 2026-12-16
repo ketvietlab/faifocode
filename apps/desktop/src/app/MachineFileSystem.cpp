@@ -43,7 +43,7 @@ WorkspaceFileSystem::Status MachineFileSystem::stat(const QString& path) {
     QString error;
     const auto reply = request(QStringLiteral("fs.stat"), {{"path", path}}, &error);
     if (!error.isEmpty())
-        return {false, error};
+        return {false, error, false, false, 0, {}};
     return {true,
             {},
             reply.value("exists").toBool(),
@@ -56,7 +56,7 @@ WorkspaceFileSystem::ReadResult MachineFileSystem::read(const QString& path) {
     QString error;
     const auto reply = request(QStringLiteral("fs.read"), {{"path", path}}, &error);
     if (!error.isEmpty())
-        return {false, error};
+        return {false, error, {}, {}};
     return {true,
             {},
             QByteArray::fromBase64(reply.value("content_base64").toString().toLatin1()),
@@ -67,8 +67,10 @@ WorkspaceFileSystem::Result MachineFileSystem::write(const QString& path, const 
                                                      const QByteArray& expectedSha256,
                                                      const bool createOnly) {
     if (bytes.size() > maximumFileBytes())
-        return {false, tr("Files larger than %1 KiB do not save to a Linux machine yet.")
-                           .arg(maximumFileBytes() / 1024)};
+        return {false,
+                tr("Files larger than %1 KiB do not save to a Linux machine yet.")
+                    .arg(maximumFileBytes() / 1024),
+                {}};
     QJsonObject payload{{"path", path},
                         {"content_base64", QString::fromLatin1(bytes.toBase64())},
                         {"create_only", createOnly}};

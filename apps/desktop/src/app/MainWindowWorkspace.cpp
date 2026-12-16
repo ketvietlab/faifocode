@@ -1,3 +1,4 @@
+#include "DaemonClient.h"
 #include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
