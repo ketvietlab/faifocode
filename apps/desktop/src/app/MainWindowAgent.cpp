@@ -158,6 +158,9 @@ void MainWindow::ensureAgentWorkspace() {
             &repositoryLookupPool_, [path] { return RepositoryRouter::repositoryRoot(path); }));
     };
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this, updateRepositoryName);
+    // Another folder clears the last conversation's execution path only after activePathChanged.
+    connect(agentWorkspace_, &AgentWorkspaceView::executionBranchChanged, this,
+            updateRepositoryName);
     updateRepositoryName();
     agentWorktreeCreator_ = new AgentWorktreeCreator(this);
     if (machine_.isRemote()) {

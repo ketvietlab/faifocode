@@ -629,6 +629,7 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(dialog == nullptr, patience);
         QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(agent->activePath()).canonicalFilePath(),
                                   QFileInfo(second).canonicalFilePath(), patience);
+        QCOMPARE(agent->repositoryName(), QStringLiteral("second"));
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));
