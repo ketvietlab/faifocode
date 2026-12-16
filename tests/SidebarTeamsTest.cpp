@@ -493,15 +493,15 @@ class SidebarTeamsTest final : public QObject {
         QCOMPARE(texts(menu), (QStringList{"Open team", "Add member…", "—", "Delete team…"}));
         QVERIFY(actions.addMember->isEnabled());
         QVERIFY(actions.remove->property(faifo::Style::kDangerProperty).toBool());
-        // T-89: five developers still take a second reviewer, so the entry stays enabled.
+        // T-89: ten developers still take another reviewer, so the entry stays enabled.
         QMenu reviewerRoom;
-        actions = addTeamFolderMenuActions(reviewerRoom, team("7", 5));
+        actions = addTeamFolderMenuActions(reviewerRoom, team("7", 10, 1, 2));
         QVERIFY(actions.addMember->isEnabled());
         QMenu full;
-        actions = addTeamFolderMenuActions(full, team("7", 5, 1, 2));
+        actions = addTeamFolderMenuActions(full, team("7", 10, 1, 3));
         QVERIFY(!actions.addMember->isEnabled());
         QCOMPARE(reason(actions.addMember),
-                 QStringLiteral("The team is full: at most five developers and two reviewers."));
+                 QStringLiteral("The team is full: at most ten developers and three reviewers."));
     }
 
     // T-89: the branch shows its + whenever the row is hot. On a team with room a click or the
@@ -532,7 +532,7 @@ class SidebarTeamsTest final : public QObject {
         QCOMPARE(asked.size(), 2);
         // A full team, updated in place: the + stays where it was, disabled, with the reason.
         const QString reason =
-            QStringLiteral("The team is full: at most five developers and two reviewers.");
+            QStringLiteral("The team is full: at most ten developers and three reviewers.");
         SidebarRepository full = repository("/repo", 0, true);
         full.teams.first().addRefusal = reason;
         list.setRepositories({full});
@@ -589,14 +589,14 @@ class SidebarTeamsTest final : public QObject {
     }
 
     void theConversationMenuJoinsAndLeavesWithItsReasons() {
-        const QList<QJsonObject> teams{team("7", 1), team("8", 5)};
+        const QList<QJsonObject> teams{team("7", 1), team("8", 10)};
         QMenu outside;
         auto actions = addConversationTeamActions(outside, teams, "s-other");
         QCOMPARE(actions.join.size(), 2);
         QCOMPARE(actions.join.at(0)->text(), QStringLiteral("Add to Shop"));
         QVERIFY(actions.join.at(0)->isEnabled());
         QVERIFY(!actions.join.at(1)->isEnabled());
-        QCOMPARE(reason(actions.join.at(1)), QStringLiteral("Shop has five developers."));
+        QCOMPARE(reason(actions.join.at(1)), QStringLiteral("Shop has ten developers."));
         QVERIFY(!actions.leave);
 
         const auto leave = [&](const QJsonObject& on, const QString& session) {

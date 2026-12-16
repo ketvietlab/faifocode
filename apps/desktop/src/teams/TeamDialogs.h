@@ -55,7 +55,7 @@ class NewTeamForm final : public QWidget {
     [[nodiscard]] faifo::TextField* nameField() const { return name_; }
     [[nodiscard]] faifo::TextArea* goalField() const { return goal_; }
     [[nodiscard]] faifo::TextField* budgetField() const { return budget_; }
-    [[nodiscard]] faifo::SegmentedControl* developerCount() const { return developers_; }
+    [[nodiscard]] faifo::Select* developerCount() const { return developers_; }
     [[nodiscard]] faifo::Select* languageField() const { return language_; }
     [[nodiscard]] TeamAgent agent(const QString& role) const { return agents_.value(role); }
     void setAgent(const QString& role, const TeamAgent& agent);
@@ -102,8 +102,9 @@ class NewTeamForm final : public QWidget {
     // The team's own automatic turns, filled with Settings → Teams (ADR 0114, open point 2).
     faifo::TextField* budget_{nullptr};
     TeamReviewFields* review_{nullptr};
-    faifo::SegmentedControl* developers_;
-    // T-23: one or two reviewers; two review two tasks at the same time.
+    // One to ten developers: a list, since ten segments do not fit a narrow card.
+    faifo::Select* developers_;
+    // T-23: zero to three reviewers; each reviews its own task at the same time.
     faifo::SegmentedControl* reviewers_;
     faifo::Checkbox* requirements_;
     // The leader plans with the user and creates no task until the user ends planning.
@@ -136,7 +137,7 @@ class AddMemberForm final : public QWidget {
     [[nodiscard]] QJsonObject payload() const;
     bool validate();
     void submit(std::function<void()> added);
-    // The chosen role has no room left: five developers, or two reviewers.
+    // The chosen role has no room left: ten developers, or three reviewers.
     [[nodiscard]] bool isFull() const;
     // The team starts its members with Full access, so a Codex reviewer may join (faifocode#295).
     [[nodiscard]] bool fullAccessTeam() const;

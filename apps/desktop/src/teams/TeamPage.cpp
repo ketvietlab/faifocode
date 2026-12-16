@@ -552,10 +552,14 @@ void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
     // T-3: every member, or the ones left checked, moves to another provider.
     auto* provider = menu.addAction(faifo::Icons::icon(u"sparkles"), tr("Change provider…"));
     provider->setObjectName(QStringLiteral("teamPageChangeProvider"));
-    // T-23: a second reviewer, at any team size; a team has at most two.
-    auto* reviewer = menu.addAction(faifo::Icons::icon(u"plus"), tr("Add a second reviewer…"));
+    // T-23: another reviewer, at any team size, up to the most a team has.
+    const int reviewers = TeamDirectory::count(team, QStringLiteral("reviewer"));
+    auto* reviewer =
+        menu.addAction(faifo::Icons::icon(u"plus"), reviewers == 1   ? tr("Add a second reviewer…")
+                                                    : reviewers == 2 ? tr("Add a third reviewer…")
+                                                                     : tr("Add a reviewer…"));
     reviewer->setObjectName(QStringLiteral("teamPageAddReviewer"));
-    reviewer->setEnabled(TeamDirectory::count(team, QStringLiteral("reviewer")) < 2);
+    reviewer->setEnabled(reviewers < team_roles::maximumReviewers);
     // Content preference only; the interface always stays English.
     QMenu* languages = menu.addMenu(tr("Content language"));
     languages->setObjectName(QStringLiteral("teamPageLanguage"));

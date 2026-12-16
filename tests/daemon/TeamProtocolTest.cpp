@@ -631,36 +631,38 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(result.value("error_code").toString(), QStringLiteral("reviewer_unsupported"));
         QCOMPARE(result.value("role").toString(), QStringLiteral("reviewer"));
         QCOMPARE(sessions(fixture), 0);
-        result = create(fixture, plan(QStringLiteral("claude"), 6));
+        result = create(fixture, plan(QStringLiteral("claude"), 11));
         QCOMPARE(result.value("error_code").toString(), QStringLiteral("team_full"));
         QCOMPARE(sessions(fixture), 0);
         QVERIFY(command(fixture, "team.list", {}).value("teams").toArray().isEmpty());
     }
 
-    // T-23: New team names one or two reviewers; three are refused before anything starts.
-    void aTeamIsCreatedWithTwoReviewers() {
+    // T-23: New team names one to three reviewers; four are refused before anything starts.
+    void aTeamIsCreatedWithThreeReviewers() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const QJsonObject reviewer{{"provider", "claude"}, {"model", "sonnet"}};
-        QJsonObject three = plan();
-        three.insert("reviewers", QJsonArray{reviewer, reviewer, reviewer});
-        QJsonObject result = create(fixture, three);
+        QJsonObject four = plan();
+        four.insert("reviewers", QJsonArray{reviewer, reviewer, reviewer, reviewer});
+        QJsonObject result = create(fixture, four);
         QCOMPARE(result.value("error_code").toString(), QStringLiteral("invalid_payload"));
+        QCOMPARE(result.value("error_message").toString(),
+                 QStringLiteral("A team has at most three reviewers."));
         QCOMPARE(sessions(fixture), 0);
-        QJsonObject two = plan();
-        two.remove("reviewer");
-        two.insert("reviewers", QJsonArray{reviewer, reviewer});
-        result = create(fixture, two);
+        QJsonObject three = plan();
+        three.remove("reviewer");
+        three.insert("reviewers", QJsonArray{reviewer, reviewer, reviewer});
+        result = create(fixture, three);
         QVERIFY2(result.value("ok").toBool(), qPrintable(text(result)));
         const QJsonObject team = result.value("team").toObject();
         const QJsonArray members = team.value("members").toArray();
-        QCOMPARE(members.size(), 5);
+        QCOMPARE(members.size(), 6);
         QStringList names;
         for (const QJsonValue& member : members)
             if (member.toObject().value("role").toString() == "reviewer")
                 names.append(member.toObject().value("name").toString());
-        QCOMPARE(names, (QStringList{"Reviewer 1", "Reviewer 2"}));
-        QCOMPARE(team.value("reviews").toArray().size(), 2);
+        QCOMPARE(names, (QStringList{"Reviewer 1", "Reviewer 2", "Reviewer 3"}));
+        QCOMPARE(team.value("reviews").toArray().size(), 3);
     }
 
     // An empty "reviewers" is a team whose leader reviews, if its agent can.
@@ -711,13 +713,17 @@ class TeamProtocolTest final : public QObject {
         const auto row = [](const QString& name, const QString& lane = {}) {
             return QJsonObject{{"name", name}, {"lane", lane}};
         };
+        // Two developers leave room for eight.
+        QJsonArray nine;
+        for (const QString& name : {"A", "B", "C", "D", "E", "F", "G", "H", "I"})
+            nine.append(row(name));
         // Refused before any conversation starts: a name or a lane the team has, twice the same
         // name, more than the room left, a reviewer, or no developer at all.
         const QList<std::pair<QJsonObject, QString>> refused{
             {add({row("Developer 1")}), "invalid_payload"},
             {add({row("Docs", "web")}), "invalid_payload"},
             {add({row("Docs"), row("docs")}), "invalid_payload"},
-            {add({row("A"), row("B"), row("C"), row("D")}), "team_full"},
+            {add(nine), "team_full"},
             {add({row("Docs")}, {{"role", "reviewer"}}), "invalid_payload"},
             {add({}), "invalid_payload"},
         };
@@ -726,8 +732,8 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(refused.first().first.value("error_message").toString(),
                  QStringLiteral("The team already has a member named Developer 1."));
         QCOMPARE(refused.first().first.value("role").toString(), QStringLiteral("developer"));
-        QCOMPARE(add({row("A"), row("B"), row("C"), row("D")}).value("error_message").toString(),
-                 QStringLiteral("The team has room for 3 more developers."));
+        QCOMPARE(add(nine).value("error_message").toString(),
+                 QStringLiteral("The team has room for 8 more developers."));
         QCOMPARE(sessions(fixture), before);
         const QJsonObject teamNow =
             command(fixture, "team.get", {{"team_id", id}}).value("team").toObject();

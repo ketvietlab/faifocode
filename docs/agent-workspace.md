@@ -1415,8 +1415,8 @@ spend cap or bill. Consult Anthropic Console for actual usage. See
 ## Teams
 
 [ADR 0114](decisions/0114-agent-teams.md) (epic #450). A team is several conversations of
-one repository on one goal: exactly one **leader**, one to five **developers** and exactly
-one **reviewer** (a Claude conversation). A conversation is on at most one team.
+one repository on one goal: exactly one **leader**, one to ten **developers** and up to
+three **reviewers** (Claude conversations; with none, the leader reviews). A conversation is on at most one team.
 
 - **Roles.** The leader plans, writes acceptance criteria, assigns tasks, changes lanes
   and orders merges; it does not write code or review, and it is the only member that

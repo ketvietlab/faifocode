@@ -1,4 +1,4 @@
-// T-23: a team has up to two reviewers. Each task in review goes to exactly one of them, two
+// T-23: a team has up to three reviewers. Each task in review goes to exactly one of them, two
 // tasks are reviewed at the same time, a task's next round goes to the reviewer of its last
 // one, and a reviewer that leaves hands its reviews over. With none, the leader reviews. The
 // coordinator runs on a real journal with a fake runtime; no provider is started.
@@ -82,25 +82,25 @@ class TeamReviewersTest final : public QObject {
         host_ = {};
         for (const QString& id : {"lead", "dev1", "dev2"})
             host_.add(id);
-        for (const QString& id : {"rev", "rev2", "rev3"})
+        for (const QString& id : {"rev", "rev2", "rev3", "rev4"})
             host_.add(id, "claude");
         reload();
         team_ = teams_->create(standardTeam(), "user").teamId;
         QVERIFY(team_ > 0);
     }
 
-    // Criterion 1: up to two, refused in words past that; none only when the leader can review.
-    void aTeamHasOneOrTwoReviewers() {
-        Team three = standardTeam();
-        three.name = "Three";
-        for (const QString& id : {"rev2", "rev3"})
-            three.members.append({.sessionId = id, .role = role::reviewer, .name = id});
-        for (Member& member : three.members)
+    // Criterion 1: up to three, refused in words past that; none only when the leader can review.
+    void aTeamHasUpToThreeReviewers() {
+        Team four = standardTeam();
+        four.name = "Four";
+        for (const QString& id : {"rev2", "rev3", "rev4"})
+            four.members.append({.sessionId = id, .role = role::reviewer, .name = id});
+        for (Member& member : four.members)
             member.sessionId = member.sessionId + "-x";
-        const auto refused = teams_->create(three, "user");
+        const auto refused = teams_->create(four, "user");
         QVERIFY(!refused.ok());
         QCOMPARE(refused.error->code, QStringLiteral("role_taken"));
-        QCOMPARE(refused.error->message, QStringLiteral("A team has at most two reviewers."));
+        QCOMPARE(refused.error->message, QStringLiteral("A team has at most three reviewers."));
 
         // The leader runs on Codex without Full access: it cannot review in the reviewer's place.
         const auto last = teams_->removeMember(team_, "rev", "user");
@@ -109,15 +109,46 @@ class TeamReviewersTest final : public QObject {
         QVERIFY(addReviewer("rev2"));
         QCOMPARE(team().count(role::reviewer), 2);
         QCOMPARE(team().reviews.size(), 2);
-        const auto third = teams_->addMember(
-            team_, {.sessionId = "rev3", .role = role::reviewer, .name = "rev3"}, "user");
-        QCOMPARE(third.error.value_or(TeamError{}).code, QStringLiteral("role_taken"));
-        QVERIFY(third.error->message.contains("two reviewers"));
+        QVERIFY(addReviewer("rev3"));
+        QCOMPARE(team().count(role::reviewer), 3);
+        QCOMPARE(team().reviews.size(), 3);
+        const auto fourth = teams_->addMember(
+            team_, {.sessionId = "rev4", .role = role::reviewer, .name = "rev4"}, "user");
+        QCOMPARE(fourth.error.value_or(TeamError{}).code, QStringLiteral("role_taken"));
+        QVERIFY(fourth.error->message.contains("three reviewers"));
         QVERIFY(teams_->removeMember(team_, "rev", "user").ok());
+        QVERIFY(teams_->removeMember(team_, "rev3", "user").ok());
         QCOMPARE(team().count(role::reviewer), 1);
         QCOMPARE(team().reviews.size(), 1);
         QCOMPARE(team().reviews.first().reviewer, QStringLiteral("rev2"));
         QVERIFY(!team().paused);
+    }
+
+    // Three reviewers review three tasks at once; one that finishes takes queued work from the
+    // busiest other one, never a task it did not review in a later round.
+    void threeReviewersShareTheQueue() {
+        QVERIFY(addReviewer("rev2"));
+        QVERIFY(addReviewer("rev3"));
+        const QString one = inReview("One", "dev1");
+        const QString two = inReview("Two", "dev2");
+        const QString three = inReview("Three", "dev1");
+        QCOMPARE(slot("rev").reviewing, one);
+        QCOMPARE(slot("rev2").reviewing, two);
+        QCOMPARE(slot("rev3").reviewing, three);
+        const QString four = inReview("Four", "dev2");
+        const QString five = inReview("Five", "dev1");
+        QCOMPARE(slot("rev").queue, QStringList{four});
+        QCOMPARE(slot("rev2").queue, QStringList{five});
+        QVERIFY(slot("rev3").queue.isEmpty());
+        finishReview(*teams_, "rev3", "Fine.\nVerdict: no findings", true);
+        QCOMPARE(task(three).state, state::ready);
+        // The idle one takes the first queue's waiting task; the other queue keeps its own.
+        QCOMPARE(slot("rev3").reviewing, four);
+        QVERIFY(slot("rev").queue.isEmpty());
+        QCOMPARE(slot("rev2").queue, QStringList{five});
+        reload();
+        QCOMPARE(slot("rev3").reviewing, four);
+        QCOMPARE(slot("rev2").queue, QStringList{five});
     }
 
     // Criterion 2: the idle one first, else the shorter queue; two reviews at the same time.

@@ -291,7 +291,7 @@ QJsonObject AgentBroker::send(const AgentConversation& caller, const QJsonObject
     if (const QString role = payload.value(QStringLiteral("to")).toString().trimmed().toLower();
         role == QStringLiteral("leader") || role == QStringLiteral("reviewer")) {
         const QString number = host_->teamRoleNumber(caller.sessionId, role);
-        // T-23: with two reviewers, "reviewer" names the one of the caller's work only.
+        // T-23: with several reviewers, "reviewer" names the one of the caller's work only.
         if (const QJsonArray reviewers = host_->teamMembership(caller.sessionId)
                                              .value(QStringLiteral("reviewers"))
                                              .toArray();
@@ -303,8 +303,9 @@ QJsonObject AgentBroker::send(const AgentConversation& caller, const QJsonObject
                         .arg(reviewer.toObject().value(QStringLiteral("number")).toString(),
                              reviewer.toObject().value(QStringLiteral("name")).toString()));
             return failure(QStringLiteral("ambiguous_role"),
-                           QStringLiteral("Your team has two reviewers, and it is not clear which "
-                                          "one reviews your work. Send to a number: %1.")
+                           QStringLiteral("Your team has %1 reviewers, and it is not clear which "
+                                          "one reviews your work. Send to a number: %2.")
+                               .arg(reviewers.size())
                                .arg(named.join(QStringLiteral(" or "))));
         }
         if (number.isEmpty())

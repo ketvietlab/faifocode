@@ -84,11 +84,11 @@ class TeamStoreTest final : public QObject {
     void init() {
         QFile::remove(journalPath());
         host_.conversations.clear();
-        for (const QString& id : {"lead", "dev1", "dev2", "dev3", "dev4", "dev5", "dev6"})
-            host_.add(id);
-        host_.add(QStringLiteral("rev"), QStringLiteral("claude"));
-        host_.add(QStringLiteral("rev2"), QStringLiteral("claude"));
-        host_.add(QStringLiteral("rev3"), QStringLiteral("claude"));
+        host_.add(QStringLiteral("lead"));
+        for (int number = 1; number <= 11; ++number)
+            host_.add(QStringLiteral("dev%1").arg(number));
+        for (const QString& id : {"rev", "rev2", "rev3", "rev4"})
+            host_.add(id, QStringLiteral("claude"));
         host_.add(QStringLiteral("elsewhere"), QStringLiteral("codex"), QStringLiteral("/other"));
     }
 
@@ -131,12 +131,12 @@ class TeamStoreTest final : public QObject {
         QTest::newRow("no leader") << 1 << "role_required";
         // Without a reviewer the leader reviews; this one runs on Codex without Full access.
         QTest::newRow("no reviewer, leader cannot review") << 2 << "reviewer_unsupported";
-        QTest::newRow("six developers") << 3 << "team_full";
+        QTest::newRow("eleven developers") << 3 << "team_full";
         QTest::newRow("no developer") << 4 << "last_developer";
         QTest::newRow("other repository") << 5 << "other_repository";
         QTest::newRow("codex reviewer") << 6 << "reviewer_unsupported";
         QTest::newRow("same conversation twice") << 8 << "already_member";
-        QTest::newRow("third reviewer") << 9 << "role_taken";
+        QTest::newRow("fourth reviewer") << 9 << "role_taken";
         QTest::newRow("empty name") << 10 << "invalid_payload";
     }
 
@@ -158,8 +158,10 @@ class TeamStoreTest final : public QObject {
             team.members.removeLast();
             break;
         case 3:
-            for (const QString& id : {"dev3", "dev4", "dev5", "dev6"})
+            for (int number = 3; number <= 11; ++number) {
+                const QString id = QStringLiteral("dev%1").arg(number);
                 team.members.append(member(id, role::developer, id));
+            }
             break;
         case 4:
             team.members.removeAt(1);
@@ -175,9 +177,10 @@ class TeamStoreTest final : public QObject {
             team.members[2].sessionId = QStringLiteral("dev1");
             break;
         case 9:
-            // T-23: two reviewers are allowed, a third is not.
+            // T-23: three reviewers are allowed, a fourth is not.
             team.members.append(member("rev2", role::reviewer, "Second reviewer"));
             team.members.append(member("rev3", role::reviewer, "Third reviewer"));
+            team.members.append(member("rev4", role::reviewer, "Fourth reviewer"));
             break;
         case 10:
             team.members[1].name = QStringLiteral("  ");
@@ -209,28 +212,32 @@ class TeamStoreTest final : public QObject {
                  QStringLiteral("role_required"));
         QCOMPARE(teams.removeMember(id, "rev", "user").error.value_or(TeamError{}).code,
                  QStringLiteral("reviewer_unsupported"));
-        // T-23: a second reviewer joins, a third does not.
+        // T-23: a second and a third reviewer join, a fourth does not.
         QVERIFY(teams.addMember(id, member("rev2", role::reviewer, "R2"), "user").ok());
-        QCOMPARE(teams.addMember(id, member("rev3", role::reviewer, "R3"), "user")
+        QVERIFY(teams.addMember(id, member("rev3", role::reviewer, "R3"), "user").ok());
+        QCOMPARE(teams.addMember(id, member("rev4", role::reviewer, "R4"), "user")
                      .error.value_or(TeamError{})
                      .code,
                  QStringLiteral("role_taken"));
         QVERIFY(teams.removeMember(id, "rev2", "user").ok());
+        QVERIFY(teams.removeMember(id, "rev3", "user").ok());
         QCOMPARE(teams.addMember(id, member("elsewhere", role::developer, "E"), "user")
                      .error.value_or(TeamError{})
                      .code,
                  QStringLiteral("other_repository"));
-        for (const QString& next : {"dev3", "dev4", "dev5"})
+        for (int number = 3; number <= 10; ++number) {
+            const QString next = QStringLiteral("dev%1").arg(number);
             QVERIFY(teams.addMember(id, member(next, role::developer, next), "user").ok());
-        QCOMPARE(teams.addMember(id, member("dev6", role::developer, "D6"), "user")
+        }
+        QCOMPARE(teams.addMember(id, member("dev11", role::developer, "D11"), "user")
                      .error.value_or(TeamError{})
                      .code,
                  QStringLiteral("team_full"));
         // T-10: two developers may share a lane name; a lane owns no files.
         QVERIFY(teams.updateMember(id, "dev1", "Developer 2", "user").ok());
         QCOMPARE(teams.team(id)->member("dev1")->lane, QStringLiteral("Developer 2"));
-        for (const QString& gone : {"dev2", "dev3", "dev4", "dev5"})
-            QVERIFY(teams.removeMember(id, gone, "user").ok());
+        for (int number = 2; number <= 10; ++number)
+            QVERIFY(teams.removeMember(id, QStringLiteral("dev%1").arg(number), "user").ok());
         QCOMPARE(teams.removeMember(id, "dev1", "user").error.value_or(TeamError{}).code,
                  QStringLiteral("last_developer"));
         // A removed developer can join another team and is archived freely.

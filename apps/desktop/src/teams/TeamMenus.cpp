@@ -93,11 +93,11 @@ int team_roles::order(const QString& role) {
 }
 
 QString team_roles::fullReason(const QJsonObject& team) {
-    // T-23: a full developer side still takes a second reviewer, so only both sides full stop it.
+    // T-23: a full developer side still takes another reviewer, so only both sides full stop it.
     const bool full =
         TeamDirectory::count(team, QStringLiteral("developer")) >= maximumDevelopers &&
         TeamDirectory::count(team, QStringLiteral("reviewer")) >= maximumReviewers;
-    return full ? tr("The team is full: at most five developers and two reviewers.") : QString{};
+    return full ? tr("The team is full: at most ten developers and three reviewers.") : QString{};
 }
 
 QStringList team_states::all() {
@@ -150,7 +150,7 @@ QString joinRefusal(const QJsonObject& team, const QString& sessionId) {
     if (!TeamDirectory::member(team, sessionId).isEmpty())
         return tr("Already on %1.").arg(name(team));
     if (TeamDirectory::count(team, QStringLiteral("developer")) >= team_roles::maximumDevelopers)
-        return tr("%1 has five developers.").arg(name(team));
+        return tr("%1 has ten developers.").arg(name(team));
     return {};
 }
 

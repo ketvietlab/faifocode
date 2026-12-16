@@ -57,7 +57,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
     addSection(tr("Members"),
                tr("1 leader · %1 · %2")
                    .arg(developers == 1 ? tr("1 developer") : tr("%1 developers").arg(developers),
-                        reviewers == 2   ? tr("2 reviewers")
+                        reviewers > 1    ? tr("%1 reviewers").arg(reviewers)
                         : reviewers == 1 ? tr("1 reviewer")
                                          : tr("no reviewer, the leader reviews")),
                "teamMembersHeading");
@@ -207,7 +207,7 @@ void TeamPage::buildMembers(const QJsonObject& team) {
         connect(open, &QAbstractButton::clicked, this,
                 [this, session] { emit conversationRequested(session); });
         line->addWidget(open);
-        // A developer leaves a team, and one of two reviewers (T-23); the others keep the
+        // A developer leaves a team, and one of several reviewers (T-23); the others keep the
         // column so Open stays aligned.
         auto* remove = new faifo::Button(tr("Remove…"), faifo::ButtonVariant::GhostDanger, row);
         if (developer || (role == QStringLiteral("reviewer") && reviewers > 1)) {

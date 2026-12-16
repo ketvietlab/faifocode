@@ -58,3 +58,4 @@ decision, retain the old record and link both documents.
 - [A team may have no reviewer; its leader reviews](2026-12-14-leader-reviews-without-reviewer.md)
 - [A dev build keeps the provider CLIs and the Claude sidecar current](2026-12-15-dev-build-agent-updates.md)
 - [Pairing without a second approval](2026-12-15-pairing-without-a-second-approval.md)
+- [A team has up to ten developers and three reviewers](2026-12-16-larger-teams.md)

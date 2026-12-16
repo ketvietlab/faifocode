@@ -246,7 +246,7 @@ QString teamInstructions(const QString& role) {
                             "the tasks not done, mine=true for yours); team_tasks task_id=<id> "
                             "reads one task with its last 10 history entries, history_start "
                             "and history_limit page back, and entry=<index> reads a cut entry "
-                            "whole. A team with two reviewers lists both in team_get; "
+                            "whole. A team with several reviewers lists them all in team_get; "
                             "\"reviewer\" then reaches the one that reviews your task, and "
                             "otherwise you send to its number.")
           << QStringLiteral("Routing decisions are historical audit, not reviewer verdicts, "

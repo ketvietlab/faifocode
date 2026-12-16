@@ -43,8 +43,8 @@ in place; a requested reviewer is not a leader or an actor credential.
 
 The local mutation path retains these failures:
 
-- `team_full`: at most five developers.
-- `role_taken`: at most two reviewers; no new leader can be requested here.
+- `team_full`: at most ten developers.
+- `role_taken`: at most three reviewers; no new leader can be requested here.
 - `provider_unavailable`: unknown or unavailable provider.
 - `reviewer_unsupported`: provider/execution policy cannot review. A new reviewer
   cannot request or acknowledge a broader execution policy in this payload; existing

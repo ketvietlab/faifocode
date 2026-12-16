@@ -1,11 +1,12 @@
-// T-23: a team has up to two reviewers (ADR 0114 §2). Each task in review goes to one of
-// them: the reviewer of its last round while that one is on the team, else the idle one,
-// else the one with the shorter queue. An idle slot can take queued work from the other
-// one. A reviewer that leaves hands its reviews over. With no reviewer the leader holds the
-// one slot and reviews in its own conversation, until a reviewer joins and takes it over.
+// T-23: a team has up to three reviewers (ADR 0114 §2). Each task in review goes to one of
+// them: the reviewer of its last round while that one is on the team, else the one with the
+// least to do. An idle slot can take queued work from the busiest other one. A reviewer that leaves
+// hands its reviews over. With no reviewer the leader holds the one slot and reviews in its own
+// conversation, until a reviewer joins and takes it over.
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode::daemon::teams {
@@ -60,13 +61,29 @@ void TeamCoordinator::reviewerJoined(Team& team, const QString& sessionId) {
 
 bool TeamCoordinator::rebalanceReviewQueues(Team& team) {
     const auto& reviews = std::as_const(team.reviews);
-    if (reviews.size() != 2)
+    if (reviews.size() < 2)
         return false;
-    const qsizetype idleIndex = reviewLoad(reviews.first()) == 0 ? 0 : 1;
-    if (reviewLoad(reviews.at(idleIndex)) != 0)
+    const auto idle = std::find_if(reviews.cbegin(), reviews.cend(),
+                                   [](const ReviewSlot& slot) { return reviewLoad(slot) == 0; });
+    if (idle == reviews.cend())
         return false;
-    const qsizetype sourceIndex = 1 - idleIndex;
-    const ReviewSlot& source = reviews.at(sourceIndex);
+    const qsizetype idleIndex = idle - reviews.cbegin();
+    // The busiest first; equal loads keep the team's order.
+    QList<qsizetype> sources;
+    for (qsizetype index = 0; index < reviews.size(); ++index)
+        if (index != idleIndex)
+            sources.append(index);
+    std::stable_sort(sources.begin(), sources.end(), [&](qsizetype left, qsizetype right) {
+        return reviewLoad(reviews.at(left)) > reviewLoad(reviews.at(right));
+    });
+    for (const qsizetype sourceIndex : std::as_const(sources))
+        if (moveQueuedReview(team, sourceIndex, idleIndex))
+            return true;
+    return false;
+}
+
+bool TeamCoordinator::moveQueuedReview(Team& team, qsizetype sourceIndex, qsizetype idleIndex) {
+    const ReviewSlot& source = std::as_const(team.reviews).at(sourceIndex);
     bool keepNext = source.reviewing.isEmpty();
     for (qsizetype i = 0; i < source.queue.size(); ++i) {
         const QString& id = source.queue.at(i);
