@@ -65,6 +65,13 @@ void CloudControlClient::heartbeat() {
             return;
         }
         const QList<StoredSession> stored = journal_->sessions();
+        // Sessions another machine owns stay out of this heartbeat (OwnedElsewhereSessions).
+        QSet<QString> journalSessions;
+        for (const StoredSession& session : stored)
+            journalSessions.insert(session.id);
+        ownedElsewhere_.retain(journalSessions);
+        const QSet<QString> heldBack =
+            ownedElsewhere_.heldBack(QDateTime::currentMSecsSinceEpoch());
         const QHash<QString, QString> repositories = resolveWorktreeRepositories(*journal_);
         QHash<QString, QJsonObject> agentMetadata;
         // Only the sealed metadata carries this lifecycle hint. Explicit false clears a
@@ -120,17 +127,20 @@ void CloudControlClient::heartbeat() {
         WorktreeRevisionCache revisionCache = std::move(revisionCache_);
         revisionCache_ = {};
         heartbeatPool_.start([guard, stored, repositories, agentMetadata, tagColors, requestAccount,
-                              workspaceId, machineId, salt,
+                              workspaceId, machineId, salt, heldBack,
                               revisionCache = std::move(revisionCache)]() mutable {
             QHash<QString, QJsonObject> metadata;
             revisionCache.retain(stored);
             const QList<QJsonArray> batches =
-                heartbeatSessionBatches(CloudControlClient::sessionSnapshots(
-                    stored, workspaceId, machineId, salt, repositories, &metadata, agentMetadata,
-                    tagColors, &revisionCache, QDateTime::currentMSecsSinceEpoch()));
+                heartbeatSessionBatches(OwnedElsewhereSessions::without(
+                    CloudControlClient::sessionSnapshots(stored, workspaceId, machineId, salt,
+                                                         repositories, &metadata, agentMetadata,
+                                                         tagColors, &revisionCache,
+                                                         QDateTime::currentMSecsSinceEpoch()),
+                    heldBack));
             QMetaObject::invokeMethod(
                 guard,
-                [guard, batches, metadata, requestAccount,
+                [guard, batches, metadata, requestAccount, heldBack,
                  revisionCache = std::move(revisionCache)]() mutable {
                     if (!guard)
                         return;
@@ -139,7 +149,8 @@ void CloudControlClient::heartbeat() {
                         guard->heartbeatInFlight_ = false;
                         return;
                     }
-                    guard->refusalsThisHeartbeat_.clear();
+                    // Sessions left out are still refused: their events and keys stay here.
+                    guard->refusalsThisHeartbeat_ = heldBack;
                     const auto sealed = guard->withSessionMetadata(batches, metadata);
                     if (sealed.isEmpty() && !batches.isEmpty()) {
                         guard->heartbeatInFlight_ = false;
@@ -242,6 +253,9 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                     unchangedHeartbeat_.confirm(*unchanged, value);
                 else if (index + 1 == batches.size())
                     unchangedHeartbeat_.remember(requestAccount.machine, batches, worktrees, value);
+                if (!unchanged)
+                    ownedElsewhere_.note(batches.at(index), value,
+                                         QDateTime::currentMSecsSinceEpoch());
                 negotiatePeerTransport(value);
                 refusalsThisHeartbeat_.unite(heartbeatRefusedSessions(value));
                 for (const auto& entry : value.toObject().value("acceptedDeletions").toArray()) {

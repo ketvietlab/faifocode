@@ -102,6 +102,10 @@ class CloudPrivacyTestAccess {
     static bool heartbeatIdle(const CloudControlClient& client) {
         return !client.heartbeatInFlight_;
     }
+    // The sessions the last heartbeat left refused: their events and keys stay local.
+    static QSet<QString> refusedSessions(const CloudControlClient& client) {
+        return client.refusedSessions_;
+    }
     static QList<QJsonArray> sealMetadata(CloudControlClient& client,
                                           const QList<QJsonArray>& batches,
                                           const QHash<QString, QJsonObject>& metadata) {

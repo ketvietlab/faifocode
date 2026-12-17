@@ -415,6 +415,7 @@ void CloudControlClient::signOut(LocalCallback callback) {
     daemonTokenExpiresAt_ = {};
     machineKeyVersion_ = 1;
     refusedSessions_.clear();
+    ownedElsewhere_.clear();
     lastError_.clear();
     callback(status(), {});
 }
