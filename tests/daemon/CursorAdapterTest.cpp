@@ -186,7 +186,7 @@ class CursorAdapterTest final : public QObject {
         // The session opened and the turn ran: the refusal would end it with no answer.
         QTRY_VERIFY_WITH_TIMEOUT(!events(QStringLiteral("turn.completed")).isEmpty(), 5000);
         QVERIFY(!events(QStringLiteral("assistant.delta")).isEmpty());
-        QVERIFY2(logText(logPath).contains(arguments), qPrintable(logText(logPath)));
+        QVERIFY2(logText(logPath).contains(arguments.toUtf8()), logText(logPath).constData());
         QCOMPARE(adapter.supports(QStringLiteral("workspaceTrust")), trust);
     }
 
