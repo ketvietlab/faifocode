@@ -345,22 +345,23 @@ class CloudPrivacyTest final : public QObject {
             "/v2/device-keys/fixture-phone/1",
             QJsonDocument(QJsonObject{{"keys", keys}}).toJson(QJsonDocument::Compact));
         const auto call = [&](const QString& commandId, const QString& kind,
-                              const QJsonObject& payload,
-                              const QString& expectedRevision = {}) -> QJsonObject {
+                              const QJsonObject& payload, const QString& expectedRevision = {},
+                              const QString& worktreeId = {}) -> QJsonObject {
             QJsonObject command{
                 {"id", commandId},
                 {"kind", kind},
                 {"attempt", 1},
                 {"claimToken", "fixture-claim"},
                 {"idempotencyKey", commandId},
-                {"capability", "workspace.files.read"},
+                {"capability",
+                 kind == "session.worktrees" ? "session.read" : "workspace.files.read"},
                 {"ownerSubjectId", scope.ownerSubjectId},
                 {"workspaceId", scope.workspaceId},
                 {"machineId", scope.machineId},
                 {"sessionId", session.id},
                 {"sessionGeneration", session.generation},
                 {"repositoryId", scope.repositoryId},
-                {"worktreeId", scope.worktreeId},
+                {"worktreeId", worktreeId.isEmpty() ? scope.worktreeId : worktreeId},
                 {"workspaceRevision", expectedRevision.isEmpty() ? revision : expectedRevision},
                 {"content", QJsonObject{{"keyId", "session-synthetic:1:1"},
                                         {"keyEpoch", 1},
@@ -404,6 +405,19 @@ class CloudPrivacyTest final : public QObject {
                 return {};
             return QJsonDocument::fromJson(plain).object();
         };
+        fixture.transport.statusForPath.insert("/v2/daemon/heartbeat", 202);
+        const auto worktrees = call("phone-worktrees", "session.worktrees", {});
+        QVERIFY2(worktrees.value("ok").toBool(),
+                 qPrintable(worktrees.value("error_code").toString()));
+        QCOMPARE(worktrees.value("current_branch").toString(), QString("phone-fixture"));
+        QCOMPARE(worktrees.value("current_worktree_id").toString(), scope.worktreeId);
+        const auto rows = worktrees.value("worktrees").toArray();
+        QVERIFY(std::any_of(rows.cbegin(), rows.cend(), [&](const auto& value) {
+            return value.toObject().value("worktree_id").toString() == scope.worktreeId;
+        }));
+        const auto wrongWorktree = call("phone-wrong-worktree", "workspace.files.file",
+                                        {{"path", "notes.md"}}, {}, QString(64, u'1'));
+        QCOMPARE(wrongWorktree.value("error_code").toString(), QString("scope_forbidden"));
         const auto tree = call("phone-tree", "workspace.files.tree", {{"path", "."}, {"limit", 1}});
         QVERIFY(tree.value("ok").toBool());
         QCOMPARE(tree.value("entries").toArray().size(), 1);
