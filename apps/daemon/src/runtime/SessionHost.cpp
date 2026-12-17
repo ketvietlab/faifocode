@@ -229,7 +229,8 @@ void appendModelLists(QList<ProviderAdapter*> providers, QJsonArray merged,
 
 bool isCanonicalAdapter(const QString& adapter) {
     return adapter == QStringLiteral("codex") || adapter == QStringLiteral("claude") ||
-           adapter == QStringLiteral("cursor") || adapter == QStringLiteral("copilot");
+           adapter == QStringLiteral("cursor") || adapter == QStringLiteral("copilot") ||
+           adapter == QStringLiteral("antigravity");
 }
 
 // What a tool call will run or touch, for its approval card.
@@ -1493,12 +1494,14 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
-    if (desktopRetry && adapter == "copilot" &&
+    if (desktopRetry && (adapter == "copilot" || adapter == "antigravity") &&
         (it->stored.executionPolicy == "read-only" ||
          payload.value("desktop_retry_read_only").toBool()))
         return error("retry_scope_changed",
-                     "GitHub Copilot cannot retry this message in read-only mode. "
-                     "Discard it and choose a provider with read-only support.");
+                     QStringLiteral("%1 cannot retry this message in read-only mode. "
+                                    "Discard it and choose a provider with read-only support.")
+                         .arg(adapter == "copilot" ? QStringLiteral("GitHub Copilot")
+                                                   : QStringLiteral("Google Antigravity")));
     const auto* leaderTeam = leaderIntegrationTeam(sessionId);
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
     const bool planningReview = agentOrigin.value(QStringLiteral("planning_review")).toBool();
@@ -2324,7 +2327,8 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     }
     if (session->stored.adapter == QStringLiteral("claude") ||
         session->stored.adapter == QStringLiteral("cursor") ||
-        session->stored.adapter == QStringLiteral("copilot")) {
+        session->stored.adapter == QStringLiteral("copilot") ||
+        session->stored.adapter == QStringLiteral("antigravity")) {
         if (!session->startingTurn && session->stored.turnId.isEmpty() &&
             session->stored.state != QStringLiteral("running")) {
             return error(QStringLiteral("turn_not_running"),
@@ -3401,10 +3405,11 @@ void SessionHost::handleCanonicalPermission(const QString& adapterName, const QJ
         return;
     }
     const QString tool = params.value(QStringLiteral("tool")).toString();
-    const QString label = adapterName == QStringLiteral("copilot")
-                              ? QStringLiteral("GitHub Copilot")
-                          : adapterName == QStringLiteral("cursor") ? QStringLiteral("Cursor")
-                                                                    : QStringLiteral("Claude");
+    const QString label =
+        adapterName == QStringLiteral("copilot")       ? QStringLiteral("GitHub Copilot")
+        : adapterName == QStringLiteral("antigravity") ? QStringLiteral("Google Antigravity")
+        : adapterName == QStringLiteral("cursor")      ? QStringLiteral("Cursor")
+                                                       : QStringLiteral("Claude");
     (void)approvals_->request(
         it->stored.id, it->stored.generation, taggedRequestId(adapterName, requestId),
         QStringLiteral("approval"),

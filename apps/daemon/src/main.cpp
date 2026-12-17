@@ -62,6 +62,9 @@ int main(int argc, char* argv[]) {
           QStringLiteral("path")},
          {QStringLiteral("copilot"), QStringLiteral("GitHub Copilot CLI executable path."),
           QStringLiteral("path")},
+         {QStringLiteral("antigravity"),
+          QStringLiteral("Google Antigravity CLI (`agy`) executable path."),
+          QStringLiteral("path")},
          {QStringLiteral("check-runtime"),
           QStringLiteral("Verify that required bundled Qt plugins can be loaded.")},
          {QStringLiteral("build-info"),
@@ -121,6 +124,9 @@ int main(int argc, char* argv[]) {
     }
     if (parser.isSet(QStringLiteral("copilot"))) {
         configuration.copilotExecutable = parser.value(QStringLiteral("copilot"));
+    }
+    if (parser.isSet(QStringLiteral("antigravity"))) {
+        configuration.antigravityExecutable = parser.value(QStringLiteral("antigravity"));
     }
 
     // One line a support log can be matched to a build and a relay by.

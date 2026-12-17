@@ -7,6 +7,7 @@
 
 #include "cloud/CloudControlClient.h"
 #include "ipc/LocalIpcServer.h"
+#include "providers/AntigravityAdapter.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
@@ -126,12 +127,16 @@ DaemonService::~DaemonService() {
     if (copilot_) {
         copilot_->stop();
     }
+    if (antigravity_) {
+        antigravity_->stop();
+    }
     ipc_.reset();
     if (host_)
         host_->setRemoteJobs(nullptr);
     remoteJobs_.reset();
     cloud_.reset();
     host_.reset();
+    antigravity_.reset();
     copilot_.reset();
     cursor_.reset();
     claude_.reset();
@@ -236,9 +241,10 @@ bool DaemonService::start() {
     claude_->setCredentials(claudeCredentials_.get());
     cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
     copilot_ = std::make_unique<CopilotAdapter>(configuration_.copilotExecutable);
+    antigravity_ = std::make_unique<AntigravityAdapter>(configuration_.antigravityExecutable);
     host_ = std::make_unique<SessionHost>(
         journal_.get(), adapter_.get(),
-        QList<ProviderAdapter*>{claude_.get(), cursor_.get(), copilot_.get()});
+        QList<ProviderAdapter*>{claude_.get(), cursor_.get(), copilot_.get(), antigravity_.get()});
     host_->setClaudeAccountUsage(accountUsage);
     connect(claudeCredentials_.get(), &ClaudeCredentials::changed, host_.get(),
             [host = host_.get()] { host->forgetProviderFailure(QStringLiteral("claude")); });
@@ -282,6 +288,12 @@ bool DaemonService::start() {
         if (configuration_.copilotExecutable.isEmpty())
             options.clis.append({QStringLiteral("copilot"), QStringLiteral("@github/copilot"),
                                  [copilot = copilot_.get()] { return copilot->executable(); }});
+        if (configuration_.antigravityExecutable.isEmpty())
+            options.clis.append(
+                {QStringLiteral("antigravity"),
+                 {},
+                 [antigravity = antigravity_.get()] { return antigravity->executable(); },
+                 {QStringLiteral("update")}});
         if (configuration_.claudeExecutable.isEmpty() &&
             qEnvironmentVariableIsEmpty("FAIFOCODE_CLAUDE_SIDECAR")) {
             options.bundledSidecar = &ClaudeAdapter::findBundledExecutable;

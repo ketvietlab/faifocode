@@ -338,6 +338,41 @@ current-window value.
   `rawInput` identities. No project MCP file or turn-supplied server map overrides
   the host Browser settings; no blanket allow-all CLI flags are added.
 
+- The daemon's Google Antigravity adapter uses provider id `antigravity` and the
+  user-installed Antigravity CLI (`agy`). It starts `agy acp` through the shared
+  ACP engine; FaifoCode does not bundle, download or modify the CLI
+  ([decision](decisions/2026-12-17-google-antigravity-provider.md)). Discovery
+  checks the daemon `--antigravity <path>` option, then
+  `FAIFOCODE_ANTIGRAVITY_CLI`, then `PATH`, then `~/.local/bin/agy` (where the
+  official installer puts it), Homebrew and `/usr/local/bin`. Missing CLI shows
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`. Sign in with
+  `agy login` on the machine running the daemon. Sign-in, entitlements and quota
+  stay with the CLI: FaifoCode never reads its credential files or calls ACP
+  `authenticate`. A sign-in failure ends the turn with `agy login` guidance;
+  quota and rate limits become "Google Antigravity usage limit reached"
+  (readiness `limit_reached`). Google API keys and OAuth tokens are removed from
+  every provider explanation before it is journaled.
+  The picker lists models from a separate `agy models` process (30-second
+  deadline, cached for ten minutes). Effort variants (`-low`, `-medium`,
+  `-high`, `-xhigh`) are grouped into one family with an effort slider. Before
+  the prompt a turn sets the session's `model` and `thought_level` config
+  options; a model the session does not offer fails the turn without prompting.
+  If listing fails, **Antigravity default** keeps the CLI's own choice.
+  Model rows offer **Ask for permission** (ACP mode `default`) and **Full access**
+  (mode `auto`, with FaifoCode approving what Antigravity still asks). Its `plan`
+  mode still edits, so there is no read-only profile, verified cleanup child or
+  read-only retry. For the same reason a reviewer, or a leader that reviews, runs
+  on Antigravity only with the team's Full access, as on Codex and Cursor, and
+  the daemon checks the reviewed branch after each review.
+  When a turn starts and when it ends the adapter reads `agy usage --json`
+  (no quota; one read at a time, reused for 20 seconds). Each model group's
+  5-hour and weekly limits become `usage.limits` rows ("Session · 5 hours ·
+  Gemini", "Weekly · Gemini") that the usage popover shows as it does Claude's
+  and Codex's. A failed read changes nothing. Browser, computer and team MCP servers are passed in
+  `session/new`, as for the other ACP providers. Coverage uses a fake `agy`;
+  the authenticated CLI was checked by hand through initialize and
+  `session/new` only.
+
 - The Cursor CLI is discovered from `PATH` and `FAIFOCODE_CURSOR_AGENT`. On
   macOS/Linux the fallbacks are `~/.local/bin/agent`, Homebrew, and
   `/usr/local/bin/agent`. On native Windows the installer puts `agent.cmd` in

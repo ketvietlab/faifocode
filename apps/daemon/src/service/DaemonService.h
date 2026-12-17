@@ -19,6 +19,7 @@ class ClaudeAdapter;
 class CodexAdapter;
 class CursorAdapter;
 class CopilotAdapter;
+class AntigravityAdapter;
 class CloudControlClient;
 class LocalIpcServer;
 class LocalJournal;
@@ -36,6 +37,7 @@ struct DaemonConfiguration final {
     QString claudeExecutable;
     QString cursorExecutable;
     QString copilotExecutable;
+    QString antigravityExecutable;
 };
 
 class DaemonService final : public QObject {
@@ -67,6 +69,7 @@ class DaemonService final : public QObject {
     std::unique_ptr<ClaudeAdapter> claude_;
     std::unique_ptr<CursorAdapter> cursor_;
     std::unique_ptr<CopilotAdapter> copilot_;
+    std::unique_ptr<AntigravityAdapter> antigravity_;
     std::unique_ptr<SessionHost> host_;
     std::unique_ptr<CloudControlClient> cloud_;
     std::unique_ptr<LocalIpcServer> ipc_;

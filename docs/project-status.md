@@ -156,6 +156,15 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   selections are confirmed before prompting. Authenticated Copilot behavior
   remains unverified.
 
+- Google Antigravity provider: the user-installed `agy` runs as `agy acp`
+  through the shared ACP engine, signed in and metered by the CLI itself.
+  Models come from `agy models` with effort variants grouped into one family
+  and selected through ACP config options; Ask for permission and Full access
+  map to its `default` and `auto` modes, and it offers no read-only mode. The
+  desktop lists it with the other providers, in teams too. Fake-CLI coverage
+  only; authenticated prompts have not been run in tests. The relay does not
+  yet know the provider id, so the phone shows those conversations as Codex.
+
 - Bounded team messages (ADR 0115):
   - A message too large for one frame becomes a failure of its request, or a
     `truncated` event; the client keeps its connection.

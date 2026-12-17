@@ -44,18 +44,18 @@ struct Defaults final {
 [[nodiscard]] Defaults defaults(const QVariantList& models);
 // A new reviewer starts on Claude, which keeps a review read-only (ADR 0067).
 inline constexpr char reviewerProvider[] = "claude";
-// faifocode#295: Codex and Cursor review only with Full access; FaifoCode checks the branch
-// after each review.
+// faifocode#295: Codex, Cursor and Antigravity review only with Full access; FaifoCode checks the
+// branch after each review.
 [[nodiscard]] inline bool reviewsWithFullAccess(const QString& provider) {
-    return provider == QLatin1String("codex") || provider == QLatin1String("cursor");
+    return provider == QLatin1String("codex") || provider == QLatin1String("cursor") ||
+           provider == QLatin1String("antigravity");
 }
 } // namespace team_agents
 
 // Which providers the chooser offers: any for a leader or developer; Claude for a reviewer, and
-// Codex and Cursor too when its team starts members with Full access (listed but disabled
-// otherwise).
-// `team` (T-3, Change provider…) lists every provider, one not set up disabled with how to
-// set it up, and sets model and effort side by side.
+// Codex, Cursor and Antigravity too when its team starts members with Full access (listed but
+// disabled otherwise). `team` (T-3, Change provider…) lists every provider, one not set up disabled
+// with how to set it up, and sets model and effort side by side.
 enum class AgentChoice { member, reviewer, fullAccessReviewer, team };
 
 // The Model & context choice of one role, as the conversation's dialog offers it: a provider,

@@ -40,6 +40,8 @@ QString shortName(const QString& provider) {
         return QStringLiteral("Cursor");
     if (provider == QStringLiteral("copilot"))
         return QStringLiteral("GitHub Copilot");
+    if (provider == QStringLiteral("antigravity"))
+        return QStringLiteral("Google Antigravity");
     return QStringLiteral("Codex");
 }
 
@@ -161,7 +163,9 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                                      : readiness.value(QStringLiteral("message")).toString();
     const QString install = readiness.value(QStringLiteral("install_command")).toString();
     const QString login = readiness.value(QStringLiteral("login_command"))
-                              .toString(id == "copilot" ? "copilot login" : QString{});
+                              .toString(id == "copilot"       ? "copilot login"
+                                        : id == "antigravity" ? "agy login"
+                                                              : QString{});
     const QString update =
         readiness.value(QStringLiteral("update_command"))
             .toString(provider.value(QStringLiteral("update_command")).toString());

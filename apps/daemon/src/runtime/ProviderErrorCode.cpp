@@ -50,6 +50,13 @@ QString providerErrorCode(const QString& provider, const QJsonValue& providerInf
         return QStringLiteral("plan_blocked");
     if (provider == QStringLiteral("copilot") && opens(message, "github copilot cli needs sign-in"))
         return QStringLiteral("auth_required");
+    // AntigravityAdapter rewrites its sign-in and quota errors into these sentences.
+    if (provider == QStringLiteral("antigravity") &&
+        opens(message, "google antigravity cli needs sign-in"))
+        return QStringLiteral("auth_required");
+    if (provider == QStringLiteral("antigravity") &&
+        opens(message, "google antigravity usage limit reached"))
+        return QStringLiteral("limit_reached");
     // Codex named another kind of failure: its words are not about the account.
     if (!info.isEmpty())
         return {};

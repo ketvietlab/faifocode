@@ -25,11 +25,15 @@ void SessionHost::providerRuntimeStatus(
         QJsonObject codex;
         QJsonObject cursor;
         QJsonObject copilot;
+        QJsonObject antigravity;
         int remaining{2};
     };
     auto pending = std::make_shared<Pending>();
     ProviderAdapter* const copilot = provider(QStringLiteral("copilot"));
     if (copilot != nullptr)
+        ++pending->remaining;
+    ProviderAdapter* const antigravity = provider(QStringLiteral("antigravity"));
+    if (antigravity != nullptr)
         ++pending->remaining;
     const QPointer<SessionHost> self(this);
     const auto finish = [self, pending, callback = std::move(callback)] {
@@ -46,6 +50,8 @@ void SessionHost::providerRuntimeStatus(
         QJsonArray providers{pending->codex, claudeJson, pending->cursor};
         if (!pending->copilot.isEmpty())
             providers.append(pending->copilot);
+        if (!pending->antigravity.isEmpty())
+            providers.append(pending->antigravity);
         callback({{QStringLiteral("ok"), true}, {QStringLiteral("providers"), providers}}, {});
     };
     if (copilot != nullptr)
@@ -53,6 +59,16 @@ void SessionHost::providerRuntimeStatus(
             pending->copilot = runtime.toJson();
             if (!self.isNull())
                 pending->copilot.insert(
+                    QStringLiteral("readiness"),
+                    self->readiness_.compose(runtime, {}, QDateTime::currentSecsSinceEpoch()));
+            finish();
+        });
+    // Antigravity's sign-in is what its last turn reported: its credentials stay with its CLI.
+    if (antigravity != nullptr)
+        antigravity->runtimeStatus([self, pending, finish](const compat::Runtime& runtime) {
+            pending->antigravity = runtime.toJson();
+            if (!self.isNull())
+                pending->antigravity.insert(
                     QStringLiteral("readiness"),
                     self->readiness_.compose(runtime, {}, QDateTime::currentSecsSinceEpoch()));
             finish();

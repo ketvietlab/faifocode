@@ -498,7 +498,7 @@ bool NewTeamForm::validate() {
     if (!reviewers && !leaderProvider.isEmpty() && leaderProvider != QStringLiteral("claude") &&
         (!team_agents::reviewsWithFullAccess(leaderProvider) || !fullAccess))
         errors_.insert(leader, tr("With no reviewer the leader reviews: it needs Claude, or "
-                                  "Codex or Cursor with Full access."));
+                                  "Codex, Cursor or Antigravity with Full access."));
     for (auto it = errors_.cbegin(); it != errors_.cend(); ++it)
         rows_.value(it.key())->setError(it.value());
     if (!errors_.value(QStringLiteral("name")).isEmpty())
@@ -791,15 +791,16 @@ void AddMemberForm::describe() {
     agentButton_->setObjectName(reviewing ? QStringLiteral("teamAgent_reviewer")
                                           : QStringLiteral("teamAgent_developer"));
     setAgentLabel(agentButton_, team_agents::label(models_, agents_.value(role_)));
-    agentRow_->setHelp(reviewing ? (fullAccessTeam()
-                                        ? tr("A reviewer runs on Claude, which keeps a review "
-                                             "read-only, or on Codex or Cursor, which review with "
-                                             "Full access; FaifoCode checks the branch after each "
-                                             "review.")
-                                        : tr("A reviewer runs on Claude, which keeps a review "
-                                             "read-only. Codex and Cursor can review only with "
-                                             "Full access."))
-                                 : tr("The new conversation's provider, model and effort."));
+    agentRow_->setHelp(
+        reviewing ? (fullAccessTeam()
+                         ? tr("A reviewer runs on Claude, which keeps a review "
+                              "read-only, or on Codex, Cursor or Antigravity, which review with "
+                              "Full access; FaifoCode checks the branch after each "
+                              "review.")
+                         : tr("A reviewer runs on Claude, which keeps a review "
+                              "read-only. Codex, Cursor and Antigravity can review only with "
+                              "Full access."))
+                  : tr("The new conversation's provider, model and effort."));
     agentRow_->setError({});
     nameRow_->setError({});
     rowsRow_->setError({});

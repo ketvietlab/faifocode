@@ -107,7 +107,7 @@ class TeamProviderDialogTest final : public QObject {
         for (int index = 0; index < providers->count(); ++index)
             labels.append(providers->itemText(index));
         QCOMPARE(labels, (QStringList{"OpenAI – Codex", "Anthropic – Claude", "Anysphere – Cursor",
-                                      "GitHub – Copilot"}));
+                                      "GitHub – Copilot", "Google – Antigravity"}));
         const auto* items = qobject_cast<QStandardItemModel*>(providers->model());
         QVERIFY(items->item(providers->findData("codex"))->isEnabled());
         QVERIFY(!items->item(providers->findData("cursor"))->isEnabled());
@@ -247,6 +247,32 @@ class TeamProviderDialogTest final : public QObject {
                  QStringLiteral("A Cursor reviewer needs Full access"));
         QCOMPARE(reviewed.payload().value("members").toArray(),
                  QJsonArray::fromStringList({"lead", "dev1", "dev2"}));
+    }
+
+    // Antigravity has no read-only mode (its plan mode still edits), so it reviews as Cursor
+    // does: only with Full access, which the switch may grant.
+    void anAntigravityReviewerNeedsFullAccess() {
+        QVariantList withAntigravity = models;
+        withAntigravity.append(model("antigravity", "gemini", "Gemini", true));
+        TeamProviderForm form(teams_.get(), codexTeam(), withAntigravity);
+        form.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&form));
+        faifo::Select* providers = form.chooser()->providers();
+        QVERIFY(providers->findData("antigravity") >= 0);
+        providers->setCurrentIndex(providers->findData("antigravity"));
+        QVERIFY(form.reviewerNeedsAccess());
+        QCOMPARE(form.findChild<faifo::Banner*>("teamProviderAccess")->title(),
+                 QStringLiteral("A Google Antigravity reviewer needs Full access"));
+        form.grantAccess()->setChecked(true);
+        const QJsonObject granted = form.payload();
+        QVERIFY(!granted.contains("members"));
+        QCOMPARE(granted.value("execution_policy").toString(), QStringLiteral("full"));
+
+        TeamProviderForm full(teams_.get(), codexTeam("full"), withAntigravity);
+        full.chooser()->providers()->setCurrentIndex(
+            full.chooser()->providers()->findData("antigravity"));
+        QVERIFY(!full.reviewerNeedsAccess());
+        QVERIFY(!full.payload().contains("members"));
     }
 
     // The daemon's results replace the form: who switches when, who already ran on it, and

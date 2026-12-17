@@ -350,12 +350,12 @@ Lane nào cũng được: %2</translation>
             <translation>; một mức còn lượt sẽ cho team chạy tiếp.</translation>
         </message>
         <message>
-            <source>A reviewer runs on Claude, which keeps a review read-only, or on Codex or Cursor, which review with Full access; FaifoCode checks the branch after each review.</source>
-            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc, hoặc trên Codex hay Cursor, review với Toàn quyền; FaifoCode kiểm tra branch sau mỗi lượt review.</translation>
+            <source>A reviewer runs on Claude, which keeps a review read-only, or on Codex, Cursor or Antigravity, which review with Full access; FaifoCode checks the branch after each review.</source>
+            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc, hoặc trên Codex, Cursor hay Antigravity, review với Toàn quyền; FaifoCode kiểm tra branch sau mỗi lượt review.</translation>
         </message>
         <message>
-            <source>A reviewer runs on Claude, which keeps a review read-only. Codex and Cursor can review only with Full access.</source>
-            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc. Codex và Cursor chỉ review được khi có Toàn quyền.</translation>
+            <source>A reviewer runs on Claude, which keeps a review read-only. Codex, Cursor and Antigravity can review only with Full access.</source>
+            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc. Codex, Cursor và Antigravity chỉ review được khi có Toàn quyền.</translation>
         </message>
         <message>
             <source>A role has no member. Add one, then resume.</source>
@@ -1582,8 +1582,8 @@ Lane nào cũng được: %2</translation>
             <translation>Reviewer đọc cùng diff, chỉ đọc. Các lỗi tìm thấy được đăng thành bình luận trên pull request của task; board giữ kết luận và link. Task không có pull request được review trên board.</translation>
         </message>
         <message>
-            <source>The reviewer runs on Claude, which keeps a review read-only. Codex and Cursor can review only with Full access.</source>
-            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc. Codex và Cursor chỉ review được khi có Toàn quyền.</translation>
+            <source>The reviewer runs on Claude, which keeps a review read-only. Codex, Cursor and Antigravity can review only with Full access.</source>
+            <translation>Reviewer chạy trên Claude, giữ cho việc review chỉ đọc. Codex, Cursor và Antigravity chỉ review được khi có Toàn quyền.</translation>
         </message>
         <message>
             <source>The reviewer's findings are kept in the task's history on the board.</source>

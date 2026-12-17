@@ -27,7 +27,8 @@ class ProviderAdapter : public QObject {
 
     using QObject::QObject;
 
-    // The adapter name stored on a session: "codex", "claude", "cursor" or "copilot".
+    // The adapter name stored on a session: "codex", "claude", "cursor", "copilot" or
+    // "antigravity".
     [[nodiscard]] virtual QString name() const = 0;
     [[nodiscard]] virtual bool isAvailable() const = 0;
     [[nodiscard]] virtual bool isReady() const = 0;
