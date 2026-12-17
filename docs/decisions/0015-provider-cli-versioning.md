@@ -105,6 +105,9 @@ Support status follows from the detected version:
   the newest verified release is added to `tested`.
 - Initial values (2026-09-25): Codex minimum `0.142.1` (2026-06-25), tested
   `0.154.0`; Cursor minimum `2026.06.25`, tested `2026.09.18`.
+- 2026-12-17: Cursor `2026.12.15` added to `tested`, with dialect `cursor-acp-v2` from
+  `2026.11.11` (the first verified release with `--trust`). It adds `workspaceTrust`: the
+  CLI refuses `session/new` in an untrusted folder, so the daemon starts it with `--trust`.
 - The bundled Claude Agent SDK is bumped monthly.
 - Codex and Cursor stay user-installed (ADR 0003).
 

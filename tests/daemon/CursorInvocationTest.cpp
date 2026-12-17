@@ -38,6 +38,15 @@ class CursorInvocationTest final : public QObject {
         QVERIFY(invocation.nativeArguments.isEmpty());
     }
 
+    void trustGoesBeforeTheAcpCommand() {
+        const auto invocation = CursorAdapter::processInvocation(
+            QDir::tempPath() + QStringLiteral("/agent.exe"), QStringLiteral("composer-2.5"), true);
+        QVERIFY2(invocation.error.isEmpty(), qPrintable(invocation.error));
+        QCOMPARE(invocation.arguments,
+                 (QStringList{QStringLiteral("--model"), QStringLiteral("composer-2.5"),
+                              QStringLiteral("--trust"), QStringLiteral("acp")}));
+    }
+
 #if defined(Q_OS_WIN)
     void aCmdWrapperRunsThroughCmdExeWithNativeArguments() {
         const QString system = QDir::cleanPath(qEnvironmentVariable("SystemRoot")) + "/System32";

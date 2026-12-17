@@ -1,6 +1,7 @@
 #include "providers/CursorAdapter.h"
 #include "platform/ProcessTree.h"
 #include "providers/WindowsScriptLaunch.h"
+#include "providers/compat/ProviderCapabilities.h"
 #include "providers/compat/ProviderVersionProbe.h"
 #include <QDate>
 #include <QDateTime>
@@ -252,7 +253,8 @@ QStringList CursorAdapter::wellKnownExecutableCandidates() {
 }
 
 CursorAdapter::ProcessInvocation CursorAdapter::processInvocation(const QString& executable,
-                                                                  const QString& model) {
+                                                                  const QString& model,
+                                                                  const bool trust) {
     QStringList arguments;
     const QString pinned = pinnedSpawnModel(model);
     if (!pinned.isEmpty() && !safeModelId(pinned))
@@ -263,6 +265,8 @@ CursorAdapter::ProcessInvocation CursorAdapter::processInvocation(const QString&
                                "the CLI safely.")};
     if (!pinned.isEmpty())
         arguments << QStringLiteral("--model") << pinned;
+    if (trust)
+        arguments << QStringLiteral("--trust");
     arguments << QStringLiteral("acp");
     return wrapExecutable(executable, arguments);
 }
@@ -400,7 +404,10 @@ void CursorAdapter::restartUnpinned() {
 }
 
 void CursorAdapter::configureProcess() {
-    const ProcessInvocation invocation = processInvocation(executable_.path(), pendingSpawnModel_);
+    // checkLaunch ran the version probe first, so the runtime's dialect decides.
+    const ProcessInvocation invocation =
+        processInvocation(executable_.path(), pendingSpawnModel_,
+                          supports(QString(compat::capability::workspaceTrust)));
     spawnModel_ = pendingSpawnModel_;
     pendingSpawnModel_.clear();
     process_->setProgram(invocation.program);

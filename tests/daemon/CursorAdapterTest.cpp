@@ -132,6 +132,64 @@ class CursorAdapterTest final : public QObject {
         QVERIFY(cursor.isAvailable());
     }
 
+    // A CLI with workspace trust refuses session/new in a folder not trusted in its own UI;
+    // FaifoCode starts it with --trust in the folder the user opened, and an older CLI without
+    // the flag is started as before.
+    void trustsTheOpenedFolderWhereTheCliAsksForTrust_data() {
+        QTest::addColumn<QByteArray>("version");
+        QTest::addColumn<QString>("arguments");
+        QTest::newRow("trust") << QByteArray("2026.12.15-99da7c2")
+                               << QStringLiteral("args:[\"--trust\", \"acp\"]");
+        QTest::newRow("first") << QByteArray("2026.11.11-043ef28")
+                               << QStringLiteral("args:[\"--trust\", \"acp\"]");
+        QTest::newRow("older") << QByteArray("2026.09.18-test") << QStringLiteral("args:[\"acp\"]");
+    }
+
+    void trustsTheOpenedFolderWhereTheCliAsksForTrust() {
+        QFETCH(QByteArray, version);
+        QFETCH(QString, arguments);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString cursor = directory.filePath(fixtureName(QStringLiteral("fake-cursor")));
+        const QString logPath = directory.filePath(QStringLiteral("cursor.log"));
+        QVERIFY(writeFakeCursor(cursor, logPath));
+        qputenv("FAIFOCODE_FAKE_CURSOR_VERSION", version);
+        const bool trust = !arguments.contains(QStringLiteral("[\"acp\"]"));
+        if (trust)
+            qputenv("FAIFOCODE_FAKE_CURSOR_TRUST", "1");
+        const auto restore = qScopeGuard([] {
+            qunsetenv("FAIFOCODE_FAKE_CURSOR_VERSION");
+            qunsetenv("FAIFOCODE_FAKE_CURSOR_TRUST");
+        });
+
+        LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
+        QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
+        CodexAdapter codex(QStringLiteral("/missing-codex-for-cursor-test"));
+        CursorAdapter adapter(cursor);
+        SessionHost host(&journal, &codex, nullptr, &adapter);
+        const auto stop = qScopeGuard([&adapter] { adapter.stop(); });
+
+        const QJsonObject started = host.handleCommand(
+            request(
+                QStringLiteral("session.start_turn"), QStringLiteral("start-trusted"),
+                {{QStringLiteral("worktree_path"), directory.path()},
+                 {QStringLiteral("prompt"), QStringLiteral("Inspect the tree")},
+                 {QStringLiteral("options"),
+                  QJsonObject{{QStringLiteral("provider"), QStringLiteral("cursor")},
+                              {QStringLiteral("model"), QStringLiteral("auto")},
+                              {QStringLiteral("permission"), QStringLiteral("workspace-write")}}}}),
+            QStringLiteral("desktop-test"));
+        QVERIFY2(started.value(QStringLiteral("ok")).toBool(),
+                 qPrintable(QJsonDocument(started).toJson(QJsonDocument::Compact)));
+        const QString sessionId = started.value(QStringLiteral("session_id")).toString();
+        const auto events = eventsOf(journal, sessionId);
+        // The session opened and the turn ran: the refusal would end it with no answer.
+        QTRY_VERIFY_WITH_TIMEOUT(!events(QStringLiteral("turn.completed")).isEmpty(), 5000);
+        QVERIFY(!events(QStringLiteral("assistant.delta")).isEmpty());
+        QVERIFY2(logText(logPath).contains(arguments.toUtf8()), logText(logPath).constData());
+        QCOMPARE(adapter.supports(QStringLiteral("workspaceTrust")), trust);
+    }
+
     void startsCursorTurnWithoutAcpAuthenticate() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
