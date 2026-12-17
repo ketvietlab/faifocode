@@ -444,7 +444,12 @@ more than 100 sessions goes in batches, each naming `batchIndex` and
 `batchCount`; the hosted service answers only the last with a digest, and
 `snapshotBatches` says how many batches it stands for. The daemon keeps it only
 when that is every batch it sent, and then one unchanged request replaces all
-of them. When the hosted
+of them. A heartbeat the hosted service refuses in part gets no digest, so a
+session it refuses as another machine's (`session_owned_by_other_machine`: an
+earlier enrollment or another account holds it, for example after enrolling
+again with the same journal) stays out of the next heartbeats, and is offered
+again an hour after it was last refused (`OwnedElsewhereSessions`). It stays
+refused meanwhile, so its events and keys are not uploaded. When the hosted
 service refuses an unchanged heartbeat (409 `snapshot_required`: it holds
 another snapshot, the machine key rotated or its daily grant renewal is due; or
 422 from a service that predates the field), the daemon sends the full snapshot

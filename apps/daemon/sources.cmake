@@ -137,6 +137,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/WorktreeRepositories.h
     src/cloud/WorktreeRevisionCache.cpp
     src/cloud/WorktreeRevisionCache.h
+    src/cloud/OwnedElsewhereSessions.cpp
+    src/cloud/OwnedElsewhereSessions.h
     src/cloud/UnchangedHeartbeat.cpp
     src/cloud/UnchangedHeartbeat.h
     src/cloud/CloudEventProjection.cpp

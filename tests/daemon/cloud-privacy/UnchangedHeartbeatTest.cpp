@@ -3,6 +3,7 @@
 #include "CloudPrivacyTestAccess.h"
 #include "FakeTransport.h"
 #include "MemoryCredentials.h"
+#include "cloud/OwnedElsewhereSessions.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 
@@ -52,6 +53,25 @@ struct Fixture {
                 bodies.append(QJsonDocument::fromJson(transport.bodies.at(i)).object());
         return bodies;
     }
+    // Builds a heartbeat from the journal, as the heartbeat timer does, and returns its requests.
+    QList<QJsonObject> publish() {
+        const auto before = heartbeats().size();
+        Access::publishHeartbeat(client);
+        if (!QTest::qWaitFor(
+                [&] { return heartbeats().size() > before && Access::heartbeatIdle(client); },
+                5'000))
+            qFatal("heartbeat did not finish");
+        return heartbeats().mid(before);
+    }
+    bool remember(const QString& id) {
+        StoredSession session;
+        session.id = id;
+        session.worktreePath = directory.filePath(id);
+        session.adapter = "codex";
+        session.state = "ready";
+        session.generation = 1;
+        return journal.upsertSession(session);
+    }
     // Sends one heartbeat of these batches and returns the requests it made.
     QList<QJsonObject> beat(const QList<QJsonArray>& batches) {
         const auto before = heartbeats().size();
@@ -73,6 +93,24 @@ bool batch(const QJsonObject& body, const QJsonArray& expected, const int index,
     return !body.contains("unchanged") && body.value("sessions").toArray() == expected &&
            body.value("worktrees").isArray() && body.value("batchIndex").toInteger(-1) == index &&
            body.value("batchCount").toInteger(-1) == count;
+}
+
+QStringList sessionIds(const QJsonObject& body) {
+    QStringList ids;
+    for (const QJsonValue& session : body.value("sessions").toArray())
+        ids.append(session.toObject().value("id").toString());
+    ids.sort();
+    return ids;
+}
+
+QByteArray refusing(const QString& session, const QString& code, const QString& snapshot = {}) {
+    QJsonObject body{
+        {"ok", true},
+        {"accepted", true},
+        {"rejectedSessions", QJsonArray{QJsonObject{{"sessionId", session}, {"code", code}}}}};
+    if (!snapshot.isEmpty())
+        body.insert("snapshot", snapshot);
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
 }
 
 bool compact(const QJsonObject& body, const QString& expected) {
@@ -239,6 +277,69 @@ class UnchangedHeartbeatTest final : public QObject {
         QVERIFY(!Access::error(f.client).isEmpty());
         f.transport.responseForPath.insert(route, answer());
         QCOMPARE(f.beat(batches).size(), 2);
+    }
+
+    void sessionsAnotherMachineOwnsStayOutOfHeartbeats() {
+        Fixture f;
+        QVERIFY(f.remember("session-here"));
+        QVERIFY(f.remember("session-elsewhere"));
+        const QString elsewhere = "session_owned_by_other_machine";
+        f.transport.queuedForPath[route] = {{202, refusing("session-elsewhere", elsewhere)}};
+        auto sent = f.publish();
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sessionIds(sent.first()), (QStringList{"session-elsewhere", "session-here"}));
+        QVERIFY(Access::refusedSessions(f.client).contains("session-elsewhere"));
+
+        // The next heartbeat leaves it out, and the relay can keep a digest for what is left;
+        // the session stays refused, so its events and keys stay here.
+        sent = f.publish();
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sessionIds(sent.first()), QStringList{"session-here"});
+        QCOMPARE(Access::refusedSessions(f.client), QSet<QString>{"session-elsewhere"});
+        for (int beat = 0; beat < 2; ++beat) {
+            sent = f.publish();
+            QCOMPARE(sent.size(), 1);
+            QVERIFY2(compact(sent.first(), digest),
+                     QJsonDocument(sent.first()).toJson().constData());
+            QCOMPARE(Access::refusedSessions(f.client), QSet<QString>{"session-elsewhere"});
+        }
+    }
+
+    void aSessionOwnedElsewhereIsOfferedAgainAfterAnHour() {
+        OwnedElsewhereSessions owned;
+        const QString elsewhere = "session_owned_by_other_machine";
+        const QJsonArray sent{QJsonObject{{"id", "a"}}, QJsonObject{{"id", "b"}},
+                              QJsonObject{{"sessionId", "c"}}};
+        const qint64 start = 1'000'000;
+        // Another refusal is not a lasting one: the session goes in every heartbeat.
+        owned.note(sent,
+                   QJsonDocument::fromJson(refusing("b", "session_generation_conflict")).object(),
+                   start);
+        QVERIFY(owned.heldBack(start).isEmpty());
+        owned.note(sent, QJsonDocument::fromJson(refusing("b", elsewhere)).object(), start);
+        owned.note({QJsonObject{{"sessionId", "c"}}},
+                   QJsonDocument::fromJson(refusing("c", elsewhere)).object(), start + 10);
+        // A request that did not carry a held session leaves it held.
+        owned.note({QJsonObject{{"id", "a"}}}, QJsonDocument::fromJson(answer()).object(),
+                   start + 20);
+        QCOMPARE(owned.heldBack(start + 20), (QSet<QString>{"b", "c"}));
+        QCOMPARE(OwnedElsewhereSessions::without(sent, {"b", "c"}),
+                 (QJsonArray{QJsonObject{{"id", "a"}}}));
+        QCOMPARE(OwnedElsewhereSessions::without(sent, {}), sent);
+
+        const qint64 hour = OwnedElsewhereSessions::retryMilliseconds;
+        QCOMPARE(owned.heldBack(start + hour - 1), (QSet<QString>{"b", "c"}));
+        QCOMPARE(owned.heldBack(start + hour), QSet<QString>{"c"});
+        QVERIFY(owned.heldBack(start + 10 + hour).isEmpty());
+        // Offered again: still another machine's waits another hour; accepted is sent from now on.
+        owned.note(sent, QJsonDocument::fromJson(refusing("b", elsewhere)).object(),
+                   start + 10 + hour);
+        QCOMPARE(owned.heldBack(start + 10 + hour), QSet<QString>{"b"});
+        owned.retain({"a", "c"});
+        QVERIFY(owned.heldBack(start + 10 + hour).isEmpty());
+        owned.note(sent, QJsonDocument::fromJson(refusing("a", elsewhere)).object(), start);
+        owned.clear();
+        QVERIFY(owned.heldBack(start).isEmpty());
     }
 
     void pendingDeletionsGoInAFullHeartbeat() {

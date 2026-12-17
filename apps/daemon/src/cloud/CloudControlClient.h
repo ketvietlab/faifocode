@@ -2,6 +2,7 @@
 
 #include "cloud/CloudCrypto.h"
 #include "cloud/DevicePins.h"
+#include "cloud/OwnedElsewhereSessions.h"
 #include "cloud/RelayWakeups.h"
 #include "cloud/RemoteWorktreeQuota.h"
 #include "cloud/SessionCredentials.h"
@@ -380,6 +381,7 @@ class CloudControlClient final : public QObject {
     QHash<QString, std::optional<QJsonObject>> largeEventCloudDecisions_;
     // The snapshot the relay last applied in full, sent as its digest while it stays the same.
     UnchangedHeartbeat unchangedHeartbeat_;
+    OwnedElsewhereSessions ownedElsewhere_;
     // session -> (what was sealed, sealed metadata); resealed only when either changes.
     QHash<QString, std::pair<QByteArray, QJsonObject>> sealedMetadata_;
     bool sessionMetadataRefused_{false};
