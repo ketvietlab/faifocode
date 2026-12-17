@@ -60,6 +60,10 @@ class AntigravityAdapter final : public AcpAdapter {
   private:
     void listModels(Callback done);
     void finishModelList(const QJsonArray& models, const QString& error);
+    // `agy usage --json` (no quota) for the sessions that started or ended a turn, reported to
+    // each as usage.limits. One read at a time; a fresh result is reused for a short while.
+    void refreshUsage(const QString& sessionId);
+    void finishUsage(const QJsonArray& limits);
     ProviderExecutable executable_;
     QHash<QString, QString> effortBySession_;
     QJsonArray cachedModels_;
@@ -67,6 +71,13 @@ class AntigravityAdapter final : public AcpAdapter {
     QProcess* modelProcess_{nullptr};
     QTimer* modelTimer_{nullptr};
     QList<Callback> modelWaiters_;
+    // Session workers forward their events here; only this adapter reads usage.
+    bool readsUsage_{true};
+    QProcess* usageProcess_{nullptr};
+    QTimer* usageTimer_{nullptr};
+    QStringList usageWaiters_;
+    QJsonArray cachedUsage_;
+    QDateTime usageFetchedAt_;
 };
 
 } // namespace faifocode::daemon

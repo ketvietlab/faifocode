@@ -21,6 +21,8 @@ namespace {
 constexpr qsizetype maximumModelListBytes = 256 * 1024;
 constexpr int modelListTimeoutMs = 30 * 1000;
 constexpr qint64 modelListCacheSeconds = 10 * 60;
+// A turn that starts and ends within this reuses the read made when it started.
+constexpr qint64 usageCacheMs = 20 * 1000;
 // ACP's "Authentication required" error (the CLI asks for `agy login`).
 constexpr int authenticationRequiredCode = -32000;
 
@@ -58,6 +60,18 @@ AntigravityAdapter::AntigravityAdapter(const QString& executable, QObject* paren
         if (modelProcess_ != nullptr)
             modelProcess_->kill();
     });
+    usageTimer_ = new QTimer(this);
+    usageTimer_->setSingleShot(true);
+    connect(usageTimer_, &QTimer::timeout, this, [this] {
+        if (usageProcess_ != nullptr)
+            usageProcess_->kill();
+    });
+    // A turn spends the account's quota: read what is left once it ends.
+    connect(this, &ProviderAdapter::canonicalEvent, this,
+            [this](const QString& sessionId, const QString& type, const QJsonObject&) {
+                if (readsUsage_ && type == QStringLiteral("turn.completed"))
+                    refreshUsage(sessionId);
+            });
 }
 
 AntigravityAdapter::~AntigravityAdapter() {
@@ -198,6 +212,8 @@ void AntigravityAdapter::configurationCatalog(Callback done) {
 
 void AntigravityAdapter::call(const QString& method, const QJsonObject& params, Callback done,
                               DispatchGuard beforeDispatch) {
+    if (method == QStringLiteral("turn/start") && readsUsage_ && isAvailable())
+        refreshUsage(params.value(QStringLiteral("sessionId")).toString());
     if (routeIsolatedCall(method, params, done, beforeDispatch))
         return;
     if (method == QStringLiteral("model/list")) {
@@ -220,6 +236,7 @@ AcpAdapter* AntigravityAdapter::createSessionWorker() {
     worker->cachedModels_ = cachedModels_;
     worker->modelsFetchedAt_ = modelsFetchedAt_;
     worker->effortBySession_ = effortBySession_;
+    worker->readsUsage_ = false;
     return worker;
 }
 
@@ -303,6 +320,13 @@ void AntigravityAdapter::stopAuxiliaryProcesses() {
         modelProcess_->waitForFinished(500);
     }
     finishModelList(antigravity_catalog::fallback(), {});
+    usageTimer_->stop();
+    if (usageProcess_ != nullptr && usageProcess_->state() != QProcess::NotRunning) {
+        usageProcess_->kill();
+        usageProcess_->waitForFinished(500);
+    }
+    usageProcess_ = nullptr;
+    usageWaiters_.clear();
 }
 
 void AntigravityAdapter::resetProviderState() { effortBySession_.clear(); }
@@ -380,6 +404,76 @@ void AntigravityAdapter::finishModelList(const QJsonArray& models, const QString
     const QList<Callback> waiters = std::exchange(modelWaiters_, {});
     for (const Callback& waiter : waiters)
         waiter({{QStringLiteral("data"), data}}, error);
+}
+
+void AntigravityAdapter::refreshUsage(const QString& sessionId) {
+    if (sessionId.isEmpty())
+        return;
+    if (!cachedUsage_.isEmpty() && usageFetchedAt_.isValid() &&
+        usageFetchedAt_.msecsTo(QDateTime::currentDateTimeUtc()) < usageCacheMs) {
+        emit canonicalEvent(sessionId, QStringLiteral("usage.limits"),
+                            {{QStringLiteral("limits"), cachedUsage_}});
+        return;
+    }
+    if (!usageWaiters_.contains(sessionId))
+        usageWaiters_.append(sessionId);
+    if (usageProcess_ != nullptr || !isAvailable())
+        return;
+    auto* process = new QProcess(this);
+    usageProcess_ = process;
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    configureHiddenProcess(process);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
+    environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
+    process->setProcessEnvironment(environment);
+    process->setProgram(executable());
+    process->setArguments({QStringLiteral("usage"), QStringLiteral("--json")});
+    auto output = std::make_shared<QByteArray>();
+    connect(process, &QProcess::started, process, &QProcess::closeWriteChannel);
+    connect(process, &QProcess::readyReadStandardOutput, this, [process, output] {
+        output->append(process->readAllStandardOutput());
+        if (output->size() > maximumModelListBytes) {
+            output->clear();
+            process->kill();
+        }
+    });
+    connect(process, &QProcess::readyReadStandardError, process,
+            [process] { process->readAllStandardError(); });
+    connect(process, &QProcess::finished, this,
+            [this, process, output](int exitCode, QProcess::ExitStatus status) {
+                if (usageProcess_ != process)
+                    return;
+                usageTimer_->stop();
+                usageProcess_ = nullptr;
+                process->deleteLater();
+                output->append(process->readAllStandardOutput());
+                finishUsage(status == QProcess::NormalExit && exitCode == 0
+                                ? antigravity_catalog::usageLimits(*output)
+                                : QJsonArray{});
+            });
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart || usageProcess_ != process)
+            return;
+        usageTimer_->stop();
+        usageProcess_ = nullptr;
+        process->deleteLater();
+        finishUsage({});
+    });
+    usageTimer_->start(modelListTimeoutMs);
+    process->start();
+}
+
+void AntigravityAdapter::finishUsage(const QJsonArray& limits) {
+    // Nothing read (signed out, offline, an older CLI): the sessions keep what they showed.
+    const QStringList sessions = std::exchange(usageWaiters_, {});
+    if (limits.isEmpty())
+        return;
+    cachedUsage_ = limits;
+    usageFetchedAt_ = QDateTime::currentDateTimeUtc();
+    for (const QString& sessionId : sessions)
+        emit canonicalEvent(sessionId, QStringLiteral("usage.limits"),
+                            {{QStringLiteral("limits"), limits}});
 }
 
 } // namespace faifocode::daemon

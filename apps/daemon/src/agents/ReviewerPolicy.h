@@ -1,17 +1,18 @@
 #pragma once
 
 // ADR 0067 and ADR 0114 §2 (faifocode#295): which conversations may review. Claude enforces the
-// read-only review guard on every tool call. Codex and Cursor review only under the
-// conversation's own Full access, and the daemon checks the reviewed branch after each of their
+// read-only review guard on every tool call. Codex, Cursor and Antigravity review only under
+// the conversation's own Full access, and the daemon checks the reviewed branch after each of their
 // review turns (ReviewIntegrity). Copilot never reviews.
 #include <QString>
 
 namespace faifocode::daemon::reviewer {
 
-// A Codex or Cursor reviewer's turns run with Full access; the branch check stands in for the
-// guard.
+// A Codex, Cursor or Antigravity reviewer's turns run with Full access; the branch check stands
+// in for the guard. (Antigravity's plan mode still edits, so it has no read-only review.)
 [[nodiscard]] inline bool checksBranch(const QString& provider) {
-    return provider == QStringLiteral("codex") || provider == QStringLiteral("cursor");
+    return provider == QStringLiteral("codex") || provider == QStringLiteral("cursor") ||
+           provider == QStringLiteral("antigravity");
 }
 
 [[nodiscard]] inline bool supported(const QString& provider, const QString& executionPolicy) {
@@ -20,8 +21,8 @@ namespace faifocode::daemon::reviewer {
     return checksBranch(provider) && executionPolicy == QStringLiteral("full");
 }
 
-// A team reviewer's own policy: a Codex or Cursor one takes the team's Full access, so it may
-// review (faifocode#295); any other keeps a conversation's default (empty).
+// A team reviewer's own policy: a Codex, Cursor or Antigravity one takes the team's Full access, so
+// it may review (faifocode#295); any other keeps a conversation's default (empty).
 [[nodiscard]] inline QString teamReviewerPolicy(const QString& provider,
                                                 const QString& teamPolicy) {
     return checksBranch(provider) && teamPolicy == QStringLiteral("full") ? teamPolicy : QString{};
@@ -33,8 +34,11 @@ namespace faifocode::daemon::reviewer {
         return QStringLiteral("Codex can review only with Full access.");
     if (provider == QStringLiteral("cursor"))
         return QStringLiteral("Cursor can review only with Full access.");
+    if (provider == QStringLiteral("antigravity"))
+        return QStringLiteral("Antigravity can review only with Full access.");
     return QStringLiteral(
-        "A reviewer must be a Claude conversation, or Codex or Cursor with Full access.");
+        "A reviewer must be a Claude conversation, or Codex, Cursor or Antigravity with Full "
+        "access.");
 }
 
 } // namespace faifocode::daemon::reviewer

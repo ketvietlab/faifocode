@@ -26,6 +26,11 @@ namespace faifocode::daemon::antigravity_catalog {
 // The single entry shown while the CLI cannot list models: Antigravity picks its default.
 [[nodiscard]] QJsonArray fallback();
 
+// Plan limit rows (id, label, usedPercent, resetsAt) from `agy usage --json`: each model group
+// shares a 5-hour and a weekly limit, labelled as the Claude sidecar and Codex label theirs
+// ("Session · 5 hours · Gemini", "Weekly · Gemini"). Malformed or unknown entries are skipped.
+[[nodiscard]] QJsonArray usageLimits(const QByteArray& json);
+
 struct Selection final {
     QList<QPair<QString, QString>> options;
     QString error;

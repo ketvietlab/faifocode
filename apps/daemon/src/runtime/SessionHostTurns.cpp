@@ -22,8 +22,9 @@ bool reviewGuard(const QJsonObject& options) {
     return options.value(QStringLiteral("review_guard")).toBool();
 }
 
-// faifocode#295: a Codex or Cursor reviewer reviews with its own Full access, never with less;
-// the broker checks the reviewed branch after the turn instead of guarding each tool call.
+// faifocode#295: a Codex, Cursor or Antigravity reviewer reviews with its own Full access, never
+// with less; the broker checks the reviewed branch after the turn instead of guarding each tool
+// call.
 bool fullAccessReview(const QJsonObject& options) {
     return reviewGuard(options) &&
            reviewer::supported(options.value(QStringLiteral("provider")).toString(),
@@ -46,7 +47,8 @@ QString sandboxName(const QJsonObject& options) {
 }
 
 QString approvalPolicy(const QJsonObject& options) {
-    // Defence in depth: reviews reach only Claude, or Codex or Cursor with Full access.
+    // Defence in depth: reviews reach only Claude, or Codex, Cursor or Antigravity with Full
+    // access.
     if (reviewGuard(options) || options.value(QStringLiteral("planning_guard")).toBool())
         return QStringLiteral("never");
     return options.value(QStringLiteral("execution_policy")).toString() == QStringLiteral("full")

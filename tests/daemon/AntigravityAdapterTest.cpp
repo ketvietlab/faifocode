@@ -1,14 +1,18 @@
 #include "providers/AntigravityAdapter.h"
 #include "FakeAntigravity.h"
+#include "agents/ReviewerPolicy.h"
 #include "providers/AntigravityCatalog.h"
 #include "runtime/ProviderErrorCode.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <algorithm>
 
 using namespace faifocode::daemon;
 namespace {
@@ -152,7 +156,9 @@ class AntigravityAdapterTest final : public QObject {
         QVERIFY2(text.contains("hello world"), qPrintable(text));
         const auto launches = logEntries(log);
         QVERIFY(!launches.isEmpty());
-        QCOMPARE(launches.first().value("argv").toArray(), QJsonArray({"acp"}));
+        QVERIFY(std::any_of(launches.cbegin(), launches.cend(), [](const QJsonObject& launch) {
+            return launch.value("argv").toArray() == QJsonArray({"acp"});
+        }));
         const auto configs = requests(log, "session/set_config_option");
         QCOMPARE(configs.size(), 1);
         QCOMPARE(configs.first().value("configId").toString(), "thought_level");
@@ -160,6 +166,68 @@ class AntigravityAdapterTest final : public QObject {
         const auto modes = requests(log, "session/set_mode");
         QCOMPARE(modes.size(), 1);
         QCOMPARE(modes.first().value("modeId").toString(), "auto");
+    }
+
+    // `agy usage --json` (no quota) gives each model group a 5-hour and a weekly limit; a turn
+    // reports them to its session as the other providers report theirs.
+    void reportsTheAccountsLimitsAroundATurn() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(fixtureName("agy")), log = dir.filePath("log");
+        QVERIFY(writeFakeAntigravity(path, log));
+        AntigravityAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        adapter.call("turn/start", params(), [](const QJsonObject&, const QString&) {});
+        QTRY_VERIFY(completed(events));
+        QJsonArray limits;
+        QTRY_VERIFY(std::any_of(events.cbegin(), events.cend(), [&](const QList<QVariant>& event) {
+            if (event[1].toString() != "usage.limits" ||
+                event[0].toString() != params().value("sessionId").toString())
+                return false;
+            limits = event[2].toJsonObject().value("limits").toArray();
+            return true;
+        }));
+        QCOMPARE(limits.size(), 4);
+        const QJsonObject session = limits.at(0).toObject();
+        QCOMPARE(session.value("id").toString(), "gemini-5h");
+        QCOMPARE(session.value("label").toString(), "Session · 5 hours · Gemini");
+        QCOMPARE(session.value("usedPercent").toDouble(), 60.0);
+        QCOMPARE(session.value("resetsAt").toInteger(),
+                 QDateTime::fromString("2099-01-01T05:00:00Z", Qt::ISODate).toSecsSinceEpoch());
+        QCOMPARE(limits.at(1).toObject().value("label").toString(), "Weekly · Gemini");
+        QCOMPARE(limits.at(1).toObject().value("usedPercent").toDouble(), 25.0);
+        QCOMPARE(limits.at(2).toObject().value("label").toString(),
+                 "Session · 5 hours · Claude and GPT");
+        QCOMPARE(limits.at(3).toObject().value("resetsAt").toInteger(), 0);
+        // One read serves the turn's start and its end.
+        int reads = 0;
+        for (const QJsonObject& entry : logEntries(log))
+            reads += entry.value("argv").toArray() == QJsonArray({"usage", "--json"});
+        QCOMPARE(reads, 1);
+    }
+
+    void aFailedUsageReadReportsNothing() {
+        QVERIFY(antigravity_catalog::usageLimits("not json").isEmpty());
+        QVERIFY(antigravity_catalog::usageLimits(R"({"command":{"data":{"groups":[{"name":"G",
+            "buckets":[{"id":"bad id!","window":"5h","remaining_fraction":0.5},
+                       {"id":"ok","window":"5h","remaining_fraction":"half"}]}]}}})")
+                    .isEmpty());
+        QTemporaryDir dir;
+        const QString path = dir.filePath(fixtureName("agy")), log = dir.filePath("log");
+        QVERIFY(writeFakeAntigravity(path, log, "usage-fails"));
+        AntigravityAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        adapter.call("turn/start", params(), [](const QJsonObject&, const QString&) {});
+        QTRY_VERIFY(completed(events));
+        const auto usageReads = [&] {
+            const QList<QJsonObject> entries = logEntries(log);
+            return std::count_if(entries.cbegin(), entries.cend(), [](const QJsonObject& entry) {
+                return entry.value("argv").toArray() == QJsonArray({"usage", "--json"});
+            });
+        };
+        QTRY_VERIFY(usageReads() >= 1);
+        QTest::qWait(200);
+        for (const auto& event : events)
+            QVERIFY(event[1].toString() != "usage.limits");
     }
 
     void refusesAModelTheAccountDoesNotOffer() {
@@ -219,6 +287,21 @@ class AntigravityAdapterTest final : public QObject {
         QVERIFY2(secret.contains("Network failed"), qPrintable(secret));
         QVERIFY(!secret.contains("AIzaSyFixtureSecretValue"));
         QVERIFY(!secret.contains("ya29.fixture-token"));
+    }
+
+    // It has no read-only mode, so it reviews as Cursor does: with Full access, and the daemon
+    // checks the reviewed branch afterwards.
+    void reviewsOnlyWithFullAccess() {
+        namespace reviewer = faifocode::daemon::reviewer;
+        QVERIFY(reviewer::checksBranch("antigravity"));
+        QVERIFY(reviewer::supported("antigravity", "full"));
+        QVERIFY(!reviewer::supported("antigravity", "ask"));
+        QVERIFY(!reviewer::supported("antigravity", {}));
+        QCOMPARE(reviewer::teamReviewerPolicy("antigravity", "full"), QStringLiteral("full"));
+        QVERIFY(reviewer::teamReviewerPolicy("antigravity", "ask").isEmpty());
+        QCOMPARE(reviewer::unsupportedMessage("antigravity"),
+                 QStringLiteral("Antigravity can review only with Full access."));
+        QVERIFY(!reviewer::supported("copilot", "full"));
     }
 
     void findsTheCliThroughTheEnvironment() {

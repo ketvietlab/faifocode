@@ -249,6 +249,32 @@ class TeamProviderDialogTest final : public QObject {
                  QJsonArray::fromStringList({"lead", "dev1", "dev2"}));
     }
 
+    // Antigravity has no read-only mode (its plan mode still edits), so it reviews as Cursor
+    // does: only with Full access, which the switch may grant.
+    void anAntigravityReviewerNeedsFullAccess() {
+        QVariantList withAntigravity = models;
+        withAntigravity.append(model("antigravity", "gemini", "Gemini", true));
+        TeamProviderForm form(teams_.get(), codexTeam(), withAntigravity);
+        form.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&form));
+        faifo::Select* providers = form.chooser()->providers();
+        QVERIFY(providers->findData("antigravity") >= 0);
+        providers->setCurrentIndex(providers->findData("antigravity"));
+        QVERIFY(form.reviewerNeedsAccess());
+        QCOMPARE(form.findChild<faifo::Banner*>("teamProviderAccess")->title(),
+                 QStringLiteral("An Antigravity reviewer needs Full access"));
+        form.grantAccess()->setChecked(true);
+        const QJsonObject granted = form.payload();
+        QVERIFY(!granted.contains("members"));
+        QCOMPARE(granted.value("execution_policy").toString(), QStringLiteral("full"));
+
+        TeamProviderForm full(teams_.get(), codexTeam("full"), withAntigravity);
+        full.chooser()->providers()->setCurrentIndex(
+            full.chooser()->providers()->findData("antigravity"));
+        QVERIFY(!full.reviewerNeedsAccess());
+        QVERIFY(!full.payload().contains("members"));
+    }
+
     // The daemon's results replace the form: who switches when, who already ran on it, and
     // who could not move and why.
     void eachMembersResultIsShown() {

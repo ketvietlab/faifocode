@@ -248,9 +248,9 @@ void SessionHost::applyTeamProviderSwitch(Session& session,
     // Empty is the provider's default; startTurn applies a non-empty one from the options.
     session.stored.model = change.applies->model;
     session.stored.effort = change.applies->effort;
-    // faifocode#295: a Codex or Cursor reviewer takes the team's Full access (checked when taken);
-    // any other reviewer keeps a conversation's default. The team's own policy never changes here;
-    // team.provider.set changes it, with the user's acknowledgement (T-3).
+    // faifocode#295: a Codex, Cursor or Antigravity reviewer takes the team's Full access (checked
+    // when taken); any other reviewer keeps a conversation's default. The team's own policy never
+    // changes here; team.provider.set changes it, with the user's acknowledgement (T-3).
     const teams::Team* team = teams_->teamOf(session.stored.id);
     const teams::Member* member = team ? team->member(session.stored.id) : nullptr;
     if (member && member->role == teams::role::reviewer) {

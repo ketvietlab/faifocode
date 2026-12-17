@@ -26,7 +26,13 @@ Antigravity's ACP modes are `default`, `accept-edits`, `auto` and `plan`. Its
 `plan` mode still edits, so Antigravity offers no read-only profile, cannot
 run a verified cleanup child, and cannot retry a read-only message. Ask for
 permission maps to `default`; Full access maps to `auto`, and FaifoCode
-approves what Antigravity still asks about.
+approves what Antigravity still asks about. As a reviewer it is treated like
+Cursor: it reviews only with Full access, and the daemon checks the reviewed
+branch after each review turn.
+
+`agy usage --json` reports, for each model group, a 5-hour and a weekly limit
+as a remaining fraction and a reset time, without using quota. The adapter
+reads it around each turn and reports the rows as the session's plan limits.
 
 The relay's provider list is owned by the hosted service; until it accepts
 `antigravity`, the phone sees those conversations under the historical

@@ -5,7 +5,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-// A stand-in for `agy`: `agy models` prints the model list, `agy acp` speaks ACP on stdio with
+// A stand-in for `agy`: `agy models` prints the model list, `agy usage --json` the account's
+// limits, `agy acp` speaks ACP on stdio with
 // the session/new shape the real CLI answers with (models, modes and configOptions).
 inline bool writeFakeAntigravity(const QString& path, const QString& log,
                                  const QString& mode = {}) {
@@ -23,6 +24,21 @@ mode = %2
 pending = None
 with open(log_path, 'a') as output:
     output.write(json.dumps({'pid':os.getpid(),'argv':sys.argv[1:]}) + '\n')
+
+if sys.argv[1:] == ['usage', '--json']:
+    if mode == 'usage-fails':
+        sys.exit(1)
+    bucket = lambda id, name, window, left, reset=None: dict(
+        {'id':id,'name':name,'window':window,'remaining_fraction':left},
+        **({'reset_time':reset} if reset else {}))
+    print(json.dumps({'status':'SUCCESS','command':{'name':'usage','data':{'groups':[
+        {'name':'Gemini Models','buckets':[
+            bucket('gemini-weekly','Weekly Limit Remaining','weekly',0.75,'2099-01-08T00:00:00Z'),
+            bucket('gemini-5h','Five Hour Limit Remaining','5h',0.4,'2099-01-01T05:00:00Z')]},
+        {'name':'Claude and GPT models','buckets':[
+            bucket('3p-weekly','Weekly Limit Remaining','weekly',1),
+            bucket('3p-5h','Five Hour Limit Remaining','5h',1)]}]}}}))
+    sys.exit(0)
 
 if sys.argv[1:] == ['models']:
     print('Fetching available models...')

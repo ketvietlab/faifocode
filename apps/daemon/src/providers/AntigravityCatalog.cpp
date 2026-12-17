@@ -1,7 +1,12 @@
 #include "providers/AntigravityCatalog.h"
 
+#include <QDateTime>
 #include <QHash>
+#include <QJsonDocument>
 #include <QRegularExpression>
+
+#include <algorithm>
+#include <cmath>
 
 namespace faifocode::daemon::antigravity_catalog {
 namespace {
@@ -180,6 +185,73 @@ Selection selection(const QString& requestedModel, const QString& requestedEffor
         result.options.append({QStringLiteral("thought_level"), effort});
     }
     return result;
+}
+
+QJsonArray usageLimits(const QByteArray& json) {
+    const QJsonObject data = QJsonDocument::fromJson(json)
+                                 .object()
+                                 .value(QStringLiteral("command"))
+                                 .toObject()
+                                 .value(QStringLiteral("data"))
+                                 .toObject();
+    static const QRegularExpression modelsSuffix(QStringLiteral(R"(\s+models$)"),
+                                                 QRegularExpression::CaseInsensitiveOption);
+    QJsonArray rows;
+    for (const QJsonValue& groupValue : data.value(QStringLiteral("groups")).toArray()) {
+        const QJsonObject group = groupValue.toObject();
+        QString groupName = group.value(QStringLiteral("name")).toString().simplified();
+        groupName.remove(modelsSuffix);
+        if (groupName.size() > 60)
+            groupName = groupName.left(60);
+        QList<QJsonObject> groupRows;
+        for (const QJsonValue& bucketValue : group.value(QStringLiteral("buckets")).toArray()) {
+            const QJsonObject bucket = bucketValue.toObject();
+            const QString id = bucket.value(QStringLiteral("id")).toString();
+            const QJsonValue remaining = bucket.value(QStringLiteral("remaining_fraction"));
+            if (!safeId(id) || !remaining.isDouble() || !std::isfinite(remaining.toDouble()))
+                continue;
+            const QString window = bucket.value(QStringLiteral("window")).toString().toLower();
+            QString label;
+            int order = 2;
+            if (window == QStringLiteral("5h")) {
+                label = QStringLiteral("Session · 5 hours");
+                order = 0;
+            } else if (window == QStringLiteral("weekly")) {
+                label = QStringLiteral("Weekly");
+                order = 1;
+            } else {
+                label = bucket.value(QStringLiteral("name"))
+                            .toString()
+                            .remove(QStringLiteral(" Remaining"))
+                            .simplified()
+                            .left(60);
+                if (label.isEmpty())
+                    continue;
+            }
+            if (!groupName.isEmpty())
+                label += QStringLiteral(" · ") + groupName;
+            const double used = std::clamp((1.0 - remaining.toDouble()) * 100.0, 0.0, 100.0);
+            const QDateTime reset = QDateTime::fromString(
+                bucket.value(QStringLiteral("reset_time")).toString(), Qt::ISODate);
+            QJsonObject row{{QStringLiteral("id"), id},
+                            {QStringLiteral("label"), label},
+                            {QStringLiteral("usedPercent"), std::round(used * 10.0) / 10.0},
+                            {QStringLiteral("resetsAt"),
+                             reset.isValid() ? reset.toSecsSinceEpoch() : qint64(0)}};
+            row.insert(QStringLiteral("_order"), order);
+            groupRows.append(row);
+        }
+        std::stable_sort(groupRows.begin(), groupRows.end(),
+                         [](const QJsonObject& a, const QJsonObject& b) {
+                             return a.value(QStringLiteral("_order")).toInt() <
+                                    b.value(QStringLiteral("_order")).toInt();
+                         });
+        for (QJsonObject row : groupRows) {
+            row.remove(QStringLiteral("_order"));
+            rows.append(row);
+        }
+    }
+    return rows;
 }
 
 } // namespace faifocode::daemon::antigravity_catalog

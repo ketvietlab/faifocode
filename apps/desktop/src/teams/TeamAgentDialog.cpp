@@ -164,8 +164,8 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
                                providers_->count() > 1);
         help = choice == AgentChoice::fullAccessReviewer
                    ? tr("Reviews with Full access; FaifoCode checks the branch after each review.")
-                   : tr("The reviewer runs on Claude, which keeps a review read-only. Codex and "
-                        "Cursor can review only with Full access.");
+                   : tr("The reviewer runs on Claude, which keeps a review read-only. Codex, "
+                        "Cursor and Antigravity can review only with Full access.");
         if (!hasChoice())
             help = tr("The reviewer needs Claude. Set up Claude in Settings → Agents.");
     }

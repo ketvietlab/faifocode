@@ -361,7 +361,14 @@ current-window value.
   Model rows offer **Ask for permission** (ACP mode `default`) and **Full access**
   (mode `auto`, with FaifoCode approving what Antigravity still asks). Its `plan`
   mode still edits, so there is no read-only profile, verified cleanup child or
-  read-only retry. Browser, computer and team MCP servers are passed in
+  read-only retry. For the same reason a reviewer, or a leader that reviews, runs
+  on Antigravity only with the team's Full access, as on Codex and Cursor, and
+  the daemon checks the reviewed branch after each review.
+  When a turn starts and when it ends the adapter reads `agy usage --json`
+  (no quota; one read at a time, reused for 20 seconds). Each model group's
+  5-hour and weekly limits become `usage.limits` rows ("Session · 5 hours ·
+  Gemini", "Weekly · Gemini") that the usage popover shows as it does Claude's
+  and Codex's. A failed read changes nothing. Browser, computer and team MCP servers are passed in
   `session/new`, as for the other ACP providers. Coverage uses a fake `agy`;
   the authenticated CLI was checked by hand through initialize and
   `session/new` only.
