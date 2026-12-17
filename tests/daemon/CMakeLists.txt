@@ -21,6 +21,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_idle_compaction_tests
     faifocode_provider_deletion_tests
     faifocode_daemon_worktree_context_tests
+    faifocode_acp_worktree_switch_tests
     faifocode_daemon_worktree_activity_tests
     faifocode_daemon_claude_worktree_tests
     faifocode_daemon_lifecycle_tests
@@ -178,6 +179,7 @@ faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTe
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_context_tests DaemonWorktreeContextTest.cpp)
+faifocode_add_daemon_test(faifocode_acp_worktree_switch_tests AcpWorktreeSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_activity_tests DaemonWorktreeActivityTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_claude_worktree_tests ClaudeWorktreeTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_context_relay_tests WorktreeContextRelayTest.cpp)

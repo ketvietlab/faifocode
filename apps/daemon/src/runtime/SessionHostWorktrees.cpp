@@ -681,11 +681,10 @@ QJsonObject SessionHost::switchRefusal(const QJsonObject& request, Session** fou
         (session->stored.state == "running" || hasLiveBackgroundTasks(*session)))
         return failure("session_busy", "Wait for the Claude turn and background tasks to finish "
                                        "before switching worktrees.");
-    // Other providers need a tested resume/handoff implementation before advertising this.
-    if (session->stored.adapter != "codex" && session->stored.adapter != "claude" &&
-        (QFileInfo(session->stored.worktreePath).isDir() || session->stored.state == "running"))
-        return failure("context_switch_unsupported",
-                       "This provider does not support worktree switching yet.");
+    // Cursor and Copilot start a fresh context in the new worktree (moveSessionWorktree), which
+    // a running turn would lose.
+    if (!resumesInAnotherWorktree(session->stored.adapter) && session->stored.state == "running")
+        return failure("session_busy", "Wait for the turn to finish before switching worktrees.");
     const auto target = normalizedWorktree(payload.value("worktree_path").toString());
     if (target.isEmpty())
         return failure("invalid_worktree", "The target worktree does not exist.");
@@ -739,6 +738,8 @@ QJsonObject SessionHost::moveSessionWorktree(Session& session, const QString& ta
         journal_->eventsAfter(session.stored.id, session.stored.generation, cursor - 1, 1);
     if (!events.isEmpty())
         emit eventReady(events.first().toObject());
+    if (!resumesInAnotherWorktree(session.stored.adapter))
+        startContextInWorktree(session);
     return result;
 }
 

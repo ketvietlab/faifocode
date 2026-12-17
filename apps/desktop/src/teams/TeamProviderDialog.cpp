@@ -27,6 +27,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace faifocode {
 namespace {
 
@@ -41,6 +43,30 @@ QString providerKey(const QJsonObject& team) {
 
 bool fullAccess(const QJsonObject& team) {
     return team.value(QStringLiteral("execution_policy")).toString() == QStringLiteral("full");
+}
+
+bool hasReviewer(const QJsonObject& team) {
+    const QJsonArray members = team.value(QStringLiteral("members")).toArray();
+    return std::any_of(members.cbegin(), members.cend(), [](const QJsonValue& value) {
+        return value.toObject().value(QStringLiteral("role")).toString() ==
+               QStringLiteral("reviewer");
+    });
+}
+
+// The members that review the team's tasks: its reviewers, or its leader when it has none.
+QStringList reviewingMembers(const QJsonObject& team) {
+    QStringList reviewers;
+    QString leader;
+    for (const QJsonValue& value : team.value(QStringLiteral("members")).toArray()) {
+        const QJsonObject member = value.toObject();
+        const QString role = member.value(QStringLiteral("role")).toString();
+        const QString session = member.value(QStringLiteral("session_id")).toString();
+        if (role == QStringLiteral("reviewer"))
+            reviewers.append(session);
+        else if (role == QStringLiteral("leader"))
+            leader = session;
+    }
+    return reviewers.isEmpty() && !leader.isEmpty() ? QStringList{leader} : reviewers;
 }
 
 QString memberTitle(const QJsonObject& member) {
@@ -116,13 +142,11 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
               models, team_provider::suggested(team, team_agents::readyProviders(models))),
           AgentChoice::team, fields_)),
       all_(new faifo::Checkbox(tr("All members"), fields_)),
-      access_(new faifo::Banner(faifo::BannerTone::Warning,
-                                tr("A Codex reviewer needs Full access"), {}, fields_)),
-      grant_(
-          new faifo::Choice(tr("Give the team Full access so the reviewer runs on Codex"),
-                            tr("Every member skips permission prompts from its next turn; a turn "
-                               "running now keeps its permissions."),
-                            faifo::ToggleKind::Checkbox, fields_)),
+      access_(new faifo::Banner(faifo::BannerTone::Warning, {}, {}, fields_)),
+      grant_(new faifo::Choice({},
+                               tr("Every member skips permission prompts from its next turn; a "
+                                  "turn running now keeps its permissions."),
+                               faifo::ToggleKind::Checkbox, fields_)),
       summary_(new faifo::Banner(faifo::BannerTone::Info, {}, {}, fields_)),
       refusal_(new faifo::Banner(faifo::BannerTone::Danger, tr("Not switched"), {}, this)),
       results_(new QWidget(this)) {
@@ -171,9 +195,6 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
     fields->addWidget(membersRow);
 
     access_->setObjectName(QStringLiteral("teamProviderAccess"));
-    access_->setMessage(tr("Claude keeps a review read-only. Codex reviews only when the team "
-                           "starts members with Full access, which skips permission prompts for "
-                           "every member."));
     fields->addWidget(access_);
     grant_->setObjectName(QStringLiteral("teamProviderFullAccess"));
     fields->addWidget(grant_);
@@ -207,14 +228,11 @@ QStringList TeamProviderForm::chosen() const {
 }
 
 bool TeamProviderForm::reviewerNeedsAccess() const {
-    if (chooser_->agent().provider != codex || fullAccess(team_))
+    if (!team_agents::reviewsWithFullAccess(chooser_->agent().provider) || fullAccess(team_))
         return false;
-    for (const QJsonValue& value : team_.value(QStringLiteral("members")).toArray()) {
-        const QJsonObject member = value.toObject();
-        if (member.value(QStringLiteral("role")).toString() == QStringLiteral("reviewer") &&
-            members_.value(member.value(QStringLiteral("session_id")).toString())->isChecked())
+    for (const QString& session : reviewingMembers(team_))
+        if (members_.value(session) && members_.value(session)->isChecked())
             return true;
-    }
     return false;
 }
 
@@ -226,9 +244,8 @@ QStringList TeamProviderForm::switching() const {
     QStringList result = chosen();
     if (!reviewerNeedsAccess() || grant_->isChecked())
         return result;
-    for (const QJsonValue& value : team_.value(QStringLiteral("members")).toArray())
-        if (value.toObject().value(QStringLiteral("role")).toString() == QStringLiteral("reviewer"))
-            result.removeAll(value.toObject().value(QStringLiteral("session_id")).toString());
+    for (const QString& session : reviewingMembers(team_))
+        result.removeAll(session);
     return result;
 }
 
@@ -260,6 +277,20 @@ void TeamProviderForm::describe() {
         if (sent.contains(value.toObject().value(QStringLiteral("session_id")).toString()) &&
             !value.toObject().value(QStringLiteral("idle")).toBool(true))
             ++running;
+    // faifocode#295: a reviewer, or a leader that reviews for want of one, moves to Codex or
+    // Cursor only with Full access.
+    const bool leaderReviews = !hasReviewer(team_);
+    access_->setTitle(leaderReviews ? tr("A %1 leader that reviews needs Full access").arg(provider)
+                                    : tr("A %1 reviewer needs Full access").arg(provider));
+    access_->setMessage(
+        (leaderReviews ? tr("The team has no reviewer, so its leader reviews the tasks. ")
+                       : QString{}) +
+        tr("Claude keeps a review read-only. %1 reviews only when the team starts members with "
+           "Full access, which skips permission prompts for every member.")
+            .arg(provider));
+    grant_->setText(leaderReviews
+                        ? tr("Give the team Full access so the leader runs on %1").arg(provider)
+                        : tr("Give the team Full access so the reviewer runs on %1").arg(provider));
     access_->setVisible(reviewerNeedsAccess());
     grant_->setVisible(reviewerNeedsAccess());
     if (sent.isEmpty()) {
@@ -278,7 +309,9 @@ void TeamProviderForm::describe() {
                                           "turn is interrupted.")
                                            .arg(running));
         if (reviewerNeedsAccess() && !grant_->isChecked())
-            message += QLatin1Char(' ') + tr("The reviewer stays on its provider.");
+            message +=
+                QLatin1Char(' ') + (leaderReviews ? tr("The leader stays on its provider.")
+                                                  : tr("The reviewer stays on its provider."));
         summary_->setMessage(message);
     }
     emit changed();

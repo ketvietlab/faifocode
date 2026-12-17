@@ -894,6 +894,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // (TeamCoordinator::planContextReset); sets contextResetNote when it does. A failure keeps
     // the current thread and the turn runs on it.
     void resetTeamContext(Session& session, const QString& taskHint);
+    // Whether `adapter` resumes its native thread in another worktree (Codex, Claude). Cursor
+    // and Copilot are told the working directory once, when their session starts.
+    [[nodiscard]] static bool resumesInAnotherWorktree(const QString& adapter);
+    // After a move to another worktree, a provider that cannot resume there starts a fresh
+    // native context in it, pointed at the transcript (session.context_reset, reason
+    // worktree_changed). A failure keeps the thread, which then resumes with the new cwd.
+    void startContextInWorktree(Session& session);
     // What the journal knows of the session's current thread, read once per daemon run: a
     // restart must not make a large cold context look warm (LocalJournal::threadActivity).
     void restoreThreadActivity(Session& session);

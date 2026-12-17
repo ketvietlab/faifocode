@@ -24,9 +24,14 @@ Team provider switch (T-2, `team.provider.set`): run `faifocode_team_provider_sw
 with the team protocol, remote, flow and agent-tools fixtures and the provider handoff
 tests (`faifocode_daemon_claude_adapter_tests`, `faifocode_turn_acceptance_tests`). It runs
 whole-team Codex → Claude and back, a chosen part of the team, a switch held while a turn
-waits for an approval, the Codex reviewer's Full access, Full access given with the switch
-only when acknowledged (T-3), a provider that is not installed
-and a member in a switched worktree, against the scripted fake providers only.
+waits for an approval, the Codex and Cursor reviewers' Full access, Full access given with
+the switch only when acknowledged (T-3), a provider that is not installed
+and a member in a switched worktree moving to Cursor, against the scripted fake providers
+only. `faifocode_acp_worktree_switch_tests` moves a Cursor conversation between worktrees:
+each move starts a fresh Cursor session in the new worktree with the transcript note, never
+loading the session it left, and a conversation that moved on Codex hands off to Cursor where
+it is. `faifocode_team_provider_dialog_tests` covers the Change provider… dialog asking for
+Full access for a Cursor reviewer or a leader that reviews.
 
 Team route tools (ADR 0130): run `faifocode_team_routing_tools_tests` together with
 the team risk-policy, agent-tools, agent-tasks, protocol and local/remote team

@@ -393,14 +393,13 @@ class TeamProviderSwitchTest final : public QObject {
         QVERIFY(!updateKinds(fixture, created).contains("provider_set"));
     }
 
-    // A member in a switched worktree cannot move to a provider without worktree switching:
-    // it is reported with its reason, and the others move.
-    void aBlockedMemberIsReportedAndTheOthersMove() {
+    // A member that moved to a task worktree moves to Cursor too: its handoff starts a fresh
+    // Cursor session in the worktree it is in now.
+    void aMemberInAnotherWorktreeMovesToCursor() {
         Fixture fixture;
         QVERIFY(fixture.open());
         const QJsonObject created = create(fixture).value("team").toObject();
         const QString moved = memberWith(created, "Developer 1");
-        const QString other = memberWith(created, "Developer 2");
         StoredSession session = stored(fixture, moved);
         session.contextRevision = 2;
         QVERIFY(fixture.journal->upsertSession(session));
@@ -408,47 +407,41 @@ class TeamProviderSwitchTest final : public QObject {
         const QJsonObject answer = command(fixture, "team.provider.set",
                                            {{"team_id", created.value("id").toString()},
                                             {"provider", "cursor"},
-                                            {"members", QJsonArray{moved, other}}});
-        QVERIFY2(answer.value("ok").toBool(), qPrintable(text(answer)));
-        const QJsonObject blocked = resultFor(answer, moved);
-        QCOMPARE(blocked.value("status").toString(), QStringLiteral("skipped"));
-        QCOMPARE(blocked.value("error_code").toString(),
-                 QStringLiteral("context_switch_unsupported"));
-        QVERIFY(!blocked.value("reason").toString().isEmpty());
-        QCOMPARE(resultFor(answer, other).value("status").toString(), QStringLiteral("pending"));
-        const QJsonObject after = answer.value("team").toObject();
-        QVERIFY(!memberOf(after, moved).contains("pending_switch"));
-        QVERIFY(memberOf(after, other).contains("pending_switch"));
-
-        // The other developer moves to a switched worktree after its switch was asked: a
-        // start_turn that is refused leaves the switch alone, the next accepted turn drops it
-        // and runs where the member is.
-        StoredSession later = stored(fixture, other);
-        later.contextRevision = 2;
-        QVERIFY(fixture.journal->upsertSession(later));
-        fixture.restart();
-        QCOMPARE(
-            fixture.host
-                ->handleCommand(request("session.start_turn",
-                                        {{"prompt", "Old tab"}, {"expected_context_revision", 2}},
-                                        other, 7),
-                                "desktop-test")
-                .value("error_code")
-                .toString(),
-            QStringLiteral("stale_generation"));
-        QVERIFY(memberOf(team(fixture, created), other).contains("pending_switch"));
-        QVERIFY(!updateKinds(fixture, created).contains("provider_switch_dropped"));
-        QVERIFY(turn(fixture, other, "Carry on", {{"expected_context_revision", 2}}));
-        QCOMPARE(stored(fixture, other).adapter, QStringLiteral("codex"));
-        QVERIFY(!memberOf(team(fixture, created), other).contains("pending_switch"));
-        QVERIFY(updateKinds(fixture, created).contains("provider_switch_dropped"));
-
-        // Claude continues a conversation in a switched worktree: it takes the handoff.
-        const QJsonObject claude = command(fixture, "team.provider.set",
-                                           {{"team_id", created.value("id").toString()},
-                                            {"provider", "claude"},
                                             {"members", QJsonArray{moved}}});
-        QCOMPARE(resultFor(claude, moved).value("status").toString(), QStringLiteral("pending"));
+        QVERIFY2(answer.value("ok").toBool(), qPrintable(text(answer)));
+        QCOMPARE(resultFor(answer, moved).value("status").toString(), QStringLiteral("pending"));
+        QVERIFY(memberOf(answer.value("team").toObject(), moved).contains("pending_switch"));
+        QVERIFY(turn(fixture, moved, "Carry on", {{"expected_context_revision", 2}}));
+        QCOMPARE(stored(fixture, moved).adapter, QStringLiteral("cursor"));
+        QVERIFY(!memberOf(team(fixture, created), moved).contains("pending_switch"));
+        QVERIFY(!updateKinds(fixture, created).contains("provider_switch_dropped"));
+    }
+
+    // faifocode#295: Cursor reviews as Codex does, only with Full access.
+    void aCursorReviewerNeedsFullAccess() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = create(fixture).value("team").toObject();
+        const QJsonObject refused =
+            command(fixture, "team.provider.set",
+                    {{"team_id", created.value("id").toString()}, {"provider", "cursor"}});
+        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("reviewer_unsupported"));
+        QVERIFY(refused.value("error_message")
+                    .toString()
+                    .startsWith("Cursor can review only with Full access."));
+
+        const QJsonObject granted = command(fixture, "team.provider.set",
+                                            {{"team_id", created.value("id").toString()},
+                                             {"provider", "cursor"},
+                                             {"execution_policy", "full"},
+                                             {"risk_acknowledged", true}});
+        QVERIFY2(granted.value("ok").toBool(), qPrintable(text(granted)));
+        const QString reviewer = memberWith(created, "Reviewer");
+        QCOMPARE(resultFor(granted, reviewer).value("status").toString(),
+                 QStringLiteral("pending"));
+        QVERIFY(turn(fixture, reviewer, "Ready?"));
+        QCOMPARE(stored(fixture, reviewer).adapter, QStringLiteral("cursor"));
+        QCOMPARE(stored(fixture, reviewer).executionPolicy, QStringLiteral("full"));
     }
 };
 

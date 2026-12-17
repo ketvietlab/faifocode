@@ -125,7 +125,6 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
     models_->setObjectName(QStringLiteral("teamAgentModel"));
     efforts_->setObjectName(QStringLiteral("teamAgentEffort"));
     const QLatin1String claude(team_agents::reviewerProvider);
-    const QLatin1String codex(team_agents::fullAccessReviewerProvider);
     const QStringList ready = team_agents::readyProviders(models);
     // T-3: a whole team's change lists every provider; one not set up says how to set it up.
     if (choice == AgentChoice::team) {
@@ -145,12 +144,13 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
         }
     }
     for (const QString& provider : choice == AgentChoice::team ? QStringList{} : ready) {
-        if (choice != AgentChoice::member && provider != claude && provider != codex)
+        const bool fullAccessOnly = team_agents::reviewsWithFullAccess(provider);
+        if (choice != AgentChoice::member && provider != claude && !fullAccessOnly)
             continue;
         // The company first, from the one provider table ("Anthropic – Claude").
         providers_->addItem(provider_display::choice(provider), provider);
         // faifocode#295: listed, so the reviewer sees why it cannot be chosen.
-        if (choice == AgentChoice::reviewer && provider == codex)
+        if (choice == AgentChoice::reviewer && fullAccessOnly)
             if (auto* items = qobject_cast<QStandardItemModel*>(providers_->model()))
                 items->item(providers_->count() - 1)->setEnabled(false);
     }
@@ -162,8 +162,8 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
                                providers_->count() > 1);
         help = choice == AgentChoice::fullAccessReviewer
                    ? tr("Reviews with Full access; FaifoCode checks the branch after each review.")
-                   : tr("The reviewer runs on Claude, which keeps a review read-only. Codex can "
-                        "review only with Full access.");
+                   : tr("The reviewer runs on Claude, which keeps a review read-only. Codex and "
+                        "Cursor can review only with Full access.");
         if (!hasChoice())
             help = tr("The reviewer needs Claude. Set up Claude in Settings → Agents.");
     }

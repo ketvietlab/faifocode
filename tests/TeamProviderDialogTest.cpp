@@ -202,6 +202,53 @@ class TeamProviderDialogTest final : public QObject {
         QVERIFY(!full.payload().contains("execution_policy"));
     }
 
+    // faifocode#295: Cursor reviews with Full access too. A team without a reviewer has its
+    // leader review, so a move to Cursor asks for Full access on the leader's behalf; without it
+    // the leader stays where it is and the developers move.
+    void aCursorLeaderThatReviewsNeedsFullAccess() {
+        QVariantList withCursor = models;
+        withCursor.append(model("cursor", "auto", "Auto", true));
+        const QJsonObject team{{"id", "8"},
+                               {"name", "Linux"},
+                               {"repository", "/repo"},
+                               {"execution_policy", "ask"},
+                               {"members", QJsonArray{member("lead", "leader", "21", "claude"),
+                                                      member("dev1", "developer", "22", "codex"),
+                                                      member("dev2", "developer", "23", "codex")}}};
+        TeamProviderForm form(teams_.get(), team, withCursor);
+        auto* access = form.findChild<faifo::Banner*>("teamProviderAccess");
+        form.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&form));
+        faifo::Select* providers = form.chooser()->providers();
+        QVERIFY(providers->findData("cursor") >= 0);
+        providers->setCurrentIndex(providers->findData("cursor"));
+        QVERIFY(form.reviewerNeedsAccess());
+        QVERIFY(access->isVisible());
+        QCOMPARE(access->title(), QStringLiteral("A Cursor leader that reviews needs Full access"));
+        QCOMPARE(form.grantAccess()->text(),
+                 QStringLiteral("Give the team Full access so the leader runs on Cursor"));
+        QVERIFY(form.findChild<faifo::Banner*>("teamProviderSummary")
+                    ->message()
+                    .contains("The leader stays on its provider."));
+        QCOMPARE(form.payload().value("members").toArray(),
+                 QJsonArray::fromStringList({"dev1", "dev2"}));
+
+        form.grantAccess()->setChecked(true);
+        const QJsonObject granted = form.payload();
+        QVERIFY(!granted.contains("members"));
+        QCOMPARE(granted.value("execution_policy").toString(), QStringLiteral("full"));
+
+        // A team's reviewer on Cursor: the banner names the reviewer.
+        TeamProviderForm reviewed(teams_.get(), codexTeam(), withCursor);
+        reviewed.chooser()->providers()->setCurrentIndex(
+            reviewed.chooser()->providers()->findData("cursor"));
+        QVERIFY(reviewed.reviewerNeedsAccess());
+        QCOMPARE(reviewed.findChild<faifo::Banner*>("teamProviderAccess")->title(),
+                 QStringLiteral("A Cursor reviewer needs Full access"));
+        QCOMPARE(reviewed.payload().value("members").toArray(),
+                 QJsonArray::fromStringList({"lead", "dev1", "dev2"}));
+    }
+
     // The daemon's results replace the form: who switches when, who already ran on it, and
     // who could not move and why.
     void eachMembersResultIsShown() {

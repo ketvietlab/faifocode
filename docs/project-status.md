@@ -255,10 +255,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   chosen members to another installed, signed-in provider with an optional model and
   effort (the new provider's default otherwise). Nothing is interrupted: each member keeps
   a pending switch, shown on the team, that its next turn takes through the provider
-  handoff. A Codex reviewer without the team's Full access refuses the change unless the
-  request gives the team Full access with the same acknowledgement as Create (T-3); each
-  member then takes it at its next turn. Members in
-  a switched worktree that the provider cannot continue are reported one by one. The team
+  handoff. A Codex or Cursor reviewer (or a leader that reviews for want of one) without
+  the team's Full access refuses the change unless the request gives the team Full access
+  with the same acknowledgement as Create (T-3); each member then takes it at its next turn.
+  A member in a task worktree moves too: its handoff starts where it is, and Cursor and
+  Copilot start a fresh context after each later worktree move. The team
   keeps the provider for members added later. The desktop Team page's Change provider…
   (T-3) sends it: a provider select of every provider (one not set up disabled), model
   and effort side by side, every member checked by default, a note on members running a
@@ -802,8 +803,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Claude conversations advertise worktree switching to Desktop and iPhone between
   turns, after background tasks finish. The same provider thread and conversation
   resume in the selected cwd; returning to a previous cwd copies the newest persisted
-  Claude transcript instead of reusing an older project-folder copy. Cursor remains
-  gated. Installed-device acceptance requires the updated daemon.
+  Claude transcript instead of reusing an older project-folder copy. Cursor and Copilot
+  switch between turns by starting a fresh context in the new worktree, pointed at the
+  transcript. Installed-device acceptance requires the updated daemon.
 
 - Private desktop chrome and Agent Workspace UI use embedded Porto Faifo Sans 1.1.1
   TTF faces (Light/Regular/Medium/SemiBold/Bold), with the existing platform fallback

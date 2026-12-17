@@ -179,4 +179,32 @@ void SessionHost::resetTeamContext(Session& session, const QString& hint) {
     teams_->noteContextReset(sessionId, *plan);
 }
 
+bool SessionHost::resumesInAnotherWorktree(const QString& adapter) {
+    return adapter == QStringLiteral("codex") || adapter == QStringLiteral("claude");
+}
+
+void SessionHost::startContextInWorktree(Session& session) {
+    if (session.stored.threadId.isEmpty())
+        return;
+    const QString sessionId = session.stored.id;
+    QString transcript;
+    QString failure;
+    const auto undo = startFreshContext(session, session.stored.adapter, &transcript, &failure);
+    if (!undo) {
+        qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
+                 qUtf8Printable(failure));
+        return;
+    }
+    if (!appendEvent(session, QStringLiteral("session.context_reset"),
+                     {{QStringLiteral("reason"), QStringLiteral("worktree_changed")},
+                      {QStringLiteral("provider"), session.stored.adapter}},
+                     &failure)) {
+        undoFreshContext(session, *undo);
+        qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
+                 qUtf8Printable(failure));
+        return;
+    }
+    session.contextResetNote = provider_handoff::contextResetNote(transcript);
+}
+
 } // namespace faifocode::daemon

@@ -123,8 +123,10 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
             });
     };
 
-    const QString existing =
-        resume.isEmpty() ? acpSessionByFaifoCode_.value(faifocodeSessionId) : resume;
+    // A turn without `resume` starts a fresh context (a handoff, a team's context reset, a move
+    // to another worktree): the ACP session this process still holds for the conversation is
+    // the one it left, so it is never loaded again here.
+    const QString existing = resume;
     if (requireSessionLoad_ && !supports(compat::capability::threadResume)) {
         bind({}, "mutation_refresh_unavailable: ACP cannot load the previous session history.");
         return;

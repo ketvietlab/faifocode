@@ -29,9 +29,10 @@ class Text;
 // T-3, Change provider…: one provider, model and effort for every member of a team at once, or
 // for the members left checked, sent as team.provider.set (ADR 0114). Each member's next turn
 // starts a fresh context on the new provider with the conversation so far as a transcript; a
-// member running a turn switches when it ends, and nothing is interrupted. A reviewer runs on
-// Codex only with Full access (faifocode#295): the user may give the team Full access with the
-// switch, acknowledging the risk as Create does; otherwise the reviewer stays where it is.
+// member running a turn switches when it ends, and nothing is interrupted. A reviewer, or a
+// leader that reviews because the team has none, runs on Codex or Cursor only with Full access
+// (faifocode#295): the user may give the team Full access with the switch, acknowledging the
+// risk as Create does; otherwise that member stays where it is.
 class TeamProviderForm final : public QWidget {
     Q_OBJECT
 
@@ -48,9 +49,10 @@ class TeamProviderForm final : public QWidget {
     [[nodiscard]] faifo::Choice* grantAccess() const { return grant_; }
     // The members left checked, in the team's order.
     [[nodiscard]] QStringList chosen() const;
-    // What Switch sends: the chosen members, without a reviewer that could not run on Codex.
+    // What Switch sends: the chosen members, without a reviewing member that could not move.
     [[nodiscard]] QStringList switching() const;
-    // A chosen reviewer moves to Codex while the team does not start members with Full access.
+    // A chosen reviewing member moves to Codex or Cursor while the team does not start members
+    // with Full access.
     [[nodiscard]] bool reviewerNeedsAccess() const;
     // The user gave the team Full access for that reviewer.
     [[nodiscard]] bool grantsFullAccess() const;

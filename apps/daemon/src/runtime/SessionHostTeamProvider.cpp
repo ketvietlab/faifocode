@@ -69,15 +69,8 @@ QJsonObject SessionHost::providerNotReady(const QString& provider) const {
 QJsonObject SessionHost::providerSwitchBlocker(const Session& session, const QString& role,
                                                const QString& provider,
                                                const QString& teamPolicy) const {
-    // A handoff starts a fresh native context; in a switched worktree only providers that
-    // support worktree switching can take it (startTurn, session.worktree.switch).
-    if (session.stored.contextRevision > 1 && provider != session.stored.adapter &&
-        provider != QStringLiteral("codex") && provider != QStringLiteral("claude"))
-        return {{QStringLiteral("error_code"), QStringLiteral("context_switch_unsupported")},
-                {QStringLiteral("reason"),
-                 QStringLiteral("%1 cannot continue a conversation that moved to another "
-                                "worktree.")
-                     .arg(providerTitle(provider))}};
+    // A handoff starts a fresh native context in the worktree the conversation is in now, so a
+    // conversation that moved to another worktree takes any provider (startTurn).
     if (role == teams::role::reviewer &&
         !reviewer::supported(provider, reviewer::teamReviewerPolicy(provider, teamPolicy)))
         return {{QStringLiteral("error_code"), QStringLiteral("reviewer_unsupported")},
@@ -253,8 +246,8 @@ void SessionHost::applyTeamProviderSwitch(Session& session,
     // Empty is the provider's default; startTurn applies a non-empty one from the options.
     session.stored.model = change.applies->model;
     session.stored.effort = change.applies->effort;
-    // faifocode#295: a Codex reviewer takes the team's Full access (checked when taken); any
-    // other reviewer keeps a conversation's default. The team's own policy never changes here;
+    // faifocode#295: a Codex or Cursor reviewer takes the team's Full access (checked when taken);
+    // any other reviewer keeps a conversation's default. The team's own policy never changes here;
     // team.provider.set changes it, with the user's acknowledgement (T-3).
     const teams::Team* team = teams_->teamOf(session.stored.id);
     const teams::Member* member = team ? team->member(session.stored.id) : nullptr;

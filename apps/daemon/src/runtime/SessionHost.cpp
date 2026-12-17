@@ -1410,12 +1410,6 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                      "and submit it again to apply the new settings.");
     const QString adapter =
         requestedAdapter(options, it == sessions_.end() ? defaultAdapter() : it->stored.adapter);
-    // A handoff starts a fresh native context, so it needs only a provider that runs in a
-    // switched worktree (as session.worktree.switch allows Codex and Claude).
-    if (it != sessions_.end() && it->stored.contextRevision > 1 && adapter != "codex" &&
-        adapter != "claude" && adapter != it->stored.adapter)
-        return error(QStringLiteral("context_switch_unsupported"),
-                     QStringLiteral("This provider cannot resume a switched context yet."));
     if (!isCanonicalAdapter(adapter)) {
         return error(QStringLiteral("provider_unavailable"),
                      QStringLiteral("The selected agent provider is not available."));
