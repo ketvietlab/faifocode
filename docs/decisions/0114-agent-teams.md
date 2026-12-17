@@ -168,10 +168,10 @@ task. The daemon reads the diff off its event loop before the review
 starts and stores nothing until it has it: the task stays queued meanwhile, a restart asks
 again, and a diff that is no longer for the next task or the team's integration branch is
 read again. The reviewer is a Claude conversation, the provider that enforces the review
-guard, or (faifocode#295) a Codex conversation with Full access: a new Codex reviewer takes
-the team's `execution_policy` only when it is `full`, and is refused with
-`reviewer_unsupported` ("Codex can review only with Full access.") otherwise. A Codex review
-round runs with that Full access, and the daemon compares the task's worktree HEAD,
+guard, or (faifocode#295) a Codex or Cursor conversation with Full access: a new Codex or
+Cursor reviewer takes the team's `execution_policy` only when it is `full`, and is refused
+with `reviewer_unsupported` ("Codex can review only with Full access.", "Cursor can review
+only with Full access.") otherwise. A Codex or Cursor review round runs with that Full access, and the daemon compares the task's worktree HEAD,
 symbolic ref, porcelain status, `head_commit` and remote branch head before and after it
 (ADR 0067, "Codex reviews with Full access", including its residual risk). A change voids
 the round: it is not counted, the task stays In review, its history gets a
@@ -1092,8 +1092,8 @@ what the leader and the developers may do without asking. `full` needs
 those conversations when the team starts them, at creation and for a developer added
 later; the user changes one member in its conversation. A Claude reviewer is not in it:
 its review turns run under the verify profile whatever its conversation's policy is (ADR
-0067). A Codex reviewer is started with `full` when the team's policy is `full`, and is
-refused otherwise (faifocode#295).
+0067). A Codex or Cursor reviewer is started with `full` when the team's policy is `full`,
+and is refused otherwise (faifocode#295).
 
 `team.provider.set` (T-2) moves members to another agent:
 `{team_id, provider, model?, effort?, members?, execution_policy?, risk_acknowledged?,
@@ -1104,8 +1104,8 @@ The whole request is refused, recording nothing, when the provider is unknown
 failure (`provider_not_ready`: signed out, expired sign-in or rejected API key, ADR 0110;
 a reached limit does not refuse it), when a chosen member is not on the team
 (`not_member`), and when a chosen reviewer could not review on that provider
-(`reviewer_unsupported` with `role` and `session_id`): a Codex reviewer needs the team's
-Full access. The request gives it only when it carries `execution_policy: "full"` with
+(`reviewer_unsupported` with `role` and `session_id`): a Codex or Cursor reviewer, or a
+leader that reviews because the team has no reviewer, needs the team's Full access. The request gives it only when it carries `execution_policy: "full"` with
 `risk_acknowledged: true`, the acknowledgement `team.create` asks for (T-3): without it the
 request is refused with `execution_policy_denied`, and any other `execution_policy` with
 `invalid_payload`. Full access is the team's, not the reviewer's: the team's
@@ -1113,15 +1113,19 @@ request is refused with `execution_policy_denied`, and any other `execution_poli
 `execution_policy_changed` update, and every member but a reviewer keeps a
 `pending_policy: "full"` in the team's document that its conversation takes when its next
 turn starts (a running turn keeps its permissions; a reviewer takes Full access as a
-Codex reviewer, and a Claude reviewer keeps its read-only reviews). Nothing is granted when
+Codex or Cursor reviewer, and a Claude reviewer keeps its read-only reviews). Nothing is granted when
 the request is refused or when every chosen member is skipped. Each
 chosen member then gets a result `{session_id, name, role, status}`: `pending` with
 `applies` (`next_turn`, or `after_current_turn` while a turn runs or waits for an
 approval), `unchanged` (already on that provider, no model or effort given), or `skipped`
-with `error_code` and `reason`; `context_switch_unsupported` marks a member whose
-conversation moved to another worktree when the provider cannot switch worktrees
-(Cursor, Copilot); Claude, like Codex, continues such a conversation in a fresh context, so
-`session.start_turn` no longer refuses that handoff to Claude. A pending switch is the member's `pending_switch {provider, model,
+with `error_code` and `reason` (`session_not_found` for a member whose conversation no
+longer exists). A member whose conversation moved to another worktree moves like any other:
+the handoff starts a fresh native context in the worktree the conversation is in now, on
+every provider. Cursor and Copilot are told the working directory only when their ACP
+session starts, so a later move of such a conversation also starts a fresh context of the
+same provider in the new worktree (`session.context_reset` with reason `worktree_changed`,
+pointed at the transcript); the move is refused with `session_busy` while one of their turns
+runs. A pending switch is the member's `pending_switch {provider, model,
 effort, requested_at}` in the team's document, so `team.get` shows it and it survives a
 restart; a newer request replaces it, and choosing the member's current provider
 withdraws it. No turn is interrupted: the member's next turn, whoever starts it, runs on

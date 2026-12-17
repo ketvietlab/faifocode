@@ -1,16 +1,17 @@
 #pragma once
 
 // ADR 0067 and ADR 0114 §2 (faifocode#295): which conversations may review. Claude enforces the
-// read-only review guard on every tool call. Codex reviews only under the conversation's own
-// Full access, and the daemon checks the reviewed branch after each of its review turns
-// (ReviewIntegrity). Cursor forwards prompts and never reviews.
+// read-only review guard on every tool call. Codex and Cursor review only under the
+// conversation's own Full access, and the daemon checks the reviewed branch after each of their
+// review turns (ReviewIntegrity). Copilot never reviews.
 #include <QString>
 
 namespace faifocode::daemon::reviewer {
 
-// A Codex reviewer's turns run with Full access; the branch check stands in for the guard.
+// A Codex or Cursor reviewer's turns run with Full access; the branch check stands in for the
+// guard.
 [[nodiscard]] inline bool checksBranch(const QString& provider) {
-    return provider == QStringLiteral("codex");
+    return provider == QStringLiteral("codex") || provider == QStringLiteral("cursor");
 }
 
 [[nodiscard]] inline bool supported(const QString& provider, const QString& executionPolicy) {
@@ -19,8 +20,8 @@ namespace faifocode::daemon::reviewer {
     return checksBranch(provider) && executionPolicy == QStringLiteral("full");
 }
 
-// A team reviewer's own policy: a Codex one takes the team's Full access, so it may review
-// (faifocode#295); any other keeps a conversation's default (empty).
+// A team reviewer's own policy: a Codex or Cursor one takes the team's Full access, so it may
+// review (faifocode#295); any other keeps a conversation's default (empty).
 [[nodiscard]] inline QString teamReviewerPolicy(const QString& provider,
                                                 const QString& teamPolicy) {
     return checksBranch(provider) && teamPolicy == QStringLiteral("full") ? teamPolicy : QString{};
@@ -28,9 +29,12 @@ namespace faifocode::daemon::reviewer {
 
 // Why a conversation cannot review, in the words the clients show.
 [[nodiscard]] inline QString unsupportedMessage(const QString& provider) {
-    if (checksBranch(provider))
+    if (provider == QStringLiteral("codex"))
         return QStringLiteral("Codex can review only with Full access.");
-    return QStringLiteral("A reviewer must be a Claude conversation, or Codex with Full access.");
+    if (provider == QStringLiteral("cursor"))
+        return QStringLiteral("Cursor can review only with Full access.");
+    return QStringLiteral(
+        "A reviewer must be a Claude conversation, or Codex or Cursor with Full access.");
 }
 
 } // namespace faifocode::daemon::reviewer

@@ -33,9 +33,9 @@ until the user acted.
 2. **The reviewer reviews in it.** The review message points the reviewer's conversation at the
    task's worktree (`point_at`, the switch of ADR 0111 an assignment already uses), the same way
    an assignment points the owner at it. No worktree is made for the reviewer. A switch that
-   fails (a provider without worktree switching, a busy conversation) is written to the task's
-   history as "The reviewer's conversation was not moved to …" and the review is still sent;
-   the message names the worktree.
+   fails (a busy conversation) is written to the task's history as "The reviewer's
+   conversation was not moved to …" and the review is still sent; the message names the
+   worktree.
 3. **The daemon removes it once the work is merged.** When a task becomes done with a `merged`
    entry (its pull request merged on the remote, ADR 0118 §1, or the integration branch
    containing its branch, ADR 0114), the daemon queues its worktree for removal as actor

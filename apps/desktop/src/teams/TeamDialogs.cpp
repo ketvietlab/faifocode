@@ -1,5 +1,7 @@
 #include "teams/TeamDialogs.h"
 
+#include "agent/ProviderDisplay.h"
+
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
 #include "FaifoChoice.h"
@@ -487,17 +489,16 @@ bool NewTeamForm::validate() {
                                      : tr("Choose an agent."));
     // faifocode#295: the daemon refuses it too; say it on the row before asking.
     const bool fullAccess = permissions_->currentData().toString() == QStringLiteral("full");
-    if (reviewers &&
-        agents_.value(reviewer).provider ==
-            QLatin1String(team_agents::fullAccessReviewerProvider) &&
-        !fullAccess)
-        errors_.insert(reviewer, tr("Codex can review only with Full access."));
+    const QString reviewerProvider = agents_.value(reviewer).provider;
+    if (reviewers && team_agents::reviewsWithFullAccess(reviewerProvider) && !fullAccess)
+        errors_.insert(reviewer, tr("%1 can review only with Full access.")
+                                     .arg(provider_display::name(reviewerProvider)));
     // With no reviewer the leader reviews, so it needs an agent that can.
     const QString leaderProvider = agents_.value(leader).provider;
     if (!reviewers && !leaderProvider.isEmpty() && leaderProvider != QStringLiteral("claude") &&
-        (leaderProvider != QLatin1String(team_agents::fullAccessReviewerProvider) || !fullAccess))
+        (!team_agents::reviewsWithFullAccess(leaderProvider) || !fullAccess))
         errors_.insert(leader, tr("With no reviewer the leader reviews: it needs Claude, or "
-                                  "Codex with Full access."));
+                                  "Codex or Cursor with Full access."));
     for (auto it = errors_.cbegin(); it != errors_.cend(); ++it)
         rows_.value(it.key())->setError(it.value());
     if (!errors_.value(QStringLiteral("name")).isEmpty())
@@ -790,13 +791,15 @@ void AddMemberForm::describe() {
     agentButton_->setObjectName(reviewing ? QStringLiteral("teamAgent_reviewer")
                                           : QStringLiteral("teamAgent_developer"));
     setAgentLabel(agentButton_, team_agents::label(models_, agents_.value(role_)));
-    agentRow_->setHelp(
-        reviewing ? (fullAccessTeam() ? tr("A reviewer runs on Claude, which keeps a review "
-                                           "read-only, or on Codex, which reviews with Full "
-                                           "access; FaifoCode checks the branch after each review.")
-                                      : tr("A reviewer runs on Claude, which keeps a review "
-                                           "read-only. Codex can review only with Full access."))
-                  : tr("The new conversation's provider, model and effort."));
+    agentRow_->setHelp(reviewing ? (fullAccessTeam()
+                                        ? tr("A reviewer runs on Claude, which keeps a review "
+                                             "read-only, or on Codex or Cursor, which review with "
+                                             "Full access; FaifoCode checks the branch after each "
+                                             "review.")
+                                        : tr("A reviewer runs on Claude, which keeps a review "
+                                             "read-only. Codex and Cursor can review only with "
+                                             "Full access."))
+                                 : tr("The new conversation's provider, model and effort."));
     agentRow_->setError({});
     nameRow_->setError({});
     rowsRow_->setError({});
@@ -888,10 +891,10 @@ bool AddMemberForm::validate() {
         name_->setFocus();
     bool chosen = !agents_.value(role_).isEmpty();
     // faifocode#295: a member chosen before the team lost Full access.
-    if (reviewing &&
-        agents_.value(role_).provider == QLatin1String(team_agents::fullAccessReviewerProvider) &&
+    if (reviewing && team_agents::reviewsWithFullAccess(agents_.value(role_).provider) &&
         !fullAccessTeam()) {
-        agentRow_->setError(tr("Codex can review only with Full access."));
+        agentRow_->setError(tr("%1 can review only with Full access.")
+                                .arg(provider_display::name(agents_.value(role_).provider)));
         chosen = false;
     } else if (!chosen) {
         if (reviewing)

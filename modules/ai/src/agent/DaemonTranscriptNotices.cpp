@@ -269,10 +269,13 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
         detail = continued ? QStringLiteral("Its context continues for the next job")
                            : QStringLiteral("A background job with a fresh context");
     } else if (type == "session.context_reset") {
-        // T-1: a turn the team started began a fresh native context with the same provider.
+        // T-1: a turn the team started began a fresh native context with the same provider; a
+        // provider that cannot resume in another worktree begins one after a move.
         title = "Started a fresh context";
         const QString reason = data.value("reason").toString();
-        detail = (reason == QLatin1String("task_changed")   ? QStringLiteral("New task")
+        detail = (reason == QLatin1String("task_changed") ? QStringLiteral("New task")
+                  : reason == QLatin1String("worktree_changed")
+                      ? QStringLiteral("Moved to another worktree")
                   : reason == QLatin1String("context_size") ? QStringLiteral("Context size reached")
                   : reason == QLatin1String("cache_cold")
                       ? QStringLiteral("The provider's cache went cold")

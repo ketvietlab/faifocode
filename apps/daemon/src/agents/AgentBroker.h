@@ -239,7 +239,7 @@ class AgentBroker final : public QObject {
     void noteReviewerAssigned(const QString& sessionId);
     // ADR 0067: the reviewer's last "Verdict:" line says "no findings".
     [[nodiscard]] static bool verdictHasNoFindings(const QString& text);
-    // ADR 0067, faifocode#295: Claude, or Codex with Full access (agents/ReviewerPolicy.h).
+    // ADR 0067, faifocode#295: Claude, or Codex or Cursor with Full access (ReviewerPolicy.h).
     [[nodiscard]] static bool canReview(const AgentConversation& conversation);
 
   private:

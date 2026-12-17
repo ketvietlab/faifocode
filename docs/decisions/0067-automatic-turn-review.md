@@ -60,6 +60,9 @@ The review role ("build and test in a scratch copy; do not edit, commit, push, m
 approve or comment") is in the prompt only. A new reviewer starts read-only, so it is
 always Claude; a Codex reviewer is an existing Codex conversation with Full access. The
 refusal reads "Codex can review only with Full access.". Claude's guard is unchanged.
+Cursor reviews the same way: only an existing Cursor conversation with Full access, whose
+review turns run in Cursor's prompt-free agent mode, with the same branch check around each
+of them ("Cursor can review only with Full access.").
 
 The daemon checks the reviewed branch around each Codex review turn instead. Before the
 turn starts it records, off the event loop, for each review request: the reviewed
