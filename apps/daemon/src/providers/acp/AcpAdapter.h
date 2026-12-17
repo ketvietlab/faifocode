@@ -93,8 +93,13 @@ class AcpAdapter : public ProviderAdapter {
         QString faifocodeSessionId;
         QString acpSessionId;
         QString turnId;
+        // The text of the turn so far is one message per stretch between tool calls, as
+        // Codex and Claude report it: itemId and assistantText are the current stretch.
         QString itemId;
         QString assistantText;
+        int textSegment{0};
+        QString lastTextId;
+        QString lastText;
         QString permission;
         bool heldAssistant{false};
         bool interrupted{false};
@@ -113,6 +118,7 @@ class AcpAdapter : public ProviderAdapter {
     QString sendPrompt(const TurnState& turn, const QJsonObject& params,
                        DispatchGuard beforeDispatch);
     void emitContextUsage(const QString& sessionId, const QJsonObject& source);
+    void endTextSegment(TurnState& turn);
     void finishTurn(const QString& faifocodeSessionId, const QString& status,
                     const QString& errorMessage = {});
     static QString requestKey(const QJsonValue& id);

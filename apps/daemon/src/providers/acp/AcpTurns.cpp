@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QTimer>
+#include <QUuid>
 #include <algorithm>
 #include <utility>
 namespace {
@@ -112,8 +113,13 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback,
             TurnState turn;
             turn.faifocodeSessionId = sessionId;
             turn.acpSessionId = result.value(QStringLiteral("sessionId")).toString();
-            turn.turnId = QStringLiteral("%1-turn-%2").arg(name()).arg(nextTurnNumber_++);
-            turn.itemId = QStringLiteral("%1-answer-%2").arg(name(), turn.turnId);
+            // Unique across restarts: a transcript joins items by id, so an id a later
+            // process reuses would land this turn's text in an earlier turn.
+            turn.turnId = QStringLiteral("%1-turn-%2-%3")
+                              .arg(name())
+                              .arg(nextTurnNumber_++)
+                              .arg(QUuid::createUuid().toString(QUuid::Id128).left(12));
+            turn.itemId = QStringLiteral("%1-answer-%2-0").arg(name(), turn.turnId);
             turn.permission = permissionBySession_.value(sessionId);
             turns_.insert(sessionId, turn);
             QJsonObject reply{
@@ -239,17 +245,25 @@ void AcpAdapter::finishTurn(const QString& faifocodeSessionId, const QString& st
         !signal.isEmpty() && !browser_tools::signalTurnEnd(signal))
         qWarning("Unable to signal the browser server that a turn of %s ended",
                  qUtf8Printable(faifocodeSessionId));
-    if (!turn.assistantText.isEmpty() && !isFailureText(turn.assistantText)) {
+    // The last stretch of text is the answer; a turn that ended on a tool call answers with
+    // the stretch before it.
+    QString answerId = turn.itemId;
+    QString answer = turn.assistantText;
+    if (answer.isEmpty()) {
+        answerId = turn.lastTextId;
+        answer = turn.lastText;
+    }
+    if (!answer.isEmpty() && !isFailureText(answer)) {
         emit canonicalEvent(
             faifocodeSessionId, QStringLiteral("item.completed"),
-            {{QStringLiteral("item_id"), turn.itemId},
+            {{QStringLiteral("item_id"), answerId},
              {QStringLiteral("item_type"), QStringLiteral("agentMessage")},
-             {QStringLiteral("text"), turn.assistantText},
+             {QStringLiteral("text"), answer},
              {QStringLiteral("item"),
-              QJsonObject{{QStringLiteral("id"), turn.itemId},
+              QJsonObject{{QStringLiteral("id"), answerId},
                           {QStringLiteral("type"), QStringLiteral("agentMessage")},
                           {QStringLiteral("phase"), QStringLiteral("final_answer")},
-                          {QStringLiteral("text"), turn.assistantText},
+                          {QStringLiteral("text"), answer},
                           {QStringLiteral("status"), QStringLiteral("completed")}}}});
     }
     if (!turn.interrupted && !errorMessage.isEmpty()) {
@@ -262,6 +276,27 @@ void AcpAdapter::finishTurn(const QString& faifocodeSessionId, const QString& st
         faifocodeSessionId, QStringLiteral("turn.completed"),
         {{QStringLiteral("status"), turn.interrupted ? QStringLiteral("interrupted") : status},
          {QStringLiteral("thread_id"), turn.acpSessionId}});
+}
+
+void AcpAdapter::endTextSegment(TurnState& turn) {
+    // Text held as a possible failure stays with the turn until it reads otherwise.
+    if (turn.assistantText.isEmpty() || turn.heldAssistant)
+        return;
+    emit canonicalEvent(turn.faifocodeSessionId, QStringLiteral("item.completed"),
+                        {{QStringLiteral("item_id"), turn.itemId},
+                         {QStringLiteral("item_type"), QStringLiteral("agentMessage")},
+                         {QStringLiteral("text"), turn.assistantText},
+                         {QStringLiteral("item"),
+                          QJsonObject{{QStringLiteral("id"), turn.itemId},
+                                      {QStringLiteral("type"), QStringLiteral("agentMessage")},
+                                      {QStringLiteral("phase"), QStringLiteral("commentary")},
+                                      {QStringLiteral("text"), turn.assistantText},
+                                      {QStringLiteral("status"), QStringLiteral("completed")}}}});
+    turn.lastTextId = turn.itemId;
+    turn.lastText = turn.assistantText;
+    turn.assistantText.clear();
+    turn.itemId =
+        QStringLiteral("%1-answer-%2-%3").arg(name(), turn.turnId).arg(++turn.textSegment);
 }
 
 void AcpAdapter::emitContextUsage(const QString& sessionId, const QJsonObject& source) {
@@ -317,7 +352,7 @@ void AcpAdapter::handleSessionUpdate(const QJsonObject& params) {
                  {QStringLiteral("item"),
                   QJsonObject{{QStringLiteral("id"), it->itemId},
                               {QStringLiteral("type"), QStringLiteral("agentMessage")},
-                              {QStringLiteral("phase"), QStringLiteral("final_answer")},
+                              {QStringLiteral("phase"), QStringLiteral("commentary")},
                               {QStringLiteral("text"), QString()},
                               {QStringLiteral("status"), QStringLiteral("inProgress")}}}});
         }
@@ -331,9 +366,12 @@ void AcpAdapter::handleSessionUpdate(const QJsonObject& params) {
         const QString toolId = update.value("toolCallId").toString();
         if (toolId.isEmpty())
             return;
+        endTextSegment(*it);
         auto& raw = it->toolItems[toolId];
         raw = acpToolUpdate(raw, update);
         const auto item = acpToolItem(raw);
+        if (item.isEmpty())
+            return;
         const auto status = item.value("status").toString();
         emit canonicalEvent(
             sessionId, status == "inProgress" ? "item.started" : "item.completed",
@@ -341,6 +379,7 @@ void AcpAdapter::handleSessionUpdate(const QJsonObject& params) {
         return;
     }
     if (kind == "plan") {
+        endTextSegment(*it);
         const QJsonObject item{{"id", it->turnId + ":plan"},
                                {"type", "dynamicToolCall"},
                                {"tool", "Plan"},

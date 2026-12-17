@@ -365,7 +365,13 @@ current-window value.
   CLI account from `~/.cursor/cli-config.json` and shows `agent login` — Cursor
   desktop and Agent CLI use separate logins. FaifoCode does not silently switch to
   Composer. A following `turn.completed` failed event without an
-  error object must not add a second transcript row of `{}`. Cursor ACP
+  error object must not add a second transcript row of `{}`. An ACP turn's text
+  between tool calls is one `agentMessage` per stretch, `commentary` while the
+  turn runs, and its last stretch is completed again as the `final_answer`, as the
+  Claude sidecar reports it; item and turn ids are unique per turn, never reused
+  by a restarted CLI. A Cursor MCP call (`rawInput.providerIdentifier`,
+  `toolName`, `args`) is an `mcpToolCall` with `server`, `tool` and `arguments`;
+  its first update, titled `MCP: …` with neither name, is left out. Cursor ACP
   `cursor/ask_question` requests are blocking: FaifoCode presents a structured
   Question card and returns the selected option ids, never acknowledging the
   request as skipped. Tool/file approvals use the mock's Approval card:
