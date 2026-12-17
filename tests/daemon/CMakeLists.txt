@@ -195,6 +195,8 @@ faifocode_add_daemon_test(faifocode_daemon_stalled_transport_tests cloud-privacy
 target_sources(faifocode_daemon_stalled_transport_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_forward_only_upload_tests cloud-privacy/ForwardOnlyUploadTest.cpp)
 target_sources(faifocode_daemon_forward_only_upload_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+faifocode_add_daemon_test(faifocode_daemon_unchanged_heartbeat_tests cloud-privacy/UnchangedHeartbeatTest.cpp)
+target_sources(faifocode_daemon_unchanged_heartbeat_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(heartbeat_snapshot_symbol _ZNK7faifocode6daemon18CloudControlClient17worktreeSnapshotsEv)
