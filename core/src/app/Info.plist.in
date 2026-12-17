@@ -81,6 +81,19 @@
                 <string>public.css</string>
             </array>
         </dict>
+        <!-- Files without an extension (dotfiles, config, credentials) are public.data. -->
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Document</string>
+            <key>CFBundleTypeRole</key>
+            <string>Editor</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.data</string>
+            </array>
+        </dict>
     </array>
 </dict>
 </plist>

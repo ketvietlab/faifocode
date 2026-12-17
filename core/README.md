@@ -107,7 +107,8 @@ open "dist/FaifoTerm.app"
 Signing and notarization still belong to the downstream distribution pipeline.
 
 FaifoText registers as an alternate editor for plain text, Markdown, source code,
-scripts, JSON, XML, YAML, CSS, CSV and logs (`core/src/app/Info.plist.in`). It never
+scripts, JSON, XML, YAML, CSS, CSV and logs, and for files without an extension
+(`public.data`; `core/src/app/Info.plist.in`). It never
 takes a type over by itself: choose it in Get Info with **Open With** and
 **Change All…** to replace TextEdit or another default. Files opened from Finder or
 dropped on the Dock icon arrive as `QFileOpenEvent`s, also while FaifoText is running.
