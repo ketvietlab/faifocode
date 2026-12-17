@@ -72,7 +72,7 @@ QFileSystemModel* ExplorerPanel::createModel() {
 
 void ExplorerPanel::copySelectedToClipboard(const bool cut) {
     const QString path = selectedPath();
-    if (path.isEmpty() || path == rootPath_)
+    if (onMachine() || path.isEmpty() || path == rootPath_)
         return;
     auto* data = new QMimeData;
     data->setUrls({QUrl::fromLocalFile(path)});
@@ -83,12 +83,13 @@ void ExplorerPanel::copySelectedToClipboard(const bool cut) {
 }
 
 bool ExplorerPanel::canPaste() const {
-    return !rootPath_.isEmpty() && !localPaths(QApplication::clipboard()->mimeData()).isEmpty();
+    return !onMachine() && !rootPath_.isEmpty() &&
+           !localPaths(QApplication::clipboard()->mimeData()).isEmpty();
 }
 
 void ExplorerPanel::pasteFromClipboard() {
     const QStringList paths = localPaths(QApplication::clipboard()->mimeData());
-    if (paths.isEmpty() || rootPath_.isEmpty())
+    if (onMachine() || paths.isEmpty() || rootPath_.isEmpty())
         return;
     const bool move = !cutPath_.isEmpty() && paths == QStringList{cutPath_};
     if (transferInto(paths, move, targetDirectory()) && move) {
@@ -100,7 +101,7 @@ void ExplorerPanel::pasteFromClipboard() {
 
 bool ExplorerPanel::transferInto(const QStringList& paths, const bool move,
                                  const QString& directory) {
-    if (paths.isEmpty() || !QFileInfo(directory).isDir())
+    if (onMachine() || paths.isEmpty() || !QFileInfo(directory).isDir())
         return false;
     QStringList errors;
     QString last;

@@ -117,6 +117,7 @@ void MainWindow::createActions() {
     fileMenu->addSeparator();
 
     auto* saveAction = fileMenu->addAction(QStringLiteral("&Save"));
+    saveAction->setObjectName(QStringLiteral("saveAction"));
     saveAction->setShortcut(QKeySequence::Save);
     connect(saveAction, &QAction::triggered, this, &MainWindow::saveCurrentDocument);
 

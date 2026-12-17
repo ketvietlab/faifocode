@@ -57,6 +57,7 @@ class DaemonClient;
 namespace faifocode {
 
 class DocumentFormatControls;
+class MachineFileSystem;
 
 class QuickOpenPopup;
 class SearchPanel;
@@ -572,7 +573,7 @@ class MainWindow final : public QMainWindow {
     std::function<bool(const QString& machineId)> machineWindowOpener_;
     // In a machine window, says that `surface` is not available there yet and returns true;
     // returns false in a This Mac window.
-    bool refuseOnMachine(const QString& surface);
+    bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;
@@ -585,6 +586,11 @@ class MainWindow final : public QMainWindow {
     // (workspace.register), which checks it is the root of a checkout.
     void addMachineRepository();
     void setupMachineWindow();
+    // ADR 0144 phase 3: the machine's files, for the Explorer and every editor of this window;
+    // null in a This Mac window.
+    MachineFileSystem* machineFiles_{nullptr};
+    // Asks for the absolute path on the machine to save a file at; empty when cancelled.
+    [[nodiscard]] QString askMachineSavePath(const QString& suggested);
     MachineComposition* machines_{nullptr};
     // The Create worktree card asked to open Agent Workspace on what it creates.
     bool openCreatedWorktree_{false};

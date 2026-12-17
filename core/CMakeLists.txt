@@ -132,6 +132,7 @@ add_library(FaifoCodeCM::jetbrains_import ALIAS faifocode_jetbrains_import)
 add_library(faifocode_core STATIC
     src/core/Document.cpp
     src/core/Document.h
+    src/core/WorkspaceFileSystem.h
     src/core/ProductData.cpp
     src/core/ProductData.h
 )
@@ -164,6 +165,7 @@ add_library(faifocode_workspace STATIC
     src/workspace/ExplorerPanelRows.cpp
     src/workspace/ExplorerPanelEntry.cpp
     src/workspace/ExplorerPanelTransfer.cpp
+    src/workspace/ExplorerPanelMachine.cpp
     src/workspace/FileTransfer.cpp
     src/workspace/FileTransfer.h
     src/workspace/ExplorerPanel.h
@@ -174,6 +176,8 @@ add_library(faifocode_workspace STATIC
     src/workspace/SearchPanel.cpp
     src/workspace/SearchPanel.h
     src/workspace/WorkspaceFileIndex.cpp
+    src/workspace/WorkspaceFileTreeModel.cpp
+    src/workspace/WorkspaceFileTreeModel.h
     src/workspace/WorkspaceFileIndex.h
     src/workspace/WorkspaceSearch.cpp
     src/workspace/WorkspaceSearch.h
@@ -842,6 +846,15 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     faifocode_cm_add_test(faifocode_workspace_tests faifocode_workspace_tests)
     set_tests_properties(faifocode_workspace_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(faifocode_machine_files_tests tests/MachineFilesTest.cpp)
+    target_link_libraries(faifocode_machine_files_tests PRIVATE Qt6::Test faifocode_workspace)
+    faifocode_enable_warnings(faifocode_machine_files_tests)
+
+    faifocode_cm_add_test(faifocode_machine_files_tests faifocode_machine_files_tests)
+    set_tests_properties(faifocode_machine_files_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(faifocode_navigation_tests tests/NavigationTest.cpp)
     target_link_libraries(faifocode_navigation_tests

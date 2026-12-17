@@ -8,6 +8,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
+#include "editor/EditorWidget.h"
 #include "machine/MachineComposition.h"
 #include "machine/MachineSelection.h"
 #include "machine/MachineWorkspaceView.h"
@@ -22,6 +23,7 @@
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/ExplorerPanel.h"
 #include <QScopeGuard>
 
 #include <QAbstractItemView>
@@ -35,6 +37,7 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QTreeView>
 #include <QtTest>
 
 #include <memory>
@@ -587,13 +590,58 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY2_WITH_TIMEOUT(send(), qPrintable(messages.join(" | ")), patience);
         screenshot(remote, "ssh-machine-window");
 
-        // What has not moved to the machine refuses there and keeps the conversation.
+        // Files list the conversation's worktree through the machine's daemon (phase 3); a file
+        // opens in an editor tab and saves back to the machine.
+        {
+            QFile notes(worktree + "/notes.md");
+            QVERIFY(notes.open(QIODevice::WriteOnly) && notes.write("one\n") == 4);
+        }
+        auto* explorer = remote->findChild<QAction*>(QStringLiteral("explorerAction"));
+        QVERIFY(explorer != nullptr && explorer->isEnabled());
         emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
-        QVERIFY(shown(agent));
+        auto* files = remote->findChild<ExplorerPanel*>();
+        QVERIFY(files != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(files->isVisible(), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(files->rootPath()).canonicalFilePath(),
+                                  QFileInfo(worktree).canonicalFilePath(), patience);
+        auto* tree = files->findChild<QTreeView*>(QStringLiteral("explorerTree"));
+        QVERIFY(tree != nullptr);
+        const auto fileRow = [tree](const QString& name) {
+            for (int index = 0; index < tree->model()->rowCount(); ++index)
+                if (tree->model()->index(index, 0).data().toString() == name)
+                    return tree->model()->index(index, 0);
+            return QModelIndex{};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("notes.md").isValid(), patience);
+        emit tree->clicked(fileRow("notes.md"));
+        const auto editorFor = [&remote](const QString& name) -> EditorWidget* {
+            for (auto* editor : remote->findChildren<EditorWidget*>())
+                if (QFileInfo(editor->document().filePath()).fileName() == name)
+                    return editor;
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("notes.md") != nullptr, patience);
+        EditorWidget* notesEditor = editorFor("notes.md");
+        QCOMPARE(notesEditor->text(), QByteArray("one\n"));
+        QVERIFY(notesEditor->document().fileSystem() != nullptr);
+        notesEditor->replaceAllText("two\n");
+        QVERIFY(notesEditor->document().isModified());
+        auto* save = remote->findChild<QAction*>(QStringLiteral("saveAction"));
+        QVERIFY(save != nullptr);
+        save->trigger();
+        QVERIFY(!notesEditor->document().isModified());
+        {
+            QFile notes(worktree + "/notes.md");
+            QVERIFY(notes.open(QIODevice::ReadOnly));
+            QCOMPARE(notes.readAll(), QByteArray("two\n"));
+        }
+
+        // What has not moved to the machine refuses there and keeps the conversation.
+        emit remoteBar->modeRequested(ActivityBar::Mode::SourceControl);
         QVERIFY(remote->statusBar()->currentMessage().contains(
             QStringLiteral("Not available on Linux machines yet.")));
-        auto* explorer = remote->findChild<QAction*>(QStringLiteral("explorerAction"));
-        QVERIFY(explorer != nullptr && !explorer->isEnabled());
+        emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
+        QTRY_VERIFY_WITH_TIMEOUT(shown(agent), patience);
         // The conversation's view switch is there; Git and Editor refuse and keep the chat.
         QVERIFY(agent->conversationViewsEnabled());
         auto* gitView = remote->findChild<QAction*>(QStringLiteral("gitViewAction"));

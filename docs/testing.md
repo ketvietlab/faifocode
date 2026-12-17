@@ -343,6 +343,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Transcript safety | `faifocode_transcript_safety_tests` | model rich text (inline/reference images, raw `<img>`, `<style>`, `<link>`) makes no network connection, every word stays visible, links re-colour on theme change, a 4000×3000 inline image is kept at thumbnail size, the layout trace records no message text |
 | Chat Mermaid | `faifocode_chat_mermaid_tests` | Markdown and Mermaid integration |
 | Long-lived provider stderr | `faifocode_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
+| Machine files (ADR 0144 phase 3) | `faifocode_machine_files_tests` (Lite) | `Document` reads a machine's file through a `WorkspaceFileSystem`, saves against the SHA-256 it read, refuses a file changed there until Overwrite, and reports a removed file; the Explorer lists the machine's folder (folders first, hidden on request), opens files, creates without replacing, renames inline keeping the folder expanded, and shows changes after Refresh |
 | Workspace boundary | `faifocode_workspace_tests` | Pro shell with CM explorer behavior; the Lite `ExplorerPanelTest` and `GitChangesPanelTest` paint the rows and check, at zoom 1, 1.25 and 1.5, that a file and a folder share the icon and name columns and that a changed file's icon sits under its group's title; `faifocode_lite_window_tests` checks that Explorer and Source Control open at one width and keep the width either was dragged to |
 | Team worktree cleanup (T-23, ADR 0114 §10) | `faifocode_team_storage_tests`, `faifocode_team_storage_page_tests` | daemon: `team.worktree.cleanup` answers at once and removes one after another through the single removal's checks (kept with a reason, refused as a whole, queued once, replaced by the next run, none after a restart); a 20,000-file ignored build tree is removed on its own thread while a timer on the main thread keeps firing, with git's refusal of dirty worktrees and no `--force`. Desktop: the dialog closes when the daemon took the request, rows lock ("Queued", "Removing…") and Remove all… cannot run twice, the summary names removed, freed and kept with reasons until dismissed, and a page opened again reads the same. Real git in a temporary repository with a bare remote; no provider |
 | Team worktree through review (ADR 0140) | `faifocode_team_storage_tests` | daemon: an open pull request under review keeps its task's worktree and points the reviewer at it; a merged pull request removes it as actor `daemon` through the cleanup run, after a turn running in it ends; a pull request closed without merging and a task the leader closes keep it; a worktree an open task shares is refused. Fake runtime over real folders; no provider |
@@ -773,7 +774,10 @@ reference envelope is consumed without treating the Mac path as a phone file.
 
 The Linux headless lane uses `-DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF`; it runs all daemon
 tests and requires no provider account or display. The new focused targets are
-`faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
+`faifocode_owner_workspace_files_tests` (ADR 0144 phase 3 `fs.*`: list, stat, read,
+write against an expected SHA-256 and without replacing, rename and folders in a registered
+checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused; the
+hosted route refused and `fs/1` advertised), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
 credential admission/preservation/repair at daemon startup and client hello,
 isolated real daemon/CLI, SIGTERM), `faifocode_device_authorization_tests` (PKCE, polling,
 cancellation and expiry) and `faifocode_remote_control_client_tests` (host/client
@@ -811,7 +815,9 @@ the open machine picker for each route (the PR evidence under
 `mockups/qt/evidence/linux-e2e/`). Its ADR 0144 case gives the same SSH fixture
 to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
-reaches the machine's FakeCodex, whose Explorer and Git view refuse, whose Add
+reaches the machine's FakeCodex, whose Files list the conversation's worktree through
+the daemon and open a file that saves back to the machine, whose Source Control and Git
+view refuse, whose Add
 repository registers a checkout on the machine (and keeps the dialog for a
 folder that is not a checkout's root), and which closes when Connections
 removes the machine.

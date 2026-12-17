@@ -1,6 +1,7 @@
 #include "app/ArchivedSettingsPage.h"
 #include "app/AtlasBuilderTab.h"
 #include "app/AtlasConversationPanel.h"
+#include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
 
 #include "app/RepositoryRouter.h"
@@ -135,13 +136,17 @@ bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath) {
     auto& document = editor->document();
     QString path = document.filePath();
     if (choosePath || document.isUntitled()) {
-        path = QFileDialog::getSaveFileName(this, QStringLiteral("Save file"), path);
+        // ADR 0144 phase 3: This Mac's save panel cannot browse the machine.
+        path = machine_.isRemote()
+                   ? askMachineSavePath(path)
+                   : QFileDialog::getSaveFileName(this, QStringLiteral("Save file"), path);
         if (path.isEmpty()) {
             return false;
         }
     }
 
-    if (QFileInfo(path).absoluteFilePath() == document.filePath() &&
+    if ((machine_.isRemote() ? QDir::cleanPath(path) : QFileInfo(path).absoluteFilePath()) ==
+            document.filePath() &&
         !disk_change::confirmSave(this, editor)) {
         return false;
     }
@@ -154,9 +159,10 @@ bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath) {
     }
 
     editor->markSaved();
-    rememberRecentFile(path);
+    if (!machine_.isRemote())
+        rememberRecentFile(path);
     // The index holds what this file said before the save, so that one file is read again.
-    if (symbolIndex_ != nullptr && !workspaceRoot_.isEmpty()) {
+    if (symbolIndex_ != nullptr && !workspaceRoot_.isEmpty() && !machine_.isRemote()) {
         const QString relative = QDir(workspaceRoot_).relativeFilePath(path);
         if (!relative.startsWith(QStringLiteral(".."))) {
             symbolIndex_->reindexFile(workspaceRoot_, relative);
@@ -427,6 +433,9 @@ void MainWindow::configureTabCloseButton(const int index, QWidget* tab,
 
 EditorWidget* MainWindow::createEditor() {
     auto* editor = new EditorWidget(this);
+    // ADR 0144 phase 3: a machine window's editors read and save through the machine.
+    if (machineFiles_ != nullptr)
+        editor->document().setFileSystem(machineFiles_);
     editor->setPreviewTypography(appearanceSettings_.preview.fontSizePixels,
                                  appearanceSettings_.preview.lineHeightPixels);
     connect(editor, &EditorWidget::previewFileOpenRequested, this, &MainWindow::openFile);

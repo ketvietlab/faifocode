@@ -346,6 +346,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostQuestions.cpp
     src/runtime/SessionHostTurns.cpp
     src/runtime/SessionHostTranscriptWindow.cpp
+    src/workspace/OwnerWorkspaceFiles.cpp
+    src/workspace/OwnerWorkspaceFiles.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp

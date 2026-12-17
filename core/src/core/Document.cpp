@@ -1,6 +1,8 @@
 #include "core/Document.h"
 
+#include "core/WorkspaceFileSystem.h"
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
@@ -71,22 +73,33 @@ Document::LoadResult Document::reload(const QString& filePath) {
 
 Document::LoadResult Document::loadWith(const QString& filePath,
                                         const std::optional<TextEncoding> encoding) {
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return {false, file.errorString(), {}};
-    }
-    if (file.size() > maximumFileBytes) {
-        return {false,
-                QStringLiteral("The file is larger than %1 MiB.").arg(maximumFileBytes >> 20),
-                {}};
+    QByteArray raw;
+    if (fileSystem_) {
+        // A machine's path is cleaned, never resolved against This Mac (ADR 0144).
+        const QString path = QDir::cleanPath(filePath);
+        auto read = fileSystem_->read(path);
+        if (!read.ok)
+            return {false, read.error, {}};
+        raw = std::move(read.bytes);
+        filePath_ = path;
+    } else {
+        QFile file(filePath);
+        if (!file.open(QIODevice::ReadOnly)) {
+            return {false, file.errorString(), {}};
+        }
+        if (file.size() > maximumFileBytes) {
+            return {false,
+                    QStringLiteral("The file is larger than %1 MiB.").arg(maximumFileBytes >> 20),
+                    {}};
+        }
+
+        raw = file.readAll();
+        if (file.error() != QFileDevice::NoError) {
+            return {false, file.errorString(), {}};
+        }
+        filePath_ = QFileInfo(filePath).absoluteFilePath();
     }
 
-    const QByteArray raw = file.readAll();
-    if (file.error() != QFileDevice::NoError) {
-        return {false, file.errorString(), {}};
-    }
-
-    filePath_ = QFileInfo(filePath).absoluteFilePath();
     encoding_ = encoding.value_or(detectEncoding(raw));
     encodingExplicit_ = encoding.has_value();
     modified_ = false;
@@ -108,12 +121,33 @@ Document::Result Document::saveAs(const QString& filePath, const QByteArray& con
                            .arg(textEncodingName(encoding_))};
     }
 
+    if (const auto written = write(filePath, *encoded); !written.ok)
+        return written;
+    modified_ = false;
+    rememberDiskState(*encoded);
+    return {true, {}};
+}
+
+Document::Result Document::write(const QString& filePath, const QByteArray& encoded) {
+    if (fileSystem_) {
+        const QString path = QDir::cleanPath(filePath);
+        // A save over the file this document read names that content, so the machine refuses
+        // it when someone changed the file meanwhile.
+        const QByteArray expected =
+            path == filePath_ && diskSize_ >= 0 && !overwrite_ ? diskDigest_.toHex() : QByteArray{};
+        overwrite_ = false;
+        const auto written = fileSystem_->write(path, encoded, expected, false);
+        if (!written.ok)
+            return {false, written.error};
+        filePath_ = path;
+        return {true, {}};
+    }
     QSaveFile file(filePath);
     if (!file.open(QIODevice::WriteOnly)) {
         return {false, file.errorString()};
     }
 
-    if (file.write(*encoded) != encoded->size()) {
+    if (file.write(encoded) != encoded.size()) {
         return {false, file.errorString()};
     }
     if (!file.commit()) {
@@ -121,8 +155,6 @@ Document::Result Document::saveAs(const QString& filePath, const QByteArray& con
     }
 
     filePath_ = QFileInfo(filePath).absoluteFilePath();
-    modified_ = false;
-    rememberDiskState(*encoded);
     return {true, {}};
 }
 
@@ -134,6 +166,12 @@ void Document::rememberDiskState(const QByteArray& raw) {
 bool Document::changedOnDisk() const {
     if (isUntitled() || diskSize_ < 0) {
         return false;
+    }
+    if (fileSystem_) {
+        const auto status = fileSystem_->stat(filePath_);
+        // A machine that cannot answer says nothing changed; a save reports what went wrong.
+        return status.ok &&
+               (!status.exists || status.size != diskSize_ || status.sha256 != diskDigest_.toHex());
     }
     const QFileInfo info(filePath_);
     if (!info.exists() || info.size() != diskSize_) {
@@ -147,6 +185,18 @@ bool Document::changedOnDisk() const {
     }
     return digest(file.readAll()) != diskDigest_;
 }
+
+bool Document::existsOnDisk() const {
+    if (isUntitled())
+        return false;
+    if (fileSystem_) {
+        const auto status = fileSystem_->stat(filePath_);
+        return !status.ok || status.exists;
+    }
+    return QFileInfo::exists(filePath_);
+}
+
+void Document::setFileSystem(WorkspaceFileSystem* fileSystem) { fileSystem_ = fileSystem; }
 
 const QString& Document::filePath() const noexcept { return filePath_; }
 
@@ -163,7 +213,7 @@ TextEncoding Document::textEncoding() const noexcept { return encoding_; }
 void Document::setModified(const bool modified) noexcept { modified_ = modified; }
 
 void Document::setFilePath(const QString& filePath) {
-    filePath_ = QFileInfo(filePath).absoluteFilePath();
+    filePath_ = fileSystem_ ? QDir::cleanPath(filePath) : QFileInfo(filePath).absoluteFilePath();
 }
 
 void Document::setTextEncoding(const TextEncoding encoding) noexcept {

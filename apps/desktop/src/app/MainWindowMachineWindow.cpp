@@ -4,6 +4,7 @@
 #include "DaemonMachineBackend.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/MachineFileSystem.h"
 #include "workspace/ActivityBar.h"
 
 #include "FaifoButton.h"
@@ -35,8 +36,10 @@ const QString notOnMachine = QStringLiteral("Not available on Linux machines yet
 // Workspace over the machine's daemon; the surfaces that still read This Mac refuse here.
 void MainWindow::setupMachineWindow() {
     setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
-    // Nothing on the machine is opened from This Mac's file dialogs or recent folders.
-    for (QAction* action : {explorerAction_, sourceControlAction_, terminalAction_}) {
+    // Nothing on the machine is opened from This Mac's file dialogs or recent folders. Files are
+    // read and saved through the machine's daemon (phase 3).
+    machineFiles_ = new MachineFileSystem(machine_.daemon.data(), machine_.name, this);
+    for (QAction* action : {sourceControlAction_, terminalAction_}) {
         if (action == nullptr)
             continue;
         action->setEnabled(false);
@@ -63,7 +66,7 @@ void MainWindow::setupMachineWindow() {
     setAgentWorkspaceVisible(true);
 }
 
-bool MainWindow::refuseOnMachine(const QString& surface) {
+bool MainWindow::refuseOnMachine(const QString& surface, const QString& reason) {
     if (!machine_.isRemote())
         return false;
     for (QAction* action : {explorerAction_, sourceControlAction_, terminalAction_}) {
@@ -72,7 +75,8 @@ bool MainWindow::refuseOnMachine(const QString& surface) {
         const QSignalBlocker blocker(action);
         action->setChecked(false);
     }
-    statusBar()->showMessage(tr("%1: %2").arg(surface, notOnMachine), 6000);
+    statusBar()->showMessage(tr("%1: %2").arg(surface, reason.isEmpty() ? notOnMachine : reason),
+                             6000);
     // The activity bar may already show the refused mode: back to the conversation.
     if (agentWorkspaceMode_)
         setShellMode(ActivityBar::Mode::AgentWorkspace);

@@ -206,7 +206,8 @@ parts and adds no protocol of its own:
 
 `daemonClient()` hands that client to the machine's own window (ADR 0144),
 whose Agent Workspace reads the same daemon session protocol as This Mac's
-over it. The client is created with activity groups enabled, as This Mac's
+over it, and whose Files and editor use the owner-only `fs.*` operations
+(`docs/daemon-architecture.md`) over the same forwarded socket. The client is created with activity groups enabled, as This Mac's
 is, so that window loads grouped activity. The window never owns the client:
 it does not connect, replace or upgrade the host daemon, and it closes before
 the backend is deleted.

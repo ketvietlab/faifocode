@@ -117,7 +117,9 @@ QJsonArray features(const int minor) {
             QStringLiteral("schedules/1"), QStringLiteral("teams.planning/1"),
             QStringLiteral("teams.plan_document/1"), QStringLiteral("teams.planning_pr/1"),
             QStringLiteral("workspace.repository_remove/1"),
-            QStringLiteral("transport.oversized/1")};
+            // ADR 0144 phase 3: fs.list, fs.stat, fs.read, fs.write, fs.rename, fs.remove and
+            // fs.mkdir for the owner's machine window.
+            QStringLiteral("fs/1"), QStringLiteral("transport.oversized/1")};
 }
 
 QString timestamp() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }

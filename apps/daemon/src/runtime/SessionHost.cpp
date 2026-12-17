@@ -1,4 +1,5 @@
 #include "runtime/SessionHost.h"
+#include "workspace/OwnerWorkspaceFiles.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -677,6 +678,12 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
             return error("unknown_operation",
                          "Workspace enrollment requires local administration.");
         result = workspaceCatalog(type, request.value("payload").toObject());
+    } else if (OwnerWorkspaceFiles::handles(type)) {
+        // ADR 0144 "The new operations are for the owner only".
+        if (!localClient(clientId))
+            return error("forbidden", "File operations require the machine's local socket.");
+        result = OwnerWorkspaceFiles(journal_->worktreePaths())
+                     .handle(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {

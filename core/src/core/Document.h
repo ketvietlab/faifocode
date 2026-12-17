@@ -1,12 +1,16 @@
 #pragma once
 
+#include "core/WorkspaceFileSystem.h"
+
 #include <QByteArray>
 #include <QList>
+#include <QPointer>
 #include <QString>
 
 #include <optional>
 
 namespace faifocode {
+
 
 enum class TextEncoding { Utf8, Utf8Bom, Utf16LE, Utf16BE, Latin1 };
 enum class LineEnding { Lf, CrLf, Cr };
@@ -50,6 +54,15 @@ class Document final {
     // Whether the file differs from what was last loaded or saved: deleted, or new bytes.
     // False for untitled documents.
     [[nodiscard]] bool changedOnDisk() const;
+    [[nodiscard]] bool existsOnDisk() const;
+
+    // ADR 0144 phase 3: a document of a machine window reads and saves through the machine's
+    // file system; without one it uses This Mac's disk. Copies share it.
+    void setFileSystem(WorkspaceFileSystem* fileSystem);
+    [[nodiscard]] WorkspaceFileSystem* fileSystem() const { return fileSystem_; }
+    // On a machine, a save names the content it replaces and fails when the file holds
+    // something else. After the user chose to overwrite a change on disk, the next save does not.
+    void overwriteOnNextSave() noexcept { overwrite_ = true; }
 
     void setModified(bool modified) noexcept;
     // Follows a rename on disk; the content and modified state are unchanged.
@@ -69,6 +82,10 @@ class Document final {
 
     void rememberDiskState(const QByteArray& raw);
 
+    [[nodiscard]] Result write(const QString& filePath, const QByteArray& encoded);
+
+    QPointer<WorkspaceFileSystem> fileSystem_;
+    bool overwrite_{false};
     QString filePath_;
     TextEncoding encoding_{TextEncoding::Utf8};
     bool encodingExplicit_{false};
