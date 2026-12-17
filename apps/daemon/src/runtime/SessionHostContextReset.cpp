@@ -195,10 +195,12 @@ void SessionHost::startContextInWorktree(Session& session) {
                  qUtf8Printable(failure));
         return;
     }
+    // Stored at once: a restart before the next turn must not load the thread left behind.
     if (!appendEvent(session, QStringLiteral("session.context_reset"),
                      {{QStringLiteral("reason"), QStringLiteral("worktree_changed")},
                       {QStringLiteral("provider"), session.stored.adapter}},
-                     &failure)) {
+                     &failure) ||
+        !journal_->upsertSession(session.stored)) {
         undoFreshContext(session, *undo);
         qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
                  qUtf8Printable(failure));
