@@ -125,7 +125,7 @@ QString AntigravityAdapter::notAuthenticatedMessage() {
 bool AntigravityAdapter::looksLikeAuthError(const QString& message) {
     static const QRegularExpression pattern(
         QStringLiteral(
-            R"(authentication required|not (?:signed|logged) in|unauthenticated|)"
+            R"(authentication required|needs sign-in|not (?:signed|logged) in|unauthenticated|)"
             R"(please (?:run )?`?agy login|invalid_grant|credentials? (?:have |has )?expired)"),
         QRegularExpression::CaseInsensitiveOption);
     return pattern.match(message).hasMatch();
