@@ -118,7 +118,10 @@ void CloudControlClient::negotiatePeerTransport(const QJsonValue& heartbeat) {
                           capabilities.contains("transport.webrtc/1"));
     signaling_->setForwardOnly(capabilities.contains("events.forward_only/1"));
     runnerRelayAvailable_ = capabilities.contains("runner.relay/1");
-    followEventsForwardOnly(capabilities.contains("events.forward_only/1"));
+    // A recent `events_forward_only` refusal outweighs an answer without the capability: the
+    // relay would refuse the upload again.
+    followEventsForwardOnly(capabilities.contains("events.forward_only/1") ||
+                            !relayRefusesUploadsUntil_.hasExpired());
     // Whole pass over every session, once per answer; each journaled event releases its own.
     if (eventsForwardOnly())
         releaseForwardOnlyRetention();

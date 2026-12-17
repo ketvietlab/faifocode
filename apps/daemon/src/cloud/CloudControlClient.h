@@ -53,6 +53,10 @@ class CloudControlClient final : public QObject {
     // Retention is released in steps of this many events, not on every event. A step stays under
     // the 128 rows one acknowledgement cleanup pass removes, so cleanup keeps up with it.
     static constexpr qint64 forwardOnlyReleaseStep = 64;
+    // After the relay refuses an upload because it stores no events (`events_forward_only`), the
+    // daemon stays forward-only this long even if a heartbeat answer leaves forward-only out, so a
+    // host the relay does not offer it to sends one refused upload per period, not one per event.
+    static constexpr qint64 relayRefusalHoldMilliseconds = 5 * 60 * 1000;
 
     using LocalCallback = std::function<void(const QJsonObject&, const QString&)>;
 
@@ -402,6 +406,8 @@ class CloudControlClient final : public QObject {
     // credential store (for this upload scope) on first use so a restart does not upload the
     // backlog before the first answer arrives.
     std::optional<bool> eventsForwardOnly_;
+    // Until when the relay's last `events_forward_only` refusal keeps this daemon forward-only.
+    QDeadlineTimer relayRefusesUploadsUntil_{0};
     RelayMessageTake runnerMessages_;
     std::function<void()> relayOpened_;
     // Last, so it goes first: it calls back into this client.

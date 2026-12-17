@@ -150,6 +150,69 @@ class ForwardOnlyUploadTest final : public QObject {
         QVERIFY(!Access::eventsForwardOnly(*c.client));
     }
 
+    // A relay whose forward-only switch is on refuses every upload, even before a heartbeat
+    // answer has told this daemon: it forwards from the first refusal, and an answer without
+    // forward-only does not resume uploads until the hold after the refusal has passed.
+    void aRelayThatStoresNoEventsSwitchesToForwarding() {
+        QTemporaryDir dir;
+        Context c(dir.filePath("refused.sqlite"));
+        c.start();
+        c.transport.statusForPath.insert(eventsPath, 409);
+        c.transport.responseForPath.insert(
+            eventsPath, R"({"code":"events_forward_only","message":"events_forward_only"})");
+        c.append(2);
+        Access::uploadAll(*c.client);
+        QTRY_VERIFY(Access::idle(*c.client));
+        QVERIFY(Access::eventsForwardOnly(*c.client));
+        QCOMPARE(c.requestsTo(eventsPath), 1);
+        QCOMPARE(Access::uploadWait(*c.client), 0);
+        c.append(3);
+        Access::uploadAll(*c.client);
+        QCoreApplication::processEvents();
+        QCOMPARE(c.requestsTo(eventsPath), 1);
+        c.answer(false);
+        QVERIFY(Access::eventsForwardOnly(*c.client));
+        Access::uploadAll(*c.client);
+        QCoreApplication::processEvents();
+        QCOMPARE(c.requestsTo(eventsPath), 1);
+        // Once the hold has passed, an answer without forward-only resumes uploads after the
+        // journal head; the relay, switched off meanwhile, accepts them.
+        Access::expireRelayRefusal(*c.client);
+        c.answer(false);
+        QVERIFY(!Access::eventsForwardOnly(*c.client));
+        c.transport.statusForPath.insert(eventsPath, 202);
+        const qint64 cursor = c.append();
+        c.acceptThrough(cursor);
+        Access::uploadAll(*c.client);
+        QTRY_VERIFY(Access::idle(*c.client));
+        QCOMPARE(c.uploaded(), (QList<qint64>{1, cursor}));
+    }
+
+    // A relay that limits this machine's uploads (429 `append_rate_limited`) is retried after a
+    // wait that grows, as an unavailable relay is; the events stay journaled for that retry.
+    void aRateLimitedUploadWaitsAndIsRetried() {
+        QTemporaryDir dir;
+        Context c(dir.filePath("limited.sqlite"));
+        c.start();
+        c.transport.statusForPath.insert(eventsPath, 429);
+        c.transport.responseForPath.insert(
+            eventsPath, R"({"code":"append_rate_limited","message":"append_rate_limited"})");
+        c.append(2);
+        Access::uploadAll(*c.client);
+        QTRY_VERIFY(Access::idle(*c.client));
+        QVERIFY(!Access::eventsForwardOnly(*c.client));
+        QVERIFY(Access::uploadWait(*c.client) > 0);
+        Access::uploadAll(*c.client);
+        QCoreApplication::processEvents();
+        QCOMPARE(c.requestsTo(eventsPath), 1);
+        Access::expireUploadBackoff(*c.client);
+        c.transport.statusForPath.insert(eventsPath, 202);
+        c.acceptThrough(2);
+        Access::uploadAll(*c.client);
+        QTRY_VERIFY(Access::idle(*c.client));
+        QCOMPARE(c.uploaded(), (QList<qint64>{1, 2, 1, 2}));
+    }
+
     void withdrawingResumesAfterTheJournalHead() {
         QTemporaryDir dir;
         Context c(dir.filePath("withdraw.sqlite"));
