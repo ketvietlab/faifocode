@@ -27,6 +27,7 @@
 #include "workspace/ExplorerPanel.h"
 #include <QScopeGuard>
 
+#include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QLabel>
@@ -671,7 +672,9 @@ class MachineEndToEndTest final : public QObject {
                      ->write(scratch + "/large.bin",
                              QByteArray(machineFiles->maximumFileBytes() + 1, 'x'), {}, true)
                      .ok);
-        files->refresh();
+        auto* refresh = files->findChild<QAbstractButton*>(QStringLiteral("refreshExplorer"));
+        QVERIFY(refresh != nullptr);
+        refresh->click();
         QTRY_VERIFY_WITH_TIMEOUT(fileRow("scratch").isValid(), patience);
 
         auto* gitService = remote->findChild<GitService*>();

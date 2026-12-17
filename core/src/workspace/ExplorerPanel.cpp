@@ -97,6 +97,7 @@ ExplorerPanel::ExplorerPanel(QWidget* parent)
     auto* refreshButton =
         new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"refresh-cw")),
                               tr("Refresh Explorer"), header);
+    refreshButton->setObjectName(QStringLiteral("refreshExplorer"));
     header->actions()->addWidget(refreshButton);
     // The open folder's name above the tree, with no chevron or icon so the narrow pane keeps
     // its width for the entries; clicking it still folds the tree away.

@@ -20,6 +20,7 @@ list(TRANSFORM FAIFOCODE_DAEMON_CORE_SOURCES PREPEND "${REPO}/apps/daemon/")
 list(TRANSFORM FAIFOCODE_BROWSER_TOOLS_SOURCES PREPEND "${REPO}/modules/browser/")
 # CredentialStore.cpp (OS key storage) is replaced by MemoryCredentials.cpp.
 add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${FAIFOCODE_DAEMON_CORE_SOURCES}
+  "${REPO}/core/src/core/ProductData.cpp"
   ${FAIFOCODE_BROWSER_TOOLS_SOURCES} "${REPO}/modules/remote/src/DaemonPaths.cpp"
   "${REPO}/modules/remote/src/TeamLanguage.cpp"
   "${REPO}/modules/remote/src/TranscriptVisibility.cpp"
@@ -43,6 +44,7 @@ qt_add_resources(r03_privacy_core "r03_daemon_compat" PREFIX "/faifocode/daemon"
 target_include_directories(r03_privacy_core PUBLIC "${DAEMON}" "${REPO}/modules/ai/src" "${REPO}/modules/atlas/src" "${REPO}/modules/browser/src" "${REPO}/modules/remote/src"
   "${REPO}/modules/computer/src" "${REPO}/modules/runner/src"
   "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(r03_privacy_core PRIVATE "${REPO}/core/src")
 target_link_libraries(r03_privacy_core PUBLIC Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql Qt6::WebSockets
   OpenSSL::Crypto LibDataChannel::LibDataChannelStatic faifocode_peer_link faifocode_tool_locations)
 if(APPLE)
