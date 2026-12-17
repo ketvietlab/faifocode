@@ -605,13 +605,23 @@ class LiteWindowTest final : public QObject {
         window.openFolder(repository.path());
         window.openFile(repository.filePath(QStringLiteral("changed.txt")));
         auto* tabs = window.findChild<QTabWidget*>();
-        const auto viewDiff = [tabs] {
-            return tabs->currentWidget()->findChild<QWidget*>(QStringLiteral("viewDiffButton"));
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(viewDiff()->isVisibleTo(tabs), 10000);
+        auto* bar = window.statusBar();
+        auto* viewDiff = bar->findChild<QWidget*>(QStringLiteral("viewDiffButton"));
+        QVERIFY(viewDiff != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(viewDiff->isVisibleTo(bar), 10000);
+        // The path sits in the status bar; the editor has no breadcrumb row above the text.
+        auto* path = bar->findChild<faifo::StatusItem*>(QStringLiteral("statusFilePath"));
+        QVERIFY(path != nullptr);
+        QCOMPARE(path->text(), QStringLiteral("changed.txt"));
+        QVERIFY(tabs->currentWidget()->findChild<faifo::Breadcrumb*>() == nullptr);
         window.openFile(repository.filePath(QStringLiteral("clean.txt")));
-        QVERIFY(viewDiff() != nullptr);
-        QTRY_VERIFY(!viewDiff()->isVisibleTo(tabs));
+        QTRY_VERIFY(!viewDiff->isVisibleTo(bar));
+        QCOMPARE(path->text(), QStringLiteral("clean.txt"));
+        // Folders read as the breadcrumb did: "a / b › file".
+        QVERIFY(QDir(repository.path()).mkpath(QStringLiteral("src/app")));
+        write(repository.filePath(QStringLiteral("src/app/nested.txt")), "nested\n");
+        window.openFile(repository.filePath(QStringLiteral("src/app/nested.txt")));
+        QCOMPARE(path->text(), QStringLiteral("src / app \u203A nested.txt"));
     }
 
     void sourceControlKeepsSymlinkDiffTabsDistinct() {

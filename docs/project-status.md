@@ -459,8 +459,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - Lite shell implementation now connects the Qt mock activity rail to Explorer,
   Search, Source Control and Settings. First use opens a folder welcome surface;
-  file tabs show a kit breadcrumb outside the Scintilla document viewport. The
-  Explorer, activity bar, tab strip, breadcrumb View diff, terminal placement and
+  the open file's path leads the status bar, so only the tab strip sits above the
+  text. The Explorer, activity bar, tab strip, status bar View diff, terminal placement and
   the single status bar follow the Lite mock (#149); `FAIFOCODE_CAPTURE_STEPS` drives
   offscreen review captures (`docs/design-system.md`). Settings opens as a page of
   the window, shared with Pro through `core/src/app/SettingsWorkspace` (#155).

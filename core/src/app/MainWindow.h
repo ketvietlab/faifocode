@@ -137,6 +137,8 @@ class MainWindow final : public QMainWindow {
     void configureTabCloseButton(int index, EditorWidget* editor);
     void configureTabCloseButton(int index, QWidget* tab, const QString& accessibleName);
     void updateTabTitle(EditorWidget* editor);
+    // The current document's path on the left of the status bar.
+    void updateStatusPath();
     void updateEditorActions();
     void updateDocumentState();
     void updateIndentationIndicator();
@@ -229,7 +231,6 @@ class MainWindow final : public QMainWindow {
     void updateWorktrees(const QVector<GitWorktree>& worktrees);
     void rebuildWorktreeMenu();
     void updateGitActions();
-    void addViewDiffButton(EditorWidget* editor);
     void switchToWorktree(const QString& path);
     void rememberActiveFileForWorktree();
     [[nodiscard]] QString currentWorkspaceRelativeFile() const;
@@ -266,6 +267,8 @@ class MainWindow final : public QMainWindow {
     FindReplaceBar* findBar_{nullptr};
     faifo::StatusItem* cursorPositionLabel_{nullptr};
     faifo::StatusItem* documentStateLabel_{nullptr};
+    faifo::StatusItem* statusPathLabel_{nullptr};
+    QToolButton* viewDiffButton_{nullptr};
     DocumentFormatControls* format_{nullptr};
     SearchPanel* searchPanel_{nullptr};
     QAction* searchPanelAction_{nullptr};

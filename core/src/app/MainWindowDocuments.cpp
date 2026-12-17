@@ -373,8 +373,6 @@ void MainWindow::configureTabCloseButton(const int index, QWidget* tab,
 
 EditorWidget* MainWindow::createEditor() {
     auto* editor = new EditorWidget(this);
-    editor->setBreadcrumbPath(editor->document().displayName());
-    addViewDiffButton(editor);
     editor->setPreviewTypography(appearanceSettings_.preview.fontSizePixels,
                                  appearanceSettings_.preview.lineHeightPixels);
     connect(editor, &EditorWidget::previewFileOpenRequested, this, &MainWindow::openFile);
@@ -423,7 +421,13 @@ EditorWidget* MainWindow::createEditor() {
     return editor;
 }
 
-void MainWindow::updateTabTitle(EditorWidget* editor) {
+void MainWindow::updateStatusPath() {
+    const auto* editor = currentEditor();
+    if (editor == nullptr) {
+        statusPathLabel_->setText({});
+        statusPathLabel_->setToolTip({});
+        return;
+    }
     const QString path = editor->document().filePath();
     // Files outside the open folder keep their full path rather than a chain of "..".
     const QString relative =
@@ -431,9 +435,20 @@ void MainWindow::updateTabTitle(EditorWidget* editor) {
     const bool inside = !relative.isEmpty() && !QDir::isAbsolutePath(relative) &&
                         relative != QStringLiteral("..") &&
                         !relative.startsWith(QStringLiteral("../"));
-    editor->setBreadcrumbPath(path.isEmpty() ? editor->document().displayName()
-                              : inside       ? relative
-                                             : path);
+    const QString shown = path.isEmpty() ? editor->document().displayName()
+                          : inside       ? relative
+                                         : path;
+    // The breadcrumb's form: folders joined by " / ", then " › " and the file.
+    QStringList parts = QDir::fromNativeSeparators(shown).split(u'/', Qt::SkipEmptyParts);
+    const QString file = parts.isEmpty() ? QString() : parts.takeLast();
+    statusPathLabel_->setText(parts.isEmpty() ? file
+                                              : parts.join(QStringLiteral(" / ")) +
+                                                    QStringLiteral(" \u203A ") + file);
+    statusPathLabel_->setToolTip(path.isEmpty() ? shown : QDir::toNativeSeparators(path));
+}
+
+void MainWindow::updateTabTitle(EditorWidget* editor) {
+    updateStatusPath();
     if (splitPane_ != nullptr) {
         splitPane_->updateSourceTitle(editor);
     }
