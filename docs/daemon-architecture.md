@@ -436,10 +436,15 @@ after the complete snapshot succeeds.
 
 Most heartbeats report the same sessions and worktrees as the one before. The
 hosted service answers a heartbeat it applied in full with a `snapshot` digest.
-While a heartbeat of one batch, with no pending deletions, carries the same
-sessions and worktrees as that one, it sends the digest as `unchanged` instead
-of them, and the hosted service records only that the machine is present
-(`UnchangedHeartbeat`). An answer without the digest ends it. When the hosted
+While a heartbeat with no pending deletions carries the same sessions and
+worktrees as that one, it sends the digest as `unchanged` instead of them, and
+the hosted service records only that the machine is present
+(`UnchangedHeartbeat`). An answer without the digest ends it. A heartbeat of
+more than 100 sessions goes in batches, each naming `batchIndex` and
+`batchCount`; the hosted service answers only the last with a digest, and
+`snapshotBatches` says how many batches it stands for. The daemon keeps it only
+when that is every batch it sent, and then one unchanged request replaces all
+of them. When the hosted
 service refuses an unchanged heartbeat (409 `snapshot_required`: it holds
 another snapshot, the machine key rotated or its daily grant renewal is due; or
 422 from a service that predates the field), the daemon sends the full snapshot

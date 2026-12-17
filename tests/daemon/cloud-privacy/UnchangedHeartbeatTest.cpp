@@ -17,10 +17,12 @@ using Access = CloudPrivacyTestAccess;
 const QString route = QStringLiteral("/v2/daemon/heartbeat");
 const QString digest = QStringLiteral("1.100.first");
 
-QByteArray answer(const QString& snapshot = {}) {
+QByteArray answer(const QString& snapshot = {}, const int batches = 1) {
     QJsonObject body{{"ok", true}, {"accepted", true}, {"rejectedSessions", QJsonArray{}}};
     if (!snapshot.isEmpty())
         body.insert("snapshot", snapshot);
+    if (batches > 1)
+        body.insert("snapshotBatches", batches);
     return QJsonDocument(body).toJson(QJsonDocument::Compact);
 }
 
@@ -62,12 +64,21 @@ struct Fixture {
 
 bool full(const QJsonObject& body, const QJsonArray& expected) {
     return !body.contains("unchanged") && body.value("sessions").toArray() == expected &&
-           body.value("worktrees").isArray();
+           body.value("worktrees").isArray() && !body.contains("batchIndex") &&
+           !body.contains("batchCount");
+}
+
+// Batch `index` of `count`, sent in full.
+bool batch(const QJsonObject& body, const QJsonArray& expected, const int index, const int count) {
+    return !body.contains("unchanged") && body.value("sessions").toArray() == expected &&
+           body.value("worktrees").isArray() && body.value("batchIndex").toInteger(-1) == index &&
+           body.value("batchCount").toInteger(-1) == count;
 }
 
 bool compact(const QJsonObject& body, const QString& expected) {
     return body.value("unchanged").toString() == expected && !body.contains("sessions") &&
            !body.contains("worktrees") && !body.contains("deletions") &&
+           !body.contains("batchIndex") && !body.contains("batchCount") &&
            body.value("machineId").toString() == QStringLiteral("machine-synthetic") &&
            !body.value("daemonVersion").toString().isEmpty() &&
            body.value("capabilities").isArray();
@@ -149,15 +160,85 @@ class UnchangedHeartbeatTest final : public QObject {
             QVERIFY(full(f.beat({snapshot}).first(), snapshot));
     }
 
-    void splitHeartbeatsNeverSendADigest() {
+    void aSplitHeartbeatSendsOneDigestForAllItsBatches() {
+        Fixture f;
+        const QList<QJsonArray> batches{sessions("One"), sessions("Two"), sessions("Three")};
+        // The relay chains the batches and answers only the last with a digest for all three.
+        const auto chained = [&](const QString& snapshot) {
+            f.transport.queuedForPath[route] = {
+                {202, answer()}, {202, answer()}, {202, answer(snapshot, 3)}};
+        };
+        chained(digest);
+        auto sent = f.beat(batches);
+        QCOMPARE(sent.size(), 3);
+        for (int index = 0; index < 3; ++index)
+            QVERIFY(batch(sent.at(index), batches.at(index), index, 3));
+        for (int beat = 0; beat < 2; ++beat) {
+            sent = f.beat(batches);
+            QCOMPARE(sent.size(), 1);
+            QVERIFY2(compact(sent.first(), digest),
+                     QJsonDocument(sent.first()).toJson().constData());
+        }
+        // One batch changed: every batch again, then the new digest.
+        auto changed = batches;
+        changed[1] = sessions("Renamed");
+        chained("1.100.changed");
+        sent = f.beat(changed);
+        QCOMPARE(sent.size(), 3);
+        for (int index = 0; index < 3; ++index)
+            QVERIFY(batch(sent.at(index), changed.at(index), index, 3));
+        QVERIFY(compact(f.beat(changed).first(), "1.100.changed"));
+        // The same sessions split another way are another snapshot.
+        const QList<QJsonArray> regrouped{changed.at(0), changed.at(1)};
+        f.transport.responseForPath.insert(route, answer());
+        QCOMPARE(f.beat(regrouped).size(), 2);
+
+        // The relay refused the digest: every batch at once, from the first.
+        chained("1.100.changed");
+        f.beat(changed);
+        f.transport.queuedForPath[route] = {{409, R"({"code":"snapshot_required"})"},
+                                            {202, answer()},
+                                            {202, answer()},
+                                            {202, answer("1.101.next", 3)}};
+        sent = f.beat(changed);
+        QCOMPARE(sent.size(), 4);
+        QVERIFY(compact(sent.at(0), "1.100.changed"));
+        for (int index = 0; index < 3; ++index)
+            QVERIFY(batch(sent.at(index + 1), changed.at(index), index, 3));
+        QVERIFY(Access::error(f.client).isEmpty());
+        QVERIFY(compact(f.beat(changed).first(), "1.101.next"));
+    }
+
+    void aDigestForFewerBatchesIsNotKept() {
         Fixture f;
         const QList<QJsonArray> batches{sessions("One"), sessions("Two")};
-        for (int beat = 0; beat < 2; ++beat) {
+        // A relay that predates batch digests answers each batch for itself; one that broke the
+        // chain answers the last batch without one.
+        for (const QByteArray& last : {answer(digest), answer(digest, 3), answer()}) {
+            f.transport.queuedForPath[route] = {{202, answer(digest)}, {202, last}};
             const auto sent = f.beat(batches);
             QCOMPARE(sent.size(), 2);
-            QVERIFY(full(sent.at(0), batches.at(0)));
-            QVERIFY(full(sent.at(1), batches.at(1)));
+            QVERIFY(batch(sent.at(0), batches.at(0), 0, 2));
+            QVERIFY(batch(sent.at(1), batches.at(1), 1, 2));
         }
+        f.transport.responseForPath.insert(route, answer(digest));
+        QCOMPARE(f.beat(batches).size(), 2);
+    }
+
+    void aFailedBatchForgetsTheDigest() {
+        Fixture f;
+        const QList<QJsonArray> batches{sessions("One"), sessions("Two")};
+        f.transport.queuedForPath[route] = {{202, answer()}, {202, answer(digest, 2)}};
+        f.beat(batches);
+        QCOMPARE(f.beat(batches).size(), 1);
+        // A heartbeat that stops halfway leaves the relay with part of the chain.
+        f.transport.queuedForPath[route] = {{409, R"({"code":"snapshot_required"})"},
+                                            {202, answer()},
+                                            {503, R"({"code":"unavailable"})"}};
+        QCOMPARE(f.beat(batches).size(), 3);
+        QVERIFY(!Access::error(f.client).isEmpty());
+        f.transport.responseForPath.insert(route, answer());
+        QCOMPARE(f.beat(batches).size(), 2);
     }
 
     void pendingDeletionsGoInAFullHeartbeat() {
