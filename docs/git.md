@@ -76,3 +76,32 @@ request made before a workspace switch, are dropped, so a slow diff can't
 replace the one the user asked for last. Routine diff errors, such as a file
 outside the repository or Git's own error message, appear in the status bar
 instead of a dialog.
+
+## Linux machine windows over SSH
+
+The desktop sends GitService commands over the SSH-forwarded owner socket when
+hello advertises `git/1`. An older daemon needs a user-managed update. The hosted
+Control v2 operation list still exposes the filtered `workspace.files.*` and
+existing worktree operations to paired clients.
+
+`git.run` accepts a registered absolute checkout `path` and an `arguments`
+array. Discovery reports that checkout's root and absolute Git directory. Later
+commands use GitService's pinned repository arguments, which the daemon checks
+against its own discovery. Repository paths use Linux filesystem semantics.
+File arguments are single repository-relative literal pathspecs (or two for a
+rename), with a separate no-index diff form for untracked files. The supported
+forms are discovery, status, linked worktree listing, file diff, staged base
+content, stage, unstage, and commit of the existing index. Linked worktree
+lifecycle uses the machine's existing worktree operations. SSH does not expose
+Discard Changes through GitService. Machine diffs show the patch for Markdown
+files. File opens use the machine's file transport.
+
+Completed Git commands return `exit_code`, `stdout_base64`, and `stderr_base64`.
+Base64 preserves porcelain NULs and staged content bytes. An untracked diff may
+exit 1 to report differences. Transport, validation, timeout and output-limit
+failures return operation errors. Commands execute without a shell, with Git
+hooks, signing, filters, external diff and text conversion disabled. Commands
+that exceed the IPC budget fail instead of returning a partial snapshot or patch.
+The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
+Source Control refreshes after owner Git changes, saves from the machine editor,
+and agent activity. Use Refresh Status for changes made in an external shell.

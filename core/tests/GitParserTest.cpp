@@ -46,6 +46,7 @@ class GitParserTest final : public QObject {
 
   private slots:
     void parsesPorcelainV2Status();
+    void machineRunnerKeepsTheSamePathLocalRepositoryUntouched();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
     void parsesWorktreeList();
     void discoversWorktreesAndProducesDiffs();
@@ -666,6 +667,65 @@ void GitParserTest::discardsWorkingTreeChangesOfATrackedFile() {
     QCOMPARE(file.readAll(), QByteArray("committed\n"));
     QTRY_COMPARE_WITH_TIMEOUT(service.snapshot().files.size(), 1, 5000);
     QCOMPARE(service.snapshot().files.first().path, QStringLiteral("other.txt"));
+}
+
+void GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString git = QStandardPaths::findExecutable("git");
+    if (git.isEmpty())
+        QSKIP("Git is not installed.");
+    const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+    QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    const auto filePath = root.filePath("notes.md");
+    QVERIFY(writeGitFixture(filePath, "local copy\n"));
+    QVERIFY(runGit(git, root.path(), {"add", "notes.md"}));
+    QVERIFY(commitGitFixture(git, root));
+    QFile index(root.filePath(".git/index"));
+    QVERIFY(index.open(QIODevice::ReadOnly));
+    const QByteArray localIndex = index.readAll();
+    index.close();
+
+    faifocode::GitService service;
+    const QString metadata = root.filePath(".remote-metadata");
+    QStringList mutation;
+    service.setRunner([&](const QStringList& args, const QString& working,
+                          faifocode::GitService::CommandCallback done) {
+        QCOMPARE(working, root.path());
+        const QByteArray rootLine = root.path().toUtf8() + '\n';
+        if (args == QStringList{"rev-parse", "--show-toplevel"}) {
+            done(0, rootLine, {}, true);
+            return;
+        }
+        if (args == QStringList{"rev-parse", "--show-toplevel", "--absolute-git-dir"}) {
+            done(0, rootLine + metadata.toUtf8() + '\n', {}, true);
+            return;
+        }
+        QCOMPARE(args.mid(0, 4), (QStringList{"--git-dir", metadata, "--work-tree", root.path()}));
+        if (args.at(4) == "status") {
+            done(0, nulSeparated({"# branch.head phone-fixture", "? notes.md"}), {}, true);
+        } else if (args.at(4) == "worktree") {
+            done(0, nulSeparated({"worktree " + root.path().toUtf8()}), {}, true);
+        } else if (args.at(4) == "add") {
+            mutation = args.mid(4);
+            done(0, {}, {}, true);
+        } else {
+            QFAIL("Unexpected Git command on the machine runner.");
+        }
+    });
+    service.setWorkspacePath(root.path());
+    QCOMPARE(service.snapshot().branch, QString("phone-fixture"));
+    QCOMPARE(service.worktrees().value(0).path, root.path());
+    QSignalSpy mutations(&service, &faifocode::GitService::mutationFinished);
+    service.stageFile(filePath);
+    QCOMPARE(mutation, (QStringList{"add", "--", ":(literal)notes.md"}));
+    QCOMPARE(mutations.size(), 1);
+    QVERIFY(mutations.first().at(1).toBool());
+    QVERIFY(index.open(QIODevice::ReadOnly));
+    QCOMPARE(index.readAll(), localIndex);
+    QFile localFile(filePath);
+    QVERIFY(localFile.open(QIODevice::ReadOnly));
+    QCOMPARE(localFile.readAll(), QByteArray("local copy\n"));
 }
 
 void GitParserTest::readsTheStagedCopyForChangeMarkers() {

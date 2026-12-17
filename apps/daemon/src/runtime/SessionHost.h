@@ -996,6 +996,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QSet<QString> workspaceWorktreesBeingRemoved_;
     // Scan worktrees for repository removal without holding the session host or team Git queues.
     QThreadPool workspaceRepositoryGit_;
+    QThreadPool ownerWorkspaceGit_;
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
         std::make_shared<std::atomic_bool>(false)};
 };

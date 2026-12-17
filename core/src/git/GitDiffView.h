@@ -27,6 +27,7 @@ class GitDiffView final : public QWidget {
 
     [[nodiscard]] QString filePath() const;
     [[nodiscard]] GitDiffMode mode() const noexcept;
+    void setRemoteFile(bool remote);
     void setDiff(const QString& filePath, GitDiffMode mode, const QString& diff,
                  const ThemePalette& palette);
     void applyEditorSettings(const EditorSettings& settings);
@@ -68,6 +69,7 @@ class GitDiffView final : public QWidget {
     std::shared_ptr<const ColorScheme> scheme_;
     GitDiffMode mode_{GitDiffMode::Combined};
     bool hideUnchangedRows_{true};
+    bool remoteFile_{false};
 };
 
 } // namespace faifocode

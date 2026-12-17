@@ -29,21 +29,23 @@ QString normalizedPath(const QString& path) {
 }
 
 void appendWorktree(QVector<GitWorktree>& worktrees, GitWorktree& worktree,
-                    const QString& currentRoot) {
+                    const QString& currentRoot, const bool localPaths) {
     if (worktree.path.isEmpty()) {
         return;
     }
-    worktree.path = normalizedPath(worktree.path);
-    worktree.current = worktree.path == normalizedPath(currentRoot);
+    if (localPaths)
+        worktree.path = normalizedPath(worktree.path);
+    worktree.current = worktree.path == currentRoot;
     worktrees.append(worktree);
     worktree = {};
 }
 
 } // namespace
 
-GitSnapshot parseStatus(const QByteArray& output, const QString& repositoryRoot) {
+GitSnapshot parseStatus(const QByteArray& output, const QString& repositoryRoot,
+                        const bool localPaths) {
     GitSnapshot snapshot;
-    snapshot.repositoryRoot = normalizedPath(repositoryRoot);
+    snapshot.repositoryRoot = localPaths ? normalizedPath(repositoryRoot) : repositoryRoot;
 
     const QList<QByteArray> records = output.split('\0');
     for (qsizetype index = 0; index < records.size(); ++index) {
@@ -109,17 +111,19 @@ GitSnapshot parseStatus(const QByteArray& output, const QString& repositoryRoot)
     return snapshot;
 }
 
-QVector<GitWorktree> parseWorktrees(const QByteArray& output, const QString& currentRoot) {
+QVector<GitWorktree> parseWorktrees(const QByteArray& output, const QString& currentRoot,
+                                    const bool localPaths) {
     QVector<GitWorktree> worktrees;
     GitWorktree current;
+    const auto root = localPaths ? normalizedPath(currentRoot) : currentRoot;
 
     const QList<QByteArray> fields = output.split('\0');
     for (const QByteArray& field : fields) {
         if (field.isEmpty()) {
-            appendWorktree(worktrees, current, currentRoot);
+            appendWorktree(worktrees, current, root, localPaths);
         } else if (field.startsWith("worktree ")) {
             if (!current.path.isEmpty()) {
-                appendWorktree(worktrees, current, currentRoot);
+                appendWorktree(worktrees, current, root, localPaths);
             }
             current.path = QString::fromUtf8(field.mid(9));
         } else if (field.startsWith("HEAD ")) {
@@ -140,7 +144,7 @@ QVector<GitWorktree> parseWorktrees(const QByteArray& output, const QString& cur
             current.prunable = true;
         }
     }
-    appendWorktree(worktrees, current, currentRoot);
+    appendWorktree(worktrees, current, root, localPaths);
     return worktrees;
 }
 

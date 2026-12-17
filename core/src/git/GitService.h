@@ -23,6 +23,13 @@ class GitService final : public QObject {
     [[nodiscard]] const QVector<GitWorktree>& worktrees() const noexcept;
     [[nodiscard]] static QString canonicalEntryPath(const QString& path);
 
+    using CommandCallback = std::function<void(int exitCode, const QByteArray& output,
+                                               const QByteArray& error, bool completedNormally)>;
+
+    // A foreign runner owns filesystem resolution and never falls back to local Git.
+    using Runner = std::function<void(const QStringList&, const QString&, CommandCallback)>;
+    void setRunner(Runner runner);
+
     void setWorkspacePath(const QString& path);
     void refresh();
     void scheduleRefresh(int delayMilliseconds = 400);
@@ -50,11 +57,10 @@ class GitService final : public QObject {
     void errorOccurred(const QString& message);
 
   private:
-    using CommandCallback = std::function<void(int exitCode, const QByteArray& output,
-                                               const QByteArray& error, bool completedNormally)>;
-
     void runGit(const QStringList& arguments, const QString& workingDirectory,
                 CommandCallback callback, int timeoutMilliseconds = 10000);
+    [[nodiscard]] QString resolveEntryPath(const QString& path) const;
+    [[nodiscard]] QString resolveWorkspacePath(const QString& path) const;
     [[nodiscard]] QStringList repositoryArguments() const;
     [[nodiscard]] bool isUntracked(const QString& relativePath) const;
     void watchGitState();
@@ -62,6 +68,7 @@ class GitService final : public QObject {
     void runMutation(const QString& operation, const QStringList& arguments);
     bool mutationRunning_{false};
 
+    Runner runner_;
     QString gitExecutable_;
     QString workspacePath_;
     QString repositoryRoot_;

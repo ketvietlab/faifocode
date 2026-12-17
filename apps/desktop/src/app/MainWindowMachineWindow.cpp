@@ -5,6 +5,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineFileSystem.h"
+#include "git/GitService.h"
 #include "workspace/ActivityBar.h"
 
 #include "FaifoButton.h"
@@ -39,12 +40,34 @@ void MainWindow::setupMachineWindow() {
     // Nothing on the machine is opened from This Mac's file dialogs or recent folders. Files are
     // read and saved through the machine's daemon (phase 3).
     machineFiles_ = new MachineFileSystem(machine_.daemon.data(), machine_.name, this);
-    for (QAction* action : {sourceControlAction_, terminalAction_}) {
-        if (action == nullptr)
-            continue;
-        action->setEnabled(false);
-        action->setToolTip(notOnMachine);
-    }
+    git_->setRunner([this](const QStringList& args, const QString& root,
+                           GitService::CommandCallback done) {
+        const auto reason = machineGitUnavailableReason();
+        if (!reason.isEmpty()) {
+            done(-1, {}, reason.toUtf8(), false);
+            return;
+        }
+        machine_.daemon->call(
+            QStringLiteral("git.run"),
+            {{"path", root}, {"arguments", QJsonArray::fromStringList(args)}}, {}, -1,
+            [service = QPointer<GitService>(git_),
+             done = std::move(done)](const QJsonObject& result, const QString& error) {
+                if (!service)
+                    return;
+                if (!error.isEmpty()) {
+                    done(-1, {}, error.toUtf8(), false);
+                    return;
+                }
+                done(result.value("exit_code").toInt(-1),
+                     QByteArray::fromBase64(result.value("stdout_base64").toString().toLatin1()),
+                     QByteArray::fromBase64(result.value("stderr_base64").toString().toLatin1()),
+                     true);
+            });
+    });
+    connect(machineFiles_, &MachineFileSystem::directoryChanged, git_,
+            [this] { git_->scheduleRefresh(); });
+    terminalAction_->setEnabled(false);
+    terminalAction_->setToolTip(notOnMachine);
     activityBar_->showMachine(machine_.id);
     activityBar_->setAddsOnMachine(true);
     activityBar_->setRemoteMachineSelected(true);
@@ -53,17 +76,61 @@ void MainWindow::setupMachineWindow() {
         return;
     const QPointer<MainWindow> window(this);
     connect(daemon, &remote::DaemonClient::readyChanged, this, [window](const bool ready) {
-        if (window && ready)
+        if (!window)
+            return;
+        const auto path =
+            window->fileContextRoot_.isEmpty() ? window->workspaceRoot_ : window->fileContextRoot_;
+        window->git_->setWorkspacePath(ready ? path : QString{});
+        window->updateGitActions();
+        if (ready)
             window->refreshMachineRepositories();
     });
     connect(daemon, &remote::DaemonClient::noticeReceived, this,
             [window](const QString& type, const QJsonObject&) {
-                if (window && type == QStringLiteral("workspace.repository.changed"))
+                if (!window)
+                    return;
+                if (type == QStringLiteral("workspace.repository.changed"))
                     window->refreshMachineRepositories();
+                if (type == QStringLiteral("workspace.repository.changed") ||
+                    type == QStringLiteral("workspace.git.changed"))
+                    window->git_->scheduleRefresh();
             });
     if (daemon->isReady())
         refreshMachineRepositories();
     setAgentWorkspaceVisible(true);
+}
+
+void MainWindow::selectMachineGitWorktree(const QString& path) {
+    const auto reason = machineGitUnavailableReason();
+    if (!reason.isEmpty()) {
+        statusBar()->showMessage(reason, 6000);
+        return;
+    }
+    if (machineRepositoryByWorktree_.contains(path)) {
+        setFileContextWorktree(path);
+        return;
+    }
+    const auto requestRoot = git_->snapshot().repositoryRoot;
+    machine_.daemon->call(QStringLiteral("workspace.register"), {{"path", path}}, {}, -1,
+                          [window = QPointer<MainWindow>(this),
+                           requestRoot](const QJsonObject& reply, const QString& error) {
+                              if (!window || window->git_->snapshot().repositoryRoot != requestRoot)
+                                  return;
+                              if (error.isEmpty())
+                                  window->setFileContextWorktree(reply.value("path").toString());
+                              else
+                                  window->statusBar()->showMessage(error, 6000);
+                          });
+}
+
+QString MainWindow::machineGitUnavailableReason() const {
+    if (!machine_.isRemote())
+        return {};
+    if (!machine_.daemon || !machine_.daemon->isReady())
+        return tr("%1 is not connected.").arg(machine_.name);
+    if (!machine_.daemon->hasFeature(QStringLiteral("git/1")))
+        return tr("Update FaifoEngine on this machine.");
+    return {};
 }
 
 bool MainWindow::refuseOnMachine(const QString& surface, const QString& reason) {

@@ -729,9 +729,12 @@ QString GitDiffView::filePath() const { return filePath_; }
 
 GitDiffMode GitDiffView::mode() const noexcept { return mode_; }
 
+void GitDiffView::setRemoteFile(const bool remote) { remoteFile_ = remote; }
+
 void GitDiffView::setDiff(const QString& filePath, const GitDiffMode mode, const QString& diff,
                           const ThemePalette& palette) {
-    const bool markdown = QString::fromLatin1(syntaxDefinitionForPath(filePath).name) == "markdown";
+    const bool markdown =
+        !remoteFile_ && QString::fromLatin1(syntaxDefinitionForPath(filePath).name) == "markdown";
     markdownModes_->configure(filePath, palette, markdown);
     if (markdown) {
         markdownModes_->setAvailable(false, "Loading Markdown…");
@@ -741,7 +744,7 @@ void GitDiffView::setDiff(const QString& filePath, const GitDiffMode mode, const
     mode_ = mode;
     rawDiff_ = diff;
     palette_ = palette;
-    openButton_->setEnabled(QFileInfo::exists(filePath_));
+    openButton_->setEnabled(remoteFile_ || QFileInfo::exists(filePath_));
     model_->setHideUnchangedRows(hideUnchangedRows_);
     model_->setDiff(diff);
     model_->applyTheme(palette, scheme_.get());
@@ -768,9 +771,9 @@ void GitDiffView::applyEditorSettings(const EditorSettings& settings) {
 void GitDiffView::applyTheme(const ThemePalette& palette) {
     scheme_.reset();
     palette_ = palette;
-    markdownModes_->configure(filePath_, palette,
-                              QString::fromLatin1(syntaxDefinitionForPath(filePath_).name) ==
-                                  "markdown");
+    markdownModes_->configure(
+        filePath_, palette,
+        !remoteFile_ && QString::fromLatin1(syntaxDefinitionForPath(filePath_).name) == "markdown");
     model_->applyTheme(palette, scheme_.get());
     model_->applySyntax(filePath_, *syntaxEngine_, palette, scheme_.get());
 }
@@ -778,9 +781,9 @@ void GitDiffView::applyTheme(const ThemePalette& palette) {
 void GitDiffView::applyColorScheme(const ColorScheme& scheme) {
     scheme_ = std::make_shared<const ColorScheme>(resolveColorScheme(scheme));
     palette_ = colorSchemePalette(*scheme_);
-    markdownModes_->configure(filePath_, palette_,
-                              QString::fromLatin1(syntaxDefinitionForPath(filePath_).name) ==
-                                  "markdown");
+    markdownModes_->configure(
+        filePath_, palette_,
+        !remoteFile_ && QString::fromLatin1(syntaxDefinitionForPath(filePath_).name) == "markdown");
     markdownModes_->applyColorScheme(*scheme_);
     model_->applyTheme(palette_, scheme_.get());
     model_->applySyntax(filePath_, *syntaxEngine_, palette_, scheme_.get());

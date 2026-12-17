@@ -573,6 +573,9 @@ class MainWindow final : public QMainWindow {
     std::function<bool(const QString& machineId)> machineWindowOpener_;
     // In a machine window, says that `surface` is not available there yet and returns true;
     // returns false in a This Mac window.
+    void selectMachineGitWorktree(const QString& path);
+    [[nodiscard]] QString machineGitUnavailableReason() const;
+    [[nodiscard]] QString gitPathForWindow(const QString& path) const;
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.

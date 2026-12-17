@@ -9,6 +9,7 @@
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "editor/EditorWidget.h"
+#include "git/GitService.h"
 #include "machine/MachineComposition.h"
 #include "machine/MachineSelection.h"
 #include "machine/MachineWorkspaceView.h"
@@ -40,6 +41,7 @@
 #include <QTreeView>
 #include <QtTest>
 
+#include <algorithm>
 #include <memory>
 
 // #419 end to end (ADR 0119): Connections connects a Linux machine, the picker selects it and
@@ -473,15 +475,23 @@ class MachineEndToEndTest final : public QObject {
 
     // ADR 0144: with the app's window registry, picking a machine reached over SSH opens its
     // own window. That window is the same workbench over the machine's daemon: its sidebar lists
-    // the machine's conversations, a turn goes to the machine's provider, the surfaces that
-    // still read This Mac refuse, and it closes when Connections forgets the machine.
+    // the machine's conversations, a turn goes to its provider, Files and Git use the
+    // SSH-forwarded daemon, and Connections closes the window when it forgets the machine.
     void aLinuxMachineOverSshOpensItsOwnWindow() {
         SshFixture fixture;
         if (!fixture.start(true, false))
             QSKIP(qPrintable(fixture.skip));
         fixture.trust(fixture.hostKey);
-        const QString worktree = fixture.path("worktree");
-        QVERIFY(QDir().mkpath(worktree));
+        QVERIFY(QDir().mkpath(fixture.path("worktree")));
+        const QString worktree = QFileInfo(fixture.path("worktree")).canonicalFilePath();
+        QVERIFY(!worktree.isEmpty());
+        const auto repositoryGit = [&worktree](const QStringList& args) {
+            return QProcess::execute("git", QStringList{"-C", worktree} + args);
+        };
+        QCOMPARE(repositoryGit({"init", "-q", "-b", "machine-test"}), 0);
+        QCOMPARE(repositoryGit({"config", "user.name", "Machine Test"}), 0);
+        QCOMPARE(repositoryGit({"config", "user.email", "test@example.invalid"}), 0);
+        QCOMPARE(repositoryGit({"commit", "-qm", "Initial state", "--allow-empty"}), 0);
         LoopbackDaemon daemon(fixture);
         QVERIFY(daemon.start());
         const SshTarget target{"fixture", {}, 0};
@@ -636,20 +646,71 @@ class MachineEndToEndTest final : public QObject {
             QCOMPARE(notes.readAll(), QByteArray("two\n"));
         }
 
-        // What has not moved to the machine refuses there and keeps the conversation.
+        auto* machineFiles = notesEditor->document().fileSystem();
+        const auto scratch = worktree + "/scratch";
+        QVERIFY(machineFiles->makeDirectory(scratch).ok);
+        QVERIFY(machineFiles->write(scratch + "/new.txt", "new\n", {}, true).ok);
+        Document copy;
+        copy.setFileSystem(machineFiles);
+        const auto loaded = copy.load(worktree + "/notes.md");
+        QVERIFY(loaded.ok);
+        QCOMPARE(loaded.content, QByteArray("two\n"));
+        QVERIFY(copy.saveAs(scratch + "/saved-as.md", loaded.content).ok);
+        QVERIFY(machineFiles->rename(scratch + "/saved-as.md", scratch + "/renamed.md").ok);
+        QCOMPARE(machineFiles->read(scratch + "/renamed.md").bytes, QByteArray("two\n"));
+        Document stale;
+        stale.setFileSystem(machineFiles);
+        QVERIFY(stale.load(scratch + "/renamed.md").ok);
+        {
+            QFile changed(scratch + "/renamed.md");
+            QVERIFY(changed.open(QIODevice::WriteOnly) && changed.write("server edit\n") == 12);
+        }
+        QVERIFY(!stale.save("stale overwrite\n").ok);
+        QCOMPARE(machineFiles->read(scratch + "/renamed.md").bytes, QByteArray("server edit\n"));
+        QVERIFY(!machineFiles
+                     ->write(scratch + "/large.bin",
+                             QByteArray(machineFiles->maximumFileBytes() + 1, 'x'), {}, true)
+                     .ok);
+        files->refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(fileRow("scratch").isValid(), patience);
+
+        auto* gitService = remote->findChild<GitService*>();
+        QVERIFY(gitService != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(gitService->snapshot().isRepository(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::any_of(gitService->snapshot().files.cbegin(), gitService->snapshot().files.cend(),
+                        [](const auto& entry) { return entry.path == "notes.md"; }),
+            patience);
+        QSignalSpy diffs(gitService, &GitService::diffReady);
+        QSignalSpy mutations(gitService, &GitService::mutationFinished);
+        const auto notesPath = worktree + "/notes.md";
+        gitService->requestDiff(notesPath, GitDiffMode::Unstaged);
+        QTRY_COMPARE_WITH_TIMEOUT(diffs.size(), 1, patience);
+        QVERIFY(diffs.takeFirst().at(2).toString().contains(QStringLiteral("+two")));
+        gitService->stageFile(notesPath);
+        QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 1, patience);
+        QVERIFY2(mutations.first().at(1).toBool(), qPrintable(mutations.first().at(2).toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::any_of(gitService->snapshot().files.cbegin(), gitService->snapshot().files.cend(),
+                        [](const auto& entry) {
+                            return entry.path == "notes.md" && entry.hasStagedChange();
+                        }),
+            patience);
+        gitService->requestDiff(notesPath, GitDiffMode::Staged);
+        QTRY_COMPARE_WITH_TIMEOUT(diffs.size(), 1, patience);
+        QVERIFY(diffs.takeFirst().at(2).toString().contains(QStringLiteral("+two")));
+        gitService->commitStaged(QStringLiteral("Save machine notes"));
+        QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 2, patience);
+        QVERIFY2(mutations.last().at(1).toBool(), qPrintable(mutations.last().at(2).toString()));
+
         emit remoteBar->modeRequested(ActivityBar::Mode::SourceControl);
-        QVERIFY(remote->statusBar()->currentMessage().contains(
-            QStringLiteral("Not available on Linux machines yet.")));
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
         QTRY_VERIFY_WITH_TIMEOUT(shown(agent), patience);
-        // The conversation's view switch is there; Git and Editor refuse and keep the chat.
         QVERIFY(agent->conversationViewsEnabled());
         auto* gitView = remote->findChild<QAction*>(QStringLiteral("gitViewAction"));
         QVERIFY(gitView != nullptr);
         gitView->trigger();
-        QVERIFY(remote->statusBar()->currentMessage().startsWith(QStringLiteral("Git View: ")));
-        QCOMPARE(agent->conversationView(), QStringLiteral("chat"));
-        QVERIFY(shown(agent));
+        QTRY_COMPARE_WITH_TIMEOUT(agent->conversationView(), QStringLiteral("git"), patience);
 
         // Add repository asks for a path on the machine; its daemon registers the checkout
         // and the window opens it. A folder that is not a checkout's root keeps the dialog.

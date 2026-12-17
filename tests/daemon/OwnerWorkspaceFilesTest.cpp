@@ -3,6 +3,7 @@
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
+#include "workspace/OwnerWorkspaceGit.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -44,6 +45,91 @@ class OwnerWorkspaceFilesTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void gitRunsOnlyApprovedFormsInTheRegisteredCheckout() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        QVERIFY(QDir().mkpath(root));
+        const auto git = [&root](const QStringList& args) {
+            return QProcess::execute("git", QStringList{"-C", root} + args);
+        };
+        QCOMPARE(git({"init", "-q"}), 0);
+        QCOMPARE(git({"config", "user.name", "Test Author"}), 0);
+        QCOMPARE(git({"config", "user.email", "test@example.invalid"}), 0);
+        QCOMPARE(git({"config", "filter.test.clean", "false"}), 0);
+        QCOMPARE(git({"config", "filter.test.required", "true"}), 0);
+        QVERIFY(writeFile(root + "/.gitattributes", "*.bin filter=test\n"));
+        QVERIFY(writeFile(root + "/-sample.bin", QByteArray("a\0b", 3)));
+        const QStringList pin{"--git-dir", root + "/.git", "--work-tree", root};
+        const auto payload = [](const QString& path, const QStringList& args) {
+            return QJsonObject{{"path", path}, {"arguments", QJsonArray::fromStringList(args)}};
+        };
+        const auto call = [&](const QStringList& args) {
+            return runOwnerWorkspaceGit({root}, payload(root, pin + args));
+        };
+        const auto bytes = [](const QJsonObject& reply) {
+            return QByteArray::fromBase64(reply.value("stdout_base64").toString().toLatin1());
+        };
+        const auto exitCode = [](const QJsonObject& reply) {
+            return reply.value("exit_code").toInt(-1);
+        };
+        QCOMPARE(runOwnerWorkspaceGit({root},
+                                      payload(directory.path(), {"rev-parse", "--show-toplevel"}))
+                     .value("error_code")
+                     .toString(),
+                 QString("invalid_worktree"));
+        for (const auto& unsafe :
+             QList<QStringList>{{"config", "--list"},
+                                {"commit", "--amend", "-m", "change"},
+                                {"restore", "--worktree", "--", ":(literal)-sample.bin"},
+                                {"add", "--", ":(literal)../out"},
+                                {"add", "--", ":(glob)*"},
+                                {"diff", "--no-ext-diff", "--no-color", "--submodule=short",
+                                 "--no-index", "--", "/dev/null", directory.filePath("out")}})
+            QCOMPARE(call(unsafe).value("error_code").toString(), QString("invalid_git_arguments"));
+        auto badPin = pin;
+        badPin[1] = directory.filePath("out");
+        QCOMPARE(
+            runOwnerWorkspaceGit({root}, payload(root, badPin + QStringList{"commit", "-m", "x"}))
+                .value("error_code")
+                .toString(),
+            QString("invalid_git_arguments"));
+
+        const auto status =
+            call({"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"});
+        QCOMPARE(exitCode(status), 0);
+        QVERIFY(bytes(status).split('\0').contains("? -sample.bin"));
+        QCOMPARE(exitCode(call({"add", "--", ":(literal)-sample.bin"})), 0);
+        QCOMPARE(bytes(call({"show", ":-sample.bin"})), QByteArray("a\0b", 3));
+        QCOMPARE(
+            exitCode(call({"rm", "--cached", "--ignore-unmatch", "--", ":(literal)-sample.bin"})),
+            0);
+        QCOMPARE(exitCode(call({"add", "--", ":(literal)-sample.bin"})), 0);
+        QCOMPARE(exitCode(call({"commit", "-m", "Record staged bytes"})), 0);
+        QCOMPARE(exitCode(call({"worktree", "list", "--porcelain", "-z"})), 0);
+        const auto linked = QFileInfo(directory.path()).canonicalFilePath() + "/linked";
+        QCOMPARE(git({"worktree", "add", "-qb", "linked", linked}), 0);
+        QCOMPARE(exitCode(runOwnerWorkspaceGit(
+                     {root, linked},
+                     payload(linked, {"rev-parse", "--show-toplevel", "--absolute-git-dir"}))),
+                 0);
+        QCOMPARE(runOwnerWorkspaceGit({root}, payload(linked, {"rev-parse", "--show-toplevel"}))
+                     .value("error_code")
+                     .toString(),
+                 QString("invalid_worktree"));
+        QVERIFY(protocol::features(protocol::currentMinor).contains(QStringLiteral("git/1")));
+
+        LocalJournal journal(directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QCOMPARE(host.handleCommand(
+                         request("git.run", payload(root, pin + QStringList{"commit", "-m", "x"})),
+                         "cloud-control-v2")
+                     .value("error_code")
+                     .toString(),
+                 QString("forbidden"));
+    }
+
     void theOwnerListsReadsAndWritesARegisteredCheckout() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
         const QString root = QFileInfo(directory.filePath("repo")).absoluteFilePath();

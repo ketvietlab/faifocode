@@ -117,10 +117,9 @@ void MainWindow::installConversationViewActions(QMenu* viewMenu) {
 }
 
 bool MainWindow::conversationViewsAvailable() const {
-    // A remote machine's conversation has its own workspace and keeps the chat.
-    // ADR 0144: a machine window keeps the chat until Git and the editor reach the machine.
-    return agentWorkspace_ != nullptr && selectedMachineId_ == QStringLiteral("local") &&
-           !machine_.isRemote() && !agentWorkspace_->transcriptOnly();
+    return agentWorkspace_ != nullptr &&
+           (machine_.isRemote() || selectedMachineId_ == QStringLiteral("local")) &&
+           !agentWorkspace_->transcriptOnly();
 }
 
 QString MainWindow::conversationViewKey() const {
@@ -137,12 +136,14 @@ View MainWindow::conversationView() const {
 }
 
 void MainWindow::showConversationView(const View view, const bool fillEditor) {
-    // ADR 0144: a machine window offers the switch, but Git and Editor wait for Git and the
-    // files to reach the machine; the switch stays on Chat.
-    if (view != View::Chat &&
-        refuseOnMachine(view == View::Git ? tr("Git View") : tr("Editor View"))) {
-        applyConversationView();
-        return;
+    if (machine_.isRemote() && view != View::Chat) {
+        const auto reason = view == View::Git ? machineGitUnavailableReason()
+                                              : tr("Not available on Linux machines yet.");
+        if (!reason.isEmpty() &&
+            refuseOnMachine(view == View::Git ? tr("Git View") : tr("Editor View"), reason)) {
+            applyConversationView();
+            return;
+        }
     }
     if (compactConversationWindow_ && view != View::Chat)
         setCompactConversationWindow(false);
@@ -195,9 +196,7 @@ void MainWindow::applyConversationView() {
     if (agentWorkspace_ == nullptr)
         return;
     const View view = conversationView();
-    // A machine window shows the switch too; showConversationView refuses its Git and Editor.
-    const bool switchShown =
-        conversationViewsAvailable() || (machine_.isRemote() && !agentWorkspace_->transcriptOnly());
+    const bool switchShown = conversationViewsAvailable();
     agentWorkspace_->setConversationView(conversation_view::name(view),
                                          switchShown && !compactConversationWindow_);
     for (QAction* action : std::as_const(conversationViewActions_)) {
@@ -310,7 +309,7 @@ void MainWindow::scheduleConversationViewLayout() {
 bool MainWindow::showConversationSourceControl() {
     // Source Control lives in the conversation's Git view; a folder without Git, or a remote
     // machine, keeps the Source Control screen.
-    if (selectedMachineId_ != QStringLiteral("local") || !gitSnapshot_.isRepository())
+    if (!conversationViewsAvailable() || !gitSnapshot_.isRepository())
         return false;
     showConversationView(View::Git);
     return conversationView() == View::Git;

@@ -408,10 +408,10 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
         return false;
     }
     auto* detailTabs = ensureAgentDetailTabs();
-    const QString absolutePath = normalizedPath(filePath);
+    const QString absolutePath = gitPathForWindow(filePath);
     for (int index = 0; index < detailTabs->count(); ++index) {
         auto* existing = qobject_cast<GitDiffView*>(detailTabs->widget(index));
-        if (existing != nullptr && normalizedPath(existing->filePath()) == absolutePath &&
+        if (existing != nullptr && gitPathForWindow(existing->filePath()) == absolutePath &&
             existing->mode() == mode) {
             existing->setDiff(absolutePath, mode, diff, theme_.palette());
             existing->applyColorScheme(theme_.colorScheme());
@@ -423,6 +423,7 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
     }
 
     auto* diffView = new GitDiffView(detailTabs);
+    diffView->setRemoteFile(machine_.isRemote());
     diffView->applyEditorSettings(appearanceSettings_.editor);
     diffView->setDiff(absolutePath, mode, diff, theme_.palette());
     diffView->applyColorScheme(theme_.colorScheme());

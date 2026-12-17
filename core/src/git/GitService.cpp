@@ -10,6 +10,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -26,12 +27,12 @@ struct CommandState final {
     bool outputTooLarge{false};
 };
 
-QString gitPath(QByteArray output) {
+QString gitPath(QByteArray output, const bool localPath) {
     // Git terminates each raw path with a newline. Whitespace in the path is significant.
     if (output.endsWith('\n')) {
         output.chop(1);
     }
-    return QFile::decodeName(output);
+    return localPath ? QFile::decodeName(output) : QString::fromUtf8(output);
 }
 
 QString normalizedPath(const QString& path) {
@@ -106,15 +107,28 @@ GitService::~GitService() {
     }
 }
 
-bool GitService::isAvailable() const noexcept { return !gitExecutable_.isEmpty(); }
+bool GitService::isAvailable() const noexcept { return runner_ || !gitExecutable_.isEmpty(); }
 
 const GitSnapshot& GitService::snapshot() const noexcept { return snapshot_; }
 
 const QVector<GitWorktree>& GitService::worktrees() const noexcept { return worktrees_; }
 
+void GitService::setRunner(Runner runner) {
+    runner_ = std::move(runner);
+    setWorkspacePath(workspacePath_);
+}
+
+QString GitService::resolveWorkspacePath(const QString& path) const {
+    return runner_ && !path.isEmpty() ? QDir::cleanPath(path) : normalizedPath(path);
+}
+
+QString GitService::resolveEntryPath(const QString& path) const {
+    return runner_ ? resolveWorkspacePath(path) : entryPath(path);
+}
+
 void GitService::setWorkspacePath(const QString& path) {
     refreshTimer_->stop();
-    workspacePath_ = normalizedPath(path);
+    workspacePath_ = resolveWorkspacePath(path);
     repositoryRoot_.clear();
     gitDirectory_.clear();
     watchGitState();
@@ -148,7 +162,7 @@ void GitService::setWorkspacePath(const QString& path) {
                 }
                 return;
             }
-            const QString root = normalizedPath(gitPath(output));
+            const QString root = resolveWorkspacePath(gitPath(output, !runner_));
             if (root.isEmpty() || !isInside(workspace, root)) {
                 emit errorOccurred(tr("Git resolved an unrelated worktree for the open folder."));
                 return;
@@ -166,7 +180,7 @@ void GitService::setWorkspacePath(const QString& path) {
                            emit errorOccurred(QString::fromUtf8(dirError).trimmed());
                            return;
                        }
-                       const QString directory = gitPath(dirOutput.mid(rootLine.size()));
+                       const QString directory = gitPath(dirOutput.mid(rootLine.size()), !runner_);
                        // The checkout can disappear during discovery. Git would then resolve
                        // both paths against a parent repo, which must not supply our index.
                        if (!dirOutput.startsWith(rootLine) || !QDir::isAbsolutePath(directory)) {
@@ -174,7 +188,7 @@ void GitService::setWorkspacePath(const QString& path) {
                            return;
                        }
                        repositoryRoot_ = root;
-                       gitDirectory_ = normalizedPath(directory);
+                       gitDirectory_ = resolveWorkspacePath(directory);
                        watchGitState();
                        refresh();
                    });
@@ -211,7 +225,7 @@ void GitService::refresh() {
                    emit errorOccurred(QString::fromUtf8(error).trimmed());
                    return;
                }
-               snapshot_ = git_parser::parseStatus(output, root);
+               snapshot_ = git_parser::parseStatus(output, root, !runner_);
                emit snapshotChanged(snapshot_);
            });
 
@@ -229,7 +243,7 @@ void GitService::refresh() {
                    emit errorOccurred(QString::fromUtf8(error).trimmed());
                    return;
                }
-               worktrees_ = git_parser::parseWorktrees(output, root);
+               worktrees_ = git_parser::parseWorktrees(output, root, !runner_);
                emit worktreesChanged(worktrees_);
            });
 }
@@ -248,7 +262,7 @@ void GitService::requestDiff(const QString& filePath, const GitDiffMode mode) {
         return;
     }
 
-    const QString absolutePath = entryPath(filePath);
+    const QString absolutePath = resolveEntryPath(filePath);
     if (absolutePath.isEmpty() || !isInside(absolutePath, repositoryRoot_)) {
         emit diffReady(filePath, mode, {},
                        QStringLiteral("The file is outside the active repository."));
@@ -267,15 +281,22 @@ void GitService::requestDiff(const QString& filePath, const GitDiffMode mode) {
     const bool unbornHead = snapshot_.head == QStringLiteral("(initial)");
     const bool combinedWithoutHead = unbornHead && mode == GitDiffMode::Combined;
     const QFileInfo entry(absolutePath);
-    const bool entryOnDisk = entry.isSymLink() || entry.exists();
+    const bool entryOnDisk = runner_
+                                 ? std::none_of(snapshot_.files.cbegin(), snapshot_.files.cend(),
+                                                [&](const auto& file) {
+                                                    return file.path == relativePath &&
+                                                           file.worktreeCode == QLatin1Char('D');
+                                                })
+                                 : entry.isSymLink() || entry.exists();
     if (combinedWithoutHead && !entryOnDisk) {
         emit diffReady(filePath, mode, {}, {});
         return;
     }
     if ((mode != GitDiffMode::Staged && isUntracked(relativePath)) ||
-        (combinedWithoutHead && (entry.isSymLink() || entry.isFile()))) {
-        arguments.append(
-            {QStringLiteral("--no-index"), QStringLiteral("--"), nullDeviceForGit(), absolutePath});
+        (combinedWithoutHead && (runner_ || entry.isSymLink() || entry.isFile()))) {
+        arguments.append({QStringLiteral("--no-index"), QStringLiteral("--"),
+                          runner_ ? QStringLiteral("/dev/null") : nullDeviceForGit(),
+                          absolutePath});
         acceptedDifferenceExitCode = 1;
     } else {
         arguments.append(QStringLiteral("--find-renames"));
@@ -321,7 +342,7 @@ void GitService::requestDiff(const QString& filePath, const GitDiffMode mode) {
 }
 
 void GitService::requestBaseContent(const QString& filePath) {
-    const QString absolutePath = entryPath(filePath);
+    const QString absolutePath = resolveEntryPath(filePath);
     if (repositoryRoot_.isEmpty() || absolutePath.isEmpty() ||
         !isInside(absolutePath, repositoryRoot_)) {
         emit baseContentReady(filePath, false, {});
@@ -351,6 +372,11 @@ void GitService::runGit(const QStringList& arguments, const QString& workingDire
                         CommandCallback callback, const int timeoutMilliseconds) {
     if (!isAvailable()) {
         callback(-1, {}, QByteArray("Git executable was not found."), false);
+        return;
+    }
+
+    if (runner_) {
+        runner_(arguments, workingDirectory, std::move(callback));
         return;
     }
 
@@ -421,7 +447,7 @@ void GitService::runGit(const QStringList& arguments, const QString& workingDire
 
 void GitService::watchGitState() {
     QStringList desired;
-    if (!gitDirectory_.isEmpty()) {
+    if (!runner_ && !gitDirectory_.isEmpty()) {
         // The folder sees index and HEAD being replaced; logs/HEAD is appended for every
         // commit, checkout and reset, including branch moves that leave HEAD itself unchanged.
         desired.append(gitDirectory_);

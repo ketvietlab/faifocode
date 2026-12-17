@@ -186,6 +186,7 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
     }
 
     gitChanges_ = new GitChangesPanel(workspaceSplit_);
+    gitChanges_->setFileSystem(machineFiles_);
     gitChanges_->setAttribute(Qt::WA_StyledBackground, true);
     workspaceSplit_->insertWidget(0, gitChanges_);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(gitChanges_), 0);
@@ -214,8 +215,11 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
 }
 
 void MainWindow::setSourceControlVisible(const bool visible) {
-    if (visible && refuseOnMachine(tr("Source Control")))
-        return;
+    if (visible) {
+        const auto reason = machineGitUnavailableReason();
+        if (!reason.isEmpty() && refuseOnMachine(tr("Source Control"), reason))
+            return;
+    }
     if (visible) {
         hideUtilityWorkspaces();
         setRemoteWorkspaceVisible(false);
@@ -272,6 +276,13 @@ void MainWindow::openFileDiff(const QString& filePath) { requestFileDiff(filePat
 
 void MainWindow::openTranscriptFile(const QString& path, bool diff) {
     pendingTranscriptDiff_.clear();
+    if (machine_.isRemote()) {
+        if (diff)
+            requestFileDiff(path);
+        else
+            openFile(path);
+        return;
+    }
     // Use the nearest checkout, including linked worktrees whose .git is a file.
     QDir folder(QFileInfo(path).absolutePath());
     QString checkout;
@@ -307,18 +318,22 @@ void MainWindow::requestFileDiff(const QString& filePath, const GitDiffMode mode
     // GitService answers only the newest request, so only it can be an agent's.
     agentDiffRequests_.clear();
     if (agentWorkspaceMode_)
-        agentDiffRequests_.insert(normalizedPath(filePath));
+        agentDiffRequests_.insert(gitPathForWindow(filePath));
     git_->requestDiff(filePath, mode);
 }
 
+QString MainWindow::gitPathForWindow(const QString& path) const {
+    return machine_.isRemote() && !path.isEmpty() ? QDir::cleanPath(path) : normalizedPath(path);
+}
+
 void MainWindow::showDiff(const QString& filePath, const GitDiffMode mode, const QString& diff) {
-    const QString absolutePath = normalizedPath(filePath);
+    const QString absolutePath = gitPathForWindow(filePath);
     if (showAgentDiff(absolutePath, mode, diff)) {
         return;
     }
     for (int index = 0; index < tabs_->count(); ++index) {
         auto* existing = qobject_cast<GitDiffView*>(tabs_->widget(index));
-        if (existing != nullptr && normalizedPath(existing->filePath()) == absolutePath &&
+        if (existing != nullptr && gitPathForWindow(existing->filePath()) == absolutePath &&
             existing->mode() == mode) {
             existing->setDiff(absolutePath, mode, diff, theme_.palette());
             existing->applyColorScheme(theme_.colorScheme());
@@ -329,6 +344,7 @@ void MainWindow::showDiff(const QString& filePath, const GitDiffMode mode, const
     }
 
     auto* diffView = new GitDiffView(this);
+    diffView->setRemoteFile(machine_.isRemote());
     diffView->applyEditorSettings(appearanceSettings_.editor);
     diffView->setDiff(absolutePath, mode, diff, theme_.palette());
     diffView->applyColorScheme(theme_.colorScheme());
@@ -376,7 +392,8 @@ void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
     if (repositoryDisplayRoot_.isEmpty())
         repositoryDisplayRoot_ = workspaceRoot_;
     scheduleSidebarRefresh();
-    atlasIndex_->scheduleRefresh();
+    if (!machine_.isRemote())
+        atlasIndex_->scheduleRefresh();
     if (gitChanges_ != nullptr) {
         gitChanges_->setSnapshot(snapshot);
     }
@@ -410,6 +427,11 @@ void MainWindow::updateGitSnapshot(const GitSnapshot& snapshot) {
 
 void MainWindow::updateWorktrees(const QVector<GitWorktree>& worktrees) {
     worktrees_ = worktrees;
+    if (machine_.isRemote()) {
+        rebuildWorktreeMenu();
+        updateGitActions();
+        return;
+    }
     QString primaryWorktree;
     for (const auto& worktree : worktrees_) {
         const QString gitMetadata = QDir(worktree.path).filePath(QStringLiteral(".git"));
@@ -474,15 +496,22 @@ void MainWindow::rebuildWorktreeMenu() {
         action->setChecked(worktree.current);
         action->setEnabled(!action->isChecked() && !worktree.bare && !worktree.prunable);
         action->setToolTip(worktree.path);
-        connect(action, &QAction::triggered, this,
-                [this, path = worktree.path] { setFileContextWorktree(path); });
+        connect(action, &QAction::triggered, this, [this, path = worktree.path] {
+            if (machine_.isRemote())
+                selectMachineGitWorktree(path);
+            else
+                setFileContextWorktree(path);
+        });
     }
 }
 
 void MainWindow::updateGitActions() {
     const bool repositoryOpen = gitSnapshot_.isRepository();
     gitMenu_->setEnabled(repositoryOpen);
-    sourceControlAction_->setEnabled(repositoryOpen);
+    const auto reason = machineGitUnavailableReason();
+    sourceControlAction_->setEnabled(repositoryOpen && reason.isEmpty());
+    if (machine_.isRemote())
+        sourceControlAction_->setToolTip(reason);
     viewDiffAction_->setEnabled(repositoryOpen && !currentWorkspaceRelativeFile().isEmpty());
     worktreeMenu_->setEnabled(repositoryOpen);
 }
@@ -541,12 +570,16 @@ void MainWindow::switchToWorktree(const QString& path) {
 }
 
 void MainWindow::setFileContextWorktree(const QString& path) {
-    // ADR 0144: Files show the conversation's worktree on the machine; Source Control is not
-    // there yet, and the path is never checked against This Mac.
     if (machine_.isRemote()) {
-        fileContextRoot_ = QDir::cleanPath(path);
+        if (path.isEmpty())
+            return;
+        const auto target = QDir::cleanPath(path);
+        if (target == (fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
+            return;
+        fileContextRoot_ = target;
         if (explorer_ != nullptr)
-            explorer_->setRootPath(fileContextRoot_);
+            explorer_->setRootPath(target);
+        git_->setWorkspacePath(target);
         return;
     }
     const QString target = normalizedPath(path);
@@ -598,8 +631,13 @@ QString MainWindow::currentWorkspaceRelativeFile() const {
     if (editor == nullptr || editor->document().isUntitled()) {
         return {};
     }
-    return relativePathWithin(editor->document().filePath(),
-                              fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_);
+    const auto root = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
+    if (machine_.isRemote()) {
+        const auto path = QDir(root).relativeFilePath(editor->document().filePath());
+        return path == ".." || path.startsWith("../") || QDir::isAbsolutePath(path) ? QString{}
+                                                                                    : path;
+    }
+    return relativePathWithin(editor->document().filePath(), root);
 }
 
 QString MainWindow::workspaceStateKey() const {

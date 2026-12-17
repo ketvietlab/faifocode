@@ -9,6 +9,7 @@
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "teams/TeamRemoteView.h"
+#include "workspace/ReadOnlyWorkspaceFiles.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -295,6 +296,149 @@ class CloudPrivacyTest final : public QObject {
         Access::upload(*c.client);
         QVERIFY(c.transport.bodies.isEmpty());
     }
+    void pairedDeviceReadsTheSavedCheckoutButCannotRunOwnerGit() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString root = QFileInfo(directory.path()).canonicalFilePath();
+        QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-qb", "phone-fixture"}), 0);
+        const auto writeFile = [&root](const QString& name, const QByteArray& bytes) {
+            QFile file(QDir(root).filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QVERIFY(writeFile("notes.md", "before desktop save\n"));
+        QVERIFY(writeFile(".gitignore", ".env\n*.sqlite*\n"));
+        QVERIFY(writeFile(".env", "TEST_SECRET=fixture\n"));
+        QCOMPARE(QProcess::execute("git", {"-C", root, "add", "--", "notes.md", ".gitignore"}), 0);
+        QCOMPARE(QProcess::execute("git", {"-C", root, "-c", "user.name=Fixture", "-c",
+                                           "user.email=test@example.invalid", "commit", "-qm",
+                                           "Initial notes"}),
+                 0);
+
+        Context fixture(directory.filePath("phone.sqlite"));
+        auto session = fixture.journal.sessions().first();
+        session.worktreePath = root;
+        QVERIFY(fixture.journal.upsertSession(session));
+        QVERIFY(fixture.journal.rememberWorktree(root));
+        fixture.start();
+        const auto ownerSave = fixture.host.handleCommand(
+            {{"message_id", "desktop-save"},
+             {"message_type", "fs.write"},
+             {"payload", QJsonObject{{"path", root + "/notes.md"},
+                                     {"content_base64", "YWZ0ZXIgZGVza3RvcCBzYXZlCg=="}}}},
+            "admin");
+        QVERIFY2(ownerSave.value("ok").toBool(),
+                 qPrintable(ownerSave.value("error_message").toString()));
+
+        const QByteArray salt(32, 's');
+        Access::pathSalt(*fixture.client, salt);
+        const auto id = [&](const QByteArray& kind) {
+            return QString::fromLatin1(QMessageAuthenticationCode::hash(kind + '\n' + root.toUtf8(),
+                                                                        salt,
+                                                                        QCryptographicHash::Sha256)
+                                           .toHex());
+        };
+        const WorkspaceFileScope scope{"owner-synthetic",   "workspace-synthetic",
+                                       "machine-synthetic", id("repository"),
+                                       id("worktree"),      root};
+        const auto revision = ReadOnlyWorkspaceFiles(scope).revision();
+        QVERIFY(!revision.isEmpty());
+        auto& crypto = Access::crypto(*fixture.client);
+        const auto keys = crypto.publicKeys();
+        Access::pinDevice(*fixture.client, "fixture-phone", 1, keys);
+        fixture.transport.statusForPath.insert("/v2/device-keys/fixture-phone/1", 200);
+        fixture.transport.responseForPath.insert(
+            "/v2/device-keys/fixture-phone/1",
+            QJsonDocument(QJsonObject{{"keys", keys}}).toJson(QJsonDocument::Compact));
+        const auto call = [&](const QString& commandId, const QString& kind,
+                              const QJsonObject& payload,
+                              const QString& expectedRevision = {}) -> QJsonObject {
+            QJsonObject command{
+                {"id", commandId},
+                {"kind", kind},
+                {"attempt", 1},
+                {"claimToken", "fixture-claim"},
+                {"idempotencyKey", commandId},
+                {"capability", "workspace.files.read"},
+                {"ownerSubjectId", scope.ownerSubjectId},
+                {"workspaceId", scope.workspaceId},
+                {"machineId", scope.machineId},
+                {"sessionId", session.id},
+                {"sessionGeneration", session.generation},
+                {"repositoryId", scope.repositoryId},
+                {"worktreeId", scope.worktreeId},
+                {"workspaceRevision", expectedRevision.isEmpty() ? revision : expectedRevision},
+                {"content", QJsonObject{{"keyId", "session-synthetic:1:1"},
+                                        {"keyEpoch", 1},
+                                        {"senderDeviceId", "fixture-phone"},
+                                        {"senderKeyVersion", 1}}}};
+            const auto encrypted =
+                crypto.encrypt(QJsonDocument(payload).toJson(QJsonDocument::Compact),
+                               Access::commandAad(*fixture.client, command), session.id,
+                               session.generation, 1, "fixture-phone", 1);
+            if (encrypted.isEmpty())
+                return {};
+            command.insert("content", encrypted);
+            const auto ack = "/v2/commands/" + commandId + "/ack";
+            fixture.transport.statusForPath.insert(ack, 200);
+            fixture.transport.responseForPath.insert(ack, R"({"status":"completed"})");
+            const auto before = fixture.transport.requests.size();
+            Access::execute(*fixture.client, command);
+            QJsonObject response;
+            if (!QTest::qWaitFor(
+                    [&] {
+                        for (qsizetype index = before; index < fixture.transport.requests.size();
+                             ++index)
+                            if (fixture.transport.requests.at(index).url().path() == ack) {
+                                response =
+                                    QJsonDocument::fromJson(fixture.transport.bodies.at(index))
+                                        .object();
+                                return true;
+                            }
+                        return false;
+                    },
+                    5000))
+                return {};
+            const auto content = response.value("encryptedResult").toObject();
+            const auto plain = crypto.decrypt(
+                content,
+                Access::resultAad(*fixture.client, command, 1, response.value("status").toString(),
+                                  response.value("resultCode").toString(), content),
+                CloudCrypto::fromBase64Url(keys.value("signingPublicKey").toString()), session.id,
+                session.generation);
+            if (plain.contains(root.toUtf8()))
+                return {};
+            return QJsonDocument::fromJson(plain).object();
+        };
+        const auto tree = call("phone-tree", "workspace.files.tree", {{"path", "."}, {"limit", 1}});
+        QVERIFY(tree.value("ok").toBool());
+        QCOMPARE(tree.value("entries").toArray().size(), 1);
+        QCOMPARE(tree.value("next_offset").toInt(-1), 1);
+        const auto next = call("phone-tree-next", "workspace.files.tree",
+                               {{"path", "."}, {"limit", 1}, {"offset", 1}});
+        QCOMPARE(next.value("entries").toArray().size(), 1);
+        QCOMPARE(next.value("next_offset").toInt(), -1);
+        const auto search =
+            call("phone-search", "workspace.files.search", {{"query", "desktop save"}});
+        QCOMPARE(search.value("matches").toArray().size(), 1);
+        const auto file = call("phone-file", "workspace.files.file", {{"path", "notes.md"}});
+        QCOMPARE(file.value("content").toString(), QString("after desktop save\n"));
+        const auto diff = call("phone-diff", "workspace.files.diff", {{"path", "notes.md"}});
+        QVERIFY(diff.value("content").toString().contains("+after desktop save"));
+        QVERIFY(
+            !call("phone-secret", "workspace.files.file", {{"path", ".env"}}).value("ok").toBool());
+        QCOMPARE(
+            call("phone-stale", "workspace.files.file", {{"path", "notes.md"}}, QString(64, u'0'))
+                .value("error_code")
+                .toString(),
+            QString("stale_revision"));
+        QCOMPARE(call("phone-write", "fs.write", {{"path", root + "/notes.md"}})
+                     .value("error_code")
+                     .toString(),
+                 QString("unknown_operation"));
+        QCOMPARE(call("phone-git", "git.run", {{"path", root}}).value("error_code").toString(),
+                 QString("unknown_operation"));
+    }
+
     void mobileForkReachesProviderInsteadOfGenericUnknownOperation() {
         QTemporaryDir dir;
         Context c(dir.filePath("fork.sqlite"));
