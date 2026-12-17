@@ -64,6 +64,21 @@ bool ProviderRuntimeStatus::supports(const QString& provider, const QString& cap
         .contains(capability);
 }
 
+QString ProviderRuntimeStatus::readyProvider(const QVariantMap& state, const QString& preferred) {
+    const QString wanted = preferred.isEmpty() ? QStringLiteral("codex") : preferred;
+    const QVariantMap providers = state.value(QStringLiteral("providers")).toMap();
+    const QVariantMap setups = state.value(QStringLiteral("setups")).toMap();
+    const auto ready = [&providers, &setups](const QString& provider) {
+        return providers.contains(provider) && !setups.contains(provider);
+    };
+    if (!state.value(QStringLiteral("gated")).toBool() || providers.isEmpty() || ready(wanted))
+        return wanted;
+    for (const auto* provider : {"codex", "claude", "cursor", "copilot"})
+        if (ready(QLatin1String(provider)))
+            return QLatin1String(provider);
+    return wanted;
+}
+
 bool ProviderRuntimeStatus::hasSetup(const QString& provider) const {
     return state_.value(QStringLiteral("setups")).toMap().contains(provider);
 }

@@ -373,6 +373,9 @@ class AgentSessionManager final : public QObject {
                          std::function<void(QJsonArray, QString, QString)> callback);
     void copyHistoryPage(const SessionPtr& session, int generation);
     void emitConfiguration(const SessionPtr& session);
+    // A conversation with no turn yet whose provider the user did not pick moves to one the
+    // machine can run when its remembered one cannot. Returns whether it moved.
+    bool settleDefaultProvider(const SessionPtr& session);
     void emitUsageSnapshot(const SessionPtr& session);
     void emitBackgroundTasks(const SessionPtr& session);
     void refreshBackgroundTaskMetadata(const SessionPtr& session);

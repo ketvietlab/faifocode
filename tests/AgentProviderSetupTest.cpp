@@ -1,6 +1,7 @@
 #include "AgentWorkspaceViewTest.h"
 #include "ModelProviderSelectProbe.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
 #include "agent/DaemonTranscriptProjection.h"
 #include "agent/ProviderRuntimeStatus.h"
 #include "agent/ProviderSetupGuide.h"
@@ -339,6 +340,78 @@ void AgentWorkspaceViewTest::modelPickerOpensTheProviderSetupGuide() {
     }
     view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(cursorReady()));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+}
+
+// A machine without Codex starts new conversations on the agent it has, in the daemon's order.
+void AgentWorkspaceViewTest::aNewConversationStartsOnAProviderTheMachineHas() {
+    using faifocode::ProviderRuntimeStatus;
+    const auto entry = [](const char* provider, const char* state) {
+        return QJsonObject{{"provider", provider},
+                           {"status", QString::fromLatin1(state) == "ready" ? "supported" : state},
+                           {"readiness", QJsonObject{{"state", state}}}};
+    };
+    const QVariantMap linux = ProviderRuntimeStatus::stateFrom(
+        {entry("codex", "missing"), entry("claude", "ready"), entry("cursor", "missing")},
+        QStringLiteral("build-box"));
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(linux, {}), QStringLiteral("claude"));
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(linux, "codex"), QStringLiteral("claude"));
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(linux, "claude"), QStringLiteral("claude"));
+
+    const QVariantMap everything = ProviderRuntimeStatus::stateFrom(
+        {entry("codex", "ready"), entry("claude", "ready"), entry("cursor", "ready")});
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(everything, "cursor"), QStringLiteral("cursor"));
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(everything, {}), QStringLiteral("codex"));
+
+    const QVariantMap cursorOnly = ProviderRuntimeStatus::stateFrom(
+        {entry("codex", "missing"), entry("claude", "missing"), entry("cursor", "ready")});
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(cursorOnly, "claude"), QStringLiteral("cursor"));
+
+    // With nothing installed, or before the daemon answers, the remembered one stays so its
+    // setup guide shows.
+    const QVariantMap none = ProviderRuntimeStatus::stateFrom(
+        {entry("codex", "missing"), entry("claude", "missing"), entry("cursor", "missing")});
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(none, "claude"), QStringLiteral("claude"));
+    QCOMPARE(ProviderRuntimeStatus::readyProvider(none, {}), QStringLiteral("codex"));
+    QCOMPARE(ProviderRuntimeStatus::readyProvider({{"gated", true}}, "codex"),
+             QStringLiteral("codex"));
+    QCOMPARE(ProviderRuntimeStatus::readyProvider({{"gated", false}}, "codex"),
+             QStringLiteral("codex"));
+}
+
+// A conversation moved to another provider has no model: the composer shows that provider's
+// default, never the model the previous provider left.
+void AgentWorkspaceViewTest::aProviderWithoutAModelShowsItsDefault() {
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.resize(1200, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    const auto model = [](const QString& id, const QString& provider, bool preferred) {
+        return QVariantMap{{"provider", provider},
+                           {"model", id},
+                           {"id", id},
+                           {"displayName", id},
+                           {"isDefault", preferred},
+                           {"defaultReasoningEffort", QString{}},
+                           {"supportedReasoningEfforts", QVariantList{}},
+                           {"permissions", faifocode::CodexAppServer::permissionProfiles()},
+                           {"defaultPermission", "workspace-write"}};
+    };
+    view.setConversationConfiguration({{"model", "astra"}, {"provider", "codex"}});
+    view.setModels({model("astra", "codex", true), model("sonnet", "claude", false),
+                    model("opus", "claude", true)});
+    QTRY_COMPARE(root->property("selectedModel").toString(), QStringLiteral("astra"));
+
+    view.setConversationConfiguration({{"model", ""}, {"provider", "claude"}});
+    QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("claude"));
+    QCOMPARE(root->property("selectedModel").toString(), QStringLiteral("opus"));
+
+    // Before its models load, the provider shows with no model of another one.
+    view.setConversationConfiguration({{"model", ""}, {"provider", "cursor"}});
+    QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("cursor"));
+    QCOMPARE(root->property("selectedModel").toString(), QString());
 }
 
 // #170 acceptance: every #169 state (the mock's `setup-*` fixtures) in light and dark, at

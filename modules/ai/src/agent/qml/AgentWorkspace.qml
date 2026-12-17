@@ -407,7 +407,17 @@ Item {
             efforts = []
             defaultEffort = ""
         } else if (configuredProvider) {
-            selectedProvider = configuredProvider
+            // No model yet: the provider's default, not a model another provider left behind.
+            const providerDefault = teamSwitchModel({provider: configuredProvider})
+            if (providerDefault) {
+                selectModel(providerDefault, false)
+            } else if (selectedProvider !== configuredProvider) {
+                selectedProvider = configuredProvider
+                selectedModel = ""
+                modelLabel = ""
+                efforts = []
+                defaultEffort = ""
+            }
         }
         const configuredEffort = switched ? (switched.effort || "") : (agentHost.conversationEffort || "")
         selectedEffort = configuredEffort || (model ? (defaultEffort || selectedEffort) : selectedEffort) || ""

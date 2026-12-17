@@ -95,6 +95,9 @@ struct AgentSessionManager::Session final {
     QString unsentTurnError;
     bool unsentTurnInFlight{false};
     QVariantMap options;
+    // The user picked this conversation's provider; until then a new conversation follows the
+    // providers the machine has (settleDefaultProvider).
+    bool providerChosen{false};
     QVector<QVariantMap> messages;
     QHash<QString, int> messageIndexByItem;
     // Every itemId row loaded from a daemon window, across all turns. Lets a late update

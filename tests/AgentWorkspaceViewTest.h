@@ -73,6 +73,8 @@ class AgentWorkspaceViewTest final : public QObject {
     void providerSetupClosesTheTurnTheProviderEnded();
     void claudeSignOutGuidesWithoutHoldingTheMessage();
     void modelPickerOpensTheProviderSetupGuide();
+    void aNewConversationStartsOnAProviderTheMachineHas();
+    void aProviderWithoutAModelShowsItsDefault();
     void everySetupStateRendersInBothThemesAndZooms();
     void trimmedTurnOpensStorageSettings();
     void compactionReadsAsAnEventLine();
