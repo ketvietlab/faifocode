@@ -107,7 +107,7 @@ class TeamProviderDialogTest final : public QObject {
         for (int index = 0; index < providers->count(); ++index)
             labels.append(providers->itemText(index));
         QCOMPARE(labels, (QStringList{"OpenAI – Codex", "Anthropic – Claude", "Anysphere – Cursor",
-                                      "GitHub – Copilot"}));
+                                      "GitHub – Copilot", "Google – Antigravity"}));
         const auto* items = qobject_cast<QStandardItemModel*>(providers->model());
         QVERIFY(items->item(providers->findData("codex"))->isEnabled());
         QVERIFY(!items->item(providers->findData("cursor"))->isEnabled());
