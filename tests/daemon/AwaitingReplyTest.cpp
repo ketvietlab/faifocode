@@ -334,9 +334,21 @@ class AwaitingReplyTest final : public QObject {
                                 {"label", "Allow both merges"},
                                 {"reply", flow == "claimed"
                                               ? "please hang after this fixture"
-                                              : "Merge #41 and #42 into integration."}};
+                                              : "Merge #41 and #42 into integration."},
+                                {"recommended", true}};
         const QJsonObject decline{
             {"id", "decline"}, {"label", "Decline"}, {"reply", "Do not merge #41 or #42."}};
+        // One choice may be recommended, as a boolean; the card shows it as the main button.
+        auto alsoRecommended = decline;
+        alsoRecommended.insert("recommended", true);
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, alsoRecommended}}})
+                     .value("ok")
+                     .toBool());
+        auto notBoolean = decline;
+        notBoolean.insert("recommended", "yes");
+        QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, notBoolean}}})
+                     .value("ok")
+                     .toBool());
         QVERIFY(!record({{"summary", 42}}).value("ok").toBool());
         QVERIFY(!record({{"summary", summary}, {"choices", QJsonObject{}}}).value("ok").toBool());
         QVERIFY(!record({{"summary", summary}, {"choices", QJsonArray{allow, allow}}})

@@ -30,6 +30,9 @@ constexpr int protocolVersion = 0;
 constexpr int supportedProtocolMinor = 1;
 constexpr qsizetype maximumFrameBytes = 1024 * 1024;
 constexpr int transcriptRequestTimeoutMs = 10'000;
+// A reply to a team leader starts its turn only after the leader's integration checkout is
+// fetched, which may take up to 20 seconds; the card already shows the reply as sent.
+constexpr int decisionReplyTimeoutMs = 60'000;
 
 // Reads whose answer is the same for every copy sent together. Copies waiting to be sent are
 // merged into one request; writes are never merged.
@@ -271,8 +274,10 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
         type == QStringLiteral("session.transcript_large_event") ||
         type == QStringLiteral("session.decision.answer")) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
-        QTimer::singleShot(transcriptRequestTimeoutMs, this,
-                           [this, sequence] { expireTranscriptCall(sequence); });
+        QTimer::singleShot(type == QStringLiteral("session.decision.answer")
+                               ? decisionReplyTimeoutMs
+                               : transcriptRequestTimeoutMs,
+                           this, [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
     if (!ready_) {

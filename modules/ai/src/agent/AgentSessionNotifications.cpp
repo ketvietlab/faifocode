@@ -202,6 +202,10 @@ void AgentSessionManager::answerDecision(const QString& worktreePath, const QStr
         const auto generation = data.value("session_generation").toInteger();
         if (data.value("session_id") != session->threadId || generation < 1)
             return;
+        // Optimistic: the card shows the chosen reply as sent at once; an error puts it back.
+        auto shown = row.value("decisionData").toMap();
+        shown.insert("pending_choice_id", choiceId);
+        row.insert("decisionData", shown);
         row.insert("status", "pending");
         updateMessage(session, i, row);
         server_->answerDaemonDecision(
@@ -235,6 +239,8 @@ void AgentSessionManager::answerDecision(const QString& worktreePath, const QStr
                 current.insert("status", error.isEmpty() ? "sent" : expired ? "expired" : "error");
                 auto data = current.value("decisionData").toMap();
                 data.insert("error", error);
+                if (!error.isEmpty())
+                    data.remove("pending_choice_id");
                 current.insert("decisionData", data);
                 updateMessage(session, index, current);
             }));

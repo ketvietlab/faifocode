@@ -40,12 +40,17 @@ Kit.FaifoQuestionCard {
             Kit.FaifoButton {
                 id: choice
                 required property var modelData
-                readonly property bool chosen: root.decisionStatus === "answered" && root.receipt.choice_id === modelData.id
+                // Optimistic: a reply on its way shows as chosen until the daemon says otherwise.
+                readonly property bool chosen: root.decisionStatus === "answered"
+                                               ? root.receipt.choice_id === modelData.id
+                                               : (root.decisionStatus === "pending" || root.decisionStatus === "sent")
+                                                 && root.decision.pending_choice_id === modelData.id
                 objectName: "decisionChoice-" + modelData.id
                 text: (chosen ? "✓ " : "") + modelData.label + (modelData.recommended ? qsTr(" · Recommended") : "")
                 Accessible.description: qsTr("Sends: %1").arg(modelData.reply)
                 activeFocusOnTab: true
                 enabled: root.editable
+                variant: modelData.recommended ? Kit.FaifoTheme.ButtonVariant.Primary : Kit.FaifoTheme.ButtonVariant.Secondary
                 controlSize: Kit.FaifoTheme.ControlSize.Small
                 width: Math.min(implicitWidth, parent.width)
                 implicitWidth: Math.max(recipe.height, buttonText.implicitWidth + leftPadding + rightPadding)
@@ -84,12 +89,13 @@ Kit.FaifoQuestionCard {
     }
 
     Text {
+        objectName: "decisionStatus"
         width: parent.width
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         text: {
             switch (root.decisionStatus) {
-            case "pending": return qsTr("Sending reply…");
+            case "pending":
             case "sent": return qsTr("Reply sent.");
             case "answered": {
                 const when = root.receipt.sent_at ? Qt.locale().toString(new Date(root.receipt.sent_at), Locale.ShortFormat) : "";
