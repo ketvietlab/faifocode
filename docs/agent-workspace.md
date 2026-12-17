@@ -563,9 +563,10 @@ current-window value.
   the provider receives the wrapped prompt. `/skills`
   remains the workspace-level manager for skills that should accompany every
   turn. A project skill shadows a user skill with the same invocation name, and
-  both shadow a built-in skill. FaifoCode ships `ket-atlas`, `enterprise-grade` and
-  `ket-design-system` as built-in skills, and the host policy tells every agent
-  when to read them without a mention (ADR 0021).
+  both shadow a built-in skill. FaifoCode ships `ket-atlas`, `enterprise-grade`,
+  `frontend-design` and `faifo-design`. The host policy routes applicable tasks
+  to the relevant files without a mention. UI tasks follow the user's choice or
+  the project's existing design system or style (ADR 0021).
   Switching worktrees rescans the skill folders on the thread pool. Until that
   scan lands the previous list stays, and a prompt or steering input sent in that
   window rescans synchronously first, so it never carries another worktree's skills.

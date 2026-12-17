@@ -22,23 +22,23 @@ A brief may be a chat message or a Markdown file; it is not another KetAtlas JSO
 
 ## Choose the design system
 
-Before scaffolding or editing visual screens, ask the user to choose a design system unless the current request already makes the choice explicit. Present these options in one concise prompt:
-
-1. **Auto (recommended)** — use [Két Design System](https://github.com/ketvietlab/ketjs/tree/develop/packages/design-system).
-2. **Két Design System** — use the same canonical Két source explicitly.
-3. **Carbon Design System**.
-4. **GitHub Primer**.
-5. **Microsoft Fluent 2**.
-6. **No design system** — create product-specific shared CSS without claiming conformance to a named system.
-7. **Custom source** — ask for a repository URL or local design-system path if it was not included with the selection.
-
-Do not start visual screen implementation until the user answers. If the user explicitly delegates the choice to the agent, treat that as **Auto**. This selection prompt is still required for an existing atlas; its documented/current system may be offered as the likely choice. A request that already names a system or supplies a design-system source counts as an answer and must not be asked again.
+Follow the user's design-system choice first. Otherwise, use an existing atlas's
+documented system or inspect and reuse the project's UI kit and established
+visual conventions. If none exist and the mockup needs a new visual direction,
+ask one concise question and give options that fit the project. Faifo Design,
+other systems and product-specific styles are possible choices. If the user
+delegates the choice, pick a suitable direction and record it.
 
 Inspect the selected source, its usage documentation, tokens, components, icons, relevant product patterns, and implementation framework before mocking. Reuse its actual public components, assets, and composition patterns when available; do not merely imitate its color palette. Replace incompatible starter styling rather than layering multiple design systems. For one shared iOS/Android prototype, create one framework implementation with reusable presenters and states unless separate variants were requested.
 
 Prefer a local adapter descriptor with `schemaVersion: "ketatlas.design-system-adapter.v1"` when the selected design system provides one. Discover it from the user-supplied path, a repository `design-system.atlas.json`, or the package's documented `./atlas/profile.json` export. Read the descriptor before using its assets or commands; do not assume capabilities it does not declare. If there is no adapter, use the design system through its documented native framework interface and record that no reproducible adapter lock is available.
 
-For Két Design System, prefer the descriptor exported at `@ketvietlab/design-system/atlas/profile.json` and its declared `ket-design-system-atlas` materializer. Read that descriptor for asset names, root attributes, slots, hooks, and state ownership instead of hard-coding them.
+For [Faifo Design](https://github.com/ketvietlab/faifo-design), use the descriptor exported at `faifo-design/atlas/profile.json` and its declared `faifo-design-atlas` materializer. Read that descriptor for asset names, root attributes, slots, hooks, and state ownership.
+
+Use the Node.js version required by the selected package. Verify the profile's
+lockfile after materialization and run its check command. If the symlinked
+`faifo-design@0.7.1` executable exits without writing files, run the installed
+package's `dist/atlas-cli.js` directly with Node for both commands.
 
 ## Use the product's native framework
 

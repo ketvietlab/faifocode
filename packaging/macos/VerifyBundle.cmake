@@ -116,7 +116,7 @@ foreach(sidecar_required IN ITEMS
 endforeach()
 
 # Agents are told to read these default skills; a missing one silently drops it.
-foreach(agent_skill IN ITEMS ket-atlas enterprise-grade ket-design-system)
+foreach(agent_skill IN ITEMS ket-atlas enterprise-grade frontend-design faifo-design)
     if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
         message(FATAL_ERROR
             "FaifoCode.app is missing Contents/Resources/agent-skills/${agent_skill}/SKILL.md")

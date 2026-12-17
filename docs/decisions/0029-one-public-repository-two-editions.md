@@ -37,9 +37,9 @@ Lampion.
   `faifocode-desktop` is archived as a private repository. Open pull requests there are
   ported as new pull requests here.
 - The whole repository is MPL 2.0. Third-party licenses are unchanged and are listed in
-  `docs/licensing.md`. The bundled `ket-atlas`, `enterprise-grade` and
-  `ket-design-system` agent skills are MIT. The KÉT Sans font keeps its own license from
-  the public `ket-sans-font` repository.
+  `docs/licensing.md`. The bundled `ket-atlas`, `enterprise-grade`,
+  `frontend-design` and `faifo-design` agent skills are MIT. The KÉT Sans font
+  keeps its own license from the public `ket-sans-font` repository.
 - The service client is open source with the rest of the desktop: `modules/remote`,
   `apps/desktop/src/remote` and the daemon's host side in `apps/daemon/src/cloud`. Users
   can audit the end-to-end encryption, and the daemon does not have to close again

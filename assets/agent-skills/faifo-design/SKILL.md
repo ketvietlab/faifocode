@@ -1,11 +1,11 @@
 ---
-name: ket-design-system
-description: Build, standardize and review Két ERP interfaces using the public Két Design System. Apply to component selection, typography, spacing, surface and border hierarchy, responsive behavior, and KetSuite list or record screens.
+name: faifo-design
+description: Build, standardize and review operational ERP interfaces using the public Faifo Design system. Apply to component selection, typography, spacing, surface and border hierarchy, responsive behavior, and KetSuite list or record screens.
 metadata:
-  short-description: Két Design System rules and component contracts
+  short-description: Faifo Design rules and component contracts
 ---
 
-# Két Design System
+# Faifo Design
 
 ## Authority and scope
 
@@ -19,10 +19,42 @@ requirements retain their authority. Using this skill does not authorize publica
 deployment, deleting documents, or rewriting unrelated screens.
 
 The outcome is an operational interface whose component choice determines its
-typography, spacing, surface/border level and responsive behavior. Keep Két colours,
-Inter and Lucide. Desktop is dense. Read [the visual contract](references/visual-contract.md)
+typography, spacing, surface/border level and responsive behavior. Keep Faifo colours,
+Porto Faifo Sans, Porto Faifo Mono and Porto Faifo Symbols. Desktop is dense. Read [the visual contract](references/visual-contract.md)
 for every UI task. Read [KetSuite composition](references/ketsuite.md) for Suite screens,
 and [Flow compatibility](references/flow.md) only when touching Flow.
+When touching shell, navigation, app switching or screen help, read the
+[shell integration guide for agents](references/shell.md).
+
+## Match the host renderer
+
+- Use the standard `faifo-design` entry for ketjs-view templates and native islands.
+- Use `faifo-design/html` in vanilla apps for static HTML strings and standalone island mounts.
+- Use `faifo-design/react` for the same markup components as React elements and wrappers for
+  Lightbox, RelationSelect, SearchFilter, FaifoTable and FaifoGrid. React and React DOM are
+  optional peer dependencies.
+- Treat standalone mounts and React wrappers as uncontrolled. Supply initial configuration
+  and callbacks, and let the island keep its local state.
+- Vue and Svelte are currently unsupported.
+
+## Use the CSS API on application markup
+
+The [CSS API guide](https://github.com/ketvietlab/faifo-design/blob/v0.7.1/packages/docs/content/develop/css-api.md) lists utilities,
+Tailwind v4 coverage, variants and cascade order. Prefer named tokens on
+application-owned layout elements.
+
+| Entry point | Use |
+| --- | --- |
+| `faifo-design/api.css` | Load the named static set and selected variants alongside `faifo-design/styles.css`. |
+| `start({ root })` from `faifo-design/api/runtime` | Observe browser markup and generate rules for classes that appear. Call `stop()` on teardown. |
+| `extractCss(renderedHtml)` from `faifo-design/api/extract` | Generate CSS from rendered HTML for a build or server response. |
+| `npx faifo-design-api --watch -o public/utilities.css 'src/**/*.{html,tsx}'` | Generate CSS and watch source files during development. |
+
+Use generated rules for arbitrary values and variants beyond the static set.
+Faifo Design components use their own styles and do not use the CSS API
+internally. Keep utility classes off component markup and private descendants.
+The Faifo and Két teams use public component options and fix missing component
+behavior in the design system itself.
 
 ## Choose the owner before writing markup
 
@@ -40,8 +72,8 @@ and [Flow compatibility](references/flow.md) only when touching Flow.
    A working region on the canvas uses Surface; a group inside it
    uses Section. An independently actionable object uses ContentCard/KanbanCard.
    Asking before a hard-to-undo action (delete, archive, remove, discard, reset)
-   uses ConfirmDialog: a small centred dialog on every viewport, never a side sheet
-   or drawer. Side sheets are for record and picker content, not for a question.
+   uses ConfirmDialog: a small centred dialog on desktop and mobile.
+   Side sheets are for record and picker content, not for a question.
 3. A component owns DOM, data-ui hooks, labels and associations, state attributes,
    inside spacing, type and responsive behavior. A parent layout owns gaps between
    siblings. Product modules supply translated content, data, permissions, URLs and
@@ -63,7 +95,7 @@ fitting pattern. Follow this order: reuse -> compose -> extend -> add.
 Keep shared visual/interaction mechanics in the public DS; a domain-specific recipe
 may live with the product when it composes public components and owns business data.
 A specialized canvas/editor/chart can have its own documented geometry; it still
-uses Két tokens, clear surface/spacing ownership and accessible interactions.
+uses Faifo tokens, clear surface/spacing ownership and accessible interactions.
 State the unmet need and why existing contracts cannot express it; define the new
 slots/states and their type/spacing/border owners, add an example and focused checks.
 Update this skill when introducing a new reusable rule instead of copying a local
@@ -71,8 +103,13 @@ rulebook. Do not use arbitrary CSS/private descendant overrides as the extension
 
 The numeric defaults describe the standard roles, not every possible future widget.
 A new role may differ where function requires it; document that scoped decision and
-preserve standard roles elsewhere. Do not replace the Két palette, font or Lucide,
+preserve standard roles elsewhere. Do not replace the Faifo palette, typefaces or icon set,
 or change global dense defaults as an incidental workaround.
+
+Import each icon from `faifo-design/icons` and pass the data (`icon={iconPlus}`), to `Icon` and
+to component `icon` props alike. A name (`name="plus"`, `icon="plus"`) draws only after
+`import 'faifo-design/icons/legacy'` or `registerIcons`, and the legacy import puts every icon in
+the bundle; do not add it to new code.
 
 ## Compose one complete contract
 
@@ -130,9 +167,24 @@ alone does not prove permissions, keyboard behavior or native form submission.
 
 ## Shared page and card spacing
 
-Use `--kv-layout-gap` (desktop 12px / 0.75rem; mobile 8px / 0.5rem below 768px) as the single
+Use `--faifo-layout-gap` (desktop 12px / 0.75rem; mobile 8px / 0.5rem below 768px) as the single
 source for the gap between cards and the content inset from the shell, on desktop
-and mobile. `--kv-page-padding-x`, `--kv-gap-section` and compatibility aliases
-must reference it; never give these roles independent numeric values. Only `--kv-layout-gap` changes at the mobile breakpoint. Parent page/layout owns this gap exactly once. Do not add child margins
+and mobile. `--faifo-page-padding-x`, `--faifo-gap-section` and compatibility aliases
+must reference it; never give these roles independent numeric values. Only `--faifo-layout-gap` changes at the mobile breakpoint. Parent page/layout owns this gap exactly once. Do not add child margins
 or empty blocks that accumulate it. Internal field/control padding remains owned
 by its component. Measure both shell-to-content edges and card-to-card edges.
+
+## Editable data grids
+
+Use public `FaifoGrid` for a spreadsheet-style line editor. Any screen where people enter
+figures on many rows (order lines, stock counts, receipts, price lists) is a FaifoGrid: do
+not put inputs in `DataTable`/`FaifoTable` cells, and do not open one dialog per row to edit
+a figure. `DataTable`/`FaifoTable` read; a dialog is for one record's own action (a reason,
+a confirmation, adding a found item). The host owns authorization,
+atomic persistence and revision checks. Bind dependent option searches with
+`search.listInputFields`, clear incompatible cells with `resets`, and retain the posted
+structural draft on refusal. Show server refusals in visible form feedback when the
+posted field is hidden. Use a text column for exact monetary strings that must not
+round-trip through a JavaScript Number. See DS README **FaifoGrid** for the public API.
+
+A native `Field type="select"` keeps its chevron on the control row below the label at every width; `layout="inline"` no longer moves a field's label beside it (only a toolbar `Switch` uses it). Shared Field styles own this alignment; consumers must not position a separate arrow. See the Field specimen and README Field contract.

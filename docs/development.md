@@ -389,9 +389,11 @@ workspace root. The sidecar caches project skill names by working directory
 for the life of the process. A new sidecar process picks up changes to the
 workspace's skill directories.
 
-Only Claude Team leaders receive `enterprise-grade` and `ket-design-system`
-in the SDK allowlist. Across providers, the host includes bundled default skill
-instructions for leaders and ordinary conversations.
+Leaders, developers and reviewers receive the same SDK skill allowlist for a
+given workspace, including `ket-atlas`, `enterprise-grade`, `frontend-design`
+and `faifo-design`. Across providers, the host includes the same bundled skill
+routes for all Team roles and ordinary conversations. Faifo Design is used when
+selected by the user or already used by the project.
 The bundled browser instructions remain available and reference the browser
 skill file directly.
 Ordinary conversations retain default discovery.

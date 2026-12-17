@@ -23,12 +23,11 @@ QJsonObject capturedRequest(const QString& path, const QByteArray& prefix) {
     return result;
 }
 
-void verifyInstructions(const QString& instructions, const QString& role) {
+void verifyInstructions(const QString& instructions) {
     QVERIFY(instructions.contains(QStringLiteral("[FaifoCode browser policy]")));
-    const bool expectSkills = role.isEmpty() || role == QStringLiteral("leader");
-    for (const auto* skill : {"enterprise-grade", "ket-design-system", "ket-atlas"})
-        QCOMPARE(instructions.contains(QLatin1String(skill) + QStringLiteral("/SKILL.md")),
-                 expectSkills);
+    QVERIFY(!instructions.contains(QStringLiteral("ket-design-system/SKILL.md")));
+    for (const auto* skill : {"enterprise-grade", "ket-atlas", "frontend-design", "faifo-design"})
+        QVERIFY(instructions.contains(QLatin1String(skill) + QStringLiteral("/SKILL.md")));
 }
 } // namespace
 
@@ -77,7 +76,7 @@ class ProviderSkillPolicyTest final : public QObject {
                 const auto sent = capturedRequest(log, "setup:");
                 QVERIFY(!sent.isEmpty());
                 QVERIFY(!sent.contains("teamRole"));
-                verifyInstructions(sent["developerInstructions"].toString(), role);
+                verifyInstructions(sent["developerInstructions"].toString());
             }
         } else {
             QVERIFY(writeFakeCursor(executable, log));
@@ -93,7 +92,7 @@ class ProviderSkillPolicyTest final : public QObject {
             QTRY_VERIFY(done);
             QVERIFY2(error.isEmpty(), qPrintable(error));
             QTRY_VERIFY(!capturedRequest(log, "policy:").isEmpty());
-            verifyInstructions(capturedRequest(log, "policy:")["instructions"].toString(), role);
+            verifyInstructions(capturedRequest(log, "policy:")["instructions"].toString());
         }
     }
 };

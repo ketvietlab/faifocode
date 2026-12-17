@@ -19,7 +19,10 @@ function emit(value) {
   stdout.write(`${JSON.stringify(redact(value))}\n`);
 }
 
-const leaderSkills = ["enterprise-grade", "ket-design-system"];
+const teamDefaultSkills = [
+  "faifocodedev", "ketvietdev", "faifocode-browser",
+  "ket-atlas", "enterprise-grade", "frontend-design", "faifo-design",
+];
 const skippedSkillDirectories = new Set([
   "node_modules", "build", "dist", "target", "out", "vendor", "DerivedData", "venv",
 ]);
@@ -54,16 +57,10 @@ async function scanProjectSkillNames(cwd) {
   return [...names];
 }
 
-async function teamSkillNames(cwd, role) {
+async function teamSkillNames(cwd) {
   if (!projectSkillCache.has(cwd)) projectSkillCache.set(cwd, scanProjectSkillNames(cwd));
   const projectNames = await projectSkillCache.get(cwd);
-  const names = ["faifocodedev", "ketvietdev", "faifocode-browser"];
-  if (role === "leader") names.push(...leaderSkills);
-  // The SDK accepts names only, so project names must obey the same role policy.
-  for (const name of projectNames) {
-    if (role === "leader" || !leaderSkills.includes(name)) names.push(name);
-  }
-  return [...new Set(names)];
+  return [...new Set([...teamDefaultSkills, ...projectNames])];
 }
 
 function permissionMode(profile) {
@@ -695,7 +692,7 @@ async function startRun(messageId, params, prompt, images) {
     if (params.resume) await ensureResumable(params.resume, run.cwd).catch(() => false);
     const authentication = authenticationOptions(params.authentication);
     const skills = ["leader", "developer", "reviewer"].includes(params.teamRole)
-      ? await teamSkillNames(run.cwd, params.teamRole) : undefined;
+      ? await teamSkillNames(run.cwd) : undefined;
     const teamRestrictions = teamDisallowedTools("claude", params.teamRole);
     const appended = [typeof params.browserInstructions === "string" ? params.browserInstructions : "",
       review?.instructions || ""].filter(Boolean).join("\n\n");
