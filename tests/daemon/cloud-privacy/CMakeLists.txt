@@ -11,6 +11,7 @@ get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 include("${REPO}/cmake/Warnings.cmake")
 configure_file("${REPO}/cmake/FaifoCodeProductVersion.h.in" "${CMAKE_CURRENT_BINARY_DIR}/FaifoCodeProductVersion.h" @ONLY)
 include("${REPO}/cmake/WebRtc.cmake")
+add_subdirectory("${REPO}/modules/tools" "${CMAKE_CURRENT_BINARY_DIR}/tools")
 set(DAEMON "${REPO}/apps/daemon/src")
 # The daemon's own source lists, so this build cannot fall behind the daemon it characterizes.
 include("${REPO}/apps/daemon/sources.cmake")
@@ -43,7 +44,7 @@ target_include_directories(r03_privacy_core PUBLIC "${DAEMON}" "${REPO}/modules/
   "${REPO}/modules/computer/src" "${REPO}/modules/runner/src"
   "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(r03_privacy_core PUBLIC Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql Qt6::WebSockets
-  OpenSSL::Crypto LibDataChannel::LibDataChannelStatic faifocode_peer_link)
+  OpenSSL::Crypto LibDataChannel::LibDataChannelStatic faifocode_peer_link faifocode_tool_locations)
 if(APPLE)
   # Linked like the daemon; the Claude login entries are not used by these tests.
   target_link_libraries(r03_privacy_core PRIVATE "-framework Security" "-framework CoreFoundation")

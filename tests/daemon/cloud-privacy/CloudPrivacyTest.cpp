@@ -45,20 +45,16 @@ struct Context {
     SessionHost host;
     r03::Transport transport;
     std::unique_ptr<CloudControlClient> client;
-    static LocalJournal* seed(LocalJournal& journal) {
-        if (journal.sessions().isEmpty() && !journal.upsertSession({"session-synthetic",
-                                                                    "synthetic-worktree",
-                                                                    "codex",
-                                                                    "thread-synthetic",
-                                                                    {},
-                                                                    "ready",
-                                                                    1,
-                                                                    0,
-                                                                    1}))
+    static LocalJournal* seed(LocalJournal& journal, const QString& worktree) {
+        if (journal.sessions().isEmpty() &&
+            !journal.upsertSession(
+                {"session-synthetic", worktree, "codex", "thread-synthetic", {}, "ready", 1, 0, 1}))
             qFatal("Synthetic journal setup failed");
         return &journal;
     }
-    explicit Context(const QString& path) : journal(path), host(seed(journal), &provider) {}
+    explicit Context(const QString& path,
+                     const QString& worktree = QStringLiteral("synthetic-worktree"))
+        : journal(path), host(seed(journal, worktree), &provider) {}
     void start() {
         client = std::make_unique<CloudControlClient>(&journal, &host);
         Access::configure(*client, transport);
@@ -299,14 +295,15 @@ class CloudPrivacyTest final : public QObject {
     void pairedDeviceReadsTheSavedCheckoutButCannotRunOwnerGit() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString root = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        QVERIFY(QDir().mkpath(root));
         QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-qb", "phone-fixture"}), 0);
         const auto writeFile = [&root](const QString& name, const QByteArray& bytes) {
             QFile file(QDir(root).filePath(name));
             return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
         };
         QVERIFY(writeFile("notes.md", "before desktop save\n"));
-        QVERIFY(writeFile(".gitignore", ".env\n*.sqlite*\n"));
+        QVERIFY(writeFile(".gitignore", ".env\n"));
         QVERIFY(writeFile(".env", "TEST_SECRET=fixture\n"));
         QCOMPARE(QProcess::execute("git", {"-C", root, "add", "--", "notes.md", ".gitignore"}), 0);
         QCOMPARE(QProcess::execute("git", {"-C", root, "-c", "user.name=Fixture", "-c",
@@ -314,10 +311,8 @@ class CloudPrivacyTest final : public QObject {
                                            "Initial notes"}),
                  0);
 
-        Context fixture(directory.filePath("phone.sqlite"));
-        auto session = fixture.journal.sessions().first();
-        session.worktreePath = root;
-        QVERIFY(fixture.journal.upsertSession(session));
+        Context fixture(directory.filePath("phone.sqlite"), root);
+        const auto session = fixture.journal.sessions().first();
         QVERIFY(fixture.journal.rememberWorktree(root));
         fixture.start();
         const auto ownerSave = fixture.host.handleCommand(
