@@ -106,6 +106,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // validating their advertised snapshot head in one journal read transaction.
     [[nodiscard]] QJsonObject restoreTranscriptWindow(const QJsonObject& request) const;
     [[nodiscard]] bool hasActiveSessions() const;
+    // No turn runs, and no conversation of `provider` has a background task its process runs:
+    // that process may be restarted without ending anyone's work.
+    [[nodiscard]] bool mayReloadProvider(const QString& provider) const;
     // Deletes at most one conversation archived longer than the Storage option
     // `archived_history_days` (ADR 0108; Never keeps them), through the same guards as
     // session.delete. Returns whether one was deleted.
@@ -766,7 +769,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     static bool hasLiveBackgroundTasks(const Session& session);
     // The process that ran the session's background tasks is gone: whatever still ran ended.
     void endBackgroundTasks(Session& session, const QString& reason);
-    void providerReloaded(const QString& reason);
+    void providerReloaded(const QString& provider, const QString& reason);
     // Adds a message's images and text files to its provider input and records each image in
     // `messageImages`. Staged attachments and temporary copies join the turn's, released when
     // it ends; on failure only those this call added are dropped, and the error is returned.

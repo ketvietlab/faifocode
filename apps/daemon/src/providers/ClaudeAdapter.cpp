@@ -339,6 +339,7 @@ void ClaudeAdapter::ensureStarted() {
 
 void ClaudeAdapter::configureProcess() {
     const QFileInfo info(executable_.path());
+    launchedSidecar_ = info.absoluteFilePath();
     const QString suffix = info.suffix().toLower();
     if (suffix == QStringLiteral("mjs") || suffix == QStringLiteral("js")) {
         const QString node = findNode();
@@ -348,6 +349,24 @@ void ClaudeAdapter::configureProcess() {
     }
     process_->setProgram(executable_.path());
     process_->setArguments({});
+}
+
+QString ClaudeAdapter::runningSidecar() const {
+    return process_->state() == QProcess::NotRunning ? QString() : launchedSidecar_;
+}
+
+bool ClaudeAdapter::restartForUpdatedSidecar() {
+    const QString running = runningSidecar();
+    if (running.isEmpty() || !ready_ || starting_ || !pending_.isEmpty() || !queued_.isEmpty() ||
+        running == QFileInfo(executable_.path()).absoluteFilePath())
+        return false;
+    // A planned stop, as Codex's after its CLI updated: no crash backoff and no stopped(), which
+    // sessions read as a crash. The next call starts the current copy, and reloaded() lets idle
+    // conversations resume their sessions in it. An update removes the old copy later, so the
+    // process must not keep running from it.
+    stop();
+    emit reloaded(QStringLiteral("sidecar_updated"));
+    return true;
 }
 
 void ClaudeAdapter::initialize() {

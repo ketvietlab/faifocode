@@ -1071,7 +1071,8 @@ A dev build (not staging or production) also keeps the provider CLIs current: be
 turns it reinstalls an npm-installed Codex or Copilot CLI at its newest version, upgrades
 a Homebrew one, runs `agent update` for Cursor, and installs the newest Claude Agent SDK
 into a copy of the bundled sidecar under the daemon's `agent-updates/claude-sidecar`,
-which it then runs instead of the bundled one. See
+which it then runs instead of the bundled one. A sidecar running from an older copy keeps
+that copy until, with no turn or background task in it, it restarts on the new one. See
 [the decision](decisions/2026-12-15-dev-build-agent-updates.md).
 
 Claude turns accept steering. The sidecar passes each turn's prompt to the SDK

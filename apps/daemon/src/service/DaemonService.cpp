@@ -287,6 +287,12 @@ bool DaemonService::start() {
             options.bundledSidecar = &ClaudeAdapter::findBundledExecutable;
             options.sidecarRoot = sidecarRoot;
             options.sidecarUpdated = [claude = claude_.get()] { claude->rediscoverExecutable(); };
+            options.runningSidecar = [claude = claude_.get()] { return claude->runningSidecar(); };
+            options.restartSidecar = [claude = claude_.get(), host = host_.get()] {
+                claude->rediscoverExecutable();
+                return host->mayReloadProvider(QStringLiteral("claude")) &&
+                       claude->restartForUpdatedSidecar();
+            };
         }
         options.busy = [host = host_.get()] { return host->hasActiveSessions(); };
         options.findTool = [](const QString& name) { return tool_locations::findTool(name); };

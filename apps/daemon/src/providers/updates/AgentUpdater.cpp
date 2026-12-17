@@ -266,6 +266,8 @@ void AgentUpdater::updateSidecar(const Next& next) {
         next();
         return;
     }
+    // A restart an earlier pass held back while a turn ran.
+    moveSidecarToCurrent(bundled);
     const QString bundledDirectory = QFileInfo(bundled).absolutePath();
     const QString source = sidecarSource(bundledDirectory);
     if (source.isEmpty()) {
@@ -372,20 +374,57 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
             qInfo("agent updates: claude: Claude Agent SDK %s", qUtf8Printable(version));
             if (self->options_.sidecarUpdated)
                 self->options_.sidecarUpdated();
+            self->moveSidecarToCurrent(self->options_.bundledSidecar());
             self->pruneSidecars(version, previous);
             next();
         });
 }
 
 void AgentUpdater::pruneSidecars(const QString& keep, const QString& previous) {
-    // A conversation's sidecar may still run from the previous copy; older ones are unused.
     if (options_.busy && options_.busy())
         return;
     QDir root(options_.sidecarRoot);
+    // The running sidecar loads its SDK's files, the Claude executable among them, long after it
+    // started: the copy it runs from stays, however many updates came since.
+    QString running;
+    if (const QString script = options_.runningSidecar ? options_.runningSidecar() : QString();
+        !script.isEmpty()) {
+        const QString relative = root.relativeFilePath(QFileInfo(script).absolutePath());
+        if (!relative.startsWith(QStringLiteral("..")) && !QDir::isAbsolutePath(relative))
+            running = relative.section(QLatin1Char('/'), 0, 0);
+    }
     for (const QString& name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        if (name != keep && name != previous)
+        if (name != keep && name != previous && name != running)
             QDir(root.filePath(name)).removeRecursively();
     }
+}
+
+void AgentUpdater::moveSidecarToCurrent(const QString& bundled) {
+    if (!options_.runningSidecar || !options_.restartSidecar || bundled.isEmpty())
+        return;
+    const QString running = options_.runningSidecar();
+    if (running.isEmpty())
+        return;
+    QString current = updatedSidecarEntry(bundled);
+    if (current.isEmpty())
+        current = bundled;
+    const QFileInfo runningInfo(running);
+    const QFileInfo currentInfo(current);
+    if (runningInfo.absoluteFilePath() == currentInfo.absoluteFilePath() ||
+        (runningInfo.exists() &&
+         runningInfo.canonicalFilePath() == currentInfo.canonicalFilePath()))
+        return;
+    if (!mayInstall(QStringLiteral("the Claude sidecar's restart")))
+        return;
+    if (options_.restartSidecar()) {
+        qInfo("agent updates: claude: the sidecar restarts on %s",
+              qUtf8Printable(currentInfo.absoluteFilePath()));
+        return;
+    }
+    // A background task or a call still runs in it: the next pass, which comes sooner, tries
+    // again.
+    deferred_ = true;
+    qInfo("agent updates: the Claude sidecar's restart waits until nothing runs in it");
 }
 
 } // namespace faifocode::daemon::agent_updates

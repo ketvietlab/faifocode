@@ -54,6 +54,12 @@ class AgentUpdater final : public QObject {
         std::function<bool()> busy;
         // After an updated sidecar became current.
         std::function<void()> sidecarUpdated;
+        // The sidecar the daemon runs now (its index.mjs), empty when none runs. Its copy is
+        // never removed.
+        std::function<QString()> runningSidecar;
+        // Restarts the running sidecar onto the current copy when nothing in it would be cut
+        // short; true when it did.
+        std::function<bool()> restartSidecar;
         // `npm` and `brew` when they are not next to the CLI.
         std::function<QString(const QString&)> findTool;
         // Runs a command; the default starts a process, ended after commandTimeoutMs.
@@ -91,6 +97,8 @@ class AgentUpdater final : public QObject {
                         const QString& bundledDirectory, const QString& source,
                         const QString& version, const Next& next);
     void pruneSidecars(const QString& keep, const QString& previous);
+    // Moves a sidecar still running from an older copy onto the current one, once no turn runs.
+    void moveSidecarToCurrent(const QString& bundled);
     // False, and the pass marked deferred, while a turn runs.
     [[nodiscard]] bool mayInstall(const QString& what);
     [[nodiscard]] QString tool(const QString& name) const;

@@ -42,7 +42,15 @@ user's installed CLIs, nor run an SDK the release was not built with.
    version. The daemon runs the copy only while the bundled sidecar's files are the ones
    it was copied from (a digest in its `runtime.json`) and its SDK is newer than the
    bundled one, so a newer app never runs an older app's sidecar scripts. The current and
-   the previous copy are kept.
+   the previous copy are kept, and so is the copy the running sidecar started from,
+   however many updates came since: the SDK loads its files, its native Claude executable
+   among them, long after the sidecar started.
+4. **An idle sidecar moves to the current copy.** After an install, and at the start of
+   each pass, a sidecar still running from another copy is stopped as a planned reload
+   (`reloaded("sidecar_updated")`, not a crash) when no turn runs anywhere, no call is
+   outstanding in it and no Claude conversation has a background task it runs. Its idle
+   conversations resume in the new sidecar on their next turn. Otherwise the restart
+   waits for the next pass, ten minutes later, and the copy stays meanwhile.
 
 ## Consequences
 
