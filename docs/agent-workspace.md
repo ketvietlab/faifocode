@@ -216,6 +216,15 @@ instead of always showing Codex weekly quota. Codex weekly quota is shown only
 for Codex conversations; Claude and Cursor show unavailable plan limits until
 those providers report their own account usage.
 
+A new conversation starts on the model and provider last chosen anywhere. When
+the daemon's `provider.runtime_status` says that provider cannot start a turn on
+this machine (not installed, signed out), a conversation with no turn whose
+provider the user has not picked moves to the first of Codex, Claude, Cursor and
+GitHub Copilot that can, on that provider's default model, the daemon's own
+order. The remembered choice is kept for machines that have it. With no provider
+ready, it stays and its setup guide shows. A provider picked in the model
+picker always stays.
+
 The footer follows the active conversation's provider, falling back to the first
 visible conversation when none is active; an empty list hides the footer. Legacy
 conversations without provider metadata are Codex conversations. Unsupported

@@ -1,6 +1,7 @@
 #include "AgentSessionManager.h"
 #include "AgentSessionState.h"
 #include "CodexAppServer.h"
+#include "ProviderRuntimeStatus.h"
 #include <QJsonObject>
 #include <QSettings>
 
@@ -21,6 +22,27 @@ void rememberLastConversationConfiguration(const QString& model, const QString& 
 }
 
 } // namespace
+
+bool AgentSessionManager::settleDefaultProvider(const SessionPtr& session) {
+    if (!session || session->providerChosen || !session->threadId.isEmpty() ||
+        !session->messages.isEmpty())
+        return false;
+    QString current =
+        session->options.value(QStringLiteral("provider")).toString().trimmed().toLower();
+    if (current.isEmpty())
+        current = QStringLiteral("codex");
+    const QString provider =
+        ProviderRuntimeStatus::readyProvider(providerStatus_->state(), current);
+    if (provider == current)
+        return false;
+    // The remembered model and effort are the other provider's; this one starts on its default.
+    session->options.insert(QStringLiteral("provider"), provider);
+    session->model.clear();
+    session->effort.clear();
+    session->options.remove(QStringLiteral("model"));
+    session->options.remove(QStringLiteral("effort"));
+    return true;
+}
 
 void AgentSessionManager::setConversationConfiguration(const QString& worktreePath,
                                                        const QString& model, const QString& effort,
@@ -59,6 +81,8 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
         finish(tr("Wait for the active operation to finish before applying."));
         return;
     }
+    if (!provider.trimmed().isEmpty())
+        session->providerChosen = true;
     const QString normalizedPermission =
         permission.trimmed().isEmpty() ? session->permission : permission.trimmed();
     const QString normalizedModel = model.trimmed();

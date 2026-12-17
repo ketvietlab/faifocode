@@ -30,6 +30,11 @@ class ProviderRuntimeStatus final : public QObject {
     // `remoteHost` names the Linux machine that reported it (provider_setup::guide).
     [[nodiscard]] static QVariantMap stateFrom(const QJsonArray& providers,
                                                const QString& remoteHost = {});
+    // The provider a new conversation starts on, given a published `state`: `preferred` (empty
+    // is Codex) when it can start a turn, else the first of Codex, Claude, Cursor and Copilot
+    // that can, the daemon's own order. `preferred` while the daemon has not answered or when
+    // none can, so its setup guide shows.
+    [[nodiscard]] static QString readyProvider(const QVariantMap& state, const QString& preferred);
     // ADR 0144: the providers are those of this Linux machine, named in every guide.
     void setRemoteHost(const QString& name) { remoteHost_ = name; }
 

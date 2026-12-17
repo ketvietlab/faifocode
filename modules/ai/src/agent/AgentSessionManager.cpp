@@ -89,10 +89,15 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
             &AgentSessionManager::publishActivityGroupDetails);
     rateLimits_ = new CodexRateLimits(server_, this);
     providerStatus_ = new ProviderRuntimeStatus(server_, this);
-    // Which conversations can be forked follows the providers' capabilities.
+    // Which conversations can be forked follows the providers' capabilities, and a new
+    // conversation's provider follows the providers the machine has.
     connect(providerStatus_, &ProviderRuntimeStatus::changed, this, [this] {
-        for (auto it = conversationsByPath_.cbegin(); it != conversationsByPath_.cend(); ++it)
+        for (auto it = conversationsByPath_.cbegin(); it != conversationsByPath_.cend(); ++it) {
+            for (const SessionPtr& session : it.value())
+                if (settleDefaultProvider(session))
+                    emitConfiguration(session);
             emit conversationsChanged(it.key(), conversations(it.key()));
+        }
     });
     idleSettle_.setSingleShot(true);
     idleSettle_.setInterval(250);
@@ -1107,6 +1112,7 @@ void AgentSessionManager::newSession(const QString& worktreePath) {
         session->options.insert(QStringLiteral("model"), session->model);
     if (!session->effort.isEmpty())
         session->options.insert(QStringLiteral("effort"), session->effort);
+    settleDefaultProvider(session);
     conversationsByPath_[session->path].prepend(session);
     selectSessionGeneration(session);
     sessions_.insert(session->path, session);
@@ -1562,6 +1568,7 @@ AgentSessionManager::SessionPtr AgentSessionManager::ensureSession(const QString
             session->options.insert(QStringLiteral("model"), session->model);
         if (!session->effort.isEmpty())
             session->options.insert(QStringLiteral("effort"), session->effort);
+        settleDefaultProvider(session);
         restored.append(session);
     }
     conversationsByPath_.insert(path, restored);
