@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QTimer>
 #include <cstring>
+#include <utility>
 
 namespace r03 {
 class Reply final : public QNetworkReply {
@@ -72,6 +73,8 @@ class Transport final : public QNetworkAccessManager {
     QHash<QString, int> statusForPath;
     QHash<QString, QByteArray> responseForPath;
     QHash<QString, QNetworkReply::NetworkError> failureForPath;
+    // Answers taken in order, one per request, before statusForPath and responseForPath.
+    QHash<QString, QList<std::pair<int, QByteArray>>> queuedForPath;
 
   protected:
     QNetworkReply* createRequest(Operation operation, const QNetworkRequest& request,
@@ -102,8 +105,11 @@ class Transport final : public QNetworkAccessManager {
             qFatal("Unexpected request; fake transport never opens a socket");
         requests.append(request);
         bodies.append(outgoing ? outgoing->readAll() : QByteArray{});
-        auto* reply = new Reply(request, statusForPath.value(request.url().path(), status),
-                                responseForPath.value(request.url().path(), response), this,
+        auto& queued = queuedForPath[path];
+        const auto answer = queued.isEmpty() ? std::pair{statusForPath.value(path, status),
+                                                         responseForPath.value(path, response)}
+                                             : queued.takeFirst();
+        auto* reply = new Reply(request, answer.first, answer.second, this,
                                 failureForPath.value(request.url().path(), QNetworkReply::NoError),
                                 heldPaths.contains(path));
         if (heldPaths.contains(path))

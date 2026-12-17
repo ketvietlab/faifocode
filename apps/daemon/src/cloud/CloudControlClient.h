@@ -5,6 +5,7 @@
 #include "cloud/RelayWakeups.h"
 #include "cloud/RemoteWorktreeQuota.h"
 #include "cloud/SessionCredentials.h"
+#include "cloud/UnchangedHeartbeat.h"
 #include "cloud/WorktreeRevisionCache.h"
 #include "transport/PushSignals.h"
 #include "transport/RemotePeers.h"
@@ -377,6 +378,8 @@ class CloudControlClient final : public QObject {
     QSet<QString> refusalsThisHeartbeat_;
     // session:generation:transfer:digest -> large-event cloud decision (immutable once written).
     QHash<QString, std::optional<QJsonObject>> largeEventCloudDecisions_;
+    // The snapshot the relay last applied in full, sent as its digest while it stays the same.
+    UnchangedHeartbeat unchangedHeartbeat_;
     // session -> (what was sealed, sealed metadata); resealed only when either changes.
     QHash<QString, std::pair<QByteArray, QJsonObject>> sealedMetadata_;
     bool sessionMetadataRefused_{false};

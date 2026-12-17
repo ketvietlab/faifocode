@@ -183,23 +183,41 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         {QStringLiteral("capabilities"), cloud_control::daemonCapabilities()},
         {QStringLiteral("localProtocolVersion"), 0},
         {QStringLiteral("daemonVersion"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
-        {QStringLiteral("observedAt"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-        {QStringLiteral("sessions"), batches.at(index)},
-        {QStringLiteral("worktrees"), worktrees}};
+        {QStringLiteral("observedAt"),
+         QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}};
     QJsonArray deletions;
     for (const auto& value : journal_->deletionWork(64, true)) {
         const auto work = value.toObject();
         if (!work.value("cloud_acked").toBool())
             deletions.append(work.value("deletion"));
     }
-    if (!deletions.isEmpty())
-        body.insert("deletions", deletions);
+    const bool single = batches.size() == 1;
+    const std::optional<QString> unchanged =
+        single && deletions.isEmpty()
+            ? unchangedHeartbeat_.digest(machineId, batches.at(index), worktrees)
+            : std::nullopt;
+    if (unchanged) {
+        body.insert(QStringLiteral("unchanged"), *unchanged);
+    } else {
+        body.insert(QStringLiteral("sessions"), batches.at(index));
+        body.insert(QStringLiteral("worktrees"), worktrees);
+        if (!deletions.isEmpty())
+            body.insert("deletions", deletions);
+    }
     request("POST", QStringLiteral("/v2/daemon/heartbeat"), body, daemonToken_,
             {{QByteArray("X-KetPlus-Daemon-Version"), QByteArray(FAIFOCODE_PRODUCT_VERSION)}},
-            [this, batches, index, requestAccount,
-             worktrees](const int status, const QJsonValue& value, const QString& transportError) {
+            [this, batches, index, requestAccount, worktrees, single,
+             unchanged](const int status, const QJsonValue& value, const QString& transportError) {
                 if (!accountCurrent(requestAccount)) {
                     heartbeatInFlight_ = false;
+                    return;
+                }
+                if (status != 202 || !transportError.isEmpty())
+                    unchangedHeartbeat_.forget();
+                // The relay no longer holds that snapshot, or predates unchanged heartbeats:
+                // send the snapshot itself now rather than leave the machine a heartbeat behind.
+                if (unchanged && transportError.isEmpty() && (status == 409 || status == 422)) {
+                    sendHeartbeatBatches(batches, index, requestAccount, worktrees);
                     return;
                 }
                 if (status != 202 || !transportError.isEmpty()) {
@@ -216,6 +234,13 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                         sessionMetadataRefused_ = true;
                     return;
                 }
+                if (unchanged)
+                    unchangedHeartbeat_.confirm(*unchanged, value);
+                else if (single)
+                    unchangedHeartbeat_.remember(requestAccount.machine, batches.at(index),
+                                                 worktrees, value);
+                else
+                    unchangedHeartbeat_.forget();
                 negotiatePeerTransport(value);
                 refusalsThisHeartbeat_.unite(heartbeatRefusedSessions(value));
                 for (const auto& entry : value.toObject().value("acceptedDeletions").toArray()) {
