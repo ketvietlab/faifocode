@@ -16,23 +16,24 @@ QString snapshotOf(const QJsonValue& answer) {
 } // namespace
 
 std::optional<QString> UnchangedHeartbeat::digest(const QString& machine,
-                                                  const QJsonArray& sessions,
+                                                  const QList<QJsonArray>& batches,
                                                   const QJsonArray& worktrees) const {
     if (digest_.isEmpty() || machine.isEmpty() || machine != machine_ ||
-        fingerprint(sessions, worktrees) != fingerprint_)
+        fingerprint(batches, worktrees) != fingerprint_)
         return std::nullopt;
     return digest_;
 }
 
-void UnchangedHeartbeat::remember(const QString& machine, const QJsonArray& sessions,
+void UnchangedHeartbeat::remember(const QString& machine, const QList<QJsonArray>& batches,
                                   const QJsonArray& worktrees, const QJsonValue& answer) {
     const QString digest = snapshotOf(answer);
-    if (digest.isEmpty() || machine.isEmpty()) {
+    const qint64 covered = answer.toObject().value(QStringLiteral("snapshotBatches")).toInteger(1);
+    if (digest.isEmpty() || machine.isEmpty() || covered != batches.size()) {
         forget();
         return;
     }
     machine_ = machine;
-    fingerprint_ = fingerprint(sessions, worktrees);
+    fingerprint_ = fingerprint(batches, worktrees);
     digest_ = digest;
 }
 
@@ -47,11 +48,15 @@ void UnchangedHeartbeat::forget() {
     digest_.clear();
 }
 
-QByteArray UnchangedHeartbeat::fingerprint(const QJsonArray& sessions,
+QByteArray UnchangedHeartbeat::fingerprint(const QList<QJsonArray>& batches,
                                            const QJsonArray& worktrees) {
-    // Object keys serialize sorted, so the same snapshot always gives the same bytes.
+    // Object keys serialize sorted, so the same snapshot always gives the same bytes. Each batch
+    // stays its own array: the same sessions split another way are another snapshot.
+    QJsonArray split;
+    for (const QJsonArray& batch : batches)
+        split.append(batch);
     return QCryptographicHash::hash(
-        QJsonDocument(QJsonArray{sessions, worktrees}).toJson(QJsonDocument::Compact),
+        QJsonDocument(QJsonArray{split, worktrees}).toJson(QJsonDocument::Compact),
         QCryptographicHash::Sha256);
 }
 

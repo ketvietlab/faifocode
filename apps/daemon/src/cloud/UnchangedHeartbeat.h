@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QList>
 #include <QString>
 
 #include <optional>
@@ -16,23 +17,27 @@ namespace faifocode::daemon {
 // (another heartbeat, a rotated key, the daily grant renewal) or predates the field, it refuses
 // the heartbeat, and the daemon sends the full snapshot at once.
 //
-// Only a heartbeat of one batch with no deletions takes part: the relay keeps the digest of the
-// last request alone, and deletions wait for their receipts in a full heartbeat.
+// A heartbeat sent in several batches names each one; the relay chains them and answers only the
+// last with a digest that stands for all of them, so one unchanged request replaces every batch.
+// A heartbeat with deletions is always sent in full: they wait for their receipts.
 class UnchangedHeartbeat final {
   public:
-    // The digest to send in place of the snapshot, when the relay last applied this very
-    // snapshot for this machine.
-    [[nodiscard]] std::optional<QString> digest(const QString& machine, const QJsonArray& sessions,
+    // The digest to send in place of every batch, when the relay last applied these very batches
+    // for this machine.
+    [[nodiscard]] std::optional<QString> digest(const QString& machine,
+                                                const QList<QJsonArray>& batches,
                                                 const QJsonArray& worktrees) const;
-    // An accepted full heartbeat: keeps the answer's `snapshot`, or forgets when it has none.
-    void remember(const QString& machine, const QJsonArray& sessions, const QJsonArray& worktrees,
-                  const QJsonValue& answer);
+    // The last batch of a full heartbeat was accepted: keeps the answer's `snapshot` when it
+    // stands for all of the batches (`snapshotBatches`, one when missing), or forgets. A relay
+    // that predates batch digests answers each batch for itself and never names more than one.
+    void remember(const QString& machine, const QList<QJsonArray>& batches,
+                  const QJsonArray& worktrees, const QJsonValue& answer);
     // An accepted unchanged heartbeat: keeps the digest while the answer names it again.
     void confirm(const QString& digest, const QJsonValue& answer);
     void forget();
 
   private:
-    static QByteArray fingerprint(const QJsonArray& sessions, const QJsonArray& worktrees);
+    static QByteArray fingerprint(const QList<QJsonArray>& batches, const QJsonArray& worktrees);
 
     QString machine_;
     QByteArray fingerprint_;

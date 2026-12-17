@@ -191,10 +191,10 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         if (!work.value("cloud_acked").toBool())
             deletions.append(work.value("deletion"));
     }
-    const bool single = batches.size() == 1;
+    // One unchanged request stands for every batch, so only the first can be one.
     const std::optional<QString> unchanged =
-        single && deletions.isEmpty()
-            ? unchangedHeartbeat_.digest(machineId, batches.at(index), worktrees)
+        index == 0 && deletions.isEmpty()
+            ? unchangedHeartbeat_.digest(machineId, batches, worktrees)
             : std::nullopt;
     if (unchanged) {
         body.insert(QStringLiteral("unchanged"), *unchanged);
@@ -203,10 +203,14 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         body.insert(QStringLiteral("worktrees"), worktrees);
         if (!deletions.isEmpty())
             body.insert("deletions", deletions);
+        if (batches.size() > 1) {
+            body.insert(QStringLiteral("batchIndex"), qint64(index));
+            body.insert(QStringLiteral("batchCount"), qint64(batches.size()));
+        }
     }
     request("POST", QStringLiteral("/v2/daemon/heartbeat"), body, daemonToken_,
             {{QByteArray("X-KetPlus-Daemon-Version"), QByteArray(FAIFOCODE_PRODUCT_VERSION)}},
-            [this, batches, index, requestAccount, worktrees, single,
+            [this, batches, index, requestAccount, worktrees,
              unchanged](const int status, const QJsonValue& value, const QString& transportError) {
                 if (!accountCurrent(requestAccount)) {
                     heartbeatInFlight_ = false;
@@ -236,11 +240,8 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                 }
                 if (unchanged)
                     unchangedHeartbeat_.confirm(*unchanged, value);
-                else if (single)
-                    unchangedHeartbeat_.remember(requestAccount.machine, batches.at(index),
-                                                 worktrees, value);
-                else
-                    unchangedHeartbeat_.forget();
+                else if (index + 1 == batches.size())
+                    unchangedHeartbeat_.remember(requestAccount.machine, batches, worktrees, value);
                 negotiatePeerTransport(value);
                 refusalsThisHeartbeat_.unite(heartbeatRefusedSessions(value));
                 for (const auto& entry : value.toObject().value("acceptedDeletions").toArray()) {
@@ -250,7 +251,8 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                         deletion.value("sessionGeneration").toInteger(),
                         deletion.value("operationId").toString());
                 }
-                sendHeartbeatBatches(batches, index + 1, requestAccount, worktrees);
+                sendHeartbeatBatches(batches, unchanged ? batches.size() : index + 1,
+                                     requestAccount, worktrees);
             });
 }
 
