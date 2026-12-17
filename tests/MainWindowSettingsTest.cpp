@@ -18,10 +18,12 @@
 #include "app/SettingsDialog.h"
 #include "app/SettingsProvidersPage.h"
 #include "app/SettingsWorkspacePage.h"
+#include "daemon/FakeSshLink.h"
 #include "editor/EditorWidget.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
 #include "preview/MarkdownPreviewPane.h"
+#include "runners/SettingsRunnersPage.h"
 #include "terminal/TerminalView.h"
 #include "ui/Theme.h"
 #include "update/AppUpdater.h"
@@ -48,6 +50,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTemporaryDir>
@@ -762,6 +765,25 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
     QSettings().clear();
 
+    namespace ipc = faifocode::remote::ssh::testing;
+    const QString socketPath = settingsDirectory.filePath(QStringLiteral("daemon.sock"));
+    ipc::FakeDaemon daemon(socketPath);
+    QVERIFY(daemon.server.isListening());
+    QFile tokenFile(settingsDirectory.filePath(QStringLiteral("local.token")));
+    QVERIFY(tokenFile.open(QIODevice::WriteOnly));
+    QVERIFY(tokenFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+    const QByteArray token(ipc::token);
+    QCOMPARE(tokenFile.write(token), token.size());
+    tokenFile.close();
+    const auto previousSocket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
+    const auto previousToken = qgetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+    const auto restoreEnvironment = qScopeGuard([&] {
+        qputenv("FAIFOCODE_DAEMON_SOCKET", previousSocket);
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", previousToken);
+    });
+    qputenv("FAIFOCODE_DAEMON_SOCKET", socketPath.toUtf8());
+    qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", tokenFile.fileName().toUtf8());
+
     faifocode::ThemeManager theme(*qApp);
     faifocode::MainWindow window(theme);
     window.resize(1100, 720);
@@ -802,12 +824,16 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     // is missing and the ones after it move up by one; macOS and Linux keep it.
     const bool hasComputerUse = faifocode::computer_tools::isSupportedOnThisPlatform();
     const int afterComputer = hasComputerUse ? 0 : -1;
-    QCOMPARE(settingsNavigation->count(), 11 + afterComputer);
-    // Models are chosen in the composer's model picker; Settings has no page for them.
-    for (int row = 0; row < settingsNavigation->count(); ++row)
-        QVERIFY(settingsNavigation->item(row)->data(Qt::UserRole).toString() !=
-                QStringLiteral("agent-models"));
-    QCOMPARE(settingsNavigation->item(9 + afterComputer)->data(Qt::UserRole).toString(),
+    QCOMPARE(settingsNavigation->count(), 10 + afterComputer);
+    for (int row = 0; row < settingsNavigation->count(); ++row) {
+        const auto* item = settingsNavigation->item(row);
+        QVERIFY(item->data(Qt::UserRole).toString() != QStringLiteral("agent-models"));
+        QVERIFY(item->data(Qt::UserRole).toString() != QStringLiteral("runners"));
+        QVERIFY(item->text() != QStringLiteral("Runners"));
+    }
+    QVERIFY(settingsPage->findChild<faifocode::SettingsRunnersPage*>() == nullptr);
+    QVERIFY(actionWithText(window, QStringLiteral("Runners")) == nullptr);
+    QCOMPARE(settingsNavigation->item(8 + afterComputer)->data(Qt::UserRole).toString(),
              QStringLiteral("storage"));
     auto* storageShortcut =
         activity->findChild<QAbstractButton*>(QStringLiteral("sidebarStorageSettings"));
@@ -815,31 +841,36 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     storageShortcut->click();
     QTRY_VERIFY(
         settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceStorage"))->isVisible());
-    QCOMPARE(settingsNavigation->item(10 + afterComputer)->data(Qt::UserRole).toString(),
+    QCOMPARE(settingsNavigation->item(9 + afterComputer)->data(Qt::UserRole).toString(),
              QStringLiteral("updates"));
     // Teams follows Account & devices.
     QCOMPARE(settingsNavigation->item(3)->data(Qt::UserRole).toString(), QStringLiteral("teams"));
     QCOMPARE(settingsNavigation->item(3)->text(), QStringLiteral("Teams"));
-    // Runners follows Teams.
-    QCOMPARE(settingsNavigation->item(4)->data(Qt::UserRole).toString(), QStringLiteral("runners"));
-    QCOMPARE(settingsNavigation->item(4)->text(), QStringLiteral("Runners"));
-    QCOMPARE(settingsNavigation->item(5)->data(Qt::UserRole).toString(), QStringLiteral("browser"));
-    QCOMPARE(settingsNavigation->item(5)->text(), QStringLiteral("Browser"));
+    QCOMPARE(settingsNavigation->item(4)->data(Qt::UserRole).toString(), QStringLiteral("browser"));
+    QCOMPARE(settingsNavigation->item(4)->text(), QStringLiteral("Browser"));
+    settingsPage->showSection(QStringLiteral("teams"));
+    QTRY_VERIFY(
+        settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceTeams"))->isVisible());
+    settingsPage->showSection(QStringLiteral("runners"));
+    QCOMPARE(settingsPage->currentSection(), QStringLiteral("teams"));
+    settingsPage->showSection(QStringLiteral("browser"));
+    QTRY_VERIFY(
+        settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceBrowser"))->isVisible());
     auto* computerPage =
         settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceComputer"));
     if (hasComputerUse) {
-        QCOMPARE(settingsNavigation->item(6)->data(Qt::UserRole).toString(),
+        QCOMPARE(settingsNavigation->item(5)->data(Qt::UserRole).toString(),
                  QStringLiteral("computer"));
-        QCOMPARE(settingsNavigation->item(6)->text(), QStringLiteral("Computer use"));
+        QCOMPARE(settingsNavigation->item(5)->text(), QStringLiteral("Computer use"));
         QVERIFY(computerPage != nullptr);
     } else {
         QVERIFY(computerPage == nullptr);
     }
-    const int providersRow = 7 + afterComputer;
+    const int providersRow = 6 + afterComputer;
     QCOMPARE(settingsNavigation->item(providersRow)->data(Qt::UserRole).toString(),
              QStringLiteral("providers"));
     if (hasComputerUse) {
-        settingsNavigation->setCurrentRow(6);
+        settingsNavigation->setCurrentRow(5);
         QTRY_VERIFY(computerPage->isVisible());
     }
     auto* providersPage =
@@ -972,6 +1003,27 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QTest::mouseClick(modal, Qt::LeftButton, {}, QPoint(2, 2));
     QTRY_VERIFY(window.findChild<faifocode::SettingsWorkspacePage*>() == nullptr);
     QCOMPARE(activity->mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
+
+    settingsAction->trigger();
+    QTRY_VERIFY((settingsPage = window.findChild<faifocode::SettingsWorkspacePage*>()) != nullptr &&
+                settingsPage->isVisible());
+    settingsPage->showSection(QStringLiteral("runners"));
+    QCOMPARE(settingsPage->currentSection(), QStringLiteral("appearance"));
+    const auto statusReads = daemon.requests.count(QStringLiteral("remote.status"));
+    settingsPage->showSection(QStringLiteral("account-devices"));
+    auto* manage =
+        settingsPage->findChild<QAbstractButton*>(QStringLiteral("accountManageConnections"));
+    QVERIFY(manage != nullptr && manage->isVisible());
+    QTRY_VERIFY(daemon.requests.count(QStringLiteral("remote.status")) > statusReads);
+    manage->click();
+    QTRY_VERIFY(window.findChild<faifocode::SettingsWorkspacePage*>() == nullptr);
+    auto* connections = window.findChild<QWidget*>(QStringLiteral("remoteControlWorkspace"));
+    QVERIFY(connections != nullptr && connections->isVisible());
+    QVERIFY(connections->findChild<QWidget*>(QStringLiteral("linuxMachinesColumn")) != nullptr);
+    QVERIFY(connections->findChild<QAbstractButton*>(QStringLiteral("remotePairButton")) !=
+            nullptr);
+    for (const auto& request : daemon.requests)
+        QVERIFY2(!request.startsWith(QStringLiteral("runner.")), qPrintable(request));
 }
 
 // Changes apply one at a time, so a field taken back to the value it had when Settings

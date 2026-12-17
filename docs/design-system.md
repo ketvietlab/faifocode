@@ -246,7 +246,7 @@ instead (#164).
 `faifo::Kbd` shortcut, kit navigation, theme cards, accent swatch, segmented choices
 and form controls. FaifoCode shows it as a page in place of the editor, with its
 activity-bar button selected and the status bar hidden. Pro's `SettingsWorkspacePage`
-adds conversation width, Account & devices, Teams, Runners, Browser, Computer use,
+adds conversation width, Account & devices, Teams, Browser, Computer use,
 Providers, Archived, Storage and Updates, and Pro opens it as a large `faifo::Dialog`
 over the window (1120 × 780 at 100%, `setCardHeight()` so the card does not jump between
 sections): the dialog's header with its close button replaces the page heading, and
