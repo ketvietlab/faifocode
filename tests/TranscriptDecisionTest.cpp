@@ -126,12 +126,27 @@ void AgentWorkspaceViewTest::decisionCardUsesOneExplicitActionAndKeepsComposer()
     QTRY_COMPARE(replies.size(), 1);
     QCOMPARE(replies.first().at(0).toString(), row.value("messageKey").toString());
     QCOMPARE(replies.first().at(1).toString(), "decline");
-    row.insert("status", "pending");
-    view.updateMessage(1, row);
+    // Optimistic: the reply on its way already reads as sent, on the choice that sent it.
+    auto sending = row;
+    auto sendingData = sending.value("decisionData").toMap();
+    sendingData.insert("pending_choice_id", "decline");
+    sending.insert("decisionData", sendingData);
+    sending.insert("status", "pending");
+    view.updateMessage(1, sending);
     QTRY_VERIFY(!findVisibleItem(root, "decisionChoice-allow")->isEnabled());
+    QCOMPARE(findVisibleItem(root, "decisionChoice-decline")->property("text").toString(),
+             "✓ Decline");
+    QVERIFY(!findVisibleItem(root, "decisionChoice-allow")
+                 ->property("text")
+                 .toString()
+                 .startsWith("✓"));
+    QCOMPARE(findVisibleItem(root, "decisionStatus")->property("text").toString(), "Reply sent.");
+    // A refusal puts the card back, without the optimistic mark.
     row.insert("status", "error");
     view.updateMessage(1, row);
     QTRY_VERIFY(findVisibleItem(root, "decisionChoice-allow")->isEnabled());
+    QCOMPARE(findVisibleItem(root, "decisionChoice-decline")->property("text").toString(),
+             "Decline");
     view.updateMessage(1, answered);
     QTRY_VERIFY(!findVisibleItem(root, "decisionChoice-decline")->isEnabled());
     appearance.setMode(faifo::Appearance::Mode::System);
@@ -207,6 +222,10 @@ void AgentWorkspaceViewTest::teamDecisionCardShowsTheBoardDecision() {
     auto* recommended = findVisibleItem(root, "decisionChoice-choice-1");
     QVERIFY(recommended);
     QCOMPARE(recommended->property("text").toString(), standard + " · Recommended");
+    // The recommended choice is the card's main button (FaifoTheme.ButtonVariant: Primary 0,
+    // Secondary 1).
+    QCOMPARE(recommended->property("variant").toInt(), 0);
+    QCOMPARE(findVisibleItem(root, "decisionChoice-choice-2")->property("variant").toInt(), 1);
     // Answerable while the leader's turn runs, as on the board.
     QVERIFY(recommended->isEnabled());
     view.updateMessage(0, answered);

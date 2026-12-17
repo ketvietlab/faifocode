@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QUuid>
 #include <limits>
+#include <utility>
 
 namespace faifocode::daemon {
 namespace {
@@ -64,24 +65,31 @@ QString validateDecision(const QJsonObject& payload, QJsonArray* choices) {
     static const QRegularExpression idPattern(QStringLiteral("\\A[A-Za-z0-9_-]{1,32}\\z"));
     QSet<QString> ids;
     QSet<QString> labels;
+    bool recommendedSeen = false;
     for (const auto& entry : array) {
         const auto choice = entry.toObject();
         const auto id = choice.value("id").toString();
         const auto label = choice.value("label");
         const auto reply = choice.value("reply");
-        if (choice.size() != 3 || !idPattern.match(id).hasMatch() || !boundedPlainText(label, 80) ||
-            !boundedPlainText(reply, 320)) {
+        const auto recommended = choice.value("recommended");
+        const auto fields = choice.size() - (choice.contains("recommended") ? 1 : 0);
+        if (fields != 3 || !idPattern.match(id).hasMatch() || !boundedPlainText(label, 80) ||
+            !boundedPlainText(reply, 320) || !(recommended.isUndefined() || recommended.isBool())) {
             return QStringLiteral("Each choice needs an ASCII id (1–32), plain label (1–80), "
-                                  "and plain reply (1–320).");
+                                  "plain reply (1–320), and may set recommended (boolean).");
         }
+        if (recommended.toBool() && std::exchange(recommendedSeen, true))
+            return QStringLiteral("Recommend at most one choice.");
         const auto display = label.toString().trimmed();
         const auto displayKey = display.normalized(QString::NormalizationForm_KC).toCaseFolded();
         if (ids.contains(id) || labels.contains(displayKey))
             return QStringLiteral("Choice IDs and visible labels must be unique.");
         ids.insert(id);
         labels.insert(displayKey);
-        choices->append(
-            QJsonObject{{"id", id}, {"label", display}, {"reply", reply.toString().trimmed()}});
+        QJsonObject stored{{"id", id}, {"label", display}, {"reply", reply.toString().trimmed()}};
+        if (recommended.toBool())
+            stored.insert("recommended", true);
+        choices->append(stored);
     }
     return {};
 }

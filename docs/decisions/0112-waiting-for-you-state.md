@@ -43,9 +43,17 @@ permission request.
 only requests a typed reply. With choices, the MCP call takes a single-line
 `summary` up to 600 UTF-16 code units and two to four choices. Each choice has
 an `id` (1–32 ASCII letters, digits, underscores or hyphens), `label` (1–80)
-and `reply` (1–320). Labels and replies are plain text. Duplicate IDs,
-equivalent visible labels, invalid types, control text and unknown fields are
-rejected before altering the request.
+and `reply` (1–320), and may set `recommended` (boolean) on at most one choice,
+which the desktop card shows as its primary button. The stored choice carries
+`recommended: true` only on that choice. Labels and replies are plain text.
+Duplicate IDs, equivalent visible labels, invalid types, control text, a second
+recommended choice and unknown fields are rejected before altering the request.
+
+The desktop card answers optimistically: a click shows the chosen reply as sent
+at once and keeps the choices locked while the daemon starts the turn. A team
+leader's turn first fetches its integration checkout (up to 20 seconds), so the
+client waits up to 60 seconds for the daemon's answer and puts the card back with
+the error only on a refusal or that timeout.
 
 A structured request is published in the successful turn's
 `turn.completed.decision_request`, after the agent's answer. The daemon supplies

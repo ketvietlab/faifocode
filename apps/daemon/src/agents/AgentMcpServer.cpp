@@ -49,7 +49,11 @@ QJsonObject decisionTool() {
         {{QStringLiteral("id"), id},
          {QStringLiteral("label"), boundedText(QStringLiteral("The action button text."), 80)},
          {QStringLiteral("reply"),
-          boundedText(QStringLiteral("Exactly what the owner would say, with its scope."), 320)}},
+          boundedText(QStringLiteral("Exactly what the owner would say, with its scope."), 320)},
+         {QStringLiteral("recommended"),
+          property(QStringLiteral("boolean"),
+                   QStringLiteral("True on the one choice you recommend; the owner sees it as "
+                                  "the main button."))}},
         {QStringLiteral("id"), QStringLiteral("label"), QStringLiteral("reply")});
     const QJsonObject choices{
         {"type", "array"}, {"minItems", 2}, {"maxItems", 4}, {"items", choice}};
