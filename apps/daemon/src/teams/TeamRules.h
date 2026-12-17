@@ -31,7 +31,8 @@ namespace rules {
 // The agents a team member may run on (team.create, team.member.add, team.provider.set).
 [[nodiscard]] inline bool knownProvider(const QString& provider) {
     return provider == QStringLiteral("codex") || provider == QStringLiteral("claude") ||
-           provider == QStringLiteral("cursor") || provider == QStringLiteral("copilot");
+           provider == QStringLiteral("cursor") || provider == QStringLiteral("copilot") ||
+           provider == QStringLiteral("antigravity");
 }
 
 // A new team: exactly one leader, up to three reviewers (T-23), one to ten developers, all distinct

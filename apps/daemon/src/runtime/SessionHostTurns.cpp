@@ -147,7 +147,8 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
         return;
     }
     if (it->stored.adapter == QStringLiteral("cursor") ||
-        it->stored.adapter == QStringLiteral("copilot")) {
+        it->stored.adapter == QStringLiteral("copilot") ||
+        it->stored.adapter == QStringLiteral("antigravity")) {
         beginAcpTurn(sessionId, generation, input, options, retry);
         return;
     }
@@ -372,6 +373,8 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
         failTurnStart(*it, QStringLiteral("%1 turn has no prompt.")
                                .arg(it->stored.adapter == QStringLiteral("copilot")
                                         ? QStringLiteral("GitHub Copilot")
+                                    : it->stored.adapter == QStringLiteral("antigravity")
+                                        ? QStringLiteral("Google Antigravity")
                                         : QStringLiteral("Cursor")));
         return;
     }

@@ -22,6 +22,7 @@ inline const QList<Provider>& providers() {
         {"claude", "Anthropic", "Claude", "Claude"},
         {"cursor", "Anysphere", "Cursor", "Cursor"},
         {"copilot", "GitHub", "Copilot", "GitHub Copilot"},
+        {"antigravity", "Google", "Antigravity", "Google Antigravity"},
         {"ketrouter", "KétViệt", "KétRouter", "KétRouter"},
     };
     return table;

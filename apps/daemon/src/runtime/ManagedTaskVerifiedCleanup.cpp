@@ -118,6 +118,12 @@ void ManagedTaskBridge::pollCleanupAgent(const QString& requestKey, const QJsonO
              QStringLiteral("GitHub Copilot cannot enforce a read-only cleanup turn."));
         return;
     }
+    // Antigravity's plan mode does not forbid edits, so it has no read-only mode either.
+    if (provider == "antigravity") {
+        done(QStringLiteral("unavailable"),
+             QStringLiteral("Google Antigravity cannot enforce a read-only cleanup turn."));
+        return;
+    }
     if (provider != "codex" && provider != "claude" && provider != "cursor") {
         done(QStringLiteral("unavailable"),
              QStringLiteral("The task's provider context is unavailable."));

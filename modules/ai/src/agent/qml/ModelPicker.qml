@@ -67,9 +67,18 @@ Basic.Popup {
         ? "winget install GitHub.Copilot"
         : Qt.platform.os === "osx" ? "brew install --cask copilot-cli"
         : "npm install -g @github/copilot"
+    readonly property bool hasAntigravityModels: models.some(function(model) {
+        return model.provider === "antigravity" && !model.hidden
+            && model.permissions && model.permissions.length > 0
+    })
+    readonly property string antigravityInstallCommand: Qt.platform.os === "windows"
+        ? "the Antigravity CLI installer"
+        : "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+    // Copilot and Antigravity permission modes come from their daemon adapters only.
     readonly property var providerModels: models.filter(function(model) {
         return model.provider === picker.selectedProviderTab && !model.hidden
-            && (model.provider !== "copilot" || (model.permissions && model.permissions.length > 0
+            && ((model.provider !== "copilot" && model.provider !== "antigravity")
+                || (model.permissions && model.permissions.length > 0
                 && !(picker.draftSetup && picker.draftSetup.blocking)))
     })
     readonly property var filteredModels: {
@@ -164,6 +173,7 @@ Basic.Popup {
         if (tab === "claude" && !hasClaudeModels && !hasSetup("claude")) tab = "codex"
         if (tab === "cursor" && !hasCursorModels && !hasSetup("cursor")) tab = "codex"
         if (tab === "copilot" && !hasCopilotModels && !hasSetup("copilot")) tab = "codex"
+        if (tab === "antigravity" && !hasAntigravityModels && !hasSetup("antigravity")) tab = "codex"
         if (lockedProvider) tab = lockedProvider
         selectedProviderTab = tab
         syncCurrentModel()
@@ -285,8 +295,10 @@ Basic.Popup {
             hasClaudeModels: picker.hasClaudeModels
             hasCursorModels: picker.hasCursorModels
             hasCopilotModels: picker.hasCopilotModels
+            hasAntigravityModels: picker.hasAntigravityModels
             cursorInstallCommand: picker.cursorInstallCommand
             copilotInstallCommand: picker.copilotInstallCommand
+            antigravityInstallCommand: picker.antigravityInstallCommand
             setupProviders: Object.keys(picker.setups)
             onProviderChosen: (provider) => {
                 picker.selectedProviderTab = provider
@@ -332,6 +344,10 @@ Basic.Popup {
                     ? (picker.hasCopilotModels
                        ? "GitHub Copilot lists models from its installed CLI through ACP."
                        : "Install GitHub Copilot CLI: " + picker.copilotInstallCommand)
+                  : picker.selectedProviderTab === "antigravity"
+                    ? (picker.hasAntigravityModels
+                       ? "Google Antigravity lists models from its installed CLI (`agy models`)."
+                       : "Install Google Antigravity CLI: " + picker.antigravityInstallCommand)
                   : picker.hasCopilotModels
                     ? "Codex is ready. GitHub Copilot is available."
                   : picker.hasClaudeModels && picker.hasCursorModels

@@ -1,9 +1,9 @@
 include("${CMAKE_CURRENT_LIST_DIR}/credential-store/FixtureDaemon.cmake")
 
 # Tests whose provider fixtures are `#!/usr/bin/env python3` scripts launched by path
-# (FakeCodex.h, FakeClaude.h, FakeCursor.h, FakeCopilot*.h). Windows cannot execute those
-# directly, so there each fixture is an .exe copy of faifocode_script_launcher that runs
-# "<fixture>.py" with the Python interpreter (ScriptFixture.h). The label lets ctest select them.
+# (FakeCodex.h, FakeClaude.h, FakeCursor.h, FakeCopilot*.h, FakeAntigravity.h). Windows
+# cannot execute those directly, so there each fixture is an .exe copy of
+# faifocode_script_launcher that runs "<fixture>.py" with the Python interpreter (ScriptFixture.h). The label lets ctest select them.
 if(WIN32)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
@@ -360,6 +360,7 @@ add_test(NAME faifocode_tool_locations_tests COMMAND faifocode_tool_locations_te
 faifocode_add_daemon_test(faifocode_computer_provider_integration_tests ComputerProviderIntegrationTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_handoff_tests ProviderHandoffTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_adapter_tests CopilotAdapterTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_antigravity_adapter_tests AntigravityAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_tools_tests CopilotToolsTest.cpp)
 faifocode_add_daemon_test(faifocode_copilot_catalog_tests CopilotCatalogTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_acp_adapter_tests AcpAdapterTest.cpp)

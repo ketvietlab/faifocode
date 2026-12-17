@@ -262,8 +262,9 @@ QVariantList CodexAppServer::permissionProfiles() {
 }
 
 QVariantList CodexAppServer::permissionProfilesFor(const QString& provider) {
-    if (provider == QStringLiteral("copilot"))
-        return {}; // Only daemon-advertised Copilot model permissions are supported.
+    // Only daemon-advertised Copilot and Antigravity model permissions are supported.
+    if (provider == QStringLiteral("copilot") || provider == QStringLiteral("antigravity"))
+        return {};
     if (provider == QStringLiteral("claude")) {
         return {QVariantMap{{"id", "read-only"},
                             {"label", "Read only"},

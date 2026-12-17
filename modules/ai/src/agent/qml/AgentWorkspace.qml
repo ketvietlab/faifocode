@@ -52,10 +52,11 @@ Item {
     // guide holds the message, which sends once the provider is set up.
     readonly property var providerSetup: ((agentHost.providerRuntime || {}).setups || {})[selectedProvider] || null
     readonly property bool providerBlocked: !!providerSetup && providerSetup.blocking === true
-    readonly property bool copilotUnavailable: selectedProvider === "copilot"
+    // Copilot and Antigravity run only with the permission modes their daemon adapter lists.
+    readonly property bool copilotUnavailable: (selectedProvider === "copilot" || selectedProvider === "antigravity")
         && !agentHost.sessionRunning && !providerSetup
         && !agentHost.models.some(function(model) {
-            return model.provider === "copilot" && !model.hidden
+            return model.provider === selectedProvider && !model.hidden
                 && model.permissions && model.permissions.length > 0
         })
     // A provider that cannot start a turn shows its guide above the composer; one that ended a
@@ -310,7 +311,7 @@ Item {
             if (preferred && candidate.provider === preferred) return candidate
             if (!anyMatch) anyMatch = candidate
         }
-        return preferred === "copilot" ? null : anyMatch
+        return preferred === "copilot" || preferred === "antigravity" ? null : anyMatch
     }
 
     // ADR 0114 T-2: the agent the team moves this member to (team.provider.set). It takes
@@ -359,6 +360,7 @@ Item {
         if (provider === "claude") return "Claude"
         if (provider === "cursor") return "Cursor"
         if (provider === "copilot") return "GitHub Copilot"
+        if (provider === "antigravity") return "Google Antigravity"
         return "Codex"
     }
     function composerModelText() {

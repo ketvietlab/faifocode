@@ -130,6 +130,8 @@ QString approvalToolLabel(const QJsonObject& details) {
         return QStringLiteral("Cursor tool");
     if (type == "copilot_tool")
         return QStringLiteral("GitHub Copilot tool");
+    if (type == "antigravity_tool")
+        return QStringLiteral("Google Antigravity tool");
     return QStringLiteral("Tool");
 }
 
@@ -170,9 +172,10 @@ void presentAgentError(QVariantMap& entry, const QString& message) {
     entry.insert(QStringLiteral("title"), agentErrorTitle());
     // A provider that went quiet: "<Provider> did not answer for 60 seconds…", as the mock's
     // workspace/error titles it.
-    static const QRegularExpression silent(
-        QStringLiteral("^(Codex|Claude|Claude Code|Cursor|GitHub Copilot|Copilot) did not answer "
-                       "for \\d+ seconds\\b"));
+    static const QRegularExpression silent(QStringLiteral(
+        "^(Codex|Claude|Claude Code|Cursor|GitHub Copilot|Copilot|Google Antigravity) "
+        "did not answer "
+        "for \\d+ seconds\\b"));
     if (silent.match(message).hasMatch()) {
         entry.insert(QStringLiteral("title"), QStringLiteral("The provider stopped responding"));
         return;
@@ -186,6 +189,9 @@ void presentAgentError(QVariantMap& entry, const QString& message) {
         {QRegularExpression(
              QStringLiteral("^The (GitHub )?Copilot ACP process exited unexpectedly")),
          QStringLiteral("GitHub Copilot CLI exited")},
+        {QRegularExpression(
+             QStringLiteral("^The Google Antigravity ACP process exited unexpectedly")),
+         QStringLiteral("Google Antigravity CLI exited")},
         {QRegularExpression(QStringLiteral("^The Claude sidecar exited unexpectedly")),
          QStringLiteral("Claude Code exited")}};
     for (const auto& [pattern, title] : exits) {

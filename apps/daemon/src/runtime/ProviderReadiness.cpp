@@ -1,5 +1,6 @@
 #include "runtime/ProviderReadiness.h"
 
+#include "providers/AntigravityAdapter.h"
 #include "providers/CursorAdapter.h"
 
 #include <QDateTime>
@@ -14,6 +15,7 @@ namespace {
 constexpr auto codex = "codex";
 constexpr auto claude = "claude";
 constexpr auto cursor = "cursor";
+constexpr auto antigravity = "antigravity";
 
 bool reported(const QString& state) {
     return state == QStringLiteral("ready") || state == QStringLiteral("signed_out") ||
@@ -196,6 +198,10 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
     } else if (runtime.provider == QLatin1String(cursor)) {
         insert("install_command", CursorAdapter::installCommand());
         insert("login_command", CursorAdapter::loginCommand());
+        insert("update_command", runtime.updateCommand);
+    } else if (runtime.provider == QLatin1String(antigravity)) {
+        insert("install_command", AntigravityAdapter::installCommand());
+        insert("login_command", AntigravityAdapter::loginCommand());
         insert("update_command", runtime.updateCommand);
     } else if (runtime.provider == QLatin1String(claude)) {
         // A subscription signs in through Claude Code (`claude`, then /login); the Agent SDK

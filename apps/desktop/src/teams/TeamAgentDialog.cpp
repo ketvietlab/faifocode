@@ -25,7 +25,8 @@ QVariantList modelsOf(const QVariantList& models, const QString& provider) {
     for (const QVariant& value : models)
         if (value.toMap().value(QStringLiteral("provider")).toString() == provider &&
             !value.toMap().value(QStringLiteral("hidden")).toBool() &&
-            (provider != "copilot" || !value.toMap().value("permissions").toList().isEmpty()))
+            ((provider != "copilot" && provider != "antigravity") ||
+             !value.toMap().value("permissions").toList().isEmpty()))
             result.append(value);
     return result;
 }
@@ -58,7 +59,8 @@ QStringList team_agents::readyProviders(const QVariantList& models) {
     for (const QVariant& value : models) {
         const QString provider = value.toMap().value(QStringLiteral("provider")).toString();
         if (value.toMap().value("hidden").toBool() ||
-            (provider == "copilot" && value.toMap().value("permissions").toList().isEmpty()))
+            ((provider == "copilot" || provider == "antigravity") &&
+             value.toMap().value("permissions").toList().isEmpty()))
             continue;
         if (!provider.isEmpty() && !providers.contains(provider))
             providers.append(provider);
@@ -103,8 +105,8 @@ team_agents::Defaults team_agents::defaults(const QVariantList& models) {
                              ? QStringLiteral("claude")
                              : (ready.isEmpty() ? QString{} : ready.first());
     QString develop = lead;
-    for (const QString& provider :
-         {QStringLiteral("codex"), QStringLiteral("cursor"), QStringLiteral("copilot")})
+    for (const QString& provider : {QStringLiteral("codex"), QStringLiteral("cursor"),
+                                    QStringLiteral("copilot"), QStringLiteral("antigravity")})
         if (provider != lead && ready.contains(provider)) {
             develop = provider;
             break;

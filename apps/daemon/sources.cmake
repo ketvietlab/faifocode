@@ -158,6 +158,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/CopilotCli.h
     src/providers/ProviderResponseEnvelope.h
     src/providers/ProviderResponseId.h
+    src/providers/AntigravityAdapter.cpp
+    src/providers/AntigravityAdapter.h
+    src/providers/AntigravityCatalog.cpp
+    src/providers/AntigravityCatalog.h
     src/providers/ClaudeAdapter.cpp
     src/providers/ClaudeAdapter.h
     src/providers/CopilotAdapter.cpp
