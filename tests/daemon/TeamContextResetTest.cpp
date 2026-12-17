@@ -460,12 +460,11 @@ class TeamContextResetTest final : public QObject {
     }
 
     // A thread the team has not seen (a provider handoff) is the start of a new context.
-    // The context a provider handoff began belongs to the task of the turn that took it. The
-    // last reset's thread is still unnamed, so without the handoff's mark the next turn would
-    // take the new provider's thread for it and see the old task: a fresh context for nothing.
-    void aHandoffContextBelongsToItsTurnsTask() {
-        const auto reset = teams_->planContextReset("dev1", first_, "thread-a", 1);
-        QVERIFY(!reset);
+    // The context a provider handoff began is the member's for the task of the next turn. The
+    // last reset's thread is still unnamed, so without the handoff's mark that turn would take
+    // the new provider's thread for it and see the old task: a fresh context for nothing.
+    void aHandoffContextTakesTheNextTurnsTask() {
+        QVERIFY(!teams_->planContextReset("dev1", first_, "thread-a", 1));
         const auto size = teams_->planContextReset("dev1", second_, "thread-a", 2);
         QVERIFY(size);
         teams_->noteContextReset("dev1", *size);
@@ -476,13 +475,15 @@ class TeamContextResetTest final : public QObject {
             QCOMPARE(reason("dev1", first_, "cursor-1", 4), QStringLiteral("task_changed"));
             QVERIFY(team().contexts.value("dev1") == before);
         }
-        teams_->noteHandoffContext("dev1", first_, 3);
-        QCOMPARE(team().contexts.value("dev1").task, first_);
+        teams_->noteHandoffContext("dev1", 3);
+        QCOMPARE(team().contexts.value("dev1").task, QString{});
         QCOMPARE(team().contexts.value("dev1").since, qint64{3});
         QCOMPARE(reason("dev1", first_, "cursor-1", 4), QString{});
         QCOMPARE(team().contexts.value("dev1").thread, QStringLiteral("cursor-1"));
+        QCOMPARE(team().contexts.value("dev1").task, first_);
+        QCOMPARE(reason("dev1", first_, "cursor-1", 5), QString{});
         // The leader keeps no mark.
-        teams_->noteHandoffContext("lead", first_, 3);
+        teams_->noteHandoffContext("lead", 3);
         QVERIFY(!team().contexts.contains("lead"));
     }
     // A new thread adopted (a handoff the team did not see, a worktree move) keeps the contexts

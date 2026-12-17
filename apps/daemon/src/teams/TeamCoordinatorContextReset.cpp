@@ -79,15 +79,14 @@ void TeamCoordinator::noteContextReset(const QString& sessionId, const ContextRe
                  static_cast<long long>(before.id));
 }
 
-void TeamCoordinator::noteHandoffContext(const QString& sessionId, const QString& taskHint,
-                                         const qint64 turnSequence) {
+void TeamCoordinator::noteHandoffContext(const QString& sessionId, const qint64 turnSequence) {
     Team* team = mutableTeamOf(sessionId);
     const Member* member = team ? team->member(sessionId) : nullptr;
     if (!member || member->role == role::leader)
         return;
-    ContextMark next{.task = context_reset::memberTask(*team, *member, taskHint),
-                     .thread = {},
-                     .since = turnSequence};
+    // No task yet: the handoff may be the turn that assigns one while the member is still on
+    // another. The next team turn names it (context_reset::decide).
+    ContextMark next{.since = turnSequence};
     // Contexts parked for other tasks stay: their provider decides whether one resumes.
     if (const auto it = team->contexts.constFind(sessionId); it != team->contexts.cend())
         next.parked = it->parked;

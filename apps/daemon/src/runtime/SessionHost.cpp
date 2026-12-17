@@ -1617,7 +1617,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
         resetTeamContext(*it, wakeTask);
     else if (!it->handoffFrom.isEmpty() && teams_)
-        teams_->noteHandoffContext(sessionId, wakeTask, it->stored.currentTurnSequence);
+        teams_->noteHandoffContext(sessionId, it->stored.currentTurnSequence);
     // A Cursor or Copilot thread that the rules above neither reset nor resumed began in the
     // worktree the conversation left: a fresh context starts here (moveSessionWorktree).
     if (std::exchange(it->contextWorktreePending, false) && it->handoffFrom.isEmpty() &&

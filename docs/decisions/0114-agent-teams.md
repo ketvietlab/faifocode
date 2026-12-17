@@ -1129,9 +1129,8 @@ runs. For a developer or reviewer of a team, that fresh context waits for the ne
 team's rules (§11, ADR 0142) decide first, and a task change parks the thread in the
 worktree it left and resumes the thread the member had in the task's worktree. Only when they
 neither reset nor resume does the turn start fresh with `worktree_changed`. The fresh context a
-handoff begins is the member's context for the task of the turn that takes it, so the next
-turn for that task neither resets it nor mistakes it for the unnamed thread of an earlier
-reset. A pending switch is the member's `pending_switch {provider, model,
+handoff begins is the member's context for the task of the next team turn, so that turn
+neither resets it nor mistakes it for the unnamed thread of an earlier reset. A pending switch is the member's `pending_switch {provider, model,
 effort, requested_at}` in the team's document, so `team.get` shows it and it survives a
 restart; a newer request replaces it, and choosing the member's current provider
 withdraws it. No turn is interrupted: the member's next turn, whoever starts it, runs on

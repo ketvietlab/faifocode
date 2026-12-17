@@ -509,10 +509,10 @@ class TeamCoordinator : public QObject {
     // The plan was carried out: the fresh or resumed context is the member's from now on.
     void noteContextReset(const QString& sessionId, const ContextResetPlan& plan);
     // A provider handoff began a fresh context outside the team's rules: it is the member's from
-    // now on, for the task this turn is about (`taskHint` as for planContextReset). Without
-    // this, the next turn would take the new provider's thread for the unnamed thread of the
-    // last reset and compare the task against the one that reset was for.
-    void noteHandoffContext(const QString& sessionId, const QString& taskHint, qint64 turnSequence);
+    // now on, and its task is the one of the next turn the team starts. Without this, that
+    // turn would take the new provider's thread for the unnamed thread of the last reset and
+    // compare its task against the one that reset was for.
+    void noteHandoffContext(const QString& sessionId, qint64 turnSequence);
     // Whether the team's context rules (T-1, ADR 0142) govern this conversation's context: a
     // developer or reviewer of a team. The leader is never reset.
     [[nodiscard]] bool managesContext(const QString& sessionId) const;
