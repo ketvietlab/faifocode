@@ -65,6 +65,16 @@ and a WebSocket server that drops a connection) and covers a successful sample, 
 reset and a refusal, connection reuse, the refusal of an interval below one second, a missing
 token, and a WebSocket drop followed by a reconnection. It contacts no real endpoint.
 
+Terminal device pairing (`faifoctl pairing create --qr`) runs
+`faifocode_pairing_terminal_qr_tests` with a synthetic daemon and pseudo-terminal
+on Unix. It checks the old JSON and runner modes, one create call per ticket, option
+scope, malformed replies, and the exact column limit with a four-module quiet zone.
+For independent decoder verification, install the test tool `zbarimg` and run
+`python3 tests/daemon/PairingTerminalQrTest.py build/daemon-dev/faifoctl --decoder zbarimg`.
+This reconstructs an image from the terminal cells and compares the decoded bytes
+with the original synthetic link. Verify the iPhone scanner separately when an
+authorized test device and pairing environment are available.
+
 Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_tests_offscreen()`
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A

@@ -1,4 +1,5 @@
 #include "DaemonClient.h"
+#include "PairingTerminalQr.h"
 #include "ProbeCommand.h"
 #include "SessionCatalogReader.h"
 #include <QCommandLineParser>
@@ -20,16 +21,19 @@ int main(int argc, char** argv) {
     QCommandLineParser parser;
     parser.setApplicationDescription("Manage a running FaifoEngine without a Desktop UI.");
     parser.addHelpOption();
-    parser.addOptions({{"socket", "Local socket path.", "path"},
-                       {"token-file", "Owner-only local token file.", "path"},
-                       {"timeout", "Deadline in seconds.", "seconds", "30"},
-                       {"runner", "Runner to pair this desktop with (runner pair create).", "id"}});
+    parser.addOptions(
+        {{"socket", "Local socket path.", "path"},
+         {"token-file", "Owner-only local token file.", "path"},
+         {"timeout", "Deadline in seconds.", "seconds", "30"},
+         {"qr", "Display an iPhone pairing QR in the terminal (pairing create only)."},
+         {"runner", "Runner to pair this desktop with (runner pair create).", "id"}});
     parser.addPositionalArgument(
         "command",
         "status | login | logout | doctor | workspace | pairing | device | runner | sessions | "
         "call | probe (see `faifoctl probe --help`)");
     parser.addPositionalArgument("arguments",
-                                 "workspace add/list/remove; pairing create/status/revoke TICKET, "
+                                 "workspace add/list/remove; pairing create [--qr]; "
+                                 "pairing status/revoke TICKET; "
                                  "pairing approve TICKET CLAIM_DIGEST; "
                                  "device revoke; runner pair create|status|approve|reject, "
                                  "runner list|disable|enable|remove|unpair; "
@@ -45,6 +49,11 @@ int main(int argc, char** argv) {
         qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", parser.value("token-file").toUtf8());
     qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     const QString command = args.takeFirst();
+    const bool showQr = parser.isSet("qr");
+    if (showQr && (command != "pairing" || args != QStringList{"create"})) {
+        QTextStream(stderr) << "--qr is only valid with pairing create.\n";
+        return 2;
+    }
     QString operation;
     QJsonObject payload;
     if (command == "status")
@@ -130,6 +139,11 @@ int main(int argc, char** argv) {
         QTextStream(stderr) << "Invalid command or deadline. Use --help.\n";
         return 2;
     }
+    if (showQr && faifocode::cli::pairingTerminalColumns() <= 0) {
+        QTextStream(stderr) << "--qr requires an interactive terminal with a known width. "
+                               "Allocate a TTY with ssh -t and run the command directly.\n";
+        return 2;
+    }
     int result = 1;
     faifocode::remote::DaemonClient client;
     QTimer deadline;
@@ -148,7 +162,13 @@ int main(int argc, char** argv) {
             QTextStream(stderr) << value.value("error_code").toString() << ": " << error << '\n';
         else if (!error.isEmpty())
             QTextStream(stderr) << error << '\n';
-        else {
+        else if (showQr) {
+            const QString qrError = faifocode::cli::printPairingTerminalQr(value);
+            if (qrError.isEmpty())
+                result = 0;
+            else
+                QTextStream(stderr) << qrError << '\n';
+        } else {
             QTextStream(stdout) << QJsonDocument(value).toJson(QJsonDocument::Indented);
             result = 0;
         }

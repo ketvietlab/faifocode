@@ -189,6 +189,8 @@ For the independent Linux server target, see
 excludes Widgets, QML and WebView; Linux additionally uses Qt DBus for Secret Service. Set the release Control URL explicitly before
 staging a complete install tree. The product and bundled daemon version is 0.3.0;
 replacement bundles advance it so an older installed daemon can upgrade when its turns are idle.
+The `faifoctl` terminal QR encoder is built from vendored source. Its MIT notice
+is included by the standard runtime license install rules.
 
 - `dev`: Debug Pro build with integration tests in `build/dev`.
 - `lite-dev`, `lite-release`: the Lite edition in `build/lite-dev` and
