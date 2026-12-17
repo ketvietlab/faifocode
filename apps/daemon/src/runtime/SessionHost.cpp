@@ -392,9 +392,14 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
             });
     connect(adapter_, &CodexAdapter::reloaded, this, [this] { catalogCache_.invalidate("codex"); });
     for (ProviderAdapter* provider : additionalProviders)
-        if (auto* claude = qobject_cast<ClaudeAdapter*>(provider))
+        if (auto* claude = qobject_cast<ClaudeAdapter*>(provider)) {
             connect(claude, &ClaudeAdapter::authenticationObserved, this,
                     [this](const QString& source) { readiness_.observeClaudeSource(source); });
+            connect(claude, &ClaudeAdapter::reloaded, this, [this](const QString& reason) {
+                catalogCache_.invalidate("claude");
+                providerReloaded(QStringLiteral("claude"), reason);
+            });
+        }
     for (const StoredSession& stored : journal_->sessions()) {
         liveSessions.insert(stored.id);
         Session session;
@@ -499,7 +504,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                                  {QStringLiteral("method"), method},
                                  {QStringLiteral("oversized_bytes"), bytes}});
             });
-    connect(adapter_, &CodexAdapter::reloaded, this, &SessionHost::providerReloaded);
+    connect(adapter_, &CodexAdapter::reloaded, this,
+            [this](const QString& reason) { providerReloaded(QStringLiteral("codex"), reason); });
     for (ProviderAdapter* provider : std::as_const(providers_)) {
         const QString name = provider->name();
         connect(provider, &ProviderAdapter::stopped, this,
@@ -791,6 +797,14 @@ bool SessionHost::hasActiveSessions() const {
         }
     }
     return false;
+}
+
+bool SessionHost::mayReloadProvider(const QString& provider) const {
+    if (hasActiveSessions())
+        return false;
+    return std::none_of(sessions_.cbegin(), sessions_.cend(), [&provider](const Session& session) {
+        return session.stored.adapter == provider && hasLiveBackgroundTasks(session);
+    });
 }
 
 void SessionHost::handleProviderQuery(

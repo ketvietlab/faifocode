@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -890,6 +891,68 @@ class ClaudeAdapterTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(first(host)["status"].toString(), QStringLiteral("stopped"),
                                   3000);
         QVERIFY(!first(host).contains(QStringLiteral("reason")));
+    }
+
+    // A dev build's agent updates install a newer sidecar while one runs: the idle one moves to it
+    // and its conversation resumes there, and one with work in it stays until that ends.
+    void anIdleSidecarRestartsOnAnUpdatedCopy() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString first = directory.filePath(QStringLiteral("first/") +
+                                                 fixtureName(QStringLiteral("fake-claude")));
+        const QString second = directory.filePath(QStringLiteral("second/") +
+                                                  fixtureName(QStringLiteral("fake-claude")));
+        const QString logPath = directory.filePath(QStringLiteral("claude.log"));
+        QVERIFY(QDir().mkpath(QFileInfo(first).path()) && QDir().mkpath(QFileInfo(second).path()));
+        QVERIFY(writeFakeClaude(first, logPath));
+        QVERIFY(writeFakeClaude(second, logPath));
+        const QByteArray previous = qgetenv("FAIFOCODE_CLAUDE_SIDECAR");
+        const auto restore = qScopeGuard([&previous] {
+            if (previous.isEmpty())
+                qunsetenv("FAIFOCODE_CLAUDE_SIDECAR");
+            else
+                qputenv("FAIFOCODE_CLAUDE_SIDECAR", previous);
+        });
+        qputenv("FAIFOCODE_CLAUDE_SIDECAR", first.toLocal8Bit());
+        LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
+        QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
+        CodexAdapter codex(QStringLiteral("/missing-codex-for-claude-test"));
+        // No explicit path: the sidecar is discovered, as a daemon's is.
+        ClaudeAdapter adapter;
+        SessionHost host(&journal, &codex, &adapter);
+        QSignalSpy reloaded(&adapter, &ClaudeAdapter::reloaded);
+
+        const QString sessionId = startClaude(host, directory.path(), QStringLiteral("hello"));
+        const auto events = eventsOf(journal, sessionId);
+        QTRY_COMPARE_WITH_TIMEOUT(events(QStringLiteral("turn.completed")).size(), 1, 3000);
+        QCOMPARE(adapter.runningSidecar(), QFileInfo(first).absoluteFilePath());
+        // Still current: nothing restarts.
+        adapter.rediscoverExecutable();
+        QVERIFY(!adapter.restartForUpdatedSidecar());
+        QVERIFY(host.mayReloadProvider(QStringLiteral("claude")));
+
+        qputenv("FAIFOCODE_CLAUDE_SIDECAR", second.toLocal8Bit());
+        adapter.rediscoverExecutable();
+        QCOMPARE(adapter.executable(), QFileInfo(second).absoluteFilePath());
+        QVERIFY(adapter.restartForUpdatedSidecar());
+        QCOMPARE(reloaded.size(), 1);
+        QCOMPARE(reloaded.first().first().toString(), QStringLiteral("sidecar_updated"));
+        QVERIFY(adapter.runningSidecar().isEmpty());
+        // A planned restart, not a crash: the conversation is not stopped.
+        QVERIFY(events(QStringLiteral("runtime.stopped")).isEmpty());
+
+        // The next turn starts the updated copy and resumes the conversation in it.
+        const QJsonObject resumed = host.handleCommand(
+            request(QStringLiteral("session.start_turn"), QStringLiteral("again"),
+                    {{QStringLiteral("prompt"), QStringLiteral("background")}}, sessionId, 1),
+            QStringLiteral("desktop-test"));
+        QVERIFY2(resumed["ok"].toBool(), qPrintable(QJsonDocument(resumed).toJson()));
+        QTRY_COMPARE_WITH_TIMEOUT(events(QStringLiteral("turn.completed")).size(), 2, 3000);
+        QCOMPARE(adapter.runningSidecar(), QFileInfo(second).absoluteFilePath());
+
+        // That turn left a background task running in the sidecar: an update waits for it.
+        QVERIFY(!host.mayReloadProvider(QStringLiteral("claude")));
+        QCOMPARE(reloaded.size(), 1);
     }
 
     void rejectsClaudeWhenSidecarIsMissing() {

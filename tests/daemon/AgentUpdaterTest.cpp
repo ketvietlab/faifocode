@@ -342,6 +342,91 @@ class AgentUpdaterTest final : public QObject {
         QCOMPARE(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot),
                  QStringList({"1.2.0", "1.3.0"}));
     }
+
+    // The running sidecar loads its SDK's files long after it started, so its copy is never
+    // removed; an idle one moves to the current copy, and a busy one waits for the next pass.
+    void theRunningSidecarsCopyStaysUntilItMovesToTheCurrentOne() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString bundled = base + "/claude-sidecar";
+        QVERIFY(writeFile(bundled + "/index.mjs", "export {};\n"));
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"sdkVersion":"1.0.0"})"));
+        const QString npm = base + "/npm";
+        QVERIFY(writeFile(npm, "#!/bin/sh\n", true));
+        const QString root = base + "/updates";
+        setUpdatedSidecarRoot(root);
+        QString newest;
+        FakeRunner fake;
+        fake.answer = [&](const AgentUpdater::Command& command) {
+            if (command.arguments.value(0) == "view")
+                return output(newest);
+            writeFile(command.workingDirectory +
+                          "/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
+                      packageJson("@anthropic-ai/claude-agent-sdk", newest));
+            return output("ok");
+        };
+        // The sidecar, as ClaudeAdapter runs it: from a copy, restarted only when it agrees.
+        QString running;
+        bool turnRuns = false;
+        bool workInSidecar = false;
+        int restarts = 0;
+        AgentUpdater::Options options;
+        options.bundledSidecar = [&] { return QString(bundled + "/index.mjs"); };
+        options.sidecarRoot = root;
+        options.findTool = [&](const QString&) { return npm; };
+        options.runner = fake.runner();
+        options.busyRetryMs = 60 * 60 * 1000;
+        options.busy = [&] { return turnRuns; };
+        options.runningSidecar = [&] { return running; };
+        options.restartSidecar = [&] {
+            if (workInSidecar)
+                return false;
+            ++restarts;
+            running.clear(); // The next call starts the current copy.
+            return true;
+        };
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+        const auto update = [&](const QString& version) {
+            newest = version;
+            updater.runPass();
+            return finished.wait(5000) && readText(root + "/current") == version;
+        };
+        const auto copies = [&] { return QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot); };
+
+        // Started from the bundle, the idle sidecar moves to the first copy.
+        running = bundled + "/index.mjs";
+        QVERIFY(update("1.1.0"));
+        QCOMPARE(restarts, 1);
+        running = root + "/1.1.0/index.mjs";
+
+        // A background task keeps it on 1.1.0 through two updates: that copy stays.
+        workInSidecar = true;
+        QVERIFY(update("1.2.0"));
+        QVERIFY(update("1.3.0"));
+        QCOMPARE(restarts, 1);
+        QCOMPARE(copies(), QStringList({"1.1.0", "1.2.0", "1.3.0"}));
+
+        // While a turn runs nothing restarts, and the pass is retried sooner.
+        workInSidecar = false;
+        turnRuns = true;
+        newest = "1.3.0";
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(restarts, 1);
+        // Once idle, the next pass moves it to the current copy before looking for updates.
+        turnRuns = false;
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(restarts, 2);
+        running = root + "/1.3.0/index.mjs";
+        // The next update moves it again and removes the copies nobody runs.
+        QVERIFY(update("1.4.0"));
+        QCOMPARE(restarts, 3);
+        running = root + "/1.4.0/index.mjs";
+        QCOMPARE(copies(), QStringList({"1.3.0", "1.4.0"}));
+    }
 };
 
 QTEST_GUILESS_MAIN(AgentUpdaterTest)

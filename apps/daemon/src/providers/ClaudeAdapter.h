@@ -34,6 +34,13 @@ class ClaudeAdapter final : public ProviderAdapter {
     [[nodiscard]] static QString findBundledExecutable();
     // Looks the sidecar up again now, after an update replaced it.
     void rediscoverExecutable() { executable_.rediscoverNow(); }
+    // The sidecar the running process started from (its index.mjs, or its executable); empty
+    // when none runs. A dev build's agent updates never remove that copy while it runs.
+    [[nodiscard]] QString runningSidecar() const;
+    // A planned stop of an idle sidecar that started from another copy than the one
+    // executable() names now, so that the next call starts that one. False, and nothing
+    // stopped, when none runs, it is current, or a call is outstanding.
+    bool restartForUpdatedSidecar();
     [[nodiscard]] bool isReady() const override;
     [[nodiscard]] QString executable() const override;
 
@@ -58,6 +65,8 @@ class ClaudeAdapter final : public ProviderAdapter {
   signals:
     // The sidecar's provider.authentication source, when a query starts (#170).
     void authenticationObserved(const QString& source);
+    // A planned restart of an idle sidecar; not a failure. Reason: "sidecar_updated".
+    void reloaded(const QString& reason);
 
   private:
     struct QueuedCall final {
@@ -86,6 +95,8 @@ class ClaudeAdapter final : public ProviderAdapter {
     ClaudeCredentials* credentials_{nullptr};
     ProviderExecutable executable_;
     QProcess* process_{nullptr};
+    // What the process was started from, as configureProcess() set it.
+    QString launchedSidecar_;
     QByteArray stdoutBuffer_;
     QByteArray stderrBuffer_;
     QHash<quint64, Callback> pending_;
