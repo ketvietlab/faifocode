@@ -238,7 +238,7 @@ restart, fork snapshot) stay neutral. Retryable errors show reconnecting without
 Older retained-output/diff/text markers stay visible. Unsupported queue actions
 are not shown; queued status follows the daemon state.
 
-FaifoCode Pro shows its status bar only with the editor. Elsewhere (Agent Workspace,
+FaifoCode shows its status bar only with the editor. Elsewhere (Agent Workspace,
 Worktrees, Settings) a status-bar message shows as the mock's app-wide `faifo::Toast`
 instead (#164).
 

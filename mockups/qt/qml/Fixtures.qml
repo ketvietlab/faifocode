@@ -1068,7 +1068,7 @@ to a local queue and are sent in order when the device reconnects. See
                  ["Location", "~/.local/bin/codex"], ["Update with", "npm install -g @openai/codex@latest"]] },
         { id: "claude", name: "Claude Agent SDK", note: "", badge: "Ready", tone: "success",
           rows: [["Version", "Agent SDK 0.3.322 · Claude Code 2.1.322"], ["Signed in", "Claude subscription"],
-                 ["Location", "/Applications/FaifoCode Pro.app/Contents/Resources/claude-sidecar/index.mjs"]] },
+                 ["Location", "/Applications/FaifoCode.app/Contents/Resources/claude-sidecar/index.mjs"]] },
         { id: "cursor", name: "Cursor CLI", note: "", badge: "Ready", tone: "success",
           rows: [["Version", "2026.9.18"], ["Supported", "2026.6.25 or newer · tested up to 2026.9.18"],
                  ["Location", "~/.local/bin/agent"]] }
@@ -1157,7 +1157,7 @@ to a local queue and are sent in order when the device reconnects. See
             primary: "Check for updates", primaryAction: "settings/updates",
             secondary: "Use Codex instead", secondaryAction: "switch:codex",
             ready: "Claude is ready",
-            rows: [["Version", "Not found"], ["Expected at", "/Applications/FaifoCode Pro.app/Contents/Resources/claude-sidecar/index.mjs"]]
+            rows: [["Version", "Not found"], ["Expected at", "/Applications/FaifoCode.app/Contents/Resources/claude-sidecar/index.mjs"]]
         },
         "expired": {
             provider: "claude", name: "Claude", model: "Opus 5.5", blocking: false, tone: "danger",

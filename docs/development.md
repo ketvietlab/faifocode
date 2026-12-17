@@ -5,7 +5,7 @@
 Requirements are CMake 3.24+, Ninja, a C++20 compiler, and Qt 6.11+ with
 Core5Compat, Svg, SvgWidgets, Concurrent, Qml, Quick, QuickControls2, WebView,
 Widgets, and Test. Python 3 runs deterministic signing/provider fixture tests.
-`dev` builds FaifoCode Pro; `lite-dev` builds FaifoCode, the editor in `core/`
+`dev` builds FaifoCode; `lite-dev` builds FaifoText, the editor in `core/`
 alone (ADR 0029):
 
 ```sh
@@ -279,7 +279,7 @@ side with `FaifoCodeMock --screen=connections`.
 
 ## Developer packages
 
-FaifoCode, FaifoTerm and FaifoCode Pro embed Porto Faifo Sans and Porto Faifo Mono
+FaifoText, FaifoTerm and FaifoCode embed Porto Faifo Sans and Porto Faifo Mono
 1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
 SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
 archives once; offline builds can set `-DFAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`

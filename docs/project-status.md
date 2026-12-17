@@ -1054,8 +1054,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   appearance with the viewer.
 - AI-assisted Atlas creation with a compact builder conversation, automatic
   KetAtlas output instructions, and in-tab preview activation.
-- One public MPL 2.0 repository builds FaifoCode (Lite, `core/`) and FaifoCode Pro
-  (ADR 0029).
+- One public MPL 2.0 repository builds FaifoText (Lite, `core/`) and FaifoCode
+  (Pro; ADR 0029).
 - Desktop product zoom scales fonts, spacing, control heights and icons together;
   appearance saves synchronize open windows and refresh chat monospace fonts.
 - Shared appearance settings from FaifoCode are applied across the private
@@ -1162,7 +1162,7 @@ future directory without first defining and testing its contract.
   through the daemon. Its transports are separate translation units, but about 20
   `usesDaemon()` branches in the `AgentSession*` sources still serve only that test
   path. Retiring it means moving those tests onto a daemon fixture first.
-- FaifoCode (`core/src/app`) and FaifoCode Pro (`apps/desktop/src/app`) each have their own
+- FaifoText (`core/src/app`) and FaifoCode (`apps/desktop/src/app`) each have their own
   `faifocode::MainWindow`, carried over from the two-repository era (ADR 0029). Shared
   behavior moves into `core` libraries one slice at a time; the Language, Line Endings
   and Encoding controls are `DocumentFormatControls` (`core/src/editor`). Search

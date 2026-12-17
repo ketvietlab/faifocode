@@ -384,7 +384,10 @@ set_target_properties(faifocode_pro PROPERTIES
 )
 
 if(APPLE)
-    install(SCRIPT "${PROJECT_SOURCE_DIR}/packaging/macos/CheckFaifoCodeInstallDestination.cmake")
+    # Release staging installs only the Runtime component, so the guard must belong to it.
+    install(SCRIPT "${PROJECT_SOURCE_DIR}/packaging/macos/CheckFaifoCodeInstallDestination.cmake"
+        COMPONENT Runtime
+    )
     set_target_properties(faifocode_pro PROPERTIES MACOSX_BUNDLE_ICON_FILE "FaifoCode.icns")
 
     # Sparkle reads its feed and public key from Info.plist. Automatic checks start on (users

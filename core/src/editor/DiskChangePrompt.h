@@ -7,7 +7,7 @@ namespace faifocode {
 
 class EditorWidget;
 
-// Disk-change handling shared by the FaifoCode and FaifoCode Pro windows.
+// Disk-change handling shared by the FaifoText and FaifoCode windows.
 namespace disk_change {
 
 // A hibernated tab holds an empty buffer, so it is read again before Save or Save As writes it.
