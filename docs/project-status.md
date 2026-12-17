@@ -826,7 +826,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   mobile app keeps its Control v2 path. The daemon lists `events.forward_only/1` in each
   heartbeat and follows the answer: while the answer lists it, events reach clients as frames
   and content-free notices instead of uploads, and withdrawing it resumes uploads after the
-  journal head. See `remote-clients.md` for what the daemon does.
+  journal head. An upload the relay refuses with `events_forward_only` (it stores no events)
+  turns forwarding on at once, and answers without the capability are ignored for five
+  minutes after such a refusal. A 429 `append_rate_limited` waits and retries like an
+  unavailable relay. See `remote-clients.md` for what the daemon does.
 
 - Async assistant questions expire with their originating turn (completion, provider stop,
   or a new turn). Canonical expiry receipts hide live and replayed unanswered question

@@ -197,6 +197,17 @@ class CloudPrivacyTestAccess {
         client.noteForwardOnlyEvent(session, generation, cursor);
     }
     static void forgetForwardOnly(CloudControlClient& client) { client.eventsForwardOnly_.reset(); }
+    // Ends the hold after a refusal by a relay that stores no events, as if its time had passed.
+    static void expireRelayRefusal(CloudControlClient& client) {
+        client.relayRefusesUploadsUntil_ = QDeadlineTimer(0);
+    }
+    // How long a session's upload waits after its last failure; 0 when it does not wait.
+    static qint64 uploadWait(const CloudControlClient& client,
+                             const QString& session = "session-synthetic", qint64 generation = 1) {
+        const auto backoff = client.eventUploadBackoff_.constFind(
+            QStringLiteral("%1:%2").arg(session).arg(generation));
+        return backoff == client.eventUploadBackoff_.cend() ? 0 : backoff->retryAt.remainingTime();
+    }
     static qint64 uploadedCursor(CloudControlClient& client,
                                  const QString& session = "session-synthetic",
                                  qint64 generation = 1) {

@@ -410,6 +410,18 @@ void CloudControlClient::uploadSessionEvents(const QString& sessionId, const qin
                 uploadSessionEvents(sessionId, generation, afterCursor);
                 return;
             }
+            // The relay stores no events while its forward-only switch is on, whatever this
+            // daemon last heard: forward from now on instead of retrying, as a heartbeat answer
+            // with forward-only would have it do (TRANSPORT.md on the relay side).
+            if (status == 409 && transportError.isEmpty() &&
+                responseCode(value, {}) == QStringLiteral("events_forward_only")) {
+                eventUploadBackoff_.remove(uploadKey);
+                relayRefusesUploadsUntil_.setRemainingTime(relayRefusalHoldMilliseconds);
+                if (!eventsForwardOnly())
+                    qInfo("the relay stores no events; forwarding them to clients instead");
+                followEventsForwardOnly(true);
+                return;
+            }
             if (status != 202 || !transportError.isEmpty()) {
                 lastError_ = status == 413
                                  ? responseCode(value, QStringLiteral("request_too_large"))
