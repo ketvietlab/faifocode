@@ -28,11 +28,12 @@ bool hostAway(const LinuxMachine& machine) {
     return LinuxMachineModel::hostAway(machine, QDateTime::currentDateTimeUtc());
 }
 
-// What the route cannot do right now, for the row and Details: the Relay without FaifoCode Pro.
+// What the route cannot do right now, for the row and Details: the Relay without access.
 QString unavailableText(const LinuxMachine& machine) {
-    return machine.connectable ? QString()
-                               : tr("The FaifoCode Relay is part of FaifoCode Pro. Upgrade your "
-                                    "KetSuite account to use this route; SSH stays free.");
+    return machine.connectable
+               ? QString()
+               : tr("This route requires Relay access. Upgrade your KetSuite account "
+                    "to use it, or connect over SSH.");
 }
 
 // Requests over the Relay wait for the host (ADR 0119: up to 15 minutes), so nothing may suggest

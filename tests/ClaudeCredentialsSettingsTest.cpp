@@ -334,7 +334,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
         pending({{"configured", true},
                  {"account", QJsonObject{{"display_name", "Minh Tran"}, {"username", "minh"}}}});
         QCOMPARE(role("name")->text(), QStringLiteral("Minh Tran"));
-        QCOMPARE(role("meta")->text(), QStringLiteral("minh · FaifoCode Pro"));
+        QCOMPARE(role("meta")->text(), QStringLiteral("minh · FaifoCode"));
         QCOMPARE(account->findChild<faifo::Avatar*>()->initials(), QStringLiteral("MT"));
         QVERIFY(signOut->isVisible());
         QCOMPARE(manage->text(), QStringLiteral("Manage connections"));

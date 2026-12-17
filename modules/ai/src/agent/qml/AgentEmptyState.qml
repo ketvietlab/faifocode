@@ -44,7 +44,7 @@ Flickable {
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
-            Accessible.name: "FaifoCode Pro"
+            Accessible.name: "FaifoCode"
         }
         Text {
             objectName: "agentEmptyStateTitle"

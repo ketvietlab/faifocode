@@ -36,10 +36,10 @@
   </Resources>
 
   <Applications>
-    <Application Id="FaifoCode" Executable="bin\FaifoCodePro.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="FaifoCode" Executable="bin\FaifoCode.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="FaifoCode"
-        Description="FaifoCode Pro: code editor and agent workspace"
+        Description="FaifoCode: code editor and agent workspace"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />

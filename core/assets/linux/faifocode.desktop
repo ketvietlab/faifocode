@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=FaifoCode
+Name=FaifoText
 GenericName=Code Editor
 Comment=Edit code, documents and Git repositories
 Exec=faifocode %F

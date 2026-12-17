@@ -39,7 +39,7 @@ cmake --build "$build_dir" --parallel
 
 benchmark_binary="$build_dir/faifocode_editor_benchmark"
 if [[ "$(uname -s)" == "Darwin" ]]; then
-    app_binary="$build_dir/FaifoCode.app/Contents/MacOS/FaifoCode"
+    app_binary="$build_dir/FaifoText.app/Contents/MacOS/FaifoText"
 else
     app_binary="$build_dir/faifocode"
 fi

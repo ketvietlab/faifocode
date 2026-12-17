@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // Renders the approved FaifoCode brand rasters from the 1024 px mark and Porto Faifo Sans Bold.
 //
+//   swift render-brand.swift mark <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <side> <out.png>
 //   swift render-brand.swift icon <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <side> <out.png>
 //   swift render-brand.swift lockup <lite|pro> <mark.png> <PortoFaifoSans-Bold.ttf> <size> <light|dark> <out.png>
 //
 // The geometry is the one of mockups/qt/qml/parts/BrandLockup.qml: the mark is 1.45× the
-// wordmark pixel size, the gap is 0.12× the mark, "Code" and the framed Pro badge use the
+// wordmark pixel size, the gap is 0.12× the mark, "Text" or "Code" uses the
 // accent-text blue (#1238DB light, #9EB5FF dark). An icon is the mark on the white tile of the
 // mock's Brand screen, inside the macOS icon grid (an 824 px tile on a 1024 px canvas). Jay
 // decided (2026-11-12) that app icons carry no "Pro": both editions get the same icon, and the
@@ -57,36 +58,17 @@ func bitmap(_ width: Int, _ height: Int, _ draw: (CGContext) -> Void) -> NSBitma
 }
 
 func drawMark(in rect: CGRect) {
-    mark.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+    let scale = min(rect.width / mark.size.width, rect.height / mark.size.height)
+    let width = mark.size.width * scale
+    let height = mark.size.height * scale
+    let fitted = CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2,
+                        width: width, height: height)
+    mark.draw(in: fitted, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
               hints: [.interpolation: NSImageInterpolation.high])
 }
 
 func attributed(_ text: String, _ font: NSFont, _ color: NSColor, kern: CGFloat = 0) -> NSAttributedString {
     NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .kern: kern])
-}
-
-// The framed "Pro" badge. `size` is the wordmark pixel size it sits next to; `midY` is the
-// vertical centre (the wordmark's x-height middle); `fill` is nil for the transparent frame.
-func badgeSize(_ size: CGFloat) -> CGSize {
-    let font = wordmarkBold(size * 0.6)
-    let label = attributed("Pro", font, .black).size()
-    return CGSize(width: label.width + font.pointSize * 0.7, height: label.height + font.pointSize * 0.24)
-}
-func drawBadge(x: CGFloat, midY: CGFloat, size: CGFloat, color: NSColor, fill: NSColor?) -> CGRect {
-    let font = wordmarkBold(size * 0.6)
-    let box = badgeSize(size)
-    let rect = CGRect(x: x, y: midY - box.height / 2, width: box.width, height: box.height)
-    let stroke = 1.5 * size / 17
-    let path = NSBezierPath(roundedRect: rect.insetBy(dx: stroke / 2, dy: stroke / 2),
-                            xRadius: box.height * 0.25, yRadius: box.height * 0.25)
-    if let fill { fill.setFill(); path.fill() }
-    color.setStroke()
-    path.lineWidth = stroke
-    path.stroke()
-    let label = attributed("Pro", font, color)
-    let labelSize = label.size()
-    label.draw(at: CGPoint(x: rect.midX - labelSize.width / 2, y: rect.midY - labelSize.height / 2))
-    return rect
 }
 
 func write(_ rep: NSBitmapImageRep, _ path: String) {
@@ -96,6 +78,11 @@ func write(_ rep: NSBitmapImageRep, _ path: String) {
 }
 
 switch kind {
+case "mark":
+    guard let side = Int(args[5]), side > 0 else { fail("side must be a positive integer") }
+    write(bitmap(side, side) { _ in
+        drawMark(in: CGRect(x: 0, y: 0, width: side, height: side))
+    }, args[6])
 case "icon":
     guard let side = Int(args[5]), side > 0 else { fail("side must be a positive integer") }
     let scale = CGFloat(side) / 1024
@@ -120,7 +107,7 @@ case "icon":
         tilePath.stroke()
         // The mock's 60 pt tile insets the mark by 4 pt on each side.
         let inset = tile.width * 4 / 60
-        // Both editions share this icon: the Pro badge belongs to the lockup, not the icon.
+        // Both iconmarks use the same tile and inset.
         drawMark(in: tile.insetBy(dx: inset, dy: inset))
     }, args[6])
 case "lockup":
@@ -133,25 +120,18 @@ case "lockup":
     let font = wordmarkBold(size)
     let kern = -size * 0.015
     let word = NSMutableAttributedString(attributedString: attributed("Faifo", font, text, kern: kern))
-    word.append(attributed("Code", font, brand, kern: kern))
+    word.append(attributed(edition == "pro" ? "Code" : "Text", font, brand, kern: kern))
     let wordSize = word.size()
     let markSide = size * 1.45
     let wordX = markSide * 1.12
-    let badge = badgeSize(size)
-    let width = wordX + wordSize.width + (edition == "pro" ? size * 0.3 + badge.width : 0)
-    let height = max(markSide, wordSize.height, badge.height)
+    let width = wordX + wordSize.width
+    let height = max(markSide, wordSize.height)
     let pad = ceil(size * 0.1)
     write(bitmap(Int(ceil(width + 2 * pad)), Int(ceil(height + 2 * pad))) { cg in
         cg.translateBy(x: pad, y: pad)
         drawMark(in: CGRect(x: 0, y: (height - markSide) / 2, width: markSide, height: markSide))
         let wordY = (height - wordSize.height) / 2
         word.draw(at: CGPoint(x: wordX, y: wordY))
-        if edition == "pro" {
-            // Flipped context: the baseline is the ascender below the line's top.
-            let baseline = wordY + font.ascender
-            _ = drawBadge(x: wordX + wordSize.width + size * 0.3, midY: baseline - font.xHeight / 2,
-                          size: size, color: brand, fill: nil)
-        }
     }, args[7])
 default:
     fail("unknown kind \(kind)")

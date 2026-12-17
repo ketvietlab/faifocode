@@ -50,10 +50,10 @@ QJsonObject validManifest() {
     };
 }
 
-// A fake FaifoCode Pro.app/Contents with MacOS/, Helpers/faifoengine's dir and the runtime.
+// A fake FaifoCode.app/Contents with MacOS/, Helpers/faifoengine's dir and the runtime.
 struct FakeBundle final {
     QTemporaryDir root{QDir::tempPath() + QStringLiteral("/FaifoCode bundle-XXXXXX")};
-    QString contents() const { return root.filePath(QStringLiteral("FaifoCode Pro.app/Contents")); }
+    QString contents() const { return root.filePath(QStringLiteral("FaifoCode.app/Contents")); }
     QString macos() const { return contents() + QStringLiteral("/MacOS"); }
     QString helpers() const { return contents() + QStringLiteral("/Helpers"); }
     QString resources() const { return contents() + QStringLiteral("/Resources"); }

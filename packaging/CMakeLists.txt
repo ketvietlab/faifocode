@@ -82,11 +82,11 @@ elseif(APPLE)
     endif()
 
     set(CPACK_GENERATOR "DragNDrop")
-    set(CPACK_PACKAGE_NAME "FaifoCode Pro")
+    set(CPACK_PACKAGE_NAME "FaifoCode")
     set(CPACK_PACKAGE_VENDOR "Ketsuite")
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
     set(CPACK_PACKAGE_FILE_NAME "FaifoCode-${PROJECT_VERSION}-${CMAKE_SYSTEM_PROCESSOR}")
-    set(CPACK_DMG_VOLUME_NAME "FaifoCode Pro")
+    set(CPACK_DMG_VOLUME_NAME "FaifoCode")
     set(CPACK_DMG_BACKGROUND_IMAGE "${faifocode_dmg_background}")
     set(CPACK_DMG_DS_STORE
         "${CMAKE_CURRENT_SOURCE_DIR}/macos/DmgLayout.DS_Store"

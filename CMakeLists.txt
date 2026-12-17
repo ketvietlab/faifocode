@@ -1,16 +1,15 @@
 cmake_minimum_required(VERSION 3.24)
 
 
-# One source tree, two editions. Lite is FaifoCode, the editor alone (core/). Pro is FaifoCode
-# Pro: the editor plus Agent Workspace, Atlas, the daemon and remote sessions. Pro on Linux
-# and Windows is not built yet, so those platforms default to Lite.
+# One source tree builds FaifoText (Lite) and FaifoCode (Pro). FaifoCode adds Agent Workspace,
+# Atlas, the daemon and remote sessions. Linux and Windows default to the Lite build.
 if(APPLE)
     set(faifocode_default_edition "pro")
 else()
     set(faifocode_default_edition "lite")
 endif()
 set(FAIFOCODE_EDITION "${faifocode_default_edition}" CACHE STRING
-    "Edition to build: lite (FaifoCode editor) or pro (FaifoCode Pro)")
+    "Edition to build: lite (FaifoText editor) or pro (FaifoCode IDE)")
 set_property(CACHE FAIFOCODE_EDITION PROPERTY STRINGS lite pro)
 if(NOT FAIFOCODE_EDITION MATCHES "^(lite|pro)$")
     message(FATAL_ERROR "FAIFOCODE_EDITION must be lite or pro; got '${FAIFOCODE_EDITION}'")

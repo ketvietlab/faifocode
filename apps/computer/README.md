@@ -52,7 +52,7 @@ user could already read it. Without a host key (FaifoCode never opened) it exits
 with `UNAUTHORIZED`. For example:
 
 ```sh
-claude mcp add faifocomputer -- "<FaifoCode Pro.app>/Contents/Helpers/FaifoComputer.app/Contents/MacOS/faifocomputer-mcp" --local-client claude-code
+claude mcp add faifocomputer -- "<FaifoCode.app>/Contents/Helpers/FaifoComputer.app/Contents/MacOS/faifocomputer-mcp" --local-client claude-code
 ```
 
 Files in `<FaifoCode data>/computer` (`FAIFOCODE_COMPUTER_DIR`):
@@ -72,7 +72,7 @@ swift test
 scripts/build-app.sh --identity <codesigning SHA-1>   # → dist/FaifoComputer.app
 ```
 
-The desktop CMake build runs the same script into `FaifoCode Pro.app/Contents/Helpers`
+The desktop CMake build runs the same script into `FaifoCode.app/Contents/Helpers`
 (`FAIFOCODE_COMPUTER_SIGN_IDENTITY`). TCC keys grants to the designated
 requirement (bundle ID and team), so a real identity keeps them across rebuilds.
 An ad-hoc signature resets them.
@@ -94,11 +94,11 @@ node scripts/e2e.mjs "dist/FaifoComputer.app" "dist/FaifoComputer Fixture.app" [
 ```
 
 To check the real approval panel, run against a release build, for example the
-one inside the desktop build's `FaifoCode Pro.app/Contents/Helpers`, and answer the
+one inside the desktop build's `FaifoCode.app/Contents/Helpers`, and answer the
 panel when asked (Deny, Esc, Allow):
 
 ```sh
-node scripts/approval-check.mjs "<FaifoCode Pro.app>/Contents/Helpers/FaifoComputer.app" "dist/FaifoComputer Fixture.app"
+node scripts/approval-check.mjs "<FaifoCode.app>/Contents/Helpers/FaifoComputer.app" "dist/FaifoComputer Fixture.app"
 ```
 
 The test build must already hold both TCC grants. With `--manual-esc`, the

@@ -410,7 +410,7 @@ void LinuxMachinesSectionTest::relayModeOpensPairingAndRespectsTheEntitlement() 
     section.model()->setRelayEntitled(false);
     auto* gate = relay->findChild<QLabel*>(QStringLiteral("linuxRelayGate"));
     QVERIFY(gate->isVisible());
-    QVERIFY(gate->text().contains(QStringLiteral("FaifoCode Pro")));
+    QVERIFY(gate->text().contains(QStringLiteral("Relay access")));
     QVERIFY(!link->isVisible());
     QVERIFY(!button(relay, QStringLiteral("linuxRelaySignIn"))->isVisible());
     dialog->reject();

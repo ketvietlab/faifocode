@@ -369,23 +369,22 @@ qt_add_resources(faifocode_desktop_shell "faifocode_brand"
 )
 
 # Finder and Explorer show the bundle name; Linux keeps a lowercase name without spaces.
-if(APPLE)
-    set(faifocode_pro_output_name "FaifoCode Pro")
-elseif(WIN32)
-    set(faifocode_pro_output_name "FaifoCodePro")
+if(APPLE OR WIN32)
+    set(faifocode_pro_output_name "FaifoCode")
 else()
     set(faifocode_pro_output_name "faifocode-pro")
 endif()
 
 set_target_properties(faifocode_pro PROPERTIES
     OUTPUT_NAME "${faifocode_pro_output_name}"
-    MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode Pro"
+    MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode"
     MACOSX_BUNDLE_GUI_IDENTIFIER "dev.faifocode.pro"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
 )
 
 if(APPLE)
+    install(SCRIPT "${PROJECT_SOURCE_DIR}/packaging/macos/CheckFaifoCodeInstallDestination.cmake")
     set_target_properties(faifocode_pro PROPERTIES MACOSX_BUNDLE_ICON_FILE "FaifoCode.icns")
 
     # Sparkle reads its feed and public key from Info.plist. Automatic checks start on (users
@@ -450,7 +449,7 @@ if(APPLE)
     # attributes Screen Recording and Accessibility to it. TCC keys grants to the signature's
     # designated requirement: an ad-hoc identity resets them on every rebuild.
     option(FAIFOCODE_BUNDLE_COMPUTER_AGENT
-        "Build FaifoComputer.app (Swift) into FaifoCode Pro.app/Contents/Helpers" ON)
+        "Build FaifoComputer.app (Swift) into FaifoCode.app/Contents/Helpers" ON)
     set(FAIFOCODE_COMPUTER_SIGN_IDENTITY "-" CACHE STRING
         "codesign identity for FaifoComputer.app; '-' signs ad hoc")
     if(FAIFOCODE_BUNDLE_COMPUTER_AGENT)
@@ -465,7 +464,7 @@ if(APPLE)
         )
         # ditto keeps the nested app's own signature.
         install(CODE "
-            set(computer_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Helpers/FaifoComputer.app\")
+            set(computer_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode.app/Contents/Helpers/FaifoComputer.app\")
             file(REMOVE_RECURSE \"\${computer_destination}\")
             execute_process(
                 COMMAND /usr/bin/ditto \"$<TARGET_BUNDLE_DIR:faifocode_pro>/Contents/Helpers/FaifoComputer.app\" \"\${computer_destination}\"
@@ -489,7 +488,7 @@ if(APPLE)
         set(faifocode_bundle_browser_runtime_default OFF)
     endif()
     option(FAIFOCODE_BUNDLE_BROWSER_RUNTIME
-        "Bundle the browser.v0 runtime in FaifoCode Pro.app/Contents/Resources/faifocode-browser"
+        "Bundle the browser.v0 runtime in FaifoCode.app/Contents/Resources/faifocode-browser"
         ${faifocode_bundle_browser_runtime_default})
     set(FAIFOCODE_BROWSER_RUNTIME_DIR "" CACHE PATH
         "Prebuilt staged browser runtime to bundle instead of running package-runtime.mjs")
@@ -587,7 +586,7 @@ if(APPLE)
             COMMAND /bin/cp -R "${faifocode_browser_runtime_stage}" "${faifocode_browser_runtime_bundle_dir}"
             DEPENDS faifocode_pro faifocode_bundle_daemon faifocode_check_browser_runtime
                 "${faifocode_browser_runtime_stamp}"
-            COMMENT "Copying browser runtime into FaifoCode Pro.app"
+            COMMENT "Copying browser runtime into FaifoCode.app"
             VERBATIM
         )
     endif()
@@ -622,7 +621,7 @@ if(APPLE AND FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
     # which can predate the staged one. The staged runtime is checked, replaces the installed one
     # (no files of the older one remain), and what was installed is checked again (#94).
     set(faifocode_installed_browser_runtime
-        "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/faifocode-browser")
+        "\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode.app/Contents/Resources/faifocode-browser")
     foreach(faifocode_browser_runtime_phase IN ITEMS staged installed)
         if(faifocode_browser_runtime_phase STREQUAL "staged")
             set(faifocode_checked_runtime "${faifocode_browser_runtime_stage}")
@@ -647,7 +646,7 @@ if(APPLE AND FAIFOCODE_BUNDLE_BROWSER_RUNTIME)
         COMPONENT Runtime
     )
     install(DIRECTORY "${faifocode_browser_runtime_stage}/"
-        DESTINATION "FaifoCode Pro.app/Contents/Resources/faifocode-browser"
+        DESTINATION "FaifoCode.app/Contents/Resources/faifocode-browser"
         USE_SOURCE_PERMISSIONS
         COMPONENT Runtime
     )
@@ -661,31 +660,31 @@ if(APPLE)
     # older one, and files the new one no longer has remained. Each now replaces the installed
     # copy (#124). Desktop and the daemon find the skills at ../Resources/agent-skills.
     install(CODE "file(REMOVE_RECURSE
-        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/claude-sidecar\"
-        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Resources/agent-skills\")"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode.app/Contents/Resources/claude-sidecar\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode.app/Contents/Resources/agent-skills\")"
         COMPONENT Runtime
     )
     install(DIRECTORY "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}/"
-        DESTINATION "FaifoCode Pro.app/Contents/Resources/claude-sidecar"
+        DESTINATION "FaifoCode.app/Contents/Resources/claude-sidecar"
         USE_SOURCE_PERMISSIONS
         COMPONENT Runtime
     )
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/agent-skills"
-        DESTINATION "FaifoCode Pro.app/Contents/Resources"
+        DESTINATION "FaifoCode.app/Contents/Resources"
         COMPONENT Runtime
     )
 endif()
 
 if(APPLE)
     install(TARGETS faifoengine faifocode_job_executor
-        RUNTIME DESTINATION "FaifoCode Pro.app/Contents/Helpers"
+        RUNTIME DESTINATION "FaifoCode.app/Contents/Helpers"
         COMPONENT Runtime
     )
     if(FAIFOCODE_UPDATES_ENABLED)
         # ditto keeps the framework's symlinks and the signatures of its nested Autoupdate and
         # Updater.app. It must be in place before the Qt deploy script below runs.
         install(CODE "
-            set(sparkle_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode Pro.app/Contents/Frameworks/Sparkle.framework\")
+            set(sparkle_destination \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/FaifoCode.app/Contents/Frameworks/Sparkle.framework\")
             file(REMOVE_RECURSE \"\${sparkle_destination}\")
             execute_process(
                 COMMAND /usr/bin/ditto \"${FAIFOCODE_SPARKLE_FRAMEWORK}\" \"\${sparkle_destination}\"
@@ -697,11 +696,11 @@ if(APPLE)
         )
     endif()
     install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
-        DESTINATION "FaifoCode Pro.app/Contents/Resources/licenses"
+        DESTINATION "FaifoCode.app/Contents/Resources/licenses"
         COMPONENT Runtime
     )
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/third_party/licenses/"
-        DESTINATION "FaifoCode Pro.app/Contents/Resources/licenses"
+        DESTINATION "FaifoCode.app/Contents/Resources/licenses"
         COMPONENT Runtime
     )
 
@@ -710,41 +709,18 @@ if(APPLE)
     # plugins whose frameworks are not installed, so deploy only the runtime
     # plugins FaifoCode actually uses and pass them back to macdeployqt for rpath
     # rewriting and signing.
-    function(faifocode_install_qt_plugin target plugin_type)
-        if(NOT TARGET "${target}")
-            message(FATAL_ERROR "Required Qt plugin target is unavailable: ${target}")
-        endif()
-        get_target_property(plugin_source "${target}" IMPORTED_LOCATION_RELEASE)
-        if(NOT plugin_source)
-            get_target_property(plugin_source "${target}" IMPORTED_LOCATION)
-        endif()
-        if(NOT plugin_source)
-            message(FATAL_ERROR "Cannot locate required Qt plugin: ${target}")
-        endif()
-        file(REAL_PATH "${plugin_source}" plugin_real_path)
-        get_filename_component(plugin_name "${plugin_real_path}" NAME)
-        install(PROGRAMS "${plugin_real_path}"
-            DESTINATION "FaifoCode Pro.app/Contents/PlugIns/${plugin_type}"
-            COMPONENT Runtime
-        )
-        set(faifocode_installed_qt_plugins
-            ${faifocode_installed_qt_plugins}
-            "FaifoCode Pro.app/Contents/PlugIns/${plugin_type}/${plugin_name}"
-            PARENT_SCOPE
-        )
-    endfunction()
-
+    include("${PROJECT_SOURCE_DIR}/core/cmake/InstallMacQtPlugin.cmake")
     set(faifocode_installed_qt_plugins)
-    faifocode_install_qt_plugin(Qt6::QCocoaIntegrationPlugin platforms)
-    faifocode_install_qt_plugin(Qt6::QSQLiteDriverPlugin sqldrivers)
-    faifocode_install_qt_plugin(Qt6::QSvgIconPlugin iconengines)
-    faifocode_install_qt_plugin(Qt6::QGifPlugin imageformats)
-    faifocode_install_qt_plugin(Qt6::QJpegPlugin imageformats)
-    faifocode_install_qt_plugin(Qt6::QSvgPlugin imageformats)
-    faifocode_install_qt_plugin(Qt6::QAppleNetworkInformationPlugin networkinformation)
-    faifocode_install_qt_plugin(Qt6::QSecureTransportBackendPlugin tls)
-    faifocode_install_qt_plugin(Qt6::QMacStylePlugin styles)
-    faifocode_install_qt_plugin(Qt6::QDarwinWebViewPlugin webview)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QCocoaIntegrationPlugin platforms)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QSQLiteDriverPlugin sqldrivers)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QSvgIconPlugin iconengines)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QGifPlugin imageformats)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QJpegPlugin imageformats)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QSvgPlugin imageformats)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QAppleNetworkInformationPlugin networkinformation)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QSecureTransportBackendPlugin tls)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QMacStylePlugin styles)
+    faifocode_install_qt_plugin(FaifoCode.app Qt6::QDarwinWebViewPlugin webview)
     # Quoted one by one: the bundle name has a space.
     set(faifocode_installed_qt_plugin_arguments "")
     foreach(faifocode_plugin IN LISTS faifocode_installed_qt_plugins)
@@ -766,18 +742,18 @@ qt6_deploy_qml_imports(TARGET faifocode_pro PLUGINS_FOUND plugins_found)
 set(FAIFOCODE_QML_IMPORTS_FILE
     \"${CMAKE_CURRENT_BINARY_DIR}/.qt/qml_imports/faifocode_pro_build.cmake\")
 set(FAIFOCODE_BUNDLE_PLUGIN_DIR
-    \"\${QT_DEPLOY_PREFIX}/FaifoCode Pro.app/Contents/PlugIns\")
+    \"\${QT_DEPLOY_PREFIX}/FaifoCode.app/Contents/PlugIns\")
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/MaterializeQmlPlugins.cmake\")
 qt6_deploy_runtime_dependencies(
-    EXECUTABLE \"FaifoCode Pro.app\"
+    EXECUTABLE \"FaifoCode.app\"
     ADDITIONAL_MODULES \${plugins_found} ${faifocode_installed_qt_plugin_arguments}
     NO_PLUGINS
     NO_TRANSLATIONS
     DEPLOY_TOOL_OPTIONS
-        \"-executable=FaifoCode Pro.app/Contents/Helpers/faifoengine\"
-        \"-executable=FaifoCode Pro.app/Contents/Helpers/faifocode_job_executor\"
+        \"-executable=FaifoCode.app/Contents/Helpers/faifoengine\"
+        \"-executable=FaifoCode.app/Contents/Helpers/faifocode_job_executor\"
 )
-set(FAIFOCODE_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode Pro.app\")
+set(FAIFOCODE_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode.app\")
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/SignDeployedFrameworks.cmake\")"
     )
     install(SCRIPT "${faifocode_qt_deploy_script}" COMPONENT Runtime)

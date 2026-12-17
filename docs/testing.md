@@ -750,6 +750,13 @@ credential, upgrade and desktop IPC targets. The fixture uses valid exact-limit
 frames and measures actual unread bytes, rather than only checking a configured
 property; no provider account is required (ADR 0077).
 
+Changes to the desktop bundle name run
+`python3 tests/packaging/test_macos_install_destination.py` on macOS. The
+fixture uses a disposable prefix and checks that the install guard accepts a
+fresh destination and the IDE, and rejects the old Lite editor, a foreign
+bundle, and a symlink. See the [native upgrade checks](release-process.md#desktop-rename-and-upgrades)
+for signed release acceptance.
+
 Changes to macOS signing also run `python3 tests/packaging/test_signing_cli.py`.
 These fixtures stub signing/Apple tools and never use a private key or notarization
 account. A replacement artifact additionally needs real Developer ID authority,
@@ -2357,7 +2364,7 @@ directory:
 qa_home="$(mktemp -d)"
 HOME="$qa_home" CFFIXED_USER_HOME="$qa_home" \
   FAIFOCODE_QA_SETTINGS_DIR="$qa_home/settings" FAIFOCODE_DISABLE_DAEMON_AUTOSTART=1 \
-  "$qa_bundle/Contents/MacOS/FaifoCode Pro"
+  "$qa_bundle/Contents/MacOS/FaifoCode"
 ```
 
 Desktop routes default QSettings to INI files under the directory's `user` and

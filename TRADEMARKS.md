@@ -1,6 +1,6 @@
 # Trademarks
 
-**FaifoCode** and **FaifoCode Pro**, **ketPlus** and **ketPlus Pro**, the mark and the
+**FaifoCode**, **FaifoText**, **FaifoTerm** and **FaifoCode Pro**, **ketPlus** and **ketPlus Pro**, the mark and the
 FaifoCode / FaifoCode Pro and ketPlus / ketPlus Pro wordmark lockups are trademarks of Két Việt.
 All rights reserved.
 
@@ -15,13 +15,14 @@ reviewers can see the product as shipped. Publishing them grants no licence:
 
 ## What is covered
 
-- The names **FaifoCode** and **FaifoCode Pro**, which the applications show, and the
-  earlier names **ketPlus**, **ketPlus Pro**, **KétPlus**, **KétPlus Pro** and **KetPlus**
+- The current names **FaifoCode**, **FaifoText** and **FaifoTerm**, and the
+  earlier names **FaifoCode Pro**, **ketPlus**, **ketPlus Pro**, **KétPlus**, **KétPlus Pro** and **KetPlus**
   used for the same product.
 - The FaifoCode mark: `mockups/qt/assets/faifocode-mark-v2.png` and its derivatives
   `mockups/qt/assets/faifocode-mark-v2-64.png` and `mockups/qt/assets/faifocode-mark-v2-128.png`.
-- Every image derived from that mark, wherever it appears in this repository: copies and
-  resized versions of the mark, the wordmark lockups (the mark with `FaifoCode` or the
+- The FaifoText mark in `core/assets/brand/faifotext-mark.png` and its wordmarks and application icons.
+- Every image derived from these marks, wherever it appears in this repository: copies and
+  resized versions of the mark, the wordmark lockups (the mark with the current wordmark or the
   earlier `ketPlus`, with or without the framed **Pro** badge), the README lockups, and the application icons,
   installer artwork and screenshots drawn from it. As the applications move to the mark,
   this covers the `faifocode-mark*.png` and `*lockup*.png` files, the `faifocode-app-icon.png`,

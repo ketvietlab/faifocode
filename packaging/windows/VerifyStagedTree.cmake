@@ -30,7 +30,7 @@ endforeach()
 # The Pro desktop carries the browser runtime (lib\faifocode\faifocode-browser) unless the package was
 # configured without it. Its Node.js and npm licenses must be named in share\licenses.
 set(browser_runtime "${STAGE}/lib/faifocode/faifocode-browser")
-if(EXISTS "${STAGE}/bin/FaifoCodePro.exe" AND NOT EXISTS "${browser_runtime}")
+if(EXISTS "${STAGE}/bin/FaifoCode.exe" AND NOT EXISTS "${browser_runtime}")
     # A desktop package without the runtime lacks the agent browser tools: only a deliberate
     # -DALLOW_NO_BROWSER_RUNTIME=ON (a package configured with FAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF)
     # accepts that.
@@ -98,16 +98,16 @@ if(EXISTS "${browser_runtime}/runtime.json")
     endif()
     message(STATUS "Browser runtime answered initialize")
 endif()
-if(EXISTS "${STAGE}/bin/FaifoCodePro.exe")
+if(EXISTS "${STAGE}/bin/FaifoCode.exe")
     # A GUI program has no console output to read: started without a display (offscreen) it must
     # still be running after a few seconds, so a missing DLL or plugin shows as an early exit.
     set(ENV{QT_QPA_PLATFORM} offscreen)
     set(ENV{FAIFOCODE_DISABLE_DAEMON_AUTOSTART} 1)
-    execute_process(COMMAND "${STAGE}/bin/FaifoCodePro.exe" RESULT_VARIABLE result
+    execute_process(COMMAND "${STAGE}/bin/FaifoCode.exe" RESULT_VARIABLE result
         OUTPUT_QUIET ERROR_VARIABLE gui_error TIMEOUT 8)
     if(NOT result MATCHES "timeout")
-        message(FATAL_ERROR "FaifoCodePro.exe did not stay up offscreen (${result}): ${gui_error}")
+        message(FATAL_ERROR "FaifoCode.exe did not stay up offscreen (${result}): ${gui_error}")
     endif()
-    message(STATUS "FaifoCodePro.exe stayed up offscreen")
+    message(STATUS "FaifoCode.exe stayed up offscreen")
 endif()
 message(STATUS "Staged tree OK: daemon ${product_version}")

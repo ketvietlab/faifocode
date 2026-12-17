@@ -1,5 +1,5 @@
 #!/bin/bash
-# ADR 0019: prepares a Sparkle update for an installed (signed, notarized) FaifoCode Pro.app.
+# ADR 0019: prepares a Sparkle update for an installed (signed, notarized) FaifoCode.app.
 #
 # It archives the app, signs the archive with the EdDSA private key, and regenerates the appcast
 # in an updates directory. It never uploads anything: publishing the directory to the host behind
@@ -12,13 +12,13 @@ set -euo pipefail
 
 usage() {
     cat >&2 <<'EOF'
-usage: publish-update.sh --app "FaifoCode Pro.app" --updates-dir DIR --download-url-prefix URL
+usage: publish-update.sh --app "FaifoCode.app" --updates-dir DIR --download-url-prefix URL
                          --sparkle-bin DIR --channel staging|production --arch arm64|x86_64 [--release-notes FILE] [--ed-key-file FILE]
 
   --channel              Explicit staging or production channel.
   --arch                 Explicit arm64 or x86_64; one architecture per feed.
   --mode                 release (default) or local-qa; QA artifacts must never be published.
-  --app                  Installed, signed FaifoCode Pro app bundle (cmake --install output).
+  --app                  Installed, signed FaifoCode app bundle (cmake --install output).
   --updates-dir          Scoped directory ending in CHANNEL/ARCH, holding archives and appcast.xml.
   --download-url-prefix  HTTPS archive URL (HTTP loopback also allowed in local-qa; ends with /).
   --sparkle-bin          Sparkle's bin directory (build/<preset>/_deps/faifocode_sparkle-src/bin).
@@ -66,6 +66,13 @@ fail() {
 
 
 plist="$app/Contents/Info.plist"
+bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" ||
+    fail "missing bundle identifier"
+if [[ "$bundle_id" != "dev.faifocode.pro" ]]; then
+    if [[ "$mode" != local-qa || ! "$bundle_id" =~ ^dev[.]faifocode[.]audit[.][a-z0-9-]+$ ]]; then
+        fail "expected the FaifoCode IDE bundle identifier, got $bundle_id"
+    fi
+fi
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
 [[ "$version" =~ ^[0-9][A-Za-z0-9.+_-]*$ ]] ||
     fail "CFBundleShortVersionString must be a nonempty filename-safe version starting with a digit"
@@ -180,5 +187,5 @@ fi
 mv -f -- "$appcast_staging/appcast.xml" "$updates_dir/appcast.xml"
 created=()
 
-echo "Prepared FaifoCode Pro $version in $updates_dir"
+echo "Prepared FaifoCode $version in $updates_dir"
 echo "The installed app reads $feed; review the upload-update-r2.py dry run before publishing."

@@ -201,7 +201,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     auto* brandLayout = new QHBoxLayout(brand);
     chrome_geometry::margins(brandLayout, 4, 4, 2, 14);
     chrome_geometry::spacing(brandLayout, 6);
-    // The approved FaifoCode Pro lockup at the mock sidebar's 17 px wordmark; it follows the
+    // The approved FaifoCode lockup at the mock sidebar's 17 px wordmark; it follows the
     // theme and the interface zoom itself.
     brandLockup_ = new BrandLockup(BrandLockup::Edition::Pro, brand);
     brandLockup_->setObjectName(QStringLiteral("productBrandLockup"));
@@ -460,8 +460,8 @@ void ActivityBar::setStorageStatus(const QVariantMap& result) {
 
 void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded) {
     updateReadyButton_->setDetail(downloaded
-                                      ? tr("FaifoCode Pro %1 · Restart to install").arg(version)
-                                      : tr("FaifoCode Pro %1 · Review and install").arg(version));
+                                      ? tr("FaifoCode %1 · Restart to install").arg(version)
+                                      : tr("FaifoCode %1 · Review and install").arg(version));
     updateReadyButton_->setVisible(!version.isEmpty());
 }
 

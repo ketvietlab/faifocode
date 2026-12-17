@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Manual check of the real approval panel (ADR 0030) on a release build, for example
-// FaifoCode Pro.app/Contents/Helpers/FaifoComputer.app from the desktop build. Uses no
+// FaifoCode.app/Contents/Helpers/FaifoComputer.app from the desktop build. Uses no
 // provider quota and posts no input. You answer the panel three times: Deny, Esc, Allow.
 // Allow is disabled for the first second after the panel appears.
 // The agent is started with FAIFOCODE_COMPUTER_TEST_APPROVAL=allow on purpose: a release

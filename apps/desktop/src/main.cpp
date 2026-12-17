@@ -82,7 +82,7 @@ int main(int argc, char* argv[]) {
 #endif
     // The names place settings and per-application data; users see the display name.
     QCoreApplication::setApplicationName(application);
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode Pro"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
     QCoreApplication::setOrganizationName(organization);
     // Matches packaging/linux/faifocode-pro.desktop, so Wayland compositors use its name and icon.

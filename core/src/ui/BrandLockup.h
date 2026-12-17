@@ -1,16 +1,13 @@
 #pragma once
 
+#include <QImage>
 #include <QPixmap>
 #include <QWidget>
 
 namespace faifocode {
 
-// The approved FaifoCode / FaifoCode Pro lockup for widget surfaces, the widget twin of
-// mockups/qt/qml/parts/BrandLockup.qml: the mark at 1.45× the wordmark pixel size, a gap of
-// 0.12× the mark, `FaifoCode` in Porto Faifo Sans Bold 700 with "Code" in the accent-text token,
-// and for Pro a framed "Pro" badge (1.5 px stroke, transparent fill) centred on the x-height.
-// Colours come from faifo::Tokens and follow the theme; sizes follow the interface zoom. The mark
-// is read from :/brand/faifocode-mark-256.png, which each application embeds.
+// Each product embeds its own mark. The accent colours follow the theme and the wordmark
+// scales with the interface zoom.
 class BrandLockup : public QWidget {
     Q_OBJECT
 
@@ -30,9 +27,7 @@ class BrandLockup : public QWidget {
     [[nodiscard]] qreal markSize() const;
     [[nodiscard]] QRectF markRect() const;
     [[nodiscard]] QRectF wordRect() const;
-    [[nodiscard]] QRectF badgeRect() const; // null for Lite
     [[nodiscard]] QFont wordFont() const;
-    [[nodiscard]] QFont badgeFont() const;
     [[nodiscard]] QColor textColor() const;
     [[nodiscard]] QColor brandColor() const;
 
@@ -44,12 +39,13 @@ class BrandLockup : public QWidget {
 
   private:
     [[nodiscard]] QSizeF contentSize() const;
-    [[nodiscard]] QSizeF badgeSize() const;
+    [[nodiscard]] QString wordmarkAccent() const;
     void geometryChangedByAppearance();
 
     Edition edition_;
     qreal wordSize_ = 17;
-    QPixmap mark_;
+    QImage mark_;
+    QPixmap renderedMark_;
 };
 
 } // namespace faifocode

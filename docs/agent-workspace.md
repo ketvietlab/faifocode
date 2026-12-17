@@ -1108,7 +1108,7 @@ app process. Existing processes do not pick up this setting:
 
 ```sh
 FAIFOCODE_CHAT_LAYOUT_TRACE=/tmp/faifocode-chat-live.jsonl \
-  "build/dev/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro" /path/to/repository
+  "build/dev/FaifoCode.app/Contents/MacOS/FaifoCode" /path/to/repository
 ```
 
 The opt-in trace appends numeric layout state, message indices/lengths, message
