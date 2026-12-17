@@ -1061,6 +1061,9 @@ trusted local clients only (`forbidden` otherwise; agents use the tools below):
 `team.provider.set` (below),
 `team.task.list`, `team.task.get`, `team.task.create`, `team.task.update`,
 `team.task.assign`, `team.task.handover`, `team.task.move`, `team.task.criteria.set`,
+`team.task.step.add` (`{team_id, task_id, step: {title, kind, criteria}}`),
+`team.task.step.remove` (`{team_id, task_id, step}`, the step's index from 0; see
+`2026-12-09-team-task-steps.md`),
 `team.task.findings.close` (`{team_id, task_id, findings: [{id, status: accepted |
 handed_over, task?, criterion?}], note}`; the user closes open review findings of any
 severity, see `2026-12-08-owner-controls-team-tasks.md`),

@@ -633,10 +633,12 @@ class TeamCoordinator : public QObject {
     TeamResult setCriteria(qint64 teamId, const QString& taskId, const QStringList& texts,
                            const QString& actor);
     // ADR 2026-12-09, TeamCoordinatorSteps.cpp: append a step to a task not done (leader,
-    // user), and fold a To do task that never started into another open task as its last
-    // step, removing it from the board.
+    // user), remove one with its criteria from a task not done that keeps another step, and
+    // fold a To do task that never started into another open task as its last step, removing
+    // it from the board. `step` is the index in the task's steps, from 0.
     TeamResult addStep(qint64 teamId, const QString& taskId, const steps::Draft& step,
                        const QString& actor);
+    TeamResult removeStep(qint64 teamId, const QString& taskId, int step, const QString& actor);
     TeamResult foldTask(qint64 teamId, const QString& taskId, const QString& intoId,
                         const QString& actor);
     // TeamCoordinatorGit.cpp. An assignment and a handover make the task's worktree, and a

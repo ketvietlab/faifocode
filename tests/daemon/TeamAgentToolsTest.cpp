@@ -83,8 +83,8 @@ class TeamAgentToolsTest final : public QObject {
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
-    // ADR 2026-12-09: the leader gives a task steps, adds a follow-up step, and folds a To do
-    // task into it; a developer may do none of it.
+    // ADR 2026-12-09: the leader gives a task steps, adds a follow-up step, folds a To do task
+    // into it and removes a step; a developer may do none of it.
     void theLeaderPlansStepsAndFoldsTasks() {
         Fixture fixture;
         QVERIFY(fixture.open());
@@ -107,6 +107,7 @@ class TeamAgentToolsTest final : public QObject {
         for (const auto& [tool, input] : QList<std::pair<QString, QJsonObject>>{
                  {"agents.team_task_step_add",
                   {{"task_id", "T-1"}, {"title", "Mine"}, {"criteria", QJsonArray{"A"}}}},
+                 {"agents.team_task_step_remove", {{"task_id", "T-1"}, {"step", 1}}},
                  {"agents.team_task_fold", {{"task_id", "T-2"}, {"into", "T-1"}}}})
             QCOMPARE(fixture.agents(team.developer, tool, input).value("error_code").toString(),
                      QStringLiteral("role_forbidden"));
@@ -132,11 +133,37 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(!command(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-2"}})
                      .value("ok")
                      .toBool());
+        // The leader removes the follow-up by its number, from 1; the user removes the first
+        // step by its index, from 0.
+        const QJsonObject removed = fixture.agents(team.leader, "agents.team_task_step_remove",
+                                                   {{"task_id", "T-1"}, {"step", 3}});
+        QVERIFY2(removed.value("ok").toBool(), qPrintable(text(removed)));
+        QCOMPARE(fixture
+                     .agents(team.leader, "agents.team_task_step_remove",
+                             {{"task_id", "T-1"}, {"step", 4}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        QVERIFY(command(fixture, "team.task.step.remove",
+                        {{"team_id", team.id}, {"task_id", "T-1"}, {"step", 0}})
+                    .value("ok")
+                    .toBool());
+        const QJsonObject left =
+            command(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-1"}})
+                .value("task")
+                .toObject();
+        QCOMPARE(left.value("steps").toArray().size(), 2);
+        QCOMPARE(left.value("steps").toArray().at(0).toObject().value("title").toString(),
+                 QStringLiteral("Check"));
+        QCOMPARE(left.value("steps").toArray().at(1).toObject().value("origin").toString(),
+                 QStringLiteral("T-2"));
+        QCOMPARE(left.value("criteria").toArray().size(), 2);
+        QCOMPARE(left.value("criteria").toArray().at(1).toObject().value("step").toInt(), 1);
         // The leader's list shows the progress of a task with steps.
         const QJsonArray rows =
             fixture.agents(team.leader, "agents.team_tasks").value("tasks").toArray();
         QCOMPARE(rows.size(), 1);
-        QCOMPARE(rows.first().toObject().value("steps").toString(), QStringLiteral("0/4"));
+        QCOMPARE(rows.first().toObject().value("steps").toString(), QStringLiteral("0/2"));
     }
 
     void eachRoleMayDoOnlyItsRow() {

@@ -44,6 +44,8 @@ struct Draft final {
 void ensure(Task& task);
 // Appends a step with its criteria (and their marks) at the end of the task.
 void append(Task& task, const Step& step, const QList<Criterion>& criteria);
+// Removes `step` and its criteria; the criteria of the steps after it move down by one.
+void remove(Task& task, int step);
 // Appends a criterion to the task's last step (or to the task, when it has no steps).
 void appendCriterion(Task& task, const QString& text, bool met = false);
 // Replaces the texts of the criteria. An unchanged text keeps its mark and its step; a new

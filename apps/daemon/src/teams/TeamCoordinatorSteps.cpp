@@ -2,6 +2,7 @@
 // belongs to, and a To do task that never started can be folded into the task it follows.
 #include "teams/TeamCoordinator.h"
 
+#include <QJsonArray>
 #include <QSet>
 
 #include <algorithm>
@@ -98,6 +99,64 @@ TeamResult TeamCoordinator::addStep(const qint64 teamId, const QString& taskId,
                           .arg(task->id)
                           .arg(number)
                           .arg(task->steps.last().title),
+              .taskId = task->id}}))
+        return {.error = failed};
+    return {.teamId = teamId};
+}
+
+TeamResult TeamCoordinator::removeStep(const qint64 teamId, const QString& taskId, const int step,
+                                       const QString& actor) {
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return {.error = notFound()};
+    const Team before = *team;
+    const QString role = actorRole(*team, actor);
+    if (!leaderOrUser(role))
+        return {.error = refusal(QStringLiteral("role_forbidden"),
+                                 QStringLiteral("Only the leader may remove a step from a task."))};
+    if (role == role::leader && !team->leaderWritesRequirements)
+        return {.error = refusal(QStringLiteral("role_forbidden"),
+                                 QStringLiteral("Only the user may remove a step from a task of "
+                                                "this team, whose requirements are written "
+                                                "elsewhere."))};
+    Task* task = team->task(taskId);
+    if (!task)
+        return {.error = taskNotFound(taskId)};
+    if (const auto invalid = planningScopeEdit(*team, *task))
+        return {.error = invalid};
+    if (task->state == state::done)
+        return {.error = refusal(QStringLiteral("invalid_transition"),
+                                 QStringLiteral("%1 is done already.").arg(taskId))};
+    if (step < 0 || step >= task->steps.size())
+        return {.error = refusal(QStringLiteral("invalid_payload"),
+                                 QStringLiteral("%1 has no step %2.").arg(taskId).arg(step + 1))};
+    if (task->steps.size() == 1)
+        return {.error = refusal(
+                    QStringLiteral("invalid_payload"),
+                    QStringLiteral("%1 has one step; change its criteria instead.").arg(taskId))};
+    const Step removed = task->steps.at(step);
+    QStringList criteria;
+    for (const Criterion& criterion : task->criteria)
+        if (criterion.step == step)
+            criteria.append(criterion.text);
+    steps::remove(*task, step);
+    QJsonObject details{{QStringLiteral("step"), step},
+                        {QStringLiteral("kind"), removed.kind},
+                        {QStringLiteral("criteria"), QJsonArray::fromStringList(criteria)}};
+    if (!removed.origin.isEmpty())
+        details.insert(QStringLiteral("folded"), removed.origin);
+    addHistory(*task, actor, QStringLiteral("step"),
+               say(team->language, QT_TRANSLATE_NOOP("Team", "Step %1 \"%2\" removed by %3."))
+                   .arg(step + 1)
+                   .arg(removed.title, actorName(*team, actor)),
+               details);
+    if (auto failed = commit(
+            *team, before, actor,
+            {{.kind = QStringLiteral("step"),
+              .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 step %2 \"%3\" removed."))
+                          .arg(task->id)
+                          .arg(step + 1)
+                          .arg(removed.title),
               .taskId = task->id}}))
         return {.error = failed};
     return {.teamId = teamId};

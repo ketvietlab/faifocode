@@ -430,6 +430,9 @@ void TeamTaskDialog::rebuild() {
         auto* steps = new TeamTaskSteps(task, &openedSteps_, details_);
         // Queued: the build deletes the button that asked for it.
         connect(steps, &TeamTaskSteps::toggled, this, [this] { rebuild(); }, Qt::QueuedConnection);
+        connect(steps, &TeamTaskSteps::removeRequested, this, [this](const int index) {
+            TeamTaskForms::openStepRemoval(window(), teams_, teamId_, taskId_, index);
+        });
         column->addWidget(steps);
     } else {
         const auto met = std::count_if(criteria.begin(), criteria.end(), [](const auto& value) {

@@ -73,6 +73,7 @@ const QStringList& names() {
                                    QStringLiteral("team_task_handover"),
                                    QStringLiteral("team_task_criteria"),
                                    QStringLiteral("team_task_step_add"),
+                                   QStringLiteral("team_task_step_remove"),
                                    QStringLiteral("team_task_fold"),
                                    QStringLiteral("team_task_close"),
                                    QStringLiteral("team_review_void"),
@@ -339,6 +340,14 @@ QJsonArray teamTools() {
                  return properties;
              }(),
              {QStringLiteral("task_id"), QStringLiteral("title"), QStringLiteral("criteria")}),
+        tool(QStringLiteral("team_task_step_remove"),
+             QStringLiteral("Leader: remove a step that is no longer needed, with its criteria, "
+                            "from a task that is not done and has another step. The history "
+                            "keeps its title and criteria."),
+             {{QStringLiteral("task_id"), taskId},
+              {QStringLiteral("step"),
+               number(QStringLiteral("The step's number, from 1, as team_tasks shows it."), 1)}},
+             {QStringLiteral("task_id"), QStringLiteral("step")}),
         tool(QStringLiteral("team_task_fold"),
              QStringLiteral("Leader: fold a To do task that was never assigned into another "
                             "task that is not Ready or done, as its last step with its "

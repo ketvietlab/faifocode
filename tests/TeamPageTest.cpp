@@ -23,6 +23,7 @@
 #include "teams/TeamGoal.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamTaskDialog.h"
+#include "teams/TeamTaskSteps.h"
 #include "teams/TeamTurnBudget.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
@@ -1311,6 +1312,41 @@ class TeamPageTest final : public QObject {
         QTRY_COMPARE(labels(dialog, "teamTaskCriterion").size(), 3);
         dialog->findChildren<faifo::IconButton*>("teamTaskStepFold").last()->click();
         QTRY_COMPARE(labels(dialog, "teamTaskCriterion").size(), 2);
+
+        // Each step of a task not done that has another step can be removed, after the user
+        // confirms; the dialog names what goes with it.
+        const auto removes = dialog->findChildren<faifo::IconButton*>("teamTaskStepRemove");
+        QCOMPARE(removes.size(), 2);
+        removes.last()->click();
+        QPointer<faifo::Dialog> removal =
+            window.findChild<faifo::Dialog*>("teamTaskStepRemoveDialog");
+        QVERIFY(removal && removal->isOpen());
+        QCOMPARE(labels(removal, "teamTaskStepRemoveTitle"),
+                 QStringList{"Step 2 · Close the finding"});
+        QVERIFY(
+            labels(removal, "teamTaskStepRemoveConsequence").first().contains("criteria below"));
+        removal->reject();
+        QTRY_VERIFY(!removal);
+        QCOMPARE(daemon_.count("team.task.step.remove"), 0);
+        dialog->findChildren<faifo::IconButton*>("teamTaskStepRemove").first()->click();
+        removal = window.findChild<faifo::Dialog*>("teamTaskStepRemoveDialog");
+        QVERIFY(removal && removal->isOpen());
+        removal->findChild<faifo::Button*>("teamTaskStepRemoveConfirm")->click();
+        const QJsonObject removed = daemon_.last("team.task.step.remove");
+        QCOMPARE(removed.value("team_id").toString(), QStringLiteral("7"));
+        QCOMPARE(removed.value("task_id").toString(), QStringLiteral("T-1"));
+        QCOMPARE(removed.value("step").toInt(-1), 0);
+        QTRY_VERIFY(!removal);
+
+        // A single step, a done task and a task without steps offer no removal.
+        QVERIFY(TeamTaskSteps::stepsRemovable(stepped));
+        QJsonObject done = stepped;
+        done.insert("state", "done");
+        QVERIFY(!TeamTaskSteps::stepsRemovable(done));
+        QJsonObject single = stepped;
+        single.insert("steps", QJsonArray{stepped.value("steps").toArray().first()});
+        QVERIFY(!TeamTaskSteps::stepsRemovable(single));
+        QVERIFY(!TeamTaskSteps::stepsRemovable(tasks.at(1).toObject()));
     }
 
     void theTaskDialogShowsHistoryAndHandsOver() {

@@ -314,6 +314,13 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
         return answer(
             teams_->addStep(teamId, taskId, teams::steps::draftFromJson(payload), sessionId),
             taskId);
+    if (operation == QStringLiteral("team_task_step_remove")) {
+        // The tool counts steps from 1, as team_tasks and the assignment show them.
+        const QJsonValue step = payload.value(QStringLiteral("step"));
+        return answer(
+            teams_->removeStep(teamId, taskId, step.isDouble() ? step.toInt() - 1 : -1, sessionId),
+            taskId);
+    }
     if (operation == QStringLiteral("team_task_fold"))
         return answer(teams_->foldTask(teamId, taskId,
                                        payload.value(QStringLiteral("into")).toString().trimmed(),

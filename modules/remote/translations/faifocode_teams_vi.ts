@@ -118,6 +118,14 @@ Lane nào cũng được: %2</translation>
             <translation>Đã thêm bước %2 "%3" vào %1.</translation>
         </message>
         <message>
+            <source>Step %1 "%2" removed by %3.</source>
+            <translation>%3 đã gỡ bước %1 "%2".</translation>
+        </message>
+        <message>
+            <source>%1 step %2 "%3" removed.</source>
+            <translation>Đã gỡ bước %2 "%3" khỏi %1.</translation>
+        </message>
+        <message>
             <source>%1 "%2" folded in as step %3 by %4.</source>
             <translation>%4 đã gộp %1 "%2" vào thành bước %3.</translation>
         </message>
