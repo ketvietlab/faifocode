@@ -1,4 +1,5 @@
 #include "storage/BackgroundTaskLedger.h"
+#include "storage/BackgroundTaskPolledQueries.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -6,6 +7,8 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
+
+#include <algorithm>
 
 using namespace faifocode::daemon;
 
@@ -48,6 +51,26 @@ QString runningJob(BackgroundTaskLedger& ledger) {
 int count(QSqlDatabase database, const QString& sql) {
     QSqlQuery query(database);
     return query.exec(sql) && query.next() ? query.value(0).toInt() : -1;
+}
+// SQLite's plan for a polled read, one step per line.
+QStringList queryPlan(QSqlDatabase database, const char* sql, const QVariantList& values) {
+    QSqlQuery query(database);
+    if (!query.prepare(QStringLiteral("EXPLAIN QUERY PLAN ") + QLatin1String(sql)))
+        return {};
+    for (const auto& value : values)
+        query.addBindValue(value);
+    QStringList steps;
+    if (!query.exec())
+        return {};
+    while (query.next())
+        steps.append(query.value(3).toString());
+    return steps;
+}
+// A step that reads a whole table, so its cost grows with the ledger's history.
+bool scansTable(const QStringList& plan) {
+    return std::any_of(plan.cbegin(), plan.cend(), [](const QString& step) {
+        return step.startsWith(QLatin1String("SCAN ")) && !step.contains(QLatin1String(" INDEX "));
+    });
 }
 QString wakeState(QSqlDatabase database, const QString& eventId) {
     QSqlQuery query(database);
@@ -1063,6 +1086,70 @@ class BackgroundTaskLedgerTest final : public QObject {
             const auto queued = ledger.create(intent());
             QVERIFY(queued.value("ok").toBool());
             QCOMPARE(queued.value("task").toObject().value("state"), "queued");
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    // The daemon polls these reads several times a second while tasks live or a completion
+    // waits. They reach only the rows still in play, through an index, so the idle cost does
+    // not grow with the finished jobs, completions and wakes the ledger keeps.
+    void polledReadsUseIndexesInsteadOfTheHistory() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY2(ledger.initialize(&error), qPrintable(error));
+            QVERIFY(seedOwner(db));
+            namespace sql = background_task_sql;
+            const auto claim = queryPlan(db, sql::claimNext, {QVariant(qint64(0)), QVariant(4)});
+            QVERIFY2(!claim.isEmpty() && !scansTable(claim), qPrintable(claim.join(" / ")));
+            QVERIFY2(claim.join(' ').contains("managed_jobs_nonterminal"),
+                     qPrintable(claim.join(" / ")));
+            const QList<std::pair<const char*, const char*>> pages{
+                {sql::wakePage, "managed_job_wakes_state"},
+                {sql::completionPage, "managed_job_outbox_status"},
+                {sql::noticePage, "managed_job_notices_status"}};
+            for (const auto& [page, index] : pages) {
+                const auto plan = queryPlan(db, page, {QVariant(qint64(0))});
+                QVERIFY2(!plan.isEmpty() && plan.first().contains(QLatin1String(index)),
+                         qPrintable(plan.join(" / ")));
+                QVERIFY2(!scansTable(plan), qPrintable(plan.join(" / ")));
+            }
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    void aLongHistoryStillClaimsTheEligibleJob() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY2(ledger.initialize(&error), qPrintable(error));
+            QVERIFY(seedOwner(db));
+            for (int i = 0; i < 300; ++i) {
+                auto ended = intent();
+                ended.clientRequestId = QStringLiteral("ended-%1").arg(i);
+                const auto id = taskId(ledger.create(ended));
+                QVERIFY(!id.isEmpty());
+                QVERIFY(failed(ledger, id).value("ok").toBool());
+            }
+            QCOMPARE(count(db, "SELECT count(*) FROM managed_jobs WHERE state='failed'"), 300);
+            QVERIFY(ledger.claimNext().value("task").isNull());
+            // Created but not approved: not eligible yet.
+            const auto id = taskId(ledger.create(intent()));
+            QVERIFY(ledger.claimNext().value("task").isNull());
+            BackgroundTaskChange approval;
+            approval.state = "queued";
+            approval.permissionApproved = true;
+            QVERIFY(ledger.change(id, 1, approval).value("ok").toBool());
+            QCOMPARE(taskId(ledger.claimNext()), id);
+            QVERIFY(ledger.claimNext().value("task").isNull());
         }
         QSqlDatabase::removeDatabase(name);
     }
