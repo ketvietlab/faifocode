@@ -185,7 +185,8 @@ class ForwardOnlyUploadTest final : public QObject {
         c.acceptThrough(cursor);
         Access::uploadAll(*c.client);
         QTRY_VERIFY(Access::idle(*c.client));
-        QCOMPARE(c.uploaded(), (QList<qint64>{1, cursor}));
+        // The refused request carried 1 and 2; nothing journaled while forwarding is sent.
+        QCOMPARE(c.uploaded(), (QList<qint64>{1, 2, cursor}));
     }
 
     // A relay that limits this machine's uploads (429 `append_rate_limited`) is retried after a
