@@ -149,7 +149,7 @@ def verify(binary, decoder):
             assert call(qr, columns=width) == (0, output, b"")
             code, output, error = call(qr, columns=width - 1)
             assert code != 0 and not output and f"{width} terminal columns".encode() in error
-            assert not re.search(rb"ketplus|fixture", error)
+            assert b"://" not in error and b"fixture" not in error
 
             invalid = (
                 {key: value for key, value in REPLY.items() if key != "pairing_code"},
@@ -160,7 +160,7 @@ def verify(binary, decoder):
             for response in invalid:
                 code, output, error = call(qr, response, columns=100)
                 assert code != 0 and not output and b"valid pairing link" in error
-                assert not re.search(rb"ketplus|fixture", error)
+                assert b"://" not in error and b"fixture" not in error
             code, output, error = call(
                 qr, {"ok": False, "error_message": "Pairing unavailable"}, columns=100
             )
