@@ -309,6 +309,16 @@ class ProviderCompatibilityTest final : public QObject {
                     .baselineSupports(compat::capability::turnSteer));
         QVERIFY(!compat::policy(QStringLiteral("cursor"))
                      .baselineSupports(compat::capability::turnSteer));
+        // Cursor CLI asks for workspace trust from 2026.11.11; an older one has no --trust.
+        const compat::Policy cursor = compat::policy(QStringLiteral("cursor"));
+        const auto trusts = [&cursor](const char* version) {
+            const compat::Dialect* dialect =
+                cursor.dialectFor(compat::parseVersion(QString::fromLatin1(version)));
+            return dialect && dialect->capabilities.contains(compat::capability::workspaceTrust);
+        };
+        QVERIFY(!trusts("2026.09.18"));
+        QVERIFY(trusts("2026.11.11"));
+        QVERIFY(trusts("2026.12.15-99da7c2"));
         // The daemon does not implement compaction for any provider yet.
         for (const QString provider :
              {QStringLiteral("codex"), QStringLiteral("cursor"), QStringLiteral("claude")})

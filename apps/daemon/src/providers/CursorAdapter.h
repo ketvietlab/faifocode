@@ -98,8 +98,11 @@ class CursorAdapter final : public AcpAdapter {
     };
     // .cmd/.bat go through cmd.exe; .ps1 through powershell. Unix is the file plus `acp`.
     // A non-empty model becomes `agent --model <id> acp` (Cursor's supported ACP pin).
-    [[nodiscard]] static ProcessInvocation processInvocation(const QString& executable,
-                                                             const QString& model = {});
+    // `trust` adds `--trust`: a CLI with workspace trust refuses `session/new` in a folder the
+    // user has not trusted in its own terminal UI, and FaifoCode only starts it in a folder the
+    // user opened. It is not `--force`: every tool call still asks FaifoCode.
+    [[nodiscard]] static ProcessInvocation
+    processInvocation(const QString& executable, const QString& model = {}, bool trust = false);
     [[nodiscard]] static ProcessInvocation listModelsInvocation(const QString& executable);
     [[nodiscard]] static ProcessInvocation versionInvocation(const QString& executable);
 

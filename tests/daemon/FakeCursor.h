@@ -162,6 +162,13 @@ for line in sys.stdin:
         log('browser:' + json.dumps(safe_setup(params)))
         cwd = params.get('cwd') or ''
         log('session/new:' + cwd)
+        # Workspace trust (CLI 2026.11.11 on): a folder not trusted in the CLI's own UI is
+        # refused unless the server was started with --trust.
+        if os.environ.get('FAIFOCODE_FAKE_CURSOR_TRUST') and '--trust' not in argv:
+            emit({'jsonrpc': '2.0', 'id': message_id, 'error': {
+                'code': -32600, 'message': 'Invalid request: Workspace Trust Required: ' + cwd +
+                ' is not trusted.'}})
+            continue
         if os.path.basename(cwd.rstrip('/')) == 'needs-login':
             emit({'jsonrpc': '2.0', 'id': message_id, 'error': {
                 'code': -32000, 'message': 'Not authenticated'}})

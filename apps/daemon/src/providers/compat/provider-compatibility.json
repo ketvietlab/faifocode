@@ -32,7 +32,8 @@
             "name": "Cursor CLI",
             "minimum": "2026.06.25",
             "tested": [
-                "2026.09.18"
+                "2026.09.18",
+                "2026.12.15"
             ],
             "update": "agent update",
             "dialects": [
@@ -44,6 +45,17 @@
                         "modelList",
                         "threadResume",
                         "turnInterrupt"
+                    ]
+                },
+                {
+                    "id": "cursor-acp-v2",
+                    "from": "2026.11.11",
+                    "capabilities": [
+                        "images",
+                        "modelList",
+                        "threadResume",
+                        "turnInterrupt",
+                        "workspaceTrust"
                     ]
                 }
             ]

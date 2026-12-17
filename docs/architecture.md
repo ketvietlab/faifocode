@@ -365,7 +365,11 @@ Unix `~/.local/bin/agent`, and on native Windows
 `%LOCALAPPDATA%\cursor-agent\agent.cmd` (the installer often skips PATH for
 GUI processes). The daemon spawns `agent --model <id> acp` when a model other than Auto is
 selected (wrapping `.cmd`/`.ps1` on
-Windows), speaks ACP JSON-RPC on stdio, and normalizes `session/update` and
+Windows), with `--trust` before `acp` for a CLI from 2026.11.11 (dialect `cursor-acp-v2`,
+capability `workspaceTrust`): such a CLI refuses `session/new` in a folder not trusted in
+its own terminal UI ("Workspace Trust Required"), and the daemon only starts it in a folder
+the user opened in FaifoCode. It never passes `--force`/`--yolo`, so tool calls still go
+through FaifoCode's approvals, speaks ACP JSON-RPC on stdio, and normalizes `session/update` and
 `session/request_permission` into the same journal events. Model ids come from
 `agent models`. Effort suffixes are grouped into families; the adapter maps the
 selected family plus effort back to a CLI id before `--model` and

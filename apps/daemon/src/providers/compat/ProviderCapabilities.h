@@ -19,6 +19,8 @@ inline constexpr QLatin1StringView threadRename{"threadRename"};
 inline constexpr QLatin1StringView threadResume{"threadResume"};
 inline constexpr QLatin1StringView turnInterrupt{"turnInterrupt"};
 inline constexpr QLatin1StringView turnSteer{"turnSteer"};
+// The CLI starts in a folder it has not been told to trust only with `--trust` (Cursor).
+inline constexpr QLatin1StringView workspaceTrust{"workspaceTrust"};
 } // namespace capability
 
 // The capability a provider method provides; empty for methods without one.
