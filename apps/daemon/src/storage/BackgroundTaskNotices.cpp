@@ -2,6 +2,7 @@
 // that a job it still owns waits in a queue position that will not move by itself soon. Both
 // reach the owner through the same durable acceptance, wake and fences.
 #include "storage/BackgroundTaskLedger.h"
+#include "storage/BackgroundTaskPolledQueries.h"
 #include "storage/RemoteJobRows.h"
 
 #include <QJsonArray>
@@ -132,9 +133,7 @@ QJsonObject BackgroundTaskLedger::noticeQueued(const QString& id, const qint64 n
 
 QJsonObject BackgroundTaskLedger::noticePage(const qint64 after) const {
     QSqlQuery query(database_);
-    query.prepare(
-        "SELECT rowid,event_id,owner_session_id,owner_generation,payload FROM "
-        "managed_job_notices WHERE status='pending' AND rowid>? ORDER BY rowid LIMIT 100");
+    query.prepare(QLatin1String(background_task_sql::noticePage));
     query.addBindValue(after);
     if (!query.exec())
         return failure("storage_error", query.lastError().text());

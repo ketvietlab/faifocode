@@ -1,4 +1,5 @@
 #include "storage/BackgroundTaskLedger.h"
+#include "storage/BackgroundTaskPolledQueries.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -36,17 +37,7 @@ QJsonObject BackgroundTaskLedger::linkedTask(const QString& child, qint64 genera
 QJsonObject BackgroundTaskLedger::deliveryPage(bool wakes, qint64 after) const {
     QSqlQuery query(database_);
     query.prepare(
-        wakes ? "SELECT w.rowid,w.event_id,w.owner_session_id,w.owner_generation,w.turn_record,"
-                "f.reason,o.reason FROM managed_job_wakes w "
-                "LEFT JOIN managed_job_owner_fences f ON f.owner_session_id=w.owner_session_id "
-                "AND f.owner_generation=w.owner_generation "
-                "LEFT JOIN managed_job_outbox o ON o.event_id=w.event_id "
-                "WHERE w.state='accepted' AND w.rowid>? ORDER BY w.rowid LIMIT 100"
-              : "SELECT o.rowid,o.event_id,o.owner_session_id,o.owner_generation,o.payload,"
-                "f.reason,o.reason FROM managed_job_outbox o "
-                "LEFT JOIN managed_job_owner_fences f ON f.owner_session_id=o.owner_session_id "
-                "AND f.owner_generation=o.owner_generation "
-                "WHERE o.status='pending' AND o.rowid>? ORDER BY o.rowid LIMIT 100");
+        QLatin1String(wakes ? background_task_sql::wakePage : background_task_sql::completionPage));
     query.addBindValue(after);
     if (!query.exec())
         return failure("storage_error", query.lastError().text());

@@ -1,5 +1,6 @@
 #include "storage/BackgroundTaskLedger.h"
 #include "runner/jobs/RemoteJobLabels.h"
+#include "storage/BackgroundTaskPolledQueries.h"
 #include "storage/RemoteJobRows.h"
 
 #include <QDateTime>
@@ -83,6 +84,14 @@ bool BackgroundTaskLedger::initialize(QString* error) {
           "task_id TEXT NOT NULL)",
           "CREATE INDEX IF NOT EXISTS managed_job_hold_notices_task ON "
           "managed_job_hold_notices(task_id)"}) {
+        if (!query.exec(QLatin1String(statement))) {
+            if (error)
+                *error = query.lastError().text();
+            return false;
+        }
+    }
+    // Existing ledgers get these too; the first start after an update builds them once.
+    for (const char* statement : background_task_sql::indexes) {
         if (!query.exec(QLatin1String(statement))) {
             if (error)
                 *error = query.lastError().text();
