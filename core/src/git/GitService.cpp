@@ -131,6 +131,7 @@ void GitService::setWorkspacePath(const QString& path) {
     workspacePath_ = resolveWorkspacePath(path);
     repositoryRoot_.clear();
     gitDirectory_.clear();
+    discoveringRepository_ = false;
     watchGitState();
     snapshot_ = {};
     worktrees_.clear();
@@ -142,10 +143,17 @@ void GitService::setWorkspacePath(const QString& path) {
         return;
     }
     emit worktreesChanged(worktrees_);
-    if (generation != workspaceGeneration_ || !isAvailable() || workspacePath_.isEmpty()) {
+    if (generation == workspaceGeneration_) {
+        discoverRepository();
+    }
+}
+
+void GitService::discoverRepository() {
+    if (discoveringRepository_ || !isAvailable() || workspacePath_.isEmpty()) {
         return;
     }
-
+    discoveringRepository_ = true;
+    const quint64 generation = workspaceGeneration_;
     const QString workspace = workspacePath_;
     runGit(
         {QStringLiteral("rev-parse"), QStringLiteral("--show-toplevel")}, workspace,
@@ -155,6 +163,7 @@ void GitService::setWorkspacePath(const QString& path) {
                 return;
             }
             if (!completedNormally || exitCode != 0) {
+                discoveringRepository_ = false;
                 if (!completedNormally ||
                     (!error.startsWith("fatal: not a git repository") &&
                      !error.startsWith("fatal: this operation must be run in a work tree"))) {
@@ -164,6 +173,7 @@ void GitService::setWorkspacePath(const QString& path) {
             }
             const QString root = resolveWorkspacePath(gitPath(output, !runner_));
             if (root.isEmpty() || !isInside(workspace, root)) {
+                discoveringRepository_ = false;
                 emit errorOccurred(tr("Git resolved an unrelated worktree for the open folder."));
                 return;
             }
@@ -176,6 +186,7 @@ void GitService::setWorkspacePath(const QString& path) {
                        if (generation != workspaceGeneration_) {
                            return;
                        }
+                       discoveringRepository_ = false;
                        if (!dirCompleted || dirExitCode != 0) {
                            emit errorOccurred(QString::fromUtf8(dirError).trimmed());
                            return;
@@ -202,7 +213,12 @@ QStringList GitService::repositoryArguments() const {
 }
 
 void GitService::refresh() {
-    if (!isAvailable() || repositoryRoot_.isEmpty()) {
+    if (!isAvailable()) {
+        return;
+    }
+    if (repositoryRoot_.isEmpty()) {
+        if (runner_)
+            discoverRepository();
         return;
     }
 
@@ -249,7 +265,7 @@ void GitService::refresh() {
 }
 
 void GitService::scheduleRefresh(const int delayMilliseconds) {
-    if (!repositoryRoot_.isEmpty()) {
+    if (!repositoryRoot_.isEmpty() || (runner_ && !workspacePath_.isEmpty())) {
         refreshTimer_->start(delayMilliseconds);
     }
 }

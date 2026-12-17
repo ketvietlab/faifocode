@@ -1,6 +1,8 @@
+#include "DaemonClient.h"
 #include "FaifoAppearance.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
@@ -137,8 +139,12 @@ View MainWindow::conversationView() const {
 
 void MainWindow::showConversationView(const View view, const bool fillEditor) {
     if (machine_.isRemote() && view != View::Chat) {
-        const auto reason = view == View::Git ? machineGitUnavailableReason()
-                                              : tr("Not available on Linux machines yet.");
+        QString reason;
+        if (view == View::Git) {
+            reason = machineGitUnavailableReason();
+        } else if (!MachineFileSystem::supportedBy(machine_.daemon)) {
+            reason = tr("Update FaifoEngine on this machine.");
+        }
         if (!reason.isEmpty() &&
             refuseOnMachine(view == View::Git ? tr("Git View") : tr("Editor View"), reason)) {
             applyConversationView();
@@ -165,7 +171,10 @@ void MainWindow::showConversationView(const View view, const bool fillEditor) {
     applyConversationView();
     if (view == View::Editor && fillEditor &&
         (agentDetailTabs_ == nullptr || agentDetailTabs_->count() == 0)) {
-        // The editor never opens empty: the conversation's first changed file, or its changes.
+        // The machine editor starts with its Explorer. Local windows can also
+        // open the first changed file or the conversation's changes.
+        if (machine_.isRemote())
+            return;
         const QDir root(gitSnapshot_.repositoryRoot);
         for (const auto& file : std::as_const(gitSnapshot_.files)) {
             const QString path = root.filePath(file.path);
@@ -316,6 +325,10 @@ bool MainWindow::showConversationSourceControl() {
 }
 
 void MainWindow::openFileInEditorView(const QString& filePath) {
+    if (machine_.isRemote() && !MachineFileSystem::supportedBy(machine_.daemon)) {
+        refuseOnMachine(tr("Editor View"), tr("Update FaifoEngine on this machine."));
+        return;
+    }
     if (agentWorkspaceMode_ && conversationViewsAvailable())
         showConversationView(View::Editor, false);
     openFile(filePath);

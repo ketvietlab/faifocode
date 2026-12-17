@@ -100,7 +100,9 @@ Completed Git commands return `exit_code`, `stdout_base64`, and `stderr_base64`.
 Base64 preserves porcelain NULs and staged content bytes. An untracked diff may
 exit 1 to report differences. Transport, validation, timeout and output-limit
 failures return operation errors. Commands execute without a shell, with Git
-hooks, signing, filters, external diff and text conversion disabled. Commands
+hooks, signing, filter execution, external diff and text conversion disabled.
+Stage fails without changing the index if a selected file needs a required
+clean filter (for example Git LFS). Commands
 that exceed the IPC budget fail instead of returning a partial snapshot or patch.
 The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
 Source Control refreshes after owner Git changes, saves from the machine editor,

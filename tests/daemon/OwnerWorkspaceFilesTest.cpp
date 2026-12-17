@@ -56,7 +56,7 @@ class OwnerWorkspaceFilesTest final : public QObject {
         QCOMPARE(git({"init", "-q"}), 0);
         QCOMPARE(git({"config", "user.name", "Test Author"}), 0);
         QCOMPARE(git({"config", "user.email", "test@example.invalid"}), 0);
-        QCOMPARE(git({"config", "filter.test.clean", "false"}), 0);
+        QCOMPARE(git({"config", "filter.test.clean", "touch filter-ran"}), 0);
         QCOMPARE(git({"config", "filter.test.required", "true"}), 0);
         QVERIFY(writeFile(root + "/.gitattributes", "*.bin filter=test\n"));
         QVERIFY(writeFile(root + "/-sample.bin", QByteArray("a\0b", 3)));
@@ -99,8 +99,26 @@ class OwnerWorkspaceFilesTest final : public QObject {
             call({"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"});
         QCOMPARE(exitCode(status), 0);
         QVERIFY(bytes(status).split('\0').contains("? -sample.bin"));
+        QCOMPARE(exitCode(call({"add", "--", ":(literal).gitattributes"})), 0);
+        const auto readIndex = [&root] {
+            QFile index(root + "/.git/index");
+            return index.open(QIODevice::ReadOnly) ? index.readAll() : QByteArray{};
+        };
+        const QByteArray indexBefore = readIndex();
+        QVERIFY(!indexBefore.isEmpty());
+        QVERIFY(writeFile(root + "/a-plain.txt", "unfiltered\n"));
+        QVERIFY(writeFile(root + "/z-required.bin", "filtered\n"));
+        const auto rejected =
+            call({"add", "--", ":(literal)a-plain.txt", ":(literal)z-required.bin"});
+        QVERIFY(exitCode(rejected) > 0);
+        QVERIFY(QByteArray::fromBase64(rejected.value("stderr_base64").toString().toLatin1())
+                    .contains("clean filter 'test' failed"));
+        QCOMPARE(readIndex(), indexBefore);
+        QVERIFY(!QFileInfo::exists(root + "/filter-ran"));
+        QCOMPARE(git({"config", "filter.test.required", "false"}), 0);
         QCOMPARE(exitCode(call({"add", "--", ":(literal)-sample.bin"})), 0);
         QCOMPARE(bytes(call({"show", ":-sample.bin"})), QByteArray("a\0b", 3));
+        QVERIFY(!QFileInfo::exists(root + "/filter-ran"));
         QCOMPARE(
             exitCode(call({"rm", "--cached", "--ignore-unmatch", "--", ":(literal)-sample.bin"})),
             0);

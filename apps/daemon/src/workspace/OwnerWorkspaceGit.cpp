@@ -174,7 +174,7 @@ bool allowed(const QString& root, const QStringList& args) {
            literalPaths(root, paths);
 }
 
-void disableFilters(QProcessEnvironment& environment, const QByteArray& keys) {
+void disableFilters(QProcessEnvironment& environment, const QByteArray& keys, const bool staging) {
     QSet<QString> drivers;
     for (const auto& raw : keys.split('\0')) {
         const QString key = QString::fromUtf8(raw);
@@ -185,6 +185,10 @@ void disableFilters(QProcessEnvironment& environment, const QByteArray& keys) {
     int count = 0;
     for (const auto& driver : drivers) {
         for (const auto* setting : {"clean", "smudge", "process", "required"}) {
+            // With no executable filter, Git must fail the entire add if a path
+            // needs a required clean filter. Read operations can still show raw bytes.
+            if (staging && QLatin1String(setting) == "required")
+                continue;
             environment.insert(QStringLiteral("GIT_CONFIG_KEY_%1").arg(count),
                                QStringLiteral("filter.%1.%2").arg(driver, QLatin1String(setting)));
             environment.insert(QStringLiteral("GIT_CONFIG_VALUE_%1").arg(count),
@@ -287,8 +291,8 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
         return filters.failure;
     if (filters.exitCode > 1)
         return failure("git_config", "Unable to verify the checkout's Git filters.");
-    disableFilters(environment, filters.output);
     const auto command = arguments.first();
+    disableFilters(environment, filters.output, command == "add");
     if (command == "diff" || command == "show")
         arguments.insert(1, QStringLiteral("--no-textconv"));
     if (command == "show")

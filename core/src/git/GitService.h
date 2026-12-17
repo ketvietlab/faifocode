@@ -63,6 +63,7 @@ class GitService final : public QObject {
     [[nodiscard]] QString resolveWorkspacePath(const QString& path) const;
     [[nodiscard]] QStringList repositoryArguments() const;
     [[nodiscard]] bool isUntracked(const QString& relativePath) const;
+    void discoverRepository();
     void watchGitState();
     void mutateFile(const QString& filePath, bool stage);
     void runMutation(const QString& operation, const QStringList& arguments);
@@ -71,6 +72,7 @@ class GitService final : public QObject {
     Runner runner_;
     QString gitExecutable_;
     QString workspacePath_;
+    bool discoveringRepository_{false};
     QString repositoryRoot_;
     GitSnapshot snapshot_;
     QVector<GitWorktree> worktrees_;

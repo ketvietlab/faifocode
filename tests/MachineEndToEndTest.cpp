@@ -9,6 +9,8 @@
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "editor/EditorWidget.h"
+#include "git/GitChangesPanel.h"
+#include "git/GitDiffView.h"
 #include "git/GitService.h"
 #include "machine/MachineComposition.h"
 #include "machine/MachineSelection.h"
@@ -714,6 +716,34 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(gitView != nullptr);
         gitView->trigger();
         QTRY_COMPARE_WITH_TIMEOUT(agent->conversationView(), QStringLiteral("git"), patience);
+
+        const auto fromGitPath = worktree + "/from-git.txt";
+        QVERIFY(machineFiles->write(fromGitPath, "opened from Git\n", {}, true).ok);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::any_of(gitService->snapshot().files.cbegin(), gitService->snapshot().files.cend(),
+                        [](const auto& entry) { return entry.path == "from-git.txt"; }),
+            patience);
+        auto* changes = remote->findChild<GitChangesPanel*>();
+        QVERIFY(changes != nullptr && shown(changes));
+        emit changes->diffRequested(fromGitPath, GitDiffMode::Unstaged);
+        const auto openFromDiff = [&] {
+            for (auto* diff : remote->findChildren<GitDiffView*>()) {
+                if (diff->filePath() != fromGitPath)
+                    continue;
+                for (auto* button : diff->findChildren<QAbstractButton*>()) {
+                    if (button->text() == QStringLiteral("Open File") && button->isVisible())
+                        return button;
+                }
+            }
+            return static_cast<QAbstractButton*>(nullptr);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(openFromDiff() != nullptr, patience);
+        QVERIFY(openFromDiff()->isEnabled());
+        openFromDiff()->click();
+        QTRY_COMPARE_WITH_TIMEOUT(agent->conversationView(), QStringLiteral("editor"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(editorFor("from-git.txt") != nullptr, patience);
+        QCOMPARE(editorFor("from-git.txt")->document().fileSystem(), machineFiles);
+        QCOMPARE(editorFor("from-git.txt")->text(), QByteArray("opened from Git\n"));
 
         // Add repository asks for a path on the machine; its daemon registers the checkout
         // and the window opens it. A folder that is not a checkout's root keeps the dialog.

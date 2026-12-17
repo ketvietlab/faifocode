@@ -47,6 +47,8 @@ class GitParserTest final : public QObject {
   private slots:
     void parsesPorcelainV2Status();
     void machineRunnerKeepsTheSamePathLocalRepositoryUntouched();
+    void machineDiscoveryCanRetryAfterBusy_data();
+    void machineDiscoveryCanRetryAfterBusy();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
     void parsesWorktreeList();
     void discoversWorktreesAndProducesDiffs();
@@ -726,6 +728,55 @@ void GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched() {
     QFile localFile(filePath);
     QVERIFY(localFile.open(QIODevice::ReadOnly));
     QCOMPARE(localFile.readAll(), QByteArray("local copy\n"));
+}
+
+void GitParserTest::machineDiscoveryCanRetryAfterBusy_data() {
+    QTest::addColumn<bool>("scheduled");
+    QTest::newRow("refresh-after-root-discovery-fails") << false;
+    QTest::newRow("scheduled-refresh-after-metadata-discovery-fails") << true;
+}
+
+void GitParserTest::machineDiscoveryCanRetryAfterBusy() {
+    QFETCH(bool, scheduled);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.path();
+    const QByteArray rootLine = root.toUtf8() + '\n';
+    faifocode::GitService service;
+    faifocode::GitService::CommandCallback busyReply;
+    int discoveryCalls = 0;
+    service.setRunner([&](const QStringList& args, const QString& working,
+                          faifocode::GitService::CommandCallback done) {
+        QCOMPARE(working, root);
+        if (args.first() == "rev-parse") {
+            if (++discoveryCalls == (scheduled ? 2 : 1)) {
+                busyReply = std::move(done);
+            } else {
+                done(0, args.size() == 2 ? rootLine : rootLine + root.toUtf8() + "/.git\n", {},
+                     true);
+            }
+        } else if (args.at(4) == "status") {
+            done(0, nulSeparated({"# branch.head recovered"}), {}, true);
+        } else if (args.at(4) == "worktree") {
+            done(0, nulSeparated({"worktree " + root.toUtf8()}), {}, true);
+        } else {
+            QFAIL("Unexpected Git command on the machine runner.");
+        }
+    });
+    QSignalSpy errors(&service, &faifocode::GitService::errorOccurred);
+    service.setWorkspacePath(root);
+    QVERIFY(busyReply);
+    service.refresh();
+    QCOMPARE(discoveryCalls, scheduled ? 2 : 1);
+    busyReply(-1, {}, "Git is busy on this machine. Refresh and try again.", false);
+    QCOMPARE(errors.size(), 1);
+    QVERIFY(!service.snapshot().isRepository());
+    if (scheduled)
+        service.scheduleRefresh(0);
+    else
+        service.refresh();
+    QTRY_COMPARE(service.snapshot().branch, QString("recovered"));
+    QCOMPARE(service.worktrees().value(0).path, root);
 }
 
 void GitParserTest::readsTheStagedCopyForChangeMarkers() {
