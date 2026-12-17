@@ -766,10 +766,12 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     QSettings().clear();
 
     namespace ipc = faifocode::remote::ssh::testing;
-    const QString socketPath = settingsDirectory.filePath(QStringLiteral("daemon.sock"));
+    QTemporaryDir ipcDirectory(QDir::tempPath() + QStringLiteral("/fct3-XXXXXX"));
+    QVERIFY(ipcDirectory.isValid());
+    const QString socketPath = ipcDirectory.filePath(QStringLiteral("d.sock"));
     ipc::FakeDaemon daemon(socketPath);
-    QVERIFY(daemon.server.isListening());
-    QFile tokenFile(settingsDirectory.filePath(QStringLiteral("local.token")));
+    QVERIFY2(daemon.server.isListening(), qPrintable(daemon.server.errorString()));
+    QFile tokenFile(ipcDirectory.filePath(QStringLiteral("local.token")));
     QVERIFY(tokenFile.open(QIODevice::WriteOnly));
     QVERIFY(tokenFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
     const QByteArray token(ipc::token);
