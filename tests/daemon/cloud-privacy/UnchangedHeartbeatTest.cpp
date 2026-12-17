@@ -117,6 +117,7 @@ class UnchangedHeartbeatTest final : public QObject {
         QVERIFY(compact(sent.at(0), digest));
         QVERIFY(full(sent.at(1), snapshot));
         QVERIFY(Access::error(f.client).isEmpty());
+        f.transport.responseForPath.insert(route, answer("1.101.next"));
         QVERIFY(compact(f.beat({snapshot}).first(), "1.101.next"));
         // A relay rolled back to before unchanged heartbeats refuses one as invalid.
         f.transport.queuedForPath[route] = {{422, R"({"code":"invalid_heartbeat"})"},
