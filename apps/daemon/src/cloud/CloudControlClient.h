@@ -186,8 +186,12 @@ class CloudControlClient final : public QObject {
     // A deleted generation's history awaits purge but must never leave the machine (ADR 0093).
     [[nodiscard]] bool isLiveGeneration(const QString& sessionId, qint64 generation) const;
     void distributeKeys();
+    // With `deliveries`, leaves out keys the relay accepted within the resend interval and
+    // lists the delivery key of each envelope returned, for noteSessionKeysDelivered().
     QJsonArray sessionKeyEnvelopes(const QJsonArray& devices, bool requirePins, qsizetype limit,
-                                   QJsonArray* trusted, QString* error);
+                                   QJsonArray* trusted, QString* error,
+                                   QStringList* deliveries = nullptr);
+    void noteSessionKeysDelivered(const QStringList& deliveries);
     void pollCommands();
     // A wake-up that lands while a poll is in flight polls again once it returns: that poll
     // may have read before the command it announces was written.
@@ -366,6 +370,10 @@ class CloudControlClient final : public QObject {
     QHash<QString, EventUploadBackoff> eventUploadBackoff_;
     // Sessions the last heartbeat was refused for; their events and keys stay local.
     QSet<QString> refusedSessions_;
+    // Session keys the relay accepted -> when to send each again. Sending every key with every
+    // heartbeat had the relay check a few hundred envelopes every fifteen seconds; a key is sent
+    // again only after the resend interval, in case the relay lost it.
+    QHash<QString, QDeadlineTimer> deliveredSessionKeys_;
     QSet<QString> refusalsThisHeartbeat_;
     // session:generation:transfer:digest -> large-event cloud decision (immutable once written).
     QHash<QString, std::optional<QJsonObject>> largeEventCloudDecisions_;
