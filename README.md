@@ -3,30 +3,29 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/faifocode-pro-lockup-dark.png">
-    <img src="assets/brand/faifocode-pro-lockup-light.png" alt="FaifoCode Pro" height="72">
+    <img src="assets/brand/faifocode-pro-lockup-light.png" alt="FaifoCode" height="72">
   </picture>
 </p>
 
-FaifoCode is an early-stage, fast, lightweight, cross-platform
-text editor for Windows, macOS, and Linux. One source tree builds two editions:
+One source tree builds FaifoText and FaifoCode for Windows, macOS, and Linux:
 
 | Edition | Product | Contents |
 | --- | --- | --- |
-| `lite` | **FaifoCode** | The editor: workspace, Git, terminal and document preview |
-| `pro` | **FaifoCode Pro** | The editor plus Agent Workspace, Atlas, the local daemon and remote sessions |
+| `lite` | **FaifoText** | The editor: workspace, Git, terminal and document preview |
+| `pro` | **FaifoCode** | The editor plus Agent Workspace, Atlas, the local daemon and remote sessions |
 
-The editions were named FaifoCode and FaifoCode Pro; the applications now show the FaifoCode
-names. The repository, bundle identifiers, executables, the daemon and settings keep the
-faifocode names.
+The standalone native macOS terminal is **FaifoTerm**. See the
+[installation notes](docs/release-process.md#desktop-rename-and-upgrades) before
+installing alongside an older edition.
 
 Both editions are open source under MPL 2.0. The FaifoCode mobile apps and the
 hosted relay, gateway and account services are separate proprietary products.
 
 <p align="center">
-  <img src="docs/images/faifocode-pro-team.png" alt="A team page in FaifoCode Pro: the decisions waiting for the user, the tasks with their owners, lanes and states, and the sidebar tree of repositories, teams and conversations" width="900">
+  <img src="docs/images/faifocode-pro-team.png" alt="A team page in FaifoCode: the decisions waiting for the user, the tasks with their owners, lanes and states, and the sidebar tree of repositories, teams and conversations" width="900">
 </p>
 
-A team in FaifoCode Pro: a leader plans the tasks, developers work on them and a
+A team in FaifoCode: a leader plans the tasks, developers work on them and a
 reviewer checks each one, while decisions wait for the user. The picture is the
 design mock in [`mockups/qt`](mockups/qt/README.md) with fixture data.
 
@@ -63,11 +62,11 @@ export QT_ROOT="$(brew --prefix qt)"
 ## Build and test
 
 ```sh
-cmake --preset dev            # FaifoCode Pro (macOS)
+cmake --preset dev            # FaifoCode (macOS)
 cmake --build --preset dev
 ctest --preset dev
 
-cmake --preset lite-dev       # FaifoCode, the editor alone (every platform)
+cmake --preset lite-dev       # FaifoText, the editor alone (every platform)
 cmake --build --preset lite-dev
 ctest --preset lite-dev
 ```
@@ -88,9 +87,9 @@ explicit cold build is required; normal builds should keep them between runs.
 Run the development build:
 
 ```sh
-open "build/dev/FaifoCode Pro.app"       # macOS
+open "build/dev/FaifoCode.app"       # macOS
 ./build/dev/faifocode-pro            # Linux
-build\\dev\\FaifoCodePro.exe          # Windows
+build\\dev\\FaifoCode.exe          # Windows
 ```
 
 Mermaid blocks in Markdown preview and assistant chat messages are optional. To enable them, install the
@@ -223,7 +222,7 @@ Performance baselines and the repeatable Release-mode benchmark suite live in
 
 ```text
 core/               editor, workspace, Git, terminal, preview (both editions; Lite app)
-apps/desktop/       FaifoCode Pro desktop shell and executable
+apps/desktop/       FaifoCode desktop shell and executable
 apps/daemon/        local and headless Linux daemon, faifoctl
 apps/browser/       bundled browser runtime for agent tools
 apps/computer/      FaifoComputer, the macOS computer-use helper app (Swift)
@@ -248,5 +247,5 @@ are fetched from their official release at build time under their own license. S
 [docs/licensing.md](docs/licensing.md) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-The FaifoCode, FaifoCode Pro, FaifoCode and FaifoCode Pro names, the mark and its lockups are trademarks,
+The FaifoCode, FaifoText and FaifoTerm names, the mark and its lockups are trademarks,
 all rights reserved; the MPL grants no licence to them. See [TRADEMARKS.md](TRADEMARKS.md).

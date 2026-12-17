@@ -56,23 +56,17 @@ class BrandLockupTest : public QObject {
         const QFontInfo info(lockup.wordFont());
         QCOMPARE(info.family(), QStringLiteral("Porto Faifo Sans"));
         QCOMPARE(info.weight(), int(QFont::Bold));
-        // The badge sits after the wordmark, inside the widget, centred on the x-height.
-        const QRectF badge = lockup.badgeRect();
-        QVERIFY(!badge.isNull());
-        QVERIFY(badge.left() > lockup.wordRect().right());
-        QVERIFY(badge.right() <= lockup.width() + 0.5);
-        QVERIFY(badge.top() >= -0.5 && badge.bottom() <= lockup.height() + 0.5);
-        QCOMPARE(lockup.badgeFont().weight(), int(QFont::Bold));
+        QVERIFY(lockup.wordRect().right() <= lockup.width() + 0.5);
+        QVERIFY(lockup.wordRect().top() >= -0.5);
+        QVERIFY(lockup.wordRect().bottom() <= lockup.height() + 0.5);
         appearance.setZoom(1.0);
     }
 
-    void liteHasNoBadgeAndNamesItself() {
+    void editionsExposeTheirProductNames() {
         BrandLockup lite(BrandLockup::Edition::Lite);
         BrandLockup pro(BrandLockup::Edition::Pro);
-        QVERIFY(lite.badgeRect().isNull());
-        QVERIFY(lite.sizeHint().width() < pro.sizeHint().width());
-        QCOMPARE(lite.accessibleName(), QStringLiteral("FaifoCode"));
-        QCOMPARE(pro.accessibleName(), QStringLiteral("FaifoCode Pro"));
+        QCOMPARE(lite.accessibleName(), QStringLiteral("FaifoText"));
+        QCOMPARE(pro.accessibleName(), QStringLiteral("FaifoCode"));
     }
 
     void coloursFollowTheTheme() {
@@ -192,7 +186,14 @@ class BrandLockupTest : public QObject {
         QVERIFY(window.findChild<QLabel*>("aboutAccessStatus")->text().contains("Uncommitted"));
     }
 
+    void aboutLayoutAndCaptures_data() {
+        QTest::addColumn<bool>("lite");
+        QTest::newRow("FaifoText") << true;
+        QTest::newRow("FaifoCode") << false;
+    }
+
     void aboutLayoutAndCaptures() {
+        QFETCH(bool, lite);
         QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7"));
         auto& appearance = faifo::Appearance::instance();
         QWidget window;
@@ -201,7 +202,8 @@ class BrandLockupTest : public QObject {
         const QString revision(40, QLatin1Char('a'));
         const faifocode::AboutInformation information{
             revision, QUrl("https://github.com/ketvietlab/faifocode/tree/" + revision), {}, {}};
-        faifocode::showAboutDialog(&window, BrandLockup::Edition::Pro, information);
+        const auto edition = lite ? BrandLockup::Edition::Lite : BrandLockup::Edition::Pro;
+        faifocode::showAboutDialog(&window, edition, information);
         for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
             appearance.setMode(mode);
             for (const auto percent : faifocode::InterfaceZoomMetrics::steps()) {
@@ -233,7 +235,8 @@ class BrandLockupTest : public QObject {
                     QVERIFY(scroll->viewport()->height() >= scroll->widget()->sizeHint().height());
                     QVERIFY(QDir().mkpath(output));
                     const QString name =
-                        QString("about-%1-%2.png")
+                        QString("about-%1-%2-%3.png")
+                            .arg(QString::fromLatin1(QTest::currentDataTag()))
                             .arg(mode == faifo::Appearance::Mode::Dark ? "dark" : "light")
                             .arg(zoom);
                     QVERIFY(window.grab().save(QDir(output).filePath(name)));

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Export the FaifoTerm icon from its approved drawing without altering the artwork.
-# The FaifoCode (Lite) and FaifoCode Pro icons come from assets/icons/generate-app-icons.sh.
+# The FaifoText and FaifoCode icons come from assets/icons/generate-app-icons.sh.
 # macOS tools: AppKit/Swift, sips, iconutil; Python 3 writes PNG-backed ICOs.
 # Usage: generate-app-icons.sh [all|terminal]. No install/sign/deploy steps.
 set -eu

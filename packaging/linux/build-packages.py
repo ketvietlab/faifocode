@@ -125,11 +125,11 @@ def write_sbom(prefix, out, info, version, qt_version, arch, pin, epoch):
     identity = json.dumps([info, version, qt_version, arch, pin], sort_keys=True)
     sbom = {
         "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
-        "name": f"FaifoCode-Pro-{version}-{arch}",
+        "name": f"FaifoCode-{version}-{arch}",
         "documentNamespace": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, identity)),
         "creationInfo": {"created": created, "creators": ["Tool: FaifoCode Linux packaging"]},
         "packages": [
-            {"SPDXID": "SPDXRef-FaifoCode", "name": "FaifoCode Pro", "versionInfo": version,
+            {"SPDXID": "SPDXRef-FaifoCode", "name": "FaifoCode", "versionInfo": version,
              "downloadLocation": "https://github.com/ketvietlab/faifocode", "filesAnalyzed": False,
              "licenseConcluded": "MPL-2.0", "licenseDeclared": "MPL-2.0", "copyrightText": "NOASSERTION"},
             {"SPDXID": "SPDXRef-Qt", "name": "Qt", "versionInfo": qt_version,
@@ -164,7 +164,7 @@ def make_deb(prefix, work, out, version, deb_arch, epoch):
     (root / "usr/bin/faifocode-pro").chmod(0o755)
     unit = root / "usr/lib/systemd/user/faifocode-pro-agent.service"
     unit.parent.mkdir(parents=True)
-    unit.write_text("[Unit]\nDescription=FaifoCode Pro user daemon\n\n[Service]\n"
+    unit.write_text("[Unit]\nDescription=FaifoCode user daemon\n\n[Service]\n"
                     "ExecStart=/opt/faifocode-pro/faifocode-pro --daemon\nRestart=on-failure\n"
                     "RestartSec=5\nNoNewPrivileges=true\n\n[Install]\nWantedBy=default.target\n")
     packages = [line.strip() for line in (HERE / "runtime-packages.txt").read_text().splitlines()
@@ -176,7 +176,7 @@ def make_deb(prefix, work, out, version, deb_arch, epoch):
         f"Package: faifocode-pro\nVersion: {version}\nArchitecture: {deb_arch}\n"
         "Maintainer: FaifoCode maintainers\nSection: devel\nPriority: optional\n"
         f"Depends: {', '.join(packages)}\n"
-        "Description: FaifoCode Pro desktop engineering build\n"
+        "Description: FaifoCode desktop engineering build\n"
         " Agent Workspace, editor, Git and the optional user daemon.\n")
     artifact = out / f"faifocode-pro_{version}_{deb_arch}.deb"
     run("dpkg-deb", "--root-owner-group", "--build", root, artifact,
@@ -195,7 +195,7 @@ def make_appimage(prefix, appdir, work, out, version, arch, runtime, epoch):
     run("mksquashfs", appdir, squashfs, "-noappend", "-comp", "zstd", "-all-root",
         "-no-xattrs", "-processors", "3", "-mkfs-time", str(epoch), "-all-time", str(epoch),
         env={key: value for key, value in os.environ.items() if key != "SOURCE_DATE_EPOCH"})
-    artifact = out / f"FaifoCode-Pro-{version}-{arch}.AppImage"
+    artifact = out / f"FaifoCode-{version}-{arch}.AppImage"
     with artifact.open("wb") as output:
         for source in [runtime, squashfs]:
             with source.open("rb") as stream:

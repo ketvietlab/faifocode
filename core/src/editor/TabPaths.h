@@ -9,8 +9,8 @@ namespace faifocode {
 
 class EditorWidget;
 
-// Keeps editor tabs in step with files that moved or went away, shared by the FaifoCode and
-// FaifoCode Pro windows.
+// Keeps editor tabs in step with files that moved or went away, shared by the FaifoText and
+// FaifoCode windows.
 namespace tab_paths {
 
 // Whether `path` is `root` or lies under it.

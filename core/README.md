@@ -1,16 +1,15 @@
-# FaifoCode editor core
+# FaifoText editor
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/faifocode-lockup-dark.png">
-    <img src="assets/brand/faifocode-lockup-light.png" alt="FaifoCode" height="72">
+    <img src="assets/brand/faifocode-lockup-light.png" alt="FaifoText" height="72">
   </picture>
 </p>
 
 `core/` is the fast, lightweight, cross-platform editor shared by both editions
-(ADR 0029). Built alone it is **FaifoCode**, the Lite edition and the default
-editor on Lampion; FaifoCode Pro adds its own modules on top. It was released as
-FaifoCode until version 0.3.6.
+(ADR 0029). Built alone it is **FaifoText**, the Lite edition and the default
+editor on Lampion. FaifoCode builds on the same editor with its own modules.
 
 The first milestone deliberately stays small: reliable file editing, tabs,
 UTF-8, syntax lexing, and a native desktop experience without a browser runtime.
@@ -59,10 +58,10 @@ All presets share downloaded sources through `.cache/fetchcontent`. CMake uses
 Run the development build:
 
 ```sh
-open "build/lite-dev/core/FaifoCode.app"   # macOS
+open "build/lite-dev/core/FaifoText.app"   # macOS
 open "build/lite-dev/core/FaifoTerm.app" # standalone terminal on macOS
-./build/lite-dev/core/faifocode-cm             # Linux
-build\\lite-dev\\core\\FaifoCode.exe        # Windows
+./build/lite-dev/core/faifocode             # Linux
+build\\lite-dev\\core\\FaifoText.exe        # Windows
 ```
 
 ### Standalone terminal for macOS
@@ -94,13 +93,14 @@ sends backspaces and the new text, so the shell and its completion see each
 letter as it is typed. Composition an input method keeps marked is drawn
 underlined over cleared cells.
 
-For a self-contained Release bundle with the required Qt frameworks, install to
-a staging directory after building:
+For self-contained macOS Release bundles with the required Qt frameworks, install
+FaifoText and FaifoTerm to a staging directory after building:
 
 ```sh
 cmake --preset release
 cmake --build --preset release
 cmake --install build/release --prefix dist
+open "dist/FaifoText.app"
 open "dist/FaifoTerm.app"
 ```
 

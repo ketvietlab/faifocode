@@ -16,7 +16,7 @@ class UpdateArchiveCliTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="faifocode-update-test-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.app = self.root / "staged app/FaifoCode Pro.app"
+        self.app = self.root / "staged app/FaifoCode.app"
         (self.app / "Contents/Frameworks/Sparkle.framework").mkdir(parents=True)
         self.updates = self.root / "updates/production/arm64"
         self.updates.parent.mkdir(parents=True)
@@ -38,6 +38,7 @@ class UpdateArchiveCliTest(unittest.TestCase):
         self.stub("PlistBuddy", '''import os,sys
 key = sys.argv[2]
 if "CFBundleShortVersionString" in key: print(os.environ["UPDATE_VERSION"])
+elif "CFBundleIdentifier" in key: print(os.environ.get("UPDATE_BUNDLE_ID", "dev.faifocode.pro"))
 elif "CFBundleExecutable" in key: print("faifocode")
 else: print(os.environ.get("UPDATE_FEED", "https://updates.example.invalid/production/arm64/appcast.xml"))
 ''')
@@ -171,6 +172,12 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.updates / "appcast.xml").is_file())
 
+    def test_rejects_the_old_lite_bundle_even_when_named_faifocode(self):
+        self.env["UPDATE_BUNDLE_ID"] = "dev.faifocode.lite"
+        result = self.run_update()
+        self.assert_rejected_before_archive(result)
+        self.assertIn("expected the FaifoCode IDE bundle identifier", result.stderr)
+
     def test_http_is_refused_for_release_and_nonloopback_qa(self):
         for mode, host in (("release", "127.0.0.1"), ("local-qa", "updates.example.invalid"),
                            ("local-qa", "127.0.0.1.example.invalid")):
@@ -289,7 +296,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
         result = self.run_update()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.updates / "FaifoCode-0.1.50.zip").read_bytes(), b"synthetic archive")
-        self.assertIn("<title>FaifoCode Pro</title>", (self.updates / "appcast.xml").read_text())
+        self.assertIn("<title>FaifoCode</title>", (self.updates / "appcast.xml").read_text())
         self.assertEqual(len(self.calls.read_text().splitlines()), 2)
 
     def test_failed_signing_removes_the_partial_release(self):
@@ -331,7 +338,7 @@ if os.environ.get("UPDATE_APPCAST_FAIL"): sys.exit("synthetic signing failure")
              "--sparkle-bin", str(self.bin), "--channel", "production", "--arch", "arm64"],
             env=self.env, capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0, result.stderr)
-        self.assertIn("<title>FaifoCode Pro</title>", (self.updates / "appcast.xml").read_text())
+        self.assertIn("<title>FaifoCode</title>", (self.updates / "appcast.xml").read_text())
         self.assertTrue((self.updates / "FaifoCode-0.1.50.zip").is_file())
 
     def test_accepts_filename_safe_prerelease_version(self):

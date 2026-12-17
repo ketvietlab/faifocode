@@ -24,9 +24,9 @@ int main(int argc, char* argv[]) {
     startupTimer.start();
 
     QApplication app(argc, argv);
-    // The name places settings and per-application data; users see FaifoCode.
+    // The name places settings and per-application data; users see FaifoText.
     QCoreApplication::setApplicationName(QStringLiteral("FaifoCode Lite"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoCode"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("FaifoText"));
     QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_CM_VERSION));
     QCoreApplication::setOrganizationName(QStringLiteral("Ketsuite"));
     // Matches core/assets/linux/faifocode.desktop, so Wayland compositors use its name and icon.

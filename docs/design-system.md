@@ -167,7 +167,7 @@ fails when a step finds nothing. For example, Typography at 125%:
 
 ```sh
 QT_QPA_PLATFORM=offscreen FAIFOCODE_CAPTURE=typography.png FAIFOCODE_CAPTURE_ZOOM=125 \
-  FAIFOCODE_CAPTURE_STEPS='Edit/Settings…;click:Typography' "FaifoCode.app/Contents/MacOS/FaifoCode" <folder>
+  FAIFOCODE_CAPTURE_STEPS='Edit/Settings…;click:Typography' "FaifoText.app/Contents/MacOS/FaifoText" <folder>
 ```
 
 Such captures verify rendering, not installed bundle signing, deployment or device
@@ -238,7 +238,7 @@ restart, fork snapshot) stay neutral. Retryable errors show reconnecting without
 Older retained-output/diff/text markers stay visible. Unsupported queue actions
 are not shown; queued status follows the daemon state.
 
-FaifoCode Pro shows its status bar only with the editor. Elsewhere (Agent Workspace,
+FaifoCode shows its status bar only with the editor. Elsewhere (Agent Workspace,
 Worktrees, Settings) a status-bar message shows as the mock's app-wide `faifo::Toast`
 instead (#164).
 

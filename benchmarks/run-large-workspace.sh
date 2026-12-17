@@ -17,7 +17,7 @@ repositories=${3:-150}
 seconds=${4:-20}
 sample_file=${5:-}
 
-app="$build/FaifoCode Pro.app/Contents/MacOS/FaifoCode Pro"
+app="$build/FaifoCode.app/Contents/MacOS/FaifoCode"
 daemon="$build/faifocode_fixture_daemon"
 generator="$build/faifocode_large_workspace_journal"
 for tool in "$app" "$daemon" "$generator"; do

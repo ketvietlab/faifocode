@@ -8,8 +8,9 @@ ERP are independent products that share platform capabilities.
 
 | Product | Position | Source model | Revenue role |
 | --- | --- | --- | --- |
-| FaifoCode (Lite) | Lightweight native editor with workspace, Git, terminal, and document preview; default editor on Lampion | Public `faifocode`, `FAIFOCODE_EDITION=lite`, MPL 2.0 | Free open-source distribution |
-| FaifoCode Pro | Full productivity IDE with Agent Workspace, Atlas, daemon, and remote sessions | Public `faifocode`, `FAIFOCODE_EDITION=pro`, MPL 2.0 | Free desktop client that drives paid services |
+| FaifoText | Lightweight native editor with workspace, Git, terminal, and document preview; default editor on Lampion | Public `faifocode`, `FAIFOCODE_EDITION=lite`, MPL 2.0 | Free open-source distribution |
+| FaifoTerm | Standalone native macOS terminal | Public `faifocode/core`, MPL 2.0 | Free open-source distribution |
+| FaifoCode | Full productivity IDE with Agent Workspace, Atlas, daemon, and remote sessions | Public `faifocode`, `FAIFOCODE_EDITION=pro`, MPL 2.0 | Free desktop client that drives paid services |
 | FaifoCode App | iOS/Android remote session client | Private the private mobile app, proprietary | App Store and Play Store subscription or purchase |
 | FaifoCode Daemon | Local and headless Linux session/process control plane | Public `faifocode/apps/daemon`, MPL 2.0 | Host side of managed remote sessions |
 | KétRouter | Multi-provider model gateway similar to OpenRouter | Private service | Usage-based credits and billing |
@@ -59,5 +60,5 @@ from an assumption that a user belongs to exactly one tenant.
 Both desktop editions are free and open source. Revenue comes from the mobile
 app, the hosted service for remote sessions, and KétRouter usage. Paid features
 are enforced by those services through account entitlements, never by a build
-flag: anyone may build FaifoCode Pro from source, and the hosted service trusts nothing a
+flag: anyone may build FaifoCode from source, and the hosted service trusts nothing a
 client asserts about its build.

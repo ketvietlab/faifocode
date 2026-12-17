@@ -62,22 +62,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   JetBrains presets. The Explorer changes reach Pro as well; the rest is Lite only for
   now.
 
-- The product is FaifoCode (Lite) and FaifoCode Pro (ADR 0141): window and About
-  titles, the application display name, the macOS bundle name, the Linux desktop
-  entries, the `BrandLockup` wordmark ("Faifo" in the text colour, "Code" in the accent),
-  the README and DMG lockups, the messages that name the app or its daemon, the Relay
-  (FaifoCode Relay) and the Pro plan. The standalone terminal is FaifoTerm, the
-  computer-use helper FaifoComputer and the daemon FaifoEngine (`faifoengine`, `faifoctl`,
-  local endpoint `faifoengine-v0`). The bundles are `FaifoCode Pro.app`
-  (`dev.faifocode.pro`), `FaifoCode.app` (`dev.faifocode.lite`), `FaifoTerm.app`
-  (`dev.faifocode.term`) and `FaifoComputer.app` (`dev.faifocode.computer`). Code
-  identifiers, CMake options, environment variables, MCP server names, agent message
-  markers, the data directory (`Ketsuite/FaifoCode`), settings names, credential storage
-  names, Linux packages and units all use the new name. Nothing reads the old names:
-  the rename shipped before the first public release. Relay requests send
-  `X-FaifoCode-*` headers beside the `X-KetPlus-*` ones, and the protocol constants
-  shared with the relay and the mobile app (`ketplus.control.v2`, `ketplus.atlas.v1`,
-  `ketplus-session-key-v1` and the others listed in ADR 0141) keep the old name.
+- The desktop brands are **FaifoText** (Lite), **FaifoCode** (Pro) and
+  **FaifoTerm** (standalone terminal). On macOS their bundles are
+  `FaifoText.app`, `FaifoCode.app` and `FaifoTerm.app`. Bundle IDs, settings
+  identities, credential storage, protocols and Linux package/launcher IDs
+  retain their existing values. See the [release upgrade steps](release-process.md#desktop-rename-and-upgrades)
+  for the old Lite bundle that also used `FaifoCode.app`.
 - Linux Pro build-only AppImage/deb assembly uses native Ubuntu 24.04 Docker
   recipes, Qt/QML/WebEngine deployment, bundled browser/sidecar runtimes, fixed
   production build identity, checksums and an SDK-free offline smoke. Both amd64
@@ -1064,8 +1054,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   appearance with the viewer.
 - AI-assisted Atlas creation with a compact builder conversation, automatic
   KetAtlas output instructions, and in-tab preview activation.
-- One public MPL 2.0 repository builds FaifoCode (Lite, `core/`) and FaifoCode Pro
-  (ADR 0029).
+- One public MPL 2.0 repository builds FaifoText (Lite, `core/`) and FaifoCode
+  (Pro; ADR 0029).
 - Desktop product zoom scales fonts, spacing, control heights and icons together;
   appearance saves synchronize open windows and refresh chat monospace fonts.
 - Shared appearance settings from FaifoCode are applied across the private
@@ -1172,7 +1162,7 @@ future directory without first defining and testing its contract.
   through the daemon. Its transports are separate translation units, but about 20
   `usesDaemon()` branches in the `AgentSession*` sources still serve only that test
   path. Retiring it means moving those tests onto a daemon fixture first.
-- FaifoCode (`core/src/app`) and FaifoCode Pro (`apps/desktop/src/app`) each have their own
+- FaifoText (`core/src/app`) and FaifoCode (`apps/desktop/src/app`) each have their own
   `faifocode::MainWindow`, carried over from the two-repository era (ADR 0029). Shared
   behavior moves into `core` libraries one slice at a time; the Language, Line Endings
   and Encoding controls are `DocumentFormatControls` (`core/src/editor`). Search

@@ -7,7 +7,7 @@
 
 #include <optional>
 
-// ADR 0009: the browser.v0 runtime shipped inside FaifoCode Pro.app at
+// ADR 0009: the browser.v0 runtime shipped inside FaifoCode.app at
 // Contents/Resources/faifocode-browser (pinned Node, production node_modules, skill, runtime.json).
 namespace faifocode::browser_tools {
 

@@ -1,6 +1,6 @@
 set(daemon "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/faifoengine")
 if(NOT EXISTS "${daemon}")
-    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/faifoengine")
+    message(FATAL_ERROR "FaifoCode.app does not contain Contents/Helpers/faifoengine")
 endif()
 
 execute_process(
@@ -39,7 +39,7 @@ endif()
 # with QSQLITE before it writes a receipt, so a missing driver fails every background job.
 set(job_executor "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/faifocode_job_executor")
 if(NOT EXISTS "${job_executor}")
-    message(FATAL_ERROR "FaifoCode Pro.app does not contain Contents/Helpers/faifocode_job_executor")
+    message(FATAL_ERROR "FaifoCode.app does not contain Contents/Helpers/faifocode_job_executor")
 endif()
 execute_process(
     COMMAND "${job_executor}" --check-runtime
@@ -110,7 +110,7 @@ foreach(sidecar_required IN ITEMS
         node_modules/@anthropic-ai/claude-agent-sdk/package.json)
     if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar/${sidecar_required}")
         message(FATAL_ERROR
-            "FaifoCode Pro.app is missing Contents/Resources/claude-sidecar/${sidecar_required}; "
+            "FaifoCode.app is missing Contents/Resources/claude-sidecar/${sidecar_required}; "
             "stage it with apps/daemon/providers/claude-sidecar/package-sidecar.mjs")
     endif()
 endforeach()
@@ -119,7 +119,7 @@ endforeach()
 foreach(agent_skill IN ITEMS ket-atlas enterprise-grade ket-design-system)
     if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
         message(FATAL_ERROR
-            "FaifoCode Pro.app is missing Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
+            "FaifoCode.app is missing Contents/Resources/agent-skills/${agent_skill}/SKILL.md")
     endif()
 endforeach()
 
@@ -144,12 +144,12 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
     )
     foreach(relative_path IN LISTS required_runtime_paths)
         if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/${relative_path}")
-            message(FATAL_ERROR "FaifoCode Pro.app is missing deployed runtime: ${relative_path}")
+            message(FATAL_ERROR "FaifoCode.app is missing deployed runtime: ${relative_path}")
         endif()
     endforeach()
 
     if(IS_SYMLINK "${FAIFOCODE_APP_BUNDLE}/Contents/PlugIns/libqtquickcontrols2plugin.dylib")
-        message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode Pro.app")
+        message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode.app")
     endif()
 
     # Qt 6.11 leaves a link to the plugin next to its qmldir; Qt 6.12 removes it
@@ -160,13 +160,13 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
     if(IS_SYMLINK "${qml_side_plugin}")
         file(READ_SYMLINK "${qml_side_plugin}" qml_side_link)
         if(IS_ABSOLUTE "${qml_side_link}" OR NOT EXISTS "${qml_side_plugin}")
-            message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode Pro.app")
+            message(FATAL_ERROR "Deployed QML plugin must not point outside FaifoCode.app")
         endif()
     endif()
 
     execute_process(
         COMMAND /usr/bin/otool -L
-            "${FAIFOCODE_APP_BUNDLE}/Contents/MacOS/FaifoCode Pro"
+            "${FAIFOCODE_APP_BUNDLE}/Contents/MacOS/FaifoCode"
             "${daemon}"
             "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/faifocode_job_executor"
             "${FAIFOCODE_APP_BUNDLE}/Contents/PlugIns/libqtquickcontrols2plugin.dylib"
@@ -178,7 +178,7 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
         message(FATAL_ERROR "Unable to inspect packaged dependencies: ${otool_error}")
     endif()
     if(dependency_output MATCHES "/(opt/homebrew|usr/local)/")
-        message(FATAL_ERROR "FaifoCode Pro.app contains build-machine dependencies: ${dependency_output}")
+        message(FATAL_ERROR "FaifoCode.app contains build-machine dependencies: ${dependency_output}")
     endif()
 
     execute_process(
@@ -187,7 +187,7 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
         ERROR_VARIABLE codesign_error
     )
     if(NOT codesign_result EQUAL 0)
-        message(FATAL_ERROR "FaifoCode Pro.app has an invalid code signature: ${codesign_error}")
+        message(FATAL_ERROR "FaifoCode.app has an invalid code signature: ${codesign_error}")
     endif()
     # --deep does not reach Mach-O files under Contents/Resources, and the Claude
     # sidecar ships the native claude CLI and addons there.

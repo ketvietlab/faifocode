@@ -34,7 +34,7 @@ const QString notOnMachine = QStringLiteral("Not available on Linux machines yet
 // ADR 0144: a window that belongs to a Linux machine reached over SSH. It shows the Agent
 // Workspace over the machine's daemon; the surfaces that still read This Mac refuse here.
 void MainWindow::setupMachineWindow() {
-    setWindowTitle(QStringLiteral("%1 — FaifoCode Pro").arg(machine_.name));
+    setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     // Nothing on the machine is opened from This Mac's file dialogs or recent folders.
     for (QAction* action : {explorerAction_, sourceControlAction_, terminalAction_}) {
         if (action == nullptr)

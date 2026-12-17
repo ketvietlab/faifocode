@@ -456,20 +456,18 @@ if(FAIFOCODE_CM_BUILD_APP)
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
         FILES
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-app-icon.png"
-            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifotext-mark-256.png"
     )
 
-    if(APPLE)
-        set(faifocode_output_name "FaifoCode")
-    elseif(WIN32)
-        set(faifocode_output_name "FaifoCode")
+    if(APPLE OR WIN32)
+        set(faifocode_output_name "FaifoText")
     else()
         set(faifocode_output_name "faifocode")
     endif()
 
     set_target_properties(faifocode_cm PROPERTIES
         OUTPUT_NAME "${faifocode_output_name}"
-        MACOSX_BUNDLE_BUNDLE_NAME "FaifoCode"
+        MACOSX_BUNDLE_BUNDLE_NAME "FaifoText"
         MACOSX_BUNDLE_GUI_IDENTIFIER "dev.faifocode.lite"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -486,7 +484,7 @@ if(FAIFOCODE_CM_BUILD_APP)
 
     set(faifocode_app_licenses "share/licenses/faifocode")
     if(APPLE)
-        set(faifocode_app_licenses "FaifoCode.app/Contents/Resources/licenses")
+        set(faifocode_app_licenses "FaifoText.app/Contents/Resources/licenses")
     endif()
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE" THIRD_PARTY_NOTICES.md
         DESTINATION "${faifocode_app_licenses}")
@@ -499,6 +497,31 @@ if(FAIFOCODE_CM_BUILD_APP)
     install(DIRECTORY third_party/licenses/
         DESTINATION "${faifocode_app_licenses}/third_party/licenses"
     )
+    if(APPLE)
+        # Deploy the editor's plugins without pulling optional Qt modules into the bundle.
+        include(cmake/InstallMacQtPlugin.cmake)
+        set(faifocode_installed_qt_plugins)
+        faifocode_install_qt_plugin(FaifoText.app Qt6::QCocoaIntegrationPlugin platforms)
+        faifocode_install_qt_plugin(FaifoText.app Qt6::QSQLiteDriverPlugin sqldrivers)
+        faifocode_install_qt_plugin(FaifoText.app Qt6::QSvgIconPlugin iconengines)
+        faifocode_install_qt_plugin(FaifoText.app Qt6::QGifPlugin imageformats)
+        faifocode_install_qt_plugin(FaifoText.app Qt6::QJpegPlugin imageformats)
+        faifocode_install_qt_plugin(FaifoText.app Qt6::QSvgPlugin imageformats)
+        faifocode_install_qt_plugin(FaifoText.app Qt6::QMacStylePlugin styles)
+        qt6_generate_deploy_script(
+            TARGET faifocode_cm
+            NAME faifocode_text
+            OUTPUT_SCRIPT faifocode_text_deploy_script
+            CONTENT "
+qt6_deploy_runtime_dependencies(
+    EXECUTABLE \"FaifoText.app\"
+    ADDITIONAL_MODULES ${faifocode_installed_qt_plugins}
+    NO_PLUGINS
+    NO_TRANSLATIONS
+)"
+        )
+        install(SCRIPT "${faifocode_text_deploy_script}")
+    endif()
 endif()
 
 if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
@@ -727,7 +750,9 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     qt_add_resources(faifocode_brand_lockup_tests "faifocode_brand_lockup_mark"
         PREFIX "/brand"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand"
-        FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+        FILES
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifocode-mark-256.png"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/faifotext-mark-256.png"
     )
     faifocode_enable_warnings(faifocode_brand_lockup_tests)
     faifocode_cm_add_test(faifocode_brand_lockup_tests faifocode_brand_lockup_tests)

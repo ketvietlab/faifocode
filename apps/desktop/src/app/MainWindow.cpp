@@ -100,7 +100,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     repositoryLookupPool_.setMaxThreadCount(2);
     theme_.setInterfaceScale(appearanceSettings_.interfaceFontSizePixels,
                              appearanceSettings_.interfaceZoomPercent);
-    setWindowTitle(QStringLiteral("FaifoCode Pro"));
+    setWindowTitle(QStringLiteral("FaifoCode"));
     atlasIndex_ = new AtlasIndex(this);
     connect(atlasIndex_, &AtlasIndex::changed, this, &MainWindow::populateSpotlight);
     refreshAtlasIndex();
@@ -567,7 +567,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         scheduleSidebarRefresh(true);
         ensureAgentWorkspace();
         syncAgentWorkspaceContext(true);
-        setWindowTitle(QStringLiteral("%1 — %2 — FaifoCode Pro")
+        setWindowTitle(QStringLiteral("%1 — %2 — FaifoCode")
                            .arg(QFileInfo(workspaceRoot_).fileName(), machine_.name));
         return;
     }
@@ -601,7 +601,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
     // Activating the conversation may move Files and Source Control to its execution
     // worktree, so it runs after the folder's own Git path is set and wins over it.
     syncAgentWorkspaceContext(keepAgentWorkspace);
-    setWindowTitle(QStringLiteral("%1 — FaifoCode Pro").arg(folder.fileName()));
+    setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(folder.fileName()));
     statusBar()->showMessage(QStringLiteral("Opened %1").arg(workspaceRoot_), 2500);
     if (!suppressWorkspaceRestore_ && !restoringWorkspaceState_) {
         restoreWorkspaceState();

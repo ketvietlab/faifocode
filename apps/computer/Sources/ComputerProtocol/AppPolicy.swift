@@ -20,7 +20,7 @@ public enum ActionKind: Sendable {
 }
 
 public enum AppPolicy {
-    /// Every app this repository builds: FaifoCode Pro, FaifoCode (Lite) and FaifoTerm. Each
+    /// Every app this repository builds: FaifoCode, FaifoText and FaifoTerm. Each
     /// runs a shell, and Pro could approve its own grants, so all are blocked.
     public static let faifoCodeBundleIdentifiers: Set<String> = [
         "dev.faifocode.pro", "dev.faifocode.lite", "dev.faifocode.term",

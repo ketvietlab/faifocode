@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=FaifoCode Pro
+Name=FaifoCode
 GenericName=AI Code Workspace
 Comment=Agent Workspace, editor and Git in one app
 Exec=faifocode-pro %F

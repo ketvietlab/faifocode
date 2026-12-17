@@ -88,7 +88,7 @@ individual files inside an active installed runtime.
 ```sh
 docker build -f packaging/linux/Dockerfile.desktop-smoke -t faifocode-pro-smoke .
 docker run --rm --network=none -v "$BUILD_ROOT/desktop/linux-packages:/artifacts:ro" \
-  faifocode-pro-smoke /artifacts/FaifoCode-Pro-VERSION-x86_64.AppImage https://api.ketplus.app
+  faifocode-pro-smoke /artifacts/FaifoCode-VERSION-x86_64.AppImage https://api.ketplus.app
 docker run --rm --network=none -v "$BUILD_ROOT/desktop/linux-packages:/artifacts:ro" \
   faifocode-pro-smoke /artifacts/faifocode-pro_VERSION_amd64.deb https://api.ketplus.app
 ```

@@ -16,7 +16,7 @@ namespace faifocode {
 class EditorWidget;
 
 // The Language, Line Endings and Encoding menus and status-bar buttons of an editor window,
-// shared by FaifoCode and FaifoCode Pro. The window supplies the document they act on and what to
+// shared by FaifoText and FaifoCode. The window supplies the document they act on and what to
 // refresh after a change.
 class DocumentFormatControls final : public QObject {
     Q_OBJECT

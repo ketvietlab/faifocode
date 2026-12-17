@@ -64,8 +64,8 @@ Each edition keeps its own version:
 
 | Edition | Version source | Tag |
 | --- | --- | --- |
-| FaifoCode (Lite) | `project(FaifoCodeCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
-| FaifoCode Pro | `project(FaifoCode VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
+| FaifoText | `project(FaifoCodeCM VERSION ...)` in `core/CMakeLists.txt` | `lite-vMAJOR.MINOR.PATCH` |
+| FaifoCode | `project(FaifoCode VERSION ...)` in `CMakeLists.txt` | `pro-vMAJOR.MINOR.PATCH` |
 
 Tags up to `cm-v0.3.6` are FaifoCode releases from before the merge (ADR 0029)
 and stay as they are. To release:
@@ -80,13 +80,44 @@ and stay as they are. To release:
 ```sh
 git switch main
 git merge --ff-only develop
-git tag -a pro-v0.1.52 -m "FaifoCode Pro 0.1.52"
+git tag -a pro-v0.1.52 -m "FaifoCode 0.1.52"
 git push origin main pro-v0.1.52
 git switch develop
 ```
 
 Do not retag, force-push a release branch, or release an unverified `develop`
 commit.
+
+## Desktop rename and upgrades
+
+FaifoText is the editor built with `FAIFOCODE_EDITION=lite`. FaifoCode is the
+IDE built with `FAIFOCODE_EDITION=pro`. FaifoTerm remains the standalone macOS
+terminal. Publish the FaifoText replacement before distributing a FaifoCode
+installer under the new filename.
+
+| Platform | FaifoText | FaifoCode | Upgrade |
+| --- | --- | --- | --- |
+| macOS | `FaifoText.app` | `FaifoCode.app` | Install and open FaifoText first. If the old Lite `FaifoCode.app` is still in Applications, move that bundle to a backup location before dragging the new FaifoCode into Applications. Check the bundle ID if both products have used that filename. |
+| Windows | `FaifoText.exe` | `FaifoCode.exe` | Extract portable releases into separate fresh directories and update shortcuts. The previous `FaifoCode.exe` belonged to the Lite editor. Microsoft Store installs use the existing package identity. |
+| Linux | FaifoText launcher | FaifoCode launcher and `FaifoCode-<version>-<arch>.AppImage` | Keep the existing desktop IDs, executable names and Debian package name so launchers, scripts and package upgrades continue to find their application. |
+
+On macOS, `dev.faifocode.lite` identifies the old Lite bundle and FaifoText.
+`dev.faifocode.pro` identifies the old Pro bundle and FaifoCode. For a staged
+install, CMake rejects an occupied `FaifoCode.app` destination unless its
+bundle ID is `dev.faifocode.pro`. Finder drag-and-drop uses a filename and
+requires the check in the table. If manually replacing Pro, quit it, install
+the complete new bundle, and archive the old `FaifoCode Pro.app` after
+verifying the new app. Back up or move bundles only. The settings and application
+data directories stay in place.
+
+Before promoting the rename to the production Sparkle feed, use disposable
+installations to exercise the signed update from an old `FaifoCode Pro.app`.
+Test with and without the old Lite `FaifoCode.app` next to it. Check that Pro
+updates and relaunches, Lite is untouched, and settings, credential access and
+the staged helpers still work. Exercise a fresh install and coexistence with
+FaifoText as well. Retain the feed scope, signing identity and keys; the archive
+keeps the existing versioned filename convention. Existing appcasts retain
+their title and bytes during preflight, while new feeds use the FaifoCode title.
 
 ## Pro release
 
@@ -197,12 +228,12 @@ prepare its scoped feed. Use the `bin` directory of the pinned Sparkle SDK as
 Keep the same update prefix, channel and architecture through the R2 upload.
 
 ```sh
-packaging/macos/sign-notarize-dmg.sh --app "$INSTALL_STAGE/FaifoCode Pro.app" \
-  --output "$SIGNED_STAGE/FaifoCode Pro.app" --identity "$DEVELOPER_ID_IDENTITY" \
+packaging/macos/sign-notarize-dmg.sh --app "$INSTALL_STAGE/FaifoCode.app" \
+  --output "$SIGNED_STAGE/FaifoCode.app" --identity "$DEVELOPER_ID_IDENTITY" \
   --notary-profile "$NOTARY_PROFILE"
 
 UPDATE_DIR="$UPDATE_ROOT/$FAIFOCODE_UPDATE_CHANNEL/$FAIFOCODE_UPDATE_ARCH"
-packaging/macos/publish-update.sh --app "$SIGNED_STAGE/FaifoCode Pro.app" \
+packaging/macos/publish-update.sh --app "$SIGNED_STAGE/FaifoCode.app" \
   --updates-dir "$UPDATE_DIR" --download-url-prefix "$UPDATE_DOWNLOAD_PREFIX" \
   --channel "$FAIFOCODE_UPDATE_CHANNEL" --arch "$FAIFOCODE_UPDATE_ARCH" \
   --sparkle-bin "$SPARKLE_BIN"
@@ -351,7 +382,7 @@ authorize distribution of an official binary.
 The unsigned package layout is available through the CMake `package` target as
 a branded drag-to-Applications DMG with a deterministic Finder layout that does
 not require Automation permission during packaging. It installs the per-user
-daemon inside `FaifoCode Pro.app` and deliberately excludes Codex CLI. Replacing the
+daemon inside `FaifoCode.app` and deliberately excludes Codex CLI. Replacing the
 app preserves journal/token state outside the bundle; on first open, version
 negotiation replaces an older daemon only when it has no active turn. Package
 creation fails if the helper, Qt/QML runtime, SQLite driver, or nested code
@@ -374,7 +405,7 @@ packaging/macos/sign-notarize-dmg.sh --dmg build/release/FaifoCode-<version>-arm
     --notary-profile faifocode-notary
 ```
 
-The same tool accepts `--app <staged>/FaifoCode Pro.app --output <signed>/FaifoCode Pro.app`
+The same tool accepts `--app <staged>/FaifoCode.app --output <signed>/FaifoCode.app`
 for a complete app-only replacement. It copies the source, signs nested code in
 the same order, requires a Developer ID authority and matching Team ID, and checks
 that the app's designated requirement is not a cdhash. `--skip-notarize` does not

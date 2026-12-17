@@ -223,9 +223,8 @@ faifo::Dialog* openLinuxConnectDialog(QWidget* anchor, LinuxMachineModel* model,
         const bool entitled = signedIn && modelGuard && modelGuard->relayEntitled();
         relay.gate->setVisible(!entitled);
         relay.gate->setText(
-            signedIn ? tr("Pairing through the FaifoCode Relay is part of FaifoCode Pro. Use SSH, "
-                          "or upgrade your KetSuite account to FaifoCode Pro to pair through the "
-                          "Relay.")
+            signedIn ? tr("Pairing through the FaifoCode Relay requires Relay access. Use SSH, "
+                          "or upgrade your KetSuite account to pair through the Relay.")
                      : tr("Sign in with the KetSuite account FaifoEngine on Linux uses to pair "
                           "through the FaifoCode Relay."));
         relay.signIn->setVisible(!signedIn);

@@ -62,7 +62,7 @@ Parameters are identical to the JSON-RPC params in `references/protocol.md`.
 
 ## Setup
 
-In packaged FaifoCode the runtime is bundled (`FaifoCode Pro.app/Contents/Resources/faifocode-browser`,
+In packaged FaifoCode the runtime is bundled (`FaifoCode.app/Contents/Resources/faifocode-browser`,
 with its own `bin/node`); nothing needs installing. In a checkout:
 
 ```sh

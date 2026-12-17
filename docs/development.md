@@ -5,7 +5,7 @@
 Requirements are CMake 3.24+, Ninja, a C++20 compiler, and Qt 6.11+ with
 Core5Compat, Svg, SvgWidgets, Concurrent, Qml, Quick, QuickControls2, WebView,
 Widgets, and Test. Python 3 runs deterministic signing/provider fixture tests.
-`dev` builds FaifoCode Pro; `lite-dev` builds FaifoCode, the editor in `core/`
+`dev` builds FaifoCode; `lite-dev` builds FaifoText, the editor in `core/`
 alone (ADR 0029):
 
 ```sh
@@ -134,12 +134,12 @@ directories, so a local Qt or OpenSSL cannot hide a missing DLL):
 cmake -DSTAGE=<dir> -DFAIFOCODE_VERSION=<x.y.z> -P packaging/windows/VerifyStagedTree.cmake
 ```
 
-On the Pro tree it also starts `FaifoCodePro.exe` with `QT_QPA_PLATFORM=offscreen` and expects it to
+On the Pro tree it also starts `FaifoCode.exe` with `QT_QPA_PLATFORM=offscreen` and expects it to
 still be running after a few seconds; a missing Qt DLL or plugin shows as an early exit. That
 proves the libraries load, not that the window looks right.
 
 The Pro package (`release` preset, `FAIFOCODE_BUNDLE_BROWSER_RUNTIME` default ON for Release) also
-installs the browser runtime in `lib\faifocode\faifocode-browser`, where `FaifoCodePro.exe` finds it
+installs the browser runtime in `lib\faifocode\faifocode-browser`, where `FaifoCode.exe` finds it
 (ADR 0009): the pinned `node.exe` (win32-x64 zip, sha256 in `apps/browser/runtime/node-runtime.json`),
 the `apps/browser` production dependencies and the skill, staged by
 `apps/browser/scripts/package-runtime.mjs` (`packaging/windows/BrowserRuntime.cmake`). Staging needs
@@ -250,9 +250,9 @@ local Control API to one already-running daemon, give both processes the same
 Run the desktop application with:
 
 ```sh
-open "build/dev/FaifoCode Pro.app"       # macOS
+open "build/dev/FaifoCode.app"       # macOS
 ./build/dev/faifocode-pro            # Linux
-build\dev\FaifoCodePro.exe              # Windows
+build\dev\FaifoCode.exe              # Windows
 ```
 
 For UI-only review of the Connections sign-in and Add-device QR flow, configure
@@ -264,7 +264,7 @@ cmake -S . -B build/remote-demo -G Ninja \
   -DFAIFOCODE_ENABLE_REMOTE_DEMO=ON \
   -DCMAKE_PREFIX_PATH="$QT_ROOT"
 cmake --build build/remote-demo --target faifocode
-FAIFOCODE_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode Pro.app"
+FAIFOCODE_REMOTE_DEMO=1 open "build/remote-demo/FaifoCode.app"
 ```
 
 Both the compile-time option and environment flag are required. Continue in
@@ -279,7 +279,7 @@ side with `FaifoCodeMock --screen=connections`.
 
 ## Developer packages
 
-FaifoCode, FaifoTerm and FaifoCode Pro embed Porto Faifo Sans and Porto Faifo Mono
+FaifoText, FaifoTerm and FaifoCode embed Porto Faifo Sans and Porto Faifo Mono
 1.1.1 from the official `PFSans-1.1.1.zip` and `PFMono-1.1.1.zip` releases, verified by
 SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
 archives once; offline builds can set `-DFAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.1.zip`
@@ -288,7 +288,7 @@ required). The fonts are compiled into Qt resources and registered at startup; t
 ships with the application notices. Porto Faifo Sans is the interface default and Porto
 Faifo Mono the code default in every edition.
 
-The macOS package contains one `FaifoCode Pro.app`; its per-user daemon is embedded at
+The macOS package contains one `FaifoCode.app`; its per-user daemon is embedded at
 `Contents/Helpers/faifoengine`. Codex CLI and Cursor CLI remain external
 integrations and are deliberately not copied into the application.
 
@@ -348,8 +348,8 @@ as a replacement for the user's installed app, sign a copy with the same Develop
 ID Application identity used for previous replacements:
 
 ```sh
-packaging/macos/sign-notarize-dmg.sh --app <stage>/FaifoCode Pro.app \
-    --output <signed-stage>/FaifoCode Pro.app \
+packaging/macos/sign-notarize-dmg.sh --app <stage>/FaifoCode.app \
+    --output <signed-stage>/FaifoCode.app \
     --identity "Developer ID Application: <team name> (<team id>)" --skip-notarize
 ```
 
@@ -510,7 +510,7 @@ upload. Without a feed, Settings → Updates says that
 the build is not configured.
 
 The direct-download install flow is: open the KetSuite-provided DMG, drag
-`FaifoCode Pro.app` to its `Applications` shortcut, and replace the existing app when
+`FaifoCode.app` to its `Applications` shortcut, and replace the existing app when
 upgrading. There is no separate daemon or Codex installer. Opening the installed
 application negotiates the daemon product version. An idle older daemon exits
 and Desktop launches the new bundled helper. An active daemon is retained until

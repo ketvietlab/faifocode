@@ -362,7 +362,7 @@ class LinuxRelayMachinesTest : public QObject {
         QVERIFY(!row->findChild<QAbstractButton*>(QStringLiteral("linuxMachineToggle")));
         auto* note = row->findChild<QLabel*>(QStringLiteral("linuxMachinePresence"));
         QVERIFY(note);
-        QVERIFY(note->text().contains(QStringLiteral("FaifoCode Pro")));
+        QVERIFY(note->text().contains(QStringLiteral("Relay access")));
         QVERIFY(note->text().contains(QStringLiteral("KetSuite account")));
         QVERIFY(note->text().contains(QStringLiteral("SSH stays free")));
         delete row;
