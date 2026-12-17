@@ -317,7 +317,8 @@ class UnchangedHeartbeatTest final : public QObject {
                    start);
         QVERIFY(owned.heldBack(start).isEmpty());
         owned.note(sent, QJsonDocument::fromJson(refusing("b", elsewhere)).object(), start);
-        owned.note(sent, QJsonDocument::fromJson(refusing("c", elsewhere)).object(), start + 10);
+        owned.note({QJsonObject{{"sessionId", "c"}}},
+                   QJsonDocument::fromJson(refusing("c", elsewhere)).object(), start + 10);
         // A request that did not carry a held session leaves it held.
         owned.note({QJsonObject{{"id", "a"}}}, QJsonDocument::fromJson(answer()).object(),
                    start + 20);
