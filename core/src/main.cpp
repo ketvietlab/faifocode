@@ -1,3 +1,4 @@
+#include "app/FileOpenFilter.h"
 #include "app/MainWindow.h"
 #include "app/ReviewCapture.h"
 #include "ui/BundledFonts.h"
@@ -50,6 +51,17 @@ int main(int argc, char* argv[]) {
     faifocode::ThemeManager theme(app);
     faifocode::MainWindow window(theme);
     window.show();
+    // Finder and the Dock open files with an event, also while FaifoText is running.
+    faifocode::FileOpenFilter fileOpenFilter([&window](const QString& path) {
+        const QFileInfo file(path);
+        if (file.isDir())
+            window.openFolder(file.absoluteFilePath());
+        else if (file.isFile())
+            window.openFile(file.absoluteFilePath());
+        window.raise();
+        window.activateWindow();
+    });
+    app.installEventFilter(&fileOpenFilter);
 
     const auto arguments = QCoreApplication::arguments();
     bool opened = false;

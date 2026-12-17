@@ -1,6 +1,5 @@
 #include "app/MainWindow.h"
 
-#include "FaifoButton.h"
 #include "FaifoIcons.h"
 #include "app/SettingsDialog.h"
 #include "editor/EditorWidget.h"
@@ -209,18 +208,17 @@ void MainWindow::updateGitActions() {
     gitMenu_->setEnabled(repositoryOpen);
     sourceControlAction_->setEnabled(repositoryOpen);
     viewDiffAction_->setEnabled(repositoryOpen && !currentWorkspaceRelativeFile().isEmpty());
-    // The breadcrumb offers View diff while the open file has changes, as the mock.
+    // The status bar offers View diff while the open file has changes.
+    bool changed = false;
     if (auto* editor = currentEditor()) {
-        bool changed = false;
         if (repositoryOpen && !editor->document().isUntitled()) {
             const QString path =
                 QDir(gitSnapshot_.repositoryRoot).relativeFilePath(editor->document().filePath());
             changed = std::any_of(gitSnapshot_.files.cbegin(), gitSnapshot_.files.cend(),
                                   [&path](const auto& file) { return file.path == path; });
         }
-        if (auto* button = editor->findChild<QWidget*>(QStringLiteral("viewDiffButton")))
-            button->setVisible(changed);
     }
+    viewDiffButton_->setVisible(changed);
     worktreeMenu_->setEnabled(repositoryOpen && worktrees_.size() > 1);
 }
 
@@ -252,16 +250,6 @@ void MainWindow::rememberActiveFileForWorktree() {
     if (!relativePath.isEmpty() && !workspaceRoot_.isEmpty()) {
         activeFileByWorktree_.insert(normalizedPath(workspaceRoot_), relativePath);
     }
-}
-
-void MainWindow::addViewDiffButton(EditorWidget* editor) {
-    auto* button = new faifo::Button(tr("View diff"), faifo::ButtonVariant::Ghost, editor);
-    button->setControlSize(faifo::ControlSize::Small);
-    button->setObjectName(QStringLiteral("viewDiffButton"));
-    button->setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"git-compare-arrows")));
-    button->hide();
-    connect(button, &QAbstractButton::clicked, viewDiffAction_, &QAction::trigger);
-    editor->addBreadcrumbAction(button);
 }
 
 QString MainWindow::currentWorkspaceRelativeFile() const {

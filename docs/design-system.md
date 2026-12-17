@@ -289,9 +289,10 @@ Explorer pane header is EXPLORER with Refresh, the open folder is the tree's
 expanded root row, and rows follow `FaifoFileRow` (indent, chevron, open-folder icon,
 Git status). New File, New Folder and Collapse Folders are in the Explorer context
 menu. Editor tabs carry file icons, the tab strip ends with the terminal toggle, and
-the breadcrumb offers View diff while the open file has Git changes. The editor
-column holds the terminal below the editor. One status bar spans the window: messages
-and the Git branch on the left, then the document's state, Ln/Col, language,
+no breadcrumb row sits between the tabs and the text. The editor
+column holds the terminal below the editor. One status bar spans the window: the open
+file's path ("a / b › file", eliding when the bar is narrow), View diff while the
+file has Git changes, messages and the Git branch on the left, then the document's state, Ln/Col, language,
 encoding and line endings. It composes
 `faifo::StatusBar` and `StatusItem` inside a small QStatusBar host, so existing message
 timeouts, format menus and visibility APIs stay intact while the kit paints/scales the

@@ -422,6 +422,8 @@ if(FAIFOCODE_CM_BUILD_APP)
         src/app/MainWindowKeymap.cpp
         src/app/Keymap.cpp
         src/app/Keymap.h
+        src/app/FileOpenFilter.cpp
+        src/app/FileOpenFilter.h
         src/app/ReviewCapture.cpp
         src/app/ReviewCapture.h
     )
@@ -474,7 +476,11 @@ if(FAIFOCODE_CM_BUILD_APP)
     )
 
     if(APPLE)
-        set_target_properties(faifocode_cm PROPERTIES MACOSX_BUNDLE_ICON_FILE "FaifoCode.icns")
+        # The template declares the text types Finder can open with FaifoText.
+        set_target_properties(faifocode_cm PROPERTIES
+            MACOSX_BUNDLE_ICON_FILE "FaifoCode.icns"
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/src/app/Info.plist.in"
+        )
     endif()
 
     install(TARGETS faifocode_cm
@@ -756,6 +762,16 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     )
     faifocode_enable_warnings(faifocode_brand_lockup_tests)
     faifocode_cm_add_test(faifocode_brand_lockup_tests faifocode_brand_lockup_tests)
+
+    add_executable(faifocode_file_open_filter_tests
+        tests/FileOpenFilterTest.cpp
+        src/app/FileOpenFilter.cpp
+        src/app/FileOpenFilter.h
+    )
+    target_include_directories(faifocode_file_open_filter_tests PRIVATE src)
+    target_link_libraries(faifocode_file_open_filter_tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    faifocode_enable_warnings(faifocode_file_open_filter_tests)
+    faifocode_cm_add_test(faifocode_file_open_filter_tests faifocode_file_open_filter_tests)
     set_tests_properties(faifocode_brand_lockup_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(faifocode_editor_tests tests/EditorWidgetTest.cpp)

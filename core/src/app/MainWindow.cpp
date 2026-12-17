@@ -2,6 +2,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoChrome.h"
 #include "FaifoControlRecipes.h"
+#include "FaifoIcons.h"
 #include "FaifoTokens.h"
 
 #include "editor/DiskChangePrompt.h"
@@ -59,12 +60,14 @@ namespace {
 // never disappear behind the QStatusBar message overlay.
 class StatusBarHost final : public QStatusBar {
   public:
-    explicit StatusBarHost(QWidget* parent)
+    StatusBarHost(QWidget* parent, const QList<QWidget*>& leading)
         : QStatusBar(parent), content(new faifo::StatusBar(this)) {
         setSizeGripEnabled(false);
         setObjectName(QStringLiteral("kitStatusBarHost"));
         setStyleSheet(
             QStringLiteral("QStatusBar#kitStatusBarHost { min-height:0; border:0; padding:0; }"));
+        for (QWidget* widget : leading)
+            content->addWidget(widget, faifo::StatusBar::Side::Left);
         auto* message = content->addItem(tr("Ready"));
         connect(this, &QStatusBar::messageChanged, message, [message](const QString& text) {
             message->setText(text.isEmpty() ? tr("Ready") : text);
@@ -197,7 +200,20 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     createActions();
     createChrome();
     loadKeymap();
-    auto* statusHost = new StatusBarHost(this);
+    // The document's path leads the bar, so the tab strip stays the only row above the text.
+    statusPathLabel_ = new faifo::StatusItem({}, faifo::Icons::codeForLucide(u"file"), this);
+    statusPathLabel_->setObjectName(QStringLiteral("statusFilePath"));
+    // Long paths elide instead of pushing the document's state off the bar.
+    statusPathLabel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    statusPathLabel_->setMinimumWidth(0);
+    // Shown while the open file has changes; it opens the diff, as the Git menu's View diff.
+    viewDiffButton_ = new StatusButton(this);
+    viewDiffButton_->setObjectName(QStringLiteral("viewDiffButton"));
+    viewDiffButton_->setText(tr("View diff"));
+    viewDiffButton_->setToolTip(tr("View the changes of this file"));
+    viewDiffButton_->hide();
+    connect(viewDiffButton_, &QAbstractButton::clicked, viewDiffAction_, &QAction::trigger);
+    auto* statusHost = new StatusBarHost(this, {statusPathLabel_, viewDiffButton_});
     setStatusBar(statusHost);
     auto* status = statusHost->content;
     statusBar()->showMessage(QStringLiteral("Ready"));
@@ -249,6 +265,7 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     });
     connect(tabs_, &QTabWidget::currentChanged, this, [this] {
         activateCurrentTab();
+        updateStatusPath();
         rememberActiveFileForWorktree();
         updateEditorActions();
         updateDocumentState();
@@ -417,7 +434,7 @@ void MainWindow::openFileTab(const QString& filePath, const bool preview) {
                 keepTab(editor);
         });
     }
-    // The breadcrumb still names the untitled document createEditor() started with.
+    // The status bar path still names the untitled document createEditor() started with.
     updateTabTitle(editor);
     tabs_->setCurrentIndex(tabs_->indexOf(editor));
     if (replaced != nullptr)
