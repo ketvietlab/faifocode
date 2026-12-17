@@ -297,9 +297,7 @@ class ClaudeCredentialsSettingsTest : public QObject {
                     page.width() / 2 + 300);
         bool help = false;
         for (auto* label : page.findChildren<QLabel*>())
-            help = help ||
-                   label->text() ==
-                       QStringLiteral("FaifoCode uses Porto Faifo Sans throughout the interface.");
+            help = help || label->text() == QStringLiteral("The interface uses Porto Faifo Sans.");
         QVERIFY(help);
     }
     // Account & devices names the account the daemon reports (ADR 0109) and leaves signing

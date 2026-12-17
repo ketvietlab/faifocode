@@ -314,8 +314,8 @@ QWidget* SettingsWorkspace::createTypography(const QString& interfaceFont) {
     font->setObjectName(QStringLiteral("settingsInterfaceFont"));
     font->addItem(interfaceFont);
     font->setAccessibleName(tr("Interface font"));
-    addTypographyRow(0, tr("Interface font"),
-                     tr("FaifoText uses %1 throughout the interface.").arg(interfaceFont), font);
+    addTypographyRow(0, tr("Interface font"), tr("The interface uses %1.").arg(interfaceFont),
+                     font);
     // The text before the zoom; Appearance's Interface zoom scales it with the chrome.
     if (interfaceSize != nullptr)
         addTypographyRow(1, tr("Interface font size"), {}, interfaceSize);

@@ -33,7 +33,7 @@ QString unavailableText(const LinuxMachine& machine) {
     return machine.connectable
                ? QString()
                : tr("This route requires Relay access. Upgrade your KetSuite account "
-                    "to use it, or connect over SSH.");
+                    "to use this route. SSH stays free.");
 }
 
 // Requests over the Relay wait for the host (ADR 0119: up to 15 minutes), so nothing may suggest
