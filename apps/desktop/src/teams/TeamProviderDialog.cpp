@@ -280,14 +280,8 @@ void TeamProviderForm::describe() {
     // faifocode#295: a reviewer, or a leader that reviews for want of one, moves to Codex or
     // Cursor only with Full access.
     const bool leaderReviews = !hasReviewer(team_);
-    // "An Antigravity reviewer", "A Cursor reviewer".
-    const bool vowel = !provider.isEmpty() && QStringLiteral("AEIOU").contains(provider.at(0));
-    access_->setTitle(leaderReviews ? (vowel ? tr("An %1 leader that reviews needs Full access")
-                                             : tr("A %1 leader that reviews needs Full access"))
-                                          .arg(provider)
-                                    : (vowel ? tr("An %1 reviewer needs Full access")
-                                             : tr("A %1 reviewer needs Full access"))
-                                          .arg(provider));
+    access_->setTitle(leaderReviews ? tr("A %1 leader that reviews needs Full access").arg(provider)
+                                    : tr("A %1 reviewer needs Full access").arg(provider));
     access_->setMessage(
         (leaderReviews ? tr("The team has no reviewer, so its leader reviews the tasks. ")
                        : QString{}) +

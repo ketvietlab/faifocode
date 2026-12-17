@@ -262,7 +262,7 @@ class TeamProviderDialogTest final : public QObject {
         providers->setCurrentIndex(providers->findData("antigravity"));
         QVERIFY(form.reviewerNeedsAccess());
         QCOMPARE(form.findChild<faifo::Banner*>("teamProviderAccess")->title(),
-                 QStringLiteral("An Antigravity reviewer needs Full access"));
+                 QStringLiteral("A Google Antigravity reviewer needs Full access"));
         form.grantAccess()->setChecked(true);
         const QJsonObject granted = form.payload();
         QVERIFY(!granted.contains("members"));
