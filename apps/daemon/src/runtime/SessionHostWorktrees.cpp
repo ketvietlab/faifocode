@@ -738,8 +738,13 @@ QJsonObject SessionHost::moveSessionWorktree(Session& session, const QString& ta
         journal_->eventsAfter(session.stored.id, session.stored.generation, cursor - 1, 1);
     if (!events.isEmpty())
         emit eventReady(events.first().toObject());
-    if (!resumesInAnotherWorktree(session.stored.adapter))
-        startContextInWorktree(session);
+    if (!resumesInAnotherWorktree(session.stored.adapter)) {
+        // A team decides at the next turn, when it knows the task the move was for.
+        if (teams_ && teams_->managesContext(session.stored.id))
+            session.contextWorktreePending = true;
+        else
+            startContextInWorktree(session);
+    }
     return result;
 }
 

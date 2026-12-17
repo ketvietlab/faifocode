@@ -508,6 +508,14 @@ class TeamCoordinator : public QObject {
                      const QString& adapter = {});
     // The plan was carried out: the fresh or resumed context is the member's from now on.
     void noteContextReset(const QString& sessionId, const ContextResetPlan& plan);
+    // A provider handoff began a fresh context outside the team's rules: it is the member's from
+    // now on, for the task this turn is about (`taskHint` as for planContextReset). Without
+    // this, the next turn would take the new provider's thread for the unnamed thread of the
+    // last reset and compare the task against the one that reset was for.
+    void noteHandoffContext(const QString& sessionId, const QString& taskHint, qint64 turnSequence);
+    // Whether the team's context rules (T-1, ADR 0142) govern this conversation's context: a
+    // developer or reviewer of a team. The leader is never reset.
+    [[nodiscard]] bool managesContext(const QString& sessionId) const;
     // The repository of a worktree the team made for one of its tasks; nothing for another
     // path. Such a worktree belongs to its team's repository, so git is not asked (T-32).
     [[nodiscard]] QString taskWorktreeRepository(const QString& worktree) const;

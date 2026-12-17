@@ -460,6 +460,48 @@ class TeamContextResetTest final : public QObject {
     }
 
     // A thread the team has not seen (a provider handoff) is the start of a new context.
+    // The context a provider handoff began belongs to the task of the turn that took it. The
+    // last reset's thread is still unnamed, so without the handoff's mark the next turn would
+    // take the new provider's thread for it and see the old task: a fresh context for nothing.
+    void aHandoffContextBelongsToItsTurnsTask() {
+        const auto reset = teams_->planContextReset("dev1", first_, "thread-a", 1);
+        QVERIFY(!reset);
+        const auto size = teams_->planContextReset("dev1", second_, "thread-a", 2);
+        QVERIFY(size);
+        teams_->noteContextReset("dev1", *size);
+        QCOMPARE(team().contexts.value("dev1").thread, QString{});
+        // Without the mark, the review that comes back for the first task resets.
+        {
+            const ContextMark before = team().contexts.value("dev1");
+            QCOMPARE(reason("dev1", first_, "cursor-1", 4), QStringLiteral("task_changed"));
+            QVERIFY(team().contexts.value("dev1") == before);
+        }
+        teams_->noteHandoffContext("dev1", first_, 3);
+        QCOMPARE(team().contexts.value("dev1").task, first_);
+        QCOMPARE(team().contexts.value("dev1").since, qint64{3});
+        QCOMPARE(reason("dev1", first_, "cursor-1", 4), QString{});
+        QCOMPARE(team().contexts.value("dev1").thread, QStringLiteral("cursor-1"));
+        // The leader keeps no mark.
+        teams_->noteHandoffContext("lead", first_, 3);
+        QVERIFY(!team().contexts.contains("lead"));
+    }
+    // A new thread adopted (a handoff the team did not see, a worktree move) keeps the contexts
+    // parked for other tasks.
+    void anAdoptedThreadKeepsWhatIsParked() {
+        const auto warm = activity(5, 20000);
+        QVERIFY(!teams_->planContextReset("dev1", first_, "dev-1", 1, warm, "codex"));
+        const auto away = teams_->planContextReset("dev1", second_, "dev-1", 2, warm, "codex");
+        QVERIFY(away);
+        teams_->noteContextReset("dev1", *away);
+        QVERIFY(!teams_->planContextReset("dev1", second_, "dev-2", 3, warm, "codex"));
+        QVERIFY(!teams_->planContextReset("dev1", second_, "other", 4, warm, "codex"));
+        QCOMPARE(team().contexts.value("dev1").thread, QStringLiteral("other"));
+        QCOMPARE(team().contexts.value("dev1").parked.value(first_).thread,
+                 QStringLiteral("dev-1"));
+        const auto back = teams_->planContextReset("dev1", first_, "other", 5, warm, "codex");
+        QVERIFY(back && back->resume);
+        QCOMPARE(back->resume->thread, QStringLiteral("dev-1"));
+    }
     void aNewThreadIsAdoptedNotReset() {
         QCOMPARE(reason("dev1", first_, "thread-a", 1), QString{});
         QCOMPARE(reason("dev1", second_, "handoff-thread", 40), QString{});
@@ -1081,7 +1123,15 @@ class TeamContextResetTest final : public QObject {
 
     // ADR 0142, through the daemon: a developer that leaves T-1 for T-2 and is then woken for
     // T-1 again resumes T-1's thread, with a session.context_resumed event and the note.
+    // Cursor, which takes its working directory only when a thread begins, parks and resumes
+    // its threads the same way: each task's thread stays in that task's worktree.
+    void aDeveloperResumesItsThreadOnReturn_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::newRow("codex") << "codex";
+        QTest::newRow("cursor") << "cursor";
+    }
     void aDeveloperResumesItsThreadOnReturn() {
+        QFETCH(QString, provider);
         // The fake Codex logs each prompt it is given.
         const QByteArray inputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
         qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
@@ -1101,11 +1151,13 @@ class TeamContextResetTest final : public QObject {
         git(repository, {"init", "-q", "-b", "integration"});
         git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
                          "--allow-empty", "-m", "start"});
+        QJsonObject teamPlan = plan();
+        teamPlan.insert("developers", QJsonObject{{"count", 1}, {"provider", provider}});
         const QJsonObject created = command("team.create", {{"repository", repository},
                                                             {"name", "Resume"},
                                                             {"goal", "Ship the resume"},
                                                             {"integration_branch", "integration"},
-                                                            {"plan", plan()}});
+                                                            {"plan", teamPlan}});
         QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
         const QJsonValue teamId = created.value("team").toObject().value("id");
         const QJsonArray members = created.value("team").toObject().value("members").toArray();
@@ -1192,7 +1244,14 @@ class TeamContextResetTest final : public QObject {
             }
         }
         // The resumed turn's prompt begins with the note.
-        QVERIFY(agent_test::logText(fixture.codexLog).contains("[FaifoCode context resumed]"));
+        if (provider == QStringLiteral("codex"))
+            QVERIFY(agent_test::logText(fixture.codexLog).contains("[FaifoCode context resumed]"));
+        else {
+            // The thread came back by name, never as a fresh one in another worktree.
+            const QString log = QString::fromUtf8(agent_test::logText(fixture.cursorLog));
+            QVERIFY2(log.contains("session/load:" + first), qPrintable(log));
+            QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
+        }
         // It stays there for the next wake.
         wake("And again");
         QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);

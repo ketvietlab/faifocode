@@ -139,11 +139,16 @@ QString decide(const Team& team, const Member& member, std::optional<ContextMark
         return {};
     // A context the team has not seen: a member's first, or one a provider handoff began.
     if (!mark || thread.isEmpty() || (!mark->thread.isEmpty() && mark->thread != thread)) {
+        // Contexts parked for other tasks stay with the new one (ADR 0142).
+        QHash<QString, ParkedContext> parked =
+            mark ? mark->parked : QHash<QString, ParkedContext>{};
         if (isPlan(task) && !thread.isEmpty()) {
-            mark = ContextMark{.thread = thread, .since = turnSequence};
+            mark =
+                ContextMark{.thread = thread, .since = turnSequence, .parked = std::move(parked)};
             return taskChanged;
         }
-        mark = ContextMark{.task = task, .thread = thread, .since = turnSequence};
+        mark = ContextMark{
+            .task = task, .thread = thread, .since = turnSequence, .parked = std::move(parked)};
         return {};
     }
     // The fresh thread of the last reset, now that the provider has named it.

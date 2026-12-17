@@ -47,6 +47,12 @@ same conversation. One reviewer's resets read `T-6 → T-7 → T-24 → T-7 → 
    A later round therefore starts from the changes even when the context could not be
    resumed.
 6. The leader is unchanged: it is never reset and keeps no mark.
+7. A thread the team did not start is adopted with the contexts already parked; adopting it
+   never drops them. Examples are the fresh context a provider handoff begins, or a thread
+   the provider began on its own. The handoff's context is marked for the task of the turn
+   that takes it: the next turn for that task continues it. Cursor and Copilot, which take
+   their working directory only when a thread begins, park and resume per task worktree
+   in the same way (ADR 0114, provider switch).
 
 ## Consequences
 

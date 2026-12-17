@@ -1613,8 +1613,16 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                          QStringLiteral("The Planning review was replaced."));
         wakeTask = QStringLiteral("planning/") + plan->id;
     }
+    const QString threadBeforeReset = it->stored.threadId;
     if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
         resetTeamContext(*it, wakeTask);
+    else if (!it->handoffFrom.isEmpty() && teams_)
+        teams_->noteHandoffContext(sessionId, wakeTask, it->stored.currentTurnSequence);
+    // A Cursor or Copilot thread that the rules above neither reset nor resumed began in the
+    // worktree the conversation left: a fresh context starts here (moveSessionWorktree).
+    if (std::exchange(it->contextWorktreePending, false) && it->handoffFrom.isEmpty() &&
+        it->stored.threadId == threadBeforeReset)
+        startContextInWorktree(*it);
     if (!it->contextResetNote.isEmpty() && it->handoffFrom.isEmpty())
         input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                   {QStringLiteral("text"), it->contextResetNote}});
