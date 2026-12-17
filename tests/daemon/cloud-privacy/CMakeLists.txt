@@ -22,6 +22,7 @@ list(TRANSFORM FAIFOCODE_BROWSER_TOOLS_SOURCES PREPEND "${REPO}/modules/browser/
 add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${FAIFOCODE_DAEMON_CORE_SOURCES}
   "${REPO}/core/src/core/ProductData.cpp"
   ${FAIFOCODE_BROWSER_TOOLS_SOURCES} "${REPO}/modules/remote/src/DaemonPaths.cpp"
+  "${REPO}/modules/remote/src/SidebarRepository.cpp"
   "${REPO}/modules/remote/src/TeamLanguage.cpp"
   "${REPO}/modules/remote/src/TranscriptVisibility.cpp"
   "${REPO}/modules/remote/src/Schedule.cpp"
@@ -34,6 +35,18 @@ add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${FAIFOCODE_DAEMON_COR
   "${REPO}/modules/runner/src/pairing/PairingResult.cpp"
   "${REPO}/modules/runner/src/pairing/PairingSignatures.cpp"
   "${REPO}/modules/runner/src/pairing/PairingToken.cpp"
+  "${REPO}/modules/runner/src/protocol/ErrorCodes.cpp"
+  "${REPO}/modules/runner/src/protocol/FrameDecode.cpp"
+  "${REPO}/modules/runner/src/protocol/FrameEncode.cpp"
+  "${REPO}/modules/runner/src/protocol/FrameRoutes.cpp"
+  "${REPO}/modules/runner/src/protocol/FrameValidation.cpp"
+  "${REPO}/modules/runner/src/snapshot/UserGitRules.cpp"
+  "${REPO}/modules/runner/src/snapshot/RepositoryLayout.cpp"
+  "${REPO}/modules/runner/src/snapshot/SealedGit.cpp"
+  "${REPO}/modules/runner/src/snapshot/SnapshotStore.cpp"
+  "${REPO}/modules/runner/src/snapshot/WorkspaceApply.cpp"
+  "${REPO}/modules/runner/src/snapshot/WorkspaceStore.cpp"
+  "${REPO}/modules/runner/src/snapshot/WorktreeSnapshot.cpp"
   "${DAEMON}/providers/ClaudeCredentials.cpp" "${DAEMON}/providers/ClaudeAccountUsage.cpp"
   "${DAEMON}/providers/ClaudeKeychain.cpp")
 set_source_files_properties("${DAEMON}/providers/compat/provider-compatibility.json"
@@ -77,25 +90,64 @@ target_link_libraries(r03_sender_key_cache_tests PRIVATE r03_privacy_core Qt6::T
 faifocode_enable_warnings(r03_sender_key_cache_tests)
 add_test(NAME r03_sender_key_cache_tests COMMAND r03_sender_key_cache_tests)
 
-# Match the routing sources added to the production daemon composition.
+# Match the routing, completion, and runner sources added to the production daemon composition.
 target_sources(r03_privacy_core PRIVATE
   "${DAEMON}/teams/TeamRiskPolicy.cpp"
   "${DAEMON}/teams/TeamCoordinatorRiskPolicy.cpp"
+  "${DAEMON}/teams/TeamCompletionPolicy.cpp"
   "${DAEMON}/teams/TeamRoutingEvidence.cpp"
   "${DAEMON}/teams/TeamReviewPolicy.cpp"
   "${DAEMON}/teams/TeamCoordinatorFindingResolutions.cpp"
-  "${DAEMON}/runtime/SessionHostTeamRouting.cpp")
+  "${DAEMON}/runtime/SessionHostTeamRouting.cpp"
+  "${DAEMON}/runner/peer/JobPeerSessionJob.cpp"
+  "${DAEMON}/runner/peer/JobPeerSessionLink.cpp"
+  "${DAEMON}/runner/peer/JobPeerSessionOutput.cpp"
+  "${DAEMON}/runner/peer/OutputIntake.cpp"
+  "${DAEMON}/runner/peer/PeerLog.cpp"
+  "${DAEMON}/runner/peer/RemotePeerSessions.cpp"
+  "${DAEMON}/runner/peer/QtJobPeerClock.cpp"
+  "${DAEMON}/runner/sync/PackCache.cpp"
+  "${DAEMON}/runner/sync/SnapshotKeys.cpp"
+  "${DAEMON}/runner/sync/SnapshotPreparation.cpp"
+  "${DAEMON}/runner/sync/SnapshotSender.cpp"
+  "${DAEMON}/runner/sync/SnapshotWorker.cpp"
+  "${DAEMON}/runner/sync/StoreRetention.cpp"
+  "${DAEMON}/runner/output/TaskOutputSpool.cpp"
+  "${DAEMON}/runner/link/LinkAdapters.cpp"
+  "${DAEMON}/runner/link/LinkLog.cpp"
+  "${DAEMON}/runner/link/OfferCheck.cpp"
+  "${DAEMON}/runner/link/RunnerLinks.cpp"
+  "${DAEMON}/runner/link/RunnerLinksChannels.cpp"
+  "${DAEMON}/runner/remote/CoordinatorRecords.cpp"
+  "${DAEMON}/runner/remote/RelayCancels.cpp"
+  "${DAEMON}/runner/remote/RelayMessages.cpp"
+  "${DAEMON}/runner/remote/RemoteJobs.cpp"
+  "${DAEMON}/runner/remote/RemoteJobsLinks.cpp"
+  "${DAEMON}/runner/remote/RemoteJobsRestore.cpp"
+  "${DAEMON}/runner/remote/RemoteJobsService.cpp"
+  "${DAEMON}/runner/remote/RemoteJobsService.h"
+  "${DAEMON}/runner/remote/SnapshotPorts.cpp"
+  "${DAEMON}/runner/remote/SnapshotStores.cpp"
+  "${DAEMON}/runner/remote/TaskSnapshots.cpp"
+  "${DAEMON}/runner/entry/RemoteJobEntry.cpp"
+  "${DAEMON}/runner/entry/RemoteSpec.cpp"
+  "${DAEMON}/runner/entry/RunsOnRequest.cpp")
 
 # Remote host-pin regressions share the synthetic credential store, never the OS store.
 add_executable(r03_remote_control_client_tests "${REPO}/tests/daemon/RemoteControlClientTest.cpp"
   "${REPO}/modules/remote/src/LargeEventReassembler.cpp"
   "${REPO}/modules/remote/src/control/ControlV2Client.cpp"
   "${REPO}/modules/remote/src/control/ControlV2Authentication.cpp"
+  "${REPO}/modules/remote/src/control/ControlV2Capabilities.cpp"
   "${REPO}/modules/remote/src/control/ControlV2Sessions.cpp"
   "${REPO}/modules/remote/src/control/ControlV2Projection.cpp"
   "${REPO}/modules/remote/src/control/ControlV2Restore.cpp"
   "${REPO}/modules/remote/src/control/ControlV2Transcript.cpp"
-  "${REPO}/modules/remote/src/control/ControlV2Worktrees.cpp")
+  "${REPO}/modules/remote/src/control/ControlV2Worktrees.cpp"
+  "${REPO}/modules/remote/src/control/RelayFrames.cpp"
+  "${REPO}/modules/remote/src/control/RelayEventFeed.cpp"
+  "${REPO}/modules/remote/src/control/RelayFrameLink.cpp"
+  "${REPO}/modules/remote/src/control/RelayEventStream.cpp")
 target_link_libraries(r03_remote_control_client_tests PRIVATE r03_privacy_core Qt6::Test)
 faifocode_enable_warnings(r03_remote_control_client_tests)
 add_test(NAME r03_remote_control_client_tests COMMAND r03_remote_control_client_tests)
