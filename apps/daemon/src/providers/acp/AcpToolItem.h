@@ -16,10 +16,20 @@ inline QJsonObject acpToolUpdate(QJsonObject previous, const QJsonObject& update
     }
     return previous;
 }
+// An MCP tool call, as Cursor reports one: rawInput names the server and the tool and carries
+// the tool's own arguments. It reads as Codex's mcpToolCall. Its first update, titled
+// "MCP: <something>", names neither, and is left out until one does.
+inline bool acpUnnamedMcpCall(const QJsonObject& raw) {
+    return raw.value("title").toString().startsWith(QStringLiteral("MCP:")) &&
+           raw.value("rawInput").toObject().value("toolName").toString().isEmpty() &&
+           (raw.value("status") == "pending" || raw.value("status") == "in_progress");
+}
 inline QJsonObject acpToolItem(const QJsonObject& raw) {
     const auto kind = raw.value("kind").toString();
     const auto input = raw.value("rawInput").toObject();
     const auto title = raw.value("title").toString(raw.value("toolCallId").toString());
+    if (acpUnnamedMcpCall(raw))
+        return {};
     const bool command = kind == "execute" || input.contains("command");
     QString tool = kind == "read" ? "read_file" : kind == "search" ? "search_code" : title;
     const auto state = raw.value("status").toString();
@@ -69,7 +79,13 @@ inline QJsonObject acpToolItem(const QJsonObject& raw) {
     item.insert("result", QJsonObject{{"content", content},
                                       {"isError", state == "failed"},
                                       {"rawOutput", raw.value("rawOutput")}});
-    if (!changes.isEmpty()) {
+    if (const auto mcpTool = input.value("toolName").toString();
+        !mcpTool.isEmpty() && !command && changes.isEmpty()) {
+        item.insert("type", "mcpToolCall");
+        item.insert("server", input.value("providerIdentifier").toString());
+        item.insert("tool", mcpTool);
+        item.insert("arguments", input.value("args").toObject());
+    } else if (!changes.isEmpty()) {
         item.insert("type", "fileChange");
         item.insert("changes", changes);
     } else if (command) {

@@ -81,9 +81,19 @@ for line in sys.stdin:
         text = params['prompt'][-1].get('text', '')
         if text == 'hold':
             continue
+        if text == 'tool-last':
+            update('agent_message_chunk', content={'type':'text','text':'done'})
+            update('tool_call', toolCallId='last', kind='read', status='completed', rawInput={})
+            reply(pending, {'stopReason':'end_turn'})
+            pending = None
+            continue
         update('agent_message_chunk', content={'type':'text','text':'hello'})
         update('tool_call', toolCallId='tool', kind='execute', status='in_progress', rawInput={'command':'echo hi'})
         update('tool_call_update', toolCallId='tool', status='completed', content=[{'type':'content','content':{'type':'text','text':'hi'}}])
+        update('agent_message_chunk', content={'type':'text','text':'checking tasks'})
+        update('tool_call', toolCallId='mcp', kind='other', status='pending', title='MCP: tool', rawInput={})
+        update('tool_call_update', toolCallId='mcp', status='pending', title='faifocode_agents: team_tasks', rawInput={'providerIdentifier':'faifocode_agents','toolName':'team_tasks','args':{'state':'open'}})
+        update('tool_call_update', toolCallId='mcp', status='completed', rawOutput={'tasks':[]})
         update('usage_update', used=12, size=100)
         emit({'jsonrpc':'2.0', 'id':'permission', 'method':'session/request_permission',
               'params':{'sessionId':'acp-session','toolCall':{'title':'Run','rawInput':{'command':'echo hi','providerIdentifier':'faifocode_agents','toolName':'agents_send'}},
@@ -167,20 +177,37 @@ class AcpAdapterTest final : public QObject {
         QTRY_VERIFY(containsEvent(events, "turn.completed"));
         QVERIFY(containsEvent(events, "item.started"));
         QVERIFY(containsEvent(events, "usage.context"));
-        bool final = false, tool = false;
+        // Text between tool calls is a message of its own, in the order it came; the last one
+        // is the answer.
+        QStringList order;
+        QStringList messageIds;
+        QJsonObject mcp;
         for (const auto& event : events) {
             const auto payload = event[2].toJsonObject();
+            const auto item = payload["item"].toObject();
             if (event[1] == "item.completed" && payload["item_id"] == "tool") {
-                tool = true;
-                QCOMPARE(payload["item"].toObject()["command"].toString(), "echo hi");
+                order.append("tool");
+                QCOMPARE(item["command"].toString(), "echo hi");
+            }
+            if (payload["item_id"] == "mcp") {
+                QVERIFY2(item["type"] == "mcpToolCall", "an unnamed MCP call is left out");
+                if (event[1] == "item.completed") {
+                    order.append("mcp");
+                    mcp = item;
+                }
             }
             if (event[1] == "item.completed" && payload["item_type"] == "agentMessage") {
-                final = true;
-                QCOMPARE(payload["text"].toString(), allow ? "helloyes-custom" : "hellono-custom");
+                order.append(item["phase"].toString() + ":" + payload["text"].toString());
+                QVERIFY(!messageIds.contains(payload["item_id"].toString()));
+                messageIds.append(payload["item_id"].toString());
             }
         }
-        QVERIFY(final);
-        QVERIFY(tool);
+        const QString answer = allow ? "yes-custom" : "no-custom";
+        QCOMPARE(order, (QStringList{"commentary:hello", "tool", "commentary:checking tasks", "mcp",
+                                     "final_answer:" + answer}));
+        QCOMPARE(mcp["server"].toString(), "faifocode_agents");
+        QCOMPARE(mcp["tool"].toString(), "team_tasks");
+        QCOMPARE(mcp["arguments"].toObject(), (QJsonObject{{"state", "open"}}));
         const auto calls = call(adapter, "fixture/log")["calls"].toArray();
         QCOMPARE(calls[0].toObject()["method"].toString(), "initialize");
         const auto capabilities =
@@ -192,6 +219,39 @@ class AcpAdapterTest final : public QObject {
         QCOMPARE(session["mcpServers"].toArray().last().toObject()["name"].toString(),
                  "faifocode_agents");
         QVERIFY(!session["cwd"].toString().isEmpty());
+    }
+    void aTurnThatEndsOnAToolCallAnswersWithItsLastText() {
+        QTemporaryDir dir;
+        QVERIFY(writeFixture(dir.filePath("acp")));
+        FixtureAdapter adapter(dir.filePath("acp"));
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        call(adapter, "turn/start", turnParams("tool-last"));
+        QTRY_VERIFY(containsEvent(events, "turn.completed"));
+        QStringList finals;
+        for (const auto& event : events) {
+            const auto item = event[2].toJsonObject()["item"].toObject();
+            if (event[1] == "item.completed" && item["phase"] == "final_answer")
+                finals.append(item["id"].toString() + "=" + item["text"].toString());
+        }
+        QCOMPARE(finals.size(), 1);
+        QVERIFY(finals.first().endsWith("=done"));
+    }
+    void turnIdsDifferAcrossProcesses() {
+        // A transcript joins items by id: a restarted provider must not reuse an earlier turn's.
+        QTemporaryDir dir;
+        QVERIFY(writeFixture(dir.filePath("acp")));
+        QStringList ids;
+        for (int i = 0; i < 2; ++i) {
+            FixtureAdapter adapter(dir.filePath("acp"));
+            QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+            ids.append(call(adapter, "turn/start", turnParams("hold"))["turn"]
+                           .toObject()["id"]
+                           .toString());
+            call(adapter, "turn/interrupt", {{"sessionId", "host-session"}});
+            QTRY_VERIFY(containsEvent(events, "turn.completed"));
+        }
+        QVERIFY(!ids.first().isEmpty());
+        QVERIFY(ids.first() != ids.last());
     }
     void loadsOrFallsBackAndCancels_data() {
         QTest::addColumn<QString>("resume");
