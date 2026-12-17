@@ -79,6 +79,12 @@ int TeamTaskSteps::stepsDone(const QJsonObject& task) {
         std::count_if(steps.begin(), steps.end(), [](const StepView& step) { return step.done; }));
 }
 
+bool TeamTaskSteps::stepsRemovable(const QJsonObject& task) {
+    const QString state = task.value(QStringLiteral("state")).toString();
+    return !state.isEmpty() && state != QStringLiteral("done") &&
+           task.value(QStringLiteral("steps")).toArray().size() > 1;
+}
+
 void TeamTaskSteps::addCriterion(QBoxLayout* column, const QJsonObject& criterion,
                                  QWidget* parent) {
     const bool done = criterion.value(QStringLiteral("met")).toBool();
@@ -101,6 +107,7 @@ TeamTaskSteps::TeamTaskSteps(const QJsonObject& task, QSet<int>* opened, QWidget
     setObjectName(QStringLiteral("teamTaskSteps"));
     const QList<StepView> steps = stepsOf(task);
     const int current = currentOf(task, steps);
+    const bool removable = stepsRemovable(task);
     int done = 0;
     int met = 0;
     int criteria = 0;
@@ -175,6 +182,14 @@ TeamTaskSteps::TeamTaskSteps(const QJsonObject& task, QSet<int>* opened, QWidget
         tally->setTone(QStringLiteral("text-secondary"));
         tally->setType(12);
         row->addWidget(tally, 0, Qt::AlignTop);
+        if (removable) {
+            auto* remove = new faifo::IconButton(faifo::Icons::icon(u"trash"),
+                                                 tr("Remove step %1").arg(index + 1), this);
+            remove->setObjectName(QStringLiteral("teamTaskStepRemove"));
+            connect(remove, &QAbstractButton::clicked, this,
+                    [this, index] { emit removeRequested(index); });
+            row->addWidget(remove, 0, Qt::AlignTop);
+        }
         auto* fold = new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(
                                                open ? u"chevron-down" : u"chevron-right")),
                                            open ? tr("Hide criteria") : tr("Show criteria"), this);

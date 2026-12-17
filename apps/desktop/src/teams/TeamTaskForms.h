@@ -23,6 +23,7 @@ class TeamDirectory;
 //   a question.
 // - Close findings: every open review finding, of any severity, accepted or handed over to
 //   another task with a criterion for it, with a note.
+// - Remove a step: one step of a task with several, with its criteria, from the task dialog.
 // - New task: from the team page.
 // Each sends one command under its key (TeamCommands), shows a refusal beside its buttons and
 // closes when the daemon accepts.
@@ -37,6 +38,9 @@ class TeamTaskForms final {
                                     const QString& taskId);
     static faifo::Dialog* openFindings(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
                                        const QString& taskId);
+    // `step` is the step's index in the task, from 0.
+    static faifo::Dialog* openStepRemoval(QWidget* anchor, TeamDirectory* teams,
+                                          const QString& teamId, const QString& taskId, int step);
 
     // The open findings of a task's review record (`review_findings`), as the dialog lists them.
     [[nodiscard]] static QList<QJsonObject> openFindingsOf(const QJsonObject& task);

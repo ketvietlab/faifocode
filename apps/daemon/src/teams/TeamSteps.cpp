@@ -103,6 +103,16 @@ void append(Task& task, const Step& step, const QList<Criterion>& criteria) {
     }
 }
 
+void remove(Task& task, const int step) {
+    if (step < 0 || step >= task.steps.size())
+        return;
+    task.steps.removeAt(step);
+    task.criteria.removeIf([step](const Criterion& criterion) { return criterion.step == step; });
+    for (Criterion& criterion : task.criteria)
+        if (criterion.step > step)
+            --criterion.step;
+}
+
 void appendCriterion(Task& task, const QString& text, const bool met) {
     task.criteria.append(
         {.text = text, .met = met, .step = static_cast<int>(task.steps.size()) - 1});

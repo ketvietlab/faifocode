@@ -651,6 +651,11 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
                                           payload.value(QStringLiteral("step")).toObject()),
                                       user),
                       taskId);
+    if (type == QStringLiteral("team.task.step.remove")) {
+        const QJsonValue step = payload.value(QStringLiteral("step"));
+        return answer(teams_->removeStep(teamId, taskId, step.isDouble() ? step.toInt() : -1, user),
+                      taskId);
+    }
     if (type == QStringLiteral("team.task.findings.close")) {
         QList<teams::TeamCoordinator::FindingClosure> closures;
         for (const QJsonValue& value : payload.value(QStringLiteral("findings")).toArray()) {

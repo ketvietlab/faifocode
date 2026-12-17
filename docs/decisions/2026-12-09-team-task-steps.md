@@ -31,6 +31,12 @@ doing it.
    - `team_task_step_add` appends a step, with its criteria, to a task that is not done.
      A task without steps first gets one step, titled after the task, that holds its
      existing criteria.
+   - `team_task_step_remove` (and the desktop's `team.task.step.remove`) removes one step,
+     with its criteria and their marks, from a task that is not done and keeps another step;
+     the steps after it move up. A task keeps at least one step: its last step's criteria
+     change through `team_task_criteria`. The history records the step's title, kind and
+     criteria. Only the leader of a team whose leader writes the requirements, or the user,
+     removes a step. A removed step that was a folded task does not bring that task back.
    - `team_task_fold` moves a To do task that never started (no owner, worktree, branch,
      commit or pull request, and no open decision about it) into another open task as its
      last step, with its criteria and their marks. Tasks that waited for the folded task wait
@@ -48,7 +54,8 @@ doing it.
    that merges on its own, or work that truly runs in parallel. The developer's assignment
    lists the criteria grouped by step and names the current step.
 6. **The desktop shows the steps.** The task dialog lists them with their criteria, the step
-   in progress open and the others collapsed; the board shows the current step under the
+   in progress open and the others collapsed, and, while the task is not done and has more
+   than one step, a remove button on each that asks before it sends `team.task.step.remove`; the board shows the current step under the
    title. As in `mockups/qt/evidence/team-epics/`, a team with any stepped task heads its
    board Epics and counts steps done instead of criteria met, and the task dialog is 768
    pixels wide with three facts to a line. The mock's state and lane badges in the dialog

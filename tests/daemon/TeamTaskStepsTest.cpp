@@ -252,6 +252,57 @@ class TeamTaskStepsTest final : public QObject {
         QCOMPARE(get(id).steps.size(), 3);
     }
 
+    void aStepIsRemovedWithItsCriteria() {
+        const QString id = stepped("Checkout");
+        QVERIFY(mark(id, 3, "user").ok());
+        QVERIFY(mark(id, 0, "user").ok());
+        const qsizetype history = get(id).history.size();
+        QVERIFY(teams_->removeStep(team_, id, 1, "lead").ok());
+        QCOMPARE(get(id).steps.size(), 2);
+        QCOMPARE(get(id).steps.at(1).title, QStringLiteral("Check it"));
+        QCOMPARE(stepsOf(id), (QList<int>{0, 0, 1}));
+        QVERIFY(get(id).criteria.at(0).met);
+        QVERIFY(get(id).criteria.at(2).met);
+        QCOMPARE(get(id).criteria.at(2).text, QStringLiteral("Tests pass"));
+        QCOMPARE(get(id).history.size(), history + 1);
+        const auto& entry = get(id).history.last();
+        QCOMPARE(entry.kind, QStringLiteral("step"));
+        QVERIFY2(entry.text.contains("Fix the finding"), qPrintable(entry.text));
+        QCOMPARE(entry.data.value("criteria").toArray(), QJsonArray{"Fixed"});
+        reopen();
+        QCOMPARE(get(id).steps.size(), 2);
+        QCOMPARE(stepsOf(id), (QList<int>{0, 0, 1}));
+        // The first step goes too; the last one stays.
+        QVERIFY(teams_->removeStep(team_, id, 0, "user").ok());
+        QCOMPARE(stepsOf(id), (QList<int>{0}));
+        QCOMPARE(get(id).steps.first().kind, step_kind::verify);
+        QCOMPARE(refusal(teams_->removeStep(team_, id, 0, "lead")),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(get(id).steps.size(), 1);
+    }
+
+    void aStepIsRemovedOnlyWhereAllowed() {
+        const QString id = stepped("Checkout");
+        QCOMPARE(refusal(teams_->removeStep(team_, id, 1, "dev1")),
+                 QStringLiteral("role_forbidden"));
+        QCOMPARE(refusal(teams_->removeStep(team_, id, 3, "lead")),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(refusal(teams_->removeStep(team_, id, -1, "lead")),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(refusal(teams_->removeStep(team_, "T-9", 0, "lead")),
+                 QStringLiteral("task_not_found"));
+        const QString plain = task("Plain");
+        QCOMPARE(refusal(teams_->removeStep(team_, plain, 0, "lead")),
+                 QStringLiteral("invalid_payload"));
+        QVERIFY(teams_
+                    ->moveTask(team_, id, state::done, "user", "Shipped elsewhere", {},
+                               /*userOverride=*/true)
+                    .ok());
+        QCOMPARE(refusal(teams_->removeStep(team_, id, 1, "user")),
+                 QStringLiteral("invalid_transition"));
+        QCOMPARE(get(id).steps.size(), 3);
+    }
+
     void replacingTheCriteriaKeepsTheirSteps() {
         const QString id = stepped("Checkout");
         QVERIFY(mark(id, 2, "user").ok());
