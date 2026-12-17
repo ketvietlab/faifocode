@@ -2752,6 +2752,8 @@ class CloudPrivacyTest final : public QObject {
         QVERIFY(Access::pins(*c.client).initialized());
 
         // A device the relay adds later, or the phone's id with substituted keys, gets nothing.
+        // The phone's keys were accepted; forget that so this list is sent its keys again.
+        Access::forgetDeliveredSessionKeys(*c.client);
         distribute({row("phone", phone), row("intruder", intruder)});
         QCOMPARE(recipients(), QStringList{"phone"});
         QVERIFY(!Access::pins(*c.client).trusts(row("phone", intruder)));

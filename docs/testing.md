@@ -2058,7 +2058,9 @@ counting, synthetic backend. Its standalone equivalent is
 fetches for heartbeat metadata, distribution, pairing and command-key lookup as
 session counts increase; cold keys and wraps commit once. It also covers aborted
 batches, unavailable reads/writes, metadata-cache rollback, current pins, competing
-store instances, and a child process denied by the held lock. Subsequent operations
+store instances, and a child process denied by the held lock. Distribution sends a key
+the relay accepted again only after the resend interval, and keys beyond one append go
+with the next heartbeat. Subsequent operations
 must observe committed mutations. Run it with the credential-store, cloud-privacy,
 trust-lifecycle, sender-cache and remote-control suites. Shared headers and CMake
 changes require the full Pro build and unfiltered suite as well.

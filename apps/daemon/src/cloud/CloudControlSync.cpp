@@ -515,7 +515,9 @@ void CloudControlClient::distributeKeys() {
             // Only devices pinned on this Mac receive session keys (#87).
             QJsonArray devices = trustedDevices(value.toArray(), fence);
             QString cryptoError;
-            const auto envelopes = sessionKeyEnvelopes(devices, true, 500, &devices, &cryptoError);
+            QStringList deliveries;
+            const auto envelopes =
+                sessionKeyEnvelopes(devices, true, 500, &devices, &cryptoError, &deliveries);
             if (!cryptoError.isEmpty()) {
                 lastError_ = cryptoError;
                 return;
@@ -525,10 +527,12 @@ void CloudControlClient::distributeKeys() {
                 return;
             request("POST", QStringLiteral("/v2/session-keys:append"),
                     QJsonObject{{QStringLiteral("envelopes"), envelopes}}, daemonToken_, {},
-                    [this, fence](const int appendStatus, const QJsonValue& appendValue,
-                                  const QString& appendError) {
+                    [this, fence, deliveries](const int appendStatus, const QJsonValue& appendValue,
+                                              const QString& appendError) {
                         if (!accountCurrent(fence))
                             return;
+                        if (appendStatus == 202 && appendError.isEmpty())
+                            noteSessionKeysDelivered(deliveries);
                         if (appendStatus != 202 || !appendError.isEmpty()) {
                             lastError_ =
                                 appendError.isEmpty()

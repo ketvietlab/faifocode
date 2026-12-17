@@ -230,6 +230,16 @@ class CloudPrivacyTestAccess {
     static DevicePins& pins(CloudControlClient& client) { return client.pins_; }
     static QString machineId(const CloudControlClient& client) { return client.machineId_; }
     static void distributeKeys(CloudControlClient& client) { client.distributeKeys(); }
+    static qsizetype deliveredSessionKeys(const CloudControlClient& client) {
+        return client.deliveredSessionKeys_.size();
+    }
+    static void expireDeliveredSessionKeys(CloudControlClient& client) {
+        for (auto& resendAt : client.deliveredSessionKeys_)
+            resendAt = QDeadlineTimer(0);
+    }
+    static void forgetDeliveredSessionKeys(CloudControlClient& client) {
+        client.deliveredSessionKeys_.clear();
+    }
     static void pairingWatchInterval(CloudControlClient& client, int milliseconds) {
         client.pairingWatchMilliseconds_ = milliseconds;
     }

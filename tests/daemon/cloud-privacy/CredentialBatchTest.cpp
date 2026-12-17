@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+#include <algorithm>
 
 using namespace faifocode::daemon;
 using Access = CloudPrivacyTestAccess;
@@ -235,6 +236,67 @@ class CredentialBatchTest final : public QObject {
         Access::distributeKeys(*f.client);
         QTRY_VERIFY(backend->reads > 0);
         QVERIFY(!f.requested("/v2/session-keys:append"));
+    }
+    void acceptedKeysAreSentAgainOnlyAfterTheResendInterval() {
+        Fixture f(200, 2);
+        const auto appended = [&f] {
+            QList<QJsonArray> sent;
+            for (qsizetype index = 0; index < f.transport.requests.size(); ++index)
+                if (f.transport.requests.at(index).url().path() == "/v2/session-keys:append")
+                    sent.append(QJsonDocument::fromJson(f.transport.bodies.at(index))
+                                    .object()
+                                    .value("envelopes")
+                                    .toArray());
+            return sent;
+        };
+        // Keys the relay refused are sent again with the next heartbeat.
+        f.reply("/v2/session-keys:append", QJsonObject{}, 500);
+        Access::distributeKeys(*f.client);
+        QTRY_VERIFY(!Access::error(*f.client).isEmpty());
+        QCOMPARE(appended().size(), 1);
+        QCOMPARE(Access::deliveredSessionKeys(*f.client), 0);
+        f.reply("/v2/session-keys:append", QJsonObject{}, 202);
+        Access::distributeKeys(*f.client);
+        QTRY_COMPARE(Access::deliveredSessionKeys(*f.client), 2);
+        QCOMPARE(appended().size(), 2);
+        QCOMPARE(appended().last().size(), 2);
+
+        // Accepted keys stay out of the next heartbeats' appends.
+        const auto listed = [&f] {
+            return std::count_if(
+                f.transport.requests.cbegin(), f.transport.requests.cend(),
+                [](const auto& request) { return request.url().path() == "/v2/devices"; });
+        };
+        const auto before = listed();
+        Access::distributeKeys(*f.client);
+        QTRY_COMPARE(listed(), before + 1);
+        QTest::qWait(100);
+        QCOMPARE(appended().size(), 2);
+
+        // After the resend interval the relay is sent them again.
+        Access::expireDeliveredSessionKeys(*f.client);
+        Access::distributeKeys(*f.client);
+        QTRY_COMPARE(appended().size(), 3);
+        QCOMPARE(appended().last().size(), 2);
+    }
+    void keysBeyondOneAppendGoWithTheNextHeartbeat() {
+        Fixture f(200, 501);
+        const auto appendSizes = [&f] {
+            QList<qsizetype> sizes;
+            for (qsizetype index = 0; index < f.transport.requests.size(); ++index)
+                if (f.transport.requests.at(index).url().path() == "/v2/session-keys:append")
+                    sizes.append(QJsonDocument::fromJson(f.transport.bodies.at(index))
+                                     .object()
+                                     .value("envelopes")
+                                     .toArray()
+                                     .size());
+            return sizes;
+        };
+        Access::distributeKeys(*f.client);
+        QTRY_COMPARE(Access::deliveredSessionKeys(*f.client), 500);
+        Access::distributeKeys(*f.client);
+        QTRY_COMPARE(Access::deliveredSessionKeys(*f.client), 501);
+        QCOMPARE(appendSizes(), (QList<qsizetype>{500, 1}));
     }
     void failedWrapCommitDoesNotApprovePairing() {
         Fixture f(200, 2);

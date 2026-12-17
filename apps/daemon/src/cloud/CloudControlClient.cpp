@@ -409,6 +409,7 @@ void CloudControlClient::signOut(LocalCallback callback) {
     registeredCloudCursors_.clear();
     forwardOnlyReleased_.clear();
     knownUploadedCursors_.clear();
+    deliveredSessionKeys_.clear();
     eventUploadLimits_.clear();
     eventUploadBackoff_.clear();
     daemonTokenExpiresAt_ = {};

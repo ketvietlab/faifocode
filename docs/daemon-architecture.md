@@ -404,6 +404,12 @@ survives the callback. This reduces repeated OS fetch/parse work while preservin
 enrollment fences, retryable storage errors and the OS-store record format. It is
 still synchronous work on the daemon thread, not an asynchronous storage API.
 
+Distribution runs after each heartbeat but sends only the wrapped keys the relay has not
+accepted in this process within the last hour: new sessions, new devices and new key
+versions go out at once, and an accepted key is sent again an hour later in case the
+relay lost it. Keys it skips are not read from the credential store. Signing out forgets
+what was accepted.
+
 Cloud identity keys, session keys, wrapped device keys and account identifiers are
 stored as one transactional record per service in the OS credential store: macOS
 Keychain or Linux Secret Service. Locked, denied or unavailable storage is an error;
