@@ -131,8 +131,10 @@ class AgentBackgroundToolsTest final : public QObject {
             QVERIFY(names.contains(QStringLiteral("background_task_") + operation));
         for (const auto operation : {"create", "list", "cancel"})
             QVERIFY(names.contains(QStringLiteral("schedule_") + operation));
-        // Messaging and work report, five managed background tools and three schedule tools.
-        QCOMPARE(names.size(), 14);
+        // Messaging and work report read/write, five managed background tools and three schedule
+        // tools.
+        QCOMPARE(names.size(), 15);
+        QVERIFY(names.contains("work_report_read"));
         QVERIFY(!names.contains("background_task_resolve_cleanup"));
         const auto instructions = agent_messaging::toolInstructions();
         QVERIFY(instructions.contains("background_task_start"));
@@ -163,7 +165,7 @@ class AgentBackgroundToolsTest final : public QObject {
             if (value.toObject().value("name") == "background_task_continue")
                 schema = value.toObject().value("inputSchema").toObject();
         }
-        QCOMPARE(count, 15);
+        QCOMPARE(count, 16);
         QVERIFY(!schema.value("additionalProperties").toBool(true));
         const auto required = schema.value("required").toArray();
         for (const auto* key : {"client_request_id", "task_id", "prompt", "timeout_ms"})
