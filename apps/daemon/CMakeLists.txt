@@ -260,8 +260,15 @@ target_include_directories(faifocode_relay_probe PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/probe>")
 faifocode_enable_warnings(faifocode_relay_probe)
 
-add_executable(faifoctl src/cli/main.cpp)
-target_link_libraries(faifoctl PRIVATE faifocode_remote faifocode_relay_probe FaifoCodeCM::core)
+add_library(faifocode_qrcodegen STATIC
+    "${PROJECT_SOURCE_DIR}/third_party/qrcodegen/qrcodegen.cpp")
+target_include_directories(faifocode_qrcodegen SYSTEM PUBLIC
+    "${PROJECT_SOURCE_DIR}/third_party/qrcodegen")
+set_target_properties(faifocode_qrcodegen PROPERTIES AUTOMOC OFF)
+
+add_executable(faifoctl src/cli/main.cpp src/cli/PairingTerminalQr.cpp)
+target_link_libraries(faifoctl PRIVATE
+    faifocode_remote faifocode_relay_probe FaifoCodeCM::core faifocode_qrcodegen)
 faifocode_enable_warnings(faifoctl)
 install(TARGETS faifoctl RUNTIME DESTINATION bin COMPONENT Runtime)
 

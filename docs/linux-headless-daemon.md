@@ -136,9 +136,20 @@ iOS can create the first conversation remotely. A retained session prevents
 unregistration. Paths are encrypted in remote metadata; the hosted service does not expose
 the filesystem path as a routing identifier.
 
-Paste the `ketplus://pair` link that `pairing create` prints into Desktop
-(Connections → Connect a Linux machine → FaifoCode Relay), or scan it in the
-mobile app. The daemon approves the claim by itself as soon as it arrives (ADR
+To pair an iPhone, run `faifoctl pairing create --qr` in your SSH terminal.
+If you run the command directly through SSH, use `ssh -t` to allocate a terminal.
+In the FaifoCode iPhone app, open the pairing scanner and point it at the QR on
+your screen. Use a UTF-8 terminal with ANSI colors and enough height to show the
+whole code. If the command reports that the terminal is too narrow, widen the
+window or reduce its font size before retrying.
+
+The QR contains the pairing secret and expires with its ticket. Scan it promptly
+in a private terminal, avoid sharing captures or recording the session, and clear
+the terminal scrollback afterward. If the ticket expires, create a new QR.
+
+For Desktop (Connections → Connect a Linux machine → FaifoCode Relay), use
+`faifoctl pairing create` to get the `ketplus://pair` link in the JSON output and
+paste it into the dialog. The daemon approves the claim by itself as soon as it arrives (ADR
 [Pairing without a second approval](decisions/2026-12-15-pairing-without-a-second-approval.md)):
 it recomputes the claim digest from the claimed keys and approves only a claim
 that matches, then pins the device on this machine. An unverified claim is never
