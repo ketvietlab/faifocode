@@ -104,6 +104,8 @@ never hidden, and it never reads This Mac.
      subcommands and options.
    - **Refresh.** Refresh comes from daemon watch events, not from a
      `QFileSystemWatcher` on This Mac.
+   - **Wire contract.** [Git integration](../git.md#linux-machine-windows-over-ssh)
+     lists the supported command forms and error and byte encoding rules.
 3. **Editor (phase 3).**
    - **Interface.** `core/` gains a workspace file system interface: stat,
      list, read, write (atomic, against an expected revision), rename, remove,

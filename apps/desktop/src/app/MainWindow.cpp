@@ -393,12 +393,13 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     connect(git_, &GitService::diffReady, this,
             [this](const QString& path, const GitDiffMode mode, const QString& diff,
                    const QString& error) {
-                const bool fromAgent = agentDiffRequests_.remove(normalizedPath(path));
+                const bool fromAgent = agentDiffRequests_.remove(gitPathForWindow(path));
                 if (!error.isEmpty()) {
                     // Routine (outside the repository, git stderr): no modal dialog.
                     statusBar()->showMessage(
                         QStringLiteral("Unable to show Git diff: %1").arg(error), 6000);
-                } else if (diff.isEmpty() && fromAgent && QFileInfo(path).isFile()) {
+                } else if (diff.isEmpty() && fromAgent && !machine_.isRemote() &&
+                           QFileInfo(path).isFile()) {
                     openFile(path);
                 } else if (diff.isEmpty()) {
                     statusBar()->showMessage(QStringLiteral("No changes for this file."), 3000);
@@ -573,6 +574,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         workspaceRoot_ = QDir::cleanPath(folderPath);
         repositoryDisplayRoot_ = machineRepositoryByWorktree_.value(workspaceRoot_, workspaceRoot_);
         fileContextRoot_.clear();
+        git_->setWorkspacePath(workspaceRoot_);
         if (explorer_ != nullptr)
             explorer_->setRootPath(workspaceRoot_);
         scheduleSidebarRefresh(true);

@@ -420,8 +420,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   window instead (`MachineWindows`), with the Agent Workspace and sidebar over
   that machine's daemon, Add repository on the machine and the Chat view.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
-  `fs.*` operations (`fs/1`); Git, Search, Quick Open, file watching and the
-  terminal there are later phases.
+  `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
+  daemon over the same owner socket (`git/1`). Search, Quick Open, file watching
+  and the terminal are later phases.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores

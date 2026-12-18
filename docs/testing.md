@@ -834,11 +834,19 @@ the open machine picker for each route (the PR evidence under
 to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
-the daemon and open a file that saves back to the machine, whose Source Control and Git
-view refuse, whose Add
+the daemon and open a file that saves back to the machine. Source Control and Git
+View show the SSH checkout, diff the saved file, stage it and commit the index. Add
 repository registers a checkout on the machine (and keeps the dialog for a
 folder that is not a checkout's root), and which closes when Connections
 removes the machine.
+
+The Git owner test covers argument and checkout refusal, linked checkout discovery,
+binary index content and staging and committing in a temporary repository.
+`GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
+two machines the same pathname and checks the actual local file and index.
+The paired Control v2 fixture sends authenticated file requests after an owner
+save and checks paging, search, file, diff, stale revision, ignored data and
+refusal of `fs.write` and `git.run`.
 
 `faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's

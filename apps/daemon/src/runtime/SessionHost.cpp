@@ -1,5 +1,6 @@
 #include "runtime/SessionHost.h"
 #include "workspace/OwnerWorkspaceFiles.h"
+#include "workspace/OwnerWorkspaceGit.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -347,6 +348,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
     workspaceRepositoryGit_.setMaxThreadCount(1);
+    ownerWorkspaceGit_.setMaxThreadCount(4);
     teamRemote_.setMaxThreadCount(1);
     workspacePullRequestPool_.setMaxThreadCount(2);
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
@@ -579,6 +581,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
     // Durable allocation receipts provide idempotency scoped to their owner, rather than
     // the ordinary global command-result cache. Authorize before any cache lookup.
+    if (type == "git.run")
+        return localClient(clientId)
+                   ? error("async_required", "Git requires deferred dispatch.")
+                   : error("forbidden", "Git requires the machine's local socket.");
     if (type == "session.prepare")
         return prepareSession(request);
     if (type == "session.prepare.cancel")
@@ -2165,6 +2171,33 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     const auto type = request.value("message_type").toString();
+    if (type == "git.run") {
+        if (!localClient(clientId)) {
+            done(error("forbidden", "Git requires the machine's local socket."));
+            return;
+        }
+        const QPointer<SessionHost> host(this);
+        const auto roots = journal_->worktreePaths();
+        const auto payload = request.value("payload").toObject();
+        const bool started = ownerWorkspaceGit_.tryStart([host, roots, payload, done] {
+            const auto reply = runOwnerWorkspaceGit(roots, payload);
+            if (host)
+                QMetaObject::invokeMethod(
+                    host.data(),
+                    [host, done, reply, payload] {
+                        if (!host)
+                            return;
+                        done(reply);
+                        if (reply.value("changed").toBool())
+                            emit host->noticeReady("workspace.git.changed",
+                                                   {{"path", payload.value("path")}});
+                    },
+                    Qt::QueuedConnection);
+        });
+        if (!started)
+            done(error("git_busy", "Git is busy on this machine. Refresh and try again."));
+        return;
+    }
     if (type == QStringLiteral("pull_requests.get")) {
         if (localClient(clientId))
             readWorkspacePullRequests(request.value("payload").toObject(), std::move(done));

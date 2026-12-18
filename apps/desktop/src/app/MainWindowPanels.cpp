@@ -52,17 +52,6 @@
 #include <algorithm>
 
 namespace faifocode {
-namespace {
-QString normalizedPath(const QString& path) {
-    if (path.isEmpty()) {
-        return {};
-    }
-    const QFileInfo file(path);
-    const QString canonical = file.canonicalFilePath();
-    return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
-}
-
-} // namespace
 
 MarkdownPreviewPane* MainWindow::ensureMarkdownPreview() {
     if (markdownPreview_ != nullptr) {
@@ -350,8 +339,12 @@ bool MainWindow::showAgentFile(const QString& filePath) {
     if (compactConversationWindow_)
         setCompactConversationWindow(false);
     auto* detailTabs = ensureAgentDetailTabs();
-    const QString absolutePath = normalizedPath(filePath);
+    const QString absolutePath = gitPathForWindow(filePath);
     if (ImageView::canShow(absolutePath)) {
+        if (machine_.isRemote()) {
+            statusBar()->showMessage(tr("Images do not open from a Linux machine yet."), 6000);
+            return true;
+        }
         if (auto* existing = ImageView::findIn(detailTabs, absolutePath)) {
             existing->reload();
             detailTabs->setCurrentWidget(existing);
@@ -374,7 +367,7 @@ bool MainWindow::showAgentFile(const QString& filePath) {
     for (int index = 0; index < detailTabs->count(); ++index) {
         auto* existing = qobject_cast<EditorWidget*>(detailTabs->widget(index));
         if (existing != nullptr && !existing->document().isUntitled() &&
-            normalizedPath(existing->document().filePath()) == absolutePath) {
+            gitPathForWindow(existing->document().filePath()) == absolutePath) {
             const auto refreshed = existing->refreshFromDisk();
             if (!refreshed.ok)
                 QMessageBox::warning(this, QStringLiteral("Unable to refresh file"),
@@ -408,10 +401,10 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
         return false;
     }
     auto* detailTabs = ensureAgentDetailTabs();
-    const QString absolutePath = normalizedPath(filePath);
+    const QString absolutePath = gitPathForWindow(filePath);
     for (int index = 0; index < detailTabs->count(); ++index) {
         auto* existing = qobject_cast<GitDiffView*>(detailTabs->widget(index));
-        if (existing != nullptr && normalizedPath(existing->filePath()) == absolutePath &&
+        if (existing != nullptr && gitPathForWindow(existing->filePath()) == absolutePath &&
             existing->mode() == mode) {
             existing->setDiff(absolutePath, mode, diff, theme_.palette());
             existing->applyColorScheme(theme_.colorScheme());
@@ -423,10 +416,12 @@ bool MainWindow::showAgentDiff(const QString& filePath, const GitDiffMode mode,
     }
 
     auto* diffView = new GitDiffView(detailTabs);
+    diffView->setRemoteFile(machine_.isRemote());
     diffView->applyEditorSettings(appearanceSettings_.editor);
     diffView->setDiff(absolutePath, mode, diff, theme_.palette());
     diffView->applyColorScheme(theme_.colorScheme());
-    connect(diffView, &GitDiffView::openFileRequested, this, &MainWindow::openFile);
+    connect(diffView, &GitDiffView::openFileRequested, this,
+            machine_.isRemote() ? &MainWindow::openFileInEditorView : &MainWindow::openFile);
     connect(diffView, &GitDiffView::refreshRequested, this,
             [this](const QString& path, const GitDiffMode requestedMode) {
                 requestFileDiff(path, requestedMode);

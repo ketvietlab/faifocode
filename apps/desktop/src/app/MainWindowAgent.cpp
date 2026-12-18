@@ -178,33 +178,33 @@ void MainWindow::ensureAgentWorkspace() {
             [owner = static_cast<QObject*>(this)] { WaitingBadge::instance().forget(owner); });
     setupSidebarStorage();
     setupSidebarAccount();
-    connect(
-        agentManager_, &AgentSessionManager::executionContextChanged, this,
-        [this](const QString& path, const QString& conversation, const QString& branch,
-               const QString& executionPath, qint64 revision) {
-            if (agentWorkspace_->activePath() == path &&
-                agentManager_->activeConversationId(path) == conversation) {
-                agentWorkspace_->setExecutionBranch(branch, executionPath, revision);
-                // T-92: the execution context only; the conversation's sidebar group stays
-                // the repository it was created in.
-                agentWorkspace_->setRepositoryName(
-                    QFileInfo(machine_.isRemote()
-                                  ? machineRepositoryByWorktree_.value(
-                                        QDir::cleanPath(executionPath), executionPath)
-                                  : sidebarRepositoryForPath(executionPath))
-                        .fileName());
-                if (normalizedPath(executionPath) !=
-                    normalizedPath(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
-                    setFileContextWorktree(executionPath);
-                scheduleSidebarRefresh(true);
-                agentWorkspace_->setSessionState(agentManager_->title(path),
-                                                 agentManager_->worktreeExists(executionPath)
-                                                     ? agentManager_->status(path)
-                                                     : QStringLiteral("Worktree missing"),
-                                                 agentManager_->isRunning(path));
-                agentWorkspace_->setWorkingDetail(agentManager_->workingDetail(path));
-            }
-        });
+    connect(agentManager_, &AgentSessionManager::executionContextChanged, this,
+            [this](const QString& path, const QString& conversation, const QString& branch,
+                   const QString& executionPath, qint64 revision) {
+                if (agentWorkspace_->activePath() == path &&
+                    agentManager_->activeConversationId(path) == conversation) {
+                    agentWorkspace_->setExecutionBranch(branch, executionPath, revision);
+                    // T-92: the execution context only; the conversation's sidebar group stays
+                    // the repository it was created in.
+                    agentWorkspace_->setRepositoryName(
+                        QFileInfo(machine_.isRemote()
+                                      ? machineRepositoryByWorktree_.value(
+                                            QDir::cleanPath(executionPath), executionPath)
+                                      : sidebarRepositoryForPath(executionPath))
+                            .fileName());
+                    if (gitPathForWindow(executionPath) !=
+                        gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
+                                                                    : fileContextRoot_))
+                        setFileContextWorktree(executionPath);
+                    scheduleSidebarRefresh(true);
+                    agentWorkspace_->setSessionState(agentManager_->title(path),
+                                                     agentManager_->worktreeExists(executionPath)
+                                                         ? agentManager_->status(path)
+                                                         : QStringLiteral("Worktree missing"),
+                                                     agentManager_->isRunning(path));
+                    agentWorkspace_->setWorkingDetail(agentManager_->workingDetail(path));
+                }
+            });
     connect(agentWorkspace_, &AgentWorkspaceView::compactWindowRequested, this,
             [this] { setCompactConversationWindow(!compactConversationWindow_); });
     connect(agentWorkspace_, &AgentWorkspaceView::titleBandRequested, this,

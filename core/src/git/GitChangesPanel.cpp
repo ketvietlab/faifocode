@@ -1,4 +1,5 @@
 #include "git/GitChangesPanel.h"
+#include "core/WorkspaceFileSystem.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
@@ -468,6 +469,15 @@ void GitChangesPanel::addGroup(const QString& title, const QVector<const GitFile
     addFolder(group, root, 0, {});
 }
 
+void GitChangesPanel::setFileSystem(WorkspaceFileSystem* fileSystem) { fileSystem_ = fileSystem; }
+
+bool GitChangesPanel::openable(const QString& path) const {
+    if (!fileSystem_)
+        return QFileInfo::exists(path);
+    const auto status = fileSystem_->stat(path);
+    return status.ok && status.exists && !status.directory;
+}
+
 void GitChangesPanel::showContextMenu(const QPoint& position) {
     auto* item = tree_->itemAt(position);
     if (!isFile(item)) {
@@ -483,9 +493,9 @@ void GitChangesPanel::showContextMenu(const QPoint& position) {
     connect(diffAction, &QAction::triggered, this,
             [this, path, mode] { emit diffRequested(path, mode); });
     auto* openAction = menu.addAction(QStringLiteral("Open File"));
-    openAction->setEnabled(QFileInfo::exists(path));
+    openAction->setEnabled(openable(path));
     connect(openAction, &QAction::triggered, this, [this, path] {
-        if (QFileInfo::exists(path))
+        if (openable(path))
             emit fileOpenRequested(path);
     });
     auto* stageAction =
@@ -497,7 +507,7 @@ void GitChangesPanel::showContextMenu(const QPoint& position) {
         else
             emit stageRequested(path);
     });
-    if (mode != GitDiffMode::Staged) {
+    if (!fileSystem_ && mode != GitDiffMode::Staged) {
         const bool untracked = item->data(0, untrackedRole).toBool();
         auto* discardAction = menu.addAction(tr("Discard Changes"));
         discardAction->setEnabled(!mutationRunning_);
@@ -534,7 +544,7 @@ void GitChangesPanel::openItem(QTreeWidgetItem* item) {
         return;
     }
     const QString path = item->data(0, pathRole).toString();
-    if (QFileInfo::exists(path)) {
+    if (openable(path)) {
         emit fileOpenRequested(path);
     }
 }

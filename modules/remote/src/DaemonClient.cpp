@@ -272,7 +272,7 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
     }
     const auto sequence = ++nextSequence_;
     QueuedCall call{messageId, type, payload, sessionId, generation, std::move(callback), sequence};
-    const bool fileOperation = type.startsWith(QStringLiteral("fs."));
+    const bool fileOperation = type.startsWith(QStringLiteral("fs.")) || type == "git.run";
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
         type == QStringLiteral("session.decision.answer") || fileOperation) {
@@ -315,6 +315,8 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
     if (callback)
         callback({}, type == "session.decision.answer"
                          ? QStringLiteral("No reply confirmation. Retry the same action.")
+                     : type == "git.run"
+                         ? QStringLiteral("Git did not answer in time. Refresh before retrying.")
                      : type.startsWith(QStringLiteral("fs."))
                          ? QStringLiteral("The machine did not answer in time. Check the file "
                                           "there before you try again.")

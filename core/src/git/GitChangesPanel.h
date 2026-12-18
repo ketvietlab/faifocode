@@ -19,12 +19,15 @@ class QTreeWidgetItem;
 
 namespace faifocode {
 
+class WorkspaceFileSystem;
+
 class GitChangesPanel final : public QWidget {
     Q_OBJECT
 
   public:
     explicit GitChangesPanel(QWidget* parent = nullptr);
 
+    void setFileSystem(WorkspaceFileSystem* fileSystem);
     void setSnapshot(const GitSnapshot& snapshot);
     void focusChanges();
     void setMutationRunning(bool running);
@@ -47,6 +50,8 @@ class GitChangesPanel final : public QWidget {
     void showContextMenu(const QPoint& position);
     void requestItemDiff(QTreeWidgetItem* item);
     void openItem(QTreeWidgetItem* item);
+    [[nodiscard]] bool openable(const QString& path) const;
+    WorkspaceFileSystem* fileSystem_{nullptr};
 
     void createCommitControls(QVBoxLayout* layout);
     void updateCommitEnabled();

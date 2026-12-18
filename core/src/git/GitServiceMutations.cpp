@@ -6,7 +6,7 @@ namespace faifocode {
 void GitService::stageFile(const QString& path) { mutateFile(path, true); }
 void GitService::unstageFile(const QString& path) { mutateFile(path, false); }
 void GitService::mutateFile(const QString& path, bool stage) {
-    const QString absolutePath = canonicalEntryPath(path);
+    const QString absolutePath = resolveEntryPath(path);
     const QString relative = QDir(repositoryRoot_).relativeFilePath(absolutePath);
     const auto found = std::find_if(
         snapshot_.files.cbegin(), snapshot_.files.cend(), [&](const GitFileStatus& file) {
@@ -32,6 +32,11 @@ void GitService::mutateFile(const QString& path, bool stage) {
 }
 void GitService::discardFile(const QString& path) {
     const QString operation = QStringLiteral("discard");
+    if (runner_) {
+        emit mutationFinished(operation, false,
+                              tr("Discard Changes is unavailable on this machine."));
+        return;
+    }
     const QString absolutePath = canonicalEntryPath(path);
     const QString relative = QDir(repositoryRoot_).relativeFilePath(absolutePath);
     const auto found = std::find_if(snapshot_.files.cbegin(), snapshot_.files.cend(),

@@ -1,6 +1,8 @@
+#include "DaemonClient.h"
 #include "FaifoAppearance.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
@@ -117,10 +119,9 @@ void MainWindow::installConversationViewActions(QMenu* viewMenu) {
 }
 
 bool MainWindow::conversationViewsAvailable() const {
-    // A remote machine's conversation has its own workspace and keeps the chat.
-    // ADR 0144: a machine window keeps the chat until Git and the editor reach the machine.
-    return agentWorkspace_ != nullptr && selectedMachineId_ == QStringLiteral("local") &&
-           !machine_.isRemote() && !agentWorkspace_->transcriptOnly();
+    return agentWorkspace_ != nullptr &&
+           (machine_.isRemote() || selectedMachineId_ == QStringLiteral("local")) &&
+           !agentWorkspace_->transcriptOnly();
 }
 
 QString MainWindow::conversationViewKey() const {
@@ -137,12 +138,18 @@ View MainWindow::conversationView() const {
 }
 
 void MainWindow::showConversationView(const View view, const bool fillEditor) {
-    // ADR 0144: a machine window offers the switch, but Git and Editor wait for Git and the
-    // files to reach the machine; the switch stays on Chat.
-    if (view != View::Chat &&
-        refuseOnMachine(view == View::Git ? tr("Git View") : tr("Editor View"))) {
-        applyConversationView();
-        return;
+    if (machine_.isRemote() && view != View::Chat) {
+        QString reason;
+        if (view == View::Git) {
+            reason = machineGitUnavailableReason();
+        } else if (!MachineFileSystem::supportedBy(machine_.daemon)) {
+            reason = tr("Update FaifoEngine on this machine.");
+        }
+        if (!reason.isEmpty() &&
+            refuseOnMachine(view == View::Git ? tr("Git View") : tr("Editor View"), reason)) {
+            applyConversationView();
+            return;
+        }
     }
     if (compactConversationWindow_ && view != View::Chat)
         setCompactConversationWindow(false);
@@ -164,7 +171,10 @@ void MainWindow::showConversationView(const View view, const bool fillEditor) {
     applyConversationView();
     if (view == View::Editor && fillEditor &&
         (agentDetailTabs_ == nullptr || agentDetailTabs_->count() == 0)) {
-        // The editor never opens empty: the conversation's first changed file, or its changes.
+        // The machine editor starts with its Explorer. Local windows can also
+        // open the first changed file or the conversation's changes.
+        if (machine_.isRemote())
+            return;
         const QDir root(gitSnapshot_.repositoryRoot);
         for (const auto& file : std::as_const(gitSnapshot_.files)) {
             const QString path = root.filePath(file.path);
@@ -195,9 +205,7 @@ void MainWindow::applyConversationView() {
     if (agentWorkspace_ == nullptr)
         return;
     const View view = conversationView();
-    // A machine window shows the switch too; showConversationView refuses its Git and Editor.
-    const bool switchShown =
-        conversationViewsAvailable() || (machine_.isRemote() && !agentWorkspace_->transcriptOnly());
+    const bool switchShown = conversationViewsAvailable();
     agentWorkspace_->setConversationView(conversation_view::name(view),
                                          switchShown && !compactConversationWindow_);
     for (QAction* action : std::as_const(conversationViewActions_)) {
@@ -310,13 +318,17 @@ void MainWindow::scheduleConversationViewLayout() {
 bool MainWindow::showConversationSourceControl() {
     // Source Control lives in the conversation's Git view; a folder without Git, or a remote
     // machine, keeps the Source Control screen.
-    if (selectedMachineId_ != QStringLiteral("local") || !gitSnapshot_.isRepository())
+    if (!conversationViewsAvailable() || !gitSnapshot_.isRepository())
         return false;
     showConversationView(View::Git);
     return conversationView() == View::Git;
 }
 
 void MainWindow::openFileInEditorView(const QString& filePath) {
+    if (machine_.isRemote() && !MachineFileSystem::supportedBy(machine_.daemon)) {
+        refuseOnMachine(tr("Editor View"), tr("Update FaifoEngine on this machine."));
+        return;
+    }
     if (agentWorkspaceMode_ && conversationViewsAvailable())
         showConversationView(View::Editor, false);
     openFile(filePath);
