@@ -5,14 +5,13 @@
 #include "app/SettingsStoragePage.h"
 #include "app/SettingsTeamsPage.h"
 #include "app/SettingsWorkspace.h"
-#include "runners/SettingsRunnersPage.h"
 
 namespace faifocode {
 
 class SettingsDialog;
 
 // Pro's Settings: the shared page (core SettingsWorkspace) with Conversation width on
-// Typography and Pro's sections: Account & devices, Teams, Runners, Browser,
+// Typography and Pro's sections: Account & devices, Teams, Browser,
 // Computer use, Providers, Archived, Storage and Updates.
 class SettingsWorkspacePage final : public SettingsWorkspace {
     Q_OBJECT
@@ -23,15 +22,13 @@ class SettingsWorkspacePage final : public SettingsWorkspace {
                                    QWidget* parent = nullptr,
                                    SettingsClaudeCredentials::Requester credentials = {},
                                    SettingsStoragePage::Requester storage = {},
-                                   SettingsTeamsPage::Requester teams = {},
-                                   runners::Requester runners = {});
+                                   SettingsTeamsPage::Requester teams = {});
 
     // Reads remote.status for Account & devices.
     void setAccountStatusReader(SettingsAccountPage::StatusReader reader) {
         account_->setStatusReader(std::move(reader));
     }
     void refreshAccount() { account_->refresh(); }
-    [[nodiscard]] SettingsRunnersPage* runnersPage() const { return runners_; }
 
   signals:
     void accountDevicesRequested();
@@ -43,7 +40,6 @@ class SettingsWorkspacePage final : public SettingsWorkspace {
     void addConversationWidth();
 
     SettingsAccountPage* account_{nullptr};
-    SettingsRunnersPage* runners_{nullptr};
 };
 
 } // namespace faifocode

@@ -18,7 +18,7 @@
 
 namespace faifocode::remote::ssh::testing {
 
-inline constexpr auto token = "remote-daemon-token";
+inline constexpr auto token = "fixture-daemon-token-for-local-hello";
 
 // The remote daemon: answers daemon.hello with a host key fingerprint and records the rest.
 class FakeDaemon final : public QObject {

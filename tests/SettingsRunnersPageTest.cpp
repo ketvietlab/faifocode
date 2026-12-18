@@ -1,4 +1,4 @@
-// Settings → Runners: the account's runners with their relation to this computer, the row
+// Standalone Runners settings: the account's runners with their relation to this computer, the row
 // actions behind their confirmations, and adding a runner with a pairing token that only a
 // click approves. Run with QT_QPA_PLATFORM=offscreen.
 #include "runners/SettingsRunnersPage.h"
@@ -10,7 +10,7 @@
 #include "FaifoEmptyState.h"
 #include "FaifoTextField.h"
 #include "app/SettingsDialog.h"
-#include "app/SettingsWorkspacePage.h"
+#include "app/SettingsWorkspace.h"
 #include "runners/RunnerPairingDialog.h"
 #include "runners/RunnerRowWidget.h"
 #include "ui/Theme.h"
@@ -655,13 +655,16 @@ class SettingsRunnersPageTest final : public QObject {
         const qreal zoom = appearance.zoom();
         const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
         FakeDaemon daemon;
-        auto* dialog = new SettingsDialog(AppearanceSettings{}, theme);
-        SettingsWorkspacePage shell(dialog, {}, nullptr, {}, {}, {}, daemon.requester());
+        struct RunnerSettingsHost final : SettingsWorkspace {
+            using SettingsWorkspace::addSection;
+            using SettingsWorkspace::SettingsWorkspace;
+        };
+        RunnerSettingsHost shell(new SettingsDialog(AppearanceSettings{}, theme), {}, {});
+        auto* page = new SettingsRunnersPage(daemon.requester(), &shell);
+        shell.addSection(QStringLiteral("Runners"), QStringLiteral("runners"), page, false);
         shell.resize(1200, 800);
         shell.show();
         shell.showSection("runners");
-        auto* page = shell.runnersPage();
-        QVERIFY(page);
         QTRY_VERIFY(page->isVisible());
         QTRY_COMPARE(page->rows().size(), 3);
         const QString capture = qEnvironmentVariable("FAIFOCODE_RUNNERS_CAPTURE");
@@ -678,7 +681,7 @@ class SettingsRunnersPageTest final : public QObject {
         theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
         for (const qreal step : {1.25, 1.5, 1.0}) {
             appearance.setZoom(step);
-            QCOMPARE(shell.runnersPage(), page);
+            QCOMPARE(shell.findChild<SettingsRunnersPage*>(), page);
             QCOMPARE(page->rows().first(), first);
         }
         auto* pairing = startPairing(*page);
