@@ -113,23 +113,31 @@ class TeamRemoteTest final : public QObject {
         return path;
     }
 
-    QJsonObject createPayload(Fixture& fixture) {
-        return {{"repository", repository(fixture)},
-                {"name", "Shop"},
-                {"goal", "Ship the shop"},
-                {"integration_branch", "integration"},
-                {"merge_policy", "leader"},
-                {"plan",
-                 QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
-                             {"developers",
-                              QJsonObject{{"count", 1},
-                                          {"provider", "codex"},
-                                          {"members", QJsonArray{QJsonObject{{"lane", "Web"}}}}}},
-                             {"reviewer", QJsonObject{{"provider", "claude"}}}}}};
+    QJsonObject createPayload(Fixture& fixture,
+                              const QString& reviewerProvider = QStringLiteral("claude")) {
+        QJsonObject payload{
+            {"repository", repository(fixture)},
+            {"name", "Shop"},
+            {"goal", "Ship the shop"},
+            {"integration_branch", "integration"},
+            {"merge_policy", "leader"},
+            {"plan",
+             QJsonObject{
+                 {"leader", QJsonObject{{"provider", "claude"}}},
+                 {"developers", QJsonObject{{"count", 1},
+                                            {"provider", "codex"},
+                                            {"members", QJsonArray{QJsonObject{{"lane", "Web"}}}}}},
+                 {"reviewer", QJsonObject{{"provider", reviewerProvider}}}}}};
+        if (reviewerProvider == QStringLiteral("codex")) {
+            payload.insert("execution_policy", "full");
+            payload.insert("risk_acknowledged", true);
+        }
+        return payload;
     }
 
-    Team create(Fixture& fixture) {
-        const QJsonObject created = phone(fixture, "team.create", createPayload(fixture));
+    Team create(Fixture& fixture, const QString& reviewerProvider = QStringLiteral("claude")) {
+        const QJsonObject created =
+            phone(fixture, "team.create", createPayload(fixture, reviewerProvider));
         const QJsonObject team = created.value("team").toObject();
         Team result{.id = team.value("id").toString()};
         for (const QJsonValue& value : team.value("members").toArray()) {
@@ -1185,7 +1193,7 @@ class TeamRemoteTest final : public QObject {
     void ownerControlsUpdateStepCloseAndReviewThroughRemote() {
         Fixture fixture;
         QVERIFY(fixture.open());
-        const Team team = create(fixture);
+        const Team team = create(fixture, QStringLiteral("codex"));
         QVERIFY(!team.id.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.leader, "turn.completed") >= 1, 8000);
         QVERIFY(phone(fixture, "team.update",
@@ -1375,7 +1383,7 @@ class TeamRemoteTest final : public QObject {
             QJsonDocument(QJsonObject{{"version", 1}, {"findings", QJsonArray{finding}}})
                 .toJson(QJsonDocument::Compact) +
             "\n```\nVerdict: findings";
-        QFile replyFile(fixture.claudeLog + QStringLiteral(".reply"));
+        QFile replyFile(fixture.codexLog + QStringLiteral(".reply"));
         QVERIFY(replyFile.open(QIODevice::WriteOnly));
         QCOMPARE(replyFile.write(reviewReply), reviewReply.size());
         replyFile.close();

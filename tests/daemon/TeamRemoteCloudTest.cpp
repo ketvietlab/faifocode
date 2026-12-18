@@ -131,23 +131,26 @@ struct Relay final {
         return QJsonDocument::fromJson(plaintext).object();
     }
 
-    bool createTeam() {
+    bool createTeam(const QString& reviewerProvider = QStringLiteral("claude")) {
         const QString repository = fixture.directory.filePath("shop");
         QDir().mkpath(repository);
         git(repository, {"init", "-q", "-b", "integration"});
         git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
                          "--allow-empty", "-m", "start"});
-        const QJsonObject created = fixture.host->handleCommand(
-            request("team.create",
-                    {{"repository", repository},
-                     {"name", "Secret shop"},
-                     {"goal", "A goal the relay never reads"},
-                     {"integration_branch", "integration"},
-                     {"plan",
-                      QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
-                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
-                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
-            "desktop-test");
+        QJsonObject payload{
+            {"repository", repository},
+            {"name", "Secret shop"},
+            {"goal", "A goal the relay never reads"},
+            {"integration_branch", "integration"},
+            {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                 {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                 {"reviewer", QJsonObject{{"provider", reviewerProvider}}}}}};
+        if (reviewerProvider == QStringLiteral("codex")) {
+            payload.insert("execution_policy", "full");
+            payload.insert("risk_acknowledged", true);
+        }
+        const QJsonObject created =
+            fixture.host->handleCommand(request("team.create", payload), "desktop-test");
         team = created.value("team").toObject().value("id").toString();
         for (const QJsonValue& value :
              created.value("team").toObject().value("members").toArray()) {
@@ -496,7 +499,7 @@ class TeamRemoteCloudTest final : public QObject {
 
         Relay relay;
         QVERIFY(relay.open());
-        QVERIFY(relay.createTeam());
+        QVERIFY(relay.createTeam(QStringLiteral("codex")));
         QTRY_VERIFY_WITH_TIMEOUT(relay.fixture.count(relay.leader, "turn.completed") >= 1, 8000);
         QVERIFY(relay
                     .run(relay.command("pause-team", "team.update", "teams.write"),
@@ -624,7 +627,7 @@ class TeamRemoteCloudTest final : public QObject {
                                                                 {"mandatory_rule", false}}}}})
                 .toJson(QJsonDocument::Compact) +
             "\n```\nVerdict: findings";
-        QFile replyFile(relay.fixture.claudeLog + QStringLiteral(".reply"));
+        QFile replyFile(relay.fixture.codexLog + QStringLiteral(".reply"));
         QVERIFY(replyFile.open(QIODevice::WriteOnly));
         QCOMPARE(replyFile.write(findingsReply), findingsReply.size());
         replyFile.close();
@@ -640,8 +643,9 @@ class TeamRemoteCloudTest final : public QObject {
                           {"expected_revision", relay.revision()}})
                     .value("ok")
                     .toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(taskDetail("T-2").value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(localT2().value("state").toString(),
                                   QStringLiteral("in_progress"), 15000);
+        QCOMPARE(taskDetail("T-2").value("state").toString(), QStringLiteral("in_progress"));
         QVERIFY(relay
                     .run(relay.command("pause-after-review", "team.update", "teams.write"),
                          {{"team_id", relay.team},
