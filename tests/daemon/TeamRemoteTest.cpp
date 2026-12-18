@@ -1326,10 +1326,21 @@ class TeamRemoteTest final : public QObject {
                        {"expected_revision", revision(fixture, team.id)}})
                     .value("ok")
                     .toBool());
-        QTRY_VERIFY_WITH_TIMEOUT(!taskDetail("T-2").value("worktree").toString().isEmpty(), 10000);
-        const auto* storedT2 = fixture.host->teams()->team(team.id.toLongLong())->task("T-2");
-        QVERIFY(storedT2 != nullptr);
-        const QString wt2 = storedT2->worktree;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !local(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-2"}})
+                 .value("task")
+                 .toObject()
+                 .value("worktree")
+                 .toString()
+                 .isEmpty(),
+            10000);
+        const QString wt2 =
+            local(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-2"}})
+                .value("task")
+                .toObject()
+                .value("worktree")
+                .toString();
+        QVERIFY(!wt2.isEmpty());
         QVERIFY(fixture
                     .agents(team.developer, "agents.team_task_update",
                             {{"task_id", "T-2"},

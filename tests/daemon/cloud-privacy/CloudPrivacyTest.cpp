@@ -4129,22 +4129,22 @@ class CloudPrivacyTest final : public QObject {
                  QJsonObject{{"id", "hold"}, {"label", "Hold"}, {"reply", "Hold release."}}}}};
         {
             LocalJournal seed(dbPath);
-            QVERIFY(seed.upsertSession({"session-synthetic",
-                                        dir.path(),
-                                        "claude",
-                                        "thread-synthetic",
-                                        {},
-                                        "ready",
-                                        1,
-                                        1,
-                                        1,
-                                        true}));
-            QVERIFY(seed.appendEvent(QStringLiteral("session-synthetic"), 1, 1,
+            StoredSession stored;
+            stored.id = QStringLiteral("session-synthetic");
+            stored.worktreePath = dir.path();
+            stored.adapter = QStringLiteral("claude");
+            stored.threadId = QStringLiteral("thread-synthetic");
+            stored.state = QStringLiteral("ready");
+            stored.generation = 1;
+            stored.lastCursor = 1;
+            stored.currentTurnSequence = 1;
+            QVERIFY(seed.upsertSession(stored));
+            QVERIFY(seed.setSessionAwaitingReply(QStringLiteral("session-synthetic"), 1, true));
+            QVERIFY(seed.appendEvent(QStringLiteral("session-synthetic"), 1,
                                      QStringLiteral("turn.completed"),
                                      {{"status", "completed"},
                                       {"awaiting_reply", true},
-                                      {"decision_request", decisionRequest}},
-                                     QStringLiteral("2026-12-18T10:00:00.000Z")));
+                                      {"decision_request", decisionRequest}}) > 0);
         }
 
         Context c(dbPath, dir.path());

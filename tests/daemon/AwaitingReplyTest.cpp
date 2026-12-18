@@ -676,13 +676,14 @@ class AwaitingReplyTest final : public QObject {
             {"expected_context_revision", decision.value("context_revision")},
             {"choice_id", "allow"}};
         const auto verifiedCloud = [&](const QJsonObject& payload, const QString& sessionId,
-                                       const qint64 generation) {
+                                       const qint64 generation) -> QJsonObject {
             auto req = request(operation, payload, sessionId, generation);
             req.insert(QStringLiteral("_verified_sender_device_id"), QStringLiteral("phone-1"));
             QJsonObject reply;
             fixture.host->handleCommandDeferred(req, QStringLiteral("cloud-control-v2"),
                                                 [&reply](const QJsonObject& r) { reply = r; });
-            QTRY_VERIFY(!reply.isEmpty());
+            if (!QTest::qWaitFor([&reply] { return !reply.isEmpty(); }, 5000))
+                return {};
             return reply;
         };
 

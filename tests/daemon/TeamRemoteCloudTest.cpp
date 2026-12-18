@@ -586,13 +586,17 @@ class TeamRemoteCloudTest final : public QObject {
                           {"expected_revision", relay.revision()}})
                     .value("ok")
                     .toBool());
-        QTRY_VERIFY_WITH_TIMEOUT(!relay.fixture.host->teams()
-                                      ->team(relay.team.toLongLong())
-                                      ->task("T-2")
-                                      ->worktree.isEmpty(),
-                                 10000);
-        const QString wt2 =
-            relay.fixture.host->teams()->team(relay.team.toLongLong())->task("T-2")->worktree;
+        const auto localT2 = [&] {
+            return relay.fixture.host
+                ->handleCommand(
+                    request("team.task.get", {{"team_id", relay.team}, {"task_id", "T-2"}}),
+                    "desktop-test")
+                .value("task")
+                .toObject();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!localT2().value("worktree").toString().isEmpty(), 10000);
+        const QString wt2 = localT2().value("worktree").toString();
+        QVERIFY(!wt2.isEmpty());
         QVERIFY(relay.fixture
                     .agents(relay.developer, "agents.team_task_update",
                             {{"task_id", "T-2"},
