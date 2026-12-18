@@ -68,7 +68,8 @@ QStringList SidebarRepositoryList::groupStructure(const SidebarRepository& repos
     QStringList structure{repository.path, repository.name,
                           repository.pinnable ? QStringLiteral("pinnable") : QString(),
                           QString::number(repository.pinOrder),
-                          teamsAvailable_ ? QStringLiteral("teams") : QString()};
+                          teamsAvailable_ || teamsReconnecting_ ? QStringLiteral("teams")
+                                                                : QString()};
     for (const SidebarTeam& team : repository.teams) {
         structure << QStringLiteral("team:") + team.id << team.name;
         for (const QVariant& value : team.members) {
@@ -115,7 +116,7 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
             [this, path = repository.path] { onRepositoryHeaderClicked(path); });
     auto* create = header->action();
     create->setObjectName(QStringLiteral("productNewConversationButton"));
-    const QString createText = teamsAvailable_
+    const QString createText = teamsAvailable_ || teamsReconnecting_
                                    ? tr("New conversation or team in %1").arg(repository.name)
                                    : tr("New conversation in %1").arg(repository.name);
     create->setToolTip(createText);

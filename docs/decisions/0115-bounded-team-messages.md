@@ -92,7 +92,9 @@ one frame, because history, Updates and decisions only grow.
 4. **The sidebar never scatters a team.** When the daemon goes away, `TeamDirectory`
    keeps the teams it last read and marks them stale. The sidebar keeps grouping by them
    while requests fail, and the list is read again once the daemon is back. A daemon
-   that comes back without `teams/1` clears them.
+   that comes back without `teams/1` clears them. The repository add menu remains
+   visible while a Teams-capable daemon reconnects. Its **New team…** action is
+   disabled with the reason until the connection is ready again.
 
 ## Consequences
 

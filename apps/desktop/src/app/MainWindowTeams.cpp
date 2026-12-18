@@ -60,7 +60,9 @@ void MainWindow::setupTeams() {
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setAvailable(daemon->hasFeature(QStringLiteral("teams/1")));
         }
-        list->setTeamsAvailable(teams_->isAvailable());
+        const bool reconnecting =
+            !daemon->isReady() && daemon->hasFeature(QStringLiteral("teams/1"));
+        list->setTeamsAvailable(teams_->isAvailable(), reconnecting);
         scheduleSidebarRefresh();
     };
     connect(daemon, &remote::DaemonClient::readyChanged, list, update);
