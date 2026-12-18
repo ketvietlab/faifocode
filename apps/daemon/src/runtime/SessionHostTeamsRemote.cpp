@@ -10,6 +10,8 @@
 #include <QPointer>
 #include <QSet>
 
+#include <cmath>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -72,6 +74,25 @@ const QHash<QString, QSet<QString>>& allowedFields() {
           QStringLiteral("risk_acknowledged"), QStringLiteral("expected_revision")}},
         {QStringLiteral("team.task.handover"),
          {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("owner"),
+          QStringLiteral("reason"), QStringLiteral("expected_revision")}},
+        {QStringLiteral("team.task.update"),
+         {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("title"),
+          QStringLiteral("description"), QStringLiteral("lane"), QStringLiteral("depends_on"),
+          QStringLiteral("branch_type"), QStringLiteral("branch_slug"),
+          QStringLiteral("pull_request"), QStringLiteral("note"), QStringLiteral("met"),
+          QStringLiteral("expected_revision")}},
+        {QStringLiteral("team.task.close"),
+         {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("note"),
+          QStringLiteral("evidence"), QStringLiteral("expected_revision")}},
+        {QStringLiteral("team.task.step.add"),
+         {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("step"),
+          QStringLiteral("expected_revision")}},
+        {QStringLiteral("team.task.step.remove"),
+         {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("step"),
+          QStringLiteral("expected_revision")}},
+        {QStringLiteral("team.review.decide"),
+         {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("action"),
+          QStringLiteral("findings"), QStringLiteral("resolutions"), QStringLiteral("note"),
           QStringLiteral("reason"), QStringLiteral("expected_revision")}}};
     return fields;
 }
@@ -105,6 +126,165 @@ std::optional<QJsonObject> developersRefusal(const QJsonObject& payload) {
                     teams::rules::validName(lane.toString(), QStringLiteral("a lane")))
                 return refusal(refused->code, refused->message);
     }
+    return std::nullopt;
+}
+
+bool wholeNumber(const QJsonValue& value) {
+    const double number = value.toDouble(-1);
+    return value.isDouble() && std::isfinite(number) && number == std::floor(number);
+}
+
+bool validTaskId(const QJsonObject& payload) {
+    const QJsonValue taskId = payload.value(QStringLiteral("task_id"));
+    return taskId.isString() && !taskId.toString().trimmed().isEmpty() &&
+           taskId.toString().size() <= 32;
+}
+
+std::optional<QJsonObject> taskUpdateRefusal(const QJsonObject& payload) {
+    bool anyChange = false;
+    for (const QString& key :
+         {QStringLiteral("title"), QStringLiteral("description"), QStringLiteral("lane"),
+          QStringLiteral("depends_on"), QStringLiteral("branch_type"),
+          QStringLiteral("branch_slug"), QStringLiteral("pull_request"), QStringLiteral("note"),
+          QStringLiteral("met")})
+        anyChange = anyChange || payload.contains(key);
+    if (!anyChange)
+        return invalid(QStringLiteral("Name at least one task field to update."));
+    for (const QString& key :
+         {QStringLiteral("title"), QStringLiteral("description"), QStringLiteral("lane"),
+          QStringLiteral("branch_type"), QStringLiteral("branch_slug"),
+          QStringLiteral("pull_request"), QStringLiteral("note")}) {
+        if (payload.contains(key) && !payload.value(key).isString())
+            return invalid(QStringLiteral("%1 must be text.").arg(key));
+    }
+    if (payload.value(QStringLiteral("pull_request")).toString().size() > 500)
+        return invalid(QStringLiteral("Pull request URL is too long."));
+    if (payload.value(QStringLiteral("note")).toString().size() > 16000)
+        return invalid(QStringLiteral("The note is longer than 16,000 characters."));
+    if (payload.value(QStringLiteral("lane")).toString().trimmed().size() > 120)
+        return invalid(QStringLiteral("The lane is longer than 120 characters."));
+    if (payload.contains(QStringLiteral("depends_on"))) {
+        const QJsonValue value = payload.value(QStringLiteral("depends_on"));
+        const QJsonArray dependencies = value.toArray();
+        if (!value.isArray() || dependencies.size() > 50)
+            return invalid(QStringLiteral("Task dependencies must be an array of at most 50."));
+        for (const QJsonValue& item : dependencies)
+            if (!item.isString() || item.toString().trimmed().isEmpty() ||
+                item.toString().size() > 32)
+                return invalid(QStringLiteral("Each dependency must name a task id."));
+    }
+    if (payload.contains(QStringLiteral("met"))) {
+        const QJsonValue value = payload.value(QStringLiteral("met"));
+        const QJsonArray marks = value.toArray();
+        if (!value.isArray() || marks.size() > teams::maximumCriteria)
+            return invalid(QStringLiteral("Criteria marks must be a bounded list."));
+        for (const QJsonValue& entry : marks) {
+            const QJsonObject mark = entry.toObject();
+            const QJsonValue index = mark.value(QStringLiteral("index"));
+            const QJsonValue met = mark.value(QStringLiteral("met"));
+            if (!entry.isObject() || mark.size() != 2 || !wholeNumber(index) ||
+                index.toInteger() < 0 || index.toInteger() >= teams::maximumCriteria ||
+                !met.isBool())
+                return invalid(QStringLiteral("Each criterion mark needs index and met."));
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<QJsonObject> taskCloseRefusal(const QJsonObject& payload) {
+    const QJsonValue note = payload.value(QStringLiteral("note"));
+    if (!note.isString() || note.toString().trimmed().isEmpty() || note.toString().size() > 2000)
+        return invalid(QStringLiteral("Say in a note of 1 to 2,000 characters why the task is "
+                                      "closed."));
+    if (payload.contains(QStringLiteral("evidence"))) {
+        const QJsonValue evidence = payload.value(QStringLiteral("evidence"));
+        if (!evidence.isString() || evidence.toString().trimmed().size() > 500)
+            return invalid(QStringLiteral("Evidence must be text of at most 500 characters."));
+    }
+    return std::nullopt;
+}
+
+std::optional<QJsonObject> taskStepAddRefusal(const QJsonObject& payload) {
+    const QJsonValue stepValue = payload.value(QStringLiteral("step"));
+    if (!stepValue.isObject())
+        return invalid(QStringLiteral("Describe the step to add."));
+    const QJsonObject step = stepValue.toObject();
+    for (auto it = step.constBegin(); it != step.constEnd(); ++it)
+        if (it.key() != QStringLiteral("title") && it.key() != QStringLiteral("kind") &&
+            it.key() != QStringLiteral("criteria"))
+            return invalid(QStringLiteral("A step accepts title, kind and criteria only."));
+    if (!step.value(QStringLiteral("title")).isString() ||
+        (step.contains(QStringLiteral("kind")) && !step.value(QStringLiteral("kind")).isString()) ||
+        !step.value(QStringLiteral("criteria")).isArray() ||
+        step.value(QStringLiteral("criteria")).toArray().size() > teams::maximumCriteria)
+        return invalid(QStringLiteral("A step needs a title and bounded criteria list."));
+    for (const QJsonValue& item : step.value(QStringLiteral("criteria")).toArray())
+        if (!item.isString())
+            return invalid(QStringLiteral("Each step criterion must be text."));
+    return std::nullopt;
+}
+
+std::optional<QJsonObject> reviewDecideRefusal(const QJsonObject& payload) {
+    if (payload.contains(QStringLiteral("action"))) {
+        const QJsonValue action = payload.value(QStringLiteral("action"));
+        if (!action.isString())
+            return invalid(QStringLiteral("The review decision action must be text."));
+        if (action.toString() == QStringLiteral("resolve_findings"))
+            return refusal(QStringLiteral("role_forbidden"),
+                           QStringLiteral("Only the team's leader arbitrates with host receipts."));
+        if (action.toString() != QStringLiteral("accept_findings"))
+            return invalid(
+                QStringLiteral("Choose accept_findings to decide open findings as owner."));
+    }
+    const bool hasFindings = payload.contains(QStringLiteral("findings"));
+    const bool hasResolutions = payload.contains(QStringLiteral("resolutions"));
+    if (hasFindings == hasResolutions)
+        return invalid(QStringLiteral("Name the findings to close."));
+    const QJsonValue listValue = hasFindings ? payload.value(QStringLiteral("findings"))
+                                             : payload.value(QStringLiteral("resolutions"));
+    const QJsonArray list = listValue.toArray();
+    if (!listValue.isArray() || list.isEmpty() || list.size() > 32)
+        return invalid(QStringLiteral("Name 1 to 32 findings to close."));
+    for (const QJsonValue& entry : list) {
+        if (!entry.isObject())
+            return invalid(QStringLiteral("Each finding resolution must be an object."));
+        const QJsonObject item = entry.toObject();
+        for (auto it = item.constBegin(); it != item.constEnd(); ++it)
+            if (it.key() != QStringLiteral("id") && it.key() != QStringLiteral("status") &&
+                it.key() != QStringLiteral("task") && it.key() != QStringLiteral("criterion") &&
+                it.key() != QStringLiteral("reason"))
+                return invalid(
+                    QStringLiteral("Unknown field %1 in finding resolution.").arg(it.key()));
+        const QJsonValue id = item.value(QStringLiteral("id"));
+        const QString status = item.value(QStringLiteral("status")).toString();
+        if (!id.isString() || id.toString().trimmed().isEmpty() || id.toString().size() > 64)
+            return invalid(QStringLiteral("Name each finding id."));
+        if (status == QStringLiteral("accepted")) {
+            if (item.contains(QStringLiteral("task")) || item.contains(QStringLiteral("criterion")))
+                return invalid(
+                    QStringLiteral("Accepted findings cannot name a handover task or criterion."));
+        } else if (status == QStringLiteral("handed_over")) {
+            const QJsonValue target = item.value(QStringLiteral("task"));
+            const QJsonValue criterion = item.value(QStringLiteral("criterion"));
+            if (!target.isString() || target.toString().trimmed().isEmpty() ||
+                target.toString().size() > 32 || !criterion.isString() ||
+                criterion.toString().trimmed().isEmpty() || criterion.toString().size() > 2000)
+                return invalid(
+                    QStringLiteral("Handed over findings require a target task and criterion."));
+        } else {
+            return invalid(QStringLiteral("Each finding status must be accepted or handed_over."));
+        }
+    }
+    const bool hasNote = payload.contains(QStringLiteral("note"));
+    const bool hasReason = payload.contains(QStringLiteral("reason"));
+    if (hasNote == hasReason)
+        return invalid(QStringLiteral("Say in a note why the findings are closed."));
+    const QJsonValue noteValue =
+        hasNote ? payload.value(QStringLiteral("note")) : payload.value(QStringLiteral("reason"));
+    if (!noteValue.isString() || noteValue.toString().trimmed().isEmpty() ||
+        noteValue.toString().size() > 2000)
+        return invalid(QStringLiteral("Say in a note of 1 to 2,000 characters why the findings "
+                                      "are closed."));
     return std::nullopt;
 }
 
@@ -178,6 +358,26 @@ std::optional<QJsonObject> payloadRefusal(const QString& type, const QJsonObject
         if (reason.isEmpty() || reason.size() > 500)
             return invalid(QStringLiteral("Give a reason of 1 to 500 characters."));
     }
+    if (type == QStringLiteral("team.task.update") || type == QStringLiteral("team.task.close") ||
+        type == QStringLiteral("team.task.step.add") ||
+        type == QStringLiteral("team.task.step.remove") ||
+        type == QStringLiteral("team.review.decide")) {
+        if (!validTaskId(payload))
+            return invalid(QStringLiteral("Name the task."));
+    }
+    if (type == QStringLiteral("team.task.update"))
+        return taskUpdateRefusal(payload);
+    if (type == QStringLiteral("team.task.close"))
+        return taskCloseRefusal(payload);
+    if (type == QStringLiteral("team.task.step.add"))
+        return taskStepAddRefusal(payload);
+    if (type == QStringLiteral("team.task.step.remove")) {
+        const QJsonValue step = payload.value(QStringLiteral("step"));
+        if (!wholeNumber(step) || step.toInteger() < 0 || step.toInteger() > 1000)
+            return invalid(QStringLiteral("Name the step index from 0."));
+    }
+    if (type == QStringLiteral("team.review.decide"))
+        return reviewDecideRefusal(payload);
     return std::nullopt;
 }
 

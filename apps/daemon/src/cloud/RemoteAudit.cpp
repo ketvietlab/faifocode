@@ -16,7 +16,7 @@ bool remoteCommandMayChange(const QString& kind) {
         QStringLiteral("session.task.output"), QStringLiteral("session.pending_approvals"),
         QStringLiteral("session.output.read"), QStringLiteral("session.media.read"),
         QStringLiteral("atlas.list"),
-        // ADR 0116 §4: the team reads.
+        // ADR 0116 §4: the team reads (writes, including owner task controls, are audited).
         QStringLiteral("team.list"), QStringLiteral("team.get"), QStringLiteral("team.task.get"),
         QStringLiteral("team.updates.list"), QStringLiteral("team.decision.list")};
     // Uploading an attachment takes a command per chunk; the message that sends it is recorded.

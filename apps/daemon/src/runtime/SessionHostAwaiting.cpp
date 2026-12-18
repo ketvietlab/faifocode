@@ -328,7 +328,7 @@ QJsonObject SessionHost::activeUserDecision(const Session& session) const {
     return decision;
 }
 
-QJsonObject SessionHost::answerUserDecision(const QJsonObject& request) {
+QJsonObject SessionHost::answerUserDecision(const QJsonObject& request, const bool localClient) {
     Session* session = nullptr;
     if (const auto failed = checkedSession(request, &session); !failed.isEmpty())
         return failed;
@@ -400,7 +400,7 @@ QJsonObject SessionHost::answerUserDecision(const QJsonObject& request) {
         {"session_generation", stored.generation},
         {"message_id", request.value("message_id")},
         {"payload", QJsonObject{{"prompt", reply}, {"expected_context_revision", context}}}};
-    return startTurn(turnRequest, true, {},
+    return startTurn(turnRequest, localClient, {},
                      {{"request_id", requestId},
                       {"revision", revision},
                       {"turn_sequence", turn},
