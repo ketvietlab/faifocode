@@ -338,7 +338,7 @@ class TeamAgentToolsTest final : public QObject {
                 .object();
         };
         const auto page = read(team.leader, {{"limit", 1}});
-        QVERIFY2(page.value("ok").toBool(), qPrintable(text(page)));
+        QVERIFY2(page.contains("tasks"), qPrintable(text(page)));
         QCOMPARE(page.value("next_offset").toInt(), 1);
         QCOMPARE(page.value("counts").toObject().value("in_progress").toInt(), 1);
         const auto task = page.value("tasks").toArray().first().toObject();

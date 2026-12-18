@@ -80,11 +80,13 @@ class WorkReportTest final : public QObject {
             [&](const QString& operation, const QJsonObject& parameters) {
                 return fixture.agents(id, operation, parameters);
             });
-        const auto content = response.value("result").toObject().value("content").toArray();
+        const auto result = response.value("result").toObject();
+        QVERIFY(!result.value("isError").toBool());
+        const auto content = result.value("content").toArray();
         const auto page =
             QJsonDocument::fromJson(content.first().toObject().value("text").toString().toUtf8())
                 .object();
-        QVERIFY(page.value("ok").toBool());
+        QVERIFY(page.contains("items"));
         QCOMPARE(page.value("version"), ledger.value("version"));
         QCOMPARE(page.value("total").toInt(), 2);
         QCOMPARE(page.value("next_offset").toInt(), 1);
