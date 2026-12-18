@@ -242,6 +242,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // T-1: the note that points a fresh context of the same provider at the transcript,
         // with the team's briefing; kept, like handoffFrom, until the provider takes a turn.
         QString contextResetNote;
+        // A Cursor or Copilot conversation of a team moved to another worktree: its next turn
+        // starts a fresh context there unless the team's rules park and resume contexts first
+        // (ADR 0142), which return the member to the thread it had in its task's worktree.
+        bool contextWorktreePending{false};
         // T-10: what this daemon saw of the native thread: when its last turn ended and the
         // context size its last usage.context named (-1: none since the thread began). Kept
         // in memory; a daemon that has not seen the thread work yet reads both from the

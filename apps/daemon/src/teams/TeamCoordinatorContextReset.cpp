@@ -79,6 +79,33 @@ void TeamCoordinator::noteContextReset(const QString& sessionId, const ContextRe
                  static_cast<long long>(before.id));
 }
 
+void TeamCoordinator::noteHandoffContext(const QString& sessionId, const qint64 turnSequence) {
+    Team* team = mutableTeamOf(sessionId);
+    const Member* member = team ? team->member(sessionId) : nullptr;
+    if (!member || member->role == role::leader)
+        return;
+    // No task yet: the handoff may be the turn that assigns one while the member is still on
+    // another. The next team turn names it (context_reset::decide).
+    ContextMark next{.since = turnSequence};
+    // Contexts parked for other tasks stay: their provider decides whether one resumes.
+    if (const auto it = team->contexts.constFind(sessionId); it != team->contexts.cend())
+        next.parked = it->parked;
+    if (const auto it = team->contexts.constFind(sessionId);
+        it != team->contexts.cend() && *it == next)
+        return;
+    const Team before = *team;
+    team->contexts.insert(sessionId, next);
+    if (commit(*team, before, QStringLiteral("daemon"), {}))
+        qWarning("Unable to store the context of a member of team %lld.",
+                 static_cast<long long>(before.id));
+}
+
+bool TeamCoordinator::managesContext(const QString& sessionId) const {
+    const Team* team = teamOf(sessionId);
+    const Member* member = team ? team->member(sessionId) : nullptr;
+    return member && member->role != role::leader;
+}
+
 std::optional<TeamError> TeamCoordinator::changeContextReset(Team& team, const QJsonObject& changes,
                                                              QList<Update>& updates) {
     QString mode = team.contextReset;
