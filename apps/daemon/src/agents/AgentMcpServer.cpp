@@ -228,6 +228,22 @@ QJsonArray tools() {
                       property(QStringLiteral("integer"),
                                QStringLiteral("At most this many messages (1-50)."))}})}},
         workReportTool(),
+        QJsonObject{
+            {QStringLiteral("name"), QStringLiteral("work_report_read")},
+            {QStringLiteral("description"),
+             QStringLiteral(
+                 "Read this conversation's current work report without editing it. "
+                 "Lists stable keys, status and group for outstanding work and items "
+                 "closed in the current direct-user request. Pass key for the full item.")},
+            {QStringLiteral("inputSchema"),
+             schema({{QStringLiteral("key"),
+                      property(QStringLiteral("string"), QStringLiteral("Read one stable key."))},
+                     {QStringLiteral("offset"),
+                      property(QStringLiteral("integer"),
+                               QStringLiteral("Use next_offset from the preceding page."))},
+                     {QStringLiteral("limit"),
+                      property(QStringLiteral("integer"),
+                               QStringLiteral("Rows per page (1–30, default 20)."))}})}},
         decisionTool(),
         QJsonObject{
             {QStringLiteral("name"), QStringLiteral("schedule_create")},
@@ -277,6 +293,8 @@ QString operationFor(const QString& tool) {
         return QStringLiteral("agents.inbox");
     if (tool == QStringLiteral("work_report"))
         return QStringLiteral("agents.work_report");
+    if (tool == QStringLiteral("work_report_read"))
+        return QStringLiteral("agents.work_report_read");
     if (tool == QStringLiteral("request_user_decision"))
         return QStringLiteral("agents.request_user_decision");
     if (tool == QStringLiteral("schedule_create"))

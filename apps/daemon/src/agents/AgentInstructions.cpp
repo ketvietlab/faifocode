@@ -243,6 +243,12 @@ QString teamInstructions(const QString& role) {
         "user-entered "
         "and historical content verbatim; do not translate it retroactively. Code, commit "
         "messages, public pull request bodies and the exact verdict line stay English.");
+    if (role == QStringLiteral("leader"))
+        lines << QStringLiteral(
+            "For a team status question, start with team_status. It reads the live board and "
+            "member activity together. Read team_tasks for a specific detail when needed. "
+            "Use work_report_read if you need a report item's existing key. Write a report "
+            "only for actual changes to the work it tracks.");
     lines << QStringLiteral("Address the team's leader or reviewer as \"leader\" or "
                             "\"reviewer\" in agents_send; use team_get and team_tasks to read "
                             "the team. team_tasks lists one short row per task (open=true for "

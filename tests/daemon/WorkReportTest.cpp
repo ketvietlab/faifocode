@@ -55,6 +55,54 @@ class WorkReportTest final : public QObject {
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
 
+    void toolReadsItsOwnLiveReportWithoutPublishingOrWriting() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto id = fixture.start("codex", "hang");
+        QVERIFY(!id.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.started"), 1, 5000);
+        const auto before = fixture.agents(id, "agents.work_report_read");
+        QVERIFY(before.value("ok").toBool());
+        QCOMPARE(before.value("total").toInt(), 0);
+        QVERIFY(fixture
+                    .agents(id, "agents.work_report",
+                            call({item("current", "active", {{"evidence", "build log"}}),
+                                  item("next", "waiting")}))
+                    .value("ok")
+                    .toBool());
+        const auto ledger = fixture.journal->workReport(id, 1);
+        const auto response = agent_mcp::handleMessage(
+            {{"jsonrpc", "2.0"},
+             {"id", 1},
+             {"method", "tools/call"},
+             {"params",
+              QJsonObject{{"name", "work_report_read"}, {"arguments", QJsonObject{{"limit", 1}}}}}},
+            [&](const QString& operation, const QJsonObject& parameters) {
+                return fixture.agents(id, operation, parameters);
+            });
+        const auto content = response.value("result").toObject().value("content").toArray();
+        const auto page =
+            QJsonDocument::fromJson(content.first().toObject().value("text").toString().toUtf8())
+                .object();
+        QVERIFY(page.value("ok").toBool());
+        QCOMPARE(page.value("version"), ledger.value("version"));
+        QCOMPARE(page.value("total").toInt(), 2);
+        QCOMPARE(page.value("next_offset").toInt(), 1);
+        QCOMPARE(page.value("items").toArray().first().toObject().value("key").toString(),
+                 "current");
+        const auto detail = fixture.agents(id, "agents.work_report_read", {{"key", "current"}});
+        QCOMPARE(detail.value("item").toObject().value("evidence").toString(), "build log");
+        QCOMPARE(fixture.journal->workReport(id, 1), ledger);
+        QCOMPARE(fixture.count(id, "work_report.updated"), 0);
+        const auto other = fixture.start("codex", "hang");
+        QCOMPARE(
+            fixture
+                .agents(other, "agents.work_report_read", {{"key", "current"}, {"session_id", id}})
+                .value("error_code")
+                .toString(),
+            "report_item_not_found");
+    }
+
     void acceptedInputPublishesScopeThroughLiveReportEvents() {
         Fixture fixture;
         QVERIFY(fixture.open());

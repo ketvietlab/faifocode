@@ -300,6 +300,64 @@ class TeamAgentToolsTest final : public QObject {
                  QStringLiteral("not_on_team"));
     }
 
+    void teamStatusReadsTheBoardAndWaitWithoutChangingIt() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        QVERIFY(!team.id.isEmpty());
+
+        for (const QString& title : QStringList{"First", "Second"}) {
+            const auto created =
+                fixture.agents(team.leader, "agents.team_task_create",
+                               {{"title", title}, {"criteria", QJsonArray{"Done"}}});
+            QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        }
+        const auto assigned =
+            fixture.agents(team.leader, "agents.team_task_assign",
+                           {{"task_id", "T-1"}, {"owner", "#" + fixture.number(team.developer)}});
+        QVERIFY2(assigned.value("ok").toBool(), qPrintable(text(assigned)));
+        const auto started = fixture.agents(team.developer, "agents.team_task_update",
+                                            {{"task_id", "T-1"}, {"state", "in_progress"}});
+        QVERIFY2(started.value("ok").toBool(), qPrintable(text(started)));
+        const auto wait = fixture.agents(team.developer, "agents.team_wait",
+                                         {{"task_id", "T-1"}, {"reason", "CI"}, {"minutes", 5}});
+        QVERIFY2(wait.value("ok").toBool(), qPrintable(text(wait)));
+
+        const auto read = [&](const QString& member, const QJsonObject& args) {
+            const auto response = agent_mcp::handleMessage(
+                {{"jsonrpc", "2.0"},
+                 {"id", 1},
+                 {"method", "tools/call"},
+                 {"params", QJsonObject{{"name", "team_status"}, {"arguments", args}}}},
+                [&](const QString& operation, const QJsonObject& parameters) {
+                    return fixture.agents(member, operation, parameters);
+                });
+            const auto content = response.value("result").toObject().value("content").toArray();
+            return QJsonDocument::fromJson(
+                       content.first().toObject().value("text").toString().toUtf8())
+                .object();
+        };
+        const auto page = read(team.leader, {{"limit", 1}});
+        QVERIFY2(page.value("ok").toBool(), qPrintable(text(page)));
+        QCOMPARE(page.value("next_offset").toInt(), 1);
+        QCOMPARE(page.value("counts").toObject().value("in_progress").toInt(), 1);
+        const auto task = page.value("tasks").toArray().first().toObject();
+        QCOMPARE(task.value("id").toString(), "T-1");
+        QCOMPARE(task.value("owner").toObject().value("number").toString(),
+                 fixture.number(team.developer));
+        QCOMPARE(task.value("owner").toObject().value("activity").toString(), "waiting");
+        QCOMPARE(task.value("owner").toObject().value("wait_reason").toString(), "CI");
+        QVERIFY(!task.value("last_update_at").toString().isEmpty());
+        QVERIFY(!task.contains("history"));
+        const auto next = read(team.reviewer, {{"offset", 1}});
+        QCOMPARE(next.value("revision"), page.value("revision"));
+        QCOMPARE(next.value("tasks").toArray().first().toObject().value("id").toString(), "T-2");
+        QVERIFY(!next.contains("next_offset"));
+        const QString outsider = fixture.start("codex", "alone");
+        QCOMPARE(fixture.agents(outsider, "agents.team_status").value("error_code").toString(),
+                 "not_on_team");
+    }
+
     void developerWaitNotifiesAnIdleLeaderThroughTheAgentTool() {
         Fixture fixture;
         QVERIFY(fixture.open());
@@ -640,6 +698,7 @@ class TeamAgentToolsTest final : public QObject {
                  root.filePath("warehouse-team-" + second.id + "-leader"));
         const QByteArray tools = listedTools(first.leader);
         QVERIFY(tools.contains("team_get"));
+        QVERIFY(tools.contains("team_status"));
         QCOMPARE(tools, listedTools(second.leader));
         for (const auto& bytes : {instructions, serverBytes, tools}) {
             QVERIFY(!bytes.contains("Ship the cart"));

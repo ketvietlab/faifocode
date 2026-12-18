@@ -111,8 +111,16 @@ cannot count it, filter it or show it anywhere else.
   - While a turn runs, retain its ordinary activity line. Terminal snapshot
     delivery refreshes the Report pane and end-of-turn card, even if no report
     event preceded it. No mid-turn report replaces the activity line.
-- **Reconciling a long conversation.** The agent cannot read the stored ledger, so after
-  many turns and compactions it forgot keys: it reported the same work again under new
+- **Reading the agent ledger.** `work_report_read` uses the calling conversation's agent
+  credential to read its current request projection: outstanding items and items closed
+  in the current direct-user request. It returns a page of stable keys, titles, groups,
+  statuses and update turns, including `next_offset` when needed. The default page is
+  20 items, capped at 30. A `key` returns that visible item with its stored evidence and
+  next action. The read preserves the ledger version and publishes no transcript or
+  Report tab update. It includes the caller's pending tool updates while Desktop continues
+  to use terminal snapshots.
+- **Reconciling a long conversation.** Before the read tool, after many turns
+  and compactions the agent forgot keys: it reported the same work again under new
   keys and never closed items from early turns (a team leader had 41 open items of 74 at
   turn 156, eight of them untouched since turn 2). Therefore:
   - The tool's answer lists every open item (key, status, title capped at 120 characters,

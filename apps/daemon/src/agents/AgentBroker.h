@@ -63,6 +63,9 @@ class AgentHostPort {
     // Returns the tool's answer, ok or failure.
     virtual QJsonObject recordWorkReport(const QString& sessionId, qint64 generation,
                                          const QJsonObject& payload) = 0;
+    [[nodiscard]] virtual QJsonObject readAgentWorkReport(const QString& sessionId,
+                                                          qint64 generation,
+                                                          const QJsonObject& payload) const = 0;
     // ADR 0114: the caller's team, role and lane for agents_whoami and agents_list; empty for
     // a conversation on no team.
     [[nodiscard]] virtual QJsonObject teamMembership(const QString& sessionId) const {

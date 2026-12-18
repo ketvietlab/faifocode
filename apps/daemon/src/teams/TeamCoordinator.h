@@ -41,6 +41,8 @@ struct TeamConversation final {
     // It owns a managed background job that has not ended (ADR 0127): the job's completion or
     // notice starts its next turn, so it is at work while it waits.
     bool backgroundJobs{false};
+    QString runState;
+    QString lastTurnStartedAt;
 };
 
 // A task's own branch and worktree, cut from the integration branch (ADR 0114, point 1).
@@ -521,6 +523,7 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] QString taskWorktreeRepository(const QString& worktree) const;
     // The team as clients receive it: the document plus each member's number, title and agent.
     [[nodiscard]] QJsonObject teamJson(const Team& team) const;
+    [[nodiscard]] QJsonObject agentStatus(const Team& team, qint64 offset, int limit) const;
     // ADR 0115: the team for team.list and team.changed: teamJson without its tasks and
     // decisions, marked "directory". Its size follows the members, so the sidebar always
     // receives every team; a page reads the rest with team.get.

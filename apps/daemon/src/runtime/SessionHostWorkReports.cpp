@@ -2,6 +2,8 @@
 
 #include "agents/WorkReport.h"
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -58,6 +60,47 @@ QJsonObject SessionHost::recordWorkReport(const QString& sessionId, const qint64
     QJsonObject answer = work_report::summary(merged);
     answer.insert(QStringLiteral("ok"), true);
     return answer;
+}
+
+QJsonObject SessionHost::readAgentWorkReport(const QString& sessionId, const qint64 generation,
+                                             const QJsonObject& payload) const {
+    const auto session = sessions_.constFind(sessionId);
+    if (session == sessions_.cend() || session->stored.generation != generation)
+        return failure(QStringLiteral("session_not_found"),
+                       QStringLiteral("This conversation no longer exists."));
+    const QJsonObject report =
+        work_report::currentRequest(journal_->workReport(sessionId, generation));
+    const QJsonArray items = report.value("items").toArray();
+    QJsonObject result{{"ok", true}, {"version", report.value("version").toInteger()}};
+    const QString key = payload.value("key").toString();
+    if (!key.isEmpty()) {
+        for (const auto& value : items) {
+            if (value.toObject().value("key").toString() == key) {
+                result.insert("item", value);
+                return result;
+            }
+        }
+        return failure(QStringLiteral("report_item_not_found"),
+                       QStringLiteral("That key is not in the current work report."));
+    }
+    const qsizetype start =
+        std::clamp<qint64>(payload.value("offset").toInteger(), 0, items.size());
+    const int limit = std::clamp(payload.value("limit").toInt(20), 1, 30);
+    const qsizetype end = std::min(items.size(), start + limit);
+    QJsonArray page;
+    for (qsizetype index = start; index < end; ++index) {
+        const QJsonObject item = items.at(index).toObject();
+        page.append(QJsonObject{{"key", item.value("key")},
+                                {"status", item.value("status")},
+                                {"title", item.value("title")},
+                                {"group", item.value("group")},
+                                {"updated_turn", item.value("updated_turn")}});
+    }
+    result.insert("items", page);
+    result.insert("total", items.size());
+    if (end < items.size())
+        result.insert("next_offset", end);
+    return result;
 }
 
 // The Report tab reads terminal snapshots only, scoped to the current request. Opening or
