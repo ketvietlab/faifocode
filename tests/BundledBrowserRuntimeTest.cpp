@@ -298,10 +298,12 @@ class BundledBrowserRuntimeTest final : public QObject {
         QVERIFY(defaultSkillInstructions(bundledSkills(bundle.macos())).isEmpty());
 
         const QString skills = bundle.resources() + QStringLiteral("/agent-skills");
-        writeFile(skills + QStringLiteral("/ket-design-system/SKILL.md"), "---\n");
+        writeFile(skills + QStringLiteral("/faifo-design/SKILL.md"), "---\n");
+        writeFile(skills + QStringLiteral("/frontend-design/SKILL.md"), "---\n");
         writeFile(skills + QStringLiteral("/ket-atlas/SKILL.md"), "---\n");
         // A stale directory from an older bundle must not restore the old invocation name.
         writeFile(skills + QStringLiteral("/ketatlas/SKILL.md"), "---\n");
+        writeFile(skills + QStringLiteral("/ket-design-system/SKILL.md"), "---\n");
         // Not shipped by FaifoCode, and a link out of the bundle is not a shipped skill.
         writeFile(skills + QStringLiteral("/other/SKILL.md"), "---\n");
 #ifndef Q_OS_WIN // QFile::link makes a shell .lnk on Windows, not a link out of the bundle.
@@ -314,11 +316,12 @@ class BundledBrowserRuntimeTest final : public QObject {
 #endif
         for (const QString& appDir : {bundle.macos(), bundle.helpers()}) {
             const auto found = bundledSkills(appDir);
-            QCOMPARE(found.size(), 2);
+            QCOMPARE(found.size(), 3);
             QCOMPARE(found.at(0).name, QStringLiteral("ket-atlas"));
             QCOMPARE(found.at(0).file,
                      QFileInfo(skills + QStringLiteral("/ket-atlas/SKILL.md")).canonicalFilePath());
-            QCOMPARE(found.at(1).name, QStringLiteral("ket-design-system"));
+            QCOMPARE(found.at(1).name, QStringLiteral("frontend-design"));
+            QCOMPARE(found.at(2).name, QStringLiteral("faifo-design"));
         }
 
         const QString text = defaultSkillInstructions(bundledSkills(bundle.macos()));
@@ -326,31 +329,26 @@ class BundledBrowserRuntimeTest final : public QObject {
         QVERIFY(text.endsWith(QStringLiteral("\n[/FaifoCode default skills]")));
         QVERIFY(text.contains(QStringLiteral("- ket-atlas (%1): when the user asks for a mock")
                                   .arg(bundledSkills(bundle.macos()).at(0).file)));
-        QVERIFY(text.contains(QStringLiteral("has not named or supplied a design system")));
+        QVERIFY(text.contains(QStringLiteral("project's existing design system or styles")));
+        QVERIFY(text.contains(QStringLiteral("ask the user before choosing one")));
+        QVERIFY(text.contains(QStringLiteral("the user chooses it for the task")));
+        QVERIFY(!text.contains(QStringLiteral("ket-design-system")));
         QVERIFY(!text.contains(QStringLiteral("enterprise-grade")));
         QVERIFY(!text.contains(QStringLiteral("/other/")));
     }
 
-    void bundledSkillInstructionsFollowTeamRole() {
+    void bundledSkillInstructionsIncludeAllAvailableSkills() {
         using faifocode::agent_skills::BundledSkill;
         using faifocode::agent_skills::defaultSkillInstructions;
         const QList<BundledSkill> skills{
             {QStringLiteral("ket-atlas"), QStringLiteral("/fixture/atlas/SKILL.md")},
             {QStringLiteral("enterprise-grade"), QStringLiteral("/fixture/enterprise/SKILL.md")},
-            {QStringLiteral("ket-design-system"), QStringLiteral("/fixture/design/SKILL.md")},
+            {QStringLiteral("frontend-design"), QStringLiteral("/fixture/frontend/SKILL.md")},
+            {QStringLiteral("faifo-design"), QStringLiteral("/fixture/design/SKILL.md")},
         };
-        for (const QStringView role : {QStringView{}, QStringView(u"leader"),
-                                       QStringView(u"developer"), QStringView(u"reviewer")}) {
-            const QString instructions = defaultSkillInstructions(skills, role);
-            const bool expectUi = role.isEmpty() || role == u"leader";
-            QCOMPARE(instructions.contains(QStringLiteral("/fixture/atlas/SKILL.md")), expectUi);
-            QCOMPARE(instructions.isEmpty(), !expectUi);
-            QCOMPARE(instructions.contains(QStringLiteral("enterprise-grade")), expectUi);
-            QCOMPARE(instructions.contains(QStringLiteral("ket-design-system")), expectUi);
-            QCOMPARE(instructions.contains(QStringLiteral("/fixture/enterprise/SKILL.md")),
-                     expectUi);
-            QCOMPARE(instructions.contains(QStringLiteral("/fixture/design/SKILL.md")), expectUi);
-        }
+        const QString instructions = defaultSkillInstructions(skills);
+        for (const BundledSkill& skill : skills)
+            QVERIFY(instructions.contains(skill.file));
     }
 
     void defaultCacheDirIsUnderTheProductData() {

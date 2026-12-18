@@ -1223,6 +1223,9 @@ For Codex reconnect handling, run `faifocode_turn_acceptance_tests`,
 the provider transcript checks. FakeCodex reconnects during an open tool step with a
 staged image. The same turn completes once and releases the image at the end.
 
+Bundled UI skill changes run `faifocode_bundled_browser_runtime_tests` and
+`faifocode_provider_skill_policy_tests` for discovery and equivalent routing
+across Team roles and ordinary conversations.
 Claude Team skill changes run the sidecar permission and query-option fixtures
 plus the pinned SDK prompt fixture. Point `FAIFOCODE_CLAUDE_SDK_DIRECTORY` at the
 local SDK package and run

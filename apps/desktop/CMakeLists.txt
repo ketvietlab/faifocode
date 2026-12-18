@@ -661,7 +661,7 @@ endif()
 
 if(APPLE)
     # After install(TARGETS faifocode_pro) for the same reason: the bundle embeds the Claude sidecar and
-    # the default agent skills (ket-atlas, enterprise-grade, ket-design-system) of its last
+    # the bundled agent skills of its last
     # build. Installed before it, a tree changed since was overwritten file by file with the
     # older one, and files the new one no longer has remained. Each now replaces the installed
     # copy (#124). Desktop and the daemon find the skills at ../Resources/agent-skills.

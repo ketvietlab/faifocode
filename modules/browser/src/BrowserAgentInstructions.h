@@ -2,7 +2,6 @@
 
 #include <QJsonObject>
 #include <QString>
-#include <QStringView>
 
 namespace faifocode::browser_tools {
 
@@ -14,7 +13,7 @@ namespace faifocode::browser_tools {
 [[nodiscard]] QString agentMermaidInstructions();
 // Everything FaifoCode adds to an agent's instructions: the browser, reading and Mermaid policies
 // and, when the application ships them, when to read the default skills.
-[[nodiscard]] QString hostAgentInstructions(bool browserAvailable, QStringView teamRole = {});
+[[nodiscard]] QString hostAgentInstructions(bool browserAvailable);
 // Appends hostAgentInstructions to Codex thread/start and thread/resume.
 [[nodiscard]] QJsonObject withCodexBrowserInstructions(const QString& method, QJsonObject params,
                                                        bool available);

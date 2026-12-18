@@ -125,10 +125,10 @@ QString agentMermaidInstructions() {
         "\n[/FaifoCode Mermaid guidance]");
 }
 
-QString hostAgentInstructions(const bool browserAvailable, const QStringView teamRole) {
+QString hostAgentInstructions(const bool browserAvailable) {
     QString text = browserAgentInstructions(browserAvailable) + QStringLiteral("\n\n") +
                    agentReadingInstructions() + QStringLiteral("\n\n") + agentMermaidInstructions();
-    if (const QString skills = agent_skills::defaultSkillInstructions(teamRole); !skills.isEmpty())
+    if (const QString skills = agent_skills::defaultSkillInstructions(); !skills.isEmpty())
         text += QStringLiteral("\n\n") + skills;
     return text;
 }
@@ -137,8 +137,8 @@ QJsonObject withCodexBrowserInstructions(const QString& method, QJsonObject para
                                          const bool available) {
     if (method != QStringLiteral("thread/start") && method != QStringLiteral("thread/resume"))
         return params;
-    const QString teamRole = params.take(QStringLiteral("teamRole")).toString();
-    const QString host = hostAgentInstructions(available, teamRole);
+    params.remove(QStringLiteral("teamRole"));
+    const QString host = hostAgentInstructions(available);
     const QString existing = params.value(QStringLiteral("developerInstructions")).toString();
     params.insert(QStringLiteral("developerInstructions"),
                   existing.isEmpty() ? host : existing + QStringLiteral("\n\n") + host);

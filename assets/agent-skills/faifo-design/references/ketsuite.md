@@ -5,15 +5,33 @@ permissions, native routes and form behavior while applying the visual contract.
 
 ## Collection lists
 
-- `Stack` keeps wrapped list islands within the available inline size through its
-  shrinkable grid column. Wide tables scroll in their own region; consumers must
-  not clip the stack or override widths (DS README "Stack and local scrolling").
+- A table's scroll region contains its inline size, so a wide table scrolls in that
+  region and a wrapping Stack or list island keeps the available width. `Stack` keeps
+  an `auto` column, so a Stack inside a table cell keeps its text width. Consumers must
+  not clip the stack, give it a `minmax(0, 1fr)` track, shrink its children or override
+  widths (DS README "Stack and local scrolling").
 
 - SearchFilter owns a 48rem maximum inline size for the complete search/filter
   group, including applied facets. It fills narrower containers, stays aligned
   to the start of the collection, and wraps long facet content. Lists and modules
   do not override that width or stretch the input across the remaining page.
 
+- Every AppShell requires an applications configuration and owns a 48px graphite
+  AppSwitcher before the primary sidebar: 18px icons, 36px desktop controls,
+  active app indicator, hover/focus names and native new-tab links. On mobile it is
+  hidden until the menu opens; 44px controls sit inside the drawer focus boundary.
+  KetSuite projects permitted deployment menus with `suiteApplications`: Kinh doanh/Sales and Website are enabled, Accounting/Flow/Phone/Chat are coming soon without URLs. Hide accounting and the duplicate Website destination from the principal menu; keep Website in the rail and put permitted administration links in its settings menu. Omit unavailable settings; never invent destinations or grant access through the registry.
+  Omit `helpLabel` when guides are not ready; otherwise the question-mark footer button emits `faifo:screen-help-request` for
+  screen-owned HelpDrawer content. The standard drawer is modeless 512px on the
+  right for desktop, native fullscreen modal on mobile with focus/scroll return.
+  MarkdownContent renders safe GFM through a host lexer. All ecosystem Mermaid
+  diagrams use the public DS token-based light/dark theme and lazy rendering
+  lifetime: the interface font at 13px (`--faifo-font-sans`), semantic node states and consistent connectors. Content
+  may not override the theme; hosts supply pinned engines, the DS owns presentation. Below it, a settings
+  gear opens a shared right-side Menu on click/touch or keyboard, never hover.
+  Hosts supply `settings: { id, label, items }`; Escape closes this menu before the
+  mobile drawer.
+  Apps provide translated names and registry URLs; the DS never owns product URLs.
 - The KetSuite shell uses `AppBrand` in the sidebar header and `AppShell.location` for the
   main-column organisation context and tools. It does not show breadcrumbs or a full-width
   global topbar. Standalone page patterns retain their context contract. Do not recreate shell
@@ -22,7 +40,27 @@ permissions, native routes and form behavior while applying the visual contract.
   links/GET fallback, Cmd/Ctrl+K, layered Escape, focus return and query drafts. See
   `docs/src/content/docs/ketsuite/design-system.md` for API examples.
 
-- Every full-page collection uses the KétSuite `ListPage`/`ListScreen` composition: app shell with its location band, title with primary creation and collection actions, filters and table tools, then `KetTable` and result footer.
+- Every full-page collection uses the KétSuite `ListPage`/`ListScreen` composition: app shell with its location band, title with primary creation and collection actions, filters and table tools, then `FaifoTable` and result footer.
+- Editing many rows in place (order lines, stock counts, price lists, live figures)
+  uses `FaifoGrid` (`faifoGrid` island or `createFaifoGrid`), not an editable `FaifoTable`,
+  `DataTable` or a column of form fields; reading a collection stays `FaifoTable`.
+  A dialog that sets a quantity per variant is such a grid too: one row per variant
+  with its values, price and quantity, not a table whose cells hold fields.
+  The grid owns its fills, by cell: light green for a cell the reader may edit,
+  light yellow for an edited cell until the host calls `markSaved()`, plain for
+  read-only cells; a whole row is filled only when every cell is (all editable, or
+  the row is new or moved). Kinds of new row (`newRows`), rules from row data
+  (`lockedBy`, `minField`, `maxField`, `sets`), steps by another field (`tiers`, a
+  price by quantity) and computed columns (`compute`) are grid config, not consumer
+  scripts. The host owns saving; the grid commits an open
+  editor on an outside press or submit and stops its form's submit while a cell is
+  invalid. A paged grid passes its previous value as `carry` instead of keeping its
+  own store of other pages' edits. Contract: DS README "Editable grids: FaifoGrid".
+- `ListChrome.filterMenus` contains native Menu choices or DateRangePicker with
+  `variant="filter"`, not FormGrid. Check individual control/label width and the
+  opened phone disclosure; page overflow alone does not catch a collapsed input.
+  CSR date-boundary updates synchronize the saved range display without another
+  filter decision. The public runtime owns this observer and its disposal.
 - Every full-page collection is client islands over one paged read (DS README
   "Collections are client islands"). Controls, results and footer islands share
   one store; the server renders the frame and a loading state from the URL and
@@ -38,8 +76,28 @@ permissions, native routes and form behavior while applying the visual contract.
   States: loading, failed + retry, offline + retry (and on `online`), denied,
   empty on first use vs empty after filtering; omit counts after a failure. A
   polite live region announces only the result range; focus stays on the
-  changed control. `KetTable` is rendered in its server form inside the
+  changed control. `PagerBar` keeps a step that reaches the end as the same
+  element, a disabled link (`role="link"`, `aria-disabled`, `tabindex="-1"`, no
+  `href`), so its focus outlasts the render; do not swap it for another element.
+  `FaifoTable` is rendered in its server form inside the
   island; its `manager` mode is not the collection runtime.
+  Its `loading: { rows, lines? }` owns decorative rows and disables selection before
+  the first read; `busy` owns retained-result dimming. Client-only
+  `selectionState: { ids, anchor?, onChange }` keeps selection through pure renders.
+  Reset the associated native selection form on a new answer; `BulkActions` uses
+  native reset for its clear command. Do not style table placeholders in the product.
+  `ListChrome` wraps its filter controls within the available canvas at every width;
+  a long group must not widen the shell.
+  For controlled page selection use `bulkPresentation="replace"` so commands replace
+  the query toolbar and cleared selection restores the query.
+  Danger status badges use the component-owned `--faifo-badge-danger-text` token for
+  small-text AA contrast on table/record surfaces; do not override its color in a list.
+- Prefer column sorting through `FaifoTable`'s native `sortHref`/`sortLabel` and
+  `sort`; do not duplicate it in a separate `ListChrome.sort` field. Stacked tables
+  retain operable sortable headers on mobile. The list owns the allowed query values.
+- A filter `Menu` whose trigger shows the choice in effect is named for both
+  (`label: 'Cơ sở: Holiday Inn'`), as `DatePresetPicker` names its own. Its panel
+  stays in the viewport through the runtime; do not move panels with CSS.
 - New lists start as islands; an existing server-rendered list moves when it is
   next changed. Verify with the read contract, server/client render equality,
   a mutation-proven history harness and a slow read that dims.
@@ -78,12 +136,15 @@ permissions, native routes and form behavior while applying the visual contract.
   the same scroll position and selection. Child actions are nested dialogs.
 - The way back keeps the reader's place, not only the query: `returnTo` names
   the row (`rowAnchorHref`, `#row=<id>`); the collection uses
-  `rememberRowAnchor` / `takeRowAnchor` / `restoreRowAnchor` and `KetTable`
+  `rememberRowAnchor` / `takeRowAnchor` / `restoreRowAnchor` and `FaifoTable`
   `currentRow` (start-edge accent bar, `aria-current` on the row link). Back
-  restores the row's position, a link arrival centres it, focus lands on its
-  link, and a row that left the results is announced. Do not keep the place
+  and the page's native way back restore the row's position and table horizontal
+  scroll. On leave, the runtime adds measured `top`/`left` to the `returnTo`
+  fragment. An unmeasured shared link centres the row, focus lands on its
+  link (or stays on the row's own action that opened a modal), and a row that left
+  the results is announced. Do not keep the place
   in storage or scroll offsets alone.
-- A stacked `KetTable` row is a phone summary: mark columns the record already
+- A stacked `FaifoTable` row is a phone summary: mark columns the record already
   shows as `priority: 'tertiary'` and the stack hides them (never the cell
   with the row link). Steps on a record page (amend, move, cancel) are dialogs
   owned by the page URL (`dialog=<step>`); a rejected submit reopens the step
@@ -93,9 +154,9 @@ permissions, native routes and form behavior while applying the visual contract.
 
 ## Peek
 
-Full contract: `packages/design-system/README.md` "Peek beside a spatial view".
+Full contract: `packages/faifo-design/README.md` "Peek beside a spatial view".
 
-- `PeekLayout({ peekId, main, peek })` docks the peek: a `--kv-right-rail-width`
+- `PeekLayout({ peekId, main, peek })` docks the peek: a `--faifo-right-rail-width`
   rail one layout gap from the view from 64rem, a bottom sheet capped at 60dvh
   below 64rem. Do not build a drawer, side `ModalSheet` or custom rail for this.
 - Head: eyebrow (code), title, status badges, tools (previous, next, the record
@@ -105,8 +166,9 @@ Full contract: `packages/design-system/README.md` "Peek beside a spatial view".
 - The peek is in the URL (`peek=<id>`): open pushes, another item or the pager
   replaces, close pushes, Back/Forward restore without writing.
 - Invokers carry `aria-controls=<peekId>`, the shown item `aria-current="true"`.
-  Attach `attachPeekInteractions(layout)` once from the island; it owns focus,
-  Escape and focus return. Do not hand-roll these.
+  The id sits on the layout's place, which stays in the DOM while closed, not on
+  the `Peek`. Attach `attachPeekInteractions(layout)` once from the island; it
+  owns focus, Escape and focus return. Do not hand-roll these.
 - Loading keeps the frame with a skeleton; failure is a `Notice` with retry;
   a vanished record is an informational notice. Cache recent summaries and
   read ahead on hover/focus.
@@ -143,19 +205,38 @@ Full contract: `packages/design-system/README.md` "Peek beside a spatial view".
   `FormGrid({ columns: 3, items })`. It measures its own width and takes three
   columns from 52rem on desktop, which a `default` dialog's body reaches; do
   not enlarge the dialog for three columns. Below that it keeps two columns,
-  and a phone stacks them. Keep labels, options and field messages short enough
+  and a phone stacks them. `columns: 4` is for runs of short values: four
+  columns from a 64rem group, three from 52rem, two below, and one column
+  under 28rem. Keep labels, options and field messages short enough
   for a third of the dialog; put explanations once in muted section text or
   the form notice. Give repeated sections an `id` so `Section` names its
   region by its title (`aria-labelledby`). Source: design-system README
   "Fields in the sections of a longer form".
 - The facts of a record page use `DescriptionList columns="auto"`: 12rem
   columns fitted to the list's width, at most four, so a wide page fills its
-  row and its lists share their columns. Dialogs and cards keep a fixed count.
+  row and its lists share their columns. A large record modal stacks its groups
+  at the dialog's full width and uses `auto` too; small and default dialogs and
+  cards keep a fixed count.
 - A rail of things to act on (what blocks the record) sets
   `RecordPage asideWhenStacked="before"`: once the page stacks it leads the
   record, in document and keyboard order; a wide page keeps it in the rail
   column. Reference rails keep the default `after`. Source: design-system
-  README "Facts and the rail on a record page".
+  README "Facts and the rail on a record page". A native record page chooses
+  this through its definition's `pageAsideWhenStacked` (the runtime keeps
+  `before` for existing pages, so a reference rail sets `after`).
+- A record page whose body holds a `FaifoGrid` (a document's lines) keeps the
+  wide measure: its rail stacks below 91.5rem of page instead of squeezing the
+  lines, with nothing to set. Fit the grid's columns to that measure (about
+  1064px with the handle) so every column shows on a 1440px screen. Source:
+  design-system README "Facts and the rail on a record page".
+- `RecordPage.asideBreakpoint="wide"` (native `pageAsideBreakpoint`) asks for the same
+  measure without a grid. Keep these mechanics in DS; consumers must not override
+  container CSS.
+- The record runtime asks before discarding typed input, and before a command
+  whose `confirm` returns a question, in the shared small `ConfirmDialog`
+  with Cancel focused — never the browser's `confirm()`. A read the server
+  refuses (403) is titled as refused, without a retry. Source:
+  `docs/src/content/docs/ketsuite/record-modal.md`.
 
 - Define record modals with `RecordModalDefinition`; do not build a parallel overlay, history handler, loading state, or close flow in a module.
 - Use `RecordModalForm` for forms and named record commands for mutations. Views never call `fetch`, mutate history, query the document, or refresh the collection themselves.
@@ -190,7 +271,7 @@ Full contract: `packages/design-system/README.md` "Peek beside a spatial view".
   definition is the record's modal definition without `header`/`tabs`, with
   `body` for the sections and `pageActions` for the header's command group (one
   primary). Nested dialogs, commands, drafts, field refusals and
-  `ket:records-changed` behave as in the modal; `close`/`reload`/`open`/tab
+  `faifo:records-changed` behave as in the modal; `close`/`reload`/`open`/tab
   afters only close the top dialog, and the page itself never closes.
 - The route preloads the record context (the envelope) and passes it with the
   title and trail as island props; the server writes `recordPageShell` and the
@@ -243,7 +324,51 @@ selection on close, and discards an incomplete selection. Short scheduling dialo
 use ModalSheet small. DateTimePicker progressively enhances one native wall-time
 field into date/time controls; its disposable runtime owns synchronization and
 validation. Preserve the canonical name, permission state, help and validation.
+Days are written and typed in the order of the field's `locale` (English month first),
+never the browser's: the enhanced DatePicker shows its `date-entry` text field and keeps
+the native date field hidden as the submitted ISO value. Pass the screen's locale.
 
 `EmptyState` keeps complete, unbroken search terms inside narrow panels. Its grid and wrapping
 are owned by the public component; do not clip or truncate the message in a list consumer.
 Catalogue specimen: `empty-long-content`.
+
+### CSR accounting consumers
+
+`AppTopbar.search.mode="link"` leads directly to a search workspace and emits no
+native dialog/template/noscript subtree; `dialog` remains the default. `ListPage`
+accepts `busy` and `dimmed`: an island owns delay, stale reads and disposal; the
+pattern owns `aria-busy` and `--faifo-opacity-pending`. `Peek.closeControl` accepts a
+public client trigger while keeping the summary non-modal. `ConfirmDialog` accepts
+`mode="client"`; its cancel command is handled by the client modal owner.
+
+Client-read record pages own `tab`, `dialog` and `dialogId` in browser history and
+retain their list trail. Record commands retain an idempotency intent across an
+uncertain response; changed input receives another intent, and success clears it.
+`recordChanged` exposes captured parent edits to a child decision; a posting
+confirmation must require saving those edits first. Runtime effects remain in the
+island. Static SSR shell props never carry business data, rights or field options.
+Peer Sections inside one Surface or modal use `Stack({ divided: true })`; its
+existing token hairline is mandatory, including in CSR presenters.
+
+### Exact values in adaptive metric cards
+
+Compose financial metrics with `CardGrid({ minimum: "wide" })`. Metric owns the bounded text column and wraps long exact values. Keep full amounts; no consumer descendant override. Public contract: design-system README, specimen `metric-exact-long-value`, Account producer tests and mutations. Account mock records compose inline Surface cards without tabs by the explicit user decision; peer sections inside each card remain divided.
+
+### Sidebar island slot height
+
+AppShell gives its sidebar's only child the available block size, including a disposable island wrapper. Navigation keeps its viewport geometry and internal scrolling; consumers do not patch sidebar descendants. Producer CSS check/mutation and Account browser geometry cover this contract. Account's breadcrumb-free canvas is an explicit user choice and still exposes a separate list-return link.
+
+Record runtime exposes `draftScope` (`record` / `dialog`) to namespace input IDs by owning layer. Route dialog metadata is present on both layers and must not determine control IDs. A refused submit focuses the first invalid control after rendering the retained draft.
+
+## Child grids and record drafts
+
+A record hosting FaifoGrid must register the canonical empty `FaifoGridPosted` value as
+its initial draft: `{ added: [], updated: [], removed: [], order: null }`. The grid
+writes this value on mount. Registering an empty string instead makes an untouched
+record appear changed. Preserve nonempty carried drafts; reverting to the canonical
+empty change-set must clear the dirty guard without disabling protection for real edits.
+
+
+### Dependent edit intent in FaifoGrid
+
+A serialized column may declare `writeSets` for constant dependent values applied after a successful write (including a computed inverse). Use this for user-owned intent, such as choosing a product/unit to restore automatic pricing or entering a price/margin to choose manual pricing. Failed inverse writes do not apply these values. Declare boolean `draftFlags` when that intent must survive draft restoration after column writers replay. Row, tier and column lock flags are excluded; undeclared fields and non-boolean values are ignored. These flags never replace server authorization or server-owned amounts. The order-lines catalogue specimen demonstrates automatic/manual intent.

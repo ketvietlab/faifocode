@@ -18,7 +18,8 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
     ["apps/browser", "faifocode-browser"],
     ["apps/browser", "browser-project"],
     ["apps/browser", "enterprise-grade"],
-    ["", "ket-design-system"],
+    ["", "frontend-design"],
+    ["", "faifo-design"],
     ["node_modules/fixture", "ignored-dependency"],
     ["apps/build", "ignored-build"],
     ["apps/build-local", "ignored-build-variant"],
@@ -78,7 +79,10 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
   const server = { type: "stdio", command: "/test/node", args: ["/test/mcp.mjs"], env: { FAIFOCODE_BROWSER_ALLOWED_ORIGINS: "loopback" } };
   const computerServer = { type: "stdio", command: "/test/faifocomputer-mcp", args: [],
     env: { FAIFOCODE_COMPUTER_CONVERSATION: "session-1", FAIFOCODE_COMPUTER_TOKEN: "t" } };
-  const teamSkills = ["faifocodedev", "ketvietdev", "faifocode-browser"];
+  const teamSkills = [
+    "faifocodedev", "ketvietdev", "faifocode-browser",
+    "ket-atlas", "enterprise-grade", "frontend-design", "faifo-design",
+  ];
   const cases = [
     { id: 1, browser: true, computer: true },
     { id: 2, browser: false, computer: false, teamRole: "leader" },
@@ -119,7 +123,6 @@ test("sidecar supplies host MCP servers on resume and scopes auto-approval to in
       append: enabled ? "Use faifocode_browser." : "FaifoCode browser is unavailable; do not fall back." });
     assert.deepEqual(answer.skills, teamRole ? [
       ...teamSkills,
-      ...(teamRole === "leader" ? ["enterprise-grade", "ket-design-system"] : []),
       ...(cwd === root ? ["project-build", "browser-project"] : []),
     ] : undefined);
     assert.equal(answer.settingSources, undefined);

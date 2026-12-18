@@ -9,7 +9,8 @@ metadata:
 
 Work as if this ships tomorrow from a company the size of Apple, Microsoft or Stripe, to millions of paying customers and enterprise buyers who audit every detail. A reviewer from their design and platform teams will look at your result. "Mostly works" and "looks about right" are failures.
 
-This skill sets the bar. It does not replace the product's design system or framework skills (`ket-design-system`, `ket-atlas`, repository AGENTS.md). Load those as usual; this skill decides when the work is finished.
+Follow the workspace's design system and framework rules. Use `frontend-design` for shared UI workflow guidance and `ket-atlas` for mockups. Use `faifo-design` when the product or user selects it.
+For review tasks, apply the quality criteria to the supplied change and report findings within the review scope.
 
 ## Non-negotiable rules
 

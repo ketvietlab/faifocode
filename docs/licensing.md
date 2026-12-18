@@ -217,7 +217,7 @@ dependencies, so it adds no third-party notices.
 ### Default agent skills
 
 `assets/agent-skills` is copied to `FaifoCode.app/Contents/Resources/agent-skills`
-(ADR 0021). `ket-atlas`, `enterprise-grade` and `ket-design-system` are
+(ADR 0021). `ket-atlas`, `enterprise-grade`, `frontend-design` and `faifo-design` are
 © KETVIET JSC under MIT; each ships with its `LICENSE`.
 
 ### Bundled Claude Agent SDK sidecar

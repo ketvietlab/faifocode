@@ -145,10 +145,8 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
     // ACP has no system-prompt field. Supply host context as a separate block;
     // the journal and user prompt remain unchanged, including image attachments.
     auto prompt = promptContent(params);
-    const QString teamRole = params.value(QStringLiteral("teamRole")).toString();
     QString hostText =
-        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.faifocodeSessionId),
-                                             teamRole) +
+        browser_tools::hostAgentInstructions(browserSessions_.contains(turn.faifocodeSessionId)) +
         QStringLiteral("\n\n") +
         computer_tools::agentInstructions(computerSessions_.contains(turn.faifocodeSessionId));
     const bool agentTools = agentSessions_.contains(turn.faifocodeSessionId);

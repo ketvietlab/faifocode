@@ -2,7 +2,6 @@
 
 #include <QList>
 #include <QString>
-#include <QStringView>
 
 namespace faifocode::agent_skills {
 
@@ -20,10 +19,9 @@ struct BundledSkill {
 
 // When agents read the bundled skills without the user mentioning them. Empty when the
 // application ships none.
-[[nodiscard]] QString defaultSkillInstructions(const QList<BundledSkill>& skills,
-                                               QStringView teamRole = {});
+[[nodiscard]] QString defaultSkillInstructions(const QList<BundledSkill>& skills);
 
 // defaultSkillInstructions for the running application.
-[[nodiscard]] QString defaultSkillInstructions(QStringView teamRole = {});
+[[nodiscard]] QString defaultSkillInstructions();
 
 } // namespace faifocode::agent_skills

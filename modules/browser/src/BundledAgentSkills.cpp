@@ -8,7 +8,8 @@ namespace faifocode::agent_skills {
 
 namespace {
 
-const char* const skillNames[] = {"ket-atlas", "enterprise-grade", "ket-design-system"};
+const char* const skillNames[] = {"ket-atlas", "enterprise-grade", "frontend-design",
+                                  "faifo-design"};
 
 QString skillsRoot(const QString& applicationDirPath) {
     if (applicationDirPath.isEmpty())
@@ -43,9 +44,7 @@ QList<BundledSkill> bundledSkills(const QString& applicationDirPath) {
     return skills;
 }
 
-QString defaultSkillInstructions(const QList<BundledSkill>& skills, const QStringView teamRole) {
-    if (skills.isEmpty() || teamRole == u"developer" || teamRole == u"reviewer")
-        return {};
+QString defaultSkillInstructions(const QList<BundledSkill>& skills) {
     const auto when = [](const QString& name) -> QString {
         if (name == QLatin1String("ket-atlas"))
             return QStringLiteral(
@@ -53,32 +52,36 @@ QString defaultSkillInstructions(const QList<BundledSkill>& skills, const QStrin
                 "or atlas.json output, or you are asked to build or update a KetAtlas bundle "
                 "(including requests from the FaifoCode Atlas screen).");
         if (name == QLatin1String("enterprise-grade"))
+            return QStringLiteral("you design, implement or review UI or frontend work: screens, "
+                                  "components, layouts, "
+                                  "styling, mockups or visual polish.");
+        if (name == QLatin1String("frontend-design"))
             return QStringLiteral(
-                "you design or implement UI or frontend work: screens, components, layouts, "
-                "styling, mockups or visual polish.");
+                "you design, implement or review UI, frontend or mockup work. Follow the user's "
+                "choice or inspect and reuse the project's existing design system or styles. "
+                "If neither exists and the task requires choosing a visual direction, ask the "
+                "user before choosing one, unless they delegated the choice.");
         return QStringLiteral(
-            "you do UI, frontend or mockup work and the user has not named or supplied a "
-            "design system. Treat Két Design System as the user's choice and do not ask them "
-            "to pick one; this answers the ket-atlas design-system question. When the user "
-            "names or supplies another design system, use theirs instead.");
+            "the task uses Faifo Design already, or the user chooses it for the task. "
+            "Use the workspace's native UI kit and layout rules on native surfaces.");
     };
-    QString text = QStringLiteral(
-        "[FaifoCode default skills]\n"
-        "FaifoCode ships these skills for every workspace. When a task matches, read that "
-        "skill's SKILL.md before starting and follow it, reading only the reference files it "
-        "points you to. Do not read them for unrelated tasks. A project or user skill with the "
-        "same name takes precedence; if it is already loaded, do not read this copy.");
+    QString entries;
     for (const BundledSkill& skill : skills)
-        text +=
+        entries +=
             QStringLiteral("\n- %1 (%2): when %3").arg(skill.name, skill.file, when(skill.name));
-    return text + QStringLiteral("\n[/FaifoCode default skills]");
+    if (entries.isEmpty())
+        return {};
+    return QStringLiteral("[FaifoCode default skills]\n"
+                          "When a task matches a bundled skill, read its SKILL.md before starting. "
+                          "Follow the relevant references for that task. A project or user skill "
+                          "with the same name takes precedence and only needs to be loaded once.") +
+           entries + QStringLiteral("\n[/FaifoCode default skills]");
 }
 
-QString defaultSkillInstructions(const QStringView teamRole) {
+QString defaultSkillInstructions() {
     if (!QCoreApplication::instance())
         return {};
-    return defaultSkillInstructions(bundledSkills(QCoreApplication::applicationDirPath()),
-                                    teamRole);
+    return defaultSkillInstructions(bundledSkills(QCoreApplication::applicationDirPath()));
 }
 
 } // namespace faifocode::agent_skills
