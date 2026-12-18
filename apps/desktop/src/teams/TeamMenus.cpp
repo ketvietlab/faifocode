@@ -134,10 +134,13 @@ TeamFolderMenuActions addTeamFolderMenuActions(QMenu& menu, const QJsonObject& t
     return actions;
 }
 
-RepositoryAddMenuActions addRepositoryAddMenuActions(QMenu& menu) {
-    return {.conversation =
-                entry(menu, tr("New conversation"), u"plus", "newRepositoryConversationAction"),
-            .team = entry(menu, tr("New team…"), u"users", "newTeamAction")};
+RepositoryAddMenuActions addRepositoryAddMenuActions(QMenu& menu, const QString& refusal) {
+    const RepositoryAddMenuActions actions{
+        .conversation =
+            entry(menu, tr("New conversation"), u"plus", "newRepositoryConversationAction"),
+        .team = entry(menu, tr("New team…"), u"users", "newTeamAction")};
+    refuse(actions.team, refusal);
+    return actions;
 }
 
 void afterMenuCloses(QObject* context, std::function<void()> action) {

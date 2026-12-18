@@ -91,8 +91,11 @@ class SidebarRepositoryList final : public QWidget {
     void setFilterText(const QString& text);
     [[nodiscard]] QString filterText() const { return filterText_; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
-    // With teams/1 the repository's + offers New team… beside New conversation.
-    void setTeamsAvailable(bool available) { teamsAvailable_ = available; }
+    // Keep the repository's add menu while a Teams-capable daemon reconnects.
+    void setTeamsAvailable(bool available, bool reconnecting = false) {
+        teamsAvailable_ = available;
+        teamsReconnecting_ = reconnecting;
+    }
     // A conversation of `repositoryPath` dragged onto the folder of `teamId` joins as a developer:
     // same repository, a team that is not full, and not on a team already.
     [[nodiscard]] bool acceptsDrop(const QString& teamId, const QString& repositoryPath,
@@ -213,6 +216,7 @@ class SidebarRepositoryList final : public QWidget {
     QPointer<faifo::SidebarRow> pressedRow_;
     QPoint pressPosition_;
     bool teamsAvailable_{false};
+    bool teamsReconnecting_{false};
     QSet<QString> showAllPaths_;
     // Conversations selected while the window was open; their rows stay in the preview.
     QSet<QString> revealedIds_;

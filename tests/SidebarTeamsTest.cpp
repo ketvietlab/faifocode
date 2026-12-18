@@ -563,6 +563,45 @@ class SidebarTeamsTest final : public QObject {
         QCOMPARE(created.size(), 1);
     }
 
+    void theRepositoryKeepsItsAddMenuWhileTeamSupportReconnects() {
+        SidebarRepositoryList list;
+        list.setTeamsAvailable(true);
+        list.setRepositories({repository("/repo")});
+        list.show();
+        QSignalSpy conversation(&list, &SidebarRepositoryList::newConversationRequested);
+        QSignalSpy team(&list, &SidebarRepositoryList::newTeamRequested);
+
+        list.setTeamsAvailable(false, true);
+        list.setRepositories({repository("/repo")});
+        QTimer::singleShot(0, &list, [] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            auto* add = menu->findChild<QAction*>("newTeamAction");
+            QVERIFY(add && !add->isEnabled());
+            QCOMPARE(reason(add), QStringLiteral("Waiting for FaifoEngine to reconnect."));
+            QVERIFY(menu->findChild<QAction*>("newRepositoryConversationAction")->isEnabled());
+            QTest::keyClick(menu, Qt::Key_Escape);
+        });
+        list.findChild<QAbstractButton*>("productNewConversationButton")->click();
+        QCOMPARE(conversation.size(), 0);
+        QCOMPARE(team.size(), 0);
+
+        list.setTeamsAvailable(true);
+        list.setRepositories({repository("/repo")});
+        QTimer::singleShot(0, &list, [] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            auto* add = menu->findChild<QAction*>("newTeamAction");
+            QVERIFY(add && add->isEnabled());
+            menu->setActiveAction(add);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        list.findChild<QAbstractButton*>("productNewConversationButton")->click();
+        QTRY_COMPARE(team.size(), 1);
+        QCOMPARE(team.at(0).at(0).toString(), QStringLiteral("/repo"));
+        QCOMPARE(conversation.size(), 0);
+    }
+
     // The menu has closed before New team… opens its dialog, whose backdrop is a snapshot of
     // the screen: opened at once, the snapshot kept the menu on screen.
     void newTeamOpensOnceTheMenuHasClosed() {
