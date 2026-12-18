@@ -366,18 +366,23 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
 }
 
 void SidebarRepositoryList::onRepositoryAction(const QString& path, QWidget* anchor) {
-    if (!teamsAvailable_) {
+    if (!teamsAvailable_ && !teamsReconnecting_) {
         emit newConversationRequested(path);
         return;
     }
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("productRepositoryAddMenu"));
-    const auto actions = addRepositoryAddMenuActions(menu);
+    menu.setToolTipsVisible(true);
+    const auto actions = addRepositoryAddMenuActions(
+        menu, teamsAvailable_ ? QString{} : tr("Waiting for FaifoEngine to reconnect."));
     QAction* chosen = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
     if (chosen == actions.conversation)
         emit newConversationRequested(path);
-    else if (chosen == actions.team)
-        afterMenuCloses(this, [this, path] { emit newTeamRequested(path); });
+    else if (chosen == actions.team && teamsAvailable_)
+        afterMenuCloses(this, [this, path] {
+            if (teamsAvailable_)
+                emit newTeamRequested(path);
+        });
 }
 
 } // namespace faifocode

@@ -54,7 +54,7 @@ struct RepositoryAddMenuActions {
     QAction* conversation = nullptr;
     QAction* team = nullptr;
 };
-RepositoryAddMenuActions addRepositoryAddMenuActions(QMenu& menu);
+RepositoryAddMenuActions addRepositoryAddMenuActions(QMenu& menu, const QString& refusal = {});
 
 // Runs a menu's choice once the closed menu has left the screen. A faifo::Dialog over the Agent
 // Workspace draws a snapshot of the screen beneath its backdrop; opened while the menu was still

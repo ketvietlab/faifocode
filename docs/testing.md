@@ -495,6 +495,11 @@ Claude team tool exposure uses the sidecar `team-tool-policy.test.mjs` and
 `faifocode_team_agent_tools_tests`. The latter checks per-tool eager-loading metadata
 and compares the advertised operations and schemas with their ordinary listing.
 
+The same suite exercises `team_status` through the authenticated MCP dispatch:
+board counts, member wait state, pagination and off-team refusal. Run
+`faifocode_work_report_tests` for `work_report_read` pagination, stable-key lookup,
+conversation isolation and reading without a write or publication.
+
 Bounded review policy changes additionally cover `faifocode_team_review_policy_tests`,
 `faifocode_team_finding_resolution_tests`, `faifocode_team_finding_routing_tests`,
 `faifocode_team_verdict_tests`,

@@ -157,6 +157,9 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                                   {QStringLiteral("task"), teams::toJson(*task, false)}}
                     : QJsonObject{{QStringLiteral("ok"), true}};
     };
+    if (operation == QStringLiteral("team_status"))
+        return teams_->agentStatus(*team, payload.value(QStringLiteral("offset")).toInteger(),
+                                   payload.value(QStringLiteral("limit")).toInt(15));
     if (operation == QStringLiteral("team_get")) {
         QJsonObject json = teams_->teamJson(*team);
         // Members read the team, not its bookkeeping.

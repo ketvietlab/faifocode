@@ -58,6 +58,7 @@ QJsonObject tool(const QString& name, const QString& description, const QJsonObj
 
 const QStringList& names() {
     static const QStringList value{QStringLiteral("team_get"),
+                                   QStringLiteral("team_status"),
                                    QStringLiteral("team_plan_read"),
                                    QStringLiteral("team_planning_prepare"),
                                    QStringLiteral("team_planning_write"),
@@ -149,6 +150,14 @@ QJsonArray teamTools() {
               {"confidence", number("Supplementary percentage; it grants no permission.", 0, 100)},
               {"reason", text("Bounded machine reason code, not transcripts or check output.")}},
              {"expected_team_revision", "kind", "reason"}),
+        tool(QStringLiteral("team_status"),
+             QStringLiteral("Read your team's live board and member activity in one call. "
+                            "Use this first for status questions. Returns counts, open tasks "
+                            "first, each task's owner and review activity, recent update kinds "
+                            "and reasons work is waiting or may need attention. Use team_tasks "
+                            "with a task ID for details. This does not start turns or run checks."),
+             {{"limit", number("Rows to return (default 15).", 1, 20)},
+              {"offset", number("Read from the returned next_offset (default 0).", 0)}}),
         tool(QStringLiteral("team_get"),
              QStringLiteral("Your team: its goal, settings, members with roles and lanes, and "
                             "your own role and lane."),

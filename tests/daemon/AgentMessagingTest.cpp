@@ -997,8 +997,9 @@ class AgentMessagingTest final : public QObject {
                 .toObject()
                 .value("tools")
                 .toArray();
-        // Messaging and work report, five managed background tools and three schedule tools.
-        QCOMPARE(tools.size(), 14);
+        // Messaging and work report read/write, five managed background tools and three schedule
+        // tools.
+        QCOMPARE(tools.size(), 15);
         const QJsonObject whoami = agent_mcp::handleMessage(
             {{"jsonrpc", "2.0"},
              {"id", 3},

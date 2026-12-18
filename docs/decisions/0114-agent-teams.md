@@ -1176,7 +1176,7 @@ never one that reads as an option; a team that has one changes it, not drops it
 paths are read with `-z`, so a path is spelled as it is.
 
 Agent tools in the faifocode_agents server, served only to members: `team_get`,
-`team_tasks`, `team_task_update` (developer, own task), `team_wait` (leader and
+`team_status`, `team_tasks`, `team_task_update` (developer, own task), `team_wait` (leader and
 developers), `team_task_create`,
 `team_task_assign`, `team_task_handover`, `team_task_criteria`, `team_task_close`
 (ADR 0118), `team_lane_set`, `team_repository_set` (ADR 0123),
@@ -1196,6 +1196,15 @@ the role that may.
   `history_start`; each entry carries its index as `entry`.
 - `task_id` and `entry`: `{id, entry, history_total}`, that entry uncut, including a text
   the document keeps cut (ADR 0115, whole texts).
+
+For a live status question, members call `team_status`. It reads the same team
+revision as the board, state counts across all tasks, and a page of compact task
+rows with unfinished tasks first. Rows include task history timestamps, PR and
+review metadata, blocking reasons, and the owning or reviewing conversation's
+current activity when applicable. Recent Updates contribute event kinds and
+whether attention is still pending. The page defaults to 15 rows, caps at 20,
+and returns `next_offset` when more remain. This read neither consumes Updates
+nor starts a turn. Use `team_tasks` for criteria and history.
 
 ## Consequences
 

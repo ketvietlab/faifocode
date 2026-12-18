@@ -1,4 +1,6 @@
 #include "teams/TeamAgentTasks.h"
+#include "storage/LocalJournal.h"
+#include "teams/TeamCoordinator.h"
 #include "teams/TeamSteps.h"
 
 #include <algorithm>
@@ -80,6 +82,119 @@ QJsonArray agentTaskRows(const Team& team, const AgentTaskFilter& filter,
         rows.append(agentTaskRow(task, task.owner.isEmpty() ? AgentMember{} : members(task.owner)));
     }
     return rows;
+}
+
+QJsonObject TeamCoordinator::agentStatus(const Team& team, const qint64 offset,
+                                         const int limit) const {
+    QHash<QString, TeamConversation> conversations;
+    for (const Member& member : team.members)
+        if (const auto conversation = host_->teamConversation(member.sessionId))
+            conversations.insert(member.sessionId, *conversation);
+
+    const auto memberStatus = [&](const QString& sessionId, const QString& taskId,
+                                  const bool includeActivity) -> QJsonValue {
+        const Member* member = team.member(sessionId);
+        if (!member)
+            return QJsonValue::Null;
+        const auto conversation = conversations.constFind(sessionId);
+        QJsonObject result{{"name", member->name.left(80)}};
+        if (conversation != conversations.cend())
+            result.insert("number", conversation->number);
+        if (!includeActivity)
+            return result;
+
+        const auto wait = waits_.constFind(sessionId);
+        if (wait != waits_.cend() && wait->timer &&
+            (wait->taskId.isEmpty() || wait->taskId == taskId)) {
+            result.insert("activity", "waiting");
+            result.insert("wait_reason", wait->reason.left(120));
+        } else if (conversation == conversations.cend()) {
+            result.insert("activity", "unavailable");
+        } else if (conversation->runState == QStringLiteral("waiting_for_input")) {
+            result.insert("activity", "awaiting_user");
+        } else if (conversation->backgroundJobs &&
+                   conversation->runState == QStringLiteral("ready")) {
+            result.insert("activity", "background_job");
+        } else {
+            result.insert("activity", conversation->idle ? "idle" : "working");
+        }
+        if (conversation != conversations.cend() && !conversation->lastTurnStartedAt.isEmpty())
+            result.insert("last_turn_started_at", conversation->lastTurnStartedAt);
+        return result;
+    };
+
+    QJsonObject counts{{state::todo, 0},  {state::inProgress, 0}, {state::inReview, 0},
+                       {state::ready, 0}, {state::blocked, 0},    {state::done, 0}};
+    QList<const Task*> ordered;
+    QList<const Task*> done;
+    for (const Task& task : team.tasks) {
+        counts[task.state] = counts.value(task.state).toInt() + 1;
+        (task.state == state::done ? done : ordered).append(&task);
+    }
+    ordered.append(done);
+    const qsizetype start = std::clamp<qint64>(offset, 0, ordered.size());
+    const qsizetype end = std::min(ordered.size(), start + std::clamp(limit, 1, 20));
+    QJsonArray tasks;
+    for (qsizetype index = start; index < end; ++index) {
+        const Task& task = *ordered.at(index);
+        const auto owner = memberStatus(task.owner, task.id, task.state == state::inProgress);
+        QJsonObject row{{"id", task.id},
+                        {"title", task.title.left(120)},
+                        {"state", task.state},
+                        {"owner", owner}};
+        if (!task.history.isEmpty())
+            row.insert("last_update_at", task.history.constLast().at);
+        if (!task.pullRequest.isEmpty())
+            row.insert("pull_request", task.pullRequest);
+        if (task.round > 0)
+            row.insert("review_round", task.round);
+        if (task.state == state::inReview) {
+            const ReviewSlot* slot = team.reviewSlotOf(task.id);
+            const bool active = team.reviewInFlight(task.id);
+            row.insert("review_state", active ? "active" : "queued");
+            if (slot)
+                row.insert("reviewer", memberStatus(slot->reviewer, task.id, active));
+        }
+        if (task.state == state::blocked) {
+            row.insert("question", task.question.left(160));
+            if (!task.reviewBlock.isEmpty())
+                row.insert("review_block", task.reviewBlock);
+            row.insert("attention", "blocked_task");
+        } else if (task.state == state::ready && team.dependenciesDone(task)) {
+            row.insert("attention", "merge_readiness");
+        } else if (task.state == state::inProgress &&
+                   owner.toObject().value("activity").toString() == QStringLiteral("idle")) {
+            row.insert("attention", "idle_owner");
+        }
+        if (task.state != state::done && !team.dependenciesDone(task))
+            row.insert("waiting_for_dependencies", true);
+        if (task.state != state::done &&
+            (task.assignmentHeld || team.planningHolds(task) || team.planningRequiresRelease(task)))
+            row.insert("planning_hold", true);
+        tasks.append(row);
+    }
+
+    QJsonArray updates;
+    const Member* leader = team.memberWithRole(role::leader);
+    for (const TeamUpdateRecord& update : updateRecords(team.id, false, 5)) {
+        updates.append(
+            QJsonObject{{"at", update.at},
+                        {"task_id", update.taskId},
+                        {"kind", update.kind},
+                        {"needs_leader", update.actionable && !update.digested &&
+                                             (!leader || update.actor != leader->sessionId)}});
+    }
+    QJsonObject result{
+        {"ok", true},         {"team", team.name},     {"revision", team.revision},
+        {"counts", counts},   {"tasks", tasks},        {"tasks_total", ordered.size()},
+        {"updates", updates}, {"paused", team.paused}, {"open_decisions", team.openDecisions()}};
+    if (team.paused)
+        result.insert("pause_reason", team.pausedReason.left(160));
+    if (!team.quiescedReason.isEmpty())
+        result.insert("quiesced_reason", team.quiescedReason.left(160));
+    if (end < ordered.size())
+        result.insert("next_offset", end);
+    return result;
 }
 
 namespace {

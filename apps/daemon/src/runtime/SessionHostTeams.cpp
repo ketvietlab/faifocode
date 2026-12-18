@@ -148,7 +148,9 @@ SessionHost::teamConversation(const QString& sessionId) const {
         .executionPolicy = it->stored.executionPolicy,
         .idle = agent.idle,
         .backgroundJobs =
-            managedTasks_ && managedTasks_->ownsLiveJobs({sessionId, it->stored.generation, {}})};
+            managedTasks_ && managedTasks_->ownsLiveJobs({sessionId, it->stored.generation, {}}),
+        .runState = agent.state,
+        .lastTurnStartedAt = agent.lastActivity};
 }
 
 std::optional<teams::TeamConversation>

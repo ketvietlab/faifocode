@@ -838,6 +838,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void publishWorkReportScope(Session& session, qint64 acceptedCursor);
     QJsonObject recordWorkReport(const QString& sessionId, qint64 generation,
                                  const QJsonObject& payload) override;
+    [[nodiscard]] QJsonObject readAgentWorkReport(const QString& sessionId, qint64 generation,
+                                                  const QJsonObject& payload) const override;
     QJsonObject agentSchedule(const QString& sessionId, const QString& operation,
                               const QJsonObject& payload) override;
     void disableAgentSchedules(const QString& sessionId);
