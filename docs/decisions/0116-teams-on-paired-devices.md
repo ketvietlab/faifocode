@@ -216,8 +216,9 @@ characters and `note` 16,000 characters. The local task rules also apply.
 Step additions accept only `title`, optional `kind`, and a bounded `criteria` array;
 the coordinator enforces step ordering, kinds and criterion limits.
 
-`team.task.close` is the explicit **owner completion override**, with its reason and
-optional evidence recorded. It does not manufacture a reviewer verdict, verified
+`team.task.close` is the explicit **owner completion override**, with its `note`
+recorded as the reason. The optional `evidence` field is validated but currently
+ignored by the handler and is not persisted in the remote audit. It does not manufacture a reviewer verdict, verified
 merge or host evidence. It must not be offered as an agent's ordinary completion.
 `team.review.decide` only closes findings as owner: it cannot request another review
 or perform leader arbitration with host receipts. Its `findings`/`resolutions` array
@@ -237,7 +238,10 @@ The stored request supplies the actual answer; session/generation, request and
 context fences still apply. Exact retries reuse the durable reply receipt instead
 of starting another turn; a competing choice cannot replace an accepted reply.
 This grants no local-owner transport privilege, provider permission or execution
-policy change. A successful reply dismisses the card through `decision.dismissed`.
+policy change. A successful reply records `user.message.decision_reply` metadata
+and starts the reply turn. Clients reconcile the answered card from that receipt;
+success does not emit `decision.dismissed`. That event is appended when the session
+is marked done and its pending decision is dismissed.
 
 - `team.member.add` has a strict optional assignment `role`: only omission selects
   the legacy developer default. Empty, non-string, differently cased or unsupported
