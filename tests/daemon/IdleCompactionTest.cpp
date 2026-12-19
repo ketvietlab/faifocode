@@ -451,6 +451,34 @@ class IdleCompactionTest final : public QObject {
         QCOMPARE(run.fixture.count(leader, "runtime.error"), 1);
     }
 
+    void aTerminalCodexErrorBeforeCompactStartsLeavesTheNextTurnAlone() {
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, "codex");
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        QFile failure(run.fixture.codexLog + ".fail-compact-before-start");
+        QVERIFY(failure.open(QIODevice::WriteOnly));
+        failure.close();
+
+        QVERIFY(turn(run, "codex", "post-turn 250000 normal", leader));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "post_turn"), 1, 5000);
+        QVERIFY(run.ready(leader));
+        const auto failed = run.fixture.payloads(leader, "turn.completed").last();
+        QCOMPARE(failed.value("status"), QJsonValue("failed"));
+        const int started = run.fixture.count(leader, "turn.started");
+        const int completed = run.fixture.count(leader, "turn.completed");
+
+        // The fake sends the failed compact's late notifications ahead of the new turn's reply.
+        QVERIFY(turn(run, "codex", "after-failed-compact", leader));
+        QCOMPARE(run.fixture.count(leader, "turn.started"), started + 1);
+        QCOMPARE(run.fixture.count(leader, "turn.completed"), completed + 1);
+        QCOMPARE(run.fixture.payloads(leader, "turn.completed").last().value("status"),
+                 QJsonValue("completed"));
+        QCOMPARE(run.fixture.count(leader, "runtime.error"), 1);
+    }
+
     void aTeamDeveloperDoesNotCompact() {
         Run run;
         QVERIFY(run.open());

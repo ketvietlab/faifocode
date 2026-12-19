@@ -2541,6 +2541,10 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
     }
     const QString eventTurnId =
         params.value("turnId").toString(params.value("turn").toObject().value("id").toString());
+    // A late notification for a terminally failed turn must not attach to a new start.
+    if (!eventTurnId.isEmpty() && eventTurnId == session->failedTurnId &&
+        eventTurnId != session->stored.turnId)
+        return;
     if (method == QStringLiteral("turn/started") && !eventTurnId.isEmpty() &&
         (session->startingTurn || session->stored.turnId == eventTurnId) &&
         !session->turnContexts.contains(eventTurnId) && session->submittedContextRevision > 0) {
@@ -2752,6 +2756,8 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
              eventTurnId == session->completedTurnId))
             return;
         const bool willRetry = params.value(QStringLiteral("willRetry")).toBool();
+        const bool compactFailed = !willRetry && !session->compactionSource.isEmpty() &&
+                                   (session->startingTurn || !session->stored.turnId.isEmpty());
         // A final error ends the turn even when turn/completed never follows, so its approvals
         // end with it, before the error is published, and later requests for it are declined.
         if (!willRetry) {
@@ -2759,7 +2765,9 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             if (managedTasks_)
                 managedTasks_->releaseStartReplies(
                     {session->stored.id, session->stored.generation, {}});
-            session->failedTurnId = session->stored.turnId;
+            session->failedTurnId = compactFailed && session->stored.turnId.isEmpty()
+                                        ? eventTurnId
+                                        : session->stored.turnId;
             abandonTurnApprovals(session->stored.id);
         }
         const QJsonObject providerError = params.value(QStringLiteral("error")).toObject();
@@ -2772,11 +2780,12 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         if (willRetry)
             failure.insert(QStringLiteral("will_retry"), true);
         appendProviderEvent(*session, QStringLiteral("runtime.error"), failure);
-        if (!willRetry && !session->compactionSource.isEmpty() &&
-            !session->stored.turnId.isEmpty()) {
-            session->completedTurnId = std::exchange(session->stored.turnId, {});
+        if (compactFailed) {
+            session->completedTurnId = session->failedTurnId;
+            session->stored.turnId.clear();
             session->stored.state = QStringLiteral("ready");
             session->startingTurn = false;
+            session->interruptPending = false;
             journal_->upsertSession(session->stored);
             appendProviderEvent(*session, QStringLiteral("turn.completed"),
                                 turnCompletion(*session, QStringLiteral("failed")));

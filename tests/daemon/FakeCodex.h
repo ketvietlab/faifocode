@@ -25,6 +25,7 @@ log_path = '%1'
 lock = threading.Lock()
 threads = 0
 turns = 0
+failed_compactions = {}
 approvals = {}
 names = {}
 previews = {}
@@ -159,6 +160,12 @@ for line in sys.stdin:
         previews.setdefault(thread_id, text)
         log('turn:' + thread_id)
         log('cwd:' + json.dumps(message['params'].get('cwd')))
+        if text == 'after-failed-compact':
+            failed_turn_id = failed_compactions.pop(thread_id)
+            emit({'method': 'turn/started', 'params': {
+                'threadId': thread_id, 'turn': {'id': failed_turn_id}}})
+            emit({'method': 'turn/completed', 'params': {
+                'threadId': thread_id, 'turn': {'id': failed_turn_id, 'status': 'failed'}}})
         if text == 'slow-start':
             # The response arrives well before turn/started (reload race window).
             emit({'id': message_id, 'result': {'turn': {'id': turn_id}}})
@@ -407,6 +414,12 @@ for line in sys.stdin:
             emit({'id': message_id, 'error': {'code': -32000, 'message': 'Fixture compaction failed'}})
             continue
         emit({'id': message_id, 'result': {}})
+        if os.path.exists(log_path + '.fail-compact-before-start'):
+            failed_compactions[thread_id] = turn_id
+            emit({'method': 'error', 'params': {
+                'threadId': thread_id, 'turnId': turn_id, 'willRetry': False,
+                'error': {'message': 'Fixture compaction failed before turn/started'}}})
+            continue
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
         emit({'method': 'item/completed', 'params': {
