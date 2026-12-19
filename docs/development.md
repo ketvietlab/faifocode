@@ -38,6 +38,21 @@ GitHub.com PR can use Event Streams with GitHub CLI 2.105.0 or later and GitHub
 preview access. The daemon keeps using its periodic checks when the stream is
 unavailable. See [Team pull request monitoring](decisions/2026-12-12-team-github-event-streams.md).
 
+## Team token accounting
+
+`python3 tools/journal_usage.py /path/to/journal.sqlite3 --weeks 4 --team 17` reads the
+local SQLite journal in read-only mode and emits JSON by UTC week, team, role and
+provider. Omit `--team` for all conversations. `--end YYYY-MM-DD` sets the exclusive
+end date. The default report includes this week's partial data.
+
+Token columns are deltas between complete, retained Claude usage snapshots. The
+first sample in a history segment and a sample after a counter decrease establish
+a baseline. Unknown amounts stay null. Other providers currently contribute
+lifecycle counts. Historical events use current membership when turn attribution
+is absent. Inferred historical Team wakes are reported separately from exact wakes.
+Detail retention can remove snapshots and markers, so the report covers retained
+journal data and may undercount earlier activity.
+
 ## Windows
 
 The Windows build uses MSVC (Visual Studio 2022 Build Tools, x64), Ninja and

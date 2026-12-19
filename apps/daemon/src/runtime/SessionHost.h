@@ -258,6 +258,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // runs is that compaction, and whether the last one was.
         QString cacheTtl;
         QDateTime idleCompactionDue;
+        QString idleCompactionReviewTask;
         bool compactingIdle{false};
         bool lastTurnCompacted{false};
         // The conversation was read up to its last event when the compaction started, so the

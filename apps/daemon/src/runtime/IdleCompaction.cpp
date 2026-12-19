@@ -2,10 +2,15 @@
 
 namespace faifocode::daemon::idle_compaction {
 
+bool eligibleRole(const QString& role, bool unfinishedReviewTask) {
+    return role.isEmpty() || role == QStringLiteral("leader") ||
+           (role == QStringLiteral("reviewer") && unfinishedReviewTask);
+}
+
 std::optional<QDateTime> dueAt(const Thread& thread) {
     if (!thread.enabled || thread.lastTurnCompacted || !thread.lastTurnEnded.isValid())
         return std::nullopt;
-    if (!thread.role.isEmpty() && thread.role != QStringLiteral("leader"))
+    if (!eligibleRole(thread.role, thread.unfinishedReviewTask))
         return std::nullopt;
     qint64 lifetime = 0;
     if (thread.provider == QStringLiteral("claude"))

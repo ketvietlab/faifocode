@@ -91,9 +91,12 @@ class IdleCompactionTest final : public QObject {
         QVERIFY(!idle_compaction::dueAt(resting("claude")));
         QVERIFY(!idle_compaction::dueAt(resting("cursor")));
         QVERIFY(!idle_compaction::dueAt(resting("copilot")));
-        // Developers and reviewers start fresh when their team wakes them (ADR 0114 §11).
+        // Developers and reviewers without an unfinished task do not compact.
         QVERIFY(!idle_compaction::dueAt(resting("claude", "1h", "developer")));
         QVERIFY(!idle_compaction::dueAt(resting("codex", {}, "reviewer")));
+        auto reviewer = resting("codex", {}, "reviewer");
+        reviewer.unfinishedReviewTask = true;
+        QCOMPARE(idle_compaction::dueAt(reviewer), base.addSecs(27 * 60));
         auto off = resting("codex");
         off.enabled = false;
         QVERIFY(!idle_compaction::dueAt(off));
@@ -242,9 +245,7 @@ class IdleCompactionTest final : public QObject {
             QStringLiteral("unknown_operation"));
     }
 
-    // In a team only the leader keeps its context between wakes; developers and reviewers
-    // start fresh (ADR 0114 §11), so their rest compacts nothing.
-    void aTeamCompactsItsLeaderOnly() {
+    void aTeamDeveloperDoesNotCompact() {
         Run run;
         QVERIFY(run.open());
         const QJsonObject created = run.command(
@@ -269,6 +270,67 @@ class IdleCompactionTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader), 1, 5000);
         QCOMPARE(run.compactions(developer), 0);
         QVERIFY(!agent_test::logText(run.fixture.codexLog).contains("compact:"));
+    }
+
+    void aReviewerOnlyCompactsItsCurrentUnfinishedTask_data() {
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<bool>("switchBeforeDue");
+        QTest::newRow("current task in review") << QString("in_review") << false;
+        QTest::newRow("current task already done") << QString("done") << false;
+        QTest::newRow("context replaced before due") << QString("in_review") << true;
+    }
+
+    void aReviewerOnlyCompactsItsCurrentUnfinishedTask() {
+        QFETCH(QString, state);
+        QFETCH(bool, switchBeforeDue);
+        Run run;
+        QVERIFY(run.open());
+        const auto created = run.command(
+            "team.create",
+            {{"repository", run.fixture.directory.path()},
+             {"name", "Review"},
+             {"goal", "Review the task"},
+             {"integration_branch", "integration"},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        QStringList ids;
+        QString reviewer;
+        for (const auto& value : created.value("team").toObject().value("members").toArray()) {
+            const auto member = value.toObject();
+            ids.append(member.value("session_id").toString());
+            if (member.value("role") == "reviewer")
+                reviewer = ids.last();
+        }
+        QVERIFY(!reviewer.isEmpty());
+        QVERIFY(turn(run, "claude", "big-context", reviewer));
+        const QString thread = storedSession(*run.fixture.journal, reviewer)->threadId;
+        QVERIFY(!thread.isEmpty());
+        auto document = run.fixture.journal->teamDocuments().first();
+        const auto teamId = document.value("id").toString().toLongLong();
+        QVERIFY(teamId > 0);
+        const auto revision = document.value("revision").toInteger();
+        document.insert("revision", revision + 1);
+        document.insert("tasks", QJsonArray{QJsonObject{{"id", "T-1"}, {"state", state}}});
+        document.insert("contexts",
+                        QJsonObject{{reviewer, QJsonObject{{"task", "T-1"}, {"thread", thread}}}});
+        QVERIFY(run.fixture.journal->saveTeam(teamId, revision, document, ids));
+        run.fixture.restart();
+        run.fixture.host->setClockForTest([&run] { return base.addSecs(run.minutes * 60); });
+        QVERIFY(turn(run, "claude", "big-context", reviewer));
+        if (switchBeforeDue) {
+            auto* coordinator = run.fixture.host->findChild<teams::TeamCoordinator*>();
+            QVERIFY(coordinator);
+            coordinator->noteContextReset(reviewer, {.next = {.task = "T-2", .thread = thread}});
+        }
+        run.restUntil(54);
+        if (state != "done" && !switchBeforeDue) {
+            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(reviewer), 1, 5000);
+        } else {
+            for (const auto& payload : run.fixture.payloads(reviewer, "user.message"))
+                QVERIFY(payload.value("compaction") != "idle");
+        }
     }
 };
 

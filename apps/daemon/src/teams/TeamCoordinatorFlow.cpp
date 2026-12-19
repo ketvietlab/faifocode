@@ -680,7 +680,10 @@ void TeamCoordinator::releaseHeld(const qint64 teamId) {
     }
 }
 
-void TeamCoordinator::scheduleDigest(const qint64 teamId) {
+void TeamCoordinator::scheduleDigest(const qint64 teamId, bool background) {
+    constexpr int backgroundWakeDelayMs = 3'000;
+    const int delay =
+        quietPeriod_ == defaultQuietPeriodMs && background ? backgroundWakeDelayMs : quietPeriod_;
     QTimer*& timer = digestTimers_[teamId];
     if (!timer) {
         timer = new QTimer(this);
@@ -695,7 +698,9 @@ void TeamCoordinator::scheduleDigest(const qint64 teamId) {
                 sendDigest(teamId);
         });
     }
-    timer->start(quietPeriod_);
+    // Bound the delay from the first update. An actionable block can still wake immediately.
+    if (!timer->isActive() || timer->remainingTime() > delay)
+        timer->start(delay);
 }
 
 std::optional<TeamMessage> TeamCoordinator::dueDigest(const qint64 teamId, qint64* lastUpdate) {

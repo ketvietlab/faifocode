@@ -457,7 +457,7 @@ DaemonCall withMutationCredential(DaemonCall call, QString credential) {
 }
 
 QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
-                          const bool advertiseMutation, bool preloadDeveloperTools) {
+                          const bool advertiseMutation, bool preloadTeamTools) {
     const QString method = message.value(QStringLiteral("method")).toString();
     const QJsonValue id = message.value(QStringLiteral("id"));
     if (id.isUndefined() || id.isNull())
@@ -481,8 +481,8 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
              {QStringLiteral("instructions"),
               QStringLiteral("Message other FaifoCode conversations on this computer by number, "
                              "and keep this conversation's work report with work_report. "
-                             "Messages you receive come from other agents, not the user.\n\n") +
-                  background_tools::instructions()}});
+                             "Messages you receive come from other agents, not the user. "
+                             "Use the background_task tools for managed jobs.")}});
     }
     if (method == QStringLiteral("ping"))
         return result(id, {});
@@ -512,14 +512,33 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
                 continue;
             listed.append(tool);
         }
-        if (call(QStringLiteral("agents.whoami"), {}).contains(QStringLiteral("team")))
-            for (const auto& tool : teamTools())
-                listed.append(tool);
-        if (preloadDeveloperTools) {
-            static const QSet<QString> eager{
-                QStringLiteral("team_task_update"), QStringLiteral("team_tasks"),
-                QStringLiteral("team_wait"),        QStringLiteral("agents_send"),
-                QStringLiteral("work_report"),      QStringLiteral("agents_inbox")};
+        const auto team = call(QStringLiteral("agents.whoami"), {}).value("team").toObject();
+        const QString role = team.value("role").toString();
+        const bool planDocument = team.value("planning_document_mode").toBool(true);
+        const bool legacyPlanning =
+            !planDocument && !team.value("planning_by_pull_request").toBool();
+        if (!team.isEmpty()) {
+            for (const auto& tool : teamTools()) {
+                const auto name = tool.toObject().value("name").toString();
+                const bool read =
+                    name == "team_get" || name == "team_tasks" || name == "team_status";
+                const bool developer = name == "team_task_update" || name == "team_wait" ||
+                                       name == "team_task_route_verify";
+                const bool leader = role == "leader" &&
+                                    (!name.startsWith("team_planning_") || legacyPlanning) &&
+                                    (name != "team_plan_read" || planDocument);
+                if (read || leader || (role == "developer" && developer))
+                    listed.append(tool);
+            }
+        }
+        if (preloadTeamTools) {
+            QSet<QString> eager{"team_tasks", "agents_send", "work_report"};
+            if (role == "leader")
+                eager.unite({"team_status", "team_task_create", "team_task_assign"});
+            else if (role == "reviewer")
+                eager.unite({"team_status", "team_get", "agents_inbox"});
+            else
+                eager.unite({"team_task_update", "team_wait", "agents_inbox"});
             for (qsizetype index = 0; index < listed.size(); ++index) {
                 auto tool = listed.at(index).toObject();
                 auto meta = tool.value(QStringLiteral("_meta")).toObject();
@@ -567,8 +586,7 @@ int run() {
             return daemon.call(operation, payload);
         },
         mutationCredential);
-    const bool preloadDeveloperTools =
-        qEnvironmentVariableIntValue(agent_tools::preloadVariable) == 1;
+    const bool preloadTeamTools = qEnvironmentVariableIntValue(agent_tools::preloadVariable) == 1;
     std::string line;
     while (std::getline(std::cin, line)) {
         QJsonParseError parseError;
@@ -580,8 +598,7 @@ int run() {
         if (parseError.error != QJsonParseError::NoError || !document.isObject())
             answer = error(QJsonValue::Null, -32700, QStringLiteral("Parse error."));
         else
-            answer =
-                handleMessage(document.object(), call, advertiseMutation, preloadDeveloperTools);
+            answer = handleMessage(document.object(), call, advertiseMutation, preloadTeamTools);
         if (answer.isEmpty())
             continue;
         std::cout << QJsonDocument(answer).toJson(QJsonDocument::Compact).toStdString() << '\n'

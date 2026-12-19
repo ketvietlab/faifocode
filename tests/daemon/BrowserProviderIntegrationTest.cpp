@@ -90,14 +90,12 @@ class BrowserProviderIntegrationTest final : public QObject {
                 QVERIFY(!policy.contains("After context compaction"));
                 QVERIFY(!policy.contains("absolute worktree path and current branch"));
                 QVERIFY(policy.contains("Search with rg"));
-                QCOMPARE(policy.contains("browser_create_session"), available);
+                QCOMPARE(policy.contains("Read the browser guide"), available);
                 QCOMPARE(policy.contains("You MUST call browser_close_session"), available);
                 QCOMPARE(policy.contains("before your final response"), available);
                 QCOMPARE(policy.contains("report the unclosed sessionIds"), available);
-                QCOMPARE(policy.contains("browser_capture returns path"), available);
-                QCOMPARE(policy.contains("Use or copy these original PNG files"), available);
+                QCOMPARE(policy.contains("Preserve evidence"), available);
                 QCOMPARE(policy.contains("before closing the session"), available);
-                QCOMPARE(policy.contains("report that its runtime needs updating"), available);
                 QVERIFY(!policy.contains("say the tools cannot save them"));
                 QCOMPARE(policy.contains("disabled or unavailable"), !available);
                 // Current settings may change while an old provider is still alive.
@@ -216,10 +214,10 @@ class BrowserProviderIntegrationTest final : public QObject {
             if (!claude)
                 QCOMPARE(cursorApprovals, std::max(0, step - 1));
             const auto policies = configurations(log, "policy:");
-            QCOMPARE(policies.size(), step + 1);
+            QCOMPARE(policies.size(), claude ? step + 1 : step < 3 ? 1 : 2);
             const QString policy = policies.last().value("instructions").toString();
             QVERIFY(!policy.contains("Untrusted browser override"));
-            QCOMPARE(policy.contains("browser_create_session"), step < 3);
+            QCOMPARE(policy.contains("Read the browser guide"), step < 3);
             QCOMPARE(policy.contains("You MUST call browser_close_session"), step < 3);
             QCOMPARE(policy.contains("before your final response"), step < 3);
             QCOMPARE(policy.contains("report the unclosed sessionIds"), step < 3);
@@ -233,14 +231,15 @@ class BrowserProviderIntegrationTest final : public QObject {
             QVERIFY(policy.contains("Do not cat several files at once"));
             QVERIFY(policy.contains("instead of falling back"));
             // Computer use stays open for Safari and native apps, never for other browsers.
-            QVERIFY(policy.contains("drive Safari with computer use"));
-            QVERIFY(policy.contains("Native desktop applications that are not web browsers"));
-            QVERIFY(policy.contains("Never use computer use to drive Chrome"));
+            QVERIFY(policy.contains("Safari-specific tasks or native apps"));
+            QVERIFY(policy.contains("Never drive Chrome, Edge or Firefox with computer use"));
             if (claude) {
                 QCOMPARE(policies.last().value("prompt"), params.value("prompt"));
                 QCOMPARE(policies.last().value("images"), params.value("images"));
             } else {
-                const auto blocks = policies.last().value("blocks").toArray();
+                const auto prompts = configurations(log, "prompt-blocks:");
+                QCOMPARE(prompts.size(), step + 1);
+                const auto blocks = prompts.last().value("blocks").toArray();
                 QCOMPARE(blocks.size(), 2);
                 QCOMPARE(blocks.first().toObject().value("text"), params.value("prompt"));
                 QCOMPARE(blocks.last().toObject().value("type").toString(), "image");

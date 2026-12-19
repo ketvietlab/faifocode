@@ -458,8 +458,23 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
         for (const auto& record : records)
             (void)journal_->appendTeamUpdate(record);
     emit teamChanged(directoryJson(team));
-    if (actionable)
-        scheduleDigest(team.id);
+    if (actionable) {
+        const bool background =
+            std::all_of(records.cbegin(), records.cend(), [](const auto& update) {
+                if (!update.actionable)
+                    return true;
+                const auto to = update.data.value("to").toString();
+                return update.actor != "user" &&
+                       (update.kind == "idle_developer" || update.kind == "review_requested" ||
+                        update.kind == "merge_ready" ||
+                        (update.kind == "verdict" &&
+                         update.data.value("verdict") == "no_findings") ||
+                        (update.kind == "state" &&
+                         (to == state::inProgress || to == state::inReview || to == state::ready ||
+                          to == state::done)));
+            });
+        scheduleDigest(team.id, background);
+    }
     if (resumesQueued) {
         for (const auto& update : committedUpdates) {
             if (update.kind != "dependencies_ready")

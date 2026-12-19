@@ -376,22 +376,18 @@ class DaemonWorktreeContextTest final : public QObject {
                 QJsonDocument::fromJson(line.mid(6)).object()["developerInstructions"].toString();
             QCOMPARE(suffix.count("<faifocode_response_preferences>"), 1);
             QVERIFY(suffix.endsWith(faifocode::daemon::responseGuidance()));
-            QVERIFY(suffix.contains("refer to yourself as 'tui'"));
-            QVERIFY(suffix.contains("next task or action and who will do it"));
-            QVERIFY(suffix.contains("no forced flirting"));
-            QVERIFY(suffix.contains("Before ending every turn"));
+            QVERIFY(suffix.contains("'tui' naturally"));
+            QVERIFY(suffix.contains("what remains and who acts next"));
+            QVERIFY(suffix.contains("without forced flirting"));
+            QVERIFY(suffix.contains("requested and carried work"));
             QVERIFY(suffix.contains(
                 "Task | Status | Result/evidence or remaining work | Next action and owner"));
-            QVERIFY(suffix.contains("including unfinished work from earlier turns"));
-            QVERIFY(suffix.contains("not a reason to stop authorized work early"));
-            QVERIFY(suffix.contains("after you merge a pull request, remove the linked worktree"));
-            QVERIFY(suffix.contains("Never remove or clean the repository's main checkout"));
-            QVERIFY(suffix.contains("make removal the last command of the turn"));
-            QVERIFY(suffix.contains(
-                "`git -C <main checkout> worktree remove <path>` without `--force`"));
-            QVERIFY(
-                suffix.contains("automatically resume the unfinished work from before the steer"));
-            QVERIFY(suffix.contains("explicitly cancels, pauses or replaces it"));
+            QVERIFY(suffix.contains("After opening, reviewing or merging a PR"));
+            QVERIFY(suffix.contains("remove the main checkout"));
+            QVERIFY(suffix.contains("remove without --force"));
+            QVERIFY(suffix.contains("as your last shell steps"));
+            QVERIFY(suffix.contains("resume outstanding work"));
+            QVERIFY(suffix.contains("user pauses, cancels or replaces it"));
             QVERIFY(!suffix.contains("After context compaction"));
             QVERIFY(!suffix.contains("absolute worktree path and current branch"));
             QVERIFY(!suffix.contains("flirt-comedy"));

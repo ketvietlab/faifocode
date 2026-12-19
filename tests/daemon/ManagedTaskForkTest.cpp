@@ -151,11 +151,17 @@ class ManagedTaskForkTest final : public QObject {
         const auto cwd = QFileInfo(fixture.directory.path()).canonicalFilePath();
         QVERIFY(fixture.start(cwd, "owner-thread"));
         SessionHost& host = *fixture.host;
+        const auto turn = command(host, "session.start_turn", {{"prompt", "big-context"}});
+        QVERIFY2(turn.value("ok").toBool(), qPrintable(turn.value("error_message").toString()));
+        QTRY_VERIFY_WITH_TIMEOUT(eventTypes(fixture.journal, "owner").contains("turn.completed"),
+                                 5000);
         const auto started =
             command(host, "session.task.start",
                     agentJob("fork-request", {{"prompt", "Review it"}, {"context", "fork"}}));
         QVERIFY2(started.value("ok").toBool(),
                  qPrintable(started.value("error_message").toString()));
+        QCOMPARE(started.value("inherited_tokens").toInteger(), 250'000);
+        QVERIFY(started.value("context_warning").toString().contains("large context"));
         // One job writing in the owner's checkout shares it with no other agent job.
         QVERIFY(!started.contains("shared_checkout"));
         const auto id = taskId(started);

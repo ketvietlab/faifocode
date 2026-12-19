@@ -1,4 +1,4 @@
-// ADR 0139: a resting conversation, or a team's leader, compacts its native context shortly
+// ADR 0139: an eligible resting conversation compacts its native context shortly
 // before the provider's prompt cache expires. The policy is runtime/IdleCompaction; this file
 // times it, checks the conversation when it is due and starts the compaction as a turn.
 #include "protocol/DaemonProtocol.h"
@@ -15,6 +15,18 @@ namespace {
 // The longest the timer sleeps, so a clock that jumped (a resumed computer) is noticed.
 constexpr qint64 maximumTimerMs = 10LL * 60 * 1000;
 
+QString unfinishedReviewTask(const teams::Team* team, const StoredSession& session) {
+    if (!team || team->member(session.id)->role != teams::role::reviewer ||
+        session.threadId.isEmpty())
+        return {};
+    const auto context = team->contexts.constFind(session.id);
+    if (context == team->contexts.cend() ||
+        (!context->thread.isEmpty() && context->thread != session.threadId))
+        return {};
+    const auto* task = team->task(context->task);
+    return task && task->state != teams::state::done ? task->id : QString{};
+}
+
 } // namespace
 
 void SessionHost::scheduleIdleCompaction(Session& session) {
@@ -26,13 +38,16 @@ void SessionHost::scheduleIdleCompaction(Session& session) {
                                   session.stored.lastCursor))
         session.stored.lastSeenCursor = session.stored.lastCursor;
     const auto options = journal_->agentOptions();
+    const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
+    session.idleCompactionReviewTask = unfinishedReviewTask(team, session.stored);
     const auto due = idle_compaction::dueAt(
         {.provider = session.stored.adapter,
-         .role = teamMembership(session.stored.id).value(QStringLiteral("role")).toString(),
+         .role = team ? team->member(session.stored.id)->role : QString{},
          .cacheTtl = session.cacheTtl,
          .lastTurnEnded = session.lastTurnEnded,
          .lastTurnCompacted = session.lastTurnCompacted,
-         .enabled = options && options->idleCompaction});
+         .enabled = options && options->idleCompaction,
+         .unfinishedReviewTask = !session.idleCompactionReviewTask.isEmpty()});
     session.idleCompactionDue = due.value_or(QDateTime{});
     armIdleCompactionTimer();
 }
@@ -66,6 +81,12 @@ void SessionHost::runDueIdleCompactions() {
         if (it == sessions_.end() || !it->idleCompactionDue.isValid())
             continue;
         const QDateTime at = std::exchange(it->idleCompactionDue, QDateTime{});
+        const QString task = std::exchange(it->idleCompactionReviewTask, {});
+        const auto* team = teams_ ? teams_->teamOf(id) : nullptr;
+        const QString currentTask = unfinishedReviewTask(team, it->stored);
+        const QString role = team ? team->member(id)->role : QString{};
+        if (task != currentTask || !idle_compaction::eligibleRole(role, !currentTask.isEmpty()))
+            continue;
         const auto options = journal_->agentOptions();
         const bool idle = !it->startingTurn && it->stored.state == QStringLiteral("ready") &&
                           it->stored.archivedAt.isEmpty() && !hasLiveBackgroundTasks(*it) &&

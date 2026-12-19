@@ -25,7 +25,7 @@ struct Launch final {
 };
 
 // Claude SDK `mcpServers` entry.
-[[nodiscard]] QJsonObject claudeServer(const Launch& launch, bool preloadDeveloperTools = false);
+[[nodiscard]] QJsonObject claudeServer(const Launch& launch, bool preloadTeamTools = false);
 // ACP `mcpServers` element.
 [[nodiscard]] QJsonObject acpServer(const Launch& launch);
 // Codex per-thread `config` entries. Dotted keys add this server beside the process-level ones;

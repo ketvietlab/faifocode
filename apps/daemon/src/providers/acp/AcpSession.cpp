@@ -123,6 +123,13 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
             });
     };
 
+    const auto bindNew = [this, faifocodeSessionId, bind](const QJsonObject& result,
+                                                          const QString& error) {
+        if (error.isEmpty())
+            guidanceOwner_->sentHostGuidance_.remove(
+                {faifocodeSessionId, result.value(QStringLiteral("sessionId")).toString()});
+        bind(result, error);
+    };
     // A turn without `resume` starts a fresh context (a handoff, a team's context reset, a move
     // to another worktree): the ACP session this process still holds for the conversation is
     // the one it left, so it is never loaded again here.
@@ -138,8 +145,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
             {{QStringLiteral("sessionId"), existing},
              {QStringLiteral("cwd"), cwd},
              {QStringLiteral("mcpServers"), servers}},
-            [this, faifocodeSessionId, cwd, servers, existing, bind](QJsonObject result,
-                                                                     const QString& error) {
+            [this, faifocodeSessionId, cwd, servers, existing, bind,
+             bindNew](QJsonObject result, const QString& error) {
                 if (cancelledPreparations_.contains(faifocodeSessionId)) {
                     bind({}, {});
                     return;
@@ -156,12 +163,12 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                 }
                 sendCall(QStringLiteral("session/new"),
                          {{QStringLiteral("cwd"), cwd}, {QStringLiteral("mcpServers"), servers}},
-                         bind);
+                         bindNew);
             });
         return;
     }
     sendCall(QStringLiteral("session/new"),
-             {{QStringLiteral("cwd"), cwd}, {QStringLiteral("mcpServers"), servers}}, bind);
+             {{QStringLiteral("cwd"), cwd}, {QStringLiteral("mcpServers"), servers}}, bindNew);
 }
 
 void AcpAdapter::applyConfigOptions(const QString& acpSessionId,

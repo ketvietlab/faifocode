@@ -393,10 +393,10 @@ logged. Merging the integration branch onward always stays with the user.
 Actionable updates: a task became `ready`, `blocked` or `done`, a review verdict that
 does not go back to an owner, a review hit its round limit, a developer has no task
 left while one can be handed out, a merge another task waited for or that leaves no open
-task, a developer's question. When the leader's turn ends with actionable updates waiting, or at once while it is idle
-([decided 2026-12-09](2026-12-09-leader-woken-at-once-reviewer-context-per-pr.md); a quiet
-period of 20 s before), the daemon sends one digest of every update since
-the last one, grouped by task. Other updates ride along in the next digest.
+task, a developer's question. The daemon sends the leader a digest of updates grouped by task.
+Routine progress uses a three-second window, while questions and blocks can wake the leader
+immediately. Other updates ride along in the next digest. See the
+[leader wake decision](2026-12-09-leader-woken-at-once-reviewer-context-per-pr.md).
 
 **A leader turn that starts takes the due digest with it (decided 2026-11-30).** When a
 teammate's message, a wait or an answered decision starts the leader's turn while actionable

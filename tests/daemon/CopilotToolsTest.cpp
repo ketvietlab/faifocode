@@ -254,12 +254,11 @@ class CopilotToolsTest final : public QObject {
             return;
         }
         QFile::remove(signal);
-        const auto prompt = records(log, "session/prompt")
-                                .first()
-                                .toObject()["params"]
-                                .toObject()["prompt"]
-                                .toArray();
-        QVERIFY(prompt.first().toObject()["text"].toString().contains("browser_create_session"));
+        const auto firstPrompt =
+            records(log, "session/prompt").first().toObject()["params"].toObject();
+        const auto prompt = firstPrompt["prompt"].toArray();
+        QVERIFY(prompt.first().toObject()["text"].toString().contains("Read the browser guide"));
+        QVERIFY(prompt.first().toObject()["text"].toString().contains("browser_close_session"));
         QVERIFY(!prompt.first().toObject()["text"].toString().contains("untrusted override"));
         QCOMPARE(prompt[1].toObject()["text"], "ask");
         QCOMPARE(prompt.last().toObject()["type"], "image");
@@ -291,10 +290,14 @@ class CopilotToolsTest final : public QObject {
                     QVERIFY(config.open(QIODevice::WriteOnly));
                     config.write("{malformed");
                 }
-                start(adapter, turn("complete"));
+                auto resumed = turn("complete");
+                resumed.insert("resume", firstPrompt.value("sessionId"));
+                start(adapter, resumed);
                 QTRY_VERIFY(ended(events));
-                const auto load =
-                    records(log, "session/load").last().toObject()["params"].toObject();
+                const auto loads = records(log, "session/load");
+                QCOMPARE(loads.size(), policy + 1);
+                const auto load = loads.last().toObject()["params"].toObject();
+                QCOMPARE(load["sessionId"], resumed.value("resume"));
                 for (const auto& value : load["mcpServers"].toArray())
                     QVERIFY(value.toObject()["name"] != "faifocode_browser");
                 const auto unavailable = records(log, "session/prompt")
@@ -302,8 +305,14 @@ class CopilotToolsTest final : public QObject {
                                              .toObject()["params"]
                                              .toObject()["prompt"]
                                              .toArray();
-                QVERIFY(unavailable.first().toObject()["text"].toString().contains(
-                    "disabled or unavailable"));
+                if (policy == 0) {
+                    QVERIFY(unavailable.first().toObject()["text"].toString().contains(
+                        "disabled or unavailable"));
+                    QCOMPARE(unavailable.size(), 2);
+                } else {
+                    QCOMPARE(unavailable.size(), 1);
+                }
+                QCOMPARE(unavailable.last().toObject()["text"].toString(), "complete");
             }
         }
     }

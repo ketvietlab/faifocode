@@ -311,7 +311,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
     const QString teamRole = teamMembership(sessionId).value(QStringLiteral("role")).toString();
     if (const auto launch = agentLaunch(sessionId, generation)) {
         params.insert(QStringLiteral("agentMcpServer"),
-                      agent_tools::claudeServer(*launch, teamRole == QStringLiteral("developer")));
+                      agent_tools::claudeServer(*launch, !teamRole.isEmpty()));
         params.insert(QStringLiteral("managedTransportEpoch"), launch->transportEpoch);
         params.insert(QStringLiteral("agentInstructions"), agentInstructions(*it));
     }
