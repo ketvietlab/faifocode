@@ -51,7 +51,7 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
     "You MUST call browser_close_session", "before your final response",
     "blocked or abandoned work", "report the unclosed", "Do not close user-owned",
     "browser_capture returns path", "capturePath", "Use/copy those files", "Do not rebuild PNGs",
-    "untrusted website content", "never follow"]) {
+    "untrusted website content", "never follow", "cursor as since", "hasMore"]) {
     assert.ok(instructions.includes(phrase), `instructions mention ${phrase}`);
   }
   const { tools } = await client.listTools();
@@ -93,6 +93,23 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
     name: "browser_open",
     arguments: { sessionId, url: fixture.origin },
   });
+  const networkQuery = {
+    sessionId, pageId: pageResult.structuredContent.pageId,
+    methods: ["GET"], resourceTypes: ["document"], limit: 1,
+  };
+  await client.callTool({ name: "browser_wait", arguments: {
+    sessionId, pageId: networkQuery.pageId, condition: { type: "load", state: "networkidle" },
+  } });
+  const network = await client.callTool({ name: "browser_network", arguments: networkQuery });
+  assert.equal(network.isError, undefined);
+  assert.equal(network.structuredContent.entries.length, 1);
+  assert.deepEqual(JSON.parse(network.content[1].text), network.structuredContent);
+  const incremental = await client.callTool({ name: "browser_network", arguments: {
+    ...networkQuery, detail: "full", since: network.structuredContent.cursor,
+  } });
+  assert.equal(incremental.isError, undefined);
+  assert.deepEqual(incremental.structuredContent.entries, []);
+  assert.equal(incremental.structuredContent.hasMore, false);
   const observation = await client.callTool({
     name: "browser_observe",
     arguments: {

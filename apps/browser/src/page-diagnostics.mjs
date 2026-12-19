@@ -221,7 +221,10 @@ export class PageDiagnostics {
     };
   }
 
-  queryNetwork({ since = 0, urlContains, methods, resourceTypes, failedOnly = false, limit = LIMITS.defaultNetworkEntries }) {
+  queryNetwork({
+    since = 0, detail = "summary", urlContains, methods, resourceTypes, failedOnly = false,
+    limit = LIMITS.defaultNetworkEntries,
+  }, pageIds) {
     const matching = this.network.filter(
       (entry) =>
         entry.seq > since &&
@@ -230,14 +233,39 @@ export class PageDiagnostics {
         (!resourceTypes || resourceTypes.includes(entry.resourceType)) &&
         (!failedOnly || entry.failure !== undefined || (entry.status ?? 0) >= 400),
     );
-    const entries = matching.slice(0, limit);
-    return {
-      entries: structuredClone(entries),
-      cursor: entries.length < matching.length ? entries.at(-1).seq : this.networkSequence,
-      hasMore: entries.length < matching.length,
+    const entries = [];
+    const highWater = Math.max(since, this.networkSequence);
+    const result = {
+      ...pageIds,
+      entries,
+      cursor: highWater,
+      hasMore: false,
       pendingRequests: this.pendingRequests,
       dropped: this.droppedSince(this.network, since, this.networkDropped),
     };
+    let entriesBytes = 0;
+    for (const entry of matching.slice(0, limit)) {
+      const hasMore = entries.length + 1 < matching.length;
+      const cursor = hasMore ? entry.seq : highWater;
+      const envelopeBytes = Buffer.byteLength(JSON.stringify({ ...result, entries: [], cursor, hasMore }));
+      const entryBytes = Buffer.byteLength(JSON.stringify(entry));
+      const separatorBytes = entries.length > 0 ? 1 : 0;
+      if (envelopeBytes + entriesBytes + separatorBytes + entryBytes > LIMITS.networkPageBytes) {
+        if (entries.length > 0) break;
+        // Keep the sequence and request metadata, and let full detail recover the original fields.
+        entries.push(detail === "full" ? entry : {
+          ...entry, method: entry.method.slice(0, 64), url: entry.url.slice(0, 512), truncated: true,
+        });
+        result.cursor = cursor;
+        result.hasMore = hasMore;
+        break;
+      }
+      entries.push(entry);
+      entriesBytes += separatorBytes + entryBytes;
+      result.cursor = cursor;
+      result.hasMore = hasMore;
+    }
+    return structuredClone(result);
   }
 
   droppedSince(buffer, since, dropped) {

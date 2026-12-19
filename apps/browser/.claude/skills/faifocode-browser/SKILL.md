@@ -191,6 +191,13 @@ lacks what the task needs.
 - Lower `maxNodes` (default 150, or 300 with `detail: "full"`) to what you need; `truncated` and
   `visibleNodeCount` tell you what was left out.
 - Lower `maxAriaChars` (default 6,000, or 20,000 with `detail: "full"`) when you act from `nodes` only.
+- For diagnostics, filter `browser_logs` by level or kind and `browser_network` by URL,
+  method, resource type or failure. Reuse the response `cursor` as `since` on the same
+  page with the same filters. Read the next page only when it is needed and
+  `hasMore` is true. After draining, keep the last cursor for the next poll.
+- If a network entry has `truncated: true`, recover it with `detail: "full"`,
+  `since: entry.seq - 1`, and `limit: 1`. A single full entry can exceed 16 KiB.
+  Ask `browser_inspect` for only the fields and elements you need.
 - For comparisons, read `status` and `summary` before `findings`; cap with
   `policy.maxFindings`.
 - Close pages and sessions you no longer need; closing a session also deletes
