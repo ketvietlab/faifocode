@@ -45,13 +45,73 @@ local SQLite journal in read-only mode and emits JSON by UTC week, team, role an
 provider. Omit `--team` for all conversations. `--end YYYY-MM-DD` sets the exclusive
 end date. The default report includes this week's partial data.
 
-Token columns are deltas between complete, retained Claude usage snapshots. The
-first sample in a history segment and a sample after a counter decrease establish
-a baseline. Unknown amounts stay null. Other providers currently contribute
-lifecycle counts. Historical events use current membership when turn attribution
-is absent. Inferred historical Team wakes are reported separately from exact wakes.
-Detail retention can remove snapshots and markers, so the report covers retained
-journal data and may undercount earlier activity.
+The report combines retained delivery and replay rows by session, generation and
+cursor. It prefers the valid delivery copy on overlap and uses older retained
+rows to seed a baseline for the first reporting week. Group dates follow the
+turn's retained user message, or its first retained accounting event when the
+message is missing. Current membership is a fallback for historical events.
+`wake_sources` separates recorded Team wakes, inferred historical Team wakes,
+schedules, user releases, Agent and user input, compactions, and unclassified input.
+
+The last usable cumulative snapshot of each retained turn supplies its counters.
+Claude reports uncached input, cache writes, cache reads and output separately.
+Codex cumulative input includes cache reads, so the report subtracts cached input
+to get uncached input. Codex cache writes remain null. Codex
+`tokenUsage.last` and Claude context probes measure occupancy and never supply
+token deltas. Deltas require the immediately preceding turn's baseline in the
+same provider context. Missing turns, resets, resumes, provider changes and
+counter decreases break the comparison. Zero is a measured value. Null means
+no measurable contribution in that group.
+
+`coverage` records selected event counts by source, observed turns, usable
+snapshots, occupancy and measured turns by counter. `usage_samples` counts
+turns with at least one measured delta. `unattributed_usage_samples` counts
+turns with a usable snapshot and no measurable delta. These are retained
+samples, so detail retention and unreported provider usage can reduce coverage.
+Totals sum the measurable turns. Fork histories copied into a separate session
+have a separate identity and can contribute to more than one session's totals.
+
+`compaction_context` sums paired occupancy within compact turns. The report
+uses the last occupancy before the first completed compaction item and the first
+occupancy after the last item in that turn. It can also use the first sample after
+a successful idle completion in the same turn. For idle compact, an adjacent prior turn in
+the same context can supply the before reading. Both readings are required.
+`reduction_tokens` is the signed difference between the paired sums. This
+measures retained context occupancy. Provider spend and counterfactual savings
+require separate measurements.
+
+### Retained Team baseline
+
+One local journal snapshot for 2026-11-23 through 2026-12-19 UTC, aggregated
+across all Team-attributed turns. Replay reached back to September 24 and
+delivery to December 8. For Claude and Codex in this window, 71,403 selected
+rows came from replay and 6,072 from delivery after deduplication. Membership
+and wake attribution are historical for this sample.
+
+| Provider | Observed turns | Usable snapshots | Measured deltas | Occupancy samples by turn |
+| --- | ---: | ---: | ---: | ---: |
+| Claude | 3,204 | 3,178 | 2,583 | 3,175 |
+| Codex | 2,008 | 1,994 | 1,664 | 1,994 |
+
+Among those turns, 1,270 Claude and 575 Codex wakes were historically inferred.
+Wake source is unclassified for 1,928 Claude and 1,425 Codex turns,
+including turns known to originate from an Agent.
+Another 166 turns used providers without cumulative counters in the report.
+
+| Provider | Uncached input | Cache write | Cache read | Output |
+| --- | ---: | ---: | ---: | ---: |
+| Claude | 1,363,096 | 51,440,082 | 2,770,788,293 | 12,475,428 |
+| Codex | 33,845,538 | Unknown | 1,701,096,149 | 4,153,470 |
+
+| Provider | Compact turns with markers | Paired compact turns | Before tokens, paired sum | After tokens, paired sum |
+| --- | ---: | ---: | ---: | ---: |
+| Claude | 97 | 71 | 20,293,809 | 4,136,117 |
+| Codex | 9 | 2 | 182,652 | 161,469 |
+
+The markers cover historical native and idle compact, including 5 Claude and
+7 Codex idle completion records. The paired sample describes the retained
+compact turns with both readings. Codex's two pairs provide limited coverage,
+and this snapshot predates the post-turn 150k policy.
 
 ## Windows
 

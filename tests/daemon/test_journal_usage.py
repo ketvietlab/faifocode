@@ -10,6 +10,17 @@ import unittest
 TOOL = Path(__file__).resolve().parents[2] / "tools" / "journal_usage.py"
 
 
+SCHEMA = """
+CREATE TABLE sessions (id, generation, adapter);
+CREATE TABLE team_members (session_id, team_id);
+CREATE TABLE teams (id, document);
+CREATE TABLE events (session_id, generation, cursor, event_type, payload, sent_at,
+                     turn_sequence, PRIMARY KEY (session_id, generation, cursor));
+CREATE TABLE replay_events (session_id, generation, cursor, event_type, payload, sent_at,
+                            turn_sequence, PRIMARY KEY (session_id, generation, cursor));
+"""
+
+
 class JournalUsageTest(unittest.TestCase):
     def test_weekly_deltas_counts_and_missing_usage(self):
         with TemporaryDirectory() as directory:
@@ -52,6 +63,7 @@ class JournalUsageTest(unittest.TestCase):
                 event(15, 3, "session.provider_changed", **{"from": "claude", "to": "codex"})
                 event(15, 4, "user.message",
                       usage_attribution=dict(attrib, provider="codex", team_wake=False))
+                event(15, 5, "user.message", origin="agent", agent_messages=[{"kind": "team"}])
 
             before = path.read_bytes()
             result = subprocess.check_output(
@@ -71,8 +83,86 @@ class JournalUsageTest(unittest.TestCase):
             self.assertEqual(claude["context_resumed"], {"task_returned": 1})
             self.assertEqual(claude["unattributed_usage_samples"], 1)
             self.assertFalse(claude["historical_attribution"])
+            self.assertEqual(claude["wake_sources"], {"team_recorded": 2})
+            self.assertEqual(claude["coverage"]["turns_with_snapshot"], 2)
+            compact = claude["compaction_context"]
+            self.assertEqual(compact["turns_with_marker"], 1)
+            self.assertEqual(compact["paired_turns"], 0)
+            self.assertIsNone(compact["reduction_tokens"])
             self.assertEqual(codex["provider"], "codex")
+            self.assertEqual(codex["turns"], 1)
             self.assertIsNone(codex["cache_read"])
+
+
+    def test_replay_deduplication_codex_usage_and_compaction(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "journal.sqlite3"
+            with sqlite3.connect(path) as db:
+                db.executescript(SCHEMA)
+                db.execute("INSERT INTO sessions VALUES ('conversation', 1, 'codex')")
+                attrib = {"team_id": "17", "role": "leader", "provider": "codex",
+                          "team_wake": False}
+
+                def event(cursor, turn, kind, *, table="events", day=14, generation=1, **payload):
+                    db.execute(f"INSERT INTO {table} VALUES ('conversation', ?, ?, ?, ?, ?, ?)",
+                               (generation, cursor, kind, json.dumps(payload),
+                                f"2026-12-{day:02d}T00:00:00.000Z", turn))
+
+                def sample(cursor, turn, total, cached, output, occupancy, **options):
+                    event(cursor, turn, "usage.context", **options, tokenUsage={
+                        "total": {"inputTokens": total, "cachedInputTokens": cached,
+                                  "outputTokens": output},
+                        "last": {"totalTokens": occupancy},
+                    })
+
+                event(1, 1, "user.message", day=13, usage_attribution=attrib)
+                sample(2, 1, 200, 120, 30, 151000, day=13, table="replay_events")
+                event(3, 2, "user.message", usage_attribution=attrib, compaction="idle")
+                event(3, 2, "user.message", table="replay_events", usage_attribution=attrib)
+                event(4, 2, "item.completed", table="replay_events",
+                      item_type="contextCompaction")
+                sample(5, 2, 250, 160, 45, 19000)
+                sample(5, 2, 900, 200, 90, 29000, table="replay_events")
+                event(6, 2, "turn.completed", compaction="idle", status="completed")
+                event(7, 3, "user.message", usage_attribution=attrib, schedule_id="private")
+                event(8, 3, "usage.context", tokenUsage={"last": {"totalTokens": 26000}})
+                event(9, 4, "user.message", usage_attribution=attrib, origin="agent")
+                sample(10, 4, 300, 170, 55, 31000)
+                event(11, 5, "user.message", usage_attribution=attrib, user_release_id="private")
+                sample(12, 5, 315, 180, 60, 33000)
+                event(13, 6, "user.message", usage_attribution=attrib)
+                sample(14, 6, 20, 10, 4, 16000)
+                event(1, 7, "user.message", generation=2, usage_attribution=attrib)
+                sample(2, 7, 50, 15, 8, 19000, generation=2)
+
+            before = path.read_bytes()
+            result = subprocess.check_output(
+                [sys.executable, str(TOOL), str(path), "--end", "2026-12-19",
+                 "--weeks", "1", "--team", "17"], text=True)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertNotIn("private", result)
+            group, = json.loads(result)["groups"]
+            self.assertEqual(group["turns"], 6)
+            self.assertEqual(group["usage_samples"], 2)
+            self.assertEqual(group["unattributed_usage_samples"], 3)
+            self.assertEqual(group["uncached_input"], 15)
+            self.assertEqual(group["cache_read"], 50)
+            self.assertEqual(group["output"], 20)
+            self.assertIsNone(group["cache_write"])
+            self.assertEqual(group["coverage"], {
+                "retained_events": {"events": 13, "replay_events": 1},
+                "observed_turns": 6, "turns_with_snapshot": 5, "turns_with_occupancy": 6,
+                "measured_turns_by_counter": {
+                    "uncached_input": 2, "cache_write": 0, "cache_read": 2, "output": 2,
+                },
+            })
+            self.assertEqual(group["wake_sources"], {
+                "compaction": 1, "schedule": 1, "agent": 1, "user_release": 1, "user": 2,
+            })
+            self.assertEqual(group["compaction_context"], {
+                "turns_with_marker": 1, "paired_turns": 1, "before_tokens": 151000,
+                "after_tokens": 19000, "reduction_tokens": 132000,
+            })
 
 
 if __name__ == "__main__":
