@@ -347,6 +347,7 @@ async function emitContextUsage(sessionId, query) {
   if (!query || typeof query.getContextUsage !== "function") return;
   const tokenUsage = occupancyTokenUsage(await probe(query.getContextUsage()));
   if (tokenUsage) emitUsageEvent(sessionId, "usage.context", { tokenUsage });
+  return tokenUsage?.last.totalTokens;
 }
 
 function epochSeconds(value) {
@@ -402,13 +403,9 @@ async function emitPlanLimits(sessionId, query) {
 
 async function emitUsage(sessionId, query) {
   // One probe failing must not hide the other; both are optional decoration.
-  for (const emitOne of [emitContextUsage, emitPlanLimits]) {
-    try {
-      await emitOne(sessionId, query);
-    } catch {
-      // The window or the plan rows stay unreported for this turn.
-    }
-  }
+  const contextTokens = await emitContextUsage(sessionId, query).catch(() => {});
+  await emitPlanLimits(sessionId, query).catch(() => {});
+  return contextTokens;
 }
 
 // While a turn runs: the window after each top-level model step or compaction,
@@ -483,7 +480,8 @@ function beginTurn(run, messageId, epoch = "", compact = false) {
     compact,
     compaction: "",
     cacheTtl: "",
-    transcript: new ClaudeTranscript(turnId, (type, payload) => emitEvent(run.sessionId, type, payload), run.cwd),
+    transcript: new ClaudeTranscript(turnId, (type, payload) =>
+      emitEvent(run.sessionId, type, { ...payload, turn_id: turnId }), run.cwd),
   };
   // Only an id the SDK issued is a thread; an empty one is filled in once it reports it.
   if (messageId !== undefined)
@@ -511,6 +509,8 @@ function completeTurn(run, failed = false) {
   emitEvent(run.sessionId, "turn.completed", {
     status: current.interrupted ? "interrupted" : failed || current.result?.is_error ? "failed" : "completed",
     thread_id: run.sdkSessionId,
+    turn_id: current.turnId,
+    ...(Number.isSafeInteger(current.contextTokens) ? { context_tokens: current.contextTokens } : {}),
     ...(current.cacheTtl ? { cache_ttl: current.cacheTtl } : {}),
   });
 }
@@ -816,12 +816,13 @@ async function startRun(messageId, params, prompt, images) {
           !message.isApiErrorMessage) continue;
       // Probe while the query is alive, then check the pending prompt again:
       // steering can arrive while this asynchronous control request runs.
+      let contextTokens;
       if (message.type === "result" && run.current) {
         if (!run.input.resultPending(message)) {
           clearTimeout(grace);
           grace = null;
         }
-        await emitUsage(sessionId, q);
+        contextTokens = await emitUsage(sessionId, q);
       }
       if (message.type === "result" && !run.current?.compact && run.input.resultPending(message)) {
         // Keep the initial prompt (or steer) alive across unrelated resume
@@ -841,7 +842,10 @@ async function startRun(messageId, params, prompt, images) {
       clearTimeout(grace);
       grace = null;
       run.input.answered();
-      if (run.current) run.current.result = message;
+      if (run.current) {
+        run.current.result = message;
+        run.current.contextTokens = contextTokens;
+      }
       // A settled result is terminal for the daemon turn. Closing prompt
       // input alone does not end SDK output, so without background tasks the
       // query ends here; with them it stays open for their notifications.

@@ -25,6 +25,7 @@ log_path = '%1'
 lock = threading.Lock()
 threads = 0
 turns = 0
+failed_compactions = {}
 approvals = {}
 names = {}
 previews = {}
@@ -159,6 +160,12 @@ for line in sys.stdin:
         previews.setdefault(thread_id, text)
         log('turn:' + thread_id)
         log('cwd:' + json.dumps(message['params'].get('cwd')))
+        if text == 'after-failed-compact':
+            failed_turn_id = failed_compactions.pop(thread_id)
+            emit({'method': 'turn/started', 'params': {
+                'threadId': thread_id, 'turn': {'id': failed_turn_id}}})
+            emit({'method': 'turn/completed', 'params': {
+                'threadId': thread_id, 'turn': {'id': failed_turn_id, 'status': 'failed'}}})
         if text == 'slow-start':
             # The response arrives well before turn/started (reload race window).
             emit({'id': message_id, 'result': {'turn': {'id': turn_id}}})
@@ -213,6 +220,22 @@ for line in sys.stdin:
                 'error': {'message': 'Reconnecting... 2/5',
                           'codexErrorInfo': {'responseStreamDisconnected': {'httpStatusCode': None}}}}})
             finish(thread_id, turn_id)
+            continue
+        if text.startswith('post-turn '):
+            size, behavior = text.splitlines()[0].split()[1:3]
+            if behavior != 'missing':
+                emit({'method': 'thread/tokenUsage/updated', 'params': {
+                    'threadId': thread_id,
+                    'turnId': 'stale-' + turn_id if behavior == 'stale' else turn_id,
+                    'tokenUsage': {'last': {'totalTokens': int(size)}, 'modelContextWindow': 1000000}}})
+            if behavior == 'native':
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': {'id': 'native-' + turn_id, 'type': 'contextCompaction'}}})
+            if behavior in ('failed', 'interrupted'):
+                emit({'method': 'turn/completed', 'params': {
+                    'threadId': thread_id, 'turn': {'id': turn_id, 'status': behavior}}})
+            else:
+                finish(thread_id, turn_id)
             continue
         if text == 'big-context':
             emit({'method': 'thread/tokenUsage/updated', 'params': {
@@ -387,7 +410,16 @@ for line in sys.stdin:
         thread_id = message['params']['threadId']
         turn_id = 'turn-' + str(turns)
         log('compact:' + thread_id)
+        if os.path.exists(log_path + '.fail-compact'):
+            emit({'id': message_id, 'error': {'code': -32000, 'message': 'Fixture compaction failed'}})
+            continue
         emit({'id': message_id, 'result': {}})
+        if os.path.exists(log_path + '.fail-compact-before-start'):
+            failed_compactions[thread_id] = turn_id
+            emit({'method': 'error', 'params': {
+                'threadId': thread_id, 'turnId': turn_id, 'willRetry': False,
+                'error': {'message': 'Fixture compaction failed before turn/started'}}})
+            continue
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
         emit({'method': 'item/completed', 'params': {

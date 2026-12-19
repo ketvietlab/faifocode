@@ -463,10 +463,13 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
     if (options.contains(QStringLiteral("compaction"))) {
         adapter_->call(QStringLiteral("thread/compact/start"),
                        {{QStringLiteral("threadId"), it->stored.threadId}},
-                       [this, sessionId, generation](const QJsonObject&, const QString& failure) {
+                       [this, sessionId, generation, turn = it->stored.currentTurnSequence](
+                           const QJsonObject&, const QString& failure) {
                            auto current = sessions_.find(sessionId);
                            if (current == sessions_.end() ||
-                               current->stored.generation != generation)
+                               current->stored.generation != generation ||
+                               current->stored.currentTurnSequence != turn ||
+                               current->compactionSource.isEmpty())
                                return;
                            if (!failure.isEmpty())
                                failTurnStart(*current, failure);
@@ -537,7 +540,8 @@ void SessionHost::failTurnStart(Session& session, const QString& message) {
     session.interruptPending = false;
     releaseTurnAttachments(session);
     // ADR 0139: a compaction nobody asked for leaves the conversation as it was.
-    const bool compaction = std::exchange(session.compactingIdle, false);
+    const QString source = std::exchange(session.compactionSource, {});
+    const bool compaction = !source.isEmpty();
     session.lastTurnCompacted = session.lastTurnCompacted || compaction;
     session.stored.state = compaction ? QStringLiteral("ready") : QStringLiteral("failed");
     journal_->upsertSession(session.stored);
@@ -547,7 +551,7 @@ void SessionHost::failTurnStart(Session& session, const QString& message) {
                         {QStringLiteral("turn_start_failed"), true},
                         {QStringLiteral("turn_sequence"), session.stored.currentTurnSequence}};
     if (compaction)
-        failure.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
+        failure.insert(QStringLiteral("compaction"), source);
     appendEvent(session, QStringLiteral("runtime.error"), failure);
 }
 
@@ -575,6 +579,7 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         if (session.stored.adapter != adapterName || isolated(session))
             continue;
         // Turn ids are per provider process; the next process may reuse them.
+        session.postTurnCompactionCursor = 0;
         session.completedTurnId.clear();
         session.failedTurnId.clear();
         session.completedItems.clear();
@@ -590,7 +595,7 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         // The provider thread and its turn are gone: clear the turn and release its attachments,
         // as turn/completed would, so interrupts and attachment quotas do not stay stuck.
         session.stored.turnId.clear();
-        session.stored.state = QStringLiteral("offline");
+        session.stored.state = session.compactionSource.isEmpty() ? "offline" : "ready";
         releaseTurnAttachments(session);
         journal_->upsertSession(session.stored);
         appendEvent(session, QStringLiteral("runtime.stopped"),
@@ -617,6 +622,7 @@ void SessionHost::providerReloaded(const QString& provider, const QString& reaso
     for (Session& session : sessions_) {
         if (session.stored.adapter == provider) {
             session.attachedToProvider = false;
+            session.postTurnCompactionCursor = 0;
             session.completedTurnId.clear();
             session.failedTurnId.clear();
             session.completedItems.clear();
@@ -631,8 +637,8 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
     QJsonObject completed{{QStringLiteral("status"), status}};
     // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
     // the reply the conversation waits for, and its work report, as they were.
-    if (session.compactingIdle) {
-        completed.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
+    if (!session.compactionSource.isEmpty()) {
+        completed.insert(QStringLiteral("compaction"), session.compactionSource);
         if (std::exchange(session.stopRequested, false) &&
             (status == QStringLiteral("interrupted") || status == QStringLiteral("stopped")))
             completed.insert(QStringLiteral("reason"), QStringLiteral("user"));

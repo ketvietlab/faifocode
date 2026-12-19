@@ -259,7 +259,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString cacheTtl;
         QDateTime idleCompactionDue;
         QString idleCompactionReviewTask;
-        bool compactingIdle{false};
+        QString compactionSource;
+        qint64 turnContextTokens{-1};
+        bool nativeCompactedThisTurn{false};
+        qint64 postTurnCompactionCursor{0};
         bool lastTurnCompacted{false};
         // The conversation was read up to its last event when the compaction started, so the
         // compaction's own events are marked read too.
@@ -916,7 +919,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void scheduleIdleCompaction(Session& session);
     void armIdleCompactionTimer();
     // Starts the compaction as a turn of its own; false, with the reason logged, when refused.
-    bool startIdleCompaction(Session& session);
+    [[nodiscard]] std::function<void()> postTurnCompaction(Session& session,
+                                                           const QJsonObject& completion);
+    static void noteNativeCompaction(Session& session, const QString& turnId);
+    bool startCompaction(Session& session, const QString& source);
+    void markCompactionSeen(Session& session);
     [[nodiscard]] QJsonObject agentOptions(const QString& type, const QJsonObject& payload);
     QTimer idleCompactionTimer_;
     // T-10: the clock the cold-cache reason reads; tests set a fake one.

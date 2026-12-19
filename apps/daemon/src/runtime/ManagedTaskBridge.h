@@ -38,6 +38,9 @@ class ManagedTaskBridge final : public QObject {
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner);
     }
+    [[nodiscard]] bool ownsJobsOrPendingWake(const BackgroundTaskOwner& owner) const {
+        return ledger_.ownsLiveJobs(owner) || ledger_.hasPendingWake(owner);
+    }
     [[nodiscard]] QJsonObject snapshot(const BackgroundTaskOwner& owner);
     // Who started each agent child, by child session id (ADR 0143 §6).
     [[nodiscard]] QHash<QString, QJsonObject> agentOrigins() const {

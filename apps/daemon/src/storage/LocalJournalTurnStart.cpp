@@ -53,7 +53,7 @@ QJsonObject LocalJournal::decisionTurnEvent(const QString& sessionId, qint64 gen
                        "AND generation = ? AND turn_sequence = ? AND event_type = ? "
                        "AND (event_type != 'turn.completed' OR COALESCE(json_extract(payload, "
                        "'$.compaction'), '') "
-                       "!= 'idle') ORDER BY cursor DESC LIMIT 1"));
+                       "NOT IN ('idle', 'post_turn')) ORDER BY cursor DESC LIMIT 1"));
     query.addBindValue(sessionId);
     query.addBindValue(generation);
     query.addBindValue(turn);

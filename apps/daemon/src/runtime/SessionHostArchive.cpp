@@ -47,6 +47,7 @@ QJsonObject SessionHost::setSessionArchived(const QJsonObject& request) {
                                           archivedAt))
             return error(QStringLiteral("journal_error"), journal_->errorString());
         session->stored.archivedAt = archivedAt;
+        session->postTurnCompactionCursor = 0;
         if (!archivedAt.isEmpty())
             disableAgentSchedules(session->stored.id);
     }

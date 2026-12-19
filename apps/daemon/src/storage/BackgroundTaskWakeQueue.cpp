@@ -56,6 +56,20 @@ QJsonObject BackgroundTaskLedger::deliveryPage(bool wakes, qint64 after) const {
     return {{"ok", true}, {"events", events}, {"next", events.size() == 100 ? next : 0}};
 }
 
+bool BackgroundTaskLedger::hasPendingWake(const BackgroundTaskOwner& owner) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT 1 FROM managed_job_outbox WHERE owner_session_id=? "
+                  "AND owner_generation=? AND status='pending' UNION ALL "
+                  "SELECT 1 FROM managed_job_wakes WHERE owner_session_id=? "
+                  "AND owner_generation=? AND state='accepted' LIMIT 1");
+    query.addBindValue(owner.sessionId);
+    query.addBindValue(owner.generation);
+    query.addBindValue(owner.sessionId);
+    query.addBindValue(owner.generation);
+    // Prefer yielding to a wake when the ledger cannot answer.
+    return !query.exec() || query.next();
+}
+
 bool BackgroundTaskLedger::setCompletionHoldReason(const QString& eventId, const QString& reason) {
     QSqlQuery query(database_);
     const QVariant value = reason.isEmpty() ? QVariant{} : QVariant(reason);

@@ -441,24 +441,24 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         // Clients read a turn as running until its turn.completed arrives, so an interrupted
         // turn without one kept the phone's composer locked.
         auto inserted = sessions_.insert(stored.id, session);
-        const bool interruptedDecision =
-            inserted->stored.state == QStringLiteral("interrupted") &&
-            !journal_
-                 ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
-                                     "user.message")
-                 .value("payload")
-                 .toObject()
-                 .value("decision_reply")
-                 .toObject()
-                 .isEmpty() &&
-            journal_
-                ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
-                                    "turn.completed")
-                .isEmpty();
-        if (inserted->stored.state == QStringLiteral("interrupted") &&
-            (interruptedDecision || journal_->hasOpenTurn(stored.id, stored.generation)))
-            (void)appendEvent(*inserted, QStringLiteral("turn.completed"),
-                              turnCompletion(*inserted, QStringLiteral("interrupted")));
+        if (inserted->stored.state == QStringLiteral("interrupted")) {
+            const auto prompt = journal_
+                                    ->decisionTurnEvent(stored.id, stored.generation,
+                                                        stored.currentTurnSequence, "user.message")
+                                    .value("payload")
+                                    .toObject();
+            const bool interruptedDecision =
+                !prompt.value("decision_reply").toObject().isEmpty() &&
+                journal_
+                    ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
+                                        "turn.completed")
+                    .isEmpty();
+            if (interruptedDecision || journal_->hasOpenTurn(stored.id, stored.generation)) {
+                inserted->compactionSource = prompt.value("compaction").toString();
+                (void)appendEvent(*inserted, QStringLiteral("turn.completed"),
+                                  turnCompletion(*inserted, QStringLiteral("interrupted")));
+            }
+        }
         // Older builds could persist an entire pasted handoff as a provider title.
         // Repair only that recognizable shape; ordinary and manual titles stay intact.
         if (stored.title.contains(QStringLiteral("<faifocode_response_preferences>")) &&
@@ -1724,8 +1724,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     turnOptions.insert(QStringLiteral("compactWindow"),
                        context_harness::compactWindowJson(it->stored.compactWindow));
     // ADR 0139: the provider's own compaction command, with nothing FaifoCode adds to a turn.
-    const bool compaction = agentOrigin.value(QStringLiteral("compaction")).isString();
-    if (!compaction) {
+    const QString compaction = agentOrigin.value("compaction").toString();
+    if (compaction.isEmpty()) {
         if (it->stored.contextRevision > 1) {
             const QJsonObject context{{"worktree_path", turnDirectory},
                                       {"context_revision", it->stored.contextRevision}};
@@ -1826,9 +1826,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     it->startingTurn = true;
     it->stopRequested = false;
     it->stoppedBy.clear();
-    if (compaction) {
-        it->compactingIdle = true;
-        turnOptions.insert(QStringLiteral("compaction"), QStringLiteral("idle"));
+    if (!compaction.isEmpty()) {
+        it->compactionSource = compaction;
+        turnOptions.insert(QStringLiteral("compaction"), compaction);
         prepareTurn(sessionId, it->stored.generation, input, turnOptions, retryScope);
         return ok({{QStringLiteral("accepted"), true},
                    {QStringLiteral("session_id"), sessionId},
@@ -2049,7 +2049,7 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
                      QStringLiteral("The session has no active turn to steer."));
     }
     // ADR 0139: the compaction is the provider's own command, which takes no other input.
-    if (session->compactingIdle)
+    if (!session->compactionSource.isEmpty())
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("The conversation is compacting its context. Send this "
                                     "again when it finishes."));
@@ -2344,6 +2344,8 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         return error(QStringLiteral("journal_error"),
                      QStringLiteral("Could not persist Stop for the queued decision reply."));
     }
+    session->postTurnCompactionCursor = 0;
+    session->turnContextTokens = -1;
     session->stopRequested = session->startingTurn || !session->stored.turnId.isEmpty() ||
                              session->stored.state == QStringLiteral("running");
     // ADR 0114 §11: the leader's stop leaves the member's background jobs and their wakes alone.
@@ -2539,6 +2541,10 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
     }
     const QString eventTurnId =
         params.value("turnId").toString(params.value("turn").toObject().value("id").toString());
+    // A late notification for a terminally failed turn must not attach to a new start.
+    if (!eventTurnId.isEmpty() && eventTurnId == session->failedTurnId &&
+        eventTurnId != session->stored.turnId)
+        return;
     if (method == QStringLiteral("turn/started") && !eventTurnId.isEmpty() &&
         (session->startingTurn || session->stored.turnId == eventTurnId) &&
         !session->turnContexts.contains(eventTurnId) && session->submittedContextRevision > 0) {
@@ -2617,9 +2623,17 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         method == QStringLiteral("codex/event/token_count")) {
         const QJsonObject usage = tokenUsageFromNotification(method, params);
         if (!usage.isEmpty()) {
+            if (!eventTurnId.isEmpty() && eventTurnId == session->stored.turnId &&
+                !session->stopRequested)
+                session->turnContextTokens =
+                    usage.value("last").toObject().value("totalTokens").toInteger(-1);
             appendProviderEvent(*session, QStringLiteral("usage.context"),
                                 {{QStringLiteral("tokenUsage"), usage}});
         }
+        return;
+    }
+    if (method == "codex/event/context_compacted") {
+        noteNativeCompaction(*session, eventTurnId);
         return;
     }
     if (method == QStringLiteral("turn/started")) {
@@ -2681,6 +2695,8 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             mediaStore_.externalizeItem(params.value(QStringLiteral("item")).toObject(),
                                         session->stored.id, session->stored.worktreePath),
             session->stored.worktreePath));
+        if (method == "item/completed" && item.value("type") == "contextCompaction")
+            noteNativeCompaction(*session, eventTurnId);
         QJsonObject payload{
             {QStringLiteral("item_id"), item.value(QStringLiteral("id")).toString()},
             {QStringLiteral("item_type"), item.value(QStringLiteral("type")).toString()},
@@ -2713,11 +2729,14 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
              completedTurnId == session->completedTurnId)) {
             return;
         }
+        if (session->stopRequested || completedTurnId.isEmpty() ||
+            completedTurnId != session->stored.turnId || completedTurnId == session->failedTurnId)
+            session->turnContextTokens = -1;
         session->completedTurnId = completedTurnId;
         abandonTurnApprovals(session->stored.id);
         session->stored.turnId.clear();
         session->stored.state = turn.value(QStringLiteral("status")).toString();
-        if (session->stored.state.isEmpty() || session->compactingIdle ||
+        if (session->stored.state.isEmpty() || !session->compactionSource.isEmpty() ||
             session->stored.state == QStringLiteral("completed")) {
             session->stored.state = QStringLiteral("ready");
         }
@@ -2737,6 +2756,8 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
              eventTurnId == session->completedTurnId))
             return;
         const bool willRetry = params.value(QStringLiteral("willRetry")).toBool();
+        const bool compactFailed = !willRetry && !session->compactionSource.isEmpty() &&
+                                   (session->startingTurn || !session->stored.turnId.isEmpty());
         // A final error ends the turn even when turn/completed never follows, so its approvals
         // end with it, before the error is published, and later requests for it are declined.
         if (!willRetry) {
@@ -2744,7 +2765,9 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             if (managedTasks_)
                 managedTasks_->releaseStartReplies(
                     {session->stored.id, session->stored.generation, {}});
-            session->failedTurnId = session->stored.turnId;
+            session->failedTurnId = compactFailed && session->stored.turnId.isEmpty()
+                                        ? eventTurnId
+                                        : session->stored.turnId;
             abandonTurnApprovals(session->stored.id);
         }
         const QJsonObject providerError = params.value(QStringLiteral("error")).toObject();
@@ -2757,6 +2780,16 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         if (willRetry)
             failure.insert(QStringLiteral("will_retry"), true);
         appendProviderEvent(*session, QStringLiteral("runtime.error"), failure);
+        if (compactFailed) {
+            session->completedTurnId = session->failedTurnId;
+            session->stored.turnId.clear();
+            session->stored.state = QStringLiteral("ready");
+            session->startingTurn = false;
+            session->interruptPending = false;
+            journal_->upsertSession(session->stored);
+            appendProviderEvent(*session, QStringLiteral("turn.completed"),
+                                turnCompletion(*session, QStringLiteral("failed")));
+        }
         if (!willRetry)
             releaseTurnAttachments(*session);
     }
@@ -3163,11 +3196,19 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     if (type == QStringLiteral("user.message")) {
         ++session.stored.currentTurnSequence;
     }
+    std::function<void()> postTurn;
     // T-10: the thread's cache is as warm as its last request, so a turn's end (not the user's
     // last message) starts the rest, and the context size is the latest the provider named.
     if (type == QStringLiteral("turn.completed") || type == QStringLiteral("runtime.stopped")) {
         session.lastTurnEnded = clock_();
+        if (type == QStringLiteral("turn.completed"))
+            postTurn = postTurnCompaction(session, payload);
         scheduleIdleCompaction(session);
+        session.turnContextTokens = -1;
+        session.nativeCompactedThisTurn = false;
+    } else if (type == "runtime.error" && payload.value("turn_start_failed").toBool() &&
+               payload.value("compaction").isString()) {
+        markCompactionSeen(session);
     } else if (type == QStringLiteral("user.message")) {
         session.idleCompactionDue = {};
     } else if (type == QStringLiteral("usage.context"))
@@ -3228,6 +3269,9 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
                                           : QStringLiteral("runtime_stopped"),
                               payload.value(QStringLiteral("message")).toString());
     }
+    // Messages and wakes may have taken the session in the completion hooks above.
+    if (postTurn && !alive.isNull())
+        QTimer::singleShot(0, this, std::move(postTurn));
     return true;
 }
 
@@ -3416,9 +3460,14 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         // A live background task keeps asking after its turn ends; its requests stay.
         if (!hasLiveBackgroundTasks(*it))
             abandonTurnApprovals(it->stored.id);
+        const QString turnId = payload.value("turn_id").toString();
+        // The terminal occupancy sample belongs to the Claude result, not a live probe.
+        if (provider == "claude" && !it->stopRequested && !turnId.isEmpty() &&
+            turnId == it->stored.turnId)
+            it->turnContextTokens = payload.value("context_tokens").toInteger(-1);
         it->stored.turnId.clear();
         const QString status = payload.value(QStringLiteral("status")).toString();
-        it->stored.state = status == QStringLiteral("failed") && !it->compactingIdle
+        it->stored.state = status == QStringLiteral("failed") && it->compactionSource.isEmpty()
                                ? QStringLiteral("failed")
                                : QStringLiteral("ready");
         journal_->upsertSession(it->stored);
@@ -3438,6 +3487,9 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
             (void)journal_->cancelAttachment(it->stored.id, it->stored.generation, id, 1);
         return;
     }
+    if (type == "item.completed" && provider == "claude" &&
+        payload.value("item").toObject().value("type") == "contextCompaction")
+        noteNativeCompaction(*it, payload.value("turn_id").toString());
     if ((type == "item.started" || type == "item.completed") && !it->stored.turnId.isEmpty()) {
         const auto explicitTurn = payload.value("turn_id").toString();
         const auto revision = it->turnContexts.value(it->stored.turnId);

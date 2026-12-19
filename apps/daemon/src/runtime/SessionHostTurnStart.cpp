@@ -140,6 +140,10 @@ bool SessionHost::journalTurnStart(Session& session, const QJsonObject& prompt,
     current->submittedExecutionDirectory = directory;
     current->stored.lastCursor = events.last().toObject().value("cursor").toVariant().toLongLong();
     ++current->stored.currentTurnSequence;
+    current->postTurnCompactionCursor = 0;
+    current->idleCompactionDue = {};
+    current->turnContextTokens = -1;
+    current->nativeCompactedThisTurn = false;
     current->stored.lastTurnStartedAt = events.first().toObject().value("sent_at").toString();
     // The database and in-memory acceptance state are complete before the first
     // signal. Defer question expiry / agent callbacks until all receipt events

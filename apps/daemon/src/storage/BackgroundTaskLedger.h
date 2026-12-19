@@ -140,6 +140,7 @@ class BackgroundTaskLedger final {
     [[nodiscard]] QJsonObject agentWorktree(const QString& childSessionId) const;
     bool forgetAgentWorktree(const QString& childSessionId);
     // Whether `owner` has a queued, starting, running or stopping job; runtime only.
+    [[nodiscard]] bool hasPendingWake(const BackgroundTaskOwner& owner) const;
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const;
     // Runtime-only recovery scan; callers must apply authorization to every API projection.
     [[nodiscard]] QJsonObject nonterminal(bool includeRemoteExecutions = false) const;

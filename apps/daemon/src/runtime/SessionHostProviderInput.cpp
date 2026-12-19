@@ -18,6 +18,7 @@ const QHash<QString, QStringList>& handledNotifications() {
         {QStringLiteral("thread/name/updated"), {}},
         {QStringLiteral("thread/tokenUsage/updated"), {}},
         {QStringLiteral("codex/event/token_count"), {}},
+        {QStringLiteral("codex/event/context_compacted"), {}},
         {QStringLiteral("turn/started"), {QStringLiteral("turn.id")}},
         {QStringLiteral("item/agentMessage/delta"),
          {QStringLiteral("itemId"), QStringLiteral("delta")}},

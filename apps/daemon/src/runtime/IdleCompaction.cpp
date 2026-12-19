@@ -2,6 +2,13 @@
 
 namespace faifocode::daemon::idle_compaction {
 
+bool shouldCompactAfterTurn(const QString& provider, const QString& role, bool unfinishedReviewTask,
+                            qint64 turnContextTokens) {
+    return (provider == "codex" || provider == "claude") &&
+           (role == "leader" || (role == "reviewer" && unfinishedReviewTask)) &&
+           turnContextTokens > 150'000;
+}
+
 bool eligibleRole(const QString& role, bool unfinishedReviewTask) {
     return role.isEmpty() || role == QStringLiteral("leader") ||
            (role == QStringLiteral("reviewer") && unfinishedReviewTask);

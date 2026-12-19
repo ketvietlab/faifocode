@@ -103,11 +103,14 @@ QString backgroundTaskResultHeading(const QJsonObject& result) {
 }
 
 QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId) {
-    // ADR 0139: the daemon compacting a resting conversation; nobody typed it.
-    if (data.value("compaction") == "idle") {
-        auto entry = providerNoticeMessage(data.value("text").toString(), itemId,
-                                           QStringLiteral("Idle compaction"));
-        entry.insert("eventType", "compaction.idle");
+    // ADR 0139: an automatic compaction is a notice in the transcript.
+    const QString compaction = data.value("compaction").toString();
+    if (compaction == "idle" || compaction == "post_turn") {
+        auto entry =
+            providerNoticeMessage(data.value("text").toString(), itemId,
+                                  compaction == "idle" ? QStringLiteral("Idle compaction")
+                                                       : QStringLiteral("Context compaction"));
+        entry.insert("eventType", QStringLiteral("compaction.") + compaction);
         return entry;
     }
     const auto kind = data.value("kind");

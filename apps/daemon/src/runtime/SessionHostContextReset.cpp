@@ -37,6 +37,7 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
     session.stored.providerThreads =
         QString::fromUtf8(QJsonDocument(threads).toJson(QJsonDocument::Compact));
     session.attachedToProvider = false;
+    session.postTurnCompactionCursor = 0;
     // The fresh thread has no history yet: nothing is cold about it.
     session.lastTurnEnded = {};
     session.contextTokens = -1;
@@ -64,6 +65,7 @@ SessionHost::FreshContextUndo SessionHost::resumeContext(Session& session, const
         QString::fromUtf8(QJsonDocument(threads).toJson(QJsonDocument::Compact));
     sessionsByThread_.insert(thread, session.stored.id);
     session.attachedToProvider = false;
+    session.postTurnCompactionCursor = 0;
     session.lastTurnEnded = lastTurnEnded;
     session.contextTokens = contextTokens;
     session.threadActivityRestored = true;
