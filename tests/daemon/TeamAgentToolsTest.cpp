@@ -828,11 +828,9 @@ class TeamAgentToolsTest final : public QObject {
             const auto server =
                 setup.value("mcpServers").toObject().value("faifocode_agents").toObject();
             QVERIFY(!server.isEmpty());
-            const bool developer = role == QStringLiteral("developer");
-            QCOMPARE(server.value("alwaysLoad").toBool(), developer);
-            QCOMPARE(
-                server.value("env").toObject().contains("FAIFOCODE_AGENT_PRELOAD_DEVELOPER_TOOLS"),
-                developer);
+            QVERIFY(server.value("alwaysLoad").toBool());
+            QVERIFY(
+                server.value("env").toObject().contains("FAIFOCODE_AGENT_PRELOAD_DEVELOPER_TOOLS"));
         }
     }
 
@@ -1048,6 +1046,22 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(member.contains("team_task_close"));
         QVERIFY(member.contains("team_review_void"));
         QVERIFY(member.contains("team_review_decide"));
+        QVERIFY(!member.contains("team_planning_prepare"));
+        const auto legacy = listWith(
+            {{"team", QJsonObject{{"role", "leader"}, {"planning_document_mode", false}}}});
+        QVERIFY(legacy.contains("team_planning_prepare"));
+        QVERIFY(!legacy.contains("team_plan_read"));
+        const auto developer = listWith({{"team", QJsonObject{{"role", "developer"}}}});
+        QVERIFY(developer.contains("team_task_route_verify"));
+        QVERIFY(developer.contains("team_task_update"));
+        QVERIFY(!developer.contains("team_task_create"));
+        const auto reviewer = listWith({{"team", QJsonObject{{"role", "reviewer"}}}});
+        QStringList teamReads;
+        for (const auto& name : reviewer)
+            if (name.startsWith("team_"))
+                teamReads.append(name);
+        teamReads.sort();
+        QCOMPARE(teamReads, (QStringList{"team_get", "team_status", "team_tasks"}));
         const QStringList stranger = listWith({{"ok", true}, {"number", "1234"}});
         QVERIFY(!stranger.contains("team_get"));
         QVERIFY(stranger.contains("agents_send"));

@@ -6,7 +6,7 @@
 
 namespace faifocode::daemon::agent_tools {
 
-QJsonObject claudeServer(const Launch& launch, bool preloadDeveloperTools) {
+QJsonObject claudeServer(const Launch& launch, bool preloadTeamTools) {
     QJsonObject env{{QLatin1String(socketVariable), launch.socket},
                     {QLatin1String(tokenVariable), launch.token},
                     {QLatin1String(mutationVariable), launch.mutationCredential},
@@ -14,7 +14,7 @@ QJsonObject claudeServer(const Launch& launch, bool preloadDeveloperTools) {
     QJsonObject server{{QStringLiteral("type"), QStringLiteral("stdio")},
                        {QStringLiteral("command"), launch.command},
                        {QStringLiteral("args"), QJsonArray{QLatin1String(mcpArgument)}}};
-    if (preloadDeveloperTools) {
+    if (preloadTeamTools) {
         server.insert(QStringLiteral("alwaysLoad"), true);
         env.insert(QLatin1String(preloadVariable), QStringLiteral("1"));
     }

@@ -40,6 +40,7 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
     }
     worker->setParent(this);
     worker->isolatedWorker_ = true;
+    worker->guidanceOwner_ = this;
     worker->workerEpoch_ = epoch;
     worker->requireSessionLoad_ = !params.value("resume").toString().isEmpty();
     sessionWorkers_.insert(session, worker);

@@ -9,7 +9,7 @@ namespace faifocode::agent_skills {
 namespace {
 
 const char* const skillNames[] = {"ket-atlas", "enterprise-grade", "frontend-design",
-                                  "faifo-design"};
+                                  "faifo-design", "faifocode-tool-guides"};
 
 QString skillsRoot(const QString& applicationDirPath) {
     if (applicationDirPath.isEmpty())
@@ -61,6 +61,9 @@ QString defaultSkillInstructions(const QList<BundledSkill>& skills) {
                 "choice or inspect and reuse the project's existing design system or styles. "
                 "If neither exists and the task requires choosing a visual direction, ask the "
                 "user before choosing one, unless they delegated the choice.");
+        if (name == QLatin1String("faifocode-tool-guides"))
+            return QStringLiteral("using a real browser or computer, or drawing Mermaid. Read "
+                                  "only the guide for the task.");
         return QStringLiteral(
             "the task uses Faifo Design already, or the user chooses it for the task. "
             "Use the workspace's native UI kit and layout rules on native surfaces.");

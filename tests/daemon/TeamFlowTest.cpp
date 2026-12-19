@@ -290,6 +290,25 @@ class TeamFlowTest final : public QObject {
         QVERIFY(host_.of("digest").first().body.contains(line));
     }
 
+    void aBlockFlushesTheLeadersPendingBackgroundDigest() {
+        start();
+        const QString review = reviewed("Cart");
+        const QString question = task("Delivery");
+        QVERIFY(teams_->assignTask(team_, question, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, question, state::inProgress, "dev2").ok());
+        teams_->setQuietPeriod(TeamCoordinator::defaultQuietPeriodMs);
+        host_.messages.clear();
+
+        finishReview(*teams_, "rev", "Nothing to fix.\nVerdict: no findings", true);
+        QTest::qWait(100);
+        QVERIFY(host_.of("digest").isEmpty());
+        QVERIFY(teams_->moveTask(team_, question, state::blocked, "dev2", "Choose a carrier").ok());
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("digest").size(), 1, 1200);
+        const QString digest = host_.of("digest").first().body;
+        QVERIFY(digest.contains("Choose a carrier"));
+        QVERIFY(digest.contains(verdictUpdate(review)));
+    }
+
     void aRoundLimitVerdictMakesTheLeadersDigestDue() {
         start();
         QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());

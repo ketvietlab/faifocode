@@ -16,8 +16,8 @@ at the end of every turn, so the runtime's own idle timer never fires, and Codex
 compaction. ADR 0021 left native compaction timing to the providers and ruled out an extra
 compaction request; this ADR amends that for the one case below.
 
-Team developers and reviewers already start a fresh native context when their team wakes them
-for a task (ADR 0114 §11), so compacting them would only spend tokens.
+Team developers can start a fresh native context when their team wakes them (ADR 0114 §11).
+Reviewers keep a separate context per task and can return to it in later review rounds.
 
 ## Decision
 
@@ -37,7 +37,8 @@ At the end of every turn the daemon computes when the conversation compacts:
 
 The time is 90% of the lifetime. Nothing is scheduled when:
 
-- the conversation belongs to a team and its role is not `leader`;
+- the conversation is a team developer, or a reviewer whose current native context has no
+  unfinished task. Completed tasks, parked contexts and planning-only contexts are excluded;
 - the turn that just ended was itself an idle compaction;
 - idle compaction is turned off.
 
@@ -47,6 +48,7 @@ waits for the next turn to end:
 - The conversation is idle: no turn starting or running, state `ready`, not archived, no live
   background task, and no pending handoff or context reset note.
 - It has a native thread.
+- A reviewer is still on the unfinished task that was current when the timer was scheduled.
 - Its last reported context is at least 200,000 tokens. Smaller contexts cost less to resend
   than to summarise.
 - The timer is at most 60 seconds late. A computer that slept through the time finds the cache

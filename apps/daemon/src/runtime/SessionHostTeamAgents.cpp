@@ -35,7 +35,9 @@ QJsonObject SessionHost::teamMembership(const QString& sessionId) const {
     const teams::Member* member = team->member(sessionId);
     QJsonObject json{{QStringLiteral("team_id"), QString::number(team->id)},
                      {QStringLiteral("name"), team->name},
-                     {QStringLiteral("role"), member->role}};
+                     {QStringLiteral("role"), member->role},
+                     {QStringLiteral("planning_document_mode"), team->planningDocument},
+                     {QStringLiteral("planning_by_pull_request"), team->planningByPullRequest}};
     if (member->role == teams::role::developer)
         json.insert(QStringLiteral("lane"), member->lane);
     for (const QString& role : {teams::role::leader, teams::role::reviewer})

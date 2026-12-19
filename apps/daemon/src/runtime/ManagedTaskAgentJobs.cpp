@@ -64,8 +64,13 @@ QJsonObject ManagedTaskBridge::agentStartFacts(const QJsonObject& task) const {
     const auto owner = host_->sessions_.constFind(ownerId);
     // What the fork starts with: the owner's context, read from its last usage (§2).
     if (execution.value("context") == "fork" && owner != host_->sessions_.cend() &&
-        owner->stored.generation == generation && owner->contextTokens >= 0)
+        owner->stored.generation == generation && owner->contextTokens >= 0) {
         facts.insert("inherited_tokens", owner->contextTokens);
+        if (owner->contextTokens >= 150'000)
+            facts.insert("context_warning",
+                         "This fork inherits a large context. For long work, prefer a fresh "
+                         "agent or continue an existing child with the relevant context.");
+    }
     // Two writers in one checkout see each other's edits (§3).
     const auto writes = [](const QJsonObject& execution) {
         return execution.value("isolation") != "worktree" &&

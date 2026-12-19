@@ -224,7 +224,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   briefing names the task's last review and `git diff <reviewed commit>..HEAD`.
   A reviewer keeps one context per pull request (2026-12-09): no turn, size or cold-cache
   reset, every open task's context parked (32 at most) and resumed on return for the same
-  provider.
+  provider. Idle compaction applies to the current reviewer's context while that task is
+  unfinished. Routine leader digests coalesce for up to three seconds; blockers can wake
+  the leader immediately.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
   Stall watchdog (ADR 0114 §8): 3 minutes after a member's turn ends, a team with work

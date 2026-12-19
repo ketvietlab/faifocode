@@ -4,6 +4,7 @@
 #include "providers/acp/AcpAdapter.h"
 #include "providers/acp/AcpToolItem.h"
 #include "runtime/ResponseGuidance.h"
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -152,9 +153,13 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
     const bool agentTools = agentSessions_.contains(turn.faifocodeSessionId);
     if (agentTools && !agentInstructions_.value(turn.faifocodeSessionId).isEmpty())
         hostText += QStringLiteral("\n\n") + agentInstructions_.value(turn.faifocodeSessionId);
-    hostText = withResponseGuidance(hostText, agentTools);
-    prompt.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
-                               {QStringLiteral("text"), hostText}});
+    hostText = withResponseGuidance(hostText, agentTools, params.value("teamRole") == "reviewer");
+    const auto guidanceKey = qMakePair(turn.faifocodeSessionId, turn.acpSessionId);
+    const auto digest = QCryptographicHash::hash(hostText.toUtf8(), QCryptographicHash::Sha256);
+    const bool sendGuidance = guidanceOwner_->sentHostGuidance_.value(guidanceKey) != digest;
+    if (sendGuidance)
+        prompt.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                   {QStringLiteral("text"), hostText}});
     if (beforeDispatch) {
         const auto error = process_->state() != QProcess::Running
                                ? QStringLiteral("The provider transport is no longer running.")
@@ -164,8 +169,8 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
     }
     sendCall(QStringLiteral("session/prompt"),
              {{QStringLiteral("sessionId"), turn.acpSessionId}, {QStringLiteral("prompt"), prompt}},
-             [this, sessionId = turn.faifocodeSessionId](const QJsonObject& result,
-                                                         const QString& error) {
+             [this, sessionId = turn.faifocodeSessionId, guidanceKey, digest,
+              sendGuidance](const QJsonObject& result, const QString& error) {
                  auto it = turns_.find(sessionId);
                  if (it == turns_.end())
                      return;
@@ -180,6 +185,8 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
                  }
                  emitContextUsage(sessionId, result);
                  const QString stop = result.value(QStringLiteral("stopReason")).toString();
+                 if (sendGuidance && stop != "cancelled" && stop != "interrupted")
+                     guidanceOwner_->sentHostGuidance_.insert(guidanceKey, digest);
                  finishTurn(sessionId, stop == QStringLiteral("cancelled") ||
                                                stop == QStringLiteral("interrupted")
                                            ? QStringLiteral("interrupted")

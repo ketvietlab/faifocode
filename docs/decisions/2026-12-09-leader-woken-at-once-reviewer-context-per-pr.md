@@ -17,17 +17,18 @@ Status: accepted. Amends [ADR 0114](0114-agent-teams.md) §7 (the digest's quiet
 
 ## Decisions
 
-1. **No quiet period.** The default quiet period is 0: the digest is sent to an idle leader
-   as soon as the change that wrote an actionable update is stored. A busy leader still reads
-   it when its turn ends, and a turn that is about to start still takes the due digest with
-   it. Updates written by one change still make one digest. Messages already waiting together
-   for an idle member are still delivered as one turn, without waiting for more.
+1. **Immediate requests and a short window for progress.** Questions, blocks and owner
+   actions can wake an idle leader immediately. Routine progress gets a three-second
+   window from the first update, combining bursts into one digest. A new immediate update
+   releases the pending digest early. A leader already in a turn reads the digest when
+   that turn ends. Any turn that starts first can take the digest with it.
 2. **One reviewer context per pull request.** A reviewer's context belongs to the task it
    reviews, which is one branch and one pull request:
    - it starts fresh only when the reviewer turns to another task, and the context it leaves
      is parked under that task;
    - the turn threshold, the size threshold and the cold-cache rule do not apply to it; the
-     provider's own compaction bounds it, as for the leader;
+     provider's own compaction and daemon idle compaction (ADR 0139) bound it; daemon
+     compaction requires the current task to remain unfinished;
    - a return to the task resumes its parked context whatever its age, size or turn count,
      unless the member now runs another provider;
    - the reviewer keeps the contexts of all the team's open tasks (at most 32, to bound the
@@ -38,7 +39,7 @@ Status: accepted. Amends [ADR 0114](0114-agent-teams.md) §7 (the digest's quiet
 
 ## Consequences
 
-- The leader starts more turns: one per change that needs it while it is idle, instead of
-  one per quiet period. The team's budget of automatic turns still bounds them.
+- The leader can answer questions while idle without waiting for a progress batch.
+  The team's budget of automatic turns still applies.
 - A long-lived pull request's reviewer context can grow large and be expensive to rewrite
   into a cold cache. That cost replaces a fresh briefing and a full reread of the branch.

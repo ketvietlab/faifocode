@@ -1032,7 +1032,7 @@ class TeamCoordinator : public QObject {
     // The rounds a task in review has: those of the team when it entered review.
     [[nodiscard]] static int roundLimit(const Team& team, const Task& task);
     // Restarts the quiet period of the team's digest.
-    void scheduleDigest(qint64 teamId);
+    void scheduleDigest(qint64 teamId, bool background = false);
     // One digest of every update since the last one, when one of them is actionable.
     void sendDigest(qint64 teamId);
     // The digest the leader is due and the last update it covers, reading nothing; nothing

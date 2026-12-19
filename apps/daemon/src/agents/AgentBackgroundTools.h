@@ -205,6 +205,7 @@ inline QString instructions() {
         "execution_spec context \"fork\" if the tool lists it. A fork's prompt is a directive: "
         "the scope, what is out of it and what other children handle; do not restate "
         "background it inherits. The start reply's inherited_tokens is the context it carries. "
+        "For a large fork, use context_warning to choose fresh or continue for future long work. "
         "(3) Otherwise start a fresh child with a self-contained prompt: it does not see this "
         "conversation, so name the goal, what is known or ruled out, the file paths and what "
         "is out of scope. Each inherited token a child does not need costs again on every one "

@@ -212,6 +212,8 @@ for line in sys.stdin:
         if policy.startswith('[FaifoCode browser policy]'):
             log('policy:' + json.dumps({'instructions': policy, 'blocks': blocks[1:]}))
             blocks = blocks[1:]
+        if any(item.get('type') == 'image' for item in blocks):
+            log('prompt-blocks:' + json.dumps({'blocks': blocks}))
         parts = []
         for item in blocks:
             if item.get('type') == 'text':

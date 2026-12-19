@@ -111,6 +111,8 @@ confirm the table.
     `invalid_request`: a different model cannot reuse the cache, and the fork is a copy, not
     a new configuration.
   - `prompt` is the directive.
+  - An accepted fork with at least 150,000 reported inherited tokens also returns
+    `context_warning`. This is advisory and suggests a fresh or continued child for long work.
 - **`execution_spec.isolation: "none" | "worktree"`**, default `none` (§3).
 - **A new tool, `background_task_continue`** (IPC `session.task.continue`). It takes
   `client_request_id`, `task_id`, `prompt`, `timeout_ms` and optional `on_completion`, and

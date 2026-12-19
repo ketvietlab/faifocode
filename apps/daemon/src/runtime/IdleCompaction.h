@@ -23,8 +23,7 @@ inline constexpr qint64 codexAssumedLifetimeMs = 30LL * 60 * 1000;
 
 struct Thread final {
     QString provider;
-    // The conversation's team role, empty outside a team. Developers and reviewers start a
-    // fresh context when their team wakes them (ADR 0114 §11), so they are never compacted.
+    // Empty outside a team. Reviewers retain their context for an unfinished task.
     QString role;
     // Claude only: "1h" or "5m", the lifetime of the cache its last writing request wrote.
     QString cacheTtl;
@@ -32,7 +31,10 @@ struct Thread final {
     // The last turn was this compaction: its end must not schedule another.
     bool lastTurnCompacted{false};
     bool enabled{true};
+    bool unfinishedReviewTask{false};
 };
+
+[[nodiscard]] bool eligibleRole(const QString& role, bool unfinishedReviewTask);
 
 // When the thread compacts, or nullopt when it never does while it rests.
 [[nodiscard]] std::optional<QDateTime> dueAt(const Thread& thread);

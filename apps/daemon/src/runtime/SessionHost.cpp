@@ -1648,6 +1648,13 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     it->stored.state = QStringLiteral("starting");
     QJsonObject userMessage{{QStringLiteral("text"), displayText},
                             {QStringLiteral("command_id"), request.value("message_id")}};
+    const auto* usageTeam = teams_ ? teams_->teamOf(sessionId) : nullptr;
+    userMessage.insert(
+        "usage_attribution",
+        QJsonObject{{"provider", it->stored.adapter},
+                    {"team_id", usageTeam ? QString::number(usageTeam->id) : QString{}},
+                    {"role", usageTeam ? usageTeam->member(sessionId)->role : QString{}},
+                    {"team_wake", agentOrigin.value("team_wake").toBool()}});
     if (!ownerDecision.isEmpty())
         userMessage.insert(QStringLiteral("decision_reply"), ownerDecision);
     if (!messageImages.isEmpty())

@@ -79,7 +79,8 @@ class ManagedTaskBridge final : public QObject {
                                            const QJsonObject& execution, bool continuation) const;
     // Reserves a new agent job's child before it is accepted: its id and depth.
     [[nodiscard]] QJsonObject reserveAgentChild(const BackgroundTaskOwner& owner) const;
-    // What an accepted agent job's start reply adds: inherited_tokens, shared_checkout.
+    // What an accepted agent job's start reply adds: inherited_tokens, context_warning and
+    // shared_checkout.
     [[nodiscard]] QJsonObject agentStartFacts(const QJsonObject& task) const;
     // Records an accepted job's child origin, then makes its checkout and its fork.
     void prepareAgent(const QJsonObject& task);

@@ -171,6 +171,9 @@ class AcpAdapter : public ProviderAdapter {
     // them, and the sessions whose ACP session received that server.
     QHash<QString, QJsonObject> agentServers_;
     QHash<QString, QString> agentInstructions_;
+    QHash<QPair<QString, QString>, QByteArray> sentHostGuidance_;
+    // A replacement worker can load the same native history on the next turn.
+    AcpAdapter* guidanceOwner_{this};
     QSet<QString> agentSessions_;
     // Sessions given the FaifoComputer server (ADR 0030).
     QSet<QString> computerSessions_;

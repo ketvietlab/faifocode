@@ -26,7 +26,8 @@ QJsonObject capturedRequest(const QString& path, const QByteArray& prefix) {
 void verifyInstructions(const QString& instructions) {
     QVERIFY(instructions.contains(QStringLiteral("[FaifoCode browser policy]")));
     QVERIFY(!instructions.contains(QStringLiteral("ket-design-system/SKILL.md")));
-    for (const auto* skill : {"enterprise-grade", "ket-atlas", "frontend-design", "faifo-design"})
+    for (const auto* skill : {"enterprise-grade", "ket-atlas", "frontend-design", "faifo-design",
+                              "faifocode-tool-guides"})
         QVERIFY(instructions.contains(QLatin1String(skill) + QStringLiteral("/SKILL.md")));
 }
 } // namespace

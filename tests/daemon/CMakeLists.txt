@@ -354,7 +354,7 @@ faifocode_add_daemon_test(faifocode_provider_skill_policy_tests ProviderSkillPol
 # Give only this executable a synthetic installed skill directory.
 set_target_properties(faifocode_provider_skill_policy_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/provider-skill-policy")
-foreach(skill IN ITEMS enterprise-grade frontend-design faifo-design ket-atlas)
+foreach(skill IN ITEMS enterprise-grade frontend-design faifo-design ket-atlas faifocode-tool-guides)
     file(GENERATE
         OUTPUT "$<TARGET_FILE_DIR:faifocode_provider_skill_policy_tests>/agent-skills/${skill}/SKILL.md"
         CONTENT "Synthetic bundled skill fixture.\n")
