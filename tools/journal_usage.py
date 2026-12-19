@@ -65,7 +65,7 @@ FROM {table} AS e
 WHERE e.sent_at < ?
   AND (e.event_type IN ('user.message', 'usage.session', 'usage.context',
                         'session.provider_changed', 'session.context_reset',
-                        'session.context_resumed', 'turn.started', 'turn.completed')
+                        'session.context_resumed', 'runtime.stopped', 'turn.started', 'turn.completed')
        OR (e.event_type = 'item.completed'
            AND CASE WHEN json_valid(e.payload)
                THEN json_extract(e.payload, '$.item_type') END = 'contextCompaction'))
@@ -92,7 +92,8 @@ LEFT JOIN teams AS t ON t.id = tm.team_id
 WHERE s.id = ? AND s.generation = ?
 """
 
-BOUNDARIES = {"session.provider_changed", "session.context_reset", "session.context_resumed"}
+CONTEXT_MARKERS = {"session.context_reset", "session.context_resumed"}
+BOUNDARIES = CONTEXT_MARKERS | {"session.provider_changed", "runtime.stopped"}
 
 
 def monday(day):
@@ -229,6 +230,7 @@ def report(connection, start, end, team):
                              (legacy and legacy["role"]) or "")
         membership = legacy_membership
         exact_sequence = None
+        stopped_sequence = None
         previous_sequence, previous_snapshot, previous_occupancy = None, None, None
 
         for sequence, segment in turn_segments(rows):
@@ -247,7 +249,7 @@ def report(connection, start, end, team):
             if kind == "session.provider_changed":
                 provider = first["new_provider"] or "unknown"
                 exact_sequence = None
-            elif kind in BOUNDARIES:
+            elif kind in CONTEXT_MARKERS:
                 provider = first["provider"] or provider
             elif any(row["event_type"] == "usage.session" for row in segment):
                 provider = "claude"
@@ -267,17 +269,31 @@ def report(connection, start, end, team):
                 bucket["coverage"]["retained_events"].update(row["source"] for row in segment)
             if kind in BOUNDARIES:
                 previous_sequence, previous_snapshot, previous_occupancy = None, None, None
-                if bucket is not None and kind != "session.provider_changed":
+                if kind == "runtime.stopped":
+                    stopped_sequence = sequence
+                if bucket is not None and kind in CONTEXT_MARKERS:
                     bucket[kind.split(".", 1)[1]][first["reason"] or "unknown"] += 1
+                continue
+            if sequence == stopped_sequence:
+                # A late event for the stopped turn cannot seed the next runtime.
                 continue
 
             snapshot = occupancy = before = after = None
+            baseline = previous_snapshot if adjacent else None
+            last_counters = {key: value for key, value in (baseline or {}).items()
+                             if value is not None}
             idle = any(row["compaction"] == "idle" for row in segment)
             marker = False
             idle_completed = False
             for row in segment:
                 sample = token_snapshot(row, provider)
                 if sample is not None:
+                    present = {key: value for key, value in sample.items() if value is not None}
+                    if any(value < last_counters.get(key, value) for key, value in present.items()):
+                        # A recovered final value can look monotonic across an earlier reset.
+                        baseline = None
+                        last_counters.clear()
+                    last_counters.update(present)
                     snapshot = sample
                 if row["event_type"] == "item.completed":
                     if not marker:
@@ -309,7 +325,7 @@ def report(connection, start, end, team):
                     row["event_type"] == "turn.completed" and row["compaction"] == "idle"
                     for row in segment)
                 if sequence > 0:
-                    record_turn(bucket, snapshot, previous_snapshot if adjacent else None,
+                    record_turn(bucket, snapshot, baseline,
                                 occupancy, idle or marker, before, after)
             previous_sequence, previous_snapshot = sequence, snapshot
             previous_occupancy = occupancy

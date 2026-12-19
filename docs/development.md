@@ -59,8 +59,10 @@ Codex cumulative input includes cache reads, so the report subtracts cached inpu
 to get uncached input. Codex cache writes remain null. Codex
 `tokenUsage.last` and Claude context probes measure occupancy and never supply
 token deltas. Deltas require the immediately preceding turn's baseline in the
-same provider context. Missing turns, resets, resumes, provider changes and
-counter decreases break the comparison. Zero is a measured value. Null means
+same provider context. Missing turns, context resets and resumes, provider
+changes and retained runtime stops break the comparison. A decrease in any snapshot
+invalidates that turn's delta, even when a later snapshot exceeds the old
+counter. Zero is a measured value. Null means
 no measurable contribution in that group.
 
 `coverage` records selected event counts by source, observed turns, usable
@@ -84,24 +86,24 @@ require separate measurements.
 
 One local journal snapshot for 2026-11-23 through 2026-12-19 UTC, aggregated
 across all Team-attributed turns. Replay reached back to September 24 and
-delivery to December 8. For Claude and Codex in this window, 71,403 selected
-rows came from replay and 6,072 from delivery after deduplication. Membership
+delivery to December 8. For Claude and Codex in this window, 71,521 selected
+rows came from replay and 6,281 from delivery after deduplication. Membership
 and wake attribution are historical for this sample.
 
 | Provider | Observed turns | Usable snapshots | Measured deltas | Occupancy samples by turn |
 | --- | ---: | ---: | ---: | ---: |
-| Claude | 3,204 | 3,178 | 2,583 | 3,175 |
-| Codex | 2,008 | 1,994 | 1,664 | 1,994 |
+| Claude | 3,204 | 3,178 | 2,573 | 3,175 |
+| Codex | 2,034 | 2,019 | 1,687 | 2,019 |
 
-Among those turns, 1,270 Claude and 575 Codex wakes were historically inferred.
-Wake source is unclassified for 1,928 Claude and 1,425 Codex turns,
+Among those turns, 1,270 Claude and 582 Codex wakes were historically inferred.
+Wake source is unclassified for 1,928 Claude and 1,444 Codex turns,
 including turns known to originate from an Agent.
 Another 166 turns used providers without cumulative counters in the report.
 
 | Provider | Uncached input | Cache write | Cache read | Output |
 | --- | ---: | ---: | ---: | ---: |
-| Claude | 1,363,096 | 51,440,082 | 2,770,788,293 | 12,475,428 |
-| Codex | 33,845,538 | Unknown | 1,701,096,149 | 4,153,470 |
+| Claude | 1,359,654 | 51,046,062 | 2,753,342,070 | 12,401,108 |
+| Codex | 34,060,194 | Unknown | 1,720,075,095 | 4,202,183 |
 
 | Provider | Compact turns with markers | Paired compact turns | Before tokens, paired sum | After tokens, paired sum |
 | --- | ---: | ---: | ---: | ---: |

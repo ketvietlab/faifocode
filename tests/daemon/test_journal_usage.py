@@ -165,5 +165,51 @@ class JournalUsageTest(unittest.TestCase):
             })
 
 
+    def test_provider_restarts_break_cumulative_deltas(self):
+        for restart in ("retained runtime stop", "intermediate counter decrease"):
+            with self.subTest(restart=restart), TemporaryDirectory() as directory:
+                path = Path(directory) / "journal.sqlite3"
+                with sqlite3.connect(path) as db:
+                    db.executescript(SCHEMA)
+                    db.execute("INSERT INTO sessions VALUES ('conversation', 1, 'claude')")
+                    attribution = {"team_id": "17", "role": "leader", "provider": "claude",
+                                   "team_wake": False}
+
+                    def event(cursor, turn, kind, *, table="events", **payload):
+                        db.execute(
+                            f"INSERT INTO {table} VALUES ('conversation', 1, ?, ?, ?, ?, ?)",
+                            (cursor, kind, json.dumps(payload),
+                             "2026-12-14T00:00:00.000Z", turn))
+
+                    def sample(cursor, turn, tokens):
+                        event(cursor, turn, "usage.session", inputTokens=tokens,
+                              cacheCreationInputTokens=tokens, cacheReadInputTokens=tokens,
+                              outputTokens=tokens)
+
+                    event(1, 1, "user.message", usage_attribution=attribution)
+                    sample(2, 1, 100)
+                    if restart == "retained runtime stop":
+                        event(3, 1, "runtime.stopped", table="replay_events",
+                              message="private reason")
+                        event(4, 1, "turn.completed", status="interrupted")
+                    event(5, 2, "user.message", usage_attribution=attribution)
+                    if restart == "intermediate counter decrease":
+                        sample(6, 2, 5)
+                    sample(7, 2, 120)
+                    event(8, 3, "user.message", usage_attribution=attribution)
+                    sample(9, 3, 134)
+
+                result = subprocess.check_output(
+                    [sys.executable, str(TOOL), str(path), "--end", "2026-12-19",
+                     "--weeks", "1", "--team", "17"], text=True)
+                self.assertNotIn("private reason", result)
+                group, = json.loads(result)["groups"]
+                self.assertEqual(group["usage_samples"], 1)
+                self.assertEqual(group["unattributed_usage_samples"], 2)
+                self.assertEqual(group["output"], 14)
+                self.assertEqual(group["coverage"]["observed_turns"], 3)
+                self.assertEqual(group["coverage"]["turns_with_snapshot"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()
