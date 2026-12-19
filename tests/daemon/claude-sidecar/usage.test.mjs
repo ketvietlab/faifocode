@@ -91,7 +91,10 @@ test('The context window is read while the query still answers', async t => {
                    {last: {totalTokens: 85000}, modelContextWindow: 200000});
   // Reading it must not cost the turn its completion.
   const done = await f.wait(e => e.params?.type === 'turn.completed');
+  const started = await f.wait(e => e.params?.type === 'turn.started');
   assert.equal(done.params.payload.status, 'completed');
+  assert.equal(done.params.payload.turn_id, started.params.payload.turn_id);
+  assert.equal(done.params.payload.context_tokens, 85000);
 });
 
 test('Plan windows become rows, and an unknown window is not a confident zero', async t => {

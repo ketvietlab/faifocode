@@ -3,6 +3,7 @@
 // times it, checks the conversation when it is due and starts the compaction as a turn.
 #include "protocol/DaemonProtocol.h"
 #include "runtime/IdleCompaction.h"
+#include "runtime/ManagedTaskBridge.h"
 #include "runtime/SessionHost.h"
 
 #include <QUuid>
@@ -29,20 +30,28 @@ QString unfinishedReviewTask(const teams::Team* team, const StoredSession& sessi
 
 } // namespace
 
-void SessionHost::scheduleIdleCompaction(Session& session) {
-    // The end of a compaction schedules none: the context it left is small, or the provider
-    // reported nothing about it, and a second compaction of the same history saves nothing.
-    session.lastTurnCompacted = std::exchange(session.compactingIdle, false);
-    if (session.lastTurnCompacted && std::exchange(session.compactionFromSeen, false) &&
+void SessionHost::markCompactionSeen(Session& session) {
+    if (std::exchange(session.compactionFromSeen, false) &&
         journal_->markSessionSeen(session.stored.id, session.stored.generation,
                                   session.stored.lastCursor))
         session.stored.lastSeenCursor = session.stored.lastCursor;
+}
+
+void SessionHost::scheduleIdleCompaction(Session& session) {
+    const bool explicitCompaction = !std::exchange(session.compactionSource, {}).isEmpty();
+    if (explicitCompaction)
+        markCompactionSeen(session);
     const auto options = journal_->agentOptions();
     const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
+    const QString role = team ? team->member(session.stored.id)->role : QString{};
     session.idleCompactionReviewTask = unfinishedReviewTask(team, session.stored);
+    session.lastTurnCompacted =
+        explicitCompaction ||
+        (session.nativeCompactedThisTurn &&
+         (role == "leader" || (role == "reviewer" && !session.idleCompactionReviewTask.isEmpty())));
     const auto due = idle_compaction::dueAt(
         {.provider = session.stored.adapter,
-         .role = team ? team->member(session.stored.id)->role : QString{},
+         .role = role,
          .cacheTtl = session.cacheTtl,
          .lastTurnEnded = session.lastTurnEnded,
          .lastTurnCompacted = session.lastTurnCompacted,
@@ -50,6 +59,71 @@ void SessionHost::scheduleIdleCompaction(Session& session) {
          .unfinishedReviewTask = !session.idleCompactionReviewTask.isEmpty()});
     session.idleCompactionDue = due.value_or(QDateTime{});
     armIdleCompactionTimer();
+}
+
+std::function<void()> SessionHost::postTurnCompaction(Session& session,
+                                                      const QJsonObject& completion) {
+    const auto& stored = session.stored;
+    const auto* team = teams_ ? teams_->teamOf(stored.id) : nullptr;
+    if (!team || !session.compactionSource.isEmpty() || session.nativeCompactedThisTurn ||
+        stored.threadId.isEmpty() || stored.contextRevision != session.submittedContextRevision ||
+        stored.state != "ready" || stored.awaitingReply)
+        return {};
+    const QString status = completion.value("status").toString();
+    if ((!status.isEmpty() && status != "completed" && status != "ready") ||
+        completion.value("reason") == "user")
+        return {};
+    const QString role = team->member(stored.id)->role;
+    const QString task = unfinishedReviewTask(team, stored);
+    if (!idle_compaction::shouldCompactAfterTurn(stored.adapter, role, !task.isEmpty(),
+                                                 session.turnContextTokens))
+        return {};
+
+    session.postTurnCompactionCursor = stored.lastCursor;
+    return [this, completed = stored, teamId = team->id, role, task] {
+        auto it = sessions_.find(completed.id);
+        if (it == sessions_.end() || it->stored.generation != completed.generation ||
+            it->postTurnCompactionCursor != completed.lastCursor)
+            return;
+        it->postTurnCompactionCursor = 0;
+        const auto& current = it->stored;
+        if (it->startingTurn || current.state != "ready" || current.awaitingReply ||
+            !current.archivedAt.isEmpty() ||
+            current.currentTurnSequence != completed.currentTurnSequence ||
+            current.threadId != completed.threadId || current.adapter != completed.adapter ||
+            current.contextRevision != completed.contextRevision || !it->handoffFrom.isEmpty() ||
+            !it->contextResetNote.isEmpty() || !it->deferredJournal.isEmpty() ||
+            hasLiveBackgroundTasks(*it))
+            return;
+        const auto* team = teams_->teamOf(current.id);
+        if (!team || team->id != teamId || team->member(current.id)->role != role ||
+            unfinishedReviewTask(team, current) != task || teams_->pendingSwitch(current.id) ||
+            !team->member(current.id)->pendingPolicy.isEmpty())
+            return;
+        const auto targetsSession = [&current](const QJsonValue& value) {
+            return value.toObject().value("to") == current.id;
+        };
+        if (std::any_of(team->outbox.cbegin(), team->outbox.cend(), targetsSession) ||
+            !journal_->agentMessagesTo(current.id, current.generation, {"queued", "releasing"})
+                 .isEmpty() ||
+            (managedTasks_ &&
+             managedTasks_->ownsJobsOrPendingWake({current.id, current.generation, {}})))
+            return;
+        it->idleCompactionDue = {};
+        (void)startCompaction(*it, QStringLiteral("post_turn"));
+        armIdleCompactionTimer();
+    };
+}
+
+void SessionHost::noteNativeCompaction(Session& session, const QString& turnId) {
+    if (turnId.isEmpty())
+        return;
+    if (turnId == session.stored.turnId) {
+        session.nativeCompactedThisTurn = true;
+    } else if (turnId == session.completedTurnId && session.postTurnCompactionCursor > 0) {
+        session.postTurnCompactionCursor = 0;
+        session.idleCompactionDue = {};
+    }
 }
 
 void SessionHost::armIdleCompactionTimer() {
@@ -90,8 +164,8 @@ void SessionHost::runDueIdleCompactions() {
         const auto options = journal_->agentOptions();
         const bool idle = !it->startingTurn && it->stored.state == QStringLiteral("ready") &&
                           it->stored.archivedAt.isEmpty() && !hasLiveBackgroundTasks(*it) &&
-                          it->handoffFrom.isEmpty() && it->contextResetNote.isEmpty() && options &&
-                          options->idleCompaction;
+                          it->postTurnCompactionCursor == 0 && it->handoffFrom.isEmpty() &&
+                          it->contextResetNote.isEmpty() && options && options->idleCompaction;
         const QString refused =
             idle_compaction::refusal({.due = at,
                                       .now = now,
@@ -102,12 +176,12 @@ void SessionHost::runDueIdleCompactions() {
             qInfo("Not compacting %s while idle: %s", qUtf8Printable(id), qUtf8Printable(refused));
             continue;
         }
-        (void)startIdleCompaction(*it);
+        (void)startCompaction(*it, QStringLiteral("idle"));
     }
     armIdleCompactionTimer();
 }
 
-bool SessionHost::startIdleCompaction(Session& session) {
+bool SessionHost::startCompaction(Session& session, const QString& source) {
     const QString sessionId = session.stored.id;
     session.compactionFromSeen = session.stored.lastSeenCursor >= session.stored.lastCursor;
     const QJsonObject request{
@@ -122,16 +196,17 @@ bool SessionHost::startIdleCompaction(Session& session) {
          QJsonObject{
              {QStringLiteral("prompt"), QStringLiteral("/compact")},
              {QStringLiteral("display_text"),
-              QStringLiteral("Compacting the context before the prompt cache expires")},
+              source == "post_turn"
+                  ? QStringLiteral("Compacting the context after the turn")
+                  : QStringLiteral("Compacting the context before the prompt cache expires")},
              {QStringLiteral("expected_context_revision"), session.stored.contextRevision}}}};
-    const QJsonObject result =
-        startTurn(request, true, {{QStringLiteral("compaction"), QStringLiteral("idle")}});
+    const QJsonObject result = startTurn(request, true, {{QStringLiteral("compaction"), source}});
     if (result.value(QStringLiteral("ok")).toBool())
         return true;
-    qInfo("Not compacting %s while idle: %s", qUtf8Printable(sessionId),
+    qInfo("Not compacting %s (%s): %s", qUtf8Printable(sessionId), qUtf8Printable(source),
           qUtf8Printable(result.value(QStringLiteral("error_message")).toString()));
     if (auto it = sessions_.find(sessionId); it != sessions_.end())
-        it->compactingIdle = false;
+        it->compactionFromSeen = false;
     return false;
 }
 

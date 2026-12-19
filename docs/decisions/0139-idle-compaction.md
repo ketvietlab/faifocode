@@ -19,6 +19,23 @@ compaction request; this ADR amends that for the one case below.
 Team developers can start a fresh native context when their team wakes them (ADR 0114 §11).
 Reviewers keep a separate context per task and can return to it in later review rounds.
 
+## Agent Team compaction after a turn
+
+The daemon requests explicit compaction after a successful Codex or Claude turn that reports
+more than 150,000 tokens of current context in that turn. It applies to team leaders and to
+reviewers still using the native context of an unfinished task. Exactly 150,000 tokens, missing
+usage, failed or interrupted turns, and turns that already compacted do not qualify. Developer
+reset rules and conversations outside a team keep their existing behavior.
+
+The daemon considers this after completion handling and gives pending messages and wakes
+priority. It discards the request if the conversation or review context has changed, the
+conversation is busy, awaiting a user reply or archived, or the user stops it. This one-shot request is held only
+in memory. The same explicit provider calls and quiet turn semantics as idle compaction
+apply, with `compaction: "post_turn"` identifying the source in the journal.
+
+Provider-native auto-compaction and its configured limits (ADR 0021) continue to apply.
+The `idle_compaction` setting controls only the timer based on prompt cache lifetime.
+
 ## Decision
 
 The daemon schedules the compaction (`runtime/IdleCompaction` holds the policy,

@@ -36,8 +36,8 @@ class IdleCompactionTest final : public QObject {
     struct Run final {
         agent_test::Fixture fixture;
         qint64 minutes{0};
-        bool open() {
-            if (!fixture.open())
+        bool open(bool endpoint = false) {
+            if (!fixture.open(endpoint))
                 return false;
             fixture.host->setClockForTest([this] { return base.addSecs(minutes * 60); });
             return true;
@@ -52,10 +52,10 @@ class IdleCompactionTest final : public QObject {
             minutes = at;
             fixture.host->runDueIdleCompactions();
         }
-        int compactions(const QString& session) const {
+        int compactions(const QString& session, const QString& source = "idle") const {
             int total = 0;
             for (const QJsonObject& payload : fixture.payloads(session, "turn.completed"))
-                total += payload.value("compaction").toString() == QStringLiteral("idle");
+                total += payload.value("compaction").toString() == source;
             return total;
         }
         QJsonObject command(const QString& type, const QJsonObject& payload) {
@@ -74,6 +74,36 @@ class IdleCompactionTest final : public QObject {
                 return run.fixture.count(session, "turn.completed") > before && run.ready(session);
             },
             5000);
+    }
+
+    static QString createTeam(Run& run, const QString& provider, const QString& role = "leader") {
+        const auto created = run.command(
+            "team.create",
+            {{"repository", run.fixture.directory.path()},
+             {"name", "Post-turn compact"},
+             {"goal", "Exercise the completion boundary"},
+             {"integration_branch", "integration"},
+             {"execution_policy", "full"},
+             {"risk_acknowledged", true},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", provider}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                  {"reviewer", QJsonObject{{"provider", provider}}}}}});
+        for (const auto& value : created.value("team").toObject().value("members").toArray()) {
+            const auto member = value.toObject();
+            if (member.value("role") == role)
+                return member.value("session_id").toString();
+        }
+        return {};
+    }
+
+    static bool setIdleEnabled(Run& run, bool enabled) {
+        const auto options = run.command("agent.options.read", {});
+        return run
+            .command("agent.options.apply",
+                     {{"expected_revision", options.value("revision")},
+                      {"options", QJsonObject{{"idle_compaction", enabled}}}})
+            .value("ok")
+            .toBool();
     }
 
   private slots:
@@ -245,6 +275,182 @@ class IdleCompactionTest final : public QObject {
             QStringLiteral("unknown_operation"));
     }
 
+    void aTeamLeaderCompactsFromCurrentTurnUsage_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<int>("tokens");
+        QTest::addColumn<QString>("behavior");
+        QTest::addColumn<bool>("expected");
+        for (const QString provider : {QStringLiteral("codex"), QStringLiteral("claude")}) {
+            for (const int tokens : {149999, 150000, 150001})
+                QTest::newRow(qPrintable(provider + QString::number(tokens)))
+                    << provider << tokens << QString("normal") << (tokens > 150000);
+            for (const QString behavior : {QStringLiteral("missing"), QStringLiteral("failed"),
+                                           QStringLiteral("interrupted"), QStringLiteral("native")})
+                QTest::newRow(qPrintable(provider + behavior))
+                    << provider << 250000 << behavior << false;
+        }
+        QTest::newRow("codex-stale") << QString("codex") << 250000 << QString("stale") << false;
+        QTest::newRow("claude-live-background")
+            << QString("claude") << 250000 << QString("background") << false;
+    }
+
+    void aTeamLeaderCompactsFromCurrentTurnUsage() {
+        QFETCH(QString, provider);
+        QFETCH(int, tokens);
+        QFETCH(QString, behavior);
+        QFETCH(bool, expected);
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, provider);
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        QVERIFY(setIdleEnabled(run, behavior == "native"));
+        const int before = run.fixture.count(leader, "turn.completed");
+        QCOMPARE(run.fixture.start(provider, QString("post-turn %1 %2").arg(tokens).arg(behavior),
+                                   leader),
+                 leader);
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") > before, 5000);
+        if (expected) {
+            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "post_turn"), 1, 5000);
+            const auto complete = run.fixture.payloads(leader, "turn.completed").last();
+            const auto usage = run.fixture.payloads(leader, "usage.context").last();
+            QCOMPARE(usage.value("tokenUsage")
+                         .toObject()
+                         .value("last")
+                         .toObject()
+                         .value("totalTokens")
+                         .toInteger(),
+                     20000);
+            QVERIFY(!complete.contains("work_report"));
+            QVERIFY(run.ready(leader));
+            QVERIFY(turn(run, provider, "post-turn 250000 missing", leader));
+        }
+        run.restUntil(provider == "codex" ? 27 : 54);
+        QTest::qWait(50);
+        QCOMPARE(run.compactions(leader, "post_turn"), expected ? 1 : 0);
+        QCOMPARE(run.compactions(leader), 0);
+    }
+
+    void anAgentMessageAtCompletionHasPriority() {
+        Run run;
+        QVERIFY(run.open(true));
+        QString leader = createTeam(run, "codex");
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        QString sender;
+        QVERIFY(turn(run, "codex", "sender", sender));
+        bool sent = false;
+        QJsonObject receipt;
+        connect(run.fixture.host.get(), &SessionHost::eventReady, this,
+                [&](const QJsonObject& event) {
+                    if (!sent && event.value("session_id") == leader &&
+                        event.value("event_type") == "turn.completed") {
+                        sent = true;
+                        receipt = run.fixture.agents(
+                            sender, "agents.send",
+                            {{"to", run.fixture.number(leader)}, {"text", "queued at completion"}});
+                    }
+                });
+        const int before = run.fixture.count(leader, "turn.completed");
+        QVERIFY(turn(run, "codex", "post-turn 250000 normal", leader));
+        QVERIFY2(receipt.value("ok").toBool(), qPrintable(agent_test::text(receipt)));
+        QTRY_COMPARE_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed"), before + 2, 5000);
+        QCOMPARE(run.compactions(leader, "post_turn"), 0);
+        bool delivered = false;
+        for (const auto& message : run.fixture.payloads(leader, "user.message"))
+            delivered |= agent_test::text(message).contains("queued at completion");
+        QVERIFY(delivered);
+    }
+
+    void stopOrRestartDiscardsAnUndispatchedCompaction_data() {
+        QTest::addColumn<bool>("restart");
+        QTest::newRow("stop") << false;
+        QTest::newRow("daemon restart") << true;
+    }
+
+    void stopOrRestartDiscardsAnUndispatchedCompaction() {
+        QFETCH(bool, restart);
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, "codex");
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        QVERIFY(setIdleEnabled(run, false));
+        bool cancelled = false;
+        connect(
+            run.fixture.host.get(), &SessionHost::eventReady, this, [&](const QJsonObject& event) {
+                if (cancelled || event.value("session_id") != leader ||
+                    event.value("event_type") != "turn.completed")
+                    return;
+                if (restart) {
+                    QTimer::singleShot(0, this, [&] {
+                        run.fixture.restart();
+                        cancelled = true;
+                    });
+                } else {
+                    (void)run.fixture.host->handleCommand(
+                        agent_test::request("session.interrupt", {}, leader, 1), "desktop-test");
+                    cancelled = true;
+                }
+            });
+        QVERIFY(turn(run, "codex", "post-turn 250000 normal", leader));
+        QTRY_VERIFY_WITH_TIMEOUT(cancelled, 5000);
+        QVERIFY(turn(run, "codex", "post-turn 250000 missing", leader));
+        QTest::qWait(50);
+        QCOMPARE(run.compactions(leader, "post_turn"), 0);
+        QVERIFY(!agent_test::logText(run.fixture.codexLog).contains("compact:"));
+    }
+
+    void aPostTurnCompactionConsumesTheIdleOpportunity() {
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, "codex");
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        QVERIFY(turn(run, "codex", "post-turn 250000 normal", leader));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "post_turn"), 1, 5000);
+        run.restUntil(27);
+        QCOMPARE(run.compactions(leader), 0);
+        QCOMPARE(run.compactions(leader, "post_turn"), 1);
+    }
+
+    void aFailedPostTurnCompactionLeavesTheSessionReady_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::newRow("codex") << QString("codex");
+        QTest::newRow("claude") << QString("claude");
+    }
+
+    void aFailedPostTurnCompactionLeavesTheSessionReady() {
+        QFETCH(QString, provider);
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, provider);
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        QFile failure((provider == "codex" ? run.fixture.codexLog : run.fixture.claudeLog) +
+                      ".fail-compact");
+        QVERIFY(failure.open(QIODevice::WriteOnly));
+        failure.close();
+        QVERIFY(turn(run, provider, "post-turn 250000 normal", leader));
+        QTRY_COMPARE_WITH_TIMEOUT(run.fixture.count(leader, "runtime.error"), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        const auto errors = run.fixture.payloads(leader, "runtime.error");
+        QCOMPARE(errors.last().value("compaction"), QJsonValue("post_turn"));
+        run.restUntil(provider == "codex" ? 27 : 54);
+        QCOMPARE(run.fixture.count(leader, "runtime.error"), 1);
+        run.fixture.restart();
+        run.fixture.host->setClockForTest([&run] { return base.addSecs(run.minutes * 60); });
+        QVERIFY(turn(run, provider, "post-turn 85000 missing", leader));
+        run.restUntil(run.minutes + (provider == "codex" ? 27 : 54));
+        QTest::qWait(50);
+        QCOMPARE(run.fixture.count(leader, "runtime.error"), 1);
+    }
+
     void aTeamDeveloperDoesNotCompact() {
         Run run;
         QVERIFY(run.open());
@@ -275,14 +481,19 @@ class IdleCompactionTest final : public QObject {
     void aReviewerOnlyCompactsItsCurrentUnfinishedTask_data() {
         QTest::addColumn<QString>("state");
         QTest::addColumn<bool>("switchBeforeDue");
-        QTest::newRow("current task in review") << QString("in_review") << false;
-        QTest::newRow("current task already done") << QString("done") << false;
-        QTest::newRow("context replaced before due") << QString("in_review") << true;
+        QTest::addColumn<bool>("postTurn");
+        QTest::newRow("current task in review") << QString("in_review") << false << false;
+        QTest::newRow("current task already done") << QString("done") << false << false;
+        QTest::newRow("context replaced before due") << QString("in_review") << true << false;
+        QTest::newRow("post-turn current") << QString("in_review") << false << true;
+        QTest::newRow("post-turn done") << QString("done") << false << true;
+        QTest::newRow("post-turn switched") << QString("in_review") << true << true;
     }
 
     void aReviewerOnlyCompactsItsCurrentUnfinishedTask() {
         QFETCH(QString, state);
         QFETCH(bool, switchBeforeDue);
+        QFETCH(bool, postTurn);
         Run run;
         QVERIFY(run.open());
         const auto created = run.command(
@@ -318,18 +529,32 @@ class IdleCompactionTest final : public QObject {
         QVERIFY(run.fixture.journal->saveTeam(teamId, revision, document, ids));
         run.fixture.restart();
         run.fixture.host->setClockForTest([&run] { return base.addSecs(run.minutes * 60); });
-        QVERIFY(turn(run, "claude", "big-context", reviewer));
-        if (switchBeforeDue) {
-            auto* coordinator = run.fixture.host->findChild<teams::TeamCoordinator*>();
-            QVERIFY(coordinator);
+        auto* coordinator = run.fixture.host->findChild<teams::TeamCoordinator*>();
+        QVERIFY(coordinator);
+        const auto switchTask = [coordinator, reviewer, thread] {
             coordinator->noteContextReset(reviewer, {.next = {.task = "T-2", .thread = thread}});
+        };
+        if (postTurn && switchBeforeDue) {
+            connect(run.fixture.host.get(), &SessionHost::eventReady, this,
+                    [reviewer, switchTask](const QJsonObject& event) {
+                        if (event.value("session_id") == reviewer &&
+                            event.value("event_type") == "turn.completed")
+                            switchTask();
+                    });
         }
-        run.restUntil(54);
+        QVERIFY(
+            turn(run, "claude", postTurn ? "post-turn 250000 normal" : "big-context", reviewer));
+        if (!postTurn && switchBeforeDue)
+            switchTask();
+        const QString source = postTurn ? "post_turn" : "idle";
+        if (!postTurn)
+            run.restUntil(54);
         if (state != "done" && !switchBeforeDue) {
-            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(reviewer), 1, 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(reviewer, source), 1, 5000);
         } else {
+            QTest::qWait(50);
             for (const auto& payload : run.fixture.payloads(reviewer, "user.message"))
-                QVERIFY(payload.value("compaction") != "idle");
+                QVERIFY(payload.value("compaction") != source);
         }
     }
 };

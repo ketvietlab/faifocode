@@ -214,6 +214,22 @@ for line in sys.stdin:
                           'codexErrorInfo': {'responseStreamDisconnected': {'httpStatusCode': None}}}}})
             finish(thread_id, turn_id)
             continue
+        if text.startswith('post-turn '):
+            size, behavior = text.splitlines()[0].split()[1:3]
+            if behavior != 'missing':
+                emit({'method': 'thread/tokenUsage/updated', 'params': {
+                    'threadId': thread_id,
+                    'turnId': 'stale-' + turn_id if behavior == 'stale' else turn_id,
+                    'tokenUsage': {'last': {'totalTokens': int(size)}, 'modelContextWindow': 1000000}}})
+            if behavior == 'native':
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': {'id': 'native-' + turn_id, 'type': 'contextCompaction'}}})
+            if behavior in ('failed', 'interrupted'):
+                emit({'method': 'turn/completed', 'params': {
+                    'threadId': thread_id, 'turn': {'id': turn_id, 'status': behavior}}})
+            else:
+                finish(thread_id, turn_id)
+            continue
         if text == 'big-context':
             emit({'method': 'thread/tokenUsage/updated', 'params': {
                 'threadId': thread_id, 'turnId': turn_id,
@@ -387,6 +403,9 @@ for line in sys.stdin:
         thread_id = message['params']['threadId']
         turn_id = 'turn-' + str(turns)
         log('compact:' + thread_id)
+        if os.path.exists(log_path + '.fail-compact'):
+            emit({'id': message_id, 'error': {'code': -32000, 'message': 'Fixture compaction failed'}})
+            continue
         emit({'id': message_id, 'result': {}})
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})

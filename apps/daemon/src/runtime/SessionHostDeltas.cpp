@@ -149,7 +149,10 @@ bool SessionHost::appendEvent(Session& session, const QString& type,
     if (type == "runtime.stopped" && managedTasks_)
         managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
     // A turn's end tells readiness how the provider is doing (#170); errors gain a code.
-    const QJsonObject payload = noteProviderOutcome(session, type, providerPayload);
+    QJsonObject payload = noteProviderOutcome(session, type, providerPayload);
+    if (!session.compactionSource.isEmpty() &&
+        (type == "runtime.error" || type == "runtime.stopped"))
+        payload.insert("compaction", session.compactionSource);
     noteAwaitingReply(session, type, payload);
     const QString id = session.stored.id;
     const qint64 generation = session.stored.generation;

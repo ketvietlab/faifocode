@@ -612,6 +612,19 @@ Team flow, idle compaction, managed fork and work report fixtures. These use fak
 Run `python3 -I tests/daemon/test_journal_usage.py` for reporting by UTC week, cumulative
 usage deltas, missing samples, exact Team attribution and read-only journal access.
 
+For Agent Team post-turn compaction (ADR 0139), run the idle compaction,
+turn acceptance, context harness, Team context reset, push signal and Claude
+sidecar suites in addition to the Team token matrix. The Codex and Claude
+fixtures exercise 149,999, 150,000 and 150,001 context tokens. They also
+exercise missing or stale occupancy, unsuccessful outcomes, native
+compaction, the idle timer, review task changes, queued agent messages, a live
+background task, a daemon host restart and compaction failure. The fake
+providers report 20,000 context tokens after their explicit compaction. From
+the 150,001 fixture, that is 130,001 fewer context tokens. At a hypothetical
+fixture price of $1 per million input tokens, the difference would be $0.130001
+for one full-price reread, before compaction cost or caching. The fixtures do
+not measure real usage, billing, or compaction effectiveness.
+
 For Desktop retry after a stopped provider's setup, run
 `faifocode_desktop_daemon_client_tests`, `faifocode_desktop_transcript_window_tests`,
 `faifocode_agent_tests` and `faifocode_awaiting_reply_tests`. The Qt composer fixture uses authenticated

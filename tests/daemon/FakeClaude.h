@@ -38,7 +38,8 @@ def log(value):
 
 log('args:' + json.dumps(sys.argv[1:]))
 
-def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache_ttl=None):
+def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache_ttl=None,
+           terminal_usage=False, native=False, status='completed', background=False):
     item_id = 'claude-answer-' + turn_id
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'turn.started',
@@ -71,7 +72,17 @@ def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache
             {'id': 'over', 'label': 'Over', 'usedPercent': 140, 'resetsAt': 1790000000},
             {'id': '', 'label': 'Nameless', 'usedPercent': 5, 'resetsAt': 1790000000},
             {'id': 'unknown', 'label': 'Unknown', 'usedPercent': None, 'resetsAt': 1790000000}]}}})
-    completed = {'status': 'completed', 'thread_id': thread_id}
+    if native:
+        item = {'id': turn_id + '-native', 'type': 'contextCompaction'}
+        emit({'method': 'event', 'params': {'sessionId': session_id, 'type': 'item.completed',
+            'payload': {'turn_id': turn_id, 'item_id': item['id'], 'item': item}}})
+    if background:
+        emit({'method': 'event', 'params': {'sessionId': session_id, 'type': 'tasks.changed',
+            'payload': {'tasks': [{'task_id': 'busy', 'kind': 'shell',
+                'status': 'running', 'title': 'Fixture job'}]}}})
+    completed = {'status': status, 'thread_id': thread_id, 'turn_id': turn_id}
+    if terminal_usage:
+        completed['context_tokens'] = context
     if cache_ttl:
         completed['cache_ttl'] = cache_ttl
     emit({'method': 'event', 'params': {
@@ -152,9 +163,21 @@ for line in sys.stdin:
         if params.get('compact'):
             log('compact:' + session_id + ':' + params.get('prompt', '') + ':' +
                 str(params.get('resume')))
-            compact(session_id, turn_id, thread_id)
+            if os.path.exists(log_path + '.fail-compact'):
+                emit({'method': 'event', 'params': {'sessionId': session_id, 'type': 'runtime.error',
+                    'payload': {'message': 'Fixture compaction failed'}}})
+                emit({'method': 'event', 'params': {'sessionId': session_id, 'type': 'turn.completed',
+                    'payload': {'status': 'failed', 'thread_id': thread_id, 'turn_id': turn_id}}})
+            else:
+                compact(session_id, turn_id, thread_id)
         elif params.get('prompt') == 'fixture-file-link':
             finish(session_id, turn_id, thread_id, '[File](./README.md:2)')
+        elif params.get('prompt', '').startswith('post-turn '):
+            size, behavior = params['prompt'].splitlines()[0].split()[1:3]
+            finish(session_id, turn_id, thread_id, context=int(size), cache_ttl='1h',
+                   terminal_usage=behavior != 'missing', native=behavior == 'native',
+                   background=behavior == 'background',
+                   status=behavior if behavior in ('failed', 'interrupted') else 'completed')
         elif 'big-context' in params.get('prompt', ''):
             finish(session_id, turn_id, thread_id, context=250000,
                    cache_ttl='5m' if 'short-cache' in params.get('prompt', '') else '1h')
