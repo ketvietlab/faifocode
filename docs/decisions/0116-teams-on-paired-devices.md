@@ -195,6 +195,53 @@ describes them.
 | Add an existing conversation to a team | `team.member.join` | `team_id`, `session_id`, `lane?`, `expected_revision` (an older phone's `paths` is ignored, T-10) | members | `session_not_found`, `already_member`, `other_repository`, `team_full` |
 | Change the team's agent (T-2, ADR 0114 "Protocol") | `team.provider.set` | `team_id`, `provider`, `model?`, `effort?`, `members?` (session ids; every member when absent), `execution_policy?` (only `full`, to give the team Full access for a Codex reviewer, T-3) with `risk_acknowledged`, `expected_revision`; the answer adds `results`, one per chosen member | settings and members | `invalid_payload`, `provider_unavailable`, `provider_not_ready`, `not_member`, `reviewer_unsupported`, `execution_policy_denied` |
 | Hand a task over | `team.task.handover` | `team_id`, `task_id`, `owner` (a developer's or the leader's `session_id`), `reason` (1 to 500 characters), `expected_revision` | that task | `task_not_found`, `not_member`, `role_forbidden`, `invalid_transition`, `worktree_unavailable` |
+| Edit a task as owner | `team.task.update` | `team_id`, `task_id`, `expected_revision`; at least one of `title`, `description`, `lane`, `depends_on`, `branch_type`, `branch_slug`, `pull_request`, `note`, `met` | that task | local task validation errors |
+| Close a task as owner | `team.task.close` | `team_id`, `task_id`, `note` (1 to 2,000 characters), `evidence?` (text, at most 500 trimmed characters), `expected_revision` | that task | local completion validation errors |
+| Append a task step | `team.task.step.add` | `team_id`, `task_id`, `step: {title, kind?, criteria: [string]}`, `expected_revision` | that task | local step validation errors |
+| Remove a task step | `team.task.step.remove` | `team_id`, `task_id`, `step` (whole index, 0 to 1,000), `expected_revision` | that task | local step validation errors |
+| Close review findings as owner | `team.review.decide` | `team_id`, `task_id`, `action?` (only `accept_findings`), exactly one of `findings` or `resolutions`, exactly one of `note` or `reason` (1 to 2,000 characters), `expected_revision` | that task | local finding-resolution validation errors |
+
+These five owner operations use the authenticated paired-device owner, not an agent's
+role. All require `teams.write`, the machine/subject checks of §5, and a positive
+`expected_revision`. Unknown payload fields are refused. Each targets the task's
+changed revision, so an unrelated team update does not make it stale; the local
+coordinator still validates the requested mutation. Their results are durable and
+audited under the command kind, with the existing bounded, path-free projection.
+
+`team.task.update` does not accept `state`, `owner`, `head_commit` or replacement
+acceptance criteria. `met` is a bounded array of `{index, met}` criterion marks
+(whole index, boolean value). `depends_on` has at most 50 nonempty task IDs of at
+most 32 characters; `lane` is at most 120 trimmed characters, `pull_request` 500
+characters and `note` 16,000 characters. The local task rules also apply.
+Step additions accept only `title`, optional `kind`, and a bounded `criteria` array;
+the coordinator enforces step ordering, kinds and criterion limits.
+
+`team.task.close` is the explicit **owner completion override**, with its `note`
+recorded as the reason. The optional `evidence` field is validated but currently
+ignored by the handler and is not persisted in the remote audit. It does not manufacture a reviewer verdict, verified
+merge or host evidence. It must not be offered as an agent's ordinary completion.
+`team.review.decide` only closes findings as owner: it cannot request another review
+or perform leader arbitration with host receipts. Its `findings`/`resolutions` array
+contains 1 to 32 entries `{id, status, task?, criterion?, reason?}`. `status` is
+`accepted` (no target task/criterion) or `handed_over` (requires both target `task`
+and `criterion`). The coordinator validates finding IDs and handover targets.
+
+### Single-conversation decision replies
+
+`session.decision.answer` is a conversation command, separate from the team mailbox
+above. It keeps the session ID and generation in its envelope and sends
+`request_id`, `revision`, `turn_sequence`, `expected_context_revision`, and `choice_id`
+as specified in [ADR 0112](0112-waiting-for-you-state.md). After the cloud layer
+verifies the paired sender's signature and scope, the host admits the reply using
+its verified sender attribution. An unverified relay or agent cannot invoke it.
+The stored request supplies the actual answer; session/generation, request and
+context fences still apply. Exact retries reuse the durable reply receipt instead
+of starting another turn; a competing choice cannot replace an accepted reply.
+This grants no local-owner transport privilege, provider permission or execution
+policy change. A successful reply records `user.message.decision_reply` metadata
+and starts the reply turn. Clients reconcile the answered card from that receipt;
+success does not emit `decision.dismissed`. That event is appended when the session
+is marked done and its pending decision is dismissed.
 
 - `team.member.add` has a strict optional assignment `role`: only omission selects
   the legacy developer default. Empty, non-string, differently cased or unsupported

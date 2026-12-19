@@ -75,8 +75,12 @@ The local daemon advertises `session.decision_reply/1` and reports the active
 request ID in the transcript-window snapshot. Local owner IPC can send
 `session.decision.answer` with the session ID and generation in the envelope
 and `request_id`, `revision`, `turn_sequence`, `expected_context_revision`
-and `choice_id` in the payload. Agent and relay connections cannot invoke
-this operation. The host resolves the reply from the stored request, never from
+and `choice_id` in the payload. A paired device can also send this command after
+the cloud layer verifies its sender signature and scope; the host requires that
+verified sender attribution and does not grant it local-owner transport privileges.
+Unverified relay connections and agents cannot invoke this operation. See
+[ADR 0116](0116-teams-on-paired-devices.md#single-conversation-decision-replies).
+The host resolves the reply from the stored request, never from
 input supplied by the caller. No provider permission or execution option changes.
 A reply waits for deferred leader checkout preparation when needed, but cannot
 follow a move or fall back to a different directory if its checkout is missing
