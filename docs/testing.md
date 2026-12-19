@@ -610,7 +610,9 @@ already read changes nothing. Run it with `faifocode_team_page_tests` after chan
 Team token changes run the ACP browser/provider fixtures, agent messaging, Team agent tools,
 Team flow, idle compaction, managed fork and work report fixtures. These use fake providers.
 Run `python3 -I tests/daemon/test_journal_usage.py` for reporting by UTC week, cumulative
-usage deltas, missing samples, exact Team attribution and read-only journal access.
+Codex and Claude usage deltas, replay overlap and replay-only rows, missing snapshots
+and generation boundaries, wake attribution, compact occupancy pairs, runtime stops,
+intermediate counter resets, and read-only journal access.
 
 For Desktop retry after a stopped provider's setup, run
 `faifocode_desktop_daemon_client_tests`, `faifocode_desktop_transcript_window_tests`,
