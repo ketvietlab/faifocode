@@ -39,6 +39,7 @@ export const LIMITS = Object.freeze({
   logStackChars: 4_000,
   maxNetworkEntries: 1_000,
   defaultNetworkEntries: 100,
+  networkPageBytes: 16 * 1024,
   // browser.inspect reads at most this many elements and fields per call.
   defaultInspectElements: 10,
   maxInspectElements: 50,
@@ -221,6 +222,7 @@ export const PARAMS = Object.freeze({
   "browser.network": z.object({
     ...pageParams,
     since: cursor.optional(),
+    detail: z.enum(["summary", "full"]).optional(),
     urlContains: z.string().min(1).max(512).optional(),
     methods: z.array(z.string().regex(/^[A-Z]{1,16}$/)).min(1).max(16).optional(),
     resourceTypes: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(16).optional(),

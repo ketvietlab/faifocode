@@ -818,15 +818,11 @@ export class BrowserService {
     return { sessionId, pageId, ...record.diagnostics.queryLogs({ since, levels, kinds, limit }) };
   }
 
-  async network({ sessionId, pageId, since, urlContains, methods, resourceTypes, failedOnly, limit }) {
+  async network({ sessionId, pageId, ...query }) {
     const session = this.getSession(sessionId);
     const record = this.getPage(session, pageId);
     this.assertPageAllowed(session, record);
-    return {
-      sessionId,
-      pageId,
-      ...record.diagnostics.queryNetwork({ since, urlContains, methods, resourceTypes, failedOnly, limit }),
-    };
+    return record.diagnostics.queryNetwork(query, { sessionId, pageId });
   }
 
   async inspect({ sessionId, pageId, selector, target, expectedSnapshotId, fields, maxElements = LIMITS.defaultInspectElements }) {

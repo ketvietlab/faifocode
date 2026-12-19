@@ -125,13 +125,26 @@ Consecutive identical entries collapse into one with `count`; a repeat moves the
 
 ## Network
 
-`browser.network` `{sessionId, pageId, since?, urlContains?, methods?, resourceTypes?, failedOnly?, limit?}` — read-only, finished requests of the page.
+`browser.network` `{sessionId, pageId, since?, detail?, urlContains?, methods?, resourceTypes?, failedOnly?, limit?}` — read-only, finished requests of the page.
 - `methods` upper-case (`GET`, `POST`, …); `resourceTypes` Playwright types (`document`, `stylesheet`, `script`, `fetch`, `xhr`, …)
 - `failedOnly` keeps network failures and status ≥ 400; `limit` 1–1000 (default 100)
 - → `{sessionId, pageId, entries, cursor, hasMore, pendingRequests, dropped}`
 - Entry: `seq`, `method`, `url` (redacted), `resourceType`, `status` (null on failure), `failure?`, `responseBodyBytes`, `durationMs`, `startedAt`
 
-Bodies and headers are not returned. The page keeps its latest 1000 requests.
+Pages are ordered by ascending `seq`. Pass `cursor` as the next `since` on the same
+page with the same filters. When `hasMore` is true, the cursor is the last emitted
+sequence. When the query is drained, it advances through newer nonmatching entries
+as well. Start from your original `since` if you change filters. `dropped` counts
+entries newer than `since` that aged out of the 1000-request buffer, before filtering.
+
+The default `detail: "summary"` caps the compact result JSON at 16 KiB in UTF-8,
+including page metadata. A request too large to fit on its own has shortened
+`url` and `method` fields and `truncated: true`. Filters use the original stored fields.
+With `detail: "full"`, a request too large for the budget is returned alone with
+its complete redacted fields. Retrieve a specific truncated request with
+`since: entry.seq - 1`, `detail: "full"`, and `limit: 1` while it is still retained.
+MCP returns the result in both structured and text content. Network diagnostics
+omit bodies and headers in both detail modes.
 
 ## Inspect
 

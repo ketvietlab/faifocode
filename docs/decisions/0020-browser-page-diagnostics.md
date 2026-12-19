@@ -35,6 +35,11 @@ which the API deliberately does not offer.
   CDP events before the result is built.
 - Observe and act results carry log counts, including errors since the latest
   observation, so an agent notices new errors without reading the log.
+- Network reads page by entry count and compact UTF-8 JSON size. Clients keep
+  the returned cursor per page and filter set and pass it as `since` to read
+  incrementally. The default summary targets 16 KiB and shortens the URL and
+  method only when an individual request would overflow an empty page. Explicit
+  full detail can return that request alone with all its redacted fields.
 - `browser.logs`, `browser.network` and `browser.inspect` are read-only and do
   not invalidate the snapshot. `browser.inspect` runs one fixed reader in the
   page for named fields (attributes, scroll, value, bounds, text,
@@ -55,5 +60,14 @@ which the API deliberately does not offer.
 ## Consequences
 
 - Buffers are bounded per page and released when the page closes.
+- The network fixture with 60 requests and 480-character query values uses
+  39,816 bytes in the previous count-only response. The 16 KiB budget fits 24
+  requests on each of the first two pages (15,983 and 16,002 bytes) and 12 on
+  the third (8,059 bytes). This keeps the per-call result small while retaining
+  all 60 requests if the caller needs to drain the history. When one request
+  arrives after the drain, an unfiltered repeat without a cursor returns
+  40,478 bytes and 60 previously seen records. Continuing with the cursor
+  returns 777 bytes and zero previously seen records. These sizes measure one
+  compact JSON result, before the MCP envelope and duplicated text copy.
 - The private CDP session ties the collector to Chromium, which is the only
   engine the worker supports (ADR 0008).
