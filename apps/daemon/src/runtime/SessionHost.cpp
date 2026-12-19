@@ -592,11 +592,15 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
     if (const auto failure = authorizePreparation(request); !failure.isEmpty())
         return failure;
     // Owner decision retries use the durable user.message receipt, not a caller-supplied
-    // command ID or the ordinary command-result cache.
-    if (type == "session.decision.answer")
-        return localClient(clientId)
-                   ? answerUserDecision(request)
-                   : error("forbidden", "Decision replies require local owner IPC.");
+    // command ID or the ordinary command-result cache. Paired-device replies are admitted
+    // only after CloudControlClient verifies the sender device signature.
+    if (type == "session.decision.answer") {
+        const bool verifiedSender =
+            localClient(clientId) ||
+            !request.value(QStringLiteral("_verified_sender_device_id")).toString().isEmpty();
+        return verifiedSender ? answerUserDecision(request, localClient(clientId))
+                              : error("forbidden", "Decision replies require local owner IPC.");
+    }
     if (isManagedTaskCommand(type)) {
         if (type == "session.task.start" || type == "session.task.continue")
             return error("async_required", "Managed task admission uses handleCommandDeferred.");
@@ -2233,7 +2237,9 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         return;
     }
     if ((type == "session.start_turn" ||
-         (type == "session.decision.answer" && localClient(clientId))) &&
+         (type == "session.decision.answer" &&
+          (localClient(clientId) ||
+           !request.value(QStringLiteral("_verified_sender_device_id")).toString().isEmpty()))) &&
         leaderIntegrationTeam(request.value("session_id").toString())) {
         startLeaderTurnDeferred(request, clientId, std::move(done));
         return;

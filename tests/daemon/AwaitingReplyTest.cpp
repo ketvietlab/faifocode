@@ -629,6 +629,142 @@ class AwaitingReplyTest final : public QObject {
         QCOMPARE(prompt.value("decision_reply").toObject().value("source").toString(), "owner");
         QVERIFY(!window().contains("active_decision_request_id"));
     }
+
+    void cloudClientWithVerifiedDeviceAnswersDecisionAndStaysScoped() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        QVERIFY(QDir(fixture.directory.path()).mkdir("checkout"));
+        const QString path = fixture.directory.filePath("checkout");
+        const QString id = fixture.start("claude", "needs-approval", {}, path);
+        QVERIFY(!id.isEmpty());
+        const auto pending = [&] {
+            return fixture.host
+                ->handleCommand(request("session.pending_approvals", {}, id, 1), "desktop-test")
+                .value("pending_approvals")
+                .toArray();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(pending().size(), qsizetype(1), 5000);
+        const QJsonObject allow{{"id", "allow"},
+                                {"label", "Allow merge"},
+                                {"reply", "Merge #41 into integration."},
+                                {"recommended", true}};
+        const QJsonObject decline{
+            {"id", "decline"}, {"label", "Decline"}, {"reply", "Do not merge #41."}};
+        const QJsonObject receipt = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "Merge #41 into integration?"}, {"choices", QJsonArray{allow, decline}}});
+        QVERIFY2(receipt.value("ok").toBool(), qPrintable(text(receipt)));
+        QVERIFY(fixture.host
+                    ->handleCommand(
+                        request("approval.resolve",
+                                {{"approval_id", pending().first().toObject().value("approval_id")},
+                                 {"resolution", QJsonObject{{"decision", "accept"}}}},
+                                id, 1),
+                        "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 5000);
+        const auto decision =
+            fixture.payloads(id, "turn.completed").first().value("decision_request").toObject();
+        QCOMPARE(decision.value("request_id"), receipt.value("request_id"));
+
+        const QString operation = QStringLiteral("session.decision.answer");
+        const QJsonObject identity{
+            {"request_id", decision.value("request_id")},
+            {"revision", decision.value("revision")},
+            {"turn_sequence", decision.value("turn_sequence")},
+            {"expected_context_revision", decision.value("context_revision")},
+            {"choice_id", "allow"}};
+        const auto verifiedCloud = [&](const QJsonObject& payload, const QString& sessionId,
+                                       const qint64 generation) -> QJsonObject {
+            auto req = request(operation, payload, sessionId, generation);
+            req.insert(QStringLiteral("_verified_sender_device_id"), QStringLiteral("phone-1"));
+            QJsonObject reply;
+            fixture.host->handleCommandDeferred(req, QStringLiteral("cloud-control-v2"),
+                                                [&reply](const QJsonObject& r) { reply = r; });
+            if (!QTest::qWaitFor([&reply] { return !reply.isEmpty(); }, 5000))
+                return {};
+            return reply;
+        };
+
+        // Direct cloud-control-v2 without verified sender remains forbidden.
+        QCOMPARE(
+            fixture.host->handleCommand(request(operation, identity, id, 1), "cloud-control-v2")
+                .value("error_code")
+                .toString(),
+            QStringLiteral("forbidden"));
+
+        // Wrong session, wrong generation, wrong request_id, bad payload, and unknown choice fail.
+        QCOMPARE(verifiedCloud(identity, QStringLiteral("missing-session"), 1)
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("session_not_found"));
+        QCOMPARE(verifiedCloud(identity, id, 2).value("error_code").toString(),
+                 QStringLiteral("stale_generation"));
+        auto wrongRequest = identity;
+        wrongRequest.insert("request_id", QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QCOMPARE(verifiedCloud(wrongRequest, id, 1).value("error_code").toString(),
+                 QStringLiteral("stale_decision"));
+        auto badPayload = identity;
+        badPayload.remove("choice_id");
+        QCOMPARE(verifiedCloud(badPayload, id, 1).value("error_code").toString(),
+                 QStringLiteral("invalid_payload"));
+        auto badChoice = identity;
+        badChoice.insert("choice_id", QStringLiteral("unknown"));
+        QCOMPARE(verifiedCloud(badChoice, id, 1).value("error_code").toString(),
+                 QStringLiteral("invalid_choice"));
+
+        // Verified cloud client answers the decision and starts the valid turn idempotently.
+        const QJsonObject accepted = verifiedCloud(identity, id, 1);
+        QVERIFY2(accepted.value("ok").toBool(), qPrintable(text(accepted)));
+        QVERIFY(accepted.value("accepted").toBool());
+        QVERIFY(verifiedCloud(identity, id, 1).value("duplicate").toBool());
+        auto conflicting = identity;
+        conflicting.insert("choice_id", QStringLiteral("decline"));
+        QCOMPARE(verifiedCloud(conflicting, id, 1).value("error_code").toString(),
+                 QStringLiteral("decision_already_answered"));
+
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+        const auto prompt = fixture.payloads(id, "user.message").last();
+        QCOMPARE(prompt.value("text"), allow.value("reply"));
+        QCOMPARE(prompt.value("decision_reply").toObject().value("source").toString(), "owner");
+        QVERIFY(verifiedCloud(identity, id, 1).value("duplicate").toBool());
+        const auto window = fixture.host->handleCommand(
+            request("session.transcript_window", {}, id, 1), "desktop-test");
+        QVERIFY(!window.contains("active_decision_request_id"));
+
+        // A dismissed decision cannot be answered by the cloud client afterwards.
+        QVERIFY(!fixture.start("claude", "needs-approval", id, path).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(pending().size(), qsizetype(1), 5000);
+        const QJsonObject secondReceipt = fixture.agents(
+            id, "agents.request_user_decision",
+            {{"summary", "Second question?"}, {"choices", QJsonArray{allow, decline}}});
+        QVERIFY2(secondReceipt.value("ok").toBool(), qPrintable(text(secondReceipt)));
+        QVERIFY(fixture.host
+                    ->handleCommand(
+                        request("approval.resolve",
+                                {{"approval_id", pending().first().toObject().value("approval_id")},
+                                 {"resolution", QJsonObject{{"decision", "accept"}}}},
+                                id, 1),
+                        "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 3, 5000);
+        const auto secondDecision =
+            fixture.payloads(id, "turn.completed").last().value("decision_request").toObject();
+        QVERIFY(fixture.host->handleCommand(request("session.mark_done", {}, id, 1), "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(fixture.count(id, "decision.dismissed"), 1);
+        const QJsonObject secondIdentity{
+            {"request_id", secondDecision.value("request_id")},
+            {"revision", secondDecision.value("revision")},
+            {"turn_sequence", secondDecision.value("turn_sequence")},
+            {"expected_context_revision", secondDecision.value("context_revision")},
+            {"choice_id", "allow"}};
+        QCOMPARE(verifiedCloud(secondIdentity, id, 1).value("error_code").toString(),
+                 QStringLiteral("stale_decision"));
+    }
 };
 
 QTEST_GUILESS_MAIN(AwaitingReplyTest)

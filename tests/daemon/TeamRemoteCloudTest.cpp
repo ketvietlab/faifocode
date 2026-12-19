@@ -12,6 +12,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QPair>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTest>
@@ -55,6 +56,7 @@ struct Relay final {
     CredentialStore phoneStore{"team-phone"};
     QJsonObject phoneKeys;
     QString team;
+    QString leader;
     QString developer;
 
     bool open() {
@@ -129,27 +131,34 @@ struct Relay final {
         return QJsonDocument::fromJson(plaintext).object();
     }
 
-    bool createTeam() {
+    bool createTeam(const QString& reviewerProvider = QStringLiteral("claude")) {
         const QString repository = fixture.directory.filePath("shop");
         QDir().mkpath(repository);
         git(repository, {"init", "-q", "-b", "integration"});
         git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
                          "--allow-empty", "-m", "start"});
-        const QJsonObject created = fixture.host->handleCommand(
-            request("team.create",
-                    {{"repository", repository},
-                     {"name", "Secret shop"},
-                     {"goal", "A goal the relay never reads"},
-                     {"integration_branch", "integration"},
-                     {"plan",
-                      QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
-                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
-                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}}),
-            "desktop-test");
+        QJsonObject payload{
+            {"repository", repository},
+            {"name", "Secret shop"},
+            {"goal", "A goal the relay never reads"},
+            {"integration_branch", "integration"},
+            {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                 {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                 {"reviewer", QJsonObject{{"provider", reviewerProvider}}}}}};
+        if (reviewerProvider == QStringLiteral("codex")) {
+            payload.insert("execution_policy", "full");
+            payload.insert("risk_acknowledged", true);
+        }
+        const QJsonObject created =
+            fixture.host->handleCommand(request("team.create", payload), "desktop-test");
         team = created.value("team").toObject().value("id").toString();
-        for (const QJsonValue& value : created.value("team").toObject().value("members").toArray())
+        for (const QJsonValue& value :
+             created.value("team").toObject().value("members").toArray()) {
+            if (value.toObject().value("role") == QJsonValue("leader"))
+                leader = value.toObject().value("session_id").toString();
             if (value.toObject().value("role") == QJsonValue("developer"))
                 developer = value.toObject().value("session_id").toString();
+        }
         return !team.isEmpty();
     }
 
@@ -479,6 +488,209 @@ class TeamRemoteCloudTest final : public QObject {
                     sealedForMember = true;
         }
         QVERIFY(sealedForMember);
+    }
+
+    // B.3: the five owner task control operations execute under teams.write, reject read-only
+    // capability, keep local paths out of acknowledgements, and record in RemoteCommandAudit.
+    void ownerTaskControlsAreScopedExecutedAndAuditedThroughCloud() {
+        for (const char* kind : {"team.task.update", "team.task.close", "team.task.step.add",
+                                 "team.task.step.remove", "team.review.decide"})
+            QVERIFY(faifocode::daemon::remoteCommandMayChange(QString::fromLatin1(kind)));
+
+        Relay relay;
+        QVERIFY(relay.open());
+        QVERIFY(relay.createTeam(QStringLiteral("codex")));
+        QTRY_VERIFY_WITH_TIMEOUT(relay.fixture.count(relay.leader, "turn.completed") >= 1, 8000);
+        QVERIFY(relay
+                    .run(relay.command("pause-team", "team.update", "teams.write"),
+                         {{"team_id", relay.team},
+                          {"paused", true},
+                          {"expected_revision", relay.revision()}})
+                    .value("ok")
+                    .toBool());
+
+        QVERIFY(relay.fixture
+                    .agents(relay.leader, "agents.team_task_create",
+                            {{"title", "Release checklist"},
+                             {"lane", "Mobile"},
+                             {"criteria", QJsonArray{"Verified on device"}}})
+                    .value("ok")
+                    .toBool());
+
+        const auto taskDetail = [&](const QString& taskId) {
+            return relay
+                .run(relay.command("read-" + taskId + "-" +
+                                       QString::number(relay.transport.requests.size()),
+                                   "team.task.get", "teams.read"),
+                     {{"team_id", relay.team}, {"task_id", taskId}})
+                .value("task")
+                .toObject();
+        };
+
+        // Read-only capability cannot run any mutating owner task control.
+        QCOMPARE(relay
+                     .run(relay.command("read-cap-update", "team.task.update", "teams.read"),
+                          {{"team_id", relay.team},
+                           {"task_id", "T-1"},
+                           {"title", "Should fail"},
+                           {"expected_revision", taskDetail("T-1").value("changed_revision")}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("team_scope_forbidden"));
+
+        const QJsonObject updated =
+            relay.run(relay.command("b3-update", "team.task.update", "teams.write"),
+                      {{"team_id", relay.team},
+                       {"task_id", "T-1"},
+                       {"title", "Release checklist v2"},
+                       {"note", "Updated via cloud"},
+                       {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}},
+                       {"expected_revision", taskDetail("T-1").value("changed_revision")}});
+        QVERIFY2(updated.value("ok").toBool(), qPrintable(agent_test::text(updated)));
+
+        const QJsonObject stepAdded =
+            relay.run(relay.command("b3-step-add", "team.task.step.add", "teams.write"),
+                      {{"team_id", relay.team},
+                       {"task_id", "T-1"},
+                       {"step", QJsonObject{{"title", "Regression"},
+                                            {"kind", "verify"},
+                                            {"criteria", QJsonArray{"Suite green"}}}},
+                       {"expected_revision", taskDetail("T-1").value("changed_revision")}});
+        QVERIFY2(stepAdded.value("ok").toBool(), qPrintable(agent_test::text(stepAdded)));
+        QCOMPARE(taskDetail("T-1").value("steps").toArray().size(), 2);
+
+        const QJsonObject stepRemoved =
+            relay.run(relay.command("b3-step-remove", "team.task.step.remove", "teams.write"),
+                      {{"team_id", relay.team},
+                       {"task_id", "T-1"},
+                       {"step", 1},
+                       {"expected_revision", taskDetail("T-1").value("changed_revision")}});
+        QVERIFY2(stepRemoved.value("ok").toBool(), qPrintable(agent_test::text(stepRemoved)));
+        QCOMPARE(taskDetail("T-1").value("steps").toArray().size(), 1);
+
+        // Prepare T-2 with structured findings to exercise team.review.decide end-to-end.
+        QVERIFY(relay.fixture
+                    .agents(relay.leader, "agents.team_task_create",
+                            {{"title", "Sync decision"},
+                             {"lane", "Mobile"},
+                             {"criteria", QJsonArray{"Matches spec"}}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(relay.fixture
+                    .agents(relay.leader, "agents.team_task_assign",
+                            {{"task_id", "T-2"}, {"owner", relay.fixture.number(relay.developer)}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(relay
+                    .run(relay.command("b3-answer-d1", "team.decision.answer", "teams.write"),
+                         {{"team_id", relay.team},
+                          {"decision_id", "D-1"},
+                          {"choice", "Start"},
+                          {"expected_revision", relay.revision()}})
+                    .value("ok")
+                    .toBool());
+        const auto localT2 = [&] {
+            return relay.fixture.host
+                ->handleCommand(
+                    request("team.task.get", {{"team_id", relay.team}, {"task_id", "T-2"}}),
+                    "desktop-test")
+                .value("task")
+                .toObject();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!localT2().value("worktree").toString().isEmpty(), 10000);
+        const QString wt2 = localT2().value("worktree").toString();
+        QVERIFY(!wt2.isEmpty());
+        QVERIFY(relay.fixture
+                    .agents(relay.developer, "agents.team_task_update",
+                            {{"task_id", "T-2"},
+                             {"state", "in_progress"},
+                             {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}})
+                    .value("ok")
+                    .toBool());
+        QFile patchFile(QDir(wt2).filePath(QStringLiteral("decision.txt")));
+        QVERIFY(patchFile.open(QIODevice::WriteOnly));
+        QCOMPARE(patchFile.write("ready\n"), 6);
+        patchFile.close();
+        git(wt2, {"add", "decision.txt"});
+        git(wt2, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qm",
+                  "Implement decision"});
+        const QByteArray findingsReply =
+            "```faifocode-findings-v1\n" +
+            QJsonDocument(
+                QJsonObject{{"version", 1},
+                            {"findings", QJsonArray{QJsonObject{{"id", "f1"},
+                                                                {"severity", "p2"},
+                                                                {"impact", "behavior"},
+                                                                {"scope", "task"},
+                                                                {"evidence", QString(64, 'e')},
+                                                                {"close_when", "owner_accepts"},
+                                                                {"mandatory_rule", false}}}}})
+                .toJson(QJsonDocument::Compact) +
+            "\n```\nVerdict: findings";
+        QFile replyFile(relay.fixture.codexLog + QStringLiteral(".reply"));
+        QVERIFY(replyFile.open(QIODevice::WriteOnly));
+        QCOMPARE(replyFile.write(findingsReply), findingsReply.size());
+        replyFile.close();
+        QVERIFY(relay.fixture
+                    .agents(relay.developer, "agents.team_task_update",
+                            {{"task_id", "T-2"}, {"state", "in_review"}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(relay
+                    .run(relay.command("resume-for-review", "team.update", "teams.write"),
+                         {{"team_id", relay.team},
+                          {"paused", false},
+                          {"expected_revision", relay.revision()}})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(localT2().value("state").toString(),
+                                  QStringLiteral("in_progress"), 15000);
+        QCOMPARE(taskDetail("T-2").value("state").toString(), QStringLiteral("in_progress"));
+        QVERIFY(relay
+                    .run(relay.command("pause-after-review", "team.update", "teams.write"),
+                         {{"team_id", relay.team},
+                          {"paused", true},
+                          {"expected_revision", relay.revision()}})
+                    .value("ok")
+                    .toBool());
+
+        const QJsonObject reviewDecided =
+            relay.run(relay.command("b3-review-decide", "team.review.decide", "teams.write"),
+                      {{"team_id", relay.team},
+                       {"task_id", "T-2"},
+                       {"findings", QJsonArray{QJsonObject{{"id", "f1"}, {"status", "accepted"}}}},
+                       {"note", "Owner closes finding remotely"},
+                       {"expected_revision", taskDetail("T-2").value("changed_revision")}});
+        QVERIFY2(reviewDecided.value("ok").toBool(), qPrintable(agent_test::text(reviewDecided)));
+        QCOMPARE(taskDetail("T-2").value("state").toString(), QStringLiteral("ready"));
+
+        const QJsonObject taskClosed =
+            relay.run(relay.command("b3-task-close", "team.task.close", "teams.write"),
+                      {{"team_id", relay.team},
+                       {"task_id", "T-1"},
+                       {"note", "Closed via cloud owner controls"},
+                       {"expected_revision", taskDetail("T-1").value("changed_revision")}});
+        QVERIFY2(taskClosed.value("ok").toBool(), qPrintable(agent_test::text(taskClosed)));
+        QCOMPARE(taskDetail("T-1").value("state").toString(), QStringLiteral("done"));
+
+        const auto audit = relay.fixture.journal->remoteCommands(QStringLiteral("team-phone"), 20);
+        QVERIFY(audit);
+        QHash<QString, faifocode::daemon::RemoteCommandAudit> byId;
+        for (const auto& entry : *audit)
+            byId.insert(entry.commandId, entry);
+        for (const auto& [cmdId, kind] : QList<QPair<QString, QString>>{
+                 {QStringLiteral("b3-update"), QStringLiteral("team.task.update")},
+                 {QStringLiteral("b3-step-add"), QStringLiteral("team.task.step.add")},
+                 {QStringLiteral("b3-step-remove"), QStringLiteral("team.task.step.remove")},
+                 {QStringLiteral("b3-review-decide"), QStringLiteral("team.review.decide")},
+                 {QStringLiteral("b3-task-close"), QStringLiteral("team.task.close")}}) {
+            QVERIFY2(byId.contains(cmdId), qPrintable(cmdId));
+            QCOMPARE(byId.value(cmdId).kind, kind);
+            QCOMPARE(byId.value(cmdId).teamId, relay.team);
+            QCOMPARE(byId.value(cmdId).resultCode, QStringLiteral("ok"));
+            QVERIFY(!relay.acknowledgementBytes(cmdId).contains(
+                relay.fixture.directory.path().toUtf8()));
+        }
     }
 
   private:

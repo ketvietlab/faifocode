@@ -641,6 +641,14 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
                                        payload.value(QStringLiteral("user_override")).isBool() &&
                                            payload.value(QStringLiteral("user_override")).toBool()),
                       taskId);
+    if (type == QStringLiteral("team.task.close")) {
+        const QString note = payload.value(QStringLiteral("note")).toString();
+        if (note.trimmed().isEmpty())
+            return refused(QStringLiteral("invalid_payload"),
+                           QStringLiteral("Say in a note why the task is closed."));
+        return answer(teams_->moveTask(teamId, taskId, teams::state::done, user, note, {}, true),
+                      taskId);
+    }
     if (type == QStringLiteral("team.task.criteria.set"))
         return answer(teams_->setCriteria(teamId, taskId,
                                           strings(payload.value(QStringLiteral("criteria"))), user),
@@ -656,18 +664,36 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
         return answer(teams_->removeStep(teamId, taskId, step.isDouble() ? step.toInt() : -1, user),
                       taskId);
     }
-    if (type == QStringLiteral("team.task.findings.close")) {
+    if (type == QStringLiteral("team.task.findings.close") ||
+        type == QStringLiteral("team.review.decide")) {
+        if (type == QStringLiteral("team.review.decide")) {
+            const QString action = payload.value(QStringLiteral("action")).toString();
+            if (!action.isEmpty() && action != QStringLiteral("accept_findings"))
+                return refused(
+                    action == QStringLiteral("resolve_findings")
+                        ? QStringLiteral("role_forbidden")
+                        : QStringLiteral("invalid_payload"),
+                    action == QStringLiteral("resolve_findings")
+                        ? QStringLiteral("Only the team's leader arbitrates with host receipts.")
+                        : QStringLiteral(
+                              "Choose accept_findings to decide open findings as owner."));
+        }
+        const QJsonArray items = payload.contains(QStringLiteral("findings"))
+                                     ? payload.value(QStringLiteral("findings")).toArray()
+                                     : payload.value(QStringLiteral("resolutions")).toArray();
         QList<teams::TeamCoordinator::FindingClosure> closures;
-        for (const QJsonValue& value : payload.value(QStringLiteral("findings")).toArray()) {
+        closures.reserve(items.size());
+        for (const QJsonValue& value : items) {
             const QJsonObject row = value.toObject();
             closures.append({.id = row.value(QStringLiteral("id")).toString(),
                              .status = row.value(QStringLiteral("status")).toString(),
                              .task = row.value(QStringLiteral("task")).toString(),
                              .criterion = row.value(QStringLiteral("criterion")).toString()});
         }
-        return answer(teams_->closeFindings(teamId, taskId, closures,
-                                            payload.value(QStringLiteral("note")).toString(), user),
-                      taskId);
+        const QString note = payload.contains(QStringLiteral("note"))
+                                 ? payload.value(QStringLiteral("note")).toString()
+                                 : payload.value(QStringLiteral("reason")).toString();
+        return answer(teams_->closeFindings(teamId, taskId, closures, note, user), taskId);
     }
     // ADR 0114 §3: decisions, answered only by the user through a client.
     const QString decisionId = payload.value(QStringLiteral("decision_id")).toString();

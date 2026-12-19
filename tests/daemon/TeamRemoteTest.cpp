@@ -113,23 +113,31 @@ class TeamRemoteTest final : public QObject {
         return path;
     }
 
-    QJsonObject createPayload(Fixture& fixture) {
-        return {{"repository", repository(fixture)},
-                {"name", "Shop"},
-                {"goal", "Ship the shop"},
-                {"integration_branch", "integration"},
-                {"merge_policy", "leader"},
-                {"plan",
-                 QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
-                             {"developers",
-                              QJsonObject{{"count", 1},
-                                          {"provider", "codex"},
-                                          {"members", QJsonArray{QJsonObject{{"lane", "Web"}}}}}},
-                             {"reviewer", QJsonObject{{"provider", "claude"}}}}}};
+    QJsonObject createPayload(Fixture& fixture,
+                              const QString& reviewerProvider = QStringLiteral("claude")) {
+        QJsonObject payload{
+            {"repository", repository(fixture)},
+            {"name", "Shop"},
+            {"goal", "Ship the shop"},
+            {"integration_branch", "integration"},
+            {"merge_policy", "leader"},
+            {"plan",
+             QJsonObject{
+                 {"leader", QJsonObject{{"provider", "claude"}}},
+                 {"developers", QJsonObject{{"count", 1},
+                                            {"provider", "codex"},
+                                            {"members", QJsonArray{QJsonObject{{"lane", "Web"}}}}}},
+                 {"reviewer", QJsonObject{{"provider", reviewerProvider}}}}}};
+        if (reviewerProvider == QStringLiteral("codex")) {
+            payload.insert("execution_policy", "full");
+            payload.insert("risk_acknowledged", true);
+        }
+        return payload;
     }
 
-    Team create(Fixture& fixture) {
-        const QJsonObject created = phone(fixture, "team.create", createPayload(fixture));
+    Team create(Fixture& fixture, const QString& reviewerProvider = QStringLiteral("claude")) {
+        const QJsonObject created =
+            phone(fixture, "team.create", createPayload(fixture, reviewerProvider));
         const QJsonObject team = created.value("team").toObject();
         Team result{.id = team.value("id").toString()};
         for (const QJsonValue& value : team.value("members").toArray()) {
@@ -1179,6 +1187,284 @@ class TeamRemoteTest final : public QObject {
             QVERIFY(value.toObject().value("state").isString());
             QVERIFY(value.toObject().value("task").isString());
         }
+    }
+
+    // B.3: the phone owner updates, closes, adds/removes steps, and decides open findings.
+    void ownerControlsUpdateStepCloseAndReviewThroughRemote() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, QStringLiteral("codex"));
+        QVERIFY(!team.id.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.leader, "turn.completed") >= 1, 8000);
+        QVERIFY(phone(fixture, "team.update",
+                      {{"team_id", team.id},
+                       {"paused", true},
+                       {"expected_revision", revision(fixture, team.id)}})
+                    .value("ok")
+                    .toBool());
+
+        QVERIFY(
+            fixture
+                .agents(team.leader, "agents.team_task_create",
+                        {{"title", "Cart"}, {"lane", "Web"}, {"criteria", QJsonArray{"Adds item"}}})
+                .value("ok")
+                .toBool());
+        const auto taskDetail = [&](const QString& taskId) {
+            return phone(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", taskId}})
+                .value("task")
+                .toObject();
+        };
+
+        // 1. team.task.update: validation, mutation, stale_team fence, and idempotency.
+        QCOMPARE(phone(fixture, "team.task.update",
+                       {{"team_id", team.id},
+                        {"task_id", "T-1"},
+                        {"expected_revision", revision(fixture, team.id)}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(phone(fixture, "team.task.update",
+                       {{"team_id", team.id},
+                        {"task_id", "T-1"},
+                        {"met", QJsonArray{QJsonObject{{"index", -1}, {"met", true}}}},
+                        {"expected_revision", revision(fixture, team.id)}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+
+        const qint64 beforeUpdate = taskDetail("T-1").value("changed_revision").toInteger();
+        const QJsonObject updated =
+            phone(fixture, "team.task.update",
+                  {{"team_id", team.id},
+                   {"task_id", "T-1"},
+                   {"title", "Cart v2"},
+                   {"description", "Updated remotely"},
+                   {"lane", "Checkout"},
+                   {"note", "Renamed by owner"},
+                   {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}},
+                   {"expected_revision", beforeUpdate}},
+                  QStringLiteral("owner-update-1"));
+        QVERIFY2(updated.value("ok").toBool(), qPrintable(text(updated)));
+        QCOMPARE(taskDetail("T-1").value("title").toString(), QStringLiteral("Cart v2"));
+        QCOMPARE(taskDetail("T-1").value("lane").toString(), QStringLiteral("Checkout"));
+        QVERIFY(
+            taskDetail("T-1").value("criteria").toArray().first().toObject().value("met").toBool());
+        // Idempotent redelivery with the same message_id keeps the first ok result.
+        QVERIFY(phone(fixture, "team.task.update",
+                      {{"team_id", team.id},
+                       {"task_id", "T-1"},
+                       {"title", "Cart v2"},
+                       {"expected_revision", beforeUpdate}},
+                      QStringLiteral("owner-update-1"))
+                    .value("ok")
+                    .toBool());
+        // A new command drawn from the old task revision is stale.
+        QCOMPARE(phone(fixture, "team.task.update",
+                       {{"team_id", team.id},
+                        {"task_id", "T-1"},
+                        {"title", "Cart stale"},
+                        {"expected_revision", beforeUpdate}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("stale_team"));
+
+        // 2. team.task.step.add and team.task.step.remove.
+        QCOMPARE(
+            phone(fixture, "team.task.step.add",
+                  {{"team_id", team.id},
+                   {"task_id", "T-1"},
+                   {"step", QJsonObject{{"title", "Empty criteria"}, {"criteria", QJsonArray{}}}},
+                   {"expected_revision", taskDetail("T-1").value("changed_revision")}})
+                .value("error_code")
+                .toString(),
+            QStringLiteral("invalid_payload"));
+        const QJsonObject addedStep =
+            phone(fixture, "team.task.step.add",
+                  {{"team_id", team.id},
+                   {"task_id", "T-1"},
+                   {"step", QJsonObject{{"title", "Verify build"},
+                                        {"kind", "verify"},
+                                        {"criteria", QJsonArray{"Matrix passes"}}}},
+                   {"expected_revision", taskDetail("T-1").value("changed_revision")}});
+        QVERIFY2(addedStep.value("ok").toBool(), qPrintable(text(addedStep)));
+        QCOMPARE(taskDetail("T-1").value("steps").toArray().size(), 2);
+
+        QCOMPARE(phone(fixture, "team.task.step.remove",
+                       {{"team_id", team.id},
+                        {"task_id", "T-1"},
+                        {"step", -1},
+                        {"expected_revision", taskDetail("T-1").value("changed_revision")}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        const qint64 revBeforeRemove = taskDetail("T-1").value("changed_revision").toInteger();
+        const QJsonObject removedStep = phone(fixture, "team.task.step.remove",
+                                              {{"team_id", team.id},
+                                               {"task_id", "T-1"},
+                                               {"step", 1},
+                                               {"expected_revision", revBeforeRemove}});
+        QVERIFY2(removedStep.value("ok").toBool(), qPrintable(text(removedStep)));
+        QCOMPARE(taskDetail("T-1").value("steps").toArray().size(), 1);
+        QCOMPARE(phone(fixture, "team.task.step.remove",
+                       {{"team_id", team.id},
+                        {"task_id", "T-1"},
+                        {"step", 0},
+                        {"expected_revision", taskDetail("T-1").value("changed_revision")}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+
+        // 3. team.review.decide: prepare reviewed task T-2 with structured finding f1.
+        QVERIFY(
+            fixture
+                .agents(
+                    team.leader, "agents.team_task_create",
+                    {{"title", "Checkout"}, {"lane", "Web"}, {"criteria", QJsonArray{"Verified"}}})
+                .value("ok")
+                .toBool());
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.team_task_assign",
+                            {{"task_id", "T-2"}, {"owner", fixture.number(team.developer)}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(phone(fixture, "team.decision.answer",
+                      {{"team_id", team.id},
+                       {"decision_id", "D-1"},
+                       {"choice", "Start"},
+                       {"expected_revision", revision(fixture, team.id)}})
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !local(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-2"}})
+                 .value("task")
+                 .toObject()
+                 .value("worktree")
+                 .toString()
+                 .isEmpty(),
+            10000);
+        const QString wt2 =
+            local(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-2"}})
+                .value("task")
+                .toObject()
+                .value("worktree")
+                .toString();
+        QVERIFY(!wt2.isEmpty());
+        QVERIFY(fixture
+                    .agents(team.developer, "agents.team_task_update",
+                            {{"task_id", "T-2"},
+                             {"state", "in_progress"},
+                             {"met", QJsonArray{QJsonObject{{"index", 0}, {"met", true}}}}})
+                    .value("ok")
+                    .toBool());
+        QFile changed(QDir(wt2).filePath(QStringLiteral("checkout.txt")));
+        QVERIFY(changed.open(QIODevice::WriteOnly));
+        QCOMPARE(changed.write("checked\n"), 8);
+        changed.close();
+        git(wt2, {"add", "checkout.txt"});
+        git(wt2, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qm",
+                  "Checkout fix"});
+        QProcess revParse;
+        revParse.setWorkingDirectory(wt2);
+        revParse.start(QStringLiteral("git"),
+                       {QStringLiteral("rev-parse"), QStringLiteral("HEAD")});
+        QVERIFY(revParse.waitForFinished(10000));
+        const QString reviewedHead = QString::fromUtf8(revParse.readAllStandardOutput()).trimmed();
+        QCOMPARE(reviewedHead.size(), 40);
+
+        const QJsonObject finding{{"id", "f1"},
+                                  {"severity", "p1"},
+                                  {"impact", "behavior"},
+                                  {"scope", "task"},
+                                  {"evidence", QString(64, 'e')},
+                                  {"close_when", "owner_accepts"},
+                                  {"mandatory_rule", false}};
+        const QByteArray reviewReply =
+            "```faifocode-findings-v1\n" +
+            QJsonDocument(QJsonObject{{"version", 1}, {"findings", QJsonArray{finding}}})
+                .toJson(QJsonDocument::Compact) +
+            "\n```\nVerdict: findings";
+        QFile replyFile(fixture.codexLog + QStringLiteral(".reply"));
+        QVERIFY(replyFile.open(QIODevice::WriteOnly));
+        QCOMPARE(replyFile.write(reviewReply), reviewReply.size());
+        replyFile.close();
+
+        QVERIFY(fixture
+                    .agents(team.developer, "agents.team_task_update",
+                            {{"task_id", "T-2"}, {"state", "in_review"}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(phone(fixture, "team.update",
+                      {{"team_id", team.id},
+                       {"paused", false},
+                       {"expected_revision", revision(fixture, team.id)}})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(taskDetail("T-2").value("state").toString(),
+                                  QStringLiteral("in_progress"), 15000);
+        QVERIFY(phone(fixture, "team.update",
+                      {{"team_id", team.id},
+                       {"paused", true},
+                       {"expected_revision", revision(fixture, team.id)}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(
+            !taskDetail("T-2").value("review_findings").toObject().value("legacy").toBool(true));
+
+        QCOMPARE(phone(fixture, "team.review.decide",
+                       {{"team_id", team.id},
+                        {"task_id", "T-2"},
+                        {"action", "resolve_findings"},
+                        {"findings", QJsonArray{QJsonObject{{"id", "f1"}, {"status", "accepted"}}}},
+                        {"note", "Trying leader receipt route"},
+                        {"expected_revision", taskDetail("T-2").value("changed_revision")}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("role_forbidden"));
+        QCOMPARE(phone(fixture, "team.review.decide",
+                       {{"team_id", team.id},
+                        {"task_id", "T-2"},
+                        {"findings", QJsonArray{QJsonObject{{"id", "f1"}, {"status", "accepted"}}}},
+                        {"note", " "},
+                        {"expected_revision", taskDetail("T-2").value("changed_revision")}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        const QJsonObject decided =
+            phone(fixture, "team.review.decide",
+                  {{"team_id", team.id},
+                   {"task_id", "T-2"},
+                   {"findings", QJsonArray{QJsonObject{{"id", "f1"}, {"status", "accepted"}}}},
+                   {"note", "Owner accepts p1 finding for follow-up"},
+                   {"expected_revision", taskDetail("T-2").value("changed_revision")}});
+        QVERIFY2(decided.value("ok").toBool(), qPrintable(text(decided)));
+        QCOMPARE(taskDetail("T-2").value("state").toString(), QStringLiteral("ready"));
+
+        // 4. team.task.close: requires note, fences stale revision, closes task cleanly.
+        QCOMPARE(phone(fixture, "team.task.close",
+                       {{"team_id", team.id},
+                        {"task_id", "T-1"},
+                        {"note", ""},
+                        {"expected_revision", taskDetail("T-1").value("changed_revision")}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        const QJsonObject closed =
+            phone(fixture, "team.task.close",
+                  {{"team_id", team.id},
+                   {"task_id", "T-1"},
+                   {"note", "Owner closes T-1 after checks"},
+                   {"expected_revision", taskDetail("T-1").value("changed_revision")}});
+        QVERIFY2(closed.value("ok").toBool(), qPrintable(text(closed)));
+        const QJsonObject detailClosed = taskDetail("T-1");
+        QCOMPARE(detailClosed.value("state").toString(), QStringLiteral("done"));
+        QCOMPARE(phone(fixture, "team.task.close",
+                       {{"team_id", team.id},
+                        {"task_id", "T-1"},
+                        {"note", "Already closed"},
+                        {"expected_revision", detailClosed.value("changed_revision")}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_transition"));
     }
 };
 

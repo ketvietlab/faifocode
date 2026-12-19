@@ -461,7 +461,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // #125 "Waiting for you", in SessionHostAwaiting.cpp: Mark as done, and the turn's
     // events that set or clear it.
     [[nodiscard]] QJsonObject markSessionDone(const QJsonObject& request);
-    [[nodiscard]] QJsonObject answerUserDecision(const QJsonObject& request);
+    [[nodiscard]] QJsonObject answerUserDecision(const QJsonObject& request,
+                                                 bool localClient = true);
     [[nodiscard]] QJsonObject activeUserDecision(const Session& session) const;
     void noteAwaitingReply(Session& session, const QString& type, const QJsonObject& payload);
     void setAwaitingReply(Session& session, bool awaiting);

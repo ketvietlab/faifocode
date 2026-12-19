@@ -24,6 +24,7 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUrlQuery>
+#include <QUuid>
 #include <QtTest>
 #include <algorithm>
 #include <filesystem>
@@ -4104,6 +4105,151 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(answers.at(0).second, QStringLiteral("synthetic failure"));
         QCOMPARE(answers.at(1).second, QStringLiteral("The sender key is unavailable."));
         QCOMPARE(Access::cachedSenderKeys(*c.client), 0);
+    }
+
+    void sessionDecisionAnswerRunsThroughCloudControlWhenVerified() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dbPath = dir.filePath(QStringLiteral("decision.sqlite"));
+        const QString requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QJsonObject decisionRequest{
+            {"request_id", requestId},
+            {"revision", 1},
+            {"session_id", QStringLiteral("session-synthetic")},
+            {"session_generation", 1},
+            {"turn_sequence", 1},
+            {"context_revision", 1},
+            {"summary", QStringLiteral("Ship release?")},
+            {"choices",
+             QJsonArray{
+                 QJsonObject{{"id", "ship"},
+                             {"label", "Ship"},
+                             {"reply", "Ship release now."},
+                             {"recommended", true}},
+                 QJsonObject{{"id", "hold"}, {"label", "Hold"}, {"reply", "Hold release."}}}}};
+        {
+            LocalJournal seed(dbPath);
+            StoredSession stored;
+            stored.id = QStringLiteral("session-synthetic");
+            stored.worktreePath = dir.path();
+            stored.adapter = QStringLiteral("claude");
+            stored.threadId = QStringLiteral("thread-synthetic");
+            stored.state = QStringLiteral("ready");
+            stored.generation = 1;
+            stored.lastCursor = 1;
+            stored.currentTurnSequence = 1;
+            QVERIFY(seed.upsertSession(stored));
+            QVERIFY(seed.setSessionAwaitingReply(QStringLiteral("session-synthetic"), 1, true));
+            QVERIFY(seed.appendEvent(QStringLiteral("session-synthetic"), 1,
+                                     QStringLiteral("turn.completed"),
+                                     {{"status", "completed"},
+                                      {"awaiting_reply", true},
+                                      {"decision_request", decisionRequest}}) > 0);
+        }
+
+        Context c(dbPath, dir.path());
+        c.start();
+        auto& crypto = Access::crypto(*c.client);
+        const QJsonObject keys = crypto.publicKeys();
+        Access::pinDevice(*c.client, QStringLiteral("decision-phone"), 1, keys);
+        c.transport.statusForPath.insert(QStringLiteral("/v2/device-keys/decision-phone/1"), 200);
+        c.transport.responseForPath.insert(
+            QStringLiteral("/v2/device-keys/decision-phone/1"),
+            QJsonDocument(QJsonObject{{"keys", keys}}).toJson(QJsonDocument::Compact));
+
+        const auto sendDecision = [&](const QString& commandId, const QString& sessionId,
+                                      const QJsonObject& payload) -> QJsonObject {
+            QJsonObject command{
+                {"id", commandId},
+                {"kind", QStringLiteral("session.decision.answer")},
+                {"attempt", 1},
+                {"claimToken", QStringLiteral("decision-claim")},
+                {"idempotencyKey", commandId},
+                {"capability", QStringLiteral("session.decision.answer")},
+                {"ownerSubjectId", QStringLiteral("owner-synthetic")},
+                {"workspaceId", QStringLiteral("workspace-synthetic")},
+                {"machineId", QStringLiteral("machine-synthetic")},
+                {"sessionId", sessionId},
+                {"sessionGeneration", 1},
+                {"content", QJsonObject{{"keyId", sessionId + QStringLiteral(":1:1")},
+                                        {"keyEpoch", 1},
+                                        {"senderDeviceId", QStringLiteral("decision-phone")},
+                                        {"senderKeyVersion", 1}}}};
+            const QJsonObject encrypted =
+                crypto.encrypt(QJsonDocument(payload).toJson(QJsonDocument::Compact),
+                               Access::commandAad(*c.client, command), sessionId, 1, 1,
+                               QStringLiteral("decision-phone"), 1);
+            if (encrypted.isEmpty())
+                return {};
+            command.insert(QStringLiteral("content"), encrypted);
+            const QString ackPath = QStringLiteral("/v2/commands/%1/ack").arg(commandId);
+            c.transport.statusForPath.insert(ackPath, 200);
+            c.transport.responseForPath.insert(ackPath, R"({"status":"completed"})");
+            const qsizetype before = c.transport.requests.size();
+            Access::execute(*c.client, command);
+            QJsonObject body;
+            if (!QTest::qWaitFor(
+                    [&] {
+                        for (qsizetype i = before; i < c.transport.requests.size(); ++i)
+                            if (c.transport.requests.at(i).url().path() == ackPath) {
+                                body = QJsonDocument::fromJson(c.transport.bodies.at(i)).object();
+                                return true;
+                            }
+                        return false;
+                    },
+                    5000))
+                return {};
+            const QJsonObject content = body.value(QStringLiteral("encryptedResult")).toObject();
+            const QByteArray plain = crypto.decrypt(
+                content,
+                Access::resultAad(*c.client, command, 1,
+                                  body.value(QStringLiteral("status")).toString(),
+                                  body.value(QStringLiteral("resultCode")).toString(), content),
+                CloudCrypto::fromBase64Url(
+                    keys.value(QStringLiteral("signingPublicKey")).toString()),
+                sessionId, 1);
+            return plain.isEmpty() ? body : QJsonDocument::fromJson(plain).object();
+        };
+
+        const QJsonObject validPayload{{"request_id", requestId},
+                                       {"revision", 1},
+                                       {"turn_sequence", 1},
+                                       {"expected_context_revision", 1},
+                                       {"choice_id", QStringLiteral("ship")}};
+
+        QCOMPARE(sendDecision(QStringLiteral("dec-wrong-session"), QStringLiteral("other-session"),
+                              validPayload)
+                     .value(QStringLiteral("error_code"))
+                     .toString(),
+                 QStringLiteral("session_not_found"));
+
+        QJsonObject wrongRequest = validPayload;
+        wrongRequest.insert(QStringLiteral("request_id"),
+                            QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QCOMPARE(sendDecision(QStringLiteral("dec-wrong-req"), QStringLiteral("session-synthetic"),
+                              wrongRequest)
+                     .value(QStringLiteral("error_code"))
+                     .toString(),
+                 QStringLiteral("stale_decision"));
+
+        QJsonObject badPayload = validPayload;
+        badPayload.remove(QStringLiteral("choice_id"));
+        QCOMPARE(sendDecision(QStringLiteral("dec-bad-payload"),
+                              QStringLiteral("session-synthetic"), badPayload)
+                     .value(QStringLiteral("error_code"))
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+
+        // Valid decision answer reaches SessionHost::answerUserDecision -> startTurn (which stops
+        // at missing claude binary cleanly after passing all decision & sender checks).
+        const QJsonObject accepted = sendDecision(
+            QStringLiteral("dec-valid"), QStringLiteral("session-synthetic"), validPayload);
+        QCOMPARE(accepted.value(QStringLiteral("error_code")).toString(),
+                 QStringLiteral("provider_unavailable"));
+        const auto audit = c.journal.remoteCommands(QStringLiteral("decision-phone"), 10);
+        QVERIFY(audit);
+        QCOMPARE(audit->first().commandId, QStringLiteral("dec-valid"));
+        QCOMPARE(audit->first().kind, QStringLiteral("session.decision.answer"));
     }
 };
 QTEST_GUILESS_MAIN(CloudPrivacyTest)

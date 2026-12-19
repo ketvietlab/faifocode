@@ -294,7 +294,12 @@ std::optional<TeamError> fence(const Team& team, const QString& type, const QJso
                type == QStringLiteral("team.member.remove") ||
                type == QStringLiteral("team.member.join")) {
         changed = team.membersRevision;
-    } else if (type == QStringLiteral("team.task.handover")) {
+    } else if (type == QStringLiteral("team.task.handover") ||
+               type == QStringLiteral("team.task.update") ||
+               type == QStringLiteral("team.task.close") ||
+               type == QStringLiteral("team.task.step.add") ||
+               type == QStringLiteral("team.task.step.remove") ||
+               type == QStringLiteral("team.review.decide")) {
         const Task* task = team.task(payload.value(QStringLiteral("task_id")).toString());
         changed = task ? task->changedRevision : 0;
     }
