@@ -620,8 +620,10 @@ sidecar suites in addition to the Team token matrix. The Codex and Claude
 fixtures exercise 149,999, 150,000 and 150,001 context tokens. They also
 exercise missing or stale occupancy, unsuccessful outcomes, native
 compaction, the idle timer, review task changes, queued agent messages, a live
-background task, a daemon host restart and compaction failure. The fake
-providers report 20,000 context tokens after their explicit compaction. From
+background task, a daemon host restart and compaction failure. The Git-backed
+Codex leader fixture verifies that checkout preparation resumes the candidate
+exactly once on the same thread and context. The fake providers report 20,000
+context tokens after their explicit compaction. From
 the 150,001 fixture, that is 130,001 fewer context tokens. At a hypothetical
 fixture price of $1 per million input tokens, the difference would be $0.130001
 for one full-price reread, before compaction cost or caching. The fixtures do

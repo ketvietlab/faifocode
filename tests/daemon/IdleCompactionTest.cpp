@@ -5,6 +5,7 @@
 #include "AgentTestFixture.h"
 #include "storage/LocalJournal.h"
 
+#include <QProcess>
 #include <QStandardPaths>
 #include <QTest>
 #include <QTimeZone>
@@ -362,6 +363,57 @@ class IdleCompactionTest final : public QObject {
         for (const auto& message : run.fixture.payloads(leader, "user.message"))
             delivered |= agent_test::text(message).contains("queued at completion");
         QVERIFY(delivered);
+    }
+
+    void aCodexLeaderInAGitCheckoutCompactsAfterTheTurn() {
+        Run run;
+        QVERIFY(run.open());
+        QVERIFY(setIdleEnabled(run, false));
+        const QString repository = run.fixture.directory.filePath("repository");
+        QVERIFY(QDir().mkpath(repository));
+        QCOMPARE(QProcess::execute("git", {"-C", repository, "init", "-q", "-b", "integration"}),
+                 0);
+        QCOMPARE(QProcess::execute("git", {"-C", repository, "-c", "user.name=Fixture", "-c",
+                                           "user.email=fixture@example.invalid", "-c",
+                                           "commit.gpgsign=false", "commit", "-q", "--allow-empty",
+                                           "-m", "start"}),
+                 0);
+        const auto created = run.command(
+            "team.create",
+            {{"repository", repository},
+             {"name", "Git checkout"},
+             {"goal", "Exercise the leader's integration checkout"},
+             {"integration_branch", "integration"},
+             {"execution_policy", "full"},
+             {"risk_acknowledged", true},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "codex"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                                  {"reviewer", QJsonObject{{"provider", "codex"}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const auto members = created.value("team").toObject().value("members").toArray();
+        const QString leader = members.first().toObject().value("session_id").toString();
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        const auto before = storedSession(*run.fixture.journal, leader);
+        QVERIFY(before && run.ready(leader));
+        QVERIFY(before->worktreePath != repository);
+
+        QJsonObject receipt;
+        run.fixture.host->handleCommandDeferred(
+            agent_test::request("session.start_turn",
+                                {{"prompt", "post-turn 300459 normal"},
+                                 {"expected_context_revision", before->contextRevision}},
+                                leader, before->generation),
+            "desktop-test", [&](const QJsonObject& result) { receipt = result; });
+        QTRY_VERIFY_WITH_TIMEOUT(!receipt.isEmpty(), 5000);
+        QVERIFY2(receipt.value("ok").toBool(), qPrintable(agent_test::text(receipt)));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "post_turn"), 1, 5000);
+        const auto after = storedSession(*run.fixture.journal, leader);
+        QVERIFY(after && run.ready(leader));
+        QCOMPARE(after->threadId, before->threadId);
+        QCOMPARE(after->contextRevision, before->contextRevision);
+        QCOMPARE(after->worktreePath, before->worktreePath);
+        QCOMPARE(agent_test::logText(run.fixture.codexLog).count("compact:"), 1);
     }
 
     void stopOrRestartDiscardsAnUndispatchedCompaction_data() {
