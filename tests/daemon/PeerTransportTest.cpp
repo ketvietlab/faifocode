@@ -503,8 +503,12 @@ class PeerTransportTest final : public QObject {
         QVERIFY(journal.upsertSession(session));
         QVERIFY(journal.appendEvent("session", 1, "user.message", {{"text", "prompt"}}) > 0);
         for (int index = 0; index < 140; ++index)
-            QVERIFY(journal.appendEvent("session", 1, "user.message",
-                                        {{"text", QString(3400, QChar('a' + index % 26))}}) > 0);
+            QVERIFY(journal.appendEvent(
+                        "session", 1, "item.completed",
+                        {{"item", QJsonObject{{"id", QString::number(index)},
+                                              {"type", "agentMessage"},
+                                              {"text", QString(3400, QChar('a' + index % 26))}}}}) >
+                    0);
         const qint64 head = journal.sessions().first().lastCursor;
         CodexAdapter provider(dir.filePath("never-run-provider"));
         SessionHost host(&journal, &provider);
