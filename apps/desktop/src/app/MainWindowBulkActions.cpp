@@ -4,6 +4,7 @@
 
 #include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
+#include "git/GitService.h"
 #include "app/AgentWorktreeDialog.h"
 #include "teams/SidebarBulkActions.h"
 #include "teams/TeamCommands.h"
@@ -25,6 +26,14 @@
 namespace faifocode {
 
 namespace {
+
+QString normalizedPath(const QString& path) {
+    if (path.isEmpty())
+        return {};
+    const QFileInfo file(path);
+    const QString canonical = file.canonicalFilePath();
+    return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
+}
 
 struct WorktreeRemovalResult {
     QStringList removed;
