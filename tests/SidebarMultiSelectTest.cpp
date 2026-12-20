@@ -79,7 +79,7 @@ QVariantList selected(const QStringList& ids) {
     return result;
 }
 
-bool git(const QString& directory, const QStringList& arguments) {
+bool runGit(const QString& directory, const QStringList& arguments) {
     QProcess process;
     process.setWorkingDirectory(directory);
     process.start(QStringLiteral("git"), arguments);
@@ -232,10 +232,10 @@ class SidebarMultiSelectTest final : public QObject {
         const QString repo = QDir(temp.path()).filePath("repo");
         const QString worktree = QDir(temp.path()).filePath("wt");
         QVERIFY(QDir().mkpath(repo));
-        QVERIFY(git(repo, {"init", "-q", "-b", "main"}));
-        QVERIFY(git(repo, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
-                           "--allow-empty", "-m", "init"}));
-        QVERIFY(git(repo, {"worktree", "add", "-q", "-b", "feature", worktree}));
+        QVERIFY(runGit(repo, {"init", "-q", "-b", "main"}));
+        QVERIFY(runGit(repo, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                              "--allow-empty", "-m", "init"}));
+        QVERIFY(runGit(repo, {"worktree", "add", "-q", "-b", "feature", worktree}));
         QFile dirty(QDir(worktree).filePath("change.txt"));
         QVERIFY(dirty.open(QIODevice::WriteOnly));
         dirty.write("x");
