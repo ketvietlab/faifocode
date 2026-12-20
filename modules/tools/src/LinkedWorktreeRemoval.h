@@ -27,14 +27,21 @@ struct VerifiedMergedHead final {
 // refusal in words, or empty. Run off the UI or daemon event loop.
 [[nodiscard]] QString linkedWorktreeRefusal(const QString& worktree, IgnoredFiles ignored);
 
+// Whether a removal may discard what linkedWorktreeRefusal would keep: uncommitted, untracked
+// and ignored files and unpushed commits. Only the user's explicit choice discards them.
+enum class LocalChanges { Keep, Discard };
+
 // Refuses anything but an existing linked worktree registered in `repository`, then anything
-// linkedWorktreeRefusal refuses, then a checkout whose identity is not `expectedIdentity` (when
-// given). Runs `git worktree remove` without force and `git worktree prune`; a prune failure is
-// logged, because the directory is already gone. Empty when the directory was removed.
+// linkedWorktreeRefusal refuses (unless `changes` is Discard), then a checkout whose identity is
+// not `expectedIdentity` (when given), then a process using it. Runs `git worktree remove`
+// (with --force when discarding) and `git worktree prune`; a prune failure is logged, because
+// the directory is already gone. Empty when the directory was removed. A main checkout is never
+// removed, discarding or not.
 [[nodiscard]] QString removeLinkedWorktree(const QString& repository, const QString& worktree,
                                            const QString& expectedIdentity = {},
                                            IgnoredFiles ignored = IgnoredFiles::Keep,
-                                           const VerifiedMergedHead& merged = {});
+                                           const VerifiedMergedHead& merged = {},
+                                           LocalChanges changes = LocalChanges::Keep);
 
 // After a verified removal was dispatched, reconcile an absent checkout without pruning other
 // registrations. A remaining registration must match the original worktree, branch and head.

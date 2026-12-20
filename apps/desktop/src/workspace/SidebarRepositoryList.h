@@ -18,6 +18,7 @@ class SidebarSectionLabel;
 class SidebarTeamBranch;
 class SidebarTreeGuide;
 } // namespace faifo
+class QKeyEvent;
 class QMenu;
 class QLabel;
 class QVBoxLayout;
@@ -116,6 +117,12 @@ class SidebarRepositoryList final : public QWidget {
     // The repository header's local context actions. The caller owns the menu.
     [[nodiscard]] QMenu* createRepositoryMenu(const QString& path, QWidget* parent);
 
+    // Several conversations and teams selected together, for actions on all of them: ⌘-click
+    // (Ctrl elsewhere) adds or removes one, Shift-click selects every row from the last one
+    // clicked, a plain click or Escape clears. Keys are "c:<conversation id>" and "t:<team id>".
+    [[nodiscard]] QStringList selectedKeys() const;
+    void clearSelection();
+
   signals:
     // A conversation changed visual status without rebuilding its row; the owner redraws its
     // Symbol icon pixmap using the current palette.
@@ -133,9 +140,15 @@ class SidebarRepositoryList final : public QWidget {
     // T-89: the team branch's + was pressed, by mouse or keyboard, on a team with room.
     void teamAddMemberRequested(const QString& teamId);
     void teamJoinRequested(const QString& teamId, const QString& sessionId);
+    // The context menu of a selection of two or more. `conversations` are maps with the row's
+    // "path" (worktree), "id", "sessionId" and "teamRole" (empty off a team), in sidebar order.
+    void selectionContextMenuRequested(const QVariantList& conversations,
+                                       const QStringList& teamIds);
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    // Escape from a focused row or team name clears the selection.
+    void keyPressEvent(QKeyEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
   private:
@@ -174,6 +187,20 @@ class SidebarRepositoryList final : public QWidget {
     [[nodiscard]] QSet<QString> listedConversationIds(const SidebarRepository& repository) const;
     void onRepositoryHeaderClicked(const QString& path);
     void persistCollapsedRepositories() const;
+    // Multiple selection (SidebarRepositoryListSelection.cpp). A click with ⌘ or Shift changes
+    // the selection and is consumed; a plain click clears it and goes on.
+    bool selectionClick(const QString& key);
+    // A context menu on a row of a selection of two or more is the selection's; true then.
+    bool selectionMenu(const QString& key);
+    // The selectable keys of the rows and team branches shown, top to bottom.
+    [[nodiscard]] QStringList shownSelectionKeys() const;
+    [[nodiscard]] QString currentSelectionKey() const;
+    // Drops keys whose rows left the list, then draws the selection on rows and branches.
+    void presentSelection();
+    QSet<QString> selection_;
+    QString selectionAnchor_;
+    Qt::KeyboardModifiers clickModifiers_;
+
     // T-92: a small pin drawn at the end of a pinned repository's name row.
     void presentPinMark(faifo::SidebarRepositoryHeader* header, bool pinned) const;
 

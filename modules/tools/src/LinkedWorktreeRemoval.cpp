@@ -435,7 +435,11 @@ QString reconcileMissingLinkedWorktree(const QString& repository, const QString&
 
 QString removeLinkedWorktree(const QString& repository, const QString& worktree,
                              const QString& expectedIdentity, const IgnoredFiles ignored,
-                             const VerifiedMergedHead& merged) {
+                             const VerifiedMergedHead& merged, const LocalChanges changes) {
+    const bool discard = changes == LocalChanges::Discard;
+    // A verified merged head is a cleanup's check; discarding work never comes with one.
+    if (discard && !merged.commit.isEmpty())
+        return QStringLiteral("A merged-head cleanup never discards local changes.");
     const QFileInfo candidate(worktree);
     const QString path = candidate.canonicalFilePath();
     const QFileInfo source(repository);
@@ -486,8 +490,9 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
     if (worktreeCommon.output != sourceCommon.output)
         return QStringLiteral("The path no longer belongs to the selected repository.");
 
-    if (const auto refusal = worktreeRefusal(path, ignored, merged); !refusal.isEmpty())
-        return refusal;
+    if (!discard)
+        if (const auto refusal = worktreeRefusal(path, ignored, merged); !refusal.isEmpty())
+            return refusal;
     GitFileSnapshot headFiles;
     GitFileSnapshot originFiles;
     if (!merged.commit.isEmpty()) {
@@ -534,10 +539,11 @@ QString removeLinkedWorktree(const QString& repository, const QString& worktree,
         return QStringLiteral("The verified repository origin changed during cleanup.");
     if (!headFiles.unchanged())
         return QStringLiteral("The worktree no longer retains the verified merged source head.");
-    const auto removed = runGit(root,
-                                {QStringLiteral("worktree"), QStringLiteral("remove"),
-                                 QStringLiteral("--"), registeredPath},
-                                120000);
+    QStringList remove{QStringLiteral("worktree"), QStringLiteral("remove")};
+    if (discard)
+        remove << QStringLiteral("--force");
+    remove << QStringLiteral("--") << registeredPath;
+    const auto removed = runGit(root, remove, 120000);
     if (!removed.error.isEmpty())
         return QStringLiteral("git worktree remove failed: %1").arg(removed.error);
     const auto pruned = runGit(root, {QStringLiteral("worktree"), QStringLiteral("prune")}, 30000);
