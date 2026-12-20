@@ -5,6 +5,8 @@
 #include "runtime/SessionHost.h"
 #include "transport/SelectedPath.h"
 #include "transport/Signaling.h"
+#include <QCryptographicHash>
+#include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -485,6 +487,120 @@ class PeerTransportTest final : public QObject {
                                               machineKey, "session", 1, &error);
         QVERIFY2(!plaintext.isEmpty(), qPrintable(error));
         QVERIFY(Access::peerEvents(cloud, "session", 2, 0).reset);
+        peers.closeAll();
+    }
+    // A phone restores history only over its WebRTC link. A page of 128 large events sealed
+    // to more than the relay's 512 KiB was refused ("Conversation unavailable"); over the link
+    // the whole page comes back in one sealed command result, up to 5 MiB, with no relay upload.
+    void restoreOverAPeerReturnsTheWholePageInOneSealedResult() {
+        QTemporaryDir dir;
+        LocalJournal journal(dir.filePath("journal.sqlite"));
+        StoredSession session;
+        session.id = "session";
+        session.worktreePath = dir.path();
+        session.state = "ready";
+        session.adapter = "codex";
+        QVERIFY(journal.upsertSession(session));
+        QVERIFY(journal.appendEvent("session", 1, "user.message", {{"text", "prompt"}}) > 0);
+        for (int index = 0; index < 140; ++index)
+            QVERIFY(journal.appendEvent("session", 1, "user.message",
+                                        {{"text", QString(3800, QChar('a' + index % 26))}}) > 0);
+        const qint64 head = journal.sessions().first().lastCursor;
+        CodexAdapter provider(dir.filePath("never-run-provider"));
+        SessionHost host(&journal, &provider);
+        r03::Transport network;
+        CloudControlClient cloud(&journal, &host);
+        Access::configure(cloud, network);
+        CredentialStore deviceStore("peer-restore-device");
+        CloudCrypto device(&deviceStore);
+        const auto deviceKeys = device.publicKeys();
+        Access::pinDevice(cloud, "device", 1, deviceKeys);
+        const auto machineKey = CloudCrypto::fromBase64Url(
+            Access::crypto(cloud).publicKeys().value("signingPublicKey").toString());
+        const QJsonObject recipient{{"id", "device"}, {"keyVersion", 1}, {"keys", deviceKeys}};
+        QString error;
+        QVERIFY2(device.importSessionKey(Access::crypto(cloud).wrapSessionKey(
+                                             "session", 1, 1, recipient, "machine-synthetic", 1),
+                                         machineKey, "device", 1, &error),
+                 qPrintable(error));
+        auto* link = new Link;
+        auto& peers = Access::peers(cloud);
+        auto restoring = grant();
+        restoring.insert("capabilities", QJsonArray{"session.read", "transcript.restore_window"});
+        QVERIFY(peers.accept("one", "device", 1, restoring, link, 1));
+        link->hello("one");
+        const auto restore = [&](const QString& id, qint64 byteCap) {
+            const QJsonObject command{
+                {"id", id},
+                {"idempotencyKey", id},
+                {"kind", "transcript.restore_window"},
+                {"capability", "transcript.restore_window"},
+                {"workspaceId", "workspace-synthetic"},
+                {"machineId", "machine-synthetic"},
+                {"sessionId", "session"},
+                {"sessionGeneration", 1},
+                {"ownerSubjectId", "owner"},
+                {"credentialEpoch", 1},
+                {"snapshotCursor", head},
+                {"requestedByteCap", byteCap},
+                {"deadlineAt", QDateTime::currentDateTimeUtc().addSecs(300).toString(Qt::ISODate)},
+                {"attempt", 0},
+                {"_peerConnection", "one"},
+                {"content", QJsonObject{{"senderDeviceId", "device"}, {"senderKeyVersion", 1}}}};
+            const auto sent = link->sent.size();
+            Access::restore(cloud, command,
+                            {{"before_cursor", 0}, {"turn_limit", 3}, {"event_limit", 128}});
+            FrameCodec codec;
+            QJsonObject frame;
+            qsizetype bytes = 0;
+            QElapsedTimer timer;
+            timer.start();
+            for (auto index = sent; frame.isEmpty() && timer.elapsed() < 5000;) {
+                if (index == link->sent.size()) {
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+                    continue;
+                }
+                const auto& packet = link->sent.at(index++);
+                bytes += packet.bytes.size();
+                frame = codec.receive(packet, 1, &error);
+            }
+            const auto result = frame.value("result").toObject();
+            const auto content = result.value("encryptedResult").toObject();
+            const auto plaintext =
+                device.decrypt(content,
+                               Access::resultAad(cloud, command, result.value("attempt").toInt(),
+                                                 result.value("status").toString(),
+                                                 result.value("resultCode").toString(), content),
+                               machineKey, "session", 1, &error);
+            return std::tuple{frame.value("type").toString(),
+                              QJsonDocument::fromJson(plaintext).object(), bytes};
+        };
+
+        const auto [type, page, bytes] = restore("restore-peer-0001", 5 * 1024 * 1024);
+        QCOMPARE(type, QString("command.result"));
+        QCOMPARE(page.value("ok").toBool(), true);
+        QCOMPARE(page.value("restore_response_version").toInt(), 2);
+        QCOMPARE(page.value("snapshot_cursor").toInteger(), head);
+        const auto window = page.value("page").toObject();
+        QVERIFY(window.value("events").toArray().size() > 100);
+        QCOMPARE(page.value("response_digest").toString(),
+                 QString::fromLatin1(
+                     QCryptographicHash::hash(QJsonDocument(window).toJson(QJsonDocument::Compact),
+                                              QCryptographicHash::Sha256)
+                         .toHex()));
+        // Beyond what one relay restore could carry, and nothing went to the relay.
+        QVERIFY(bytes > 512 * 1024);
+        QVERIFY(std::none_of(
+            network.requests.cbegin(), network.requests.cend(),
+            [](const auto& request) { return request.url().path().contains("restore-requests"); }));
+        QVERIFY(Access::error(cloud).isEmpty());
+
+        const auto [refusedType, refused, refusedBytes] =
+            restore("restore-peer-0002", CloudControlClient::peerRestoreByteCap + 1);
+        Q_UNUSED(refusedBytes);
+        QCOMPARE(refusedType, QString("command.result"));
+        QCOMPARE(refused.value("ok").toBool(), false);
+        QCOMPARE(refused.value("error_code").toString(), QString("transcript_unavailable"));
         peers.closeAll();
     }
     // A new conversation's settings are read, and its first turn prepared, before it exists: a
