@@ -537,6 +537,16 @@ class PeerTransportTest final : public QObject {
         teams.insert("capabilities", QJsonArray{"session.read", "teams.read"});
         QVERIFY(peers.accept("one", "device", 1, teams, link, 1));
         link->hello("one");
+        // The welcome tells the phone this link carries teams; another grant's does not.
+        const auto welcome = [](const Link& sent) {
+            for (const auto& packet : sent.sent) {
+                const auto frame = QJsonDocument::fromJson(packet.bytes).object();
+                if (frame.value("type") == QJsonValue("welcome"))
+                    return frame.value("capabilities").toArray();
+            }
+            return QJsonArray{};
+        };
+        QVERIFY(welcome(*link).contains("teams.remote/1"));
         auto team = command();
         team.insert("kind", "team.list");
         team.insert("capability", "teams.read");
@@ -551,6 +561,7 @@ class PeerTransportTest final : public QObject {
         auto* other = new Link;
         QVERIFY(peers.accept("two", "other", 1, grant("two", "other"), other, 2));
         other->hello("two");
+        QVERIFY(!welcome(*other).contains("teams.remote/1"));
         team.insert("kind", "team.list");
         team.insert("capability", "teams.read");
         team.insert("content", QJsonObject{{"senderDeviceId", "other"}, {"senderKeyVersion", 1}});

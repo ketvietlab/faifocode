@@ -85,7 +85,7 @@ carried by the peer connection when one is open and by the durable mailbox other
   adds `teams.read` and `teams.write` to the peer grant only when the machine enables
   `teams.remote/1` and the device lists it, the mailbox's own rule. The daemon accepts a team
   command on a peer connection only under a capability the grant holds, then applies every
-  check of §5 as for the mailbox. A change delivered on both paths runs once: the daemon
+  check of §5 as for the mailbox. The daemon lists `teams.remote/1` in its welcome on such a link, and the phone sends team commands only on a link that lists it. A change delivered on both paths runs once: the daemon
   answers the second delivery with the result it kept for that message. The first version
   carried team commands on the mailbox only; on a link already open, reads took the relay's
   poll round trip for no reason.

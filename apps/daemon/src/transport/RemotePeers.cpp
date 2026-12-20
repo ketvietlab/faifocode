@@ -206,9 +206,16 @@ void RemotePeers::receive(const QString& id, Channel channel, const QByteArray& 
         for (const auto& otherId : peers_.keys())
             if (otherId != id && peers_.value(otherId)->device == peer->device)
                 close(otherId, "superseded");
+        // ADR 0116 §2: the phone sends team commands on this link only when its grant holds
+        // a team capability; otherwise one would close the link.
+        const auto granted = peer->grant.value("capabilities").toArray();
+        QJsonArray offered{"transport.webrtc/1"};
+        if (granted.contains(QStringLiteral("teams.read")) ||
+            granted.contains(QStringLiteral("teams.write")))
+            offered.append(QStringLiteral("teams.remote/1"));
         send(id, {{"type", "welcome"},
                   {"connectionId", id},
-                  {"capabilities", QJsonArray{"transport.webrtc/1"}},
+                  {"capabilities", offered},
                   {"daemonVersion", FAIFOCODE_PRODUCT_VERSION}});
     } else if (type == "command") {
         auto command = frame.value("command").toObject();
