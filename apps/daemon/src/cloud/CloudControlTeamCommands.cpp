@@ -44,12 +44,12 @@ void CloudControlClient::executeTeamCommand(const QJsonObject& command, const QJ
         return;
     }
     // §5: only for this Mac and the account that owns it, under the capability the kind
-    // needs, through the mailbox. The relay checked the device and its key version; the
-    // sender's keys were matched against a device pinned here before the command opened.
+    // needs, through the mailbox or a peer connection whose grant holds that capability. The
+    // relay checked the device and its key version; the sender's keys were matched against a
+    // device pinned here before the command opened.
     const QString capability = SessionHost::isRemoteTeamRead(kind) ? QStringLiteral("teams.read")
                                                                    : QStringLiteral("teams.write");
-    if (!command.value(QStringLiteral("_peerConnection")).toString().isEmpty() ||
-        command.value(QStringLiteral("workspaceId")).toString() != workspaceId_ ||
+    if (command.value(QStringLiteral("workspaceId")).toString() != workspaceId_ ||
         command.value(QStringLiteral("machineId")).toString() != machineId_ ||
         command.value(QStringLiteral("ownerSubjectId")).toString().isEmpty() ||
         !command.value(QStringLiteral("sessionId")).toString().isEmpty() ||

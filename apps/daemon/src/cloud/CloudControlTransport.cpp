@@ -86,7 +86,9 @@ void CloudControlClient::initializePeerTransport() {
             [this](const QString& id, QJsonObject command) {
                 // A worktree command names no conversation: the phone reads a new
                 // conversation's settings and prepares its first turn before one exists.
-                if (!cloud_control::isWorktreeCommand(command)) {
+                // Nor does a team command (ADR 0116 §2): it is opened and scoped to this Mac.
+                if (!cloud_control::isWorktreeCommand(command) &&
+                    !command.value("kind").toString().startsWith(QStringLiteral("team."))) {
                     const auto sessionId = command.value("sessionId").toString();
                     const auto head = journal_->sessionHead(sessionId);
                     const bool found =

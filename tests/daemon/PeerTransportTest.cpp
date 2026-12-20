@@ -528,6 +528,121 @@ class PeerTransportTest final : public QObject {
         QVERIFY(!peers.link("one"));
         peers.closeAll();
     }
+    // ADR 0116 §2: a team command rides a peer link only under a team capability the grant
+    // holds, never under its kind.
+    void teamCommandsNeedATeamCapabilityInTheGrant() {
+        RemotePeers peers(empty);
+        auto* link = new Link;
+        auto teams = grant();
+        teams.insert("capabilities", QJsonArray{"session.read", "teams.read"});
+        QVERIFY(peers.accept("one", "device", 1, teams, link, 1));
+        link->hello("one");
+        auto team = command();
+        team.insert("kind", "team.list");
+        team.insert("capability", "teams.read");
+        team.insert("sessionId", "");
+        team.insert("sessionGeneration", 0);
+        QVERIFY(peers.authorized("one", team));
+        team.insert("capability", "team.list");
+        QVERIFY(!peers.authorized("one", team));
+        team.insert("kind", "team.create");
+        team.insert("capability", "teams.write");
+        QVERIFY(!peers.authorized("one", team)); // Not in this grant.
+        auto* other = new Link;
+        QVERIFY(peers.accept("two", "other", 1, grant("two", "other"), other, 2));
+        other->hello("two");
+        team.insert("kind", "team.list");
+        team.insert("capability", "teams.read");
+        team.insert("content", QJsonObject{{"senderDeviceId", "other"}, {"senderKeyVersion", 1}});
+        QVERIFY(!peers.authorized("two", team)); // A grant without teams.
+        peers.closeAll();
+    }
+    // A team read sent on a peer link reaches the team handler with no conversation, and its
+    // answer comes back on the link, sealed to the device that sent it.
+    void aTeamReadIsAnsweredOnThePeerLink() {
+        QTemporaryDir dir;
+        LocalJournal journal(dir.filePath("journal.sqlite"));
+        CodexAdapter provider(dir.filePath("never-run-provider"));
+        SessionHost host(&journal, &provider);
+        r03::Transport network;
+        CloudControlClient cloud(&journal, &host);
+        Access::configure(cloud, network);
+        Access::machineKeyVersion(cloud, 1);
+        CredentialStore deviceStore("peer-team-device");
+        CloudCrypto device(&deviceStore);
+        const auto deviceKeys = device.publicKeys();
+        Access::pinDevice(cloud, "device", 1, deviceKeys);
+        network.statusForPath.insert("/v2/device-keys/device/1", 200);
+        network.responseForPath.insert("/v2/device-keys/device/1",
+                                       QJsonDocument(QJsonObject{{"keys", deviceKeys}}).toJson());
+        const auto macKeys = Access::crypto(cloud).publicKeys();
+        const QString id = QStringLiteral("team-command-peer-one");
+        auto team = command();
+        team.insert("id", id);
+        team.insert("idempotencyKey", "phone-action-" + id);
+        team.insert("kind", "team.list");
+        team.insert("capability", "teams.read");
+        team.insert("sessionId", "");
+        team.insert("sessionGeneration", 0);
+        // What the daemon sees: the link stamps the grant's owner and attempt 0.
+        auto stamped = team;
+        stamped.insert("ownerSubjectId", "owner");
+        stamped.insert("attempt", 0);
+        QString error;
+        const auto content = device.encryptSealedBound(
+            "{}",
+            [&](const QJsonObject& envelope) {
+                auto bound = stamped;
+                bound.insert("content", envelope);
+                return Access::commandAad(cloud, bound);
+            },
+            CloudCrypto::fromBase64Url(macKeys.value("agreementPublicKey").toString()), id,
+            "team-command:" + id, "machine-synthetic", 1, "device", 1, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        team.insert("content", content);
+        stamped.insert("content", content);
+        auto teams = grant();
+        teams.insert("capabilities", QJsonArray{"session.read", "teams.read"});
+        auto& peers = Access::peers(cloud);
+        auto* link = new Link;
+        QVERIFY(peers.accept("one", "device", 1, teams, link, 1));
+        link->hello("one");
+        link->frame({{"type", "command"}, {"command", team}});
+        QVERIFY(peers.link("one"));
+        QJsonObject result;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                for (const auto& packet : link->sent) {
+                    const auto frame = QJsonDocument::fromJson(packet.bytes).object();
+                    if (frame.value("type") == QJsonValue("command.result"))
+                        result = frame.value("result").toObject();
+                }
+                return !result.isEmpty();
+            }(),
+            5000);
+        QCOMPARE(result.value("id").toString(), id);
+        QCOMPARE(result.value("status").toString(), QStringLiteral("completed"));
+        QCOMPARE(result.value("attempt").toInt(-1), 0);
+        const auto sealed = result.value("encryptedResult").toObject();
+        const QJsonObject shell{{"keyId", sealed.value("keyId")},
+                                {"keyEpoch", sealed.value("keyEpoch")},
+                                {"senderDeviceId", sealed.value("senderDeviceId")},
+                                {"senderKeyVersion", sealed.value("senderKeyVersion")}};
+        const auto plaintext = device.decryptSealedAs(
+            sealed,
+            Access::resultAad(cloud, stamped, 0, result.value("status").toString(),
+                              result.value("resultCode").toString(), shell),
+            CloudCrypto::fromBase64Url(macKeys.value("signingPublicKey").toString()), id,
+            "team-result:" + id, &error);
+        QVERIFY2(!plaintext.isEmpty(), qPrintable(error));
+        const auto answer = QJsonDocument::fromJson(plaintext).object();
+        QVERIFY2(answer.value("ok").toBool(), plaintext.constData());
+        QVERIFY(answer.value("teams").isArray());
+        // Nothing went to the mailbox.
+        for (const auto& request : network.requests)
+            QVERIFY(!request.url().path().endsWith("/ack"));
+        peers.closeAll();
+    }
     // The relay's device list is only a hint: a relay link opens for a pinned device alone, and
     // closes when the pin goes away.
     void relayLinksOpenOnlyForPinnedDevices() {
