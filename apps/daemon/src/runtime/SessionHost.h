@@ -921,6 +921,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Starts the compaction as a turn of its own; false, with the reason logged, when refused.
     [[nodiscard]] std::function<void()> postTurnCompaction(Session& session,
                                                            const QJsonObject& completion);
+    void dispatchPostTurnCompaction(const StoredSession& completed, qint64 teamId,
+                                    const QString& role, const QString& task,
+                                    const QJsonObject* checkoutResult = nullptr);
     static void noteNativeCompaction(Session& session, const QString& turnId);
     bool startCompaction(Session& session, const QString& source);
     void markCompactionSeen(Session& session);

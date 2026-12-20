@@ -16,6 +16,11 @@ namespace {
 // The longest the timer sleeps, so a clock that jumped (a resumed computer) is noticed.
 constexpr qint64 maximumTimerMs = 10LL * 60 * 1000;
 
+// Each completed turn supplies at most one candidate and one terminal skip message.
+void logPostTurnCompactionSkip(const char* reason) {
+    qInfo("post_turn_compaction_skipped reason=%s", reason);
+}
+
 QString unfinishedReviewTask(const teams::Team* team, const StoredSession& session) {
     if (!team || team->member(session.id)->role != teams::role::reviewer ||
         session.threadId.isEmpty())
@@ -65,13 +70,7 @@ std::function<void()> SessionHost::postTurnCompaction(Session& session,
                                                       const QJsonObject& completion) {
     const auto& stored = session.stored;
     const auto* team = teams_ ? teams_->teamOf(stored.id) : nullptr;
-    if (!team || !session.compactionSource.isEmpty() || session.nativeCompactedThisTurn ||
-        stored.threadId.isEmpty() || stored.contextRevision != session.submittedContextRevision ||
-        stored.state != "ready" || stored.awaitingReply)
-        return {};
-    const QString status = completion.value("status").toString();
-    if ((!status.isEmpty() && status != "completed" && status != "ready") ||
-        completion.value("reason") == "user")
+    if (!team)
         return {};
     const QString role = team->member(stored.id)->role;
     const QString task = unfinishedReviewTask(team, stored);
@@ -79,40 +78,95 @@ std::function<void()> SessionHost::postTurnCompaction(Session& session,
                                                  session.turnContextTokens))
         return {};
 
+    const QString status = completion.value("status").toString();
+    const char* reason = nullptr;
+    if (!session.compactionSource.isEmpty() || session.nativeCompactedThisTurn)
+        reason = "already_compacted";
+    else if ((!status.isEmpty() && status != "completed" && status != "ready") ||
+             completion.value("reason") == "user")
+        reason = "turn_unsuccessful";
+    else if (stored.threadId.isEmpty() ||
+             stored.contextRevision != session.submittedContextRevision)
+        reason = "context_changed";
+    else if (stored.state != "ready" || stored.awaitingReply)
+        reason = "session_unavailable";
+    if (reason) {
+        logPostTurnCompactionSkip(reason);
+        return {};
+    }
+
     session.postTurnCompactionCursor = stored.lastCursor;
     return [this, completed = stored, teamId = team->id, role, task] {
-        auto it = sessions_.find(completed.id);
-        if (it == sessions_.end() || it->stored.generation != completed.generation ||
-            it->postTurnCompactionCursor != completed.lastCursor)
-            return;
-        it->postTurnCompactionCursor = 0;
-        const auto& current = it->stored;
-        if (it->startingTurn || current.state != "ready" || current.awaitingReply ||
-            !current.archivedAt.isEmpty() ||
-            current.currentTurnSequence != completed.currentTurnSequence ||
-            current.threadId != completed.threadId || current.adapter != completed.adapter ||
-            current.contextRevision != completed.contextRevision || !it->handoffFrom.isEmpty() ||
-            !it->contextResetNote.isEmpty() || !it->deferredJournal.isEmpty() ||
-            hasLiveBackgroundTasks(*it))
-            return;
-        const auto* team = teams_->teamOf(current.id);
-        if (!team || team->id != teamId || team->member(current.id)->role != role ||
-            unfinishedReviewTask(team, current) != task || teams_->pendingSwitch(current.id) ||
-            !team->member(current.id)->pendingPolicy.isEmpty())
-            return;
-        const auto targetsSession = [&current](const QJsonValue& value) {
-            return value.toObject().value("to") == current.id;
-        };
-        if (std::any_of(team->outbox.cbegin(), team->outbox.cend(), targetsSession) ||
-            !journal_->agentMessagesTo(current.id, current.generation, {"queued", "releasing"})
-                 .isEmpty() ||
-            (managedTasks_ &&
-             managedTasks_->ownsJobsOrPendingWake({current.id, current.generation, {}})))
-            return;
-        it->idleCompactionDue = {};
-        (void)startCompaction(*it, QStringLiteral("post_turn"));
-        armIdleCompactionTimer();
+        dispatchPostTurnCompaction(completed, teamId, role, task);
     };
+}
+
+void SessionHost::dispatchPostTurnCompaction(const StoredSession& completed, const qint64 teamId,
+                                             const QString& role, const QString& task,
+                                             const QJsonObject* checkoutResult) {
+    auto it = sessions_.find(completed.id);
+    if (it == sessions_.end() || it->stored.generation != completed.generation ||
+        it->postTurnCompactionCursor != completed.lastCursor) {
+        logPostTurnCompactionSkip("candidate_cancelled");
+        return;
+    }
+    const auto skip = [&](const char* reason) {
+        // Checkout preparation can publish an event before returning a refusal.
+        auto candidate = sessions_.find(completed.id);
+        if (candidate != sessions_.end() && candidate->stored.generation == completed.generation &&
+            candidate->postTurnCompactionCursor == completed.lastCursor)
+            candidate->postTurnCompactionCursor = 0;
+        logPostTurnCompactionSkip(reason);
+    };
+    const auto& current = it->stored;
+    if (current.currentTurnSequence != completed.currentTurnSequence ||
+        current.threadId != completed.threadId || current.adapter != completed.adapter ||
+        current.contextRevision != completed.contextRevision || !it->handoffFrom.isEmpty() ||
+        !it->contextResetNote.isEmpty() || it->contextWorktreePending)
+        return skip("context_changed");
+    if (it->startingTurn || it->interruptPending || current.state != "ready" ||
+        current.awaitingReply || !current.archivedAt.isEmpty() || !it->deferredJournal.isEmpty())
+        return skip("session_unavailable");
+    if (hasLiveBackgroundTasks(*it))
+        return skip("background_work");
+    const auto* team = teams_->teamOf(current.id);
+    if (!team || team->id != teamId || team->member(current.id)->role != role ||
+        unfinishedReviewTask(team, current) != task || teams_->pendingSwitch(current.id) ||
+        !team->member(current.id)->pendingPolicy.isEmpty())
+        return skip("team_scope_changed");
+    const auto targetsSession = [&current](const QJsonValue& value) {
+        return value.toObject().value("to") == current.id;
+    };
+    if (std::any_of(team->outbox.cbegin(), team->outbox.cend(), targetsSession) ||
+        !journal_->agentMessagesTo(current.id, current.generation, {"queued", "releasing"})
+             .isEmpty())
+        return skip("agent_message_pending");
+    if (managedTasks_ && managedTasks_->ownsJobsOrPendingWake({current.id, current.generation, {}}))
+        return skip("managed_work_or_wake");
+
+    if (checkoutResult && !checkoutResult->isEmpty())
+        return skip("leader_checkout_blocked");
+    if (!checkoutResult && leaderIntegrationTeam(current.id)) {
+        const auto result = prepareLeaderIntegrationCheckout(*it);
+        if (result.value("error_code") == "team_checkout_preparing") {
+            leaderCheckoutWaiters_[completed.id].append(
+                [this, completed, teamId, role, task](const QJsonObject& outcome) {
+                    // Checkout readiness also releases waiting messages. Let them take the
+                    // session before checking the original turn's fences one more time.
+                    QTimer::singleShot(0, this, [this, completed, teamId, role, task, outcome] {
+                        dispatchPostTurnCompaction(completed, teamId, role, task, &outcome);
+                    });
+                });
+            return;
+        }
+        if (!result.isEmpty())
+            return skip("leader_checkout_blocked");
+    }
+
+    it->postTurnCompactionCursor = 0;
+    it->idleCompactionDue = {};
+    (void)startCompaction(*it, QStringLiteral("post_turn"));
+    armIdleCompactionTimer();
 }
 
 void SessionHost::noteNativeCompaction(Session& session, const QString& turnId) {
@@ -203,8 +257,12 @@ bool SessionHost::startCompaction(Session& session, const QString& source) {
     const QJsonObject result = startTurn(request, true, {{QStringLiteral("compaction"), source}});
     if (result.value(QStringLiteral("ok")).toBool())
         return true;
-    qInfo("Not compacting %s (%s): %s", qUtf8Printable(sessionId), qUtf8Printable(source),
-          qUtf8Printable(result.value(QStringLiteral("error_message")).toString()));
+    if (source == "post_turn")
+        qInfo("post_turn_compaction_skipped reason=start_refused code=%s",
+              qUtf8Printable(result.value("error_code").toString()));
+    else
+        qInfo("Not compacting %s (%s): %s", qUtf8Printable(sessionId), qUtf8Printable(source),
+              qUtf8Printable(result.value(QStringLiteral("error_message")).toString()));
     if (auto it = sessions_.find(sessionId); it != sessions_.end())
         it->compactionFromSeen = false;
     return false;

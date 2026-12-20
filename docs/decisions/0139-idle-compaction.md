@@ -32,6 +32,11 @@ priority. It discards the request if the conversation or review context has chan
 conversation is busy, awaiting a user reply or archived, or the user stops it. This one-shot request is held only
 in memory. The same explicit provider calls and quiet turn semantics as idle compaction
 apply, with `compaction: "post_turn"` identifying the source in the journal.
+For a leader with a Git integration checkout, the request can wait once for checkout
+preparation. When the checkout settles, waiting messages get the first opportunity to start.
+Compaction then rechecks the original turn, thread and context, and drops the request if any
+of them changed. Each eligible candidate that is skipped logs one
+`post_turn_compaction_skipped` reason without conversation data.
 
 Provider-native auto-compaction and its configured limits (ADR 0021) continue to apply.
 The `idle_compaction` setting controls only the timer based on prompt cache lifetime.
