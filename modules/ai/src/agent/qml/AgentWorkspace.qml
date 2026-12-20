@@ -325,6 +325,17 @@ Item {
         const role = sessionId ? (agentHost.teamRoles || {})[sessionId] : null
         return role && role.pending_switch && role.pending_switch.provider ? role.pending_switch : null
     }
+    // A team leader's conversation also compacts after a turn that ends above the daemon's
+    // threshold (ADR 0139, post-turn compaction), on Codex and Claude.
+    readonly property bool compactsAfterLargeTurns: {
+        let sessionId = ""
+        for (const conversation of agentHost.conversations || [])
+            if (conversation.active)
+                sessionId = conversation.sessionId || ""
+        const role = sessionId ? (agentHost.teamRoles || {})[sessionId] : null
+        return !!role && role.role === "leader"
+            && (usageProvider === "codex" || usageProvider === "claude")
+    }
     readonly property bool teamSwitchWaits: !!teamPendingSwitch && agentHost.sessionRunning
     readonly property string teamSwitchKey: teamPendingSwitch
         ? [teamPendingSwitch.provider, teamPendingSwitch.model || "", teamPendingSwitch.effort || "", teamSwitchWaits].join("/")
@@ -671,6 +682,7 @@ Item {
         accountUsage: agentHost.claudeAccountUsage || ({})
         onAccountRefreshRequested: agentHost.requestClaudeAccountUsage()
         compactEnabled: root.usageCompactEnabled
+        compactsAfterLargeTurns: root.compactsAfterLargeTurns
         function positionPopover() {
             const overlay = Overlay.overlay
             const pos = usageRingButton.mapToItem(overlay, 0, 0)

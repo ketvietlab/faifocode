@@ -217,3 +217,43 @@ void AgentWorkspaceViewTest::composerNamesTheTeamsProviderSwitch() {
     QTRY_COMPARE(root->property("selectedModel").toString(), QStringLiteral("opus"));
     QCOMPARE(root->property("selectedProvider").toString(), QStringLiteral("claude"));
 }
+
+// ADR 0139: a leader's conversation compacts after a turn above 150K tokens, which the usage
+// popover says beside or instead of the provider's own automatic compaction.
+void AgentWorkspaceViewTest::leaderUsageNamesPostTurnCompaction() {
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.setConversations({conversation("s-lead")});
+    view.setUsageSnapshot(
+        {{"provider", "codex"},
+         {"context", QVariantMap{{"available", true},
+                                 {"usedTokens", 336000},
+                                 {"limitTokens", 475000}}}});
+    view.resize(900, 680);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    auto* popup = root->findChild<QObject*>("usageLimitsPopover");
+    QVERIFY(popup);
+    QCOMPARE(popup->property("compactionText").toString(),
+             QStringLiteral("Context compaction is managed by the provider"));
+
+    view.setTeamRoles({{"s-lead", leaderRole()}});
+    QTRY_COMPARE(popup->property("compactionText").toString(),
+                 QStringLiteral("Compacts after a turn that ends above 150K tokens"));
+    view.setUsageSnapshot(
+        {{"provider", "codex"},
+         {"context", QVariantMap{{"available", true},
+                                 {"usedTokens", 336000},
+                                 {"limitTokens", 475000},
+                                 {"autoCompactPercent", 90}}}});
+    QTRY_COMPARE(popup->property("compactionText").toString(),
+                 QStringLiteral("Compacts automatically at 90% and after a turn above 150K tokens"));
+
+    QVariantMap developer = leaderRole();
+    developer.insert("role", "developer");
+    view.setTeamRoles({{"s-lead", developer}});
+    QTRY_COMPARE(popup->property("compactionText").toString(),
+                 QStringLiteral("Compacts automatically at 90%"));
+}
