@@ -4,6 +4,7 @@
 #include "runtime/ApprovalBroker.h"
 #include "storage/RecordedReadEvidence.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
+#include "workspace/WorkspaceExposure.h"
 
 #include <QDir>
 #include <QFile>
@@ -25,6 +26,61 @@ namespace {
 
 QJsonObject failure(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
+}
+
+// The files an agent reply links, as clean paths: absolute links as written, relative ones
+// against the recorded checkout. Use Qt's Markdown parser, as the transcript does, rather
+// than guessing which parenthesized strings are links. Never load document resources.
+QStringList markdownLinkedPaths(const QString& markdown, const QString& recordedRoot) {
+    QStringList linked;
+    if (markdown.isEmpty())
+        return linked;
+    class LinkDocument final : public QTextDocument {
+        QVariant loadResource(int, const QUrl&) override { return {}; }
+    } document;
+    document.setMarkdown(markdown,
+                         QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) |
+                             QTextDocument::MarkdownNoHTML);
+    static const QRegularExpression position(QStringLiteral(R"((:\d+){1,2}$)"));
+    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
+            const auto format = fragment.fragment().charFormat();
+            if (!format.isAnchor() || format.isImageFormat())
+                continue;
+            auto destination = format.anchorHref();
+            destination.remove(position);
+            const QUrl url(destination);
+            if (!url.isValid() || !url.host().isEmpty() ||
+                (!url.scheme().isEmpty() && !url.isLocalFile() &&
+                 !QDir::isAbsolutePath(destination)))
+                continue;
+            const auto linkedPath = url.isLocalFile() ? url.toLocalFile()
+                                    : !url.scheme().isEmpty()
+                                        ? QUrl::fromPercentEncoding(destination.toUtf8())
+                                        : url.path(QUrl::FullyDecoded);
+            if (linkedPath.isEmpty())
+                continue;
+            const auto clean = QDir::cleanPath(linkedPath);
+            if (QDir::isAbsolutePath(clean))
+                linked.append(clean);
+            else if (clean != ".." && !clean.startsWith("../"))
+                linked.append(QDir(recordedRoot).filePath(clean));
+        }
+    }
+    return linked;
+}
+
+// A reply's link opens a file outside the checkout read-only on a paired phone, except
+// credentials: the workspace secret names anywhere in the path, and anything inside a
+// hidden folder of the home directory (~/.ssh, ~/.aws, ~/.config, ...).
+bool linkMayExposeFile(const QString& canonical) {
+    if (workspace_exposure::isSecretPath(canonical))
+        return false;
+    const auto home = QFileInfo(QDir::homePath()).canonicalFilePath();
+    if (!home.isEmpty() && canonical.startsWith(home + u'/') &&
+        canonical.mid(home.size() + 1).startsWith(u'.'))
+        return false;
+    return true;
 }
 
 QByteArray git(const QString& directory, const QStringList& arguments) {
@@ -212,9 +268,22 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
             return !canonical.isEmpty() &&
                    ReadOnlyWorkspaceFiles::canonicalRecordedFile(candidate) == canonical;
         });
+    // A completed reply that links the file also grants it, so a phone opens what the
+    // agent points at as the desktop does.
+    const auto linksFile = [&] {
+        if (readActivity || type != "agentMessage" ||
+            event.value("event_type") != "item.completed" || !linkMayExposeFile(canonical) ||
+            !journal_->ownsResourceEvent(session->stored.id, session->stored.generation, cursor))
+            return false;
+        const auto linked = markdownLinkedPaths(item.value("text").toString(), recordedRoot);
+        return std::any_of(linked.cbegin(), linked.cend(), [&](const QString& candidate) {
+            return ReadOnlyWorkspaceFiles::canonicalRecordedFile(candidate) == canonical;
+        });
+    };
     if (reportedOutside && !canonical.isEmpty() && !canonical.startsWith(recordedRoot + u'/') &&
-        journal_->recordsCompletedFileAccess(session->stored.id, session->stored.generation,
-                                             canonical)) {
+        (journal_->recordsCompletedFileAccess(session->stored.id, session->stored.generation,
+                                              canonical) ||
+         linksFile())) {
         return {{"ok", true},
                 {"event_cursor", cursor},
                 {"path", QFileInfo(canonical).fileName()},
@@ -250,43 +319,8 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
     QStringList reported;
     for (const auto& value : item.value("changes").toArray())
         reported.append(value.toObject().value("path").toString());
-    const auto markdown = item.value("text").toString();
-    if (type == "agentMessage" && !markdown.isEmpty()) {
-        // Use Qt's Markdown parser, as the transcript does, rather than guessing
-        // which parenthesized strings are links. Never load document resources.
-        class LinkDocument final : public QTextDocument {
-            QVariant loadResource(int, const QUrl&) override { return {}; }
-        } document;
-        document.setMarkdown(markdown,
-                             QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) |
-                                 QTextDocument::MarkdownNoHTML);
-        static const QRegularExpression position(QStringLiteral(R"((:\d+){1,2}$)"));
-        for (auto block = document.begin(); block.isValid(); block = block.next()) {
-            for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
-                const auto format = fragment.fragment().charFormat();
-                if (!format.isAnchor() || format.isImageFormat())
-                    continue;
-                auto destination = format.anchorHref();
-                destination.remove(position);
-                const QUrl url(destination);
-                if (!url.isValid() || !url.host().isEmpty() ||
-                    (!url.scheme().isEmpty() && !url.isLocalFile() &&
-                     !QDir::isAbsolutePath(destination)))
-                    continue;
-                const auto linkedPath = url.isLocalFile() ? url.toLocalFile()
-                                        : !url.scheme().isEmpty()
-                                            ? QUrl::fromPercentEncoding(destination.toUtf8())
-                                            : url.path(QUrl::FullyDecoded);
-                if (linkedPath.isEmpty())
-                    continue;
-                const auto clean = QDir::cleanPath(linkedPath);
-                if (QDir::isAbsolutePath(clean))
-                    reported.append(clean);
-                else if (clean != ".." && !clean.startsWith("../"))
-                    reported.append(QDir(recordedRoot).filePath(clean));
-            }
-        }
-    }
+    if (type == "agentMessage")
+        reported.append(markdownLinkedPaths(item.value("text").toString(), recordedRoot));
     const auto tool = item.value("tool").toString(item.value("name").toString()).toLower();
     const bool fileTool =
         QStringList{"write", "write_file", "edit", "edit_file", "multiedit", "notebookedit"}
