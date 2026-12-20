@@ -504,7 +504,7 @@ class PeerTransportTest final : public QObject {
         QVERIFY(journal.appendEvent("session", 1, "user.message", {{"text", "prompt"}}) > 0);
         for (int index = 0; index < 140; ++index)
             QVERIFY(journal.appendEvent("session", 1, "user.message",
-                                        {{"text", QString(3800, QChar('a' + index % 26))}}) > 0);
+                                        {{"text", QString(3400, QChar('a' + index % 26))}}) > 0);
         const qint64 head = journal.sessions().first().lastCursor;
         CodexAdapter provider(dir.filePath("never-run-provider"));
         SessionHost host(&journal, &provider);
@@ -582,7 +582,7 @@ class PeerTransportTest final : public QObject {
         QCOMPARE(page.value("restore_response_version").toInt(), 2);
         QCOMPARE(page.value("snapshot_cursor").toInteger(), head);
         const auto window = page.value("page").toObject();
-        QVERIFY(window.value("events").toArray().size() > 100);
+        QCOMPARE(window.value("events").toArray().size(), 128);
         QCOMPARE(page.value("response_digest").toString(),
                  QString::fromLatin1(
                      QCryptographicHash::hash(QJsonDocument(window).toJson(QJsonDocument::Compact),
