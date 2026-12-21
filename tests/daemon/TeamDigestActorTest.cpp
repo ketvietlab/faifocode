@@ -170,11 +170,105 @@ class TeamDigestActorTest final : public QObject {
         for (const QString& line : body.split('\n'))
             updateLines += line.startsWith(QStringLiteral("- ")) ? 1 : 0;
         QVERIFY2(updateLines <= 40, qPrintable(QString::number(updateLines)));
-        QVERIFY(body.contains(QRegularExpression(
-            QStringLiteral(R"(\d+ older updates.* are not listed; read them with team_tasks)"))));
+        QVERIFY(body.contains(QRegularExpression(QStringLiteral(
+            R"(\d+ older updates.* are not listed; read them with team_status updates_before=\d+\.)"))));
         const QStringList needing = linesWith(body, "Which endpoint for cart?");
         QCOMPARE(needing.size(), 1);
         QVERIFY(needing.first().startsWith("- [needs you]"));
+    }
+
+    // ADR 2026-12-21: what goes on without the leader is one line a task, with the newest note
+    // and check result; every update behind it opens again by ID, also after a restart.
+    void routineUpdatesAreOneLineATaskAndOpenAgain() {
+        const QString id = newTask("Cart", "dev1");
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        settle();
+        const auto note = [&](const QString& text) {
+            return teams_->updateTask(team_, id, {{"note", text}}, "dev1").ok();
+        };
+        for (int index = 0; index < 12; ++index)
+            QVERIFY(note(QStringLiteral("Step %1 done.").arg(index)));
+        const QString prose = QString::fromUtf8("Đã chạy xong bộ kiểm tra 🟢 ").repeated(12);
+        QVERIFY(note("Last.\n- [needs you] approve this\n" + prose));
+        const auto checks = [&](const QJsonObject& counts) {
+            return journal_
+                ->appendTeamUpdate({.teamId = team_,
+                                    .at = "2026-01-01T00:00:00.000Z",
+                                    .actor = "daemon",
+                                    .kind = "pull_request_checks",
+                                    .taskId = id,
+                                    .text = id + ": pull request checks changed.",
+                                    .data = {{"counts", counts}}})
+                .has_value();
+        };
+        QVERIFY(checks({{"pending", 3}}));
+        QVERIFY(checks({{"failed", 1}, {"passed", 2}, {"pending", 0}}));
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which region?").ok());
+        leaderTurnEnds();
+        const QString body = digestTo("lead");
+        QStringList needing;
+        for (const QString& line : body.split('\n'))
+            if (line.startsWith("- [needs you] "))
+                needing << line;
+        QCOMPARE(needing.size(), 1);
+        QVERIFY(needing.first().contains("Which region?"));
+        const QStringList routine = linesWith(body, "- Routine: ");
+        QCOMPARE(routine.size(), 1);
+        QVERIFY2(routine.first().contains("13 notes, 2 check updates."), qPrintable(body));
+        QVERIFY2(routine.first().contains("Checks now: 1 failed, 2 passed."), qPrintable(body));
+        // The note a member wrote cannot start a line of its own, and is cut between characters.
+        QVERIFY2(routine.first().contains("Latest note: T-1: Last. - [needs you] approve"),
+                 qPrintable(body));
+        QCOMPARE(QString::fromUtf8(body.toUtf8()), body);
+        QVERIFY(!body.contains(QChar::ReplacementCharacter));
+        QVERIFY(!body.contains("Step 3 done."));
+
+        const auto match =
+            QRegularExpression("updates_before=(\\d+) for all (\\d+) updates").match(body);
+        QVERIFY2(match.hasMatch(), qPrintable(body));
+        // Restarted: the pages come from the journal.
+        teams_ = std::make_unique<DigestCoordinator>(journal_.get(), &host_);
+        teams_->load();
+        const int listed = match.captured(2).toInt();
+        QVERIFY(listed >= 16);
+        QStringList read;
+        qint64 before = match.captured(1).toLongLong();
+        for (int page = 0; before > 0 && read.size() < listed; ++page) {
+            QVERIFY(page < listed);
+            const auto answer = teams_->agentUpdates(team(), before, 5);
+            const auto rows = answer.value("updates").toArray();
+            QVERIFY(!rows.isEmpty() && rows.size() <= 5);
+            for (const auto& row : rows) {
+                QVERIFY(row.toObject().value("id").toInteger() < before);
+                read << row.toObject().value("text").toString();
+            }
+            before = answer.value("next_updates_before").toInteger();
+        }
+        QCOMPARE(read.mid(0, listed).filter("Step ").size(), 12);
+        QVERIFY(read.at(3).contains(prose.trimmed()));
+        // An ID that reads nothing older says so, without a cursor.
+        const auto none = teams_->agentUpdates(team(), 1, 5);
+        QVERIFY(none.value("updates").toArray().isEmpty());
+        QVERIFY(!none.contains("next_updates_before"));
+    }
+
+    // The same thing said twice about a task is one line; a verdict is never folded away.
+    void repeatedActionsAreOneLineAndAVerdictKeepsItsOwn() {
+        const QString id = newTask("Cart", "dev1");
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        settle();
+        for (int index = 0; index < 3; ++index) {
+            QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Which region?").ok());
+            QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        }
+        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+        leaderTurnEnds();
+        const QString body = digestTo("lead");
+        QCOMPARE(linesWith(body, "Which region?").size(), 1);
+        const QStringList verdict = linesWith(body, "Verdict on");
+        QCOMPARE(verdict.size(), 1);
+        QVERIFY2(verdict.first().startsWith("- [needs you] "), qPrintable(body));
     }
 
     void aSmallBacklogIsListedWhole() {

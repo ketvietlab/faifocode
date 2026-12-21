@@ -239,6 +239,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // Set when the stored thread belonged to another provider (an old journal): the next
         // turn starts a fresh thread pointed at the transcript of this provider's history.
         QString handoffFrom;
+        // The worktree context the running turn was told, and the last one this provider thread
+        // completed a turn with. Kept in memory: a restart only repeats the whole notice.
+        QString turnContextKey;
+        QString toldContextKey;
         // T-1: the note that points a fresh context of the same provider at the transcript,
         // with the team's briefing; kept, like handoffFrom, until the provider takes a turn.
         QString contextResetNote;
@@ -428,6 +432,15 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void noteLeaderCheckoutResult(Session& session, const QString& notice, bool turnRuns = false);
     // The text a leader's turn gets when its checkout was not updated; empty otherwise.
     [[nodiscard]] QString leaderCheckoutNote(const Session& session) const;
+    // What the daemon tells the provider about this turn: its worktree, and for a leader the
+    // state of planning and of its checkout (SessionHostTurnContext.cpp).
+    void appendTurnContext(Session& session, QJsonArray& input, const QString& directory,
+                           bool worktreeMissing) const;
+    static void noteTurnContextTold(Session& session, const QJsonObject& completion);
+    // The images of a Codex leader's message: `high` detail unless the sender chose one, and
+    // where to open the original of each image that loses pixels to it.
+    void prepareLeaderImages(const Session& session, QJsonArray& input,
+                             const QJsonArray& references) const;
     void cleanUnusedLeaderCheckouts();
     QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
     QSet<QString> unusedLeaderCheckouts_;

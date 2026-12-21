@@ -184,15 +184,12 @@ QJsonArray tools() {
              QStringLiteral(
                  "Send a message to another FaifoCode conversation by its number. An idle "
                  "conversation starts a turn for it; a busy one receives it when its turn ends. "
-                 "The receipt's delivery is starting, queued (delivered with the other queued "
-                 "messages, in one turn, when its turn ends), steering (urgent, from a team "
-                 "leader: added to the running turn), urgent_waiting (urgent, but the "
-                 "receiver cannot be steered now; waiting_on and note say what it waits on, "
-                 "and the message arrives at the first point it can) or recorded (a review's "
-                 "answer). Steering with waiting_on means the turn reads it when its tool call "
-                 "ends. Steer first: team_member_interrupt is the last resort. With expect_reply, "
-                 "the answer arrives later as a "
-                 "message in this conversation; do not wait or poll for it.")},
+                 "The receipt's delivery is starting, queued, steering (urgent, from a team "
+                 "leader: added to the running turn), urgent_waiting (arrives at the first point "
+                 "it can; waiting_on and note say what it waits on) or recorded (a review's "
+                 "answer). Steer first: team_member_interrupt is the last resort. With "
+                 "expect_reply, the answer arrives later as a message in this conversation; do "
+                 "not wait or poll for it.")},
             {QStringLiteral("inputSchema"),
              schema({{QStringLiteral("to"),
                       property(QStringLiteral("string"),
@@ -209,12 +206,10 @@ QJsonArray tools() {
                                QStringLiteral("Message ID this message answers."))},
                      {QStringLiteral("urgent"),
                       property(QStringLiteral("boolean"),
-                               QStringLiteral("Put the message first in the receiver's queue. "
-                                              "From a team leader to a member of its team "
-                                              "it also steers the receiver's running turn; "
-                                              "when that cannot happen yet, the receipt says "
-                                              "urgent_waiting. On a team only the leader may "
-                                              "set it: a developer or reviewer is refused."))}},
+                               QStringLiteral("Put the message first in the receiver's queue; "
+                                              "from a team leader to its member, also steer the "
+                                              "running turn (or urgent_waiting). On a team only "
+                                              "the leader may set it."))}},
                     {QStringLiteral("to"), QStringLiteral("text")})}},
         QJsonObject{
             {QStringLiteral("name"), QStringLiteral("agents_inbox")},
@@ -528,7 +523,7 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
                                     (!name.startsWith("team_planning_") || legacyPlanning) &&
                                     (name != "team_plan_read" || planDocument);
                 if (read || leader || (role == "developer" && developer))
-                    listed.append(tool);
+                    listed.append(forRole(tool.toObject(), role));
             }
         }
         if (preloadTeamTools) {

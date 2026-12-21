@@ -4,6 +4,8 @@
 #include <QJsonObject>
 #include <QStringList>
 
+#include <utility>
+
 namespace faifocode::daemon::agent_mcp {
 namespace {
 
@@ -157,7 +159,11 @@ QJsonArray teamTools() {
                             "and reasons work is waiting or may need attention. Use team_tasks "
                             "with a task ID for details. This does not start turns or run checks."),
              {{"limit", number("Rows to return (default 15).", 1, 20)},
-              {"offset", number("Read from the returned next_offset (default 0).", 0)}}),
+              {"offset", number("Read from the returned next_offset (default 0).", 0)},
+              {"updates_before",
+               number("Leader: read the team's updates before this ID instead, newest first "
+                      "(0: the newest). A digest names its ID; next_updates_before pages back.",
+                      0)}}),
         tool(QStringLiteral("team_get"),
              QStringLiteral("Your team: its goal, settings, members with roles and lanes, and "
                             "your own role and lane."),
@@ -190,13 +196,10 @@ QJsonArray teamTools() {
              {"round_id", "expected_revision"}),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(
-                 "Without task_id: one short row per task (id, title, state, round, owner, "
-                 "lane, depends_on, pull_request, and the question of a blocked task); "
-                 "open=true leaves out done tasks, mine=true keeps the tasks you own or review. "
+                 "Without task_id: one short row per task, with the question of a blocked one. "
                  "With task_id: that task's description, criteria and its last 10 history "
-                 "entries, with history_total and history_start; history_start and "
-                 "history_limit (at most 50) read any other part. Each entry has its index; "
-                 "a cut text says so, and entry=<index> returns that entry whole."),
+                 "entries; history_start and history_limit read any other part. A cut text says "
+                 "so, and entry=<index> returns that entry whole."),
              {{QStringLiteral("task_id"), taskId},
               {QStringLiteral("open"), flag(QStringLiteral("Only tasks that are not done."))},
               {QStringLiteral("mine"), flag(QStringLiteral("Only the tasks you own or review."))},
@@ -248,7 +251,8 @@ QJsonArray teamTools() {
                            {QStringLiteral("description"),
                             QStringLiteral("Criteria marks by zero-based index.")}}},
               {QStringLiteral("branch_type"), branchType},
-              {QStringLiteral("branch_slug"), branchSlug},
+              {QStringLiteral("branch_slug"),
+               text(QStringLiteral("Leader, optional: the slug, as in team_task_create."))},
               {QStringLiteral("title"), text(QStringLiteral("Leader: the task's new title."))},
               {QStringLiteral("description"),
                text(QStringLiteral("Leader: the task's new description."))},
@@ -260,34 +264,31 @@ QJsonArray teamTools() {
                             QStringLiteral("Leader: the task ids this task waits for; replaces "
                                            "the list.")}}}},
              {QStringLiteral("task_id")}),
-        tool(
-            QStringLiteral("team_wait"),
-            QStringLiteral("Leader and developers: record what you wait for. Developers can "
-                           "notify the leader by setting waiting_on to leader. This starts your "
-                           "turn again after "
-                           "`minutes` so you check. Call it, then end your turn; do not poll and "
-                           "do not end the turn without it. For a build, a test, CI or pull "
-                           "request checks, use background_task_start (kind github for CI and PR "
-                           "checks). Continue on an inline "
-                           "result. On a background reply, end the turn and let the job wake you."),
-            {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
-             {QStringLiteral("minutes"),
-              QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                          {QStringLiteral("minimum"), 1},
-                          {QStringLiteral("maximum"), 60},
-                          {QStringLiteral("description"),
-                           QStringLiteral("When to check again, 1 to 60.")}}},
-             {QStringLiteral("waiting_on"),
-              QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
-                          {QStringLiteral("enum"),
-                           QJsonArray{QStringLiteral("leader"), QStringLiteral("user"),
-                                      QStringLiteral("external")}},
-                          {QStringLiteral("description"),
-                           QStringLiteral("Who or what you are waiting on. Defaults to external. "
-                                          "Only leader notifies the leader; user and external "
-                                          "behave the same for developers.")}}},
-             {QStringLiteral("task_id"), text(QStringLiteral("The task it holds up, if any."))}},
-            {QStringLiteral("reason"), QStringLiteral("minutes")}),
+        tool(QStringLiteral("team_wait"),
+             QStringLiteral("Leader and developers: record what you wait for. Developers can "
+                            "notify the leader by setting waiting_on to leader. This starts your "
+                            "turn again after "
+                            "`minutes` so you check. Call it, then end your turn; do not poll and "
+                            "do not end the turn without it. For a build, a test, CI or pull "
+                            "request checks, use background_task_start instead."),
+             {{QStringLiteral("reason"), text(QStringLiteral("What you wait for."))},
+              {QStringLiteral("minutes"),
+               QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
+                           {QStringLiteral("minimum"), 1},
+                           {QStringLiteral("maximum"), 60},
+                           {QStringLiteral("description"),
+                            QStringLiteral("When to check again, 1 to 60.")}}},
+              {QStringLiteral("waiting_on"),
+               QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
+                           {QStringLiteral("enum"),
+                            QJsonArray{QStringLiteral("leader"), QStringLiteral("user"),
+                                       QStringLiteral("external")}},
+                           {QStringLiteral("description"),
+                            QStringLiteral("Who or what you are waiting on. Defaults to external. "
+                                           "Only leader notifies the leader; user and external "
+                                           "behave the same for developers.")}}},
+              {QStringLiteral("task_id"), text(QStringLiteral("The task it holds up, if any."))}},
+             {QStringLiteral("reason"), QStringLiteral("minutes")}),
         tool(QStringLiteral("team_task_create"),
              QStringLiteral("Leader: create a task for one deliverable (one branch, one pull "
                             "request, one review) with its lane and the tasks it depends on. "
@@ -452,16 +453,13 @@ QJsonArray teamTools() {
              QStringLiteral(
                  "Leader: stop a developer's or reviewer's running turn and send it a priority "
                  "message that starts its next turn at once, ahead of anything queued for it. "
-                 "Last resort: steer first with agents_send urgent, which adds the message to "
-                 "the running turn. Interrupt only when the member is going the wrong way in a "
-                 "harmful or costly way, or the steer's receipt was urgent_waiting and the "
-                 "matter cannot wait; never for status or for what can wait. It can cut a build "
-                 "or test off halfway. A normal agents_send waits for the end of its turn. Its "
-                 "worktree, task state, "
-                 "team_wait timers and background jobs are untouched. A member with no running "
-                 "turn just gets the message (interrupted=false). Counts as one automatic turn; "
-                 "at most 3 interrupts per member per hour, then interrupt_limit: send a normal "
-                 "message. Receipt: interrupted, message_id, delivery."),
+                 "Last resort: steer first with agents_send urgent. Interrupt only when the "
+                 "member is going the wrong way in a harmful or costly way, or the steer's "
+                 "receipt was urgent_waiting and the matter cannot wait; never for status. It can "
+                 "cut a build or test off halfway; its worktree, task state, team_wait timers and "
+                 "background jobs are untouched. A member with no running turn just gets the "
+                 "message (interrupted=false). Counts as one automatic turn; at most 3 per member "
+                 "per hour, then interrupt_limit: send a normal message."),
              {{QStringLiteral("member"),
                text(QStringLiteral("The member's conversation number or name."))},
               {QStringLiteral("text"),
@@ -469,6 +467,46 @@ QJsonArray teamTools() {
               {QStringLiteral("reason"),
                text(QStringLiteral("A short code for the audit trail, at most 64 characters."))}},
              {QStringLiteral("member"), QStringLiteral("text"), QStringLiteral("reason")})};
+}
+
+QJsonObject forRole(QJsonObject tool, const QString& role) {
+    const QString name = tool.value(QStringLiteral("name")).toString();
+    const bool leader = role == QStringLiteral("leader");
+    QStringList refused;
+    if (name == QStringLiteral("team_status") && !leader)
+        refused = {QStringLiteral("updates_before")};
+    if (name == QStringLiteral("team_task_update")) {
+        refused = leader ? QStringList{QStringLiteral("state"), QStringLiteral("question"),
+                                       QStringLiteral("head_commit"), QStringLiteral("met")}
+                         : QStringList{QStringLiteral("title"),
+                                       QStringLiteral("description"),
+                                       QStringLiteral("depends_on"),
+                                       QStringLiteral("branch_type"),
+                                       QStringLiteral("branch_slug"),
+                                       QStringLiteral("planning_round_id"),
+                                       QStringLiteral("planning_revision")};
+        tool.insert(
+            QStringLiteral("description"),
+            leader ? QStringLiteral(
+                         "On any task: change its title, description or depends_on, add a note, "
+                         "set the pull request, or rename its branch with branch_type/branch_slug "
+                         "before its worktree exists. Change dependencies separately from scope. "
+                         "Resolving the last dependency of a blocked task queues its owner's next "
+                         "turn. Only its owner moves a task or marks its criteria.")
+                   : QStringLiteral(
+                         "On your own task: move it (in_progress, in_review once committed, "
+                         "blocked with a question), add a note, mark criteria or set the pull "
+                         "request."));
+    }
+    if (refused.isEmpty())
+        return tool;
+    QJsonObject schema = tool.value(QStringLiteral("inputSchema")).toObject();
+    QJsonObject properties = schema.value(QStringLiteral("properties")).toObject();
+    for (const QString& key : std::as_const(refused))
+        properties.remove(key);
+    schema.insert(QStringLiteral("properties"), properties);
+    tool.insert(QStringLiteral("inputSchema"), schema);
+    return tool;
 }
 
 QString teamOperationFor(const QString& tool) {

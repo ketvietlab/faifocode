@@ -216,7 +216,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the same provider at a task boundary (developers and reviewers) or past the team's
   threshold (developers and reviewers; `context_reset_turns`, 12 by default), never for a
   user's turn and never for the leader (T-9: exempt under every policy, no context mark;
-  its digest is bounded to 40 update lines and 8 KiB);
+  its digest is bounded to 40 update lines and 8 KiB, routine updates are one line a
+  task, and `team_status updates_before` opens every update behind it, ADR 2026-12-21);
   its first prompt points at the transcript and carries a team briefing of at most 4 KiB.
   ADR 0142: the context a developer or reviewer leaves for another task is parked (four at
   most, open tasks only), and a return to that task resumes its thread
@@ -895,7 +896,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Provider host instructions carry the restored 0.1.10 response guidance
   from `runtime/ResponseGuidance.h`. Claude (system-prompt append) and Codex
   (`developerInstructions`) receive it once per session instead of in each user
-  message, where every turn added another ~1.2k-token copy to the history. Cursor's
+  message, where every turn added another ~1.2k-token copy to the history. The rules for
+  agent-started turns, the execution context and team planning are there too; each turn
+  carries only one line of facts for them (ADR 2026-12-21). Cursor's
   ACP has no system prompt, so it still arrives with each turn in the host block.
   The guidance asks for Vietnamese self-address "tui", light playful
   tone, accurate 🟢/🟡/🔴 progress and concrete next actions. The longer flirt-comedy

@@ -4,6 +4,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <functional>
+
 namespace faifocode::daemon {
 
 class LocalJournal;
@@ -23,7 +25,10 @@ void rememberThread(QJsonObject& threads, const QString& provider, const QString
 
 // Renders journal events as the transcript: prompts and answers verbatim, tool activity as short
 // summaries. Each turn is headed with its provider and the cursor of its first event.
-[[nodiscard]] QString renderTranscript(const QJsonArray& events);
+// A message's images are named, never copied in: `imagePath` gives the file of a stored image's
+// reference, or nothing when it is no longer kept.
+using ImagePath = std::function<QString(const QJsonObject& reference)>;
+[[nodiscard]] QString renderTranscript(const QJsonArray& events, const ImagePath& imagePath = {});
 
 // Durable compacted history of the session generation, independent of client delivery ACKs.
 [[nodiscard]] QJsonArray journalEvents(const LocalJournal& journal, const QString& sessionId,

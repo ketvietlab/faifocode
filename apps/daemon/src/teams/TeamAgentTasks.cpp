@@ -197,6 +197,31 @@ QJsonObject TeamCoordinator::agentStatus(const Team& team, const qint64 offset,
     return result;
 }
 
+QJsonObject TeamCoordinator::agentUpdates(const Team& team, const qint64 before,
+                                          const int limit) const {
+    constexpr qsizetype maximumPageBytes = 16 * 1024;
+    const int count = std::clamp(limit, 1, 20);
+    QJsonObject result{{"ok", true}, {"team", team.name}};
+    QJsonArray updates;
+    qsizetype bytes = 0;
+    // One more than the page says whether an older one is left.
+    for (const TeamUpdateRecord& update : updateRecords(team.id, false, count + 1, before)) {
+        const QJsonObject row{{"id", update.id},
+                              {"at", update.at},
+                              {"task_id", update.taskId},
+                              {"kind", update.kind},
+                              {"text", update.text}};
+        bytes += QJsonDocument(row).toJson(QJsonDocument::Compact).size();
+        if (updates.size() == count || (!updates.isEmpty() && bytes > maximumPageBytes)) {
+            result.insert("next_updates_before", updates.last().toObject().value("id"));
+            break;
+        }
+        updates.append(row);
+    }
+    result.insert("updates", updates);
+    return result;
+}
+
 namespace {
 // "… (N more characters)" as the document keeps it, with how to read the whole text.
 QString withReadHint(const QString& text, const QString& hint) {

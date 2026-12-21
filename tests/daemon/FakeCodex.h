@@ -436,6 +436,8 @@ for line in sys.stdin:
     elif method == 'turn/steer' or method == 'turn/interrupt':
         if method == 'turn/interrupt':
             log('interrupt:' + str(message['params'].get('turnId')))
+        elif os.environ.get('FAIFOCODE_FAKE_CODEX_LOG_INPUT'):
+            log('steer-input:' + json.dumps(message['params'].get('input', [])))
         emit({'id': message_id, 'result': {}})
     elif method is None and message_id in approvals:
         kind, thread_id, turn_id = approvals.pop(message_id)

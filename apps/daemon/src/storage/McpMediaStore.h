@@ -30,6 +30,8 @@ class McpMediaStore final {
     // <directory of journalPath>/media
     [[nodiscard]] static QString directoryForJournal(const QString& journalPath);
     [[nodiscard]] QString directory() const { return directory_; }
+    // The stored file of a reference storeImage gave; empty when it is gone or not a reference.
+    [[nodiscard]] QString path(const QJsonObject& reference) const;
 
     // Returns item with every `result.content[]` image block replaced by a media reference and
     // every other media block (audio, invalid, oversized or beyond the per-call limit) replaced
