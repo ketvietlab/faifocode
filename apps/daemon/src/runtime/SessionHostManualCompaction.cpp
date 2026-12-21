@@ -1,5 +1,6 @@
 // ADR 2026-12-21-manual-compaction: the user compacts a conversation's native context. It is
 // the compaction of ADR 0139 with the source "manual": the same turn, its own admission.
+#include "providers/compat/ProviderCapabilities.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ProviderHandoff.h"
 #include "runtime/SessionHost.h"

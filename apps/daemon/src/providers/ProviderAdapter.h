@@ -1,5 +1,6 @@
 #pragma once
 
+#include "providers/compat/ProviderCapabilities.h"
 #include "providers/compat/ProviderCompatibility.h"
 
 #include <QJsonObject>
