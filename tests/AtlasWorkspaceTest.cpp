@@ -271,9 +271,9 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(bar);
         // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
         // toggle and the Agent Workspace | Connections switch) sits above the brand. The
-        // machine follows the filter, as in the mock without its Brand reference row.
+        // machine follows the filter and the Attention row, as in the mock.
         const QList<QPair<QString, int>> landmarks = {
-            {QStringLiteral("productMachineSelect"), 144},
+            {QStringLiteral("productMachineSelect"), 178},
         };
         auto* destinations =
             bar->findChild<faifo::SegmentedControl*>(QStringLiteral("sidebarDestinationSwitch"));
@@ -294,6 +294,13 @@ class AtlasWorkspaceTest final : public QObject {
         }
         auto* machineSelect = bar->findChild<QComboBox*>(QStringLiteral("productMachineSelect"));
         QVERIFY(machineSelect);
+        auto* filter = bar->findChild<QWidget*>(QStringLiteral("sidebarFilterField"));
+        auto* attention = bar->findChild<QWidget*>(QStringLiteral("sidebarAttention"));
+        QVERIFY(filter && attention);
+        QVERIFY(filter->mapTo(bar, filter->rect().bottomLeft()).y() <
+                attention->mapTo(bar, QPoint()).y());
+        QVERIFY(attention->mapTo(bar, attention->rect().bottomLeft()).y() <
+                machineSelect->mapTo(bar, QPoint()).y());
         // The sidebar and its picker paint from the kit's tokens; no style sheet of their own.
         QVERIFY(bar->styleSheet().isEmpty());
         QVERIFY(machineSelect->styleSheet().isEmpty());
