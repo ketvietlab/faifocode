@@ -180,8 +180,8 @@ QString text(const Team& team, const QList<TeamUpdateRecord>& updates,
         QString line = (needs ? QStringLiteral("- [needs you] ") : QStringLiteral("- ")) +
                        cut(whole, needs ? actionableCharacters : routineCharacters);
         if (needs && whole.size() > actionableCharacters)
-            line += QStringLiteral(" (whole: team_status updates_before=%1 limit=1)")
-                        .arg(update.id + 1);
+            line +=
+                QStringLiteral(" (more: team_status updates_before=%1 limit=1)").arg(update.id + 1);
         // The same thing said again about the same task is one thing to act on. It is compared
         // whole, with its data: two questions may differ only after the cut.
         const QString identity =

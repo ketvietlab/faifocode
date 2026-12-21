@@ -306,7 +306,7 @@ class TeamDigestActorTest final : public QObject {
         QStringList whole;
         for (const QString& line : needing) {
             const auto match =
-                QRegularExpression("whole: team_status updates_before=(\\d+) limit=1").match(line);
+                QRegularExpression("more: team_status updates_before=(\\d+) limit=1").match(line);
             QVERIFY2(match.hasMatch(), qPrintable(line));
             const auto rows = teams_->agentUpdates(team(), match.captured(1).toLongLong(), 1)
                                   .value("updates")
@@ -316,6 +316,14 @@ class TeamDigestActorTest final : public QObject {
         }
         QVERIFY(whole.first().endsWith("Which region?"));
         QVERIFY(whole.last().endsWith("Which currency?"));
+
+        // Once those are read, another end is a new question and the same one is not.
+        for (const auto& [end, digests] : {std::pair{"Which currency?", 1}, {"Which tax?", 2}}) {
+            QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", start + end).ok());
+            leaderTurnEnds();
+            QCOMPARE(host_.of("digest").size(), digests);
+            QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        }
     }
 
     // An update opened again says what the digest's counts came from, also after a restart. A

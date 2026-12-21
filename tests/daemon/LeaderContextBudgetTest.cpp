@@ -271,7 +271,8 @@ class LeaderContextBudgetTest final : public QObject {
                     },
                     15000))
                 return agent_test::text(started);
-            for (const auto& value : run.inputs().last()) {
+            const QJsonArray input = run.inputs().last();
+            for (const auto& value : input) {
                 const QString text = value.toObject().value("text").toString();
                 if (text.startsWith("FaifoCode execution context"))
                     return text.contains("(unchanged)")          ? QStringLiteral("short")

@@ -41,7 +41,9 @@ and workflow notices, moves and plan changes become one line: counts, the newest
 result and the start of the newest note. Blocks, verdicts, decisions, waits,
 developers without work and updates about the team keep their own lines. Text is cut between characters, and a
 line break in a member's text cannot start a line. Two lines are the same only when their
-whole text and data are; a line that was cut names the call that reads it whole.
+whole text and data are; a line that was cut names the call that
+reads on. A blocked task's question is recorded and compared whole, no longer its first 500
+characters.
 
 A digest stays within 40 lines and 8 KiB, of which what does not need the leader may
 take 3 KiB. Its delay and what starts one did not change, but it is looked for among
