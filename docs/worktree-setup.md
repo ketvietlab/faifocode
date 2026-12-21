@@ -91,7 +91,8 @@ installed tool, such as `.venv/bin/python`, counts as outside: activate the envi
 (`. .venv/bin/activate && python …`).
 
 A path that holds another variable or a pattern (`"$DIR/x.sh"`, `scripts/*.sh`), a script that
-starts other scripts, and what a package manager downloads are not followed. List a file in
+starts other scripts, a folder that a loop makes and enters again inside itself, and what a package
+manager downloads are not followed. List a file in
 `setup.files` when a change to it should ask again. Approved commands run with the
 access of your account, or of the Runner's user: approval is not a sandbox.
 
