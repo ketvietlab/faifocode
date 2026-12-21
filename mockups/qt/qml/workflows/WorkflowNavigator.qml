@@ -13,10 +13,11 @@ QtObject {
     required property var teams
 
     // Workspace states, "<flow>" or "<flow>-<step>".
-    readonly property var workspaceFlows: ["review", "worktree", "build", "rewind"]
+    readonly property var workspaceFlows: ["review", "request", "worktree", "build", "rewind"]
     readonly property var screenIds: [
         "workspace/review", "workspace/review-drafts", "workspace/review-changed", "workspace/review-failed",
         "workspace/review-unconfirmed", "workspace/review-sent",
+        "workspace/request", "workspace/request-diff", "workspace/request-drafts", "workspace/request-commit", "workspace/request-newest",
         "attention", "attention/offline", "attention/reconnected", "attention/empty",
         "attention/pull-requests", "attention/pull-requests-team",
         "attention/pull-requests-choose", "attention/pull-requests-merged", "attention/build-failed",
@@ -48,6 +49,15 @@ QtObject {
         if (flow === "rewind") {
             openAgent(Data.storyAgent)
             openHistory()
+        }
+        if (flow === "request") {
+            openAgent(Data.storyAgent)
+            workspace.setViewMode("chat")
+            workspace.openContent("pullRequests")
+            if (step) {
+                store.loadRequest(step)
+                openRequestDiff(Data.storyRequest)
+            }
         }
         if (flow === "review") {
             openAgent(Data.storyAgent)
@@ -100,6 +110,21 @@ QtObject {
             workspace.openContent("pullRequests")
         else
             workspace.showTranscriptEnd()
+    }
+    // The diff of one pull request, beside the open conversation. From a team's list it opens at the
+    // Developer the pull request belongs to, once that is known.
+    function openRequestDiff(number, fromTeam) {
+        if (fromTeam) {
+            const owner = store.ownerOf(number)
+            if (!owner) {
+                app.dialogs.prTarget.ask(number, () => openRequestDiff(number))
+                return
+            }
+            openAgent(owner, "cinder-trail")
+            workspace.setViewMode("chat")
+        }
+        store.openRequest(number, workspace.readsRequest(number))
+        workspace.openRequestDiff(number)
     }
     function openWorktrees(repository) {
         store.resources.repo = repository || ""

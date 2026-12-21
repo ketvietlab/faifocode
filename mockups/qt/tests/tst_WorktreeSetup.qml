@@ -8,7 +8,7 @@ TestCase {
     readonly property string repo: "cinder-trail"
     WorktreeSetupModel { id: setup; autoplay: false }
     SignalSpy { id: created; target: setup; signalName: "created" }
-    function init() { setup.load(""); created.clear() }
+    function init() { setup.load(""); setup.folders = []; created.clear() }
     function steps() { return setup.run.steps.map(s => s.status) }
     function test_a_changed_command_ends_the_approval() {
         verify(setup.isApproved(repo, "develop"))
@@ -130,6 +130,25 @@ TestCase {
         setup.shown = setup.idOf(repo, "feat/a")
         verify(setup.retry())
         compare(setup.run.status, "waiting")
+    }
+    function test_a_folder_belongs_to_one_worktree_on_a_machine() {
+        const add = (repo, branch) => {
+            setup.create(repo, branch, "develop")
+            setup.folders = setup.folders.concat([{ machine: setup.latest.machine, path: setup.latest.path, id: setup.idOf(repo, branch) }])
+            return setup.latest.path
+        }
+        compare(add(repo, "feat/badge"), "/workspace/cinder-trail-badge")
+        compare(add(repo, "fix/badge"), "/workspace/cinder-trail-fix-badge")
+        compare(add(repo, "x/fix-badge"), "/workspace/cinder-trail-x-fix-badge")
+        // Capitals make no other folder on a Mac.
+        compare(add(repo, "docs/Badge"), "/workspace/cinder-trail-docs-Badge")
+        // One repository's name can start another's, and a repository has its own folder.
+        compare(add(repo, "x/lab"), "/workspace/cinder-trail-x-lab")
+        compare(new Set(setup.folders.map(f => f.path.toLowerCase())).size, setup.folders.length)
+        compare(setup.folderFor(repo, "feat/badge"), "/workspace/cinder-trail-badge")
+        // The same folder name on another machine is another folder.
+        setup.folders = [{ machine: "Elsewhere", path: "/workspace/cinder-trail-badge", id: "other" }]
+        compare(setup.folderFor(repo, "feat/badge"), "/workspace/cinder-trail-badge")
     }
     function test_branch_names() {
         compare(setup.branchError("feat/ok", []), "")

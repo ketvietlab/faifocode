@@ -124,6 +124,12 @@ Item {
         detailsPane.openContent(kind)
         detailsOpen = true
     }
+    function openRequestDiff(number) {
+        detailsPane.openRequestDiff(number)
+        detailsOpen = true
+    }
+    // Whether a conversation has this pull request's diff open.
+    function readsRequest(number) { return Object.values(contentStore.sessions).some(s => s.tabs.some(t => t.id === "requestDiff:" + number)) }
     function showTranscriptEnd() { showEnd.restart() }
     function showAllPullRequests() { detailsPane.showAllPullRequests() }
     function openContentDemo(kind) {
@@ -227,12 +233,16 @@ Item {
             window.flows.openReview(window.repository, conversation, window.navigator.sampleChanges())
     }
     onGitViewChanged: ensureReview()
+    // A cleaned up worktree takes its diff with it, also under an open Git view.
+    readonly property bool reviewMissing: gitView && !review.setOf(reviewKey)
+    onReviewMissingChanged: if (reviewMissing) Qt.callLater(ensureReview)
     SourceControlScreen {
         id: sourceControl
         listShown: screen.changesShown
         branch: screen.conversation.worktree
         review: screen.review
         reviewKey: screen.reviewKey
+        worktreeGone: screen.window.flows.isGone(screen.window.repository, screen.conversation.worktree)
         visible: screen.gitView
         y: screen.headerHeight
         width: screen.width - screen.chatWidth - 1

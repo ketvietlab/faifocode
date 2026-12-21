@@ -75,7 +75,8 @@ QtObject {
                 continue
             }
             const chat = r.repo + "/" + r.target
-            if (!byChat[chat] && !pulls.listed(r)) continue
+            // A request without news joins the entry of a question, not one made for other failures.
+            if ((!byChat[chat] || byChat[chat].own) && !pulls.listed(r)) continue
             const entry = chatEntry(r.repo, r.target, r.conversationTitle, r.machine)
             entry.request = true
             entry.requests.push(r.number)

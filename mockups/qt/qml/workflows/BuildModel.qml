@@ -111,9 +111,11 @@ QtObject {
     // which a removed worktree has none of.
     function start(subject, label, snapshot) {
         if (!setup.isApproved(subject.repo, subject.base, label) || (!snapshot && gone[subject.worktree])) return ""
-        if (builds.some(b => active(b) && b.worktree === subject.worktree && b.label === label)) return ""
+        if (inProgress(subject, label)) return ""
         return add(subject, label, snapshot)
     }
+    // A worktree has one build at a time for each label.
+    function inProgress(subject, label) { return builds.some(b => active(b) && b.worktree === subject.worktree && b.label === label) }
     function add(subject, label, snapshot) {
         const plan = setup.setupFor(subject.repo, subject.base, label)
         const own = plan.commands.slice(0, -2)

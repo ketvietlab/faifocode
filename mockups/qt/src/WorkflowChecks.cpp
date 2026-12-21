@@ -104,6 +104,7 @@ class Driver {
                 QTest::keyClick(m_window, letter.toLatin1());
     }
 
+    QQuickWindow* window() const { return m_window; }
     QObject* picker() const { return m_window->property("picker").value<QObject*>(); }
     QObject* dialog(const char* name) const {
         auto* dialogs = m_window->property("dialogs").value<QObject*>();
@@ -263,6 +264,88 @@ void checkReview(Driver& d) {
               "the team review is unchanged");
 }
 
+// The diff of the chosen request of two: its notes, a commit that arrives while the user reads,
+// and the batch, which names the Developer, the request and the commit. Then one from the team.
+void checkRequestDiff(Driver& d) {
+    const auto reference = [&d](const char* text) {
+        d.waitUntil([&] { return d.text("requestDiffReference") == QString::fromUtf8(text); },
+                    text);
+    };
+    d.click("pullRequestDiff427");
+    reference("cinder-labs/cinder-trail #427 · 3b8e5d1");
+    d.click("workspacePullRequests");
+    d.click("pullRequestDiff418");
+    reference("cinder-labs/cinder-trail #418 · c41f7e2");
+    // The second file, with one note on lines that change and one on lines that stay.
+    d.focus("requestDiffFile");
+    d.key(Qt::Key_Down);
+    d.clickLine("reviewLines0", 3);
+    d.clickLine("reviewLines0", 6, Qt::ShiftModifier);
+    d.type("Keep the error branch.");
+    d.click("reviewNoteSave");
+    d.waitFor("reviewNoten1");
+    d.click("reviewWholeHunk1");
+    d.type("Test the count.");
+    d.click("reviewNoteSave");
+    d.waitFor("reviewNoten2");
+    d.require(d.ask("review", "it.notesOf('cinder-labs/cinder-trail#418').length === 2 && "
+                              "it.notesOf('cinder-labs/cinder-trail#427').length === 0 && "
+                              "it.notesOf('feat/pending-sync').length === 0")
+                  .toBool(),
+              "notes stay with their pull request");
+
+    d.ask("pulls", "it.receive(it.pushOf(418))");
+    d.waitFor("requestDiffNewer");
+    reference("cinder-labs/cinder-trail #418 · c41f7e2");
+    d.require(d.find("reviewNoten1") && !d.find("reviewStaleBanner"),
+              "a new commit moves nothing by itself");
+    d.clickButton("requestDiffNewer", "Open e77a013");
+    d.waitFor("requestDiffNewer", false);
+    reference("cinder-labs/cinder-trail #418 · e77a013");
+    d.waitFor("reviewStaleBanner");
+    d.click("reviewSendOpen");
+    d.waitFor("reviewBlocker");
+    d.require(!d.enabled("reviewSend"), "send waits for the lines");
+    d.key(Qt::Key_Escape);
+    d.waitFor("reviewSend", false);
+    d.click("reviewNoteReselectn1");
+    d.clickLine("reviewLines0", 4);
+    d.click("reviewUseLines");
+    d.waitFor("reviewStaleBanner", false);
+    d.click("reviewSendOpen");
+    d.waitUntil(
+        [&] {
+            return d.text("reviewReference") ==
+                   QStringLiteral("cinder-labs/cinder-trail #418 at commit e77a013");
+        },
+        "the preview names the request and its commit");
+    d.require(d.ask("review", "it.targetOf('cinder-labs/cinder-trail#418').number").toString() ==
+                  QStringLiteral("8215"),
+              "the Developer gets the notes");
+    d.click("reviewSend");
+    d.waitFor("reviewSend", false);
+    d.waitFor("reviewBatchB-1");
+    d.require(d.ask("review", "it.receivedBy('cinder-trail', '8215')[0].text.startsWith('Notes on "
+                              "cinder-labs/cinder-trail #418 at commit e77a013:') && "
+                              "it.setOf('feat/pending-sync').version === 'first' && "
+                              "it.setOf('feat/pending-sync').review.state === 'In review'")
+                  .toBool(),
+              "the worktree's diff and the team's review are unchanged");
+
+    // From the team's list the diff opens at its Developer, once the user said which one it is.
+    QMetaObject::invokeMethod(d.window(), "openTeam", Q_ARG(QVariant, QStringLiteral("release")));
+    d.click("teamPullRequests");
+    d.click("pullRequestDiff421");
+    d.require(d.conversation() == QStringLiteral("8213"), "the Developer of #421");
+    reference("cinder-labs/cinder-trail #421 · 77be310");
+    QMetaObject::invokeMethod(d.window(), "openTeam", Q_ARG(QVariant, QStringLiteral("release")));
+    d.click("pullRequestDiff424");
+    d.click("prTarget8215");
+    d.click("prTargetOpen");
+    d.require(d.conversation() == QStringLiteral("8215"), "the chosen Developer");
+    reference("cinder-labs/cinder-trail #424 · 0f3d6aa");
+}
+
 // From the repository's badge to each group, to the facts behind the entries and back.
 void checkAttention(Driver& d) {
     const auto openGroup = [&d](const char* group, const char* id) {
@@ -380,6 +463,10 @@ void checkPullRequestStatus(Driver& d) {
         "cleanup after the merge");
     d.click("cleanupClose");
     d.waitFor("worktreeRow-w-pending-sync", false);
+    QMetaObject::invokeMethod(d.navigator(), "openAgent", Q_ARG(QVariant, QStringLiteral("8215")),
+                              Q_ARG(QVariant, QStringLiteral("cinder-trail")));
+    QMetaObject::invokeMethod(d.navigator(), "openGit");
+    d.waitFor("gitEmpty");
 }
 
 // A new worktree is ready without a setup. Asking for one on a base with other commands needs an
@@ -592,6 +679,20 @@ void checkBuild(Driver& d) {
     d.require(d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[3].status").toString() ==
                   QStringLiteral("reused"),
               "earlier files fit");
+    // The commands changed: the approval asks again and the snapshot stays the one of before.
+    const QString first =
+        d.ask("builds", "it.latestFor('cinder-trail', '8215').snapshot").toString();
+    d.ask("setup", "it.changeScript('cinder-trail', 'release/1.4')");
+    d.click("buildSame");
+    d.waitFor("buildSnapshot");
+    d.require(!d.enabled("buildStart") && !d.find("buildPlace-local"),
+              "a snapshot runs on a Runner only, once approved");
+    d.click("setupRead");
+    d.click("buildStart");
+    play(5);
+    status("Passed");
+    d.require(d.ask("builds", "it.latestFor('cinder-trail', '8215').snapshot").toString() == first,
+              "the same snapshot after a new approval");
     d.ask("builds", "it.setOnline('runner-linux-1', false)");
     d.ask("builds", "it.setOnline('runner-linux-2', true)");
     d.click("buildAgain");
@@ -661,6 +762,15 @@ void checkRewind(Driver& d) {
     d.require(d.ask("review", "it.setOf('feat/pending-sync').version").toString() ==
                   QStringLiteral("first"),
               "the diff comes back too");
+    // Once the worktree is cleaned up there is nothing to go back to, and nothing to undo.
+    d.click("rewindTurn13");
+    d.click("rewindOpen");
+    d.click("rewindConfirmGo");
+    d.waitFor("rewindResult");
+    d.ask("resources", "it.patch('w-pending-sync', { uncommitted: 0, request: 0 }), "
+                       "it.toggle('w-pending-sync'), it.openPreview(), it.clean()");
+    d.waitFor("rewindEmpty");
+    d.require(!d.find("rewindOpen") && !d.find("rewindResult"), "nothing to go back to");
 }
 
 } // namespace
@@ -669,6 +779,7 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
     using Check = void (*)(Driver&);
     static const QHash<QString, Check> checks = {
         {QStringLiteral("workspace/review"), checkReview},
+        {QStringLiteral("workspace/request"), checkRequestDiff},
         {QStringLiteral("attention/"), checkAttention},
         {QStringLiteral("attention/offline"), checkAttentionOffline},
         {QStringLiteral("attention/pull-requests"), checkPullRequestStatus},

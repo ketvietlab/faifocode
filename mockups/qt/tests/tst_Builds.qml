@@ -179,6 +179,19 @@ TestCase {
         finish()
         compare([mine().status, mine().snapshot], ["done", first.snapshot])
     }
+    function test_a_snapshot_runs_again_after_its_commands_changed() {
+        run()
+        const first = mine()
+        builds.touch("w-pending-sync")
+        store.setup.changeScript("cinder-trail", subject.base)
+        compare(builds.again(first.id, true), "")
+        store.setup.approve("cinder-trail", subject.base, label)
+        verify(builds.start(first, label, { name: first.snapshot, revision: first.revision }) !== "")
+        verify(builds.inProgress(first, label) && !builds.inProgress(first, "windows-x64"))
+        finish()
+        compare([mine().status, mine().snapshot, mine().sameSnapshot], ["done", first.snapshot, true])
+        verify(builds.outdated(mine()))
+    }
     function test_numbers_repeat_across_repositories() {
         for (const [repo, base] of [["cinder-trail", "develop"], ["cinder-trail-lab", "main"]]) {
             store.attention.items = store.attention.items.filter(i => i.conversation !== "6120")

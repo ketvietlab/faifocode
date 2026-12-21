@@ -10,6 +10,8 @@ FaifoDialog {
     objectName: "reviewSendDialog"
     required property var review
     required property string worktree
+    // The newest commit of the pull request, when the notes are on one.
+    property string newest: ""
     readonly property var set: review.setOf(worktree)
     readonly property var notes: review.notesOf(worktree)
     readonly property var batch: review.outgoing[worktree] || null
@@ -62,6 +64,14 @@ FaifoDialog {
                     currentIndex: dialog.set ? dialog.set.targets.findIndex(t => t.number === dialog.set.target) : 0
                     onActivated: index => dialog.review.setTarget(dialog.worktree, dialog.set.targets[index].number)
                 }
+            }
+            FaifoFieldRow {
+                width: parent.width
+                visible: !!dialog.set && !!dialog.set.slug
+                stacked: true
+                label: "About"
+                help: dialog.set && dialog.newest && dialog.newest !== dialog.set.version ? dialog.newest + " is newer. These notes are about the commit you read." : ""
+                FlowText { objectName: "reviewReference"; width: parent.width; color: FaifoTheme.t.textMain; wrapMode: Text.Wrap; text: dialog.review.reference(dialog.worktree) }
             }
             FlowText {
                 objectName: "reviewIndependent"

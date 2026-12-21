@@ -114,6 +114,71 @@ TestCase {
         compare(JSON.stringify(store.review.setOf("feat/pending-sync").files), after)
         compare(store.review.fileOf("feat/pending-sync", "tests/sync-tests.cpp"), null)
     }
+    // Ends the agent's turn, closes the request and cleans the story's worktree up.
+    function removeStory() {
+        store.rewind.stopTurn()
+        store.resources.setRequest(418, "Merged")
+        verify(store.resources.toggle("w-pending-sync"))
+        store.resources.openPreview()
+        store.resources.clean()
+        compare(worktree("feat/pending-sync"), undefined)
+    }
+    function test_a_branch_made_again_gets_nothing_from_the_worktree_before() {
+        const files = store.review.setOf("feat/pending-sync").files
+        store.review.addNote("feat/pending-sync", "src/sync/SyncQueue.cpp", 0, 3, 6, "Keep it")
+        store.review.nextOutcome = "offline"
+        store.review.send("feat/pending-sync")
+        store.review.finishSending()
+        store.rewind.stopTurn()
+        store.resources.setRequest(418, "Merged")
+        verify(store.resources.reasonFor(worktree("feat/pending-sync")).includes("not sent"))
+        verify(!store.resources.toggle("w-pending-sync"))
+        store.review.removeNote(store.review.notes[0].id)
+        removeStory()
+        compare(store.review.setOf("feat/pending-sync"), null)
+        // Its own conversation finds no diff there any more.
+        store.openReview("cinder-trail", { number: "8215", title: "Offline settings", worktree: "feat/pending-sync" }, files)
+        compare(store.review.setOf("feat/pending-sync").files.length, 0)
+        store.setup.create("cinder-trail", "feat/pending-sync", "develop", "9410")
+        store.openReview("cinder-trail", { number: "9410", title: "Profile cold start", worktree: "feat/pending-sync" }, files)
+        const set = store.review.setOf("feat/pending-sync")
+        compare([set.files.length, set.target, set.targets.length, set.request], [0, "9410", 1, 0])
+        compare([store.review.notesOf("feat/pending-sync").length, store.review.outgoing["feat/pending-sync"]], [0, undefined])
+        // The old turns do not reach the new folder either.
+        store.rewind.choose(14)
+        verify(!store.rewind.rewind())
+        verify(store.rewind.blocker(14).includes("cleaned up"))
+    }
+    function test_two_branches_never_share_a_folder() {
+        store.setup.create("cinder-trail", "fix/pending-sync", "develop")
+        compare(worktree("fix/pending-sync").path, "/workspace/cinder-trail-fix-pending-sync")
+        store.setup.create("cinder-trail", "x/lab-pilot", "develop")
+        const paths = store.resources.worktrees.map(w => w.machine + w.path)
+        compare(new Set(paths).size, paths.length)
+        // Once the folder is free, a branch can have it.
+        removeStory()
+        store.setup.create("cinder-trail", "bug/pending-sync", "develop")
+        compare(worktree("bug/pending-sync").path, "/workspace/cinder-trail-pending-sync")
+    }
+    function test_a_change_in_an_old_worktree_keeps_it() {
+        store.editFiles("cinder-trail", "feat/pending-sync", [])
+        store.rewind.stopTurn()
+        store.resources.setRequest(418, "Merged")
+        compare(store.resources.reasonFor(worktree("feat/pending-sync")), "1 file is not committed")
+        // It does not hide what was there before.
+        store.editFiles("cinder-trail", "fix/trail-picker", [])
+        compare(worktree("fix/trail-picker").uncommitted, 2)
+    }
+    function test_an_agent_edit_and_a_rewind_keep_the_worktree() {
+        store.agentEdits()
+        compare([store.review.setOf("feat/pending-sync").version, worktree("feat/pending-sync").uncommitted], ["edited", 1])
+        store.rewind.stopTurn()
+        store.rewind.choose(12)
+        verify(store.rewind.rewind())
+        compare(worktree("feat/pending-sync").uncommitted, store.rewind.result.files.length)
+        verify(store.rewind.undo())
+        compare(worktree("feat/pending-sync").uncommitted, 1)
+    }
     function test_a_chosen_conversation_lists_the_request() {
         const rows = [{ repo: "cinder-labs/cinder-trail", number: 424, team: "release", state: "Open", checks: "Running", conversations: [] }]
         const of = (repo, number) => store.requestsFor(rows, "", repo, number).length

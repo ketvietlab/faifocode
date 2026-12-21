@@ -6,7 +6,7 @@ import "../qml/workflows"
 TestCase {
     name: "Rewind"
     RewindModel { id: rewind }
-    function init() { rewind.load("ready") }
+    function init() { rewind.gone = false; rewind.load("ready") }
     function action(turn, path) { return rewind.effects(turn).find(f => f.path === path).action }
     function test_a_running_turn_blocks_it() {
         rewind.load("")
@@ -39,6 +39,16 @@ TestCase {
         verify(rewind.undo())
         compare(rewind.turns.length, 5)
         verify(!rewind.undo())
+    }
+    function test_a_removed_worktree_has_nothing_to_go_back_to() {
+        rewind.choose(14)
+        verify(rewind.rewind())
+        rewind.gone = true
+        verify(!rewind.undo())
+        rewind.choose(13)
+        verify(!rewind.rewind())
+        verify(rewind.blocker(13).includes("cleaned up"))
+        compare(rewind.turns.map(t => t.n), [13, 12, 9])
     }
     function test_a_failure_changes_nothing() {
         rewind.choose(13)

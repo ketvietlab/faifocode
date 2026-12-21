@@ -55,7 +55,7 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     size: 12
                     color: FaifoTheme.t.textMuted
-                    text: (modelData.count === 1 ? "1 note" : modelData.count + " notes") + " from the diff"
+                    text: (modelData.count === 1 ? "1 note" : modelData.count + " notes") + " from " + modelData.source
                           + (modelData.queued ? " · Queued until this turn ends" : "")
                 }
             }

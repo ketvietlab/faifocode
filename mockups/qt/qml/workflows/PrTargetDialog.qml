@@ -12,9 +12,11 @@ FaifoDialog {
     readonly property var pulls: window.flows.pulls
     property int number: 0
     property string chosen: ""
+    // What to open once the user chose, or null for the conversation alone.
+    property var next: null
     readonly property var request: number ? pulls.of(number) : null
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
-    function ask(requestNumber) { number = requestNumber; chosen = ""; open() }
+    function ask(requestNumber, then) { number = requestNumber; next = then || null; chosen = ""; open() }
 
     title: "Which conversation is #" + number + " for?"
     FlowText {
@@ -54,6 +56,7 @@ FaifoDialog {
                 dialog.pulls.choose(dialog.number, dialog.chosen)
                 dialog.accept()
                 dialog.window.navigator.openAgent(dialog.chosen, repo)
+                if (dialog.next) dialog.next()
             }
         }
     ]

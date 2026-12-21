@@ -142,7 +142,7 @@ if(BUILD_TESTING)
              COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=atlas --size=1440x900 --check-state)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning DiffReview Attention PrStatus
+    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning DiffReview RequestDiff Attention PrStatus
                   WorktreeSetup Builds WorktreeResources Rewind WorkflowStore)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
@@ -193,6 +193,8 @@ if(BUILD_TESTING)
     endfunction()
     add_flow_test(review_light --screen=workspace --state=review --light)
     add_flow_test(review_narrow --screen=workspace --state=review --size=1024x640 --zoom=1.25 --dark)
+    add_flow_test(request_diff_light --screen=workspace --state=request --light)
+    add_flow_test(request_diff_narrow --screen=workspace --state=request --size=1024x640 --zoom=1.25 --dark)
     add_flow_test(attention_light --screen=attention --light)
     add_flow_test(attention_narrow --screen=attention --size=1024x640 --zoom=1.25 --dark)
     add_flow_test(attention_offline --screen=attention --state=offline --dark)

@@ -3,8 +3,8 @@ import QtQuick
 import "WorkflowData.js" as Data
 import "DiffLines.js" as Lines
 
-// The user's own notes on a worktree's diff, gathered and sent to one conversation as one batch.
-// A note keeps the lines it was written on, so a diff that changed underneath is noticed by
+// The user's own notes on a diff, gathered and sent to one conversation as one batch. The diff is a
+// worktree's, or a pull request's at one commit; `worktree` is the key of either. A note keeps the lines it was written on, so a diff that changed underneath is noticed by
 // content and not only by line number. Fixture only: `received` stands for the agent's inbox.
 QtObject {
     id: model
@@ -67,11 +67,36 @@ QtObject {
         if (known && (known.review || locked(key))) return
         const targets = known ? known.targets : []
         const next = Object.assign({}, sets)
-        next[key] = Object.assign({ worktree: key, repo: repo, task: "", request: 0, version: "first", files: files, review: null },
+        next[key] = Object.assign({ worktree: key, branch: conversation.worktree, repo: repo, task: "", request: 0, version: "first", files: files, review: null },
                                   known || {}, { owner: target.number, target: target.number,
                                   targets: [target].concat(targets.filter(t => t.number !== target.number)
                                                                   .map(t => Object.assign({}, t, { role: "Same worktree" }))) })
         sets = next
+    }
+    // `request` is { key, slug, request, title, repo, base, branch, commit, targets, target, review }. A
+    // diff that is `reading`, or has notes, stays at its commit; the user moves to a newer one.
+    function openRequest(request, files, reading) {
+        const known = sets[request.key]
+        const stays = !!known && (reading || notesOf(request.key).length > 0)
+        const next = Object.assign({}, sets)
+        next[request.key] = stays ? Object.assign({}, known, { targets: request.targets, target: known.target || request.target })
+                                  : Object.assign({ worktree: request.key, version: request.commit, files: files }, request)
+        sets = next
+    }
+    // A worktree that is gone takes its diff and its notes with it. What was sent stays sent.
+    function forget(worktree) {
+        const next = Object.assign({}, sets)
+        delete next[worktree]
+        sets = next
+        notes = notes.filter(n => n.worktree !== worktree)
+        sent = sent.filter(b => b.worktree !== worktree)
+        setOutgoing(worktree, null)
+    }
+    // What the notes are about. A batch that may have arrived stays about the commit it was sent for.
+    function reference(worktree) {
+        const set = setOf(worktree)
+        if (!set || !set.slug) return worktree + (set && set.request ? " · #" + set.request : "")
+        return set.slug + " #" + set.request + " at commit " + (locked(worktree) ? outgoing[worktree].version : set.version)
     }
     function setOf(worktree) { return sets[worktree] || null }
     function pathOf(file) { return (file.path ? file.path + "/" : "") + file.name }
@@ -98,7 +123,8 @@ QtObject {
         const to = Math.max(first, last)
         if (from < 0 || to >= lines.length) return null
         return { path: path, hunk: hunk, first: from, last: to, label: Lines.label(lines, from, to),
-                 excerpt: Lines.excerpt(lines, from, to), stale: false, moved: false }
+                 excerpt: Lines.excerpt(lines, from, to), stale: false, moved: false,
+                 commit: setOf(worktree).slug ? setOf(worktree).version : "" }
     }
     function addNote(worktree, path, hunk, first, last, text) {
         const place = placed(worktree, path, hunk, first, last)
@@ -159,7 +185,7 @@ QtObject {
     function message(worktree) {
         const set = setOf(worktree)
         if (!set) return ""
-        const parts = ["Notes on " + worktree + (set.request ? " · #" + set.request : "") + ":"]
+        const parts = ["Notes on " + reference(worktree) + ":"]
         notesOf(worktree).forEach((note, index) => {
             parts.push((index + 1) + ". " + note.path + ", " + note.label + "\n"
                        + note.excerpt.map(l => "   " + Lines.sign(l.kind) + l.text).join("\n") + "\n   " + note.text)
@@ -190,7 +216,7 @@ QtObject {
         const before = outgoing[worktree]
         const batch = before && before.status === "unconfirmed" ? Object.assign({}, before, { status: "sending", left: true })
             : { id: before ? before.id : "B-" + (++batchSerial), status: "sending", target: setOf(worktree).target,
-                notes: notesOf(worktree), text: message(worktree) }
+                version: setOf(worktree).version, notes: notesOf(worktree), text: message(worktree) }
         setOutgoing(worktree, batch)
         if (autoplay) clock.restart()
         return true
@@ -206,11 +232,12 @@ QtObject {
             return
         }
         const repo = setOf(worktree).repo
+        const source = setOf(worktree).slug ? "#" + setOf(worktree).request + " at " + batch.version : "the diff"
         const inbox = receivedBy(repo, batch.target)
         const busy = !!(setOf(worktree).targets.find(t => t.number === batch.target) || {}).busy
         if (!inbox.some(b => b.id === batch.id)) {
             const next = Object.assign({}, received)
-            next[inboxKey(repo, batch.target)] = inbox.concat([{ id: batch.id, worktree: worktree, text: batch.text, count: batch.notes.length, queued: busy }])
+            next[inboxKey(repo, batch.target)] = inbox.concat([{ id: batch.id, worktree: worktree, text: batch.text, count: batch.notes.length, source: source, queued: busy }])
             received = next
         }
         if (outcome === "lost") {

@@ -12,6 +12,8 @@ QtObject {
     readonly property string worktree: Data.rewind.worktree
     property var turns: []
     property bool busy: true
+    // The worktree was cleaned up (WorktreeResourceModel). A new one for the branch has no points.
+    property bool gone: false
     property int chosen: 0
     // Paths whose diffs are open in the preview.
     property string openPath: ""
@@ -35,6 +37,7 @@ QtObject {
     function available(number) { return number === conversation }
     // Why a turn cannot be chosen, or "".
     function blocker(turn) {
+        if (gone) return "The worktree was cleaned up."
         if (busy) return "@agent/" + conversation + " is still working. Wait for its turn to end, or stop it."
         const entry = turns.find(t => t.n === turn)
         if (!entry) return "Choose a turn."
@@ -89,7 +92,7 @@ QtObject {
         return true
     }
     function undo() {
-        if (!beforeRewind) return false
+        if (!beforeRewind || gone) return false
         turns = beforeRewind
         beforeRewind = null
         result = { status: "undone", turn: chosen, files: [], text: "The files are back as they were before the rewind." }

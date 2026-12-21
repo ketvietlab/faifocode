@@ -19,6 +19,7 @@ Item {
     property string branch: "develop"
     property var review: null
     property string reviewKey: ""
+    property bool worktreeGone: false
     // The worktree's own changes when the review model has them; the shared sample otherwise.
     readonly property var reviewSet: review && reviewKey ? review.setOf(reviewKey) : null
     readonly property var changedFiles: reviewSet ? reviewSet.files.filter(file => !file.staged) : Fixtures.gitChanges
@@ -233,10 +234,11 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 iconName: "compare"
-                title: "No changes yet"
-                message: "Edits in " + screen.branch + " show up here, ready to review. They do not wait for a setup."
+                title: screen.worktreeGone ? "This worktree was cleaned up" : "No changes yet"
+                message: screen.worktreeGone ? "The branch " + screen.branch + " stays. Create a worktree to go on." : "Edits in " + screen.branch + " show up here, ready to review. They do not wait for a setup."
                 FixtureMenu {
                     objectName: "gitMockEvents"
+                    visible: !screen.worktreeGone
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: screen.px(16)

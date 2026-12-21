@@ -44,6 +44,11 @@ QtObject {
         position += 1
         return receive(event)
     }
+    // The next commit of one request, played out of turn; in its place later it is a repeat.
+    function pushOf(number) {
+        const r = of(number)
+        return r && r.state === "Open" ? Data.requestEvents.find(e => e.request === number && e.kind === "push" && !r.known.includes(e.id)) || null : null
+    }
     // Returns what the event did: updated, duplicate, late or closed.
     function receive(event) {
         const r = of(event.request)

@@ -53,7 +53,8 @@ Item {
                     width: parent.width - tools.width - card.px(8)
                     size: 12
                     color: FaifoTheme.t.textMuted
-                    text: "Your note · " + (card.note.stale ? "lines changed" : card.note.label)
+                    text: "Your note · " + (!card.note.stale ? card.note.label : !card.review.fileOf(card.note.worktree, card.note.path) ? card.note.path + " is not in the diff now"
+                                               : "lines changed" + (card.note.commit ? " since " + card.note.commit : ""))
                           + (card.note.moved && !card.note.stale ? " · moved with its lines" : "")
                 }
                 Row {

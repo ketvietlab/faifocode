@@ -97,7 +97,7 @@ function reviewFiles(version) {
     return [settings, { name: "SyncQueue.cpp", path: "src/sync", added: 7, removed: 5, diff: queueDiff }, tests]
 }
 var reviewSet = {
-    worktree: storyWorktree, repo: "cinder-trail", task: "T-6", request: storyRequest, version: "first",
+    worktree: storyWorktree, branch: storyWorktree, repo: "cinder-trail", task: "T-6", request: storyRequest, version: "first",
     owner: storyAgent,
     // Who works in this worktree or leads the task. The owner comes first and is the default.
     targets: [
@@ -188,6 +188,9 @@ var linkedRequests = [
       team: "release", teamTitle: teamTitle,
       tasks: [{ task: "T-5", owner: "8213", title: "Verify queued uploads", conversationTitle: "Verify trail picker" },
               { task: "T-6", owner: storyAgent, title: "Show pending sync in settings", conversationTitle: "Offline settings" }] },
+    { number: 427, title: "Say why a note waits to sync", repo: "cinder-trail", machine: mac, head: "3b8e5d1", checks: "Passed",
+      team: "release", teamTitle: teamTitle, conversationTitle: "Offline settings",
+      tasks: [{ task: "T-6", owner: storyAgent, title: "Show pending sync in settings" }] },
     { number: 430, title: "Hotfix 1.4.1", repo: "cinder-trail", machine: mac, head: "a91c04d", checks: "Running",
       conversation: "4822", conversationTitle: "Prepare the hotfix" },
     { number: 431, title: "Check atlas links before export", repo: "cinder-trail", machine: mac, head: "5e2b7f0", checks: "Running",
@@ -235,6 +238,8 @@ var branchSetups = {
 }
 var bases = { "cinder-trail": ["develop", "integration", "release/1.4"], "cinder-trail-lab": ["main"],
               "cinder-trail-mobile": ["develop"], "cinder-trail-notes": ["develop"], "cinder-trail-maps": ["main"] }
+// Folders that the Worktrees list does not show: the other repositories and their worktrees.
+var otherFolders = Object.keys(bases).map(function (name) { return "/workspace/" + name }).concat(["/workspace/cinder-trail-mobile-questions"])
 var setupOutput = {
     "cmake --preset dev": "-- Configuring done (4.1s)\n-- Build files have been written to build/dev",
     "tools/fetch-tiles.sh --small": "Fetched 214 tiles for Ember Ridge",

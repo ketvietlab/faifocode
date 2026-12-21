@@ -158,6 +158,14 @@ Basic.ScrollView {
                                     : row.checks === "Running" ? FaifoTheme.BadgeTone.Info : FaifoTheme.BadgeTone.Success
                             }
                         }
+                        FaifoButton {
+                            objectName: "pullRequestDiff" + row.modelData.number
+                            text: "View diff"
+                            iconName: "compare"
+                            controlSize: FaifoTheme.ControlSize.Small
+                            Accessible.name: "View diff · #" + row.modelData.number
+                            onClicked: pane.window.navigator.openRequestDiff(row.modelData.number, pane.teamId !== "")
+                        }
                     }
                     FaifoButton {
                         id: githubButton

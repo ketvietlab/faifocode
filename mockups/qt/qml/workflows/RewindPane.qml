@@ -11,7 +11,7 @@ ColumnLayout {
     required property var window
     required property string number
     readonly property var rewind: window.flows.rewind
-    readonly property bool available: rewind.available(number)
+    readonly property bool available: rewind.available(number) && !rewind.gone
     readonly property int chosen: rewind.chosen
     readonly property var effects: chosen ? rewind.effects(chosen) : []
     readonly property var changed: effects.filter(f => f.action !== "keep")
@@ -42,8 +42,10 @@ ColumnLayout {
                 visible: !pane.available
                 width: parent.width
                 iconName: "restore"
-                title: "No points to go back to"
-                message: "FaifoCode saves the files before each turn of an Agent that has a worktree to itself."
+                objectName: "rewindEmpty"
+                title: pane.rewind.available(pane.number) ? "The worktree was cleaned up" : "No points to go back to"
+                message: pane.rewind.available(pane.number) ? "Its files are gone from this machine, and the saved points with them. The branch stays."
+                         : "FaifoCode saves the files before each turn of an Agent that has a worktree to itself."
             }
             FlowText {
                 visible: pane.available

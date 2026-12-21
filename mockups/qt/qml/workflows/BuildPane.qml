@@ -20,7 +20,7 @@ Basic.ScrollView {
     // Commands that changed since need a new approval first.
     function again(same) {
         if (builds.again(build.id, same)) builds.playing = true
-        else window.dialogs.build.ask(build, "runner", build.label)
+        else window.dialogs.build.ask(build, "runner", build.label, same ? { name: build.snapshot, revision: build.revision } : null)
     }
     objectName: "buildPane"
     clip: true
@@ -55,7 +55,7 @@ Basic.ScrollView {
                         { text: "Next setup fails", run: () => pane.builds.failNext = "setup" },
                         flip("runner-linux-1"), flip("runner-linux-2"),
                         { text: "runner-linux-1 clears old files", run: () => pane.builds.clearCaches("runner-linux-1") },
-                        { text: "The files change", run: () => pane.window.navigator.editFiles(pane.subject.repo, pane.subject.branch) }
+                        { text: "The files change", enabled: !pane.window.flows.isGone(pane.subject.repo, pane.subject.branch), run: () => pane.window.navigator.editFiles(pane.subject.repo, pane.subject.branch) }
                     ]
                 }
             }

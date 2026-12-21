@@ -4,21 +4,32 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
 
-// The selected file's diff in Source Control, with the user's notes on its lines and the bar
-// that sends them to a conversation.
+// One file's diff in Source Control or in a pull request, with the user's notes on its lines and
+// the bar that sends them to a conversation.
 ColumnLayout {
     id: pane
     required property var window
     required property var review
     required property string worktree
     required property string path
+    property string heading: "Working tree · " + worktree
+    property string staleTitle: "The diff changed while you were reviewing"
+    // The newest commit of a pull request; a worktree has none.
+    property string newest: ""
+    // A file of the worktree can be opened whole.
+    property bool canOpen: true
+    property var changeEvents: {
+        const set = review.setOf(worktree)
+        return [{ text: "Agent edits SyncQueue.cpp", enabled: !!set && !!set.review && !review.locked(worktree), run: () => window.flows.agentEdits() }]
+    }
     property int activeHunk: -1
     property string draft: ""
     property string reselecting: ""
     readonly property var file: review.fileOf(worktree, path)
     readonly property var hunks: review.hunksOf(worktree, path)
     readonly property var fileNotes: review.notesOf(worktree).filter(n => n.path === path)
-    readonly property var staleNotes: fileNotes.filter(n => n.stale)
+    // Also those of a file that left the diff, which has no place of its own any more.
+    readonly property var staleNotes: stale.filter(n => n.path === path || !review.fileOf(worktree, n.path))
     readonly property var allNotes: review.notesOf(worktree)
     readonly property var stale: review.staleOf(worktree)
     readonly property var batch: review.outgoing[worktree] || null
@@ -43,7 +54,7 @@ ColumnLayout {
         Layout.margins: pane.px(12)
         visible: pane.stale.length > 0 && !pane.batch
         tone: FaifoTheme.BannerTone.Warning
-        title: "The diff changed while you were reviewing"
+        title: pane.staleTitle
         message: pane.stale.length === 1 ? "The lines of 1 note are different now. Select them again, or delete the note."
                                          : "The lines of " + pane.stale.length + " notes are different now. Select them again, or delete the notes."
         actionText: pane.stale.length && !pane.staleNotes.length ? "Show the note" : ""
@@ -72,7 +83,7 @@ ColumnLayout {
                     width: counts.x - x - pane.px(8)
                     wrapMode: Text.NoWrap
                     elide: Text.ElideMiddle
-                    text: "Working tree · " + pane.worktree
+                    text: pane.heading
                 }
                 Row {
                     id: counts
@@ -145,6 +156,7 @@ ColumnLayout {
                     FlowText { text: "End of changes"; color: FaifoTheme.t.textMuted }
                 }
                 FaifoButton {
+                    visible: pane.canOpen
                     anchors.right: parent.right
                     anchors.rightMargin: pane.px(12)
                     anchors.verticalCenter: parent.verticalCenter
@@ -186,7 +198,7 @@ ColumnLayout {
                     if (pane.batch && pane.batch.status === "failed") return "The notes were not sent. They are still here."
                     if (pane.batch) return "It is not known whether the notes arrived. Checking again never sends them twice."
                     if (count) return count + (count === 1 ? " note" : " notes") + " in " + files + (files === 1 ? " file" : " files")
-                                      + " · To @agent/" + (pane.target ? pane.target.number : "")
+                                      + (pane.target ? " · To @agent/" + pane.target.number : " · Choose who gets them")
                     if (pane.receipt) return pane.receipt.count + (pane.receipt.count === 1 ? " note" : " notes") + " sent to @agent/" + pane.receipt.target
                                              + (pane.receipt.queued ? " · It reads them after this turn" : "")
                     return "Select lines to write a note for the Agent."
@@ -198,12 +210,10 @@ ColumnLayout {
                 FixtureMenu {
                     objectName: "reviewMockEvents"
                     compact: bar.width < pane.px(480)
-                    events: [
-                        { text: "Agent edits SyncQueue.cpp", enabled: pane.worktree === "feat/pending-sync" && !pane.review.locked(pane.worktree),
-                          run: () => pane.review.setVersion(pane.worktree, "edited") },
+                    events: pane.changeEvents.concat([
                         { text: "Next send fails", run: () => pane.review.nextOutcome = "offline" },
                         { text: "Next receipt is lost", run: () => pane.review.nextOutcome = "lost" }
-                    ]
+                    ])
                 }
                 FaifoButton {
                     objectName: "reviewSendOpen"
@@ -229,6 +239,7 @@ ColumnLayout {
         id: sendDialog
         review: pane.review
         worktree: pane.worktree
+        newest: pane.newest
         onNoteRequested: note => { sendDialog.close(); pane.reveal(note) }
     }
 }

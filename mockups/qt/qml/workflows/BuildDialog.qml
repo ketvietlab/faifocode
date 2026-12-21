@@ -19,16 +19,20 @@ FaifoDialog {
     // "", "local" or "runner"
     property string place: ""
     property string label: Data.runnerLabels[0]
+    // The snapshot to run again, as { name, revision }, or null for the files as they are.
+    property var snapshot: null
     readonly property string repo: subject ? subject.repo : ""
     readonly property string base: subject ? subject.base : ""
     readonly property bool hasSetup: !!setup.configs[repo] && setup.configs[repo].commands.length > 0
     readonly property bool localOffline: !!subject && !!window.flows.attention.offline[subject.source]
-    // Cleaned up since: there are no files to set up or to send.
-    readonly property bool gone: !!subject && !!builds.gone[subject.worktree]
+    // Cleaned up since: there are no files to set up or to send. A snapshot needs none.
+    readonly property bool gone: !!subject && !snapshot && !!builds.gone[subject.worktree]
     readonly property bool noRunner: place === "runner" && !builds.runners.some(r => r.label === label)
+    readonly property bool inProgress: place === "runner" && !!subject && builds.inProgress(subject, label)
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
-    function ask(worktree, where, runnerLabel) {
+    function ask(worktree, where, runnerLabel, sameSnapshot) {
         subject = worktree
+        snapshot = sameSnapshot || null
         place = where || ""
         if (runnerLabel) label = runnerLabel
         approval.reset()
@@ -40,14 +44,14 @@ FaifoDialog {
             if (!setup.start(repo, subject.branch, base, subject)) return
             accept()
             window.dialogs.createWorktree.openRun()
-        } else if (builds.start(subject, label)) {
+        } else if (builds.start(subject, label, snapshot)) {
             builds.playing = true
             accept()
             window.navigator.openBuildOf(subject)
         }
     }
 
-    title: "Set up or test " + (subject ? subject.branch : "")
+    title: snapshot ? "Run " + snapshot.name + " again" : "Set up or test " + (subject ? subject.branch : "")
     width: parent ? Math.min(px(600), parent.width - 2 * recipe.margin) : px(600)
     Basic.ScrollView {
         id: body
@@ -72,8 +76,14 @@ FaifoDialog {
                 title: "This worktree was cleaned up"
                 message: "Its files are gone from this machine; the branch stays. Create a worktree to go on."
             }
+            FlowText {
+                objectName: "buildSnapshot"
+                visible: !!dialog.snapshot
+                width: parent.width
+                text: dialog.snapshot ? "A Runner gets the files of " + dialog.subject.branch + " as they were in " + dialog.snapshot.name + ", not the current ones." : ""
+            }
             Repeater {
-                model: dialog.hasSetup && dialog.subject && !dialog.gone ? [
+                model: dialog.hasSetup && dialog.subject && !dialog.gone && !dialog.snapshot ? [
                     { place: "local", text: "On " + dialog.subject.source,
                       detail: dialog.localOffline ? "It is offline." : "Set up this folder for tools that need it. One setup at a time runs on this machine." },
                     { place: "runner", text: "On a Runner", detail: "Set up, build and test a snapshot there. This folder stays as it is." }
@@ -95,7 +105,7 @@ FaifoDialog {
                 visible: dialog.place === "runner" && !dialog.gone
                 width: parent.width
                 label: "Runner label"
-                help: dialog.builds.availability(dialog.label)
+                help: dialog.inProgress ? "A build of this worktree for " + dialog.label + " has not ended yet." : dialog.builds.availability(dialog.label)
                 FaifoSelect {
                     objectName: "buildLabel"
                     width: parent.width
@@ -128,7 +138,7 @@ FaifoDialog {
             text: (approval.approved || !dialog.place ? "" : "Approve and ") + (dialog.place === "runner" ? (approval.approved ? "Send build" : "send build")
                                                                               : approval.approved || !dialog.place ? "Set up" : "set up")
             variant: FaifoTheme.ButtonVariant.Primary
-            enabled: dialog.place !== "" && !dialog.gone && approval.ready && !dialog.noRunner && !(dialog.place === "local" && dialog.localOffline)
+            enabled: dialog.place !== "" && !dialog.gone && approval.ready && !dialog.noRunner && !dialog.inProgress && !(dialog.place === "local" && dialog.localOffline)
             onClicked: dialog.start()
         }
     ]

@@ -65,6 +65,8 @@ QtObject {
           state: "Open", checks: "Failed", task: "T-5", team: "release", conversations: ["4821", "8213"] },
         { repo: "cinder-labs/cinder-trail", number: 405, title: "Restore a saved note after restart",
           state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821", "2035"] },
+        { repo: "cinder-labs/cinder-trail", number: 427, title: "Say why a note waits to sync",
+          state: "Open", checks: "Passed", task: "T-6", team: "release", conversations: ["4821", "8215"] },
         // Linked to two tasks, so it belongs to no conversation until the user chooses one.
         { repo: "cinder-labs/cinder-trail", number: 424, title: "Share the offline banner",
           state: "Open", checks: "Running", task: "T-5, T-6", team: "release", conversations: [] },

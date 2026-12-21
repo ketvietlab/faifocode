@@ -25,6 +25,8 @@ QtObject {
     property string failCommand: ""
     // Worktrees that were removed, by idOf() (WorktreeResourceModel).
     property var gone: ({})
+    // The folders that worktrees have, as { machine, path, id } (WorktreeResourceModel).
+    property var folders: []
     property bool autoplay: true
     property Timer clock: Timer {
         interval: 900
@@ -137,7 +139,18 @@ QtObject {
         if (taken.includes(name)) return "A worktree for this branch already exists."
         return ""
     }
-    function folderFor(repo, branch) { return "/workspace/" + repo + "-" + branch.split("/").pop() }
+    // The folder a branch has, or gets: its last part, or its whole name when another worktree on
+    // that machine has that folder. A Mac sees no difference between capitals and small letters.
+    function folderFor(repo, branch) {
+        const own = folders.find(f => f.id === idOf(repo, branch))
+        if (own) return own.path
+        const used = folders.filter(f => f.machine === machineOf(repo)).map(f => f.path).concat(Data.otherFolders).map(p => p.toLowerCase())
+        const root = "/workspace/" + repo + "-"
+        const whole = root + branch.replace(/\//g, "-")
+        let path = root + branch.split("/").pop()
+        for (let i = 1; used.includes(path.toLowerCase()); ++i) path = i === 1 ? whole : whole + "-" + i
+        return path
+    }
     function machineOf(repo) { return configs[repo] ? configs[repo].machine : Data.mac }
 
     // Git makes the worktree for the conversation that asked. Nothing else runs and nothing waits

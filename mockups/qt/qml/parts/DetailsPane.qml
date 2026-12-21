@@ -28,7 +28,7 @@ Rectangle {
     signal planRequested()
     function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     function icon(kind) {
-        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", rewind: "restore", build: "package", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
+        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", requestDiff: "compare", rewind: "restore", build: "package", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
     }
     // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
     function openFile(name, path) {
@@ -49,6 +49,8 @@ Rectangle {
         else if (kind === "rewind") session.open("rewind", "turn-history", "Turn history", "")
         else session.open("changes", "conversation-changes", "Changes", "")
     }
+    // One tab for each pull request, so two of them can be open.
+    function openRequestDiff(number) { session.open("requestDiff", String(number), "#" + number + " diff", "") }
     function openTabMenu() { tabMenu.popup(allTabsButton, 0, allTabsButton.height) }
     function showAllPullRequests() { pullRequestsLoader.item.showAll = true }
 
@@ -99,7 +101,7 @@ Rectangle {
                         }
                         Keys.onLeftPressed: event => { documentTabs.selectRelative(-1); event.accepted = true }
                         Keys.onRightPressed: event => { documentTabs.selectRelative(1); event.accepted = true }
-                        FaifoToolTip { visible: documentTab.hovered; text: ["terminal", "pullRequests"].includes(modelData.kind) ? modelData.title : modelData.path }
+                        FaifoToolTip { visible: documentTab.hovered; text: ["terminal", "pullRequests", "requestDiff"].includes(modelData.kind) ? modelData.title : modelData.path }
                     }
                 }
             }
@@ -236,6 +238,13 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             sourceComponent: ContentDocument { session: pane.session }
+        }
+        Loader {
+            active: pane.tab === "requestDiff"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: RequestDiffPane { window: pane.window; number: pane.tab === "requestDiff" ? Number(pane.document.path) : 0 }
         }
         Loader {
             active: pane.tab === "build"
