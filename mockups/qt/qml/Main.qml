@@ -450,7 +450,7 @@ Basic.ApplicationWindow {
 
     function showScreen(id) {
         schedules.hide()
-        createWorktreeDialog.close()
+        navigator.closeDialogs()
         worktrees.closeDialogs()
         scheduledTranscript = false
         jobState = ""
@@ -490,7 +490,7 @@ Basic.ApplicationWindow {
             return
         }
         if (name === "attention")
-            flows.load("attention", state)
+            navigator.showAttention(state)
         if (name === "worktrees") {
             flows.load("resources", state)
             Qt.callLater(() => worktrees.showState(state))
@@ -909,6 +909,7 @@ Basic.ApplicationWindow {
     // Worktrees are made where a conversation needs one: Repository & worktree → Create
     // worktree, a repository's menu or the New conversation card.
     CreateWorktreeDialog { id: createWorktreeDialog; window: app }
+    PrTargetDialog { id: prTargetDialog; window: app }
 
     FaifoDialog {
         id: renameDialog
@@ -962,6 +963,7 @@ Basic.ApplicationWindow {
     property alias renameDialog: renameDialog
     property alias deleteDialog: deleteDialog
     property alias createWorktreeDialog: createWorktreeDialog
+    property alias prTargetDialog: prTargetDialog
     property alias spotlight: spotlight
     property alias picker: picker
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 .pragma library
 
-// One linked fixture for the review, attention, pull request, worktree and rewind flows. Task T-6,
+// One linked fixture for the review, attention, worktree and rewind flows. Task T-6,
 // pull request #418, the worktree feat/pending-sync and @agent/8215 run through all of them, so the
 // flows can be shown one after the other. Everything here is fictional; nothing runs.
 
@@ -174,36 +174,50 @@ var attentionAfterReconnect = [
     { resolve: "a-6203", text: "The sync trace passed on its second run" }
 ]
 
-// Pull request watch ------------------------------------------------------------------------
+// Pull requests in Attention ----------------------------------------------------------------
 
-var fixLimit = 3
-var commentLimit = 10
-var watches = [
-    { number: 418, title: "Show pending sync in settings", agent: "8215", worktree: storyWorktree, head: "c41f7e2" },
-    { number: 421, title: "Verify queued uploads after reconnecting to the offline field library", agent: "8213",
-      worktree: "test/queued-uploads", head: "77be310" }
+// Open pull requests and what links them to a conversation: the conversation itself, or the
+// team tasks they serve. #424 serves two, so nobody but the user can say where it belongs.
+var teamTitle = "Cinder Trail 1.4"
+var linkedRequests = [
+    { number: 418, title: "Show pending sync in settings", repo: "cinder-trail", machine: mac, head: "c41f7e2", checks: "Running",
+      draft: true, team: "release", teamTitle: teamTitle, conversationTitle: "Offline settings",
+      tasks: [{ task: "T-6", owner: storyAgent, title: "Show pending sync in settings" }] },
+    { number: 421, title: "Verify queued uploads after reconnecting to the offline field library", repo: "cinder-trail", machine: mac,
+      head: "77be310", checks: "Running", team: "release", teamTitle: teamTitle, conversationTitle: "Verify trail picker",
+      tasks: [{ task: "T-5", owner: "8213", title: "Verify queued uploads" }] },
+    { number: 424, title: "Share the offline banner", repo: "cinder-trail", machine: mac, head: "0f3d6aa", checks: "Running",
+      team: "release", teamTitle: teamTitle,
+      tasks: [{ task: "T-5", owner: "8213", title: "Verify queued uploads" },
+              { task: "T-6", owner: storyAgent, title: "Show pending sync in settings" }] },
+    { number: 430, title: "Hotfix 1.4.1", repo: "cinder-trail", machine: mac, head: "a91c04d", checks: "Running",
+      conversation: "4822", conversationTitle: "Prepare the hotfix" },
+    { number: 431, title: "Check atlas links before export", repo: "cinder-trail", machine: mac, head: "5e2b7f0", checks: "Running",
+      conversation: "3372", conversationTitle: "Atlas Builder" }
 ]
-// Events in the order they arrive. `seq` is the order they happened in.
-var watchEvents = {
-    418: [
-        { id: "ci-901", kind: "ci", head: "c41f7e2", seq: 1, at: "14:05", text: "sync-tests failed on Linux" },
-        { id: "ci-901", kind: "ci", head: "c41f7e2", seq: 1, at: "14:06", text: "sync-tests failed on Linux" },
-        { id: "push-51", kind: "push", by: "agent", from: "c41f7e2", head: "d02b9a4", seq: 3, at: "14:12", text: "Pushed d02b9a4" },
-        { id: "ci-899", kind: "ci", head: "c41f7e2", seq: 2, at: "14:13", text: "lint failed" },
-        { id: "comment-31", kind: "comment", head: "d02b9a4", seq: 4, at: "14:20", text: "Mira: say what happens after reconnecting" },
-        { id: "conflict-7", kind: "conflict", head: "d02b9a4", seq: 5, at: "14:26", text: "Conflicts with release/1.4 in SyncQueue.cpp" },
-        { id: "ci-903", kind: "ci", head: "d02b9a4", seq: 6, at: "14:38", text: "offline-tests failed on macOS" },
-        { id: "ci-904", kind: "ci", head: "d02b9a4", seq: 7, at: "14:52", text: "offline-tests failed on macOS" },
-        { id: "push-52", kind: "push", by: "user", from: "d02b9a4", head: "e77a013", seq: 8, at: "15:03", text: "You pushed e77a013" },
-        { id: "pass-905", kind: "pass", head: "e77a013", seq: 9, at: "15:11", text: "All checks passed" },
-        { id: "ready-1", kind: "ready", head: "e77a013", seq: 10, at: "15:12", text: "Marked ready for review" },
-        { id: "merge-418", kind: "merged", head: "e77a013", seq: 11, at: "15:20", text: "Merged into release/1.4" }
-    ],
-    421: [
-        { id: "ci-880", kind: "ci", head: "77be310", seq: 1, at: "13:40", text: "linux-smoke failed: no dataset" },
-        { id: "comment-12", kind: "comment", head: "77be310", seq: 2, at: "13:52", text: "Mira: D-1 decides which dataset" }
-    ]
-}
+var requestEventsBefore = [{ request: 421, id: "ci-880", kind: "failed", head: "77be310", seq: 1 }]
+// Later events, in the order they arrive. `seq` is the order they happened in on that request.
+var requestEvents = [
+    { request: 430, id: "ci-901", kind: "failed", head: "a91c04d", seq: 1, text: "#430: tile-cache-tests failed" },
+    { request: 430, id: "ci-901", kind: "failed", head: "a91c04d", seq: 1, text: "#430: the same failure again" },
+    { request: 430, id: "comment-31", kind: "comment", seq: 2, text: "#430: Mira comments" },
+    { request: 430, id: "comment-32", kind: "comment", seq: 3, text: "#430: Mira comments again" },
+    { request: 431, id: "ci-911", kind: "failed", head: "5e2b7f0", seq: 1, text: "#431: atlas-links failed" },
+    { request: 430, id: "push-51", kind: "push", head: "d02b9a4", seq: 5, text: "#430: new commit d02b9a4" },
+    { request: 430, id: "ci-899", kind: "failed", head: "a91c04d", seq: 4, text: "#430: late failure of a91c04d" },
+    { request: 430, id: "ci-903", kind: "passed", head: "d02b9a4", seq: 6, text: "#430: checks passed" },
+    { request: 418, id: "ci-921", kind: "failed", head: "c41f7e2", seq: 1, text: "#418: sync-tests failed" },
+    { request: 418, id: "review-7", kind: "changes", seq: 2, text: "#418: Mira requests changes" },
+    { request: 418, id: "conflict-7", kind: "conflict", head: "c41f7e2", seq: 3, text: "#418: conflicts with release/1.4" },
+    { request: 424, id: "ci-931", kind: "failed", head: "0f3d6aa", seq: 1, text: "#424: lint failed" },
+    { request: 431, id: "ci-912", kind: "passed", head: "5e2b7f0", seq: 2, text: "#431: checks passed on a second run" },
+    { request: 418, id: "push-52", kind: "push", head: "e77a013", seq: 4, text: "#418: new commit e77a013" },
+    { request: 418, id: "ci-922", kind: "passed", head: "e77a013", seq: 5, text: "#418: checks passed" },
+    { request: 418, id: "review-8", kind: "approved", seq: 6, text: "#418: Mira approves" },
+    { request: 418, id: "merge-418", kind: "merged", head: "e77a013", seq: 7, text: "#418: merged into release/1.4" }
+]
+// How many of them each state has played.
+var requestSteps = { "pull-requests": 5, "pull-requests-team": 12, "pull-requests-choose": 12, "pull-requests-merged": requestEvents.length }
 
 // Worktree setup ----------------------------------------------------------------------------
 

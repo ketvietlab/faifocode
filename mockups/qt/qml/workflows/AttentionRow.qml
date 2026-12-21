@@ -19,7 +19,7 @@ Basic.AbstractButton {
     hoverEnabled: true
     text: entry.title
     Accessible.name: entry.title
-    Accessible.description: meta.text + (entry.isNew ? ", unread" : "")
+    Accessible.description: entry.lines.concat([meta.text]).join(". ") + (entry.isNew ? ", unread" : "")
     onClicked: opened()
 
     background: Rectangle {
@@ -34,7 +34,7 @@ Basic.AbstractButton {
             x: row.px(14)
             y: row.px(12)
             box: row.px(16)
-            name: row.failure ? "warning" : row.entry.group === "done" ? "check" : "chat"
+            name: row.entry.choose ? "pull-request" : row.failure ? "warning" : row.entry.group === "done" ? "check" : "chat"
             color: row.offline ? FaifoTheme.t.textMuted : row.failure ? FaifoTheme.t.danger
                  : row.entry.group === "done" ? FaifoTheme.t.success : FaifoTheme.t.accentText
         }
@@ -51,11 +51,23 @@ Basic.AbstractButton {
                 color: FaifoTheme.t.textMain
                 text: row.entry.title
             }
+            Repeater {
+                model: row.entry.lines
+                FlowText {
+                    required property string modelData
+                    objectName: "attentionRequest-" + row.entry.key
+                    width: texts.width
+                    size: 13
+                    color: FaifoTheme.t.textMain
+                    text: modelData
+                }
+            }
             FlowText {
                 id: meta
                 width: parent.width
                 size: 12
-                text: [row.entry.detail, "@agent/" + row.entry.conversation, row.entry.repo, row.entry.machine, row.entry.when].join(" · ")
+                text: [row.entry.detail, row.entry.conversation && "@agent/" + row.entry.conversation, row.entry.repo, row.entry.machine, row.entry.when].filter(t => t).join(" · ")
+                      + (row.entry.more ? " · " + row.entry.more + " more in this conversation" : "")
                       + (row.entry.also.length ? " · Also asked in @agent/" + row.entry.also.join(", @agent/") : "")
             }
         }

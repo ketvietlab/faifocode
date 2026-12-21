@@ -46,7 +46,7 @@ and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
 ### Pull requests
 
 Use `--screen=workspace --state=pull-requests-all` for the Agent Workspace
-with all three fixture PRs visible. `pull-requests` opens the Open filter,
+with all three of its fixture PRs visible. `pull-requests` opens the Open filter,
 `pull-requests-empty` opens a conversation with no linked PRs, and
 `pull-requests-paused` shows the last known checks for a conversation with
 interrupted updates. Retry simulates the next CI result. Select a conversation
@@ -231,7 +231,7 @@ switch and the header against the toggle at each zoom (`Main.sidebarChecks`).
 
 ## Review and worktree flows
 
-Concept: six flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
+Concept: five flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
 the data, one model per flow holds the rules, and `WorkflowStore.qml` links them. The story is
 `@agent/8215` working on T-6 in the worktree `feat/pending-sync`, with pull request #418.
 Every send, setup, cleanup and rewind is simulated: the mock runs no command and changes
@@ -241,7 +241,7 @@ no file. "Mock events" in a flow plays the events and failures that a user canno
 |---|---|---|
 | Diff review to an agent | Git view of a conversation | `workspace`: `review`, `review-drafts`, `review-changed`, `review-failed`, `review-unconfirmed`, `review-sent` |
 | Attention | Sidebar, a repository's badge, View menu | `attention`: none, `offline`, `reconnected`, `empty` |
-| Pull request watch | Pull requests pane, under an open one | `workspace`: `watch`, `watch-watching`, `watch-limit`, `watch-yours`, `watch-merged` |
+| Pull requests in Attention | The same list | `attention`: `pull-requests`, `pull-requests-team`, `pull-requests-choose`, `pull-requests-merged` |
 | Worktree setup | Create worktree, a repository's menu, Settings → Worktree setup | `workspace`: `worktree`, `worktree-changed`, `worktree-running`, `worktree-failed`, `worktree-done`; `settings`: `worktree-setup` |
 | Worktrees | View menu, a repository's menu, Settings → Storage | `worktrees`: none, `selected`, `preview`, `results`, `offline` |
 | Turn history (rewind) | Open content, a conversation's menu | `workspace`: `rewind`, `rewind-ready`, `rewind-preview`, `rewind-failed`, `rewind-done` |
@@ -254,8 +254,12 @@ Quick search (⌘K) opens them too. Rules the models keep, each with a QtTest:
 - **Attention**: one entry for each decision ID, however often it is reported. Opening an entry does not
   answer or dismiss it; only a finished result is read once opened. Entries of an offline
   machine are read-only until it reconnects.
-- **Pull request watch**: 3 fix turns and 10 comment turns. Repeated and late events cost nothing. A push
-  by the user, or Take over, stops the agent. Handing back does not refill the turns.
+- **Pull requests in Attention**: a conversation has one entry. Checks, conflicts, reviews and new comments
+  update a line on it; they add no entry and no count, and the entry keeps its group and its
+  question. A conversation joins the list only when it is not there yet. Repeated events and
+  results for an older commit change nothing. Attention only tells and opens: it starts no agent turn,
+  writes nothing to GitHub and does not change what a team does. A request that serves two tasks
+  (#424) asks on the team's page which conversation it is for.
 - **Worktree setup**: an approval covers exactly the commands, script content, folder and
   machine it was given for. A retry starts at the command that failed.
 - **Worktrees**: work in progress, uncommitted files, unpushed commits, an open pull request or an offline machine
@@ -267,14 +271,15 @@ To walk through the whole story in one window, start without a state so nothing 
 
 1. Open **Offline settings** (`#8215`), choose **Git**, select lines in `SyncQueue.cpp`, add notes and send them.
 2. Click the repository's badge and answer or open what waits.
-3. In `#8215`, open **Pull requests**, choose **Watch this pull request** and play **Mock events** until it merges.
-4. Choose **Open worktrees**, select `feat/pending-sync` and clean it up.
+3. In **Attention**, play **Mock events** and see the pull requests change on their conversations, until #418 merges.
+4. Choose **View → Worktrees**, select `feat/pending-sync` and clean it up.
 
 ```sh
 FaifoCodeMock                                                  # the walk above
 FaifoCodeMock --screen=workspace --state=review                # one flow, from its start
+FaifoCodeMock --screen=attention --state=pull-requests-team
 FaifoCodeMock --screen=worktrees --state=results --dark
-QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|Attention|PrWatch|Worktree|Rewind|WorkflowStore'
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|Attention|PrStatus|Worktree|Rewind|WorkflowStore'
 ```
 
 `mock_flow_*` drive the flows with mouse and keyboard, in light at 1440 × 900 and in dark

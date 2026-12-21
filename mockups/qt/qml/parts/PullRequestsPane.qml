@@ -12,11 +12,8 @@ Basic.ScrollView {
     required property string scope
     required property string teamId
     required property string conversationNumber
-    // The app window, for the watch under each pull request (workflows/PrWatchModel).
+    // The app window, for the current state of each request (workflows/PrStatusModel).
     required property var window
-    readonly property var flows: window.flows
-    // Merged while it was watched: it stays listed, with the way to its worktree.
-    readonly property string mergedNow: Object.values(flows.watch.watches).filter(w => w.state === "Merged").map(w => w.number).join(",")
     readonly property bool compactGitHubAction: availableWidth < px(260)
     property bool showAll: false
     property string resumedConversation: ""
@@ -24,15 +21,13 @@ Basic.ScrollView {
                                         && Fixtures.pullRequestsInterrupted.includes(conversationNumber)
     readonly property var requests: {
         const seen = new Set()
-        const mergedNow = pane.mergedNow
-        return Fixtures.pullRequestsFor(teamId, conversationNumber).filter(request => {
+        return Fixtures.pullRequestsFor(teamId, conversationNumber).map(r => pane.window.flows.request(r)).filter(request => {
             const key = request.repo.toLowerCase() + "#" + request.number
             if (seen.has(key))
                 return false
             seen.add(key)
             return showAll || request.state === "Open"
-        }).map(request => mergedNow.split(",").includes(String(request.number))
-                          ? Object.assign({}, request, { state: "Merged", draft: false }) : request)
+        })
     }
     onScopeChanged: showAll = false
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
@@ -105,11 +100,9 @@ Basic.ScrollView {
                 required property var modelData
                 Layout.fillWidth: true
                 spacing: pane.px(4)
-                // With what the watch has seen since.
-                readonly property var live: pane.flows.request(modelData)
                 readonly property string githubUrl: "https://github.com/" + modelData.repo + "/pull/" + modelData.number
                 readonly property string checks: pane.resumedConversation === pane.conversationNumber
-                                                 && pane.conversationNumber !== "" ? "Passed" : live.checks
+                                                 && pane.conversationNumber !== "" ? "Passed" : modelData.checks
 
                 Rectangle {
                     Layout.fillWidth: true
@@ -154,9 +147,9 @@ Basic.ScrollView {
                             spacing: pane.px(6)
                             FaifoBadge {
                                 objectName: "pullRequestState" + row.modelData.number
-                                text: row.live.draft ? "Draft" : row.live.state
-                                tone: row.live.draft ? FaifoTheme.BadgeTone.Neutral
-                                    : row.live.state === "Merged" ? FaifoTheme.BadgeTone.Accent : FaifoTheme.BadgeTone.Success
+                                text: row.modelData.draft ? "Draft" : row.modelData.state
+                                tone: row.modelData.draft ? FaifoTheme.BadgeTone.Neutral
+                                    : row.modelData.state === "Merged" ? FaifoTheme.BadgeTone.Accent : FaifoTheme.BadgeTone.Success
                             }
                             FaifoBadge {
                                 objectName: "pullRequestChecks" + row.modelData.number
@@ -183,16 +176,6 @@ Basic.ScrollView {
                             github.open()
                         }
                     }
-                }
-                PrWatchCard {
-                    visible: !!entry && (row.live.state === "Open" || status === "merged")
-                    Layout.fillWidth: true
-                    Layout.topMargin: pane.px(6)
-                    Layout.bottomMargin: pane.px(6)
-                    watch: pane.flows.watch
-                    number: row.modelData.number
-                    onAgentRequested: number => pane.window.navigator.openAgent(number)
-                    onWorktreesRequested: pane.window.navigator.openWorktrees()
                 }
             }
         }

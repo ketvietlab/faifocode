@@ -12,10 +12,9 @@ TestCase {
     function test_the_fixture_agrees_with_itself() {
         const w = worktree("feat/pending-sync")
         const set = store.review.setOf("feat/pending-sync")
-        const watch = store.watch.of(418)
+        const pull = store.pulls.of(418)
         compare([w.request, w.agent, w.task], [set.request, set.owner, set.task])
-        compare([watch.agent, watch.worktree], [w.agent, w.branch])
-        compare(watch.head, set.review.commit)
+        compare([pull.target, pull.head], [w.agent, set.review.commit])
         compare([store.rewind.conversation, store.rewind.worktree], [w.agent, w.branch])
     }
     function test_an_offline_machine_shows_in_both_lists() {
@@ -34,8 +33,7 @@ TestCase {
         store.review.finishSending()
         compare(store.review.received["8215"].length, 1)
         verify(store.resources.reasonFor(worktree("feat/pending-sync")) !== "")
-        store.watch.setOn(418, true)
-        for (let i = 0; i < 12; ++i) store.watch.next_(418)
+        while (store.pulls.step()) {}
         compare(store.request({ number: 418, state: "Open", draft: true, checks: "Running" }).state, "Merged")
         compare(store.resources.reasonFor(worktree("feat/pending-sync")), "")
         verify(store.resources.toggle(worktree("feat/pending-sync").id))

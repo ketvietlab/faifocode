@@ -35,7 +35,9 @@ Basic.ScrollView {
             description: "Questions, failures and finished work that wait for you. Opening one does not answer it."
             stackActions: width < screen.px(560)
             FixtureMenu {
+                readonly property var next: screen.window.flows.pulls.nextEvent
                 events: [
+                    { text: next ? next.text : "No more pull request events", enabled: !!next, run: () => screen.window.flows.pulls.step() },
                     { text: "cinder-build goes offline", enabled: !screen.offlineMachines.length,
                       run: () => screen.attention.disconnect("Linux · cinder-build", "14:02") },
                     { text: "cinder-build reconnects", enabled: screen.offlineMachines.length > 0,

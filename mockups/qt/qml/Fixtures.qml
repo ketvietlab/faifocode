@@ -64,7 +64,15 @@ QtObject {
           title: "Verify queued uploads after reconnecting to the offline field library",
           state: "Open", checks: "Failed", task: "T-5", team: "release", conversations: ["4821", "8213"] },
         { repo: "cinder-labs/cinder-trail", number: 405, title: "Restore a saved note after restart",
-          state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821", "2035"] }
+          state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821", "2035"] },
+        // Linked to two tasks, so it belongs to no conversation until the user chooses one.
+        { repo: "cinder-labs/cinder-trail", number: 424, title: "Share the offline banner",
+          state: "Open", checks: "Running", task: "T-5, T-6", team: "release", conversations: [] },
+        // Conversations without a team.
+        { repo: "cinder-labs/cinder-trail", number: 430, title: "Hotfix 1.4.1",
+          state: "Open", checks: "Running", team: "", conversations: ["4822"] },
+        { repo: "cinder-labs/cinder-trail", number: 431, title: "Check atlas links before export",
+          state: "Open", checks: "Running", team: "", conversations: ["3372"] }
     ]
     readonly property var pullRequestsInterrupted: ["8213"]
     function pullRequestsFor(teamId, conversationNumber) {

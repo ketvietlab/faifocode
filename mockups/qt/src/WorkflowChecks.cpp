@@ -104,6 +104,7 @@ class Driver {
                 QTest::keyClick(m_window, letter.toLatin1());
     }
 
+    QObject* navigator() const { return m_window->property("navigator").value<QObject*>(); }
     QObject* flow(const char* name) const {
         auto* flows = m_window->property("flows").value<QObject*>();
         return flows ? flows->property(name).value<QObject*>() : nullptr;
@@ -307,42 +308,51 @@ void checkAttentionOffline(Driver& d) {
     d.waitFor("attentionCardQ-6188", false);
 }
 
-// Watching a pull request until it merges, then cleaning up the worktree it leaves.
-void checkWatch(Driver& d) {
+// Pull request events on the conversations' own entries, up to the merge that frees a worktree.
+void checkPullRequestStatus(Driver& d) {
     const auto events = [&d](int count) {
         for (int i = 0; i < count; ++i)
-            d.ask("watch", "it.next_(418)");
-        QTest::qWait(30);
+            d.ask("pulls", "it.step()");
     };
-    d.click("watchOn418");
-    events(2);
-    d.require(d.ask("watch", "it.of(418).fixTurns").toInt() == 1, "a repeated event costs nothing");
-    events(2);
-    d.require(d.ask("watch", "it.turns(418)").toInt() == 1, "a late event costs nothing");
-    d.click("watchPause418");
-    events(1);
-    d.require(d.ask("watch", "it.of(418).commentTurns").toInt() == 0, "paused wakes nobody");
-    d.click("watchResume418");
-    events(2);
-    d.require(d.ask("watch", "it.of(418).fixTurns").toInt() == 3, "fix turns");
-    events(1);
-    d.waitUntil([&] { return d.text("watchStatus418") == QStringLiteral("Turn limit reached"); },
-                "turn limit");
-    d.click("watchOnce418");
-    d.require(d.ask("watch", "it.of(418).extraTurns === 1 && it.status(418) === 'limit'").toBool(),
-              "one more turn by hand");
-    d.click("watchTakeOver418");
-    d.click("watchHandBack418");
-    d.require(d.ask("watch", "it.status(418)").toString() == QStringLiteral("limit"),
-              "handing back does not refill the turns");
-    events(1);
-    d.waitUntil([&] { return d.text("watchStatus418") == QStringLiteral("You have it"); },
-                "a push takes over");
-    events(3);
-    d.require(d.ask("watch", "it.turns(418)").toInt() == 4, "no turn after the takeover");
+    d.waitUntil(
+        [&] {
+            return d.text("attentionRequest-Q-4822") ==
+                   QString::fromUtf8("PR #430 · CI failed · 2 new comments");
+        },
+        "the question's entry has the pull request");
+    d.click("attention-chat-3372");
+    d.require(d.screen() == QStringLiteral("workspace") &&
+                  d.conversation() == QStringLiteral("3372"),
+              "a pull request opens its conversation");
+    d.waitFor("pullRequestChecks431");
+    d.require(d.text("pullRequestChecks431") == QStringLiteral("CI: Failed"), "the same state");
+    events(7);
+    d.click("nav-attention");
+    d.waitFor("attention-chat-8215");
+    d.require(
+        d.ask("attention", "it.entries.filter(e => e.conversation === '4822').length").toInt() == 1,
+        "one entry for a conversation");
+    d.click("attention-Q-4822");
+    d.require(d.conversation() == QStringLiteral("4822"), "back to the question");
+    d.waitFor("attentionCardQ-4822");
 
-    d.click("watchWorktrees418");
-    d.require(d.screen() == QStringLiteral("worktrees"), "from the merge to its worktree");
+    // Two tasks share #424: the team's page asks which conversation it is for.
+    d.click("nav-attention");
+    d.click("attention-choose-424");
+    d.require(d.screen() == QStringLiteral("teams"), "the choice is on the team's page");
+    d.waitFor("prTargetOpen");
+    d.require(!d.enabled("prTargetOpen"), "nothing is chosen for the user");
+    d.click("prTarget8215");
+    d.click("prTargetOpen");
+    d.require(d.conversation() == QStringLiteral("8215"), "the chosen conversation");
+    d.require(d.ask("attention", "it.find('choose-424') === null && "
+                                 "it.entries.filter(e => e.conversation === '8215').length === 1")
+                  .toBool(),
+              "both requests on one entry");
+
+    events(5);
+    d.require(d.ask("pulls", "it.of(418).state").toString() == QStringLiteral("Merged"), "merged");
+    QMetaObject::invokeMethod(d.navigator(), "openWorktrees", Q_ARG(QVariant, QString()));
     d.click("worktreeCheck-w-pending-sync");
     d.click("worktreePreview");
     d.click("cleanupConfirm");
@@ -467,7 +477,7 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("workspace/review"), checkReview},
         {QStringLiteral("attention/"), checkAttention},
         {QStringLiteral("attention/offline"), checkAttentionOffline},
-        {QStringLiteral("workspace/watch"), checkWatch},
+        {QStringLiteral("attention/pull-requests"), checkPullRequestStatus},
         {QStringLiteral("workspace/worktree"), checkWorktreeSetup},
         {QStringLiteral("settings/worktree-setup"), checkSetupSettings},
         {QStringLiteral("worktrees/"), checkWorktrees},

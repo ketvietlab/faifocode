@@ -12,12 +12,13 @@ QtObject {
     required property var teams
 
     // Workspace states, "<flow>" or "<flow>-<step>".
-    readonly property var workspaceFlows: ["review", "watch", "worktree", "rewind"]
+    readonly property var workspaceFlows: ["review", "worktree", "rewind"]
     readonly property var screenIds: [
         "workspace/review", "workspace/review-drafts", "workspace/review-changed", "workspace/review-failed",
         "workspace/review-unconfirmed", "workspace/review-sent",
         "attention", "attention/offline", "attention/reconnected", "attention/empty",
-        "workspace/watch", "workspace/watch-watching", "workspace/watch-limit", "workspace/watch-yours", "workspace/watch-merged",
+        "attention/pull-requests", "attention/pull-requests-team",
+        "attention/pull-requests-choose", "attention/pull-requests-merged",
         "workspace/worktree", "workspace/worktree-changed", "workspace/worktree-running", "workspace/worktree-failed",
         "workspace/worktree-done", "settings/worktree-setup",
         "worktrees", "worktrees/selected", "worktrees/preview", "worktrees/results", "worktrees/offline",
@@ -30,10 +31,6 @@ QtObject {
         const flow = parts[0]
         const step = parts.slice(1).join("-")
         store.load(flow === "worktree" ? "setup" : flow, step)
-        if (flow === "watch") {
-            openAgent(Data.storyAgent)
-            workspace.openContent("pullRequests")
-        }
         if (flow === "worktree") {
             openAgent("9410")
             if (step === "changed")
@@ -50,6 +47,17 @@ QtObject {
             workspace.setViewMode("git")
             workspace.sourceControl.selected = "SyncQueue.cpp"
         }
+    }
+
+    // A state of the inbox; "pull-requests-choose" goes on to the question on the team's page.
+    function showAttention(state) {
+        store.load("attention", state)
+        if (state === "pull-requests-choose")
+            Qt.callLater(() => openAttention("choose-424"))
+    }
+    function closeDialogs() {
+        app.createWorktreeDialog.close()
+        app.prTargetDialog.close()
     }
 
     function openAgent(number, repository) {
@@ -70,12 +78,16 @@ QtObject {
             return
         if (entry.team) {
             app.openTeam(entry.team)
+            if (entry.choose)
+                app.prTargetDialog.ask(entry.choose)
             return
         }
         openAgent(entry.conversation, entry.repo)
         workspace.setViewMode("chat")
         if (entry.report)
             workspace.openContent("report")
+        else if (entry.request)
+            workspace.openContent("pullRequests")
         else
             workspace.showTranscriptEnd()
     }

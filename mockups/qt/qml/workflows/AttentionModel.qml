@@ -22,18 +22,57 @@ QtObject {
         { id: "check", title: "To check" },
         { id: "done", title: "Finished, unread" }
     ]
+    // Pull request state (PrStatusModel), shown on the entry of the conversation it belongs to.
+    property var pulls: null
+    // One entry for a decision and one for a conversation, led by its most urgent fact. A pull
+    // request adds a line to that entry, and an entry only when the conversation has none.
     readonly property var entries: {
         const byKey = ({})
+        const byChat = ({})
         const result = []
+        const rank = e => groups.findIndex(g => g.id === e.group)
         for (const item of items) {
             const key = keyOf(item)
             if (byKey[key]) {
                 byKey[key].also = byKey[key].also.concat([item.conversation])
                 continue
             }
-            byKey[key] = Object.assign({}, item, { key: key, also: [], isNew: !seen[key] })
-            result.push(byKey[key])
+            const entry = Object.assign({}, item, { key: key, also: [], more: 0, requests: [], lines: [] })
+            byKey[key] = entry
+            const chat = item.team ? "" : item.repo + "/" + item.conversation
+            const first = byChat[chat]
+            if (chat && first) {
+                if (rank(entry) < rank(first)) {
+                    entry.more = first.more + 1
+                    result[result.indexOf(first)] = entry
+                    byChat[chat] = entry
+                } else {
+                    first.more += 1
+                }
+                continue
+            }
+            if (chat) byChat[chat] = entry
+            result.push(entry)
         }
+        for (const r of pulls ? pulls.open : []) {
+            if (!r.target) {
+                if (pulls.listed(r))
+                    result.push({ key: "choose-" + r.number, group: "check", choose: r.number, team: r.team, repo: r.repo, machine: r.machine,
+                                  conversation: "", title: "Which conversation is #" + r.number + " for?", detail: r.teamTitle,
+                                  when: "Now", also: [], more: 0, requests: [r.number], lines: [pulls.line(r)] })
+                continue
+            }
+            const chat = r.repo + "/" + r.target
+            if (!byChat[chat]) {
+                if (!pulls.listed(r)) continue
+                byChat[chat] = { key: "chat-" + r.target, group: "check", request: true, repo: r.repo, machine: r.machine, conversation: r.target,
+                                 title: r.conversationTitle, detail: "", when: "Now", also: [], more: 0, requests: [], lines: [] }
+                result.push(byChat[chat])
+            }
+            byChat[chat].requests.push(r.number)
+            byChat[chat].lines.push(pulls.line(r))
+        }
+        for (const e of result) e.isNew = !seen[e.key]
         return result
     }
 
@@ -79,6 +118,7 @@ QtObject {
         next[key] = true
         seen = next
         if (entry.group === "done") items = items.filter(i => keyOf(i) !== key)
+        if (pulls && entry.conversation && !entry.team) pulls.read(entry.repo, entry.conversation)
         return entry
     }
     // Opening a conversation reads what it holds. A team's decision is on the team's page, so
@@ -87,6 +127,14 @@ QtObject {
         for (const e of entries.filter(e => e.repo === repoName && e.conversation === number && !e.team))
             view(e.key)
     }
+    // A pull request changed: its conversation's entry is unread again.
+    function unread(number) {
+        const entry = entries.find(e => e.requests.includes(number))
+        if (!entry || !seen[entry.key]) return
+        const next = Object.assign({}, seen)
+        delete next[entry.key]
+        seen = next
+    }
     function hasResult(repoName, number) {
         return entries.some(e => e.group === "done" && e.repo === repoName && e.conversation === number)
     }
@@ -94,7 +142,7 @@ QtObject {
         return Object.keys(answered).map(id => answered[id]).filter(a => a.card && a.conversation === number)
     }
     function answer(decisionId, option) {
-        const entry = entries.find(e => e.decisionId === decisionId)
+        const entry = items.find(i => i.decisionId === decisionId)
         if (!entry || !String(option || "").trim() || offline[entry.machine]) return false
         const next = Object.assign({}, answered)
         next[decisionId] = { option: String(option).trim(), title: entry.title, conversation: entry.conversation, card: !!entry.card }
@@ -103,10 +151,12 @@ QtObject {
         log = log.concat([decisionId + ": " + option])
         return true
     }
-    // A failure leaves the list when the user retries or dismisses it.
+    // A failure leaves the list when the user retries or dismisses it. For a pull request this only
+    // hides the notice until something new happens.
     function resolve(key) {
         const entry = find(key)
         if (!entry || entry.group !== "check" || offline[entry.machine]) return false
+        if (entry.requests.length) pulls.dismiss(entry.requests)
         items = items.filter(i => keyOf(i) !== key)
         return true
     }
