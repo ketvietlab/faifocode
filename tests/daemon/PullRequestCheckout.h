@@ -73,15 +73,19 @@ esac
     void unlist() { QFile::remove(directory_.filePath("list.json")); }
 
     // What the batch says of #4 at a commit.
-    void review(const QString& commit, const QString& mergeable) {
+    void review(const QString& commit, const QString& mergeable,
+                const QString& decision = QStringLiteral("CHANGES_REQUESTED")) {
         auto node = facts(4, commit);
-        node.insert("reviewDecision", "CHANGES_REQUESTED");
+        node.insert("reviewDecision", decision);
         node.insert("mergeable", mergeable);
         node.insert("comments", nodes({comment("2026-12-20T10:00:00Z")}));
         write("graphql.json",
               QJsonDocument(
                   QJsonObject{{"data", QJsonObject{{"repository", QJsonObject{{"p0", node}}}}}}));
     }
+
+    // The batch fails; the state and checks can still be read.
+    void unreview() { QFile::remove(directory_.filePath("graphql.json")); }
 
     [[nodiscard]] QJsonObject read() const {
         return workspace_pull_requests::read(directory_.path(), {}, nullptr,

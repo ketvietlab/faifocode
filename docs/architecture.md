@@ -695,7 +695,8 @@ badge uses the rollup when GitHub reports no matching workflow run. The desktop
 marks paused updates and discards responses that arrive after the user changes scope. Work report
 is available in Open content and from its transcript card. A row also carries `review`
 (`approved`, `changes_requested` or empty), `conflict` and `comment_times` (UTC, oldest first) when
-GitHub's answer had them; a missing field means it is not known. `read_at` is when GitHub was asked,
+GitHub's answer had them; a missing field means it is not known, and a reader keeps what it knew of
+the same commit. `read_at` is when GitHub was asked,
 in ms. A snapshot whose last read lacks those facts for any row is `stale`; an open pull request
 whose conflict GitHub has not worked out yet is one. `checks_verified` then says that every state
 and check was read, and the list shows no pause. A pull request that one read could not

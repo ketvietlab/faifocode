@@ -86,6 +86,12 @@ says which commit it is at (`head_commit`), also when GitHub could not be asked.
 that was verified is not taken for one that read nothing: the page drops what is no longer linked
 and every row of a commit the checkout has left, also after the Engine started again.
 
+The same holds for each fact of a row. An Engine that started again no longer has the review, the
+conflict and the comments it once read, so the page fills in the ones a row came without: from its
+own last row, or from another scope that read the pull request. A review and a conflict count for
+their commit alone. An answer that has the fact replaces it, also when it says there is none. The
+team monitor's checks are `stale` too until a full read has succeeded.
+
 ### A failed job is answered by its replacement only
 
 A failed, timed out or interrupted job stops counting when a later job of the same work ended;

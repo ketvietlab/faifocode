@@ -141,6 +141,14 @@ class PullRequestFactsTest final : public QObject {
         const auto late =
             mergeTeamMonitor(full, links, {url}, {row(QString(40, u'b'), {{"read_at", 1500}})});
         QCOMPARE(late, full);
+        // Before the first full read, or while none succeeds, there is nothing it could rely on.
+        for (const auto& unread : {QJsonObject{}, QJsonObject{{"freshness", "unavailable"}}}) {
+            const auto alone = mergeTeamMonitor(unread, links, {url}, {row(head)});
+            QCOMPARE(alone.value("freshness").toString(), QStringLiteral("stale"));
+            QVERIFY(alone.value("checks_verified").toBool());
+            const auto again = mergeTeamMonitor(alone, links, {url}, {row(head)});
+            QCOMPARE(again.value("freshness").toString(), QStringLiteral("stale"));
+        }
         // Reading the same again is no change to announce.
         QVERIFY(sameFacts(partial, checks));
         QVERIFY(!sameFacts(partial, full));

@@ -14,10 +14,15 @@ namespace {
 
 // The rows after an answer. A snapshot has `rows`, also when it has none to show: what it leaves
 // out is gone, unless it names it as `unanswered`. The Engine may have started after `before` was
-// read and then knows less. Rows of a commit the checkout has left are dropped in any case.
+// read and then knows less: a row it read without the review, the conflict or the comments keeps
+// the ones known here. Rows of a commit the checkout has left are dropped in any case.
 QList<WorkspacePullRequest> settled(const QList<WorkspacePullRequest>& before,
                                     const QJsonObject& reply, const bool current) {
-    const auto rows = readWorkspacePullRequests(reply.value(QStringLiteral("rows")).toArray());
+    auto rows = readWorkspacePullRequests(reply.value(QStringLiteral("rows")).toArray());
+    for (auto& row : rows)
+        for (const auto& known : before)
+            if (pullRequestKey(known) == pullRequestKey(row))
+                fillUnread(row, known);
     if (current)
         return rows;
     const auto names = [](const QString& repository, const qint64 number) {

@@ -462,7 +462,9 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
         return snapshot;
 
     // The monitor reads the checks alone: it cannot make up for a review that was not read.
-    const bool partial = snapshot.value(partialFacts).toBool() && anyLacksFacts(rows);
+    // Nor for a full read that has not succeeded yet, as after the Engine started.
+    const bool unread = !snapshot.contains("rows");
+    const bool partial = (unread || snapshot.value(partialFacts).toBool()) && anyLacksFacts(rows);
     if (rows.size() == requested.size() && requested == expected && !partial)
         return {{"rows", keepKnown(snapshot.value("rows").toArray(), rows)},
                 {"freshness", "current"}};
@@ -477,9 +479,14 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
         result.remove(unansweredLinks);
     else
         result.insert(unansweredLinks, left);
-    if (rows.size() < requested.size() || snapshot.isEmpty()) {
+    if (rows.size() < requested.size() || unread) {
         result.insert("freshness", "stale");
         result.remove(checksVerified);
+    }
+    if (unread && partial) {
+        result.insert(partialFacts, true);
+        if (left.isEmpty())
+            result.insert(checksVerified, true);
     }
     return result;
 }

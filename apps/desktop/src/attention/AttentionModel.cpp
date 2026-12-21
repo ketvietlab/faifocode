@@ -11,6 +11,7 @@
 #include <QTimeZone>
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <tuple>
 
@@ -240,9 +241,9 @@ class Projection final {
         QStringList detail;
         if (request.ci == WorkspacePullRequest::Ci::Failed)
             detail.append(Text::tr("CI failed"));
-        if (request.conflict)
+        if (request.conflict.value_or(false))
             detail.append(Text::tr("Conflicts"));
-        if (request.changesRequested)
+        if (request.changesRequested.value_or(false))
             detail.append(Text::tr("Changes requested"));
         if (const int comments = memory_.newComments(key, request.commentTimes); comments > 0)
             detail.append(comments == 1 ? Text::tr("1 new comment")
@@ -302,7 +303,17 @@ class Projection final {
         for (const QString& key : std::as_const(keys)) {
             const QList<Reading>& known = readings[key];
             const Reading latest = chosen(known);
-            auto fact = pullRequestFact(*latest.request, latest.scope->stale);
+            // What the chosen reading could not tell, the latest of the others that could does.
+            auto others = known;
+            std::ranges::stable_sort(others, std::ranges::greater{}, [](const Reading& reading) {
+                return reading.request->readAt;
+            });
+            auto request = *latest.request;
+            bool stale = latest.scope->stale;
+            for (const Reading& other : std::as_const(others))
+                if (fillUnread(request, *other.request))
+                    stale = stale || other.scope->stale;
+            auto fact = pullRequestFact(request, stale);
             if (!fact)
                 continue;
             // It belongs where the chosen commit is: a checkout still at an older one has other
@@ -438,6 +449,24 @@ qint64 Entry::at() const {
 
 QString pullRequestKey(const WorkspacePullRequest& request) {
     return QStringLiteral("%1#%2").arg(request.repository.toLower()).arg(request.number);
+}
+
+bool fillUnread(WorkspacePullRequest& request, const WorkspacePullRequest& known) {
+    bool filled = false;
+    const auto fill = [&](std::optional<bool> WorkspacePullRequest::* fact) {
+        if (request.*fact || !(known.*fact) || request.head != known.head)
+            return;
+        request.*fact = known.*fact;
+        filled = true;
+    };
+    fill(&WorkspacePullRequest::conflict);
+    fill(&WorkspacePullRequest::changesRequested);
+    if (!request.commentsKnown && known.commentsKnown) {
+        request.commentsKnown = true;
+        request.commentTimes = known.commentTimes;
+        filled = true;
+    }
+    return filled;
 }
 
 QList<Entry> project(const Source& source, const QList<PullRequestScope>& pullRequests,

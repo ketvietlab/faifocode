@@ -324,6 +324,35 @@ class AttentionModelTest final : public QObject {
         }
     }
 
+    // The later reading of one commit came without the conflict, which the earlier one has. A
+    // reading of another commit has nothing to add but the comments.
+    void aLaterReadingWithoutTheConflictDoesNotHideIt() {
+        const SidebarTeam folder{
+            .id = "7", .name = "Checkout", .members = {conversation("dev1", "Dev 1")}};
+        const auto source = sourceOf({repository("/work/shop", {}, {folder})},
+                                     {team("7", {task("T-2", "dev1", "4")})});
+        auto recorded = pullRequest(4, "abc", {"T-2"});
+        recorded.readAt = 1000;
+        recorded.conflict = true;
+        recorded.changesRequested = false;
+        auto found = pullRequest(4, "abc");
+        found.readAt = 2000;
+        const auto list = [&] {
+            return project(source,
+                           {{.teamId = "7", .rows = {recorded}, .stale = true},
+                            {.checkout = "/work/shop", .rows = {found}, .stale = true}},
+                           Memory());
+        };
+        QCOMPARE(list().size(), 1);
+        QCOMPARE(list().constFirst().primary().detail, QStringLiteral("Conflicts"));
+        QVERIFY(list().constFirst().primary().stale);
+        found.conflict = false;
+        QCOMPARE(list().size(), 0);
+        found.conflict.reset();
+        found.head = "def";
+        QCOMPARE(list().size(), 0);
+    }
+
     // Two checkouts of no team name #4 at two commits: it waits in the conversation whose
     // checkout has the commit that was chosen, whichever checkout is listed first.
     void aPullRequestFollowsTheCheckoutOfItsCommit_data() {

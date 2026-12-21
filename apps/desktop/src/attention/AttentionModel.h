@@ -122,4 +122,9 @@ struct FollowedScope final {
 // "owner/name#4", in lower case.
 [[nodiscard]] QString pullRequestKey(const WorkspacePullRequest& request);
 
+// Gives `request` what it was read without and `known`, another reading of the same pull request,
+// has: the review and the conflict of the same commit, and the comments. False when that is
+// nothing.
+bool fillUnread(WorkspacePullRequest& request, const WorkspacePullRequest& known);
+
 } // namespace faifocode::attention

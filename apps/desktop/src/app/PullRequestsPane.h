@@ -6,6 +6,8 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <optional>
+
 class QResizeEvent;
 class QScrollArea;
 class QVBoxLayout;
@@ -29,8 +31,9 @@ struct WorkspacePullRequest {
     bool draft{false};
     // For Attention; the pane links to GitHub, which says these itself. `commentTimes` are when
     // other people commented, UTC, oldest first; `commentsKnown` is false when nobody read them.
-    bool conflict{false};
-    bool changesRequested{false};
+    // An empty conflict or review was not read either, which is not the same as none.
+    std::optional<bool> conflict;
+    std::optional<bool> changesRequested;
     bool commentsKnown{false};
     QStringList commentTimes;
     // When the Engine asked GitHub for this row, in ms; 0 when it did not say.

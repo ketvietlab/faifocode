@@ -45,6 +45,13 @@ class Followed final {
         std::ranges::sort(result);
         return result;
     }
+    // The only row; an empty one when there is another number of them.
+    [[nodiscard]] WorkspacePullRequest row() const {
+        const auto scopes = tracker_.scopes();
+        return scopes.size() == 1 && scopes.constFirst().rows.size() == 1
+                   ? scopes.constFirst().rows.constFirst()
+                   : WorkspacePullRequest{};
+    }
     [[nodiscard]] bool stale() const {
         const auto scopes = tracker_.scopes();
         return !scopes.isEmpty() && scopes.constFirst().stale;
@@ -130,6 +137,88 @@ class AttentionPullRequestReadsTest final : public QObject {
         checkout.list({});
         followed.take(checkout.read());
         QCOMPARE(followed.numbers(), Numbers{});
+    }
+
+    // The state and checks were read and the review, the conflict and the comments were not. What
+    // was verified of the same commit stays, as stale, until an answer says otherwise.
+    void whatARowWasReadWithoutStays_data() { restarted_data(); }
+    void whatARowWasReadWithoutStays() {
+        QFETCH(const bool, restarted);
+        using Known = std::optional<bool>;
+        const QStringList times{"2026-12-20T10:00:00Z"};
+        Checkout checkout;
+        Followed followed(conversation);
+        const auto take = [&] {
+            if (restarted)
+                followed.restartEngine();
+            followed.take(checkout.read());
+        };
+        checkout.list({4});
+        checkout.review(checkout.head, "CONFLICTING");
+        take();
+        QVERIFY(!followed.stale());
+
+        checkout.unreview();
+        for (int read = 0; read < 2; ++read) {
+            take();
+            QCOMPARE(followed.row().conflict, Known(true));
+            QCOMPARE(followed.row().changesRequested, Known(true));
+            QCOMPARE(followed.row().commentTimes, times);
+            QCOMPARE(followed.row().ci, WorkspacePullRequest::Ci::Passed);
+            QVERIFY(followed.stale());
+        }
+
+        // Each fact by itself: the review was withdrawn, the conflict is still being worked out.
+        checkout.review(checkout.head, "UNKNOWN", {});
+        take();
+        QCOMPARE(followed.row().conflict, Known(true));
+        QCOMPARE(followed.row().changesRequested, Known(false));
+        QVERIFY(followed.stale());
+        checkout.review(checkout.head, "MERGEABLE", {});
+        take();
+        QCOMPARE(followed.row().conflict, Known(false));
+        QVERIFY(!followed.stale());
+        // Nor does a verified "none" turn back into what was known before it.
+        checkout.unreview();
+        take();
+        QCOMPARE(followed.row().conflict, Known(false));
+        QCOMPARE(followed.row().changesRequested, Known(false));
+
+        // Another commit: the review and the conflict of the old one say nothing about it.
+        checkout.review(checkout.head, "CONFLICTING");
+        take();
+        QCOMPARE(followed.row().conflict, Known(true));
+        checkout.commit();
+        checkout.list({4});
+        checkout.unreview();
+        take();
+        QCOMPARE(followed.row().head, checkout.head);
+        QCOMPARE(followed.row().conflict, Known());
+        QCOMPARE(followed.row().changesRequested, Known());
+        QCOMPARE(followed.row().commentTimes, times);
+    }
+
+    // After a start the team monitor, which reads the checks alone, may answer before a full read.
+    void theMonitorAloneTakesNothingAway() {
+        Checkout checkout;
+        Followed followed({"team:7", "team", "7", {}});
+        checkout.list({4});
+        checkout.review(checkout.head, "CONFLICTING");
+        const auto whole = checkout.readTeam({4});
+        followed.take(whole);
+        QCOMPARE(followed.row().conflict, std::optional<bool>(true));
+
+        auto checks = whole.value("rows").toArray().first().toObject();
+        for (const auto* field : {"review", "conflict", "comment_times"})
+            checks.remove(QLatin1String(field));
+        const QString url = "https://github.com/octo/widgets/pull/4";
+        followed.restartEngine();
+        followed.take(
+            daemon::workspace_pull_requests::mergeTeamMonitor({}, {{.url = url}}, {url}, {checks}));
+        QCOMPARE(followed.row().conflict, std::optional<bool>(true));
+        QCOMPARE(followed.row().changesRequested, std::optional<bool>(true));
+        QCOMPARE(followed.row().commentTimes.size(), 1);
+        QVERIFY(followed.stale());
     }
 
     // GitHub cannot be asked at all. The checkout still says which commit it is at.

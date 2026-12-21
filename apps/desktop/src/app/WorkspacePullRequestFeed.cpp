@@ -49,12 +49,13 @@ QList<WorkspacePullRequest> readWorkspacePullRequests(const QJsonArray& rows) {
                                                                                   : State::Closed,
                                      .ci = ciState(row.value(QStringLiteral("ci")).toString()),
                                      .draft = row.value(QStringLiteral("draft")).toBool(),
-                                     .conflict = row.value(QStringLiteral("conflict")).toBool(),
-                                     .changesRequested =
-                                         row.value(QStringLiteral("review")).toString() ==
-                                         QStringLiteral("changes_requested"),
                                      .commentsKnown = row.contains(QStringLiteral("comment_times")),
                                      .readAt = row.value(QStringLiteral("read_at")).toInteger()};
+        if (row.contains(QStringLiteral("conflict")))
+            request.conflict = row.value(QStringLiteral("conflict")).toBool();
+        if (row.contains(QStringLiteral("review")))
+            request.changesRequested = row.value(QStringLiteral("review")).toString() ==
+                                       QStringLiteral("changes_requested");
         for (const auto& time : row.value(QStringLiteral("comment_times")).toArray())
             request.commentTimes.append(time.toString());
         for (const auto& task : row.value(QStringLiteral("tasks")).toArray())
