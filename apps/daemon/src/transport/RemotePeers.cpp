@@ -130,13 +130,19 @@ bool RemotePeers::authorized(const QString& id, const QJsonObject& command) cons
     // the session.create capability as they do through the relay.
     const bool creating = kind == "worktree.branches.read" ||
                           kind == "worktree.configuration.read" || kind == "session.prepare";
-    const auto expected = kind.startsWith("workspace.files.") || kind == "session.resource.resolve"
-                              ? QStringLiteral("workspace.files.read")
-                          : creating ? QStringLiteral("session.create")
-                                     : kind;
+    // ADR 0116 §2: a team command names `teams.read` or `teams.write`; which one its kind needs
+    // is checked where it is opened, as for the mailbox.
+    const bool team = kind.startsWith("team.");
+    const auto named = command.value("capability").toString();
+    const auto expected =
+        kind.startsWith("workspace.files.") || kind == "session.resource.resolve"
+            ? QStringLiteral("workspace.files.read")
+        : creating ? QStringLiteral("session.create")
+        : team && (named == QStringLiteral("teams.read") || named == QStringLiteral("teams.write"))
+            ? named
+            : kind;
     const auto content = command.value("content").toObject();
-    // ADR 0116 §2: team commands travel only through the mailbox in this version.
-    return !kind.isEmpty() && kind != "session.delete" && !kind.startsWith("team.") &&
+    return !kind.isEmpty() && kind != "session.delete" && !(team && expected == kind) &&
            command.value("id").toString().size() <= 128 &&
            !command.value("id").toString().isEmpty() &&
            !command.value("idempotencyKey").toString().isEmpty() &&
@@ -200,9 +206,16 @@ void RemotePeers::receive(const QString& id, Channel channel, const QByteArray& 
         for (const auto& otherId : peers_.keys())
             if (otherId != id && peers_.value(otherId)->device == peer->device)
                 close(otherId, "superseded");
+        // ADR 0116 §2: the phone sends team commands on this link only when its grant holds
+        // a team capability; otherwise one would close the link.
+        const auto granted = peer->grant.value("capabilities").toArray();
+        QJsonArray offered{"transport.webrtc/1"};
+        if (granted.contains(QStringLiteral("teams.read")) ||
+            granted.contains(QStringLiteral("teams.write")))
+            offered.append(QStringLiteral("teams.remote/1"));
         send(id, {{"type", "welcome"},
                   {"connectionId", id},
-                  {"capabilities", QJsonArray{"transport.webrtc/1"}},
+                  {"capabilities", offered},
                   {"daemonVersion", FAIFOCODE_PRODUCT_VERSION}});
     } else if (type == "command") {
         auto command = frame.value("command").toObject();

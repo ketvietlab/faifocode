@@ -50,8 +50,8 @@ that does not know a team kind answers `unknown_operation`, as it does today.
 
 ### 2. Transport: one command, sealed to the Mac, answered to the device
 
-Every team read and every team change is a durable mailbox command, as the peer protocol
-describes them.
+Every team read and every team change is a command of the peer protocol, sealed as below,
+carried by the peer connection when one is open and by the durable mailbox otherwise.
 
 - **Command kind.** The kind is the name of the daemon's local `team.*` request
   (ADR 0114 §Protocol). The cloud layer forwards the decrypted payload to that request
@@ -79,10 +79,16 @@ describes them.
 - **Route.** The phone posts to `POST /v2/mobile/machines/{machineId}/team-commands` and
   reads the result at `GET /v2/mobile/commands/{commandId}`. The daemon claims team
   commands with `/v2/commands:poll`, like every other command.
-- **Mailbox only in this version.** Team commands do not go over the peer
-  connection, because their results are small and rare. Carrying them on the peer
-  connection later needs no protocol change, since the grant of the peer protocol already holds
-  what the checks need.
+- **Peer connection first, mailbox second** (amended 2026-12-21). A phone with an open peer
+  connection to the Mac sends a team command over it, the same sealed command with the same
+  id, and falls back to the mailbox when the link is not ready or brings no result. The relay
+  adds `teams.read` and `teams.write` to the peer grant only when the machine enables
+  `teams.remote/1` and the device lists it, the mailbox's own rule. The daemon accepts a team
+  command on a peer connection only under a capability the grant holds, then applies every
+  check of §5 as for the mailbox. The daemon lists `teams.remote/1` in its welcome on such a link, and the phone sends team commands only on a link that lists it. A change delivered on both paths runs once: the daemon
+  answers the second delivery with the result it kept for that message. The first version
+  carried team commands on the mailbox only; on a link already open, reads took the relay's
+  poll round trip for no reason.
 - **Capability field.** It is `teams.read` for the reads of §4 and `teams.write` for the
   changes.
 
