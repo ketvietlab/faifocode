@@ -333,6 +333,61 @@ class ManualCompactionTest final : public QObject {
         QCOMPARE(run.stored(session).threadId, thread);
     }
 
+    // After an engine restart Codex reopens the thread before the command can be written. What
+    // happens to the conversation meanwhile decides whether it is still written.
+    void aChangeWhileTheCompactionIsPrepared_data() {
+        QTest::addColumn<QString>("change");
+        QTest::newRow("stopped") << QString("stop");
+        QTest::newRow("other provider asked for") << QString("provider");
+        QTest::newRow("deleted") << QString("delete");
+    }
+    void aChangeWhileTheCompactionIsPrepared() {
+        QFETCH(QString, change);
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn("codex", "first", session));
+        const auto before = run.stored(session);
+        run.fixture.codex->stop();
+        run.fixture.restart();
+        run.useClock();
+        QVERIFY(run.compact(session).value("ok").toBool());
+        QCOMPARE(run.sent("codex"), 0);
+        const auto command = [&](const QString& type, const QJsonObject& payload = {}) {
+            return run.fixture.host->handleCommand(agent_test::request(type, payload, session, 1),
+                                                   "desktop-test");
+        };
+        if (change == "provider") {
+            const auto refused = command(
+                "session.start_turn",
+                {{"prompt", "move"},
+                 {"options", QJsonObject{{"provider", "claude"}, {"permission", "read-only"}}}});
+            QVERIFY2(!refused.value("ok").toBool(), qPrintable(agent_test::text(refused)));
+            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+            QCOMPARE(run.sent("codex"), 1);
+            QCOMPARE(run.stored(session).adapter, before.adapter);
+            QCOMPARE(run.stored(session).threadId, before.threadId);
+            QVERIFY(!agent_test::logText(run.fixture.claudeLog).contains("turn:"));
+            return;
+        }
+        if (change == "delete") {
+            (void)command("session.delete");
+            QTest::qWait(500);
+            QCOMPARE(run.sent("codex"), 0);
+            return;
+        }
+        QVERIFY(command("session.interrupt").value("ok").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        QCOMPARE(run.compactions(session, "manual").size(), 1);
+        QCOMPARE(run.compactions(session, "manual").first().value("status"),
+                 QJsonValue("interrupted"));
+        QCOMPARE(run.fixture.count(session, "runtime.error"), 0);
+        QVERIFY(run.turn("codex", "second", session));
+        QCOMPARE(run.sent("codex"), 0);
+        QCOMPARE(run.stored(session).threadId, before.threadId);
+    }
+
     void refusesWithAReason() {
         Run run;
         QVERIFY(run.open());

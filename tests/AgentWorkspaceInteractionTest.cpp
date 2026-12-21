@@ -980,9 +980,13 @@ void AgentWorkspaceViewTest::usageLimitsPopover() {
     QVERIFY(QMetaObject::invokeMethod(popup, "toggleFromAnchor"));
     QTRY_VERIFY(popup->property("visible").toBool());
     QSignalSpy submitted(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
+    auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
+    QVERIFY(prompt);
+    prompt->setProperty("text", "An unsent draft");
     QVERIFY(QMetaObject::invokeMethod(compact, "clicked"));
     QCOMPARE(submitted.count(), 1);
     QCOMPARE(submitted.constFirst().at(0).toString(), QStringLiteral("/compact"));
+    QCOMPARE(prompt->property("text").toString(), QStringLiteral("An unsent draft"));
 }
 
 void AgentWorkspaceViewTest::heldMessageNoticeRendersInTranscript() {
