@@ -723,7 +723,9 @@ class ManualCompactionTest final : public QObject {
         const auto result = compaction ? run.compact() : run.start("second");
         QVERIFY2(result.value("ok").toBool(), qPrintable(agent_test::text(result)));
         QTRY_COMPARE_WITH_TIMEOUT(run.payloads("runtime.error").size(), 1, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(run.ready(), 5000);
+        // Only a failed compaction leaves the conversation as if it had not run.
+        QTRY_COMPARE_WITH_TIMEOUT(storedSession(*run.journal, run.session)->state,
+                                  QString(compaction ? "ready" : "failed"), 5000);
         QCOMPARE(run.reopened(), 1);
         QVERIFY(!run.offered());
         QVERIFY(!announced());
