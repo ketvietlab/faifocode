@@ -288,8 +288,8 @@ void checkRequestDiff(Driver& d) {
     d.type("Test the count.");
     d.click("reviewNoteSave");
     d.waitFor("reviewNoten2");
-    d.require(d.ask("review", "it.notesOf('cinder-labs/cinder-trail#418').length === 2 && "
-                              "it.notesOf('cinder-labs/cinder-trail#427').length === 0 && "
+    d.require(d.ask("review", "it.notesOf('cinder-labs/cinder-trail #418').length === 2 && "
+                              "it.notesOf('cinder-labs/cinder-trail #427').length === 0 && "
                               "it.notesOf('feat/pending-sync').length === 0")
                   .toBool(),
               "notes stay with their pull request");
@@ -319,7 +319,7 @@ void checkRequestDiff(Driver& d) {
                    QStringLiteral("cinder-labs/cinder-trail #418 at commit e77a013");
         },
         "the preview names the request and its commit");
-    d.require(d.ask("review", "it.targetOf('cinder-labs/cinder-trail#418').number").toString() ==
+    d.require(d.ask("review", "it.targetOf('cinder-labs/cinder-trail #418').number").toString() ==
                   QStringLiteral("8215"),
               "the Developer gets the notes");
     d.click("reviewSend");
@@ -508,6 +508,19 @@ void checkWorktreeSetup(Driver& d) {
     d.click("buildStart");
     d.waitFor("setupStep1");
     d.click("setupClose");
+
+    // A branch that a conversation works on has a worktree, also when no list of them names it.
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/offline-onboarding")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, false));
+    d.click("worktreeCreate");
+    d.require(d.find("worktreeCreate") && d.dialog("createWorktree")
+                                              ->property("branchProblem")
+                                              .toString()
+                                              .contains(QStringLiteral("already exists")),
+              "a conversation's branch is taken");
+    d.key(Qt::Key_Escape);
+    d.waitFor("worktreeCreate", false);
 
     // The picker's repository, not the open one.
     QMetaObject::invokeMethod(d.picker(), "open");

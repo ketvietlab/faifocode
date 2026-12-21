@@ -253,7 +253,7 @@ Quick search (⌘K) opens all but the two diff reviews. Rules the models keep, e
 
 - **Diff review**: notes wait as drafts for one conversation. A note whose lines changed blocks the
   batch until the user selects lines again. A failed send keeps the drafts, and a retry has the
-  same batch ID, so it arrives once. The team's own task review does not change.
+  same batch ID, so it arrives once. Batches of several diffs can be on their way at once. The team's own task review does not change.
 - **Diff of a pull request**: what lies between the two ends of the request, from
   `PullRequestData.js`, never a worktree's files. The header names the repository, the number and the
   commit. Notes belong to the request and the commit they were written on, apart from those on the
@@ -294,7 +294,8 @@ Quick search (⌘K) opens all but the two diff reviews. Rules the models keep, e
 - **Worktrees**: work in progress, notes that are not sent, uncommitted files, unpushed commits, an open pull request or an offline machine
   keeps a worktree. Cleanup checks each one again and reports a result for each.
 - **Turn history**: files that the user changed stay. The other files all change or none
-  do, and the rewind can be undone. Once the worktree is cleaned up there is nothing to go back to.
+  do, and the rewind can be undone. Undoing it leaves what was edited after it, and that keeps the
+  worktree. Once the worktree is cleaned up there is nothing to go back to.
 
 To walk through the whole story in one window, start without a state so nothing resets:
 

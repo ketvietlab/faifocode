@@ -21,6 +21,8 @@ QtObject {
     // null, or { status: done | failed | undone, turn, files, text }
     property var result: null
     property var beforeRewind: null
+    // Files changed after the last rewind (WorkflowStore). Undoing it leaves those edits alone.
+    property bool editedSince: false
     signal rewound(int turn)
     signal undone()
 
@@ -29,7 +31,7 @@ QtObject {
     function load(state) {
         turns = Data.rewind.turns
         busy = state === "" || state === "busy"
-        chosen = 0; openPath = ""; failNext = false; result = null; beforeRewind = null
+        chosen = 0; openPath = ""; failNext = false; result = null; beforeRewind = null; editedSince = false
         if (["preview", "failed", "done"].includes(state)) choose(13)
         if (state === "failed") { failNext = true; rewind() }
         if (state === "done") rewind()
@@ -85,6 +87,7 @@ QtObject {
             return false
         }
         beforeRewind = turns
+        editedSince = false
         result = { status: "done", turn: chosen, text: "",
             files: files.map(f => ({ path: f.path, text: ({ restore: "Restored", "delete": "Removed", recreate: "Brought back" })[f.action] })) }
         turns = turns.filter(t => t.n < chosen)
@@ -95,7 +98,8 @@ QtObject {
         if (!beforeRewind || gone) return false
         turns = beforeRewind
         beforeRewind = null
-        result = { status: "undone", turn: chosen, files: [], text: "The files are back as they were before the rewind." }
+        result = { status: "undone", turn: chosen, files: [], text: "The files are back as they were before the rewind."
+                                                                      + (editedSince ? " What was edited since then stays." : "") }
         undone()
         return true
     }

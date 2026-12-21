@@ -57,6 +57,40 @@ TestCase {
         // Notes on a pull request do not keep the worktree.
         compare(store.foldersInUse["cinder-trail/feat/pending-sync"], undefined)
     }
+    function test_a_branch_named_like_a_request_is_not_that_request() {
+        openWithNotes()
+        const before = JSON.stringify([review.setOf(story), review.notes])
+        const branch = "cinder-labs/cinder-trail#418"
+        compare(store.setup.branchError(branch, []), "")
+        store.setup.create("cinder-trail", branch, "develop", "9410")
+        store.openReview("cinder-trail", { number: "9410", title: "Profile cold start", worktree: branch }, [])
+        compare(JSON.stringify([review.setOf(story), review.notes]), before)
+        // Cleaning it up leaves the request alone too.
+        verify(store.resources.toggle(store.resources.find("cinder-trail", branch).id))
+        store.resources.openPreview()
+        store.resources.clean()
+        compare(store.resources.results[0].status, "removed")
+        compare(JSON.stringify([review.setOf(story), review.notes]), before)
+        // Nor does a branch meet another repository's.
+        verify(review.keyFor("cinder-trail", "cinder-trail-lab/main") !== review.keyFor("cinder-trail-lab", "main"))
+    }
+    function test_batches_of_two_requests_are_both_delivered() {
+        openWithNotes()
+        store.openRequest(427, false)
+        const other = Requests.keyOf(427)
+        verify(review.addNote(other, "src/sync/SyncQueue.h", 0, 3, 4, "Say it shorter.") !== "")
+        review.autoplay = true
+        verify(review.send(story))
+        review.nextOutcome = "offline"
+        verify(review.send(other))
+        // Each batch ends the way it was sent, whichever comes first.
+        tryVerify(() => !Object.values(review.outgoing).some(b => b.status === "sending"), 3000)
+        compare([review.outgoing[story], review.outgoing[other].status], [undefined, "failed"])
+        verify(review.send(other))
+        tryVerify(() => !Object.values(review.outgoing).some(b => b.status === "sending"), 3000)
+        compare(review.receivedBy("cinder-trail", "8215").map(b => b.count), [2, 1])
+        compare(review.notes.length, 0)
+    }
     function test_a_new_commit_waits_for_the_user() {
         openWithNotes()
         const before = JSON.stringify([review.setOf(story), review.notes])

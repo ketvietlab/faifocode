@@ -96,5 +96,6 @@ var sampleNotes = [
     { path: "src/sync/SyncQueue.cpp", hunk: 0, first: 3, last: 6, text: "Keep the error branch. Without it a failed upload looks like a finished one." },
     { path: "src/sync/SyncQueue.cpp", hunk: 1, first: 2, last: 5, text: "Add a test for the count while an upload is running." }
 ]
-function keyOf(number) { return slug + "#" + number }
+// The space keeps it apart from every branch: Git allows "#" in a branch name, but no space.
+function keyOf(number) { return slug + " #" + number }
 function filesOf(number, commit) { return ends[number].commits[commit] || [] }

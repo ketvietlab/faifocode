@@ -23,10 +23,14 @@ FaifoDialog {
     property bool setUp: false
     property bool tried: false
     readonly property string branchProblem: setup.branchError(name.text, taken)
+    // Every worktree the repository has: the cleanup list's, the picker's and the conversations',
+    // without those that were cleaned up.
     readonly property var taken: {
         const known = Fixtures.pickerRepositories.find(r => r.name === repo)
+        const home = Fixtures.repositories.find(r => r.name === repo)
         return window.flows.resources.worktrees.filter(w => w.repo === repo).map(w => w.branch)
-            .concat(known ? known.worktrees.map(w => w.branch) : [])
+            .concat(known ? known.worktrees.map(w => w.branch) : [], home ? home.conversations.map(c => c.worktree) : [])
+            .filter(branch => !window.flows.isGone(repo, branch))
     }
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
 

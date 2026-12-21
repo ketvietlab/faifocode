@@ -149,6 +149,14 @@ TestCase {
         verify(!store.rewind.rewind())
         verify(store.rewind.blocker(14).includes("cleaned up"))
     }
+    function test_a_new_worktree_never_drops_notes_that_wait() {
+        const files = store.review.setOf("feat/pending-sync").files
+        store.openReview("cinder-trail", { number: "3366", title: "Onboarding", worktree: "feat/offline-onboarding" }, files)
+        verify(store.review.addNote("feat/offline-onboarding", "src/sync/SyncQueue.cpp", 0, 3, 6, "Keep it") !== "")
+        store.setup.create("cinder-trail", "feat/offline-onboarding", "develop", "9410")
+        compare(store.review.notesOf("feat/offline-onboarding").length, 1)
+        compare(store.review.setOf("feat/offline-onboarding").files.length, files.length)
+    }
     function test_two_branches_never_share_a_folder() {
         store.setup.create("cinder-trail", "fix/pending-sync", "develop")
         compare(worktree("fix/pending-sync").path, "/workspace/cinder-trail-fix-pending-sync")
@@ -178,6 +186,33 @@ TestCase {
         compare(worktree("feat/pending-sync").uncommitted, store.rewind.result.files.length)
         verify(store.rewind.undo())
         compare(worktree("feat/pending-sync").uncommitted, 1)
+    }
+    function test_undo_keeps_what_was_edited_after_the_rewind() {
+        store.rewind.stopTurn()
+        store.resources.setRequest(418, "Merged")
+        const files = JSON.stringify(store.review.setOf("feat/pending-sync").files)
+        store.rewind.choose(14)
+        verify(store.rewind.rewind())
+        store.editFiles("cinder-trail", "feat/pending-sync", [])
+        verify(store.rewind.undo())
+        compare(JSON.stringify(store.review.setOf("feat/pending-sync").files), files)
+        compare(store.resources.reasonFor(worktree("feat/pending-sync")), "1 file is not committed")
+        verify(!store.resources.toggle("w-pending-sync"))
+        verify(store.rewind.result.text.includes("stays"))
+        // An edit that shows in the diff stays there.
+        store.rewind.choose(14)
+        verify(store.rewind.rewind())
+        store.agentEdits()
+        verify(store.rewind.undo())
+        compare(store.review.setOf("feat/pending-sync").version, "edited")
+        // Only edits after the last rewind count.
+        store.load("", "")
+        store.rewind.stopTurn()
+        store.rewind.choose(14)
+        verify(store.rewind.rewind())
+        verify(store.rewind.undo())
+        compare(worktree("feat/pending-sync").uncommitted, 0)
+        verify(!store.rewind.result.text.includes("stays"))
     }
     function test_a_chosen_conversation_lists_the_request() {
         const rows = [{ repo: "cinder-labs/cinder-trail", number: 424, team: "release", state: "Open", checks: "Running", conversations: [] }]

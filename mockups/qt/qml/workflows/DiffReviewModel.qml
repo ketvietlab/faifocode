@@ -20,12 +20,16 @@ QtObject {
     // By inboxKey(): conversation numbers repeat across repositories.
     property var received: ({})
     property var sent: []
-    // How the next delivery ends: "ok", "offline" or "lost" (the receipt is lost).
+    // How the next batch that is sent ends: "ok", "offline" or "lost" (the receipt is lost).
     property string nextOutcome: "ok"
     property bool autoplay: true
     property Timer clock: Timer {
         interval: 700
-        onTriggered: model.finishSending()
+        // Batches of several diffs can be on their way; each gets its own turn.
+        onTriggered: {
+            model.finishSending()
+            if (model.sending()) start()
+        }
     }
     signal delivered(string worktree, var batch)
 
@@ -46,8 +50,9 @@ QtObject {
             finishSending()
         }
     }
-    // Branch names repeat across repositories; the story's repository keeps the plain name.
-    function keyFor(repo, branch) { return repo === Data.reviewSet.repo ? branch : repo + "/" + branch }
+    // Branch names repeat across repositories; the story's repository keeps the plain name. Git
+    // allows no ":" in a branch, so "a/b" there and branch b of repository a stay two keys.
+    function keyFor(repo, branch) { return repo === Data.reviewSet.repo ? branch : repo + ":" + branch }
     function inboxKey(repo, number) { return repo + "/" + number }
     function receivedBy(repo, number) { return received[inboxKey(repo, number)] || [] }
     // Whether a conversation is in a turn, which decides if notes wait for its end.
@@ -95,7 +100,8 @@ QtObject {
     // What the notes are about. A batch that may have arrived stays about the commit it was sent for.
     function reference(worktree) {
         const set = setOf(worktree)
-        if (!set || !set.slug) return worktree + (set && set.request ? " · #" + set.request : "")
+        if (!set) return ""
+        if (!set.slug) return (set.repo === Data.reviewSet.repo ? "" : set.repo + "/") + set.branch + (set.request ? " · #" + set.request : "")
         return set.slug + " #" + set.request + " at commit " + (locked(worktree) ? outgoing[worktree].version : set.version)
     }
     function setOf(worktree) { return sets[worktree] || null }
@@ -214,19 +220,21 @@ QtObject {
     function send(worktree) {
         if (blocker(worktree)) return false
         const before = outgoing[worktree]
-        const batch = before && before.status === "unconfirmed" ? Object.assign({}, before, { status: "sending", left: true })
-            : { id: before ? before.id : "B-" + (++batchSerial), status: "sending", target: setOf(worktree).target,
+        const batch = before && before.status === "unconfirmed" ? Object.assign({}, before, { status: "sending", outcome: nextOutcome, left: true })
+            : { id: before ? before.id : "B-" + (++batchSerial), status: "sending", outcome: nextOutcome, target: setOf(worktree).target,
                 version: setOf(worktree).version, notes: notesOf(worktree), text: message(worktree) }
+        nextOutcome = "ok"
         setOutgoing(worktree, batch)
-        if (autoplay) clock.restart()
+        if (autoplay && !clock.running) clock.start()
         return true
     }
+    // The diff whose batch is on its way, the oldest first, or "".
+    function sending() { return Object.keys(outgoing).find(w => outgoing[w].status === "sending") || "" }
     function finishSending() {
-        const worktree = Object.keys(outgoing).find(w => outgoing[w].status === "sending")
+        const worktree = sending()
         if (!worktree) return
         const batch = outgoing[worktree]
-        const outcome = nextOutcome
-        nextOutcome = "ok"
+        const outcome = batch.outcome
         if (outcome === "offline") {
             setOutgoing(worktree, Object.assign({}, batch, { status: batch.left ? "unconfirmed" : "failed" }))
             return

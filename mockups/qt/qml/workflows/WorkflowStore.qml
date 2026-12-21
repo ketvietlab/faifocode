@@ -24,7 +24,8 @@ QtObject {
         folders: store.resources.worktrees.map(w => ({ machine: w.machine, path: w.path, id: idOf(w.repo, w.branch) }))
         onCreated: entry => {
             // A branch can get a worktree again; what belonged to the one before does not come back.
-            store.review.forget(store.review.keyFor(entry.repo, entry.branch))
+            // Notes on a worktree that is still there are never dropped.
+            if (store.isGone(entry.repo, entry.branch)) store.review.forget(store.review.keyFor(entry.repo, entry.branch))
             store.resources.add(entry)
             if (entry.conversation) store.move(entry.repo, entry.conversation, entry.branch)
         }
@@ -80,6 +81,7 @@ QtObject {
         if (isGone(repo, branch)) return
         builds.touch(w ? w.id : resources.branchKey(repo, branch))
         if (!w) return
+        if (w.id === "w-pending-sync") rewind.editedSince = true
         resources.patch(w.id, { fresh: false, uncommitted: w.fresh ? files.length : Math.max(w.uncommitted || 0, 1) })
         if (!w.fresh) return
         const key = review.keyFor(repo, branch)
@@ -141,14 +143,18 @@ QtObject {
         onRewound: turn => {
             const set = store.review.setOf(Data.storyWorktree)
             const w = store.resources.find(Data.reviewSet.repo, Data.storyWorktree)
-            store.beforeRewind = { files: set.files, version: set.version, uncommitted: w.uncommitted || 0 }
+            const version = turn <= 12 ? "rewound-all" : "rewound"
+            store.beforeRewind = { files: set.files, version: set.version, uncommitted: w.uncommitted || 0, rewound: version }
             store.resources.patch(w.id, { uncommitted: Math.max(w.uncommitted || 0, result.files.length) })
-            store.review.setVersion(Data.storyWorktree, turn <= 12 ? "rewound-all" : "rewound")
+            store.review.setVersion(Data.storyWorktree, version)
             store.builds.touch("w-pending-sync")
         }
         onUndone: {
-            store.review.setFiles(Data.storyWorktree, store.beforeRewind.files, store.beforeRewind.version)
-            store.resources.patch("w-pending-sync", { uncommitted: store.beforeRewind.uncommitted })
+            // What was edited after the rewind stays: in the diff, and as a reason to keep the folder.
+            const before = store.beforeRewind
+            if (store.review.setOf(Data.storyWorktree).version === before.rewound)
+                store.review.setFiles(Data.storyWorktree, before.files, before.version)
+            store.resources.patch("w-pending-sync", { uncommitted: Math.max(before.uncommitted, editedSince ? 1 : 0) })
             store.builds.touch("w-pending-sync")
         }
         onBusyChanged: {
