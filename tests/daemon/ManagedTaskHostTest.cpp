@@ -151,11 +151,15 @@ class ManagedTaskHostTest final : public QObject {
         QCOMPARE(latest().value("tasks").toArray().size(), 16);
         QVERIFY(latest().value("summary").toObject().value("queued_jobs").toInt() > 0);
         QCOMPARE(listed().value("live_jobs").toInt(), 17);
+        // The phone's sealed metadata counts the same jobs as the desktop's session.list.
+        QCOMPARE(host.liveJobCounts().value("owner"), 17);
         for (const auto& id : std::as_const(ids))
             QVERIFY(command(host, "session.task.stop", {{"task_id", id}}).value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(latest().value("summary").toObject(),
                                   (QJsonObject{{"live_jobs", 0}}), 10000);
         QCOMPARE(listed(), (QJsonObject{{"live_jobs", 0}}));
+        QVERIFY(host.liveJobCounts().contains("owner"));
+        QCOMPARE(host.liveJobCounts().value("owner"), 0);
     }
 
     void ownerReceivesReadyCompletionsInOneTurnDuringFrequentEvents() {

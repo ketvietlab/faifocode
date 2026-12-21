@@ -94,6 +94,12 @@ void CloudControlClient::heartbeat() {
             host_ ? host_->agentTurnSenders() : QHash<QString, QJsonObject>{};
         for (auto it = senders.cbegin(); it != senders.cend(); ++it)
             agentMetadata[it.key()].insert(QStringLiteral("agentTurn"), it.value());
+        // A turn that ended with a background job still live waits on it, as the desktop row
+        // shows; a zero clears the phone's previous count.
+        const QHash<QString, int> liveJobs = host_ ? host_->liveJobCounts() : QHash<QString, int>{};
+        for (const StoredSession& session : stored)
+            agentMetadata[session.id].insert(QStringLiteral("liveJobs"),
+                                             liveJobs.value(session.id));
         // ADR 0116 §3: a member's team, its revision and the member's role; a conversation
         // on no team has no `team` field.
         const QHash<QString, QJsonObject> teams =

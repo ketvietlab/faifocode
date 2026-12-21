@@ -1234,7 +1234,10 @@ into the phone's session metadata as `agentTurn`, beside `number`. The sealed
 `awaitingAgentReply` Boolean reports current-generation, unexpired outbound
 `expect_reply` requests; the next heartbeat explicitly sends false after the
 last request is answered, fails or expires. It is distinct from `awaitingReply`
-(user input) and never appears in plaintext snapshots.
+(user input) and never appears in plaintext snapshots. The sealed `liveJobs`
+integer is `background_task_summary.live_jobs` of the conversation, sent as 0
+when none is live, so a phone shows a turn that ended with a job still running
+as waiting on that job, as the desktop sidebar does, rather than done.
 
 The work report (ADR 0106) travels the same authenticated path:
 - the faifocode_agents server's `work_report` tool calls `agents.work_report`;
