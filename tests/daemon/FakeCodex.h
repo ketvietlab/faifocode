@@ -231,6 +231,17 @@ for line in sys.stdin:
             if behavior == 'native':
                 emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                     'turnId': turn_id, 'item': {'id': 'native-' + turn_id, 'type': 'contextCompaction'}}})
+            if behavior == 'native-previous':
+                # The compaction of the turn before is told while this one runs.
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': 'turn-' + str(turns - 1),
+                    'item': {'id': 'previous-' + turn_id, 'type': 'contextCompaction'}}})
+            if behavior == 'native-late':
+                finish(thread_id, turn_id)
+                threading.Timer(0.2, emit, args=({'method': 'item/completed', 'params': {
+                    'threadId': thread_id, 'turnId': turn_id,
+                    'item': {'id': 'late-' + turn_id, 'type': 'contextCompaction'}}},)).start()
+                continue
             if behavior in ('failed', 'interrupted'):
                 emit({'method': 'turn/completed', 'params': {
                     'threadId': thread_id, 'turn': {'id': turn_id, 'status': behavior}}})
@@ -436,6 +447,8 @@ for line in sys.stdin:
     elif method == 'turn/steer' or method == 'turn/interrupt':
         if method == 'turn/interrupt':
             log('interrupt:' + str(message['params'].get('turnId')))
+        elif os.environ.get('FAIFOCODE_FAKE_CODEX_LOG_INPUT'):
+            log('steer-input:' + json.dumps(message['params'].get('input', [])))
         emit({'id': message_id, 'result': {}})
     elif method is None and message_id in approvals:
         kind, thread_id, turn_id = approvals.pop(message_id)

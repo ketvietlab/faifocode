@@ -98,8 +98,7 @@ inline QJsonArray tools(const ManagedAgentModes& modes = {}) {
                         "this machine, on a snapshot of the cwd's Git worktree as it is now. The "
                         "timeout is 1 second to 24 hours. A job that is interrupted is not run "
                         "again."}};
-    const auto taskId = string(
-        "Task id returned by background_task_start/list; ownership is checked by FaifoEngine.");
+    const auto taskId = string("The job's task_id.");
     const QJsonObject completion{
         {"type", "string"},
         {"enum", QJsonArray{"resume", "notify", "resume_on_failure"}},
@@ -111,29 +110,22 @@ inline QJsonArray tools(const ManagedAgentModes& modes = {}) {
                               {"maximum", 9007199254740991.0},
                               {"description", "Positive timeout in milliseconds."}};
     return {
-        tool(
-            "background_task_start",
-            "Start FaifoEngine-owned background work. Choose kind process, agent or github and its "
-            "matching "
-            "execution_spec. "
-            "Use one stable client_request_id per intended job and reuse the exact spec when "
-            "retrying; "
-            "FaifoEngine prevents duplicate launches. Existing permissions still apply. "
-            "For background delivery, choose notify for a UI-only result, resume_on_failure "
-            "when only failure needs action, or resume for either outcome (the default). "
-            "Waits up to 10 seconds for a result. If delivery is inline, use the terminal "
-            "result in this turn. If delivery is background (or absent on an older Engine), "
-            "end the turn when waiting for the job. Do not sleep or poll.",
-            object({{"client_request_id",
-                     string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
-                    {"kind", QJsonObject{{"type", "string"},
-                                         {"enum", QJsonArray{"process", "agent", "github"}}}},
-                    {"title", string("Short description, at most 256 UTF-8 bytes.")},
-                    {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent, github}}}},
-                    {"runs_on", runsOn},
-                    {"on_completion", completion},
-                    {"timeout_ms", timeout}},
-                   {"client_request_id", "kind", "title", "execution_spec", "timeout_ms"})),
+        tool("background_task_start",
+             "Start FaifoEngine-owned background work: kind process, agent or github with its "
+             "matching execution_spec. Use one stable client_request_id per intended job and reuse "
+             "the exact spec when retrying; nothing is launched twice. Existing permissions still "
+             "apply. Waits up to 10 seconds: with delivery inline, use the terminal result in this "
+             "turn; otherwise end the turn when waiting for the job. Do not sleep or poll.",
+             object({{"client_request_id",
+                      string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
+                     {"kind", QJsonObject{{"type", "string"},
+                                          {"enum", QJsonArray{"process", "agent", "github"}}}},
+                     {"title", string("Short description, at most 256 UTF-8 bytes.")},
+                     {"execution_spec", QJsonObject{{"oneOf", QJsonArray{process, agent, github}}}},
+                     {"runs_on", runsOn},
+                     {"on_completion", completion},
+                     {"timeout_ms", timeout}},
+                    {"client_request_id", "kind", "title", "execution_spec", "timeout_ms"})),
         tool("background_task_continue",
              "Give more work to the child conversation of an agent job you started that has "
              "ended. The child keeps everything it read and did, so the prompt only needs the "

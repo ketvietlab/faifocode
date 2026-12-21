@@ -86,7 +86,7 @@ QString providerName(const QString& provider) {
     return provider.left(1).toUpper() + provider.mid(1);
 }
 
-QString renderTranscript(const QJsonArray& events) {
+QString renderTranscript(const QJsonArray& events, const ImagePath& imagePath) {
     QStringList out{QStringLiteral("# Conversation transcript"),
                     QStringLiteral("Written by FaifoCode. Each turn is headed with the provider "
                                    "that handled it and the cursor of its first event.")};
@@ -120,6 +120,16 @@ QString renderTranscript(const QJsonArray& events) {
             const QString text = data.value(QStringLiteral("text")).toString().trimmed();
             if (!text.isEmpty())
                 out.append(QStringLiteral("\n**User:**\n%1").arg(text));
+            for (const auto& value : data.value(QStringLiteral("images")).toArray()) {
+                const QJsonObject image = value.toObject();
+                const QString path = imagePath ? imagePath(image) : QString{};
+                out.append(QStringLiteral("\n**Attached image:** %1 (%2x%3), %4")
+                               .arg(image.value(QStringLiteral("name")).toString().simplified())
+                               .arg(image.value(QStringLiteral("width")).toInt())
+                               .arg(image.value(QStringLiteral("height")).toInt())
+                               .arg(path.isEmpty() ? QStringLiteral("no longer stored")
+                                                   : QStringLiteral("stored at ") + path));
+            }
             continue;
         }
         if (type == QStringLiteral("item.completed")) {

@@ -387,6 +387,15 @@ bool LocalJournal::teamQuestionWasDigested(const qint64 teamId, const QString& t
     return query.exec() && query.next();
 }
 
+bool LocalJournal::teamDigestIsDue(const qint64 teamId, const QString& leader) const {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("SELECT 1 FROM team_updates WHERE team_id = ? AND digested = 0 "
+                                 "AND actionable = 1 AND actor <> ? AND kind <> 'wait' LIMIT 1"));
+    query.addBindValue(teamId);
+    query.addBindValue(leader);
+    return query.exec() && query.next();
+}
+
 bool LocalJournal::markTeamUpdatesDigested(const qint64 teamId, const qint64 throughId) {
     QSqlQuery query(database_);
     query.prepare(

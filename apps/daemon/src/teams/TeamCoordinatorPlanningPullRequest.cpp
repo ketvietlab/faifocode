@@ -61,6 +61,18 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
         .arg(team.planBranch(), team.integrationBranch);
 }
 
+QString TeamCoordinator::planningTurnNote(const Team& team) {
+    return team.planningPullRequestOpen()
+               ? QStringLiteral(
+                     "Team planning: open. The plan goes on branch %1 (no product code), "
+                     "in a pull request into %2. team_task_create is refused until it "
+                     "merges.")
+                     .arg(team.planBranch(), team.integrationBranch)
+               : QStringLiteral("Team planning: closed. Plans are merged pull requests in %1; "
+                                "tasks can be created.")
+                     .arg(team.integrationBranch);
+}
+
 void TeamCoordinator::planningOpened(const qint64 teamId) {
     const Team* team = this->team(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;

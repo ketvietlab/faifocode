@@ -47,7 +47,7 @@ class AgentMessagingTest final : public QObject {
         reply.body = "Done.";
         const QString plainReply = deliveryText({reply});
         QVERIFY(plainReply.contains("This is a reply to your message m1."));
-        QVERIFY(plainReply.contains("Your final message is not sent back"));
+        QVERIFY(plainReply.contains("your final message is not sent back"));
         QVERIFY(automaticTurnGuidance({QJsonObject{{"expect_reply", false}}})
                     .contains("FaifoCode does not forward your final message"));
 
@@ -55,7 +55,8 @@ class AgentMessagingTest final : public QObject {
         reply.expectReply = true;
         const QString answeredReply = deliveryText({reply});
         QVERIFY(answeredReply.contains("This is a reply to your message m1."));
-        QVERIFY(answeredReply.contains("The sender expects a reply."));
+        QVERIFY(answeredReply.contains(
+            "The sender expects a reply: your final message returns to #6212"));
         QVERIFY(!answeredReply.contains("not sent back"));
         QVERIFY(automaticTurnGuidance({QJsonObject{{"expect_reply", true}}})
                     .contains("FaifoCode forwards it as the reply"));
@@ -178,10 +179,12 @@ class AgentMessagingTest final : public QObject {
         QCOMPARE(replied.value("state").toString(), "replied");
         QCOMPARE(replied.value("peer_number").toString(), fixture.number(sender));
         QCOMPARE(replied.value("reply_to").toString(), sent.value("message_id").toString());
-        // The reply's turn is told its final message stays local and to use agents_send.
+        // The reply's turn is told its final message stays local and to use agents_send, with
+        // the ID to answer in the message's header.
         const QByteArray replyLog = logText(fixture.claudeLog);
         QVERIFY(replyLog.contains("FaifoCode does not forward your final message"));
-        QVERIFY(replyLog.contains(QStringLiteral("call agents_send with reply_to=\\\"%1\\\"")
+        QVERIFY(replyLog.contains("use agents_send for anything the sender asked back"));
+        QVERIFY(replyLog.contains(QStringLiteral("Message ID: %1. This is a reply to")
                                       .arg(replyMessage.value("message_id").toString())
                                       .toUtf8()));
         // A reply that asks nothing ends the exchange.

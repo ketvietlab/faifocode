@@ -44,6 +44,9 @@ struct TeamRoleContext final {
 // Replaces the user-facing response guidance in turns a message started. `messages` are the
 // delivered `agent_messages`; whether one expects a reply decides if the final message is sent.
 [[nodiscard]] QString automaticTurnGuidance(const QJsonArray& messages);
+// The turn's worktree and context revision: whole when they changed since the last turn this
+// provider thread completed, one line of facts otherwise (ADR 2026-12-21).
+[[nodiscard]] QString executionContextText(const QJsonObject& context, bool changed);
 // Conversations the user referenced with `#NNNN` or `@agent/NNNN`.
 [[nodiscard]] QString referenceText(const QList<AgentConversation>& conversations);
 

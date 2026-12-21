@@ -26,7 +26,8 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
     *transcript = provider_handoff::writeTranscript(
         handoffDirectory(sessionId),
         provider_handoff::renderTranscript(
-            provider_handoff::journalEvents(*journal_, sessionId, session.stored.generation)),
+            provider_handoff::journalEvents(*journal_, sessionId, session.stored.generation),
+            [this](const QJsonObject& image) { return mediaStore_.path(image); }),
         error);
     if (transcript->isEmpty())
         return std::nullopt;

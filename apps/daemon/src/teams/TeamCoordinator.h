@@ -524,6 +524,9 @@ class TeamCoordinator : public QObject {
     // The team as clients receive it: the document plus each member's number, title and agent.
     [[nodiscard]] QJsonObject teamJson(const Team& team) const;
     [[nodiscard]] QJsonObject agentStatus(const Team& team, qint64 offset, int limit) const;
+    // The leader's way back to what a digest summed up or left out: the updates before `before`
+    // (0: the newest), newest first, whole, at most `limit` and 16 KiB a page.
+    [[nodiscard]] QJsonObject agentUpdates(const Team& team, qint64 before, int limit) const;
     // ADR 0115: the team for team.list and team.changed: teamJson without its tasks and
     // decisions, marked "directory". Its size follows the members, so the sidebar always
     // receives every team; a page reads the rest with team.get.
@@ -560,6 +563,9 @@ class TeamCoordinator : public QObject {
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
     // What the leader is told while planning by pull request is open.
     [[nodiscard]] static QString planningInstructions(const Team& team);
+    // Whether planning by pull request is open, for each of the leader's turns; what that means
+    // is in its host instructions and in the message that opened planning.
+    [[nodiscard]] static QString planningTurnNote(const Team& team);
     std::optional<TeamError> recordPlanningCheckout(qint64 teamId, const QString& roundId,
                                                     const QString& worktree, const QString& base,
                                                     const QString& repositoryId);
