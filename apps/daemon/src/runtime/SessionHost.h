@@ -146,6 +146,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool isAgentToken(const QString& token) const;
     // Conversations whose running turn another conversation's message started (ADR 0027).
     [[nodiscard]] QHash<QString, QJsonObject> agentTurnSenders() const;
+    // Each conversation's live background jobs (background_task_summary.live_jobs), zero when
+    // none: a turn that ended with a job still live waits on it rather than being done.
+    [[nodiscard]] QHash<QString, int> liveJobCounts() const;
     // agents.* operations of the conversation that holds `token`.
     [[nodiscard]] QJsonObject handleAgentCommand(const QString& token, const QString& type,
                                                  const QJsonObject& payload);
@@ -298,6 +301,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString lastJournalError;
         bool journalBufferFullReported{false};
     };
+    // The session's background_task_summary: from the managed snapshot when it has one, else
+    // from the provider-reported rows.
+    [[nodiscard]] QJsonObject ownerTaskSummary(const Session& session,
+                                               const QJsonObject& taskSnapshot) const;
     void prepareManagedTaskOrigin(Session& session, const QJsonObject& options);
     [[nodiscard]] bool isManagedTaskEpoch(const Session& session, const QString& epoch) const;
     bool acknowledgeManagedTaskOrigin(Session& session, const QString& epoch,

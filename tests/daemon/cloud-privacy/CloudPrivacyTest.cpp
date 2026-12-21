@@ -2725,6 +2725,10 @@ class CloudPrivacyTest final : public QObject {
             const auto metadata = QJsonDocument::fromJson(plaintext).object();
             QVERIFY(metadata.value("awaitingAgentReply").isBool());
             QCOMPARE(metadata.value("awaitingAgentReply").toBool(), pending);
+            // No live background job: an explicit zero, sealed like the reply hint.
+            QVERIFY(metadata.value("liveJobs").isDouble());
+            QCOMPARE(metadata.value("liveJobs").toInt(), 0);
+            QVERIFY(!snapshot.contains("liveJobs"));
         }
     }
 

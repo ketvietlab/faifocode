@@ -21,6 +21,23 @@ QJsonObject error(const QString& code, const QString& message) {
 }
 } // namespace
 
+QJsonObject SessionHost::ownerTaskSummary(const Session& session,
+                                          const QJsonObject& taskSnapshot) const {
+    return taskSnapshot.isEmpty() ? backgroundTaskSummary({}, session.backgroundTasks)
+                                  : taskSnapshot.value(QStringLiteral("summary")).toObject();
+}
+
+QHash<QString, int> SessionHost::liveJobCounts() const {
+    QHash<QString, int> counts;
+    for (const Session& session : sessions_) {
+        const auto snapshot = managedTaskSnapshot(session.stored.id, session.stored.generation);
+        counts.insert(
+            session.stored.id,
+            ownerTaskSummary(session, snapshot).value(QStringLiteral("live_jobs")).toInt());
+    }
+    return counts;
+}
+
 QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
     const auto payload = request.value("payload").toObject();
     const bool paged = payload.contains("deleted_sessions_page_version");
@@ -192,9 +209,7 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
         if (!tasks.isEmpty())
             value.insert(QStringLiteral("background_tasks"), tasks);
         // What the conversation's ended turn still waits on, beyond the bounded rows above.
-        const QJsonObject summary = taskSnapshot.isEmpty()
-                                        ? backgroundTaskSummary({}, session.backgroundTasks)
-                                        : taskSnapshot.value(QStringLiteral("summary")).toObject();
+        const QJsonObject summary = ownerTaskSummary(session, taskSnapshot);
         // Always sent, so a zero tells a client that its cached live rows have ended.
         value.insert(QStringLiteral("background_task_summary"), summary);
         // ADR 0143 §6: the agent job that started this conversation, never changed, and how
