@@ -134,7 +134,7 @@ struct AcpRun final {
                                              QList<ProviderAdapter*>{adapter.get()});
         return journal->isOpen();
     }
-    // With the agent tools every turn has its own process, which reopens the ACP session.
+    // With the agent tools every turn has its own process.
     void giveEachTurnItsOwnProcess() {
         host->setAgentEndpoint(directory.filePath("daemon.sock"), "/opt/faifoengine");
     }
@@ -545,7 +545,7 @@ class ManualCompactionTest final : public QObject {
         QTest::addColumn<bool>("ownProcess");
         for (const QString provider : {"copilot", "antigravity"}) {
             QTest::newRow(qPrintable(provider)) << provider << false;
-            QTest::newRow(qPrintable(provider + " reopened")) << provider << true;
+            QTest::newRow(qPrintable(provider + " own process")) << provider << true;
         }
     }
     void anAdvertisedAcpCommandIsSentAsOneTextBlock() {
@@ -573,7 +573,9 @@ class ManualCompactionTest final : public QObject {
         // Nothing but the command, or the agent would read a prompt.
         QCOMPARE(run.prompts().last(),
                  (QJsonArray{QJsonObject{{"type", "text"}, {"text", "/compact"}}}));
-        QCOMPARE(run.reopened(), ownProcess ? 1 : 0);
+        // Every turn loads the conversation's ACP session, in its own process or the shared one.
+        QCOMPARE(run.reopened(), 1);
+        QCOMPARE(run.adapter->ownsIsolatedSession(run.session), ownProcess);
         const auto end = run.payloads("turn.completed").last();
         QCOMPARE(end.value("status"), QJsonValue("completed"));
         QCOMPARE(end.value("compaction"), QJsonValue("manual"));
