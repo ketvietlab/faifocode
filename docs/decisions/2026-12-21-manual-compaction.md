@@ -36,6 +36,9 @@ The engine runs the compaction turn of ADR 0139 with `compaction: "manual"`. Ses
 provider, native thread and context revision stay as they were. Just before the command is written
 the engine checks them again, and also that the user has not stopped it.
 
+A team leader's request first waits for its integration checkout, like a turn. The engine then
+repeats the request with the context revision that preparation left, and adds no other field.
+
 ### Refusals
 
 Nothing is sent to the provider, and the answer says why, when:

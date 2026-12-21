@@ -8,6 +8,7 @@
 #include "storage/LocalJournal.h"
 
 #include <QElapsedTimer>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
@@ -61,6 +62,57 @@ struct Run final {
         return result.value("ok").toBool() || result.value("error_message").toString().isEmpty()
                    ? QStringLiteral("accepted or unexplained: ") + agent_test::text(result)
                    : result.value("error_code").toString();
+    }
+    // As Local IPC asks: a team leader's request may wait for its checkout before the answer.
+    QJsonObject deferred(const QString& type, const QJsonObject& payload, const QString& session) {
+        const auto answers = std::make_shared<QList<QJsonObject>>();
+        fixture.host->handleCommandDeferred(
+            agent_test::request(type, payload, session, 1), "desktop-test",
+            [answers](const QJsonObject& result) { answers->append(result); });
+        if (!QTest::qWaitFor([&] { return !answers->isEmpty(); }, 10000))
+            return {{"error_code", "no answer"}};
+        return answers->first();
+    }
+    // The leader of a new team, resting after its first turn. In a Git repository it works in
+    // the team's own checkout, which every request prepares first.
+    QString teamLeader(const QString& provider, const bool inGit) {
+        const QString path = inGit ? repository() : fixture.directory.path();
+        if (inGit) {
+            const auto git = [&path](const QStringList& arguments) {
+                return QProcess::execute("git", QStringList{"-C", path} + arguments) == 0;
+            };
+            if (!QDir().mkpath(path) || !git({"init", "-q", "-b", "integration"}) ||
+                !git({"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+                      "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "start"}))
+                return {};
+        }
+        const auto created = fixture.host->handleCommand(
+            agent_test::request(
+                "team.create",
+                {{"repository", path},
+                 {"name", "Manual compact"},
+                 {"goal", "Exercise the leader's compaction"},
+                 {"integration_branch", "integration"},
+                 {"execution_policy", "full"},
+                 {"risk_acknowledged", true},
+                 {"plan",
+                  QJsonObject{{"leader", QJsonObject{{"provider", provider}}},
+                              {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                              {"reviewer", QJsonObject{{"provider", provider}}}}}}),
+            "desktop-test");
+        for (const auto& value : created.value("team").toObject().value("members").toArray()) {
+            const auto member = value.toObject();
+            const QString leader = member.value("session_id").toString();
+            if (member.value("role") == "leader" &&
+                QTest::qWaitFor(
+                    [&] { return fixture.count(leader, "turn.completed") >= 1 && ready(leader); },
+                    10000))
+                return leader;
+        }
+        return {};
+    }
+    QString repository() const {
+        return QDir(QFileInfo(fixture.directory.path()).canonicalFilePath()).filePath("repository");
     }
     bool turn(const QString& provider, const QString& prompt, QString& session) {
         const int before = session.isEmpty() ? 0 : fixture.count(session, "turn.completed");
@@ -524,35 +576,92 @@ class ManualCompactionTest final : public QObject {
         QCOMPARE(run.compactions(session, "idle").size(), 0);
     }
 
-    // The user asks as a leader's large turn ends, where the post-turn compaction starts.
-    void aManualRequestAtTheEndOfALeaderTurnCompactsOnce_data() { bothProviders(); }
-    void aManualRequestAtTheEndOfALeaderTurnCompactsOnce() {
+    // A leader in a Git repository compacts once its checkout is ready, also when preparing it
+    // moved the leader back from another one. The post-turn compaction does not stand in for it.
+    void aLeaderInAGitCheckoutCompacts_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("moved");
+        for (const QString provider : {"codex", "claude"}) {
+            QTest::newRow(qPrintable(provider)) << provider << false;
+            QTest::newRow(qPrintable(provider + " moved back")) << provider << true;
+        }
+    }
+    void aLeaderInAGitCheckoutCompacts() {
         QFETCH(QString, provider);
+        QFETCH(bool, moved);
         Run run;
         QVERIFY(run.open());
-        const auto created = run.fixture.host->handleCommand(
-            agent_test::request(
-                "team.create",
-                {{"repository", run.fixture.directory.path()},
-                 {"name", "Manual compact"},
-                 {"goal", "Exercise the completion boundary"},
-                 {"integration_branch", "integration"},
-                 {"execution_policy", "full"},
-                 {"risk_acknowledged", true},
-                 {"plan",
-                  QJsonObject{{"leader", QJsonObject{{"provider", provider}}},
-                              {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
-                              {"reviewer", QJsonObject{{"provider", provider}}}}}}),
-            "desktop-test");
-        QString leader;
-        for (const auto& value : created.value("team").toObject().value("members").toArray())
-            if (value.toObject().value("role") == "leader")
-                leader = value.toObject().value("session_id").toString();
-        QVERIFY2(!leader.isEmpty(), qPrintable(agent_test::text(created)));
-        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        const QString leader = run.teamLeader(provider, true);
+        QVERIFY(!leader.isEmpty());
+        const auto before = run.stored(leader);
+        QVERIFY(before.worktreePath != run.repository());
+        const int sent = run.sent(provider);
+        if (moved) {
+            const auto switched = run.fixture.host->handleCommand(
+                agent_test::request("session.worktree.switch",
+                                    {{"worktree_path", run.repository()},
+                                     {"expected_context_revision", before.contextRevision}},
+                                    leader, 1),
+                "desktop-test");
+            QVERIFY2(switched.value("ok").toBool(), qPrintable(agent_test::text(switched)));
+            QCOMPARE(run.stored(leader).worktreePath, run.repository());
+        }
+        const qint64 revision = run.stored(leader).contextRevision;
+
+        // The client may not name a checkout either: the preparation does not let it through.
+        const auto refused = run.deferred(
+            "session.compact",
+            {{"expected_context_revision", revision}, {"worktree_path", before.worktreePath}},
+            leader);
+        QCOMPARE(refused.value("error_code"), QJsonValue("invalid_payload"));
+        QCOMPARE(run.sent(provider), sent);
+
+        const auto result =
+            run.deferred("session.compact",
+                         {{"expected_context_revision", revision}, {"provider", provider}}, leader);
+        QVERIFY2(result.value("ok").toBool(), qPrintable(agent_test::text(result)));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "manual").size(), 1, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        const auto end = run.compactions(leader, "manual").first();
+        QCOMPARE(end.value("status"), QJsonValue("completed"));
+        QCOMPARE(end.value("compacted"), QJsonValue(true));
+        QTest::qWait(50);
+        QCOMPARE(run.compactions(leader, "manual").size(), 1);
+        QCOMPARE(run.compactions(leader, "post_turn").size(), 0);
+        QCOMPARE(run.sent(provider), sent + 1);
+        const auto after = run.stored(leader);
+        QCOMPARE(after.threadId, before.threadId);
+        QCOMPARE(after.worktreePath, before.worktreePath);
+        QCOMPARE(after.contextRevision, moved ? revision + 1 : revision);
+    }
+
+    // The user asks as a leader's large turn ends, where the post-turn compaction starts. The
+    // user's request is the one that runs, also when both wait for the leader's checkout.
+    void aManualRequestAtTheEndOfALeaderTurnCompactsOnce_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("inGit");
+        for (const QString provider : {"codex", "claude"}) {
+            QTest::newRow(qPrintable(provider)) << provider << false;
+            QTest::newRow(qPrintable(provider + " in a git checkout")) << provider << true;
+        }
+    }
+    void aManualRequestAtTheEndOfALeaderTurnCompactsOnce() {
+        QFETCH(QString, provider);
+        QFETCH(bool, inGit);
+        Run run;
+        QVERIFY(run.open());
+        const QString leader = run.teamLeader(provider, inGit);
+        QVERIFY(!leader.isEmpty());
         const int before = run.sent(provider);
+        const int turns = run.fixture.count(leader, "turn.completed");
+        const qint64 revision = run.stored(leader).contextRevision;
+        const auto ask = [&](const QString& prompt) {
+            return run.deferred("session.start_turn",
+                                {{"prompt", prompt}, {"expected_context_revision", revision}},
+                                leader);
+        };
         bool asked = false;
+        QList<QJsonObject> answers;
         connect(run.fixture.host.get(), &SessionHost::eventReady, this,
                 [&](const QJsonObject& event) {
                     if (asked || event.value("session_id") != leader ||
@@ -560,21 +669,28 @@ class ManualCompactionTest final : public QObject {
                         return;
                     asked = true;
                     run.fixture.host->handleCommandDeferred(
-                        agent_test::request("session.compact", {}, leader, 1), "desktop-test",
-                        [](const QJsonObject&) {});
+                        agent_test::request("session.compact",
+                                            {{"expected_context_revision", revision}}, leader, 1),
+                        "desktop-test",
+                        [&answers](const QJsonObject& result) { answers.append(result); });
                 });
-        QVERIFY(run.turn(provider, "post-turn 250000 normal", leader));
-        const auto total = [&] {
-            return run.compactions(leader, "manual").size() +
-                   run.compactions(leader, "post_turn").size();
-        };
-        QTRY_COMPARE_WITH_TIMEOUT(total(), 1, 5000);
+        const auto started = ask("post-turn 250000 normal");
+        QVERIFY2(started.value("ok").toBool(), qPrintable(agent_test::text(started)));
+        QTRY_COMPARE_WITH_TIMEOUT(answers.size(), 1, 10000);
+        QVERIFY2(answers.first().value("ok").toBool(),
+                 qPrintable(agent_test::text(answers.first())));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "manual").size(), 1, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
         run.restUntil(provider == "codex" ? 27 : 54);
         QTest::qWait(50);
-        QCOMPARE(total(), 1);
+        QCOMPARE(answers.size(), 1);
+        QCOMPARE(run.compactions(leader, "manual").size(), 1);
+        QCOMPARE(run.compactions(leader, "post_turn").size(), 0);
+        QCOMPARE(run.compactions(leader, "idle").size(), 0);
         QCOMPARE(run.sent(provider), before + 1);
-        QVERIFY(run.turn(provider, "next", leader));
+        const auto next = ask("next");
+        QVERIFY2(next.value("ok").toBool(), qPrintable(agent_test::text(next)));
+        QTRY_COMPARE_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed"), turns + 3, 5000);
     }
 
     void anAdvertisedAcpCommandIsSentAsOneTextBlock_data() {
