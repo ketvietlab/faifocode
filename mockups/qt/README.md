@@ -246,7 +246,7 @@ no file. "Mock events" in a flow plays the events and failures that a user canno
 | Worktrees | View menu, a repository's menu, Settings → Storage | `worktrees`: none, `selected`, `preview`, `results`, `offline` |
 | Turn history (rewind) | Open content, a conversation's menu | `workspace`: `rewind`, `rewind-ready`, `rewind-preview`, `rewind-failed`, `rewind-done` |
 
-Quick search (⌘K) opens them too. Rules the models keep, each with a QtTest:
+Quick search (⌘K) opens all but the diff review. Rules the models keep, each with a QtTest:
 
 - **Diff review**: notes wait as drafts for one conversation. A note whose lines changed blocks the
   batch until the user selects lines again. A failed send keeps the drafts, and a retry has the
