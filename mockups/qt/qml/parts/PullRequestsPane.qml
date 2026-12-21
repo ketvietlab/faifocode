@@ -21,7 +21,7 @@ Basic.ScrollView {
                                         && Fixtures.pullRequestsInterrupted.includes(conversationNumber)
     readonly property var requests: {
         const seen = new Set()
-        return Fixtures.pullRequestsFor(teamId, conversationNumber).map(r => pane.window.flows.request(r)).filter(request => {
+        return pane.window.flows.requestsFor(Fixtures.pullRequests, teamId, pane.window.repository, conversationNumber).filter(request => {
             const key = request.repo.toLowerCase() + "#" + request.number
             if (seen.has(key))
                 return false

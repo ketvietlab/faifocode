@@ -22,7 +22,7 @@ Column {
     Component.onCompleted: fill()
     spacing: px(20)
 
-    FlowText { width: parent.width; size: 14; text: "These commands prepare a new worktree, such as configuring a build. They run only when you create a worktree, and only after you approved exactly these commands, this folder and this machine." }
+    FlowText { width: parent.width; size: 14; text: "These commands prepare a worktree, such as configuring a build. A new worktree is ready to edit without them. They run only when you ask, and only after you approved exactly these commands, this folder and this machine. A build on a Runner uses them too and asks for its own approval." }
     FaifoFieldRow {
         width: parent.width
         stacked: page.narrow

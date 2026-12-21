@@ -57,9 +57,9 @@ TestCase {
         verify(review.send(worktree))
         verify(!review.send(worktree))
         review.finishSending()
-        compare(review.received["8215"].length, 1)
-        compare(review.received["8215"][0].count, 3)
-        compare(review.received["4821"], undefined)
+        compare(review.receivedBy("cinder-trail", "8215").length, 1)
+        compare(review.receivedBy("cinder-trail", "8215")[0].count, 3)
+        compare(review.receivedBy("cinder-trail", "4821").length, 0)
         compare(review.notesOf(worktree).length, 0)
         verify(review.lastSent(worktree).queued)
     }
@@ -90,12 +90,12 @@ TestCase {
         review.finishSending()
         compare(review.outgoing[worktree].status, "failed")
         compare(review.notesOf(worktree).length, 3)
-        compare(review.received["8215"], undefined)
+        compare(review.receivedBy("cinder-trail", "8215").length, 0)
         verify(review.editNote("n1", "Edited before the retry"))
         verify(review.send(worktree))
         review.finishSending()
-        compare(review.received["8215"].length, 1)
-        verify(review.received["8215"][0].text.includes("Edited before the retry"))
+        compare(review.receivedBy("cinder-trail", "8215").length, 1)
+        verify(review.receivedBy("cinder-trail", "8215")[0].text.includes("Edited before the retry"))
         compare(review.lastSent(worktree).id, "B-1")
     }
     function test_a_lost_receipt_is_retried_without_a_second_batch() {
@@ -113,9 +113,39 @@ TestCase {
         review.setVersion(worktree, "edited")
         verify(review.send(worktree))
         review.finishSending()
-        compare(review.received["8215"].length, 1)
+        compare(review.receivedBy("cinder-trail", "8215").length, 1)
         compare(review.notesOf(worktree).length, 0)
         compare(review.sent.length, 1)
+    }
+    function test_a_batch_that_may_have_arrived_stays_locked_when_a_retry_fails() {
+        threeNotes()
+        review.nextOutcome = "lost"
+        review.send(worktree)
+        review.finishSending()
+        for (const outcome of ["offline", "lost", "offline"]) {
+            review.nextOutcome = outcome
+            verify(review.send(worktree))
+            review.finishSending()
+            compare(review.outgoing[worktree].status, "unconfirmed")
+            verify(!review.setTarget(worktree, "4821"))
+            verify(!review.editNote("n1", "Too late"))
+        }
+        verify(review.send(worktree))
+        review.finishSending()
+        compare(review.receivedBy("cinder-trail", "8215").length, 1)
+        compare(review.receivedBy("cinder-trail", "4821").length, 0)
+        compare(review.notesOf(worktree).length, 0)
+    }
+    function test_the_same_number_in_two_repositories_has_two_inboxes() {
+        const file = { name: "a.txt", path: "", added: 1, removed: 0, diff: "@@ -1,1 +1,2 @@\n one\n+two\n" }
+        for (const repo of ["cinder-trail", "cinder-trail-lab"])
+            review.ensure(repo, { number: "6120", title: repo, worktree: "main" }, [file])
+        const key = review.keyFor("cinder-trail-lab", "main")
+        verify(review.addNote(key, "a.txt", 0, 1, 1, "Only for the lab") !== "")
+        review.send(key)
+        review.finishSending()
+        compare(review.receivedBy("cinder-trail-lab", "6120").length, 1)
+        compare(review.receivedBy("cinder-trail", "6120").length, 0)
     }
     function test_the_team_review_is_untouched() {
         const before = JSON.stringify(review.setOf(worktree).review)

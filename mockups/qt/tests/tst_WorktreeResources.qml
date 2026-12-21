@@ -53,8 +53,28 @@ TestCase {
         compare(resources.worktrees.length, 7)
         verify(!resources.retry("w-sync-timeout"))
     }
-    function test_a_merged_request_frees_its_worktree() {
+    function test_a_new_worktree_never_gets_a_used_id() {
+        const make = branch => { resources.add({ repo: "cinder-trail", branch: branch, machine: "This Mac", path: "/x" })
+                                 return resources.worktrees[resources.worktrees.length - 1].id }
+        const first = make("a")
+        const second = make("b")
+        verify(resources.toggle(first))
+        resources.openPreview()
+        resources.clean()
+        compare(resources.results[0].status, "removed")
+        resources.closePreview()
+        const third = make("c")
+        verify(third !== second && third !== first)
+        verify(resources.toggle(third))
+        compare(resources.chosen.map(w => w.branch), ["c"])
+        resources.openPreview()
+        resources.clean()
+        verify(resources.worktrees.some(w => w.branch === "b"))
+    }
+    function test_a_merged_request_frees_its_worktree_once_the_turn_ended() {
         resources.setRequest(418, "Merged")
+        verify(resources.reasonFor(resources.worktrees.find(w => w.id === "w-pending-sync")).includes("working"))
+        resources.patch("w-pending-sync", { busy: false })
         compare(resources.reasonFor(resources.worktrees.find(w => w.id === "w-pending-sync")), "")
     }
 }

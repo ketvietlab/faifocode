@@ -75,14 +75,6 @@ QtObject {
           state: "Open", checks: "Running", team: "", conversations: ["3372"] }
     ]
     readonly property var pullRequestsInterrupted: ["8213"]
-    function pullRequestsFor(teamId, conversationNumber) {
-        return pullRequests.filter(request => teamId ? request.team === teamId
-                                      : request.conversations.includes(conversationNumber))
-    }
-    function hasOpenPullRequests(teamId, conversationNumber) {
-        return pullRequestsFor(teamId, conversationNumber).some(request => request.state === "Open")
-    }
-
     readonly property var repositories: [
         {
             name: "cinder-trail",
@@ -936,7 +928,8 @@ to a local queue and are sent in order when the device reconnects. See
         { title: "Commands", items: [
             { id: "flow:attention", title: "Attention", detail: "What waits for you", iconName: "view-list" },
             { id: "flow:worktrees", title: "Worktrees", detail: "Size, pull request and cleanup", iconName: "folder" },
-            { id: "flow:new-worktree", title: "New worktree", detail: "With the repository's setup", iconName: "branch" },
+            { id: "flow:new-worktree", title: "New worktree", detail: "Ready to edit at once", iconName: "branch" },
+            { id: "flow:build", title: "Build and test", detail: "On a shared Runner", iconName: "package" },
             { id: "flow:setup", title: "Worktree setup", detail: "Settings", iconName: "settings" },
             { id: "flow:history", title: "Turn history", detail: "Go back to before a turn", iconName: "restore" },
             { id: "go:settings", title: "Open Settings", detail: "⌘ ,", iconName: "settings",

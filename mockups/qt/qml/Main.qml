@@ -908,8 +908,7 @@ Basic.ApplicationWindow {
 
     // Worktrees are made where a conversation needs one: Repository & worktree → Create
     // worktree, a repository's menu or the New conversation card.
-    CreateWorktreeDialog { id: createWorktreeDialog; window: app }
-    PrTargetDialog { id: prTargetDialog; window: app }
+    WorkflowDialogs { id: workflowDialogs; window: app; anchors.fill: parent }
 
     FaifoDialog {
         id: renameDialog
@@ -962,8 +961,7 @@ Basic.ApplicationWindow {
 
     property alias renameDialog: renameDialog
     property alias deleteDialog: deleteDialog
-    property alias createWorktreeDialog: createWorktreeDialog
-    property alias prTargetDialog: prTargetDialog
+    property alias dialogs: workflowDialogs
     property alias spotlight: spotlight
     property alias picker: picker
 

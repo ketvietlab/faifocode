@@ -2,19 +2,20 @@
 import QtQuick
 import Faifo
 
-// Exactly what a setup would run: the machine, the folder and the commands. After a change it
+// Exactly what a setup, or with a label a build on a Runner, would run: the machine, the folder and the commands. After a change it
 // shows them beside the ones the user approved.
 Column {
     id: summary
     required property var setup
     required property string repo
     required property string base
+    property string label: ""
     property string path: ""
-    readonly property var config: setup.setupFor(repo, base)
-    readonly property bool approved: setup.isApproved(repo, base)
-    readonly property bool before: !!setup.approvals[repo]
-    readonly property var lines: setup.changes(repo, base)
-    readonly property var others: setup.otherChanges(repo, base)
+    readonly property var config: setup.setupFor(repo, base, label)
+    readonly property bool approved: setup.isApproved(repo, base, label)
+    readonly property bool before: !!setup.approvalOf(repo, label)
+    readonly property var lines: setup.changes(repo, base, label)
+    readonly property var others: setup.otherChanges(repo, base, label)
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
     spacing: px(10)
 
@@ -25,7 +26,7 @@ Column {
         tone: FaifoTheme.BannerTone.Warning
         title: summary.before ? "Changed since you approved it" : "You have not approved these commands yet"
         message: (summary.others.length ? summary.others.join(". ") + ". " : "")
-                 + "The commands run with your account's access. Read them before you approve."
+                 + (summary.label ? "The commands run on whichever Runner takes the build." : "The commands run with your account's access.") + " Read them before you approve."
     }
     Repeater {
         model: summary.config ? [["Machine", summary.config.machine],
@@ -35,7 +36,7 @@ Column {
             width: summary.width
             implicitHeight: value.implicitHeight
             FlowText { width: summary.px(80); text: modelData[0] }
-            FlowText { id: value; x: summary.px(80); width: parent.width - x; wrapMode: Text.WrapAnywhere; color: FaifoTheme.t.textMain; text: modelData[1] || "The worktree's folder" }
+            FlowText { id: value; x: summary.px(80); width: parent.width - x; wrapMode: Text.WrapAnywhere; color: FaifoTheme.t.textMain; text: modelData[1] || (summary.label ? "A copy of the snapshot" : "The worktree's folder") }
         }
     }
     Rectangle {

@@ -56,4 +56,17 @@ TestCase {
         verify(attention.answer("Q-6188", "Compact it"))
         verify(!attention.reconnect(linux))
     }
+    function test_an_answered_question_does_not_come_back() {
+        verify(attention.answer("Q-6188", "Compact it"))
+        attention.disconnect(linux, "14:02")
+        verify(attention.reconnect(linux))
+        compare(attention.find("Q-6188"), null)
+        verify(attention.find("Q-1187") !== null)
+        verify(attention.answer("Q-1187", "Describe this place"))
+        attention.disconnect(linux, "14:20")
+        attention.reconnect(linux)
+        compare(attention.find("Q-1187"), null)
+        compare(attention.answersOf("cinder-trail-lab", "1187").length, 1)
+        compare(attention.answersOf("cinder-trail", "1187").length, 0)
+    }
 }

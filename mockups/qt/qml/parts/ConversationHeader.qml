@@ -264,7 +264,7 @@ Rectangle {
         }
         PullRequestsButton {
             objectName: "workspacePullRequests"
-            hasOpenPullRequests: Fixtures.hasOpenPullRequests("", header.conversation.number)
+            hasOpenPullRequests: header.window.flows.requestsFor(Fixtures.pullRequests, "", header.window.repository, header.conversation.number).some(r => r.state === "Open")
             onClicked: header.toggleDetails("pullRequests")
         }
     }

@@ -367,7 +367,8 @@ Item {
                 setup: screen.window.flows.setup
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(parent.width - screen.px(48), screen.px(760))
-                onOpened: screen.window.createWorktreeDialog.openRun()
+                onOpened: screen.window.dialogs.createWorktree.openRun()
+                onSetupRequested: screen.window.navigator.askBuild(setup.latest)
             }
 
             Loader {

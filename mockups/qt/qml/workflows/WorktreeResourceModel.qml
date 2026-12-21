@@ -15,6 +15,10 @@ QtObject {
     property string show: ""
     // Machines out of reach, as the attention inbox knows them (WorkflowStore).
     property var offline: ({})
+    // Why a folder is needed by something that runs, by branchKey() (WorkflowStore).
+    property var inUse: ({})
+    property int serial: 0
+    signal removed(var worktree)
     property var preview: null
     property var results: []
     property var changedSince: ({})
@@ -31,7 +35,7 @@ QtObject {
 
     function load(state) {
         worktrees = Data.worktrees.map(w => Object.assign({}, w))
-        selected = ({}); repo = ""; machine = ""; show = ""; preview = null; results = []
+        selected = ({}); repo = ""; machine = ""; show = ""; preview = null; results = []; serial = 0
         changedSince = Object.assign({}, Data.changedSincePreview)
         failures = Object.assign({}, Data.cleanupFailures)
         if (["selected", "preview", "results"].includes(state)) selectAll()
@@ -39,11 +43,14 @@ QtObject {
         if (state === "results") clean()
     }
     function total(list) { return Math.round(list.reduce((sum, w) => sum + w.gb, 0) * 10) / 10 }
+    function branchKey(repo, branch) { return repo + "/" + branch }
     // Why a worktree stays, or "" when it can go. The first reason that holds is the one to fix.
     function reasonFor(w) {
         if (offline[w.machine]) return w.machine + " is offline. Its state is from " + offline[w.machine] + "."
         if (w.main) return "The repository's main folder"
         if (w.busy) return "@agent/" + w.agent + " is working here"
+        const user = inUse[branchKey(w.repo, w.branch)]
+        if (user) return user
         if (w.uncommitted) return w.uncommitted === 1 ? "1 file is not committed" : w.uncommitted + " files are not committed"
         if (w.unpushed) return w.unpushed === 1 ? "1 commit is only here" : w.unpushed + " commits are only here"
         if (w.request && w.requestState === "Open") return "#" + w.request + " is still open"
@@ -68,12 +75,14 @@ QtObject {
     }
     function clearSelection() { selected = ({}) }
     function patch(id, values) { worktrees = worktrees.map(w => w.id === id ? Object.assign({}, w, values) : w) }
+    // An id is never used twice: what belonged to a removed worktree must not find the next one.
     function add(entry) {
         if (worktrees.some(w => w.repo === entry.repo && w.branch === entry.branch)) return
-        worktrees = worktrees.concat([Object.assign({ id: "w-new-" + worktrees.length, gb: 1.6, days: 0, active: "Now",
+        worktrees = worktrees.concat([Object.assign({ id: "w-new-" + (++serial), gb: 1.6, days: 0, active: "Now",
                                                       agent: "", unpushed: 0, fresh: true }, entry)])
     }
-    function setRequest(number, state) { worktrees = worktrees.map(w => w.request === number ? Object.assign({}, w, { requestState: state, busy: false }) : w) }
+    // A merge says nothing about the agent: a worktree with a running turn still stays.
+    function setRequest(number, state) { worktrees = worktrees.map(w => w.request === number ? Object.assign({}, w, { requestState: state }) : w) }
 
     function openPreview() {
         if (!chosen.length) return false
@@ -101,6 +110,7 @@ QtObject {
             return { status: "failed", text: text }
         }
         worktrees = worktrees.filter(x => x.id !== id)
+        removed(w)
         return { status: "removed", text: "Removed. The branch stays." }
     }
     function clean() {

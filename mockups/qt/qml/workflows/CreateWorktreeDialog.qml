@@ -3,11 +3,12 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
+import FaifoCodeMock
 import "WorkflowData.js" as Data
 
-// A new worktree for the current conversation: its branch, and the repository's setup commands
-// with what they are, where and on which machine. It then shows how the setup goes; closing it
-// leaves the setup running (WorktreeSetupBar).
+// A new worktree for the current conversation. It is ready as soon as Git made it; setting it up
+// is off until the user asks, here or later (BuildDialog). The dialog also shows how a setup goes;
+// closing it leaves the setup running (WorktreeSetupBar).
 FaifoDialog {
     id: dialog
     objectName: "createWorktreeDialog"
@@ -19,32 +20,38 @@ FaifoDialog {
     readonly property var bases: Data.bases[repo] || []
     property string base: bases[0] || ""
     readonly property bool hasSetup: !!setup.setupFor(repo, base) && setup.setupFor(repo, base).commands.length > 0
-    readonly property bool approved: setup.isApproved(repo, base)
-    property bool read: false
+    property bool setUp: false
     property bool tried: false
-    readonly property string branchProblem: setup.branchError(name.text, window.flows.resources.worktrees.filter(w => w.repo === repo).map(w => w.branch))
+    readonly property string branchProblem: setup.branchError(name.text, taken)
+    readonly property var taken: {
+        const known = Fixtures.pickerRepositories.find(r => r.name === repo)
+        return window.flows.resources.worktrees.filter(w => w.repo === repo).map(w => w.branch)
+            .concat(known ? known.worktrees.map(w => w.branch) : [])
+    }
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
 
-    // A form for the conversation's repository, or the run that is still open.
-    function openForm(branch) {
-        repo = Data.bases[window.repository] ? window.repository : "cinder-trail"
+    // A form for the named repository, or the conversation's own.
+    function openForm(branch, repository, withSetup) {
+        repo = repository || window.repository
         base = bases[0]
         name.text = branch || ""
         tried = false
-        read = false
-        showingRun = !!run && run.status !== "done" && run.status !== "skipped"
+        setUp = !!withSetup
+        approval.reset()
+        showingRun = false
         open()
     }
     function openRun() { showingRun = true; open() }
-    function start(withSetup) {
+    function create() {
         tried = true
-        if (branchProblem) return
-        if (withSetup && !approved) setup.approve(repo, base)
-        if (setup.start(repo, name.text.trim(), base, withSetup)) showingRun = true
+        const branch = name.text.trim()
+        if (branchProblem || (setUp && !approval.approve())) return
+        setup.create(repo, branch, base)
+        if (setUp && setup.start(repo, branch, base)) showingRun = true
+        else accept()
     }
-    onBaseChanged: read = false
 
-    title: !showingRun ? "Create worktree" : "Worktree " + (run ? run.branch : "")
+    title: !showingRun ? "Create worktree" : "Setup of " + (run ? run.branch : "")
     width: parent ? Math.min(px(600), parent.width - 2 * recipe.margin) : px(600)
 
     Basic.ScrollView {
@@ -53,6 +60,8 @@ FaifoDialog {
         Layout.fillHeight: true
         Layout.preferredHeight: dialog.showingRun ? running.implicitHeight : form.implicitHeight
         contentWidth: availableWidth
+        // Without this an invisible bar takes the clicks on the last row.
+        Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
         contentHeight: Layout.preferredHeight
         clip: true
 
@@ -87,22 +96,28 @@ FaifoDialog {
                 Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                 FlowText { font.weight: Font.DemiBold; color: FaifoTheme.t.textMain; text: "Setup" }
                 FlowText { visible: !dialog.hasSetup; width: parent.width; text: "This repository has no setup commands. Add them in Settings → Worktree setup." }
-                SetupSummary {
+                FaifoCheckbox {
+                    objectName: "worktreeSetUp"
                     visible: dialog.hasSetup
+                    width: parent.width
+                    wordWrap: true
+                    text: "Set it up on " + dialog.setup.machineOf(dialog.repo) + " now"
+                    checked: dialog.setUp
+                    onToggled: { dialog.setUp = checked; checked = Qt.binding(() => dialog.setUp) }
+                }
+                FlowText {
+                    visible: dialog.hasSetup && !dialog.setUp
+                    width: parent.width
+                    text: "You can read, edit and review without it. Set it up later, or build it on a Runner, when something needs it."
+                }
+                SetupApproval {
+                    id: approval
+                    visible: dialog.hasSetup && dialog.setUp
                     width: parent.width
                     setup: dialog.setup
                     repo: dialog.repo
                     base: dialog.base
                     path: name.text.trim() ? dialog.setup.folderFor(dialog.repo, name.text.trim()) : ""
-                }
-                FaifoCheckbox {
-                    objectName: "setupRead"
-                    visible: dialog.hasSetup && !dialog.approved
-                    width: parent.width
-                    wordWrap: true
-                    text: "I read these commands and want to run them here"
-                    checked: dialog.read
-                    onToggled: dialog.read = checked
                 }
                 FlowText { width: parent.width; text: "This conversation moves to the new worktree from its next turn." }
             }
@@ -118,7 +133,7 @@ FaifoDialog {
                     visible: !!dialog.run && dialog.run.status === "failed"
                     tone: FaifoTheme.BannerTone.Danger
                     title: "A setup command failed"
-                    message: "The worktree exists and you can work in it. Trying again starts at this command."
+                    message: "You can go on working in the worktree. Trying again starts at this command."
                 }
                 FaifoBanner {
                     objectName: "setupRetryBlocked"
@@ -130,23 +145,31 @@ FaifoDialog {
                     actionText: "Open setup"
                     onActionTriggered: { dialog.close(); dialog.window.navigator.openSetupSettings(dialog.run.repo) }
                 }
+                FaifoBanner {
+                    objectName: "setupWaiting"
+                    width: parent.width
+                    visible: !!dialog.run && dialog.run.status === "waiting"
+                    tone: FaifoTheme.BannerTone.Info
+                    title: "Waiting for another setup on " + (dialog.run ? dialog.run.machine : "")
+                    message: "One setup at a time runs there" + (dialog.holder ? ". " + dialog.holder.branch + " is first" : "") + ". You can work in the worktree meanwhile."
+                }
                 SetupProgress { width: parent.width; run: dialog.run }
                 FlowText {
                     width: parent.width
                     visible: !!dialog.run && ["done", "skipped"].includes(dialog.run.status)
-                    text: dialog.run ? (dialog.run.status === "done" ? "Ready. " : "Ready, without the commands that were left out. ")
-                                       + "This conversation uses " + dialog.run.branch + " from its next turn." : ""
+                    text: !dialog.run ? "" : dialog.run.status === "done" ? "The worktree is set up." : "The worktree stays ready to edit, without the commands that were left out."
                 }
             }
         }
     }
-    readonly property bool canRetry: !!run && setup.isApproved(run.repo, run.base) && setup.keyOf(setup.setupFor(run.repo, run.base)) === run.key
+    readonly property bool canRetry: setup.canRetry(run)
+    readonly property var holder: run ? setup.holderOf(run) : null
 
     actions: [
         FixtureMenu {
-            visible: !dialog.showingRun && dialog.hasSetup
+            visible: !dialog.showingRun && dialog.setUp
             events: [
-                { text: "A script changes", run: () => dialog.setup.edit(dialog.repo, { scripts: { "tools/fetch-tiles.sh": "77aa01b" } }) },
+                { text: "A script changes", run: () => dialog.setup.changeScript(dialog.repo, dialog.base) },
                 { text: "Next run fails", run: () => { const c = dialog.setup.setupFor(dialog.repo, dialog.base).commands; dialog.setup.failCommand = c[c.length > 1 ? 1 : 0] } }
             ]
         },
@@ -157,23 +180,17 @@ FaifoDialog {
             onClicked: dialog.reject()
         },
         FaifoButton {
-            objectName: "worktreeSkipSetup"
-            visible: !dialog.showingRun && dialog.hasSetup
-            text: "Create without setup"
-            onClicked: dialog.start(false)
-        },
-        FaifoButton {
             objectName: "worktreeCreate"
             visible: !dialog.showingRun
-            text: !dialog.hasSetup ? "Create" : dialog.approved ? "Create and set up" : "Approve and create"
+            text: !dialog.setUp ? "Create" : approval.approved ? "Create and set up" : "Approve, create and set up"
             variant: FaifoTheme.ButtonVariant.Primary
-            enabled: !dialog.hasSetup || dialog.approved || dialog.read
-            onClicked: dialog.start(dialog.hasSetup)
+            enabled: !dialog.setUp || approval.ready
+            onClicked: dialog.create()
         },
         FaifoButton {
             objectName: "setupSkipRest"
-            visible: dialog.showingRun && !!dialog.run && dialog.run.status === "failed"
-            text: "Leave out the rest"
+            visible: dialog.showingRun && !!dialog.run && ["failed", "waiting"].includes(dialog.run.status)
+            text: dialog.run && dialog.run.status === "waiting" ? "Leave out the setup" : "Leave out the rest"
             onClicked: dialog.setup.skipRest()
         },
         FaifoButton {
@@ -188,8 +205,8 @@ FaifoDialog {
         FaifoButton {
             objectName: "setupClose"
             visible: dialog.showingRun && !!dialog.run && dialog.run.status !== "failed"
-            text: dialog.run && dialog.run.status === "running" ? "Continue in the background" : "Done"
-            onClicked: { if (dialog.run.status !== "running") dialog.setup.reset(); dialog.accept() }
+            text: dialog.run && ["running", "waiting"].includes(dialog.run.status) ? "Continue in the background" : "Done"
+            onClicked: { if (!["running", "waiting"].includes(dialog.run.status)) dialog.setup.reset(); dialog.accept() }
         }
     ]
 }

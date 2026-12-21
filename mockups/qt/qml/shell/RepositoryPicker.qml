@@ -40,6 +40,7 @@ FaifoDialog {
                 FaifoTreeItem {
                     required property var modelData
                     required property int index
+                    objectName: "pickerRepository-" + modelData.name
                     width: parent.width
                     text: modelData.name
                     iconName: "folder"
@@ -82,7 +83,7 @@ FaifoDialog {
     }
 
     actions: [
-        FaifoButton { text: "Create worktree…"; iconName: "plus"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: { picker.reject(); picker.window.createWorktreeDialog.openForm("") } },
+        FaifoButton { text: "Create worktree…"; iconName: "plus"; variant: FaifoTheme.ButtonVariant.Ghost; objectName: "pickerCreateWorktree"; enabled: !!picker.current; onClicked: { const name = picker.current.name; picker.reject(); picker.window.dialogs.createWorktree.openForm("", name) } },
         FaifoButton {
             text: "Use this repository"
             variant: FaifoTheme.ButtonVariant.Primary

@@ -143,7 +143,7 @@ if(BUILD_TESTING)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning DiffReview Attention PrStatus
-                  WorktreeSetup WorktreeResources Rewind WorkflowStore)
+                  WorktreeSetup Builds WorktreeResources Rewind WorkflowStore)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
                          "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
@@ -201,6 +201,8 @@ if(BUILD_TESTING)
     add_flow_test(pull_requests_narrow --screen=attention --state=pull-requests ${narrow})
     add_flow_test(worktree_setup_light --screen=workspace --state=worktree --light)
     add_flow_test(worktree_setup_narrow --screen=workspace --state=worktree ${narrow})
+    add_flow_test(build_light --screen=workspace --state=build --light)
+    add_flow_test(build_narrow --screen=workspace --state=build ${narrow})
     add_flow_test(setup_settings_light --screen=settings --state=worktree-setup --light)
     add_flow_test(setup_settings_narrow --screen=settings --state=worktree-setup ${narrow})
     add_flow_test(worktrees_light --screen=worktrees --light)

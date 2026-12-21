@@ -14,8 +14,10 @@ QtObject {
     property int serial: 0
     // The batch a worktree is sending, or could not confirm: { id, status, target, notes, text }.
     // status: sending, failed (it never left) or unconfirmed (it left, no receipt came back).
+    // `left` stays set once a try may have arrived, so a later failure does not unlock the batch.
     property var outgoing: ({})
     property int batchSerial: 0
+    // By inboxKey(): conversation numbers repeat across repositories.
     property var received: ({})
     property var sent: []
     // How the next delivery ends: "ok", "offline" or "lost" (the receipt is lost).
@@ -46,6 +48,16 @@ QtObject {
     }
     // Branch names repeat across repositories; the story's repository keeps the plain name.
     function keyFor(repo, branch) { return repo === Data.reviewSet.repo ? branch : repo + "/" + branch }
+    function inboxKey(repo, number) { return repo + "/" + number }
+    function receivedBy(repo, number) { return received[inboxKey(repo, number)] || [] }
+    // Whether a conversation is in a turn, which decides if notes wait for its end.
+    function setBusy(repo, number, busy) {
+        const next = ({})
+        for (const key of Object.keys(sets))
+            next[key] = sets[key].repo !== repo ? sets[key] : Object.assign({}, sets[key], {
+                targets: sets[key].targets.map(t => t.number === number ? Object.assign({}, t, { busy: busy }) : t) })
+        sets = next
+    }
     // A worktree without review data of its own takes the given files. Every conversation that
     // opens its diff can get the notes; the last one that did is the target until the user picks.
     function ensure(repo, conversation, files) {
@@ -176,7 +188,7 @@ QtObject {
     function send(worktree) {
         if (blocker(worktree)) return false
         const before = outgoing[worktree]
-        const batch = before && before.status === "unconfirmed" ? Object.assign({}, before, { status: "sending" })
+        const batch = before && before.status === "unconfirmed" ? Object.assign({}, before, { status: "sending", left: true })
             : { id: before ? before.id : "B-" + (++batchSerial), status: "sending", target: setOf(worktree).target,
                 notes: notesOf(worktree), text: message(worktree) }
         setOutgoing(worktree, batch)
@@ -190,14 +202,15 @@ QtObject {
         const outcome = nextOutcome
         nextOutcome = "ok"
         if (outcome === "offline") {
-            setOutgoing(worktree, Object.assign({}, batch, { status: "failed" }))
+            setOutgoing(worktree, Object.assign({}, batch, { status: batch.left ? "unconfirmed" : "failed" }))
             return
         }
-        const inbox = received[batch.target] || []
+        const repo = setOf(worktree).repo
+        const inbox = receivedBy(repo, batch.target)
         const busy = !!(setOf(worktree).targets.find(t => t.number === batch.target) || {}).busy
         if (!inbox.some(b => b.id === batch.id)) {
             const next = Object.assign({}, received)
-            next[batch.target] = inbox.concat([{ id: batch.id, worktree: worktree, text: batch.text, count: batch.notes.length, queued: busy }])
+            next[inboxKey(repo, batch.target)] = inbox.concat([{ id: batch.id, worktree: worktree, text: batch.text, count: batch.notes.length, queued: busy }])
             received = next
         }
         if (outcome === "lost") {

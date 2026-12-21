@@ -24,6 +24,8 @@ QtObject {
     ]
     // Pull request state (PrStatusModel), shown on the entry of the conversation it belongs to.
     property var pulls: null
+    // Builds on Runners (BuildModel); a failed one adds a line in the same way.
+    property var builds: null
     // One entry for a decision and one for a conversation, led by its most urgent fact. A pull
     // request adds a line to that entry, and an entry only when the conversation has none.
     readonly property var entries: {
@@ -54,6 +56,16 @@ QtObject {
             if (chat) byChat[chat] = entry
             result.push(entry)
         }
+        // The conversation's entry, new only when it has none.
+        function chatEntry(repo, conversation, title, machine) {
+            const chat = repo + "/" + conversation
+            if (!byChat[chat]) {
+                byChat[chat] = { key: "chat-" + conversation, own: true, group: "check", repo: repo, machine: machine, conversation: conversation,
+                                 title: title, detail: "", when: "Now", also: [], more: 0, requests: [], lines: [] }
+                result.push(byChat[chat])
+            }
+            return byChat[chat]
+        }
         for (const r of pulls ? pulls.open : []) {
             if (!r.target) {
                 if (pulls.listed(r))
@@ -63,14 +75,16 @@ QtObject {
                 continue
             }
             const chat = r.repo + "/" + r.target
-            if (!byChat[chat]) {
-                if (!pulls.listed(r)) continue
-                byChat[chat] = { key: "chat-" + r.target, group: "check", request: true, repo: r.repo, machine: r.machine, conversation: r.target,
-                                 title: r.conversationTitle, detail: "", when: "Now", also: [], more: 0, requests: [], lines: [] }
-                result.push(byChat[chat])
-            }
-            byChat[chat].requests.push(r.number)
-            byChat[chat].lines.push(pulls.line(r))
+            if (!byChat[chat] && !pulls.listed(r)) continue
+            const entry = chatEntry(r.repo, r.target, r.conversationTitle, r.machine)
+            entry.request = true
+            entry.requests.push(r.number)
+            entry.lines.push(pulls.line(r))
+        }
+        for (const b of builds ? builds.failed : []) {
+            const entry = chatEntry(b.repo, b.conversation, b.title, b.source)
+            entry.build = true
+            entry.lines.push(builds.line(b))
         }
         for (const e of result) e.isNew = !seen[e.key]
         return result
@@ -129,7 +143,12 @@ QtObject {
     }
     // A pull request changed: its conversation's entry is unread again.
     function unread(number) {
-        const entry = entries.find(e => e.requests.includes(number))
+        unreadEntry(entries.find(e => e.requests.includes(number)))
+    }
+    function unreadConversation(repoName, number) {
+        unreadEntry(entries.find(e => e.repo === repoName && e.conversation === number && !e.team))
+    }
+    function unreadEntry(entry) {
         if (!entry || !seen[entry.key]) return
         const next = Object.assign({}, seen)
         delete next[entry.key]
@@ -138,14 +157,14 @@ QtObject {
     function hasResult(repoName, number) {
         return entries.some(e => e.group === "done" && e.repo === repoName && e.conversation === number)
     }
-    function answersOf(number) {
-        return Object.keys(answered).map(id => answered[id]).filter(a => a.card && a.conversation === number)
+    function answersOf(repoName, number) {
+        return Object.keys(answered).map(id => answered[id]).filter(a => a.card && a.repo === repoName && a.conversation === number)
     }
     function answer(decisionId, option) {
         const entry = items.find(i => i.decisionId === decisionId)
         if (!entry || !String(option || "").trim() || offline[entry.machine]) return false
         const next = Object.assign({}, answered)
-        next[decisionId] = { option: String(option).trim(), title: entry.title, conversation: entry.conversation, card: !!entry.card }
+        next[decisionId] = { option: String(option).trim(), title: entry.title, repo: entry.repo, conversation: entry.conversation, card: !!entry.card }
         answered = next
         items = items.filter(i => i.decisionId !== decisionId)
         log = log.concat([decisionId + ": " + option])
@@ -157,6 +176,7 @@ QtObject {
         const entry = find(key)
         if (!entry || entry.group !== "check" || offline[entry.machine]) return false
         if (entry.requests.length) pulls.dismiss(entry.requests)
+        if (entry.build) builds.dismiss(entry.repo, entry.conversation)
         items = items.filter(i => keyOf(i) !== key)
         return true
     }
@@ -165,7 +185,8 @@ QtObject {
         next[name] = lastSeen
         offline = next
     }
-    // Everything the machine did meanwhile arrives at once; repeats of a known decision merge.
+    // Everything the machine did meanwhile arrives at once. Repeats of a known decision merge, and
+    // one that already has an answer does not come back.
     function reconnect(name) {
         if (!offline[name]) return false
         const next = Object.assign({}, offline)
@@ -173,6 +194,7 @@ QtObject {
         offline = next
         let list = items
         for (const event of name === Data.linux ? Data.attentionAfterReconnect : []) {
+            if (event.add && answered[event.add.decisionId]) continue
             if (event.add && !list.some(i => i.id === event.add.id)) list = list.concat([event.add])
             if (event.resolve) {
                 list = list.filter(i => i.id !== event.resolve)

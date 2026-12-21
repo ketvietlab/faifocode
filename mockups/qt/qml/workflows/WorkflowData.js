@@ -233,7 +233,8 @@ var branchSetups = {
     "cinder-trail": { "integration": { commands: ["cmake --preset dev", "tools/fetch-tiles.sh --full", "tools/seed-notes.sh"],
                                        scripts: { "tools/fetch-tiles.sh": "9d20f7a", "tools/seed-notes.sh": "1c77e4b" } } }
 }
-var bases = { "cinder-trail": ["develop", "integration", "release/1.4"], "cinder-trail-lab": ["main"] }
+var bases = { "cinder-trail": ["develop", "integration", "release/1.4"], "cinder-trail-lab": ["main"],
+              "cinder-trail-mobile": ["develop"], "cinder-trail-notes": ["develop"], "cinder-trail-maps": ["main"] }
 var setupOutput = {
     "cmake --preset dev": "-- Configuring done (4.1s)\n-- Build files have been written to build/dev",
     "tools/fetch-tiles.sh --small": "Fetched 214 tiles for Ember Ridge",
@@ -242,13 +243,39 @@ var setupOutput = {
 }
 var setupFailure = "error: tiles.cinder.example did not answer\nFetched 0 of 214 tiles\nexit code 7"
 
+// Builds on Runners -------------------------------------------------------------------------
+
+// What a build adds after the setup commands, in the same job and folder.
+var buildCommands = {
+    "cinder-trail": { build: "cmake --build --preset dev", test: "ctest --preset dev -L sync" },
+    "cinder-trail-lab": { build: ".venv/bin/python -m build", test: ".venv/bin/pytest -q" }
+}
+// One pool for every team. A label picks who may take a build, not which machine does.
+var runners = [
+    { name: "runner-linux-1", label: "linux-x64", tools: "Qt 6.8.2, GCC 14", online: true },
+    { name: "runner-linux-2", label: "linux-x64", tools: "Qt 6.8.2, GCC 14", online: false },
+    { name: "runner-windows-1", label: "windows-x64", tools: "Qt 6.8.2, MSVC 2022", online: false }
+]
+var runnerLabels = ["linux-x64", "windows-x64", "linux-arm64"]
+// Another team's build that already holds the one free Runner.
+var otherBuild = { worktree: "w-docs", repo: "cinder-trail", branch: "docs/1.4", base: "develop", conversation: "5911",
+                   title: "Rewrite the build guide", team: "docs", teamTitle: "Docs refresh", source: mac }
+var storyBuild = { worktree: "w-pending-sync", repo: "cinder-trail", branch: storyWorktree, base: "release/1.4", conversation: storyAgent,
+                   title: "Offline settings", team: "release", teamTitle: teamTitle, source: mac }
+var buildOutput = { build: "Built 214 targets", test: "31 tests passed" }
+var buildFailures = {
+    setup: "error: tiles.cinder.example did not answer\nexit code 7",
+    build: "SyncQueue.cpp:74: error: 'uploading_' was not declared\nexit code 1",
+    test: "sync-tests: 1 of 31 failed: waitsWhileOffline\nexit code 8"
+}
+
 // Worktrees ---------------------------------------------------------------------------------
 
 var worktrees = [
     { id: "w-develop", repo: "cinder-trail", machine: mac, branch: "develop", path: "/workspace/cinder-trail",
       main: true, gb: 6.1, days: 0, active: "Now", agent: "9410" },
     { id: "w-pending-sync", repo: "cinder-trail", machine: mac, branch: storyWorktree, path: "/workspace/cinder-trail-pending-sync",
-      gb: 3.4, days: 0, active: "Now", agent: "8215", busy: true, task: "T-6", request: 418, requestState: "Open" },
+      gb: 3.4, days: 0, active: "Now", agent: "8215", base: "release/1.4", busy: true, task: "T-6", request: 418, requestState: "Open" },
     { id: "w-queued-uploads", repo: "cinder-trail", machine: mac, branch: "test/queued-uploads", path: "/workspace/cinder-trail-queued-uploads",
       gb: 2.9, days: 0, active: "1 hour ago", agent: "8213", task: "T-5", request: 421, requestState: "Open" },
     { id: "w-restore-note", repo: "cinder-trail", machine: mac, branch: "fix/restore-note", path: "/workspace/cinder-trail-offline-notes",

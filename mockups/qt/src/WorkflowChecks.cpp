@@ -104,6 +104,11 @@ class Driver {
                 QTest::keyClick(m_window, letter.toLatin1());
     }
 
+    QObject* picker() const { return m_window->property("picker").value<QObject*>(); }
+    QObject* dialog(const char* name) const {
+        auto* dialogs = m_window->property("dialogs").value<QObject*>();
+        return dialogs ? dialogs->property(name).value<QObject*>() : nullptr;
+    }
     QObject* navigator() const { return m_window->property("navigator").value<QObject*>(); }
     QObject* flow(const char* name) const {
         auto* flows = m_window->property("flows").value<QObject*>();
@@ -240,10 +245,12 @@ void checkReview(Driver& d) {
     d.click("reviewSend");
     d.waitFor("reviewSend", false);
     d.waitFor("reviewBatchB-1");
-    d.require(d.ask("review", "it.received['8215'].length === 1 && it.notes.length === 0 && "
-                              "Object.keys(it.received).length === 1")
-                  .toBool(),
-              "one batch for the owner");
+    d.require(
+        d.ask("review",
+              "it.receivedBy('cinder-trail', '8215').length === 1 && it.notes.length === 0 && "
+              "Object.keys(it.received).length === 1")
+            .toBool(),
+        "one batch for the owner");
     d.require(d.ask("review", "it.setOf('feat/pending-sync').review.state").toString() ==
                   QStringLiteral("In review"),
               "the team review is unchanged");
@@ -349,10 +356,15 @@ void checkPullRequestStatus(Driver& d) {
                                  "it.entries.filter(e => e.conversation === '8215').length === 1")
                   .toBool(),
               "both requests on one entry");
+    d.waitFor("pullRequestsPane");
+    d.waitFor("pullRequestChecks424");
 
     events(5);
     d.require(d.ask("pulls", "it.of(418).state").toString() == QStringLiteral("Merged"), "merged");
     QMetaObject::invokeMethod(d.navigator(), "openWorktrees", Q_ARG(QVariant, QString()));
+    d.waitFor("worktreeCheck-w-pending-sync");
+    d.require(!d.enabled("worktreeCheck-w-pending-sync"), "a merge does not end the agent's turn");
+    d.ask("rewind", "it.stopTurn()");
     d.click("worktreeCheck-w-pending-sync");
     d.click("worktreePreview");
     d.click("cleanupConfirm");
@@ -363,34 +375,123 @@ void checkPullRequestStatus(Driver& d) {
     d.waitFor("worktreeRow-w-pending-sync", false);
 }
 
-// A base branch with other commands asks again; a failed command is retried where it stopped.
+// A new worktree is ready without a setup. Asking for one on a base with other commands needs an
+// approval of exactly what was read, and a failed command is retried where it stopped.
 void checkWorktreeSetup(Driver& d) {
     d.ask("setup", "it.autoplay = false");
-    d.waitFor("worktreeCreate");
-    d.require(d.enabled("worktreeCreate"), "the approved setup is ready");
+    d.click("worktreeCreate");
+    d.waitFor("worktreeSetupBar");
+    d.require(
+        d.ask("setup", "it.runs.length === 0 && it.latest.branch === 'feat/sync-badge'").toBool(),
+        "nothing runs by itself");
+    d.click("worktreeSetupDetails");
+    d.waitFor("buildStart");
+    d.require(!d.enabled("buildStart"), "the user picks where");
+    d.click("buildPlace-local");
+    d.click("buildStart");
+    d.waitFor("setupStep1");
+    d.click("setupClose");
+
+    // The picker's repository, not the open one.
+    QMetaObject::invokeMethod(d.picker(), "open");
+    d.click("pickerRepository-cinder-trail-lab");
+    d.click("pickerCreateWorktree");
+    d.waitFor("worktreeSetUp");
+    d.require(d.text("worktreeSetUp").contains(QStringLiteral("cinder-build")),
+              "the picked repository's machine");
+    d.key(Qt::Key_Escape);
+    d.waitFor("worktreeSetUp", false);
+
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/tile-badge")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, false));
     d.focus("worktreeBase");
     d.key(Qt::Key_Down);
+    d.require(d.enabled("worktreeCreate"), "no approval without a setup");
+    d.click("worktreeSetUp");
     d.waitFor("setupChanged");
     d.require(!d.enabled("worktreeCreate"), "changed commands wait for approval");
     d.click("setupRead");
-    d.ask("setup", "it.failCommand = 'tools/seed-notes.sh'");
+    d.require(d.enabled("worktreeCreate"), "read");
+    d.ask("setup", "it.changeScript('cinder-trail', 'integration')");
+    d.waitUntil([&] { return !d.enabled("worktreeCreate"); }, "a change takes the word back");
+    d.click("setupRead");
     d.click("worktreeCreate");
-    d.waitFor("setupStep3");
-    for (int i = 0; i < 4; ++i)
+    d.waitFor("setupWaiting");
+    d.ask("setup", "it.advance()");
+    d.ask("setup", "it.advance()");
+    d.waitFor("setupWaiting", false);
+    d.ask("setup", "it.failCommand = 'tools/seed-notes.sh'");
+    for (int i = 0; i < 3; ++i)
         d.ask("setup", "it.advance()");
     d.waitFor("setupFailed");
-    d.require(d.ask("resources", "it.worktrees.some(w => w.branch === 'feat/sync-badge')").toBool(),
-              "the worktree exists although its setup failed");
     d.key(Qt::Key_Escape);
     d.waitFor("setupRetry", false);
     d.click("worktreeSetupDetails");
     d.click("setupRetry");
     d.require(d.ask("setup", "it.run.steps.map(s => s.status).join()").toString() ==
-                  QStringLiteral("done,done,done,running"),
+                  QStringLiteral("done,done,running"),
               "a retry repeats nothing");
     d.ask("setup", "it.advance()");
     d.click("setupClose");
     d.waitFor("worktreeSetupBar", false);
+}
+
+// One build on the shared Runners: it waits for another team, fails in its setup, shows on the
+// conversation's entry, and uses earlier files only on the Runner that has them.
+void checkBuild(Driver& d) {
+    const auto play = [&d](int count) {
+        for (int i = 0; i < count; ++i)
+            d.ask("builds", "it.advance()");
+    };
+    const auto status = [&d](const char* text) {
+        d.waitUntil([&] { return d.text("buildStatus") == QString::fromUtf8(text); }, text);
+    };
+    d.ask("builds", "it.autoplay = false");
+    d.click("buildOpen");
+    d.click("buildPlace-runner");
+    d.waitFor("setupChanged");
+    d.require(!d.enabled("buildStart"), "a Runner needs its own approval");
+    d.click("setupRead");
+    d.require(d.enabled("buildStart"), "approved");
+    d.focus("buildLabel");
+    d.key(Qt::Key_Down);
+    d.require(!d.enabled("buildStart"), "another label asks again");
+    d.key(Qt::Key_Up);
+    d.click("buildStart");
+    d.waitFor("buildWaiting");
+    d.require(d.text("buildRunner").startsWith(QStringLiteral("No Runner yet")), "no machine yet");
+    play(2);
+    d.waitUntil([&] { return d.text("buildRunner").startsWith(QStringLiteral("runner-linux-1")); },
+                "the machine that took it");
+    d.ask("builds", "it.failNext = 'setup'");
+    play(3);
+    d.waitFor("buildFailed");
+    d.require(d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[4].status").toString() ==
+                  QStringLiteral("skipped"),
+              "the build did not run");
+    d.click("nav-attention");
+    d.click("attention-chat-8215");
+    d.require(d.conversation() == QStringLiteral("8215"), "the build's conversation");
+    d.click("buildAgain");
+    play(5);
+    status("Passed");
+    d.click("buildAgain");
+    play(4);
+    status("Passed");
+    d.require(d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[3].status").toString() ==
+                  QStringLiteral("reused"),
+              "earlier files fit");
+    d.ask("builds", "it.setOnline('runner-linux-1', false)");
+    d.ask("builds", "it.setOnline('runner-linux-2', true)");
+    d.click("buildAgain");
+    play(5);
+    status("Passed");
+    d.require(
+        d.text("buildRunner").startsWith(QStringLiteral("runner-linux-2")) &&
+            d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[3].status").toString() ==
+                QStringLiteral("done"),
+        "another Runner sets up again");
 }
 
 // Editing the commands in Settings takes the approval away until the user gives it again.
@@ -467,6 +568,9 @@ void checkRewind(Driver& d) {
         "the user's file stays and the diff follows");
     d.clickButton("rewindResult", "Undo");
     d.waitUntil([&] { return d.ask("rewind", "it.turns.length").toInt() == 5; }, "undone");
+    d.require(d.ask("review", "it.setOf('feat/pending-sync').version").toString() ==
+                  QStringLiteral("first"),
+              "the diff comes back too");
 }
 
 } // namespace
@@ -479,6 +583,7 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("attention/offline"), checkAttentionOffline},
         {QStringLiteral("attention/pull-requests"), checkPullRequestStatus},
         {QStringLiteral("workspace/worktree"), checkWorktreeSetup},
+        {QStringLiteral("workspace/build"), checkBuild},
         {QStringLiteral("settings/worktree-setup"), checkSetupSettings},
         {QStringLiteral("worktrees/"), checkWorktrees},
         {QStringLiteral("workspace/rewind"), checkRewind},

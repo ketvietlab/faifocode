@@ -25,6 +25,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: availableWidth
+        // Without this an invisible bar takes the clicks on the last row.
+        Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
         clip: true
 
         Column {
@@ -56,7 +58,7 @@ ColumnLayout {
                     objectName: "worktreeRepository"
                     width: screen.px(180)
                     Accessible.name: "Repository"
-                    readonly property var names: ["", "cinder-trail", "cinder-trail-lab"]
+                    readonly property var names: [""].concat(Array.from(new Set(screen.resources.worktrees.map(w => w.repo))))
                     model: names.map(n => n || "All repositories")
                     currentIndex: names.indexOf(screen.resources.repo)
                     onActivated: index => screen.resources.repo = names[index]
@@ -76,6 +78,10 @@ ColumnLayout {
                     variant: FaifoTheme.ButtonVariant.Ghost
                     enabled: screen.resources.rows.some(w => screen.resources.reasonFor(w) === "" && !screen.resources.selected[w.id])
                     onClicked: screen.resources.selectAll()
+                }
+                FixtureMenu {
+                    events: [{ text: "@agent/" + screen.window.flows.rewind.conversation + " ends its turn", enabled: screen.window.flows.rewind.busy,
+                               run: () => screen.window.flows.rewind.stopTurn() }]
                 }
             }
             FaifoEmptyState {

@@ -8,10 +8,10 @@ Item {
     id: block
     required property var window
     required property var conversation
-    readonly property var batches: window.flows.review.received[conversation.number] || []
+    readonly property var batches: window.flows.review.receivedBy(window.repository, conversation.number)
     readonly property var attention: window.flows.attention
     readonly property var fact: attention.cardFor(window.repository, conversation.number)
-    readonly property var answers: attention.answersOf(conversation.number)
+    readonly property var answers: attention.answersOf(window.repository, conversation.number)
     signal grew()
     onBatchesChanged: if (batches.length) grew()
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }

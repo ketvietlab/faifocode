@@ -24,23 +24,73 @@ TestCase {
         verify(!store.resources.reasonFor(worktree("feat/journal-storage")).includes("offline"))
     }
     function test_from_setup_to_cleanup() {
-        verify(store.setup.start("cinder-trail", "feat/sync-badge", "develop", true))
-        for (let i = 0; i < 3; ++i) store.setup.advance()
+        store.setup.create("cinder-trail", "feat/sync-badge", "develop")
+        compare(store.resources.reasonFor(worktree("feat/sync-badge")), "")
+        verify(store.setup.start("cinder-trail", "feat/sync-badge", "develop"))
+        for (let i = 0; i < 2; ++i) store.setup.advance()
         compare(store.setup.run.status, "done")
-        verify(worktree("feat/sync-badge") !== undefined)
         store.review.addNote("feat/pending-sync", "src/sync/SyncQueue.cpp", 0, 3, 6, "Keep it")
         store.review.send("feat/pending-sync")
         store.review.finishSending()
-        compare(store.review.received["8215"].length, 1)
+        compare(store.review.receivedBy("cinder-trail", "8215").length, 1)
         verify(store.resources.reasonFor(worktree("feat/pending-sync")) !== "")
         while (store.pulls.step()) {}
         compare(store.request({ number: 418, state: "Open", draft: true, checks: "Running" }).state, "Merged")
+        // The merge does not end the agent's turn, and both lists say so.
+        verify(store.rewind.busy)
+        verify(store.resources.reasonFor(worktree("feat/pending-sync")).includes("working"))
+        store.rewind.stopTurn()
+        verify(!store.review.targetOf("feat/pending-sync").busy)
         compare(store.resources.reasonFor(worktree("feat/pending-sync")), "")
         verify(store.resources.toggle(worktree("feat/pending-sync").id))
         store.resources.openPreview()
         store.resources.clean()
         compare(store.resources.results[0].status, "removed")
         compare(worktree("feat/pending-sync"), undefined)
+    }
+    function test_a_running_setup_keeps_its_worktree() {
+        store.setup.create("cinder-trail", "feat/a", "develop")
+        store.setup.create("cinder-trail", "feat/b", "develop")
+        store.setup.start("cinder-trail", "feat/a", "develop")
+        store.setup.start("cinder-trail", "feat/b", "develop")
+        verify(store.resources.reasonFor(worktree("feat/a")).includes("running"))
+        verify(store.resources.reasonFor(worktree("feat/b")).includes("waits"))
+        verify(!store.resources.toggle(worktree("feat/a").id))
+        for (let i = 0; i < 4; ++i) store.setup.advance()
+        compare(store.resources.reasonFor(worktree("feat/a")), "")
+        // One that is cleaned up takes its setup with it.
+        verify(store.resources.toggle(worktree("feat/a").id))
+        store.resources.openPreview()
+        store.resources.clean()
+        compare(store.setup.runs.map(r => r.branch), ["feat/b"])
+    }
+    function test_a_setup_that_starts_after_the_preview_keeps_the_worktree() {
+        store.setup.create("cinder-trail", "feat/a", "develop")
+        store.resources.toggle(worktree("feat/a").id)
+        store.resources.openPreview()
+        store.setup.start("cinder-trail", "feat/a", "develop")
+        store.resources.clean()
+        compare(store.resources.results[0].status, "kept")
+    }
+    function test_undo_brings_back_the_diff_from_before_that_rewind() {
+        store.rewind.stopTurn()
+        store.rewind.choose(14)
+        store.rewind.rewind()
+        const after = JSON.stringify(store.review.setOf("feat/pending-sync").files)
+        store.rewind.choose(12)
+        store.rewind.rewind()
+        verify(store.rewind.undo())
+        compare(store.rewind.turns.map(t => t.n), [13, 12, 9])
+        compare(JSON.stringify(store.review.setOf("feat/pending-sync").files), after)
+        compare(store.review.fileOf("feat/pending-sync", "tests/sync-tests.cpp"), null)
+    }
+    function test_a_chosen_conversation_lists_the_request() {
+        const rows = [{ repo: "cinder-labs/cinder-trail", number: 424, team: "release", state: "Open", checks: "Running", conversations: [] }]
+        const of = (repo, number) => store.requestsFor(rows, "", repo, number).length
+        compare(of("cinder-trail", "8215"), 0)
+        verify(store.pulls.choose(424, "8215"))
+        compare([of("cinder-trail", "8215"), of("cinder-trail", "8213"), of("cinder-trail-lab", "8215")], [1, 0, 0])
+        compare(store.requestsFor(rows, "release", "", "").length, 1)
     }
     function test_a_rewind_marks_notes_whose_lines_are_gone() {
         store.review.load("drafts")

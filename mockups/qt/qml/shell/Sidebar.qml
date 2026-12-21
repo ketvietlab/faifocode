@@ -657,7 +657,7 @@ Rectangle {
         FaifoMenuItem {
             text: "New worktree…"
             iconName: "branch"
-            onTriggered: { sidebar.window.repository = repoMenu.repository; sidebar.window.createWorktreeDialog.openForm("") }
+            onTriggered: sidebar.window.dialogs.createWorktree.openForm("", repoMenu.repository)
         }
         FaifoMenuItem {
             text: "Worktrees"

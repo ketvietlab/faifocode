@@ -231,18 +231,19 @@ switch and the header against the toggle at each zoom (`Main.sidebarChecks`).
 
 ## Review and worktree flows
 
-Concept: five flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
+Concept: seven flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
 the data, one model per flow holds the rules, and `WorkflowStore.qml` links them. The story is
 `@agent/8215` working on T-6 in the worktree `feat/pending-sync`, with pull request #418.
-Every send, setup, cleanup and rewind is simulated: the mock runs no command and changes
+Every send, setup, build, cleanup and rewind is simulated: the mock runs no command and changes
 no file. "Mock events" in a flow plays the events and failures that a user cannot cause.
 
 | Flow | Where to open it | States |
 |---|---|---|
 | Diff review to an agent | Git view of a conversation | `workspace`: `review`, `review-drafts`, `review-changed`, `review-failed`, `review-unconfirmed`, `review-sent` |
 | Attention | Sidebar, a repository's badge, View menu | `attention`: none, `offline`, `reconnected`, `empty` |
-| Pull requests in Attention | The same list | `attention`: `pull-requests`, `pull-requests-team`, `pull-requests-choose`, `pull-requests-merged` |
-| Worktree setup | Create worktree, a repository's menu, Settings → Worktree setup | `workspace`: `worktree`, `worktree-changed`, `worktree-running`, `worktree-failed`, `worktree-done`; `settings`: `worktree-setup` |
+| Pull requests in Attention | The same list | `attention`: `pull-requests`, `pull-requests-team`, `pull-requests-choose`, `pull-requests-merged`, `build-failed` |
+| Worktree setup | Create worktree, a repository's menu, Settings → Worktree setup | `workspace`: `worktree`, `worktree-created`, `worktree-changed`, `worktree-queued`, `worktree-running`, `worktree-failed`, `worktree-done`; `settings`: `worktree-setup` |
+| Builds on Runners | Open content → Build and test, "Set up or test…" on a new worktree | `workspace`: `build`, `build-waiting`, `build-unavailable`, `build-running`, `build-failed`, `build-reused`, `build-moved` |
 | Worktrees | View menu, a repository's menu, Settings → Storage | `worktrees`: none, `selected`, `preview`, `results`, `offline` |
 | Turn history (rewind) | Open content, a conversation's menu | `workspace`: `rewind`, `rewind-ready`, `rewind-preview`, `rewind-failed`, `rewind-done` |
 
@@ -260,8 +261,17 @@ Quick search (⌘K) opens all but the diff review. Rules the models keep, each w
   results for an older commit change nothing. Attention only tells and opens: it starts no agent turn,
   writes nothing to GitHub and does not change what a team does. A request that serves two tasks
   (#424) asks on the team's page which conversation it is for.
-- **Worktree setup**: an approval covers exactly the commands, script content, folder and
-  machine it was given for. A retry starts at the command that failed.
+- **Worktree setup**: a new worktree can be read, edited and reviewed at once. Setup is off
+  until the user asks for it, and one setup at a time runs on a machine; the others wait. An
+  approval covers exactly the commands, script content, folder and machine or Runner label it was
+  given for. A retry starts at the command that failed.
+- **Builds on Runners**: a proposal, with made-up Runners. The user picks this machine or a
+  Runner label. All teams share the Runners. A build waits for a free one, learns its machine
+  only then, and never moves to the user's machine by itself; the mock promises no order between
+  teams. One build takes a snapshot, checks for files from an earlier run, sets up if they do not
+  fit, builds and tests. Those files fit only on the same Runner, for the same worktree and setup.
+  A failed setup stops the later steps and adds a line to the conversation's entry in
+  Attention, with no change to what the team does.
 - **Worktrees**: work in progress, uncommitted files, unpushed commits, an open pull request or an offline machine
   keeps a worktree. Cleanup checks each one again and reports a result for each.
 - **Turn history**: files that the user changed stay. The other files all change or none
@@ -272,14 +282,16 @@ To walk through the whole story in one window, start without a state so nothing 
 1. Open **Offline settings** (`#8215`), choose **Git**, select lines in `SyncQueue.cpp`, add notes and send them.
 2. Click the repository's badge and answer or open what waits.
 3. In **Attention**, play **Mock events** and see the pull requests change on their conversations, until #418 merges.
-4. Choose **View → Worktrees**, select `feat/pending-sync` and clean it up.
+4. Choose **View → Worktrees**. `feat/pending-sync` stays while its agent works: play
+   **Mock events → @agent/8215 ends its turn**, then select it and clean it up.
 
 ```sh
 FaifoCodeMock                                                  # the walk above
 FaifoCodeMock --screen=workspace --state=review                # one flow, from its start
 FaifoCodeMock --screen=attention --state=pull-requests-team
+FaifoCodeMock --screen=workspace --state=build                 # two teams, one pool of Runners
 FaifoCodeMock --screen=worktrees --state=results --dark
-QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|Attention|PrStatus|Worktree|Rewind|WorkflowStore'
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|Attention|PrStatus|Worktree|Builds|Rewind|WorkflowStore'
 ```
 
 `mock_flow_*` drive the flows with mouse and keyboard, in light at 1440 × 900 and in dark

@@ -1081,7 +1081,7 @@ Item {
                 PullRequestsButton {
                     objectName: "teamPullRequests"
                     anchors.verticalCenter: parent.verticalCenter
-                    hasOpenPullRequests: Fixtures.hasOpenPullRequests(screen.pullRequestTeamId, "")
+                    hasOpenPullRequests: screen.window.flows.requestsFor(Fixtures.pullRequests, screen.pullRequestTeamId, "", "").some(r => r.state === "Open")
                     onClicked: screen.openPullRequests()
                 }
                 FaifoIconButton {

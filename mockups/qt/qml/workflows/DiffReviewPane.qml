@@ -56,6 +56,8 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         contentWidth: availableWidth
+        // Without this an invisible bar takes the clicks on the last row.
+        Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
 
         Column {
             width: scroll.availableWidth
