@@ -13,6 +13,8 @@
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QtTest>
 
 namespace {
@@ -119,7 +121,13 @@ class WorktreeSetupDialogTest final : public QObject {
     Q_OBJECT
   private slots:
     // As in the app, the theme manager exists before any dialog.
-    void initTestCase() { theme_ = std::make_unique<faifocode::ThemeManager>(*qApp); }
+    void initTestCase() {
+        // Its own settings: the theme is stored there, and tests run beside each other.
+        QVERIFY(settings_.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
+        theme_ = std::make_unique<faifocode::ThemeManager>(*qApp);
+    }
     void cleanupTestCase() { theme_.reset(); }
     void init() {
         window_ = std::make_unique<QWidget>();
@@ -357,9 +365,11 @@ class WorktreeSetupDialogTest final : public QObject {
         const auto dir = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
         for (const auto mode : {Mode::Dark, Mode::Light}) {
             theme_->setMode(mode);
-            QTest::qWait(60);
             auto* dialog = find<faifo::Dialog>(*window_, "worktreeSetupDialog");
             const bool light = mode == Mode::Light;
+            // The kit's widgets follow once the application has the new scheme.
+            QTRY_COMPARE(dialog->palette().color(QPalette::Window).lightness() > 128, light);
+            QTest::qWait(60);
             for (const auto* label : dialog->card()->findChildren<QLabel*>()) {
                 if (!label->isVisible() || !label->isEnabled() || label->text().isEmpty())
                     continue;
@@ -383,6 +393,7 @@ class WorktreeSetupDialogTest final : public QObject {
     QAbstractButton* button(const char* name) { return find<QAbstractButton>(*window_, name); }
     bool shown(const char* name) { return find<QWidget>(*window_, name)->isVisible(); }
 
+    QTemporaryDir settings_;
     std::unique_ptr<faifocode::ThemeManager> theme_;
     std::unique_ptr<QWidget> window_;
     int started_{0};
