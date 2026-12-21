@@ -699,8 +699,9 @@ GitHub's answer had them; a missing field means it is not known, and a reader ke
 the same commit. `read_at` is when GitHub was asked,
 in ms. A snapshot whose last read lacks those facts for any row is `stale`; an open pull request
 whose conflict GitHub has not worked out yet is one. `checks_verified` then says that every state
-and check was read, and the list shows no pause. A pull request that one read could not
-get keeps its row while it is still linked. `unanswered` names the linked ones (`repository`,
+and check was read, and the list shows no pause. The team monitor reads the checks alone, so it
+makes a snapshot `current` only when the last full read got those facts of the same commit.
+A pull request that one read could not get keeps its row while it is still linked. `unanswered` names the linked ones (`repository`,
 `number`) that a `stale` snapshot has no row of, and `head_commit` is the commit a conversation's
 checkout is at; a row that is neither shown nor named, or is of another commit, is gone.
 

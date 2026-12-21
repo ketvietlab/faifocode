@@ -27,8 +27,10 @@ class Followed final {
     }
 
     // One read of the Engine, its notice, and the desktop's question after it.
-    void take(const QJsonObject& read) {
-        snapshot_ = settleRead(snapshot_, read);
+    void take(const QJsonObject& read) { hold(settleRead(snapshot_, read)); }
+    // The same for a snapshot that did not come from a full read.
+    void hold(const QJsonObject& snapshot) {
+        snapshot_ = snapshot;
         tracker_.noteChanged(scope_.kind, scope_.id);
         auto reply = snapshot_;
         reply.insert("ok", true);
@@ -36,6 +38,7 @@ class Followed final {
     }
     // The Engine started again and knows nothing; the desktop kept its rows.
     void restartEngine() { snapshot_ = {}; }
+    [[nodiscard]] const QJsonObject& snapshot() const { return snapshot_; }
 
     [[nodiscard]] QList<qint64> numbers() const {
         QList<qint64> result;
@@ -204,21 +207,88 @@ class AttentionPullRequestReadsTest final : public QObject {
         Followed followed({"team:7", "team", "7", {}});
         checkout.list({4});
         checkout.review(checkout.head, "CONFLICTING");
-        const auto whole = checkout.readTeam({4});
-        followed.take(whole);
+        followed.take(checkout.readTeam({4}));
         QCOMPARE(followed.row().conflict, std::optional<bool>(true));
 
-        auto checks = whole.value("rows").toArray().first().toObject();
-        for (const auto* field : {"review", "conflict", "comment_times"})
-            checks.remove(QLatin1String(field));
-        const QString url = "https://github.com/octo/widgets/pull/4";
         followed.restartEngine();
-        followed.take(
-            daemon::workspace_pull_requests::mergeTeamMonitor({}, {{.url = url}}, {url}, {checks}));
+        followed.hold(checkout.monitorTeam(followed.snapshot(), {4}));
         QCOMPARE(followed.row().conflict, std::optional<bool>(true));
         QCOMPARE(followed.row().changesRequested, std::optional<bool>(true));
         QCOMPARE(followed.row().commentTimes.size(), 1);
         QVERIFY(followed.stale());
+    }
+
+    // A full read got nothing and the monitor then got the checks. The review, the conflict and the
+    // comments are still the ones of an earlier read, however often the monitor answers.
+    void theMonitorDoesNotMakeUpForAFailedRead_data() { restarted_data(); }
+    void theMonitorDoesNotMakeUpForAFailedRead() {
+        QFETCH(const bool, restarted);
+        using Known = std::optional<bool>;
+        Checkout checkout;
+        Followed followed({"team:7", "team", "7", {}});
+        checkout.list({4});
+        checkout.review(checkout.head, "CONFLICTING");
+        followed.take(checkout.readTeam({4}));
+        QVERIFY(!followed.stale());
+
+        if (restarted)
+            followed.restartEngine();
+        checkout.list({4}, {4});
+        checkout.unreview();
+        const auto failed = checkout.readTeam({4});
+        QCOMPARE(failed.value("rows"), QJsonValue(QJsonArray{}));
+        QCOMPARE(failed.value("unanswered").toArray().size(), 1);
+        followed.take(failed);
+        QVERIFY(followed.stale());
+
+        checkout.list({4});
+        for (int read = 0; read < 2; ++read) {
+            followed.hold(checkout.monitorTeam(followed.snapshot(), {4}));
+            QCOMPARE(followed.row().ci, WorkspacePullRequest::Ci::Passed);
+            QCOMPARE(followed.row().conflict, Known(true));
+            QCOMPARE(followed.row().changesRequested, Known(true));
+            QCOMPARE(followed.row().commentTimes.size(), 1);
+            QVERIFY(followed.stale());
+            // The pull request list shows the state and checks alone, and those were read.
+            QVERIFY(followed.snapshot().value("checks_verified").toBool());
+        }
+
+        checkout.review(checkout.head, "MERGEABLE", {});
+        followed.take(checkout.readTeam({4}));
+        QCOMPARE(followed.row().conflict, Known(false));
+        QCOMPARE(followed.row().changesRequested, Known(false));
+        QVERIFY(!followed.stale());
+        // Now there is a whole read to rely on.
+        followed.hold(checkout.monitorTeam(followed.snapshot(), {4}));
+        QVERIFY(!followed.stale());
+    }
+
+    // The monitor is the first to see a new commit. Nobody read its review or its conflict yet.
+    void theMonitorDoesNotVerifyANewCommit() {
+        using Known = std::optional<bool>;
+        Checkout checkout;
+        Followed followed({"team:7", "team", "7", {}});
+        checkout.list({4});
+        checkout.review(checkout.head, "CONFLICTING");
+        followed.take(checkout.readTeam({4}));
+        QVERIFY(!followed.stale());
+
+        checkout.commit();
+        checkout.list({4});
+        for (int read = 0; read < 2; ++read) {
+            followed.hold(checkout.monitorTeam(followed.snapshot(), {4}));
+            QCOMPARE(followed.row().head, checkout.head);
+            QCOMPARE(followed.row().conflict, Known());
+            QCOMPARE(followed.row().changesRequested, Known());
+            QCOMPARE(followed.row().commentTimes.size(), 1);
+            QVERIFY(followed.stale());
+        }
+
+        checkout.review(checkout.head, "MERGEABLE");
+        followed.take(checkout.readTeam({4}));
+        QCOMPARE(followed.row().conflict, Known(false));
+        QCOMPARE(followed.row().changesRequested, Known(true));
+        QVERIFY(!followed.stale());
     }
 
     // GitHub cannot be asked at all. The checkout still says which commit it is at.

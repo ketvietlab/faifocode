@@ -754,8 +754,14 @@ esac
         const QString firstUrl = "https://github.com/octo/widgets/pull/4";
         const QString secondUrl = "https://github.com/octo/widgets/pull/5";
         const QList<Link> links{{.url = firstUrl}, {.url = secondUrl}};
-        const QJsonObject first{{"repository", "octo/widgets"}, {"number", 4}, {"state", "open"}};
-        const QJsonObject second{{"repository", "octo/widgets"}, {"number", 5}, {"state", "open"}};
+        // A `current` snapshot has every review, conflict and comment.
+        const QJsonObject first{{"repository", "octo/widgets"},
+                                {"number", 4},
+                                {"state", "open"},
+                                {"conflict", false},
+                                {"comment_times", QJsonArray{}}};
+        auto second = first;
+        second.insert("number", 5);
         const QJsonObject initial{{"freshness", "current"}, {"rows", QJsonArray{first, second}}};
         auto merged = first;
         merged.insert("state", "merged");

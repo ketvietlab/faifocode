@@ -2,8 +2,11 @@
 // A checkout whose pull requests a scripted `gh` answers for.
 #pragma once
 
+#include "runtime/TeamPullRequests.h"
 #include "runtime/WorkspacePullRequests.h"
+#include "teams/TeamCoordinator.h"
 
+#include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -93,7 +96,7 @@ esac
     }
 
     // The same pull requests as a team's tasks record them.
-    [[nodiscard]] QJsonObject readTeam(const QList<int>& numbers) const {
+    [[nodiscard]] QList<workspace_pull_requests::Link> teamLinks(const QList<int>& numbers) const {
         QList<workspace_pull_requests::Link> links;
         for (const int number : numbers)
             links.append(
@@ -102,7 +105,29 @@ esac
                  .branch = "work",
                  .base = "main",
                  .taskId = QStringLiteral("T-%1").arg(number)});
-        return workspace_pull_requests::read({}, links, nullptr, directory_.filePath("gh"));
+        return links;
+    }
+    [[nodiscard]] QJsonObject readTeam(const QList<int>& numbers) const {
+        return workspace_pull_requests::read({}, teamLinks(numbers), nullptr,
+                                             directory_.filePath("gh"));
+    }
+    // `snapshot` after the team monitor read all of them: their state and checks alone.
+    [[nodiscard]] QJsonObject monitorTeam(const QJsonObject& snapshot,
+                                          const QList<int>& numbers) const {
+        const auto links = teamLinks(numbers);
+        QStringList urls;
+        team_pull_requests::MonitoredBranches branches;
+        for (const auto& link : links) {
+            urls.append(link.url);
+            branches.insert(link.url, {.branch = link.branch, .integration = link.base});
+        }
+        const auto readAt = QDateTime::currentDateTimeUtc();
+        const auto facts = team_pull_requests::ask(
+            directory_.path(), urls, directory_.filePath("gh"), {}, nullptr, branches);
+        return workspace_pull_requests::mergeTeamMonitor(
+            snapshot, links, urls,
+            workspace_pull_requests::project(workspace_pull_requests::pinLinks(links), facts,
+                                             readAt));
     }
 
     QString head;

@@ -129,7 +129,8 @@ class PullRequestFactsTest final : public QObject {
         const QJsonObject partial{
             {"rows", QJsonArray{row(head, {{"comment_times", times}, {"read_at", 1000}})}},
             {"freshness", "stale"},
-            {"partial_facts", true}};
+            {"partial_facts", true},
+            {"checks_verified", true}};
         const auto checks =
             mergeTeamMonitor(partial, links, {url}, {row(head, {{"read_at", 2000}})});
         QCOMPARE(checks.value("freshness").toString(), QStringLiteral("stale"));
@@ -149,6 +150,19 @@ class PullRequestFactsTest final : public QObject {
             const auto again = mergeTeamMonitor(alone, links, {url}, {row(head)});
             QCOMPARE(again.value("freshness").toString(), QStringLiteral("stale"));
         }
+        // One of two was not read: the checks of both do not verify the review of that one.
+        const auto other = row(head, {{"number", 5}, {"comment_times", times}});
+        const QString otherUrl = "https://github.com/octo/widgets/pull/5";
+        const QJsonObject missing{
+            {"rows", QJsonArray{other}},
+            {"freshness", "stale"},
+            {"unanswered", QJsonArray{QJsonObject{{"repository", "octo/widgets"}, {"number", 4}}}}};
+        const auto half = mergeTeamMonitor(missing, {{.url = url}, {.url = otherUrl}},
+                                           {url, otherUrl}, {row(head), other});
+        QCOMPARE(half.value("rows").toArray().size(), 2);
+        QCOMPARE(half.value("freshness").toString(), QStringLiteral("stale"));
+        QVERIFY(half.value("checks_verified").toBool());
+        QVERIFY(!half.contains("unanswered"));
         // Reading the same again is no change to announce.
         QVERIFY(sameFacts(partial, checks));
         QVERIFY(!sameFacts(partial, full));

@@ -89,8 +89,12 @@ and every row of a commit the checkout has left, also after the Engine started a
 The same holds for each fact of a row. An Engine that started again no longer has the review, the
 conflict and the comments it once read, so the page fills in the ones a row came without: from its
 own last row, or from another scope that read the pull request. A review and a conflict count for
-their commit alone. An answer that has the fact replaces it, also when it says there is none. The
-team monitor's checks are `stale` too until a full read has succeeded.
+their commit alone. An answer that has the fact replaces it, also when it says there is none.
+
+The team monitor's checks make a snapshot `current` only when the last full read got the review, the
+conflict and the comments of every row, at the commit the monitor saw. It stays `stale` before the
+first full read, after one that failed or got no row of a pull request, and when the monitor is the
+first to see a new commit.
 
 ### A failed job is answered by its replacement only
 

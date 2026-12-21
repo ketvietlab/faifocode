@@ -24,7 +24,8 @@ namespace {
 constexpr qsizetype maxDiscoveryOutput = 128 * 1024;
 constexpr int lookupMs = 5000;
 constexpr int readMs = 12000;
-// Marks a snapshot whose last read did not get every review, conflict and comment.
+// Marks a snapshot whose last full read did not get every review, conflict and comment: the ones it
+// has are from an earlier read.
 constexpr QLatin1String partialFacts("partial_facts");
 // Set beside `partialFacts` when every pull request's state and checks were read all the same.
 constexpr QLatin1String checksVerified("checks_verified");
@@ -425,8 +426,10 @@ QJsonObject settleRead(const QJsonObject& previous, QJsonObject result) {
         // What the last read verified still holds, also that there was no pull request.
         result.insert("rows", known);
         result.insert(unansweredLinks, previous.value(unansweredLinks).toArray());
-        if (!known.isEmpty())
+        if (!known.isEmpty()) {
             result.insert("freshness", "stale");
+            result.insert(partialFacts, true);
+        }
         return result;
     }
 
@@ -435,6 +438,8 @@ QJsonObject settleRead(const QJsonObject& previous, QJsonObject result) {
     for (const auto& row : std::as_const(known))
         if (unanswered.contains(rowKey(row.toObject())))
             kept.append(row);
+    if (!kept.isEmpty())
+        result.insert(partialFacts, true);
     const auto rows = mergeRows(kept, keepKnown(before, result.value("rows").toArray()));
     result.insert("rows", rows);
     if (result.contains(unansweredLinks)) {
@@ -461,16 +466,19 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
     if (requested.isEmpty())
         return snapshot;
 
-    // The monitor reads the checks alone: it cannot make up for a review that was not read.
-    // Nor for a full read that has not succeeded yet, as after the Engine started.
+    // The monitor reads the checks alone. The review, the conflict and the comments are verified
+    // only when the last full read got them, and the first two only for the commit it read. An
+    // answer without a row of the pull request got none of them.
+    const auto before = snapshot.value("rows").toArray();
+    const auto merged = mergeRows(before, rows);
     const bool unread = !snapshot.contains("rows");
-    const bool partial = (unread || snapshot.value(partialFacts).toBool()) && anyLacksFacts(rows);
-    if (rows.size() == requested.size() && requested == expected && !partial)
-        return {{"rows", keepKnown(snapshot.value("rows").toArray(), rows)},
-                {"freshness", "current"}};
+    const bool partial = anyLacksFacts(merged) ||
+                         ((unread || snapshot.value(partialFacts).toBool()) && anyLacksFacts(rows));
+    const bool answered = rows.size() == requested.size();
+    if (answered && requested == expected && !partial)
+        return {{"rows", keepKnown(before, rows)}, {"freshness", "current"}};
 
     auto result = snapshot;
-    const auto merged = mergeRows(snapshot.value("rows").toArray(), rows);
     result.insert("rows", merged);
     const auto shown = rowKeys(merged);
     const auto left = namedLinks(
@@ -479,13 +487,15 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
         result.remove(unansweredLinks);
     else
         result.insert(unansweredLinks, left);
-    if (rows.size() < requested.size() || unread) {
+    if (!answered || unread) {
         result.insert("freshness", "stale");
         result.remove(checksVerified);
     }
-    if (unread && partial) {
+    if (partial) {
+        result.insert("freshness", "stale");
         result.insert(partialFacts, true);
-        if (left.isEmpty())
+        // The checks of the ones it did not ask about were verified before it, or are not.
+        if (answered && (requested == expected || snapshot.value("freshness") == "current"))
             result.insert(checksVerified, true);
     }
     return result;
