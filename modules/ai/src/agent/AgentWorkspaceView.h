@@ -92,6 +92,8 @@ class AgentWorkspaceView final : public QWidget {
                    conversationConfigurationChanged)
     Q_PROPERTY(bool compactWindowSupported READ compactWindowSupported NOTIFY
                    conversationConfigurationChanged)
+    Q_PROPERTY(QString compactCommandProvider READ compactCommandProvider NOTIFY
+                   conversationConfigurationChanged)
     Q_PROPERTY(bool configurationWritable READ configurationWritable NOTIFY
                    conversationConfigurationChanged)
     Q_PROPERTY(bool modelConfigurationApplying READ modelConfigurationApplying NOTIFY
@@ -235,6 +237,7 @@ class AgentWorkspaceView final : public QWidget {
     qint64 conversationConfigurationRevision() const { return conversationConfigurationRevision_; }
     QVariant conversationCompactWindow() const { return conversationCompactWindow_; }
     bool compactWindowSupported() const { return compactWindowSupported_; }
+    QString compactCommandProvider() const { return compactCommandProvider_; }
     bool configurationWritable() const { return configurationWritable_; }
     bool modelConfigurationApplying() const { return modelConfigurationApplying_; }
     QString modelConfigurationError() const { return modelConfigurationError_; }
@@ -961,6 +964,7 @@ class AgentWorkspaceView final : public QWidget {
     qint64 conversationConfigurationRevision_{0};
     QVariant conversationCompactWindow_;
     bool compactWindowSupported_{false};
+    QString compactCommandProvider_;
     bool configurationWritable_{true};
     bool modelConfigurationApplying_{false};
     QString modelConfigurationError_;

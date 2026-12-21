@@ -32,6 +32,17 @@ def error(id, message, data=None):
     if data: obj['data'] = data
     emit({'jsonrpc':'2.0','id':id,'error':obj})
 
+# ACP v1 slash commands: 'commands' offers compact, 'commands-withdrawn' takes it back when the
+# first turn ends, 'commands-other' never names it.
+def commands(*names):
+    emit({'jsonrpc':'2.0','method':'session/update','params':{
+        'sessionId':'copilot-session','update':{'sessionUpdate':'available_commands_update',
+        'availableCommands':[{'name':name,'description':name} for name in names]}}})
+
+def publish():
+    if mode in ('commands','commands-withdrawn','commands-hold','commands-fail'): commands('help','compact')
+    elif mode == 'commands-other': commands('help','compact-notes')
+
 def update(text):
     emit({'jsonrpc':'2.0','method':'session/update','params':{
         'sessionId':'copilot-session','update':{'sessionUpdate':'agent_message_chunk',
@@ -66,12 +77,19 @@ for line in sys.stdin:
         reply(id, {'protocolVersion':2 if mode == 'unsupported' else 1,'agentCapabilities':capabilities})
     elif method == 'session/new':
         if mode == 'new-auth': error(id, 'Authentication required')
-        else: reply(id, {'sessionId':'copilot-session'})
+        else:
+            reply(id, {'sessionId':'copilot-session'})
+            publish()
     elif method in ('session/load','session/set_mode'):
         reply(id, {})
+        if method == 'session/load': publish()
     elif method == 'session/prompt':
         text = msg['params']['prompt'][-1]['text']
         pending = id
+        if text == '/compact' and mode == 'commands-hold': continue
+        if text == '/compact' and mode == 'commands-fail':
+            error(id, 'Compaction failed')
+            continue
         if text == 'hold': update('waiting')
         if mode == 'prompt-auth': error(id, 'Authentication required')
         elif mode == 'permission': error(id, 'Permission denied for this tool')
@@ -81,6 +99,7 @@ for line in sys.stdin:
         elif text != 'hold':
             update('hello ')
             update('world')
+            if mode == 'commands-withdrawn': commands('help')
             reply(id, {'stopReason':'end_turn'})
     elif method == 'session/cancel':
         reply(pending, {'stopReason':'cancelled'})

@@ -264,6 +264,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool nativeCompactedThisTurn{false};
         qint64 postTurnCompactionCursor{0};
         bool lastTurnCompacted{false};
+        // The last session.compact_support this daemon announced for the conversation.
+        bool announcedCompactSupport{false};
         // The conversation was read up to its last event when the compaction started, so the
         // compaction's own events are marked read too.
         bool compactionFromSeen{false};
@@ -926,6 +928,17 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                     const QJsonObject* checkoutResult = nullptr);
     static void noteNativeCompaction(Session& session, const QString& turnId);
     bool startCompaction(Session& session, const QString& source);
+    [[nodiscard]] QJsonObject requestCompaction(Session& session, const QString& source,
+                                                const QString& messageId, const QString& text);
+    // SessionHostManualCompaction.cpp: the compaction the user asks for (session.compact).
+    [[nodiscard]] QJsonObject compactSession(const QJsonObject& request);
+    [[nodiscard]] QJsonObject manualCompactionRefusal(const Session& session,
+                                                      const QJsonObject& payload) const;
+    ProviderAdapter::DispatchGuard manualCompactionGuard(const Session& session);
+    // Whether this conversation's ACP agent offers its compact command now; no value for a
+    // provider whose threadCompact capability already answers.
+    [[nodiscard]] std::optional<bool> sessionCompactSupport(const StoredSession& stored) const;
+    void announceCompactSupport(const QString& sessionId);
     void markCompactionSeen(Session& session);
     [[nodiscard]] QJsonObject agentOptions(const QString& type, const QJsonObject& payload);
     QTimer idleCompactionTimer_;

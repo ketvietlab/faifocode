@@ -432,6 +432,8 @@ faifocode_add_daemon_test(faifocode_team_budget_tests TeamBudgetTest.cpp)
 faifocode_add_daemon_test(faifocode_team_context_reset_tests TeamContextResetTest.cpp)
 # ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
 faifocode_add_daemon_test(faifocode_idle_compaction_tests IdleCompactionTest.cpp)
+# ADR 2026-12-21-manual-compaction: /compact, for each provider and against the automatic ones.
+faifocode_add_daemon_test(faifocode_manual_compaction_tests ManualCompactionTest.cpp)
 # T-56: a team's language, its Updates, decisions and digests in it.
 faifocode_add_daemon_test(faifocode_team_language_tests TeamLanguageTest.cpp)
 faifocode_add_daemon_test(faifocode_team_merge_tests TeamMergeTest.cpp)

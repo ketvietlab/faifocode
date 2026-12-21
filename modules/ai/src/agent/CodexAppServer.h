@@ -202,6 +202,8 @@ class CodexAppServer final : public QObject {
     bool daemonDiscoveryScheduled_{false};
     quint64 daemonDiscoveryEpoch_{0};
     QHash<QString, QPair<qint64, qint64>> daemonDiscoveryCursors_;
+    // Codex's thread/compact/start as FaifoEngine's session.compact, for every provider.
+    void daemonCompact(const QJsonObject& params, ResponseCallback callback);
     bool daemonHasByteBoundedReplay_{false};
     bool daemonHasTranscriptWindow_{false};
     bool daemonHasTranscriptAfterCursor_{false};

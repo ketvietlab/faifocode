@@ -93,10 +93,15 @@ def compact(session_id, turn_id, thread_id):
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'turn.started',
         'payload': {'turn_id': turn_id, 'thread_id': thread_id}}})
-    item = {'id': turn_id + '-compact', 'type': 'contextCompaction'}
-    emit({'method': 'event', 'params': {
-        'sessionId': session_id, 'type': 'item.completed',
-        'payload': {'item_id': item['id'], 'item_type': 'contextCompaction', 'item': item}}})
+    if os.path.exists(log_path + '.hold-compact'):
+        hanging[session_id] = turn_id
+        return
+    # A history with nothing to compact succeeds without a compact boundary.
+    if not os.path.exists(log_path + '.noop-compact'):
+        item = {'id': turn_id + '-compact', 'type': 'contextCompaction'}
+        emit({'method': 'event', 'params': {
+            'sessionId': session_id, 'type': 'item.completed',
+            'payload': {'item_id': item['id'], 'item_type': 'contextCompaction', 'item': item}}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.context',
         'payload': {'tokenUsage': {'last': {'totalTokens': 20000},

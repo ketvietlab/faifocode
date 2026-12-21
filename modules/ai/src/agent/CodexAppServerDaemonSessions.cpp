@@ -83,6 +83,20 @@ void CodexAppServer::setupDaemonTransport(remote::DaemonClient* machineDaemon) {
     });
     connect(daemon_, &remote::DaemonClient::eventReceived, this,
             &CodexAppServer::consumeDaemonEvent);
+    connect(daemon_, &remote::DaemonClient::noticeReceived, this,
+            [this](const QString& type, const QJsonObject& payload) {
+                if (type != QStringLiteral("session.compact_support"))
+                    return;
+                const QString sessionId = payload.value("session_id").toString();
+                const auto found = daemonSessions_.constFind(sessionId);
+                if (found == daemonSessions_.cend() ||
+                    found->generation != payload.value("session_generation").toInteger())
+                    return;
+                emit notificationReceived(QStringLiteral("daemon/compactSupport"),
+                                          {{"threadId", sessionId},
+                                           {"provider", payload.value("provider")},
+                                           {"supported", payload.value("supported")}});
+            });
     connect(daemon_, &remote::DaemonClient::disconnected, this, [](const QString&) {});
     if (machineDaemon != nullptr && daemon_->isReady())
         QMetaObject::invokeMethod(
@@ -456,6 +470,10 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                     {});
             },
             commandId);
+        return;
+    }
+    if (method == QStringLiteral("thread/compact/start")) {
+        daemonCompact(params, std::move(callback));
         return;
     }
     if (method == QStringLiteral("turn/steer")) {

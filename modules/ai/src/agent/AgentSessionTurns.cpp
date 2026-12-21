@@ -126,11 +126,24 @@ void AgentSessionManager::startTurn(const SessionPtr& session) {
     if (session->pendingCompact) {
         session->pendingCompact = false;
         const QPointer<AgentSessionManager> guard(this);
-        serverCall(QStringLiteral("thread/compact/start"),
-                   {{QStringLiteral("threadId"), session->threadId}},
-                   [guard, this, session](const QJsonObject&, const QString& error) {
+        const bool daemon = server_->usesDaemon();
+        QJsonObject params{{QStringLiteral("threadId"), session->threadId}};
+        // Daemon-only: it refuses when the conversation is with another provider.
+        if (daemon)
+            params.insert(QStringLiteral("provider"), session->pendingCompactProvider);
+        serverCall(QStringLiteral("thread/compact/start"), params,
+                   [guard, this, session, daemon](const QJsonObject&, const QString& error) {
                        if (!guard)
                            return;
+                       if (!error.isEmpty() && daemon) {
+                           // Refused before anything ran: the conversation is as it was, unless
+                           // another client's turn already runs in it.
+                           if (session->turnId.isEmpty())
+                               updateState(session, QStringLiteral("Ready"), false);
+                           emit errorOccurred(
+                               QStringLiteral("Could not compact context: %1").arg(error));
+                           return;
+                       }
                        if (!error.isEmpty())
                            failSession(session,
                                        QStringLiteral("Could not compact context: %1").arg(error));

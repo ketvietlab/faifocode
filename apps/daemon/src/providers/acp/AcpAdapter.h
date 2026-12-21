@@ -35,6 +35,10 @@ class AcpAdapter : public ProviderAdapter {
     [[nodiscard]] bool ownsIsolatedSession(const QString& session) const {
         return sessionWorkers_.contains(session);
     }
+    [[nodiscard]] bool compactSupported(const QString& session,
+                                        const QString& threadId) const override;
+    // How long a compaction waits for the loaded session to publish its commands.
+    void setCompactCommandWait(int milliseconds) { compactCommandWaitMs_ = milliseconds; }
 
   protected:
     // Managed mutation support remains false until a concrete provider's history
@@ -76,6 +80,9 @@ class AcpAdapter : public ProviderAdapter {
     // Translate host policy into the provider's advertised ACP mode identifier.
     virtual QString sessionPermissionMode(const QString&) const { return {}; }
     virtual QString sessionError(const QString& error) const { return error; }
+    // ADR 2026-12-21-manual-compaction: the advertised command name (without "/") known to compact
+    // this provider's session history. Empty until the provider's own evidence names one.
+    virtual QString compactCommand() const { return {}; }
     virtual QString turnFailureMessage(const QString& error) const { return error; }
     virtual bool isFailureText(const QString&) const { return false; }
     virtual bool holdAssistantText(const QString&) const { return false; }
@@ -110,6 +117,14 @@ class AcpAdapter : public ProviderAdapter {
     void initialize();
     void startTurn(const QJsonObject& params, Callback callback, DispatchGuard beforeDispatch);
     void interruptTurn(const QJsonObject& params, Callback callback);
+    // The turn's prompt, once its ACP session is bound (and, for a compaction, offers it).
+    void beginPrompt(const QJsonObject& params, const QString& acpSessionId,
+                     const Callback& callback, const DispatchGuard& beforeDispatch);
+    void noteAvailableCommands(const QString& acpSessionId, const QJsonObject& update);
+    // Calls `done` with an empty reason once the session advertises its compact command.
+    void awaitCompactCommand(const QString& acpSessionId, std::function<void(const QString&)> done);
+    void settleCompactWaits(const QString& acpSessionId, const QString& reason);
+    [[nodiscard]] QString compactUnavailable() const;
     void ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                           const QString& resume, const QString& model, bool strictMode,
                           bool verifiedCleanup, Callback callback);
@@ -159,6 +174,16 @@ class AcpAdapter : public ProviderAdapter {
     QHash<QString, QString> acpSessionByFaifoCode_;
     QHash<QString, QString> faifocodeByAcp_;
     QHash<QString, TurnState> turns_;
+    // Whether the latest available_commands_update of each ACP session of this process names
+    // compactCommand(); no entry until the session published one.
+    QHash<QString, bool> advertisesCompact_;
+    struct CompactWait final {
+        QString acpSessionId;
+        std::function<void(const QString&)> done;
+    };
+    QHash<quint64, CompactWait> compactWaits_;
+    quint64 nextCompactWait_{1};
+    int compactCommandWaitMs_{5000};
     QHash<QString, QJsonArray> permissionOptionsByRequest_;
     QHash<QString, QString> permissionBySession_;
     QSet<QString> startingSessions_;

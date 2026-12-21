@@ -55,6 +55,17 @@ def reply(id, obj):
 def error(id, message, code=-32000):
     emit({'jsonrpc':'2.0','id':id,'error':{'code':code,'message':message}})
 
+# ACP v1 slash commands: 'commands' offers compact, 'commands-withdrawn' takes it back when the
+# first turn ends, 'commands-other' never names it.
+def commands(*names):
+    emit({'jsonrpc':'2.0','method':'session/update','params':{
+        'sessionId':'agy-session','update':{'sessionUpdate':'available_commands_update',
+        'availableCommands':[{'name':name,'description':name} for name in names]}}})
+
+def publish():
+    if mode in ('commands','commands-withdrawn','commands-hold','commands-fail'): commands('help','compact')
+    elif mode == 'commands-other': commands('help','compact-notes')
+
 def update(text):
     emit({'jsonrpc':'2.0','method':'session/update','params':{
         'sessionId':'agy-session','update':{'sessionUpdate':'agent_message_chunk',
@@ -89,16 +100,24 @@ for line in sys.stdin:
                    'agentInfo':{'name':'Antigravity ACP Server','version':'0.0.0'}})
     elif method == 'session/new':
         reply(id, session)
+        publish()
     elif method in ('session/load','session/set_mode','session/set_config_option'):
         reply(id, {})
+        if method == 'session/load': publish()
     elif method == 'session/prompt':
         pending = id
+        if mode.startswith('commands') and msg['params']['prompt'][-1]['text'] == '/compact':
+            if mode == 'commands-hold': continue
+            if mode == 'commands-fail':
+                error(id, 'Compaction failed')
+                continue
         if mode == 'prompt-auth': error(id, 'Authentication required')
         elif mode == 'quota': error(id, 'RESOURCE_EXHAUSTED: weekly quota exceeded', -32603)
         elif mode == 'secret': error(id, 'Network failed AIzaSyFixtureSecretValue0123456789abcdef ya29.fixture-token', -32603)
         else:
             update('hello ')
             update('world')
+            if mode == 'commands-withdrawn': commands('help')
             reply(id, {'stopReason':'end_turn'})
     elif method == 'session/cancel':
         reply(pending, {'stopReason':'cancelled'})

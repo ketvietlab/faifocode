@@ -488,10 +488,12 @@ void AgentWorkspaceView::setConversationConfiguration(const QVariantMap& configu
     const auto revision = configuration.value("configurationRevision").toLongLong();
     const QVariant compactWindow = configuration.value("compactWindow");
     const bool compactSupported = configuration.value("compactWindowSupported").toBool();
+    const QString compactCommandProvider = configuration.value("compactCommandProvider").toString();
     const bool writable = configuration.value("configurationWritable", true).toBool();
     if (conversationConfigurationRevision_ == revision &&
         conversationCompactWindow_ == compactWindow &&
-        compactWindowSupported_ == compactSupported && configurationWritable_ == writable &&
+        compactWindowSupported_ == compactSupported &&
+        compactCommandProvider_ == compactCommandProvider && configurationWritable_ == writable &&
         conversationModel_ == model && conversationEffort_ == effort &&
         conversationPermission_ == permission && conversationProvider_ == provider) {
         return;
@@ -499,6 +501,7 @@ void AgentWorkspaceView::setConversationConfiguration(const QVariantMap& configu
     conversationConfigurationRevision_ = revision;
     conversationCompactWindow_ = compactWindow;
     compactWindowSupported_ = compactSupported;
+    compactCommandProvider_ = compactCommandProvider;
     configurationWritable_ = writable;
     conversationProvider_ = provider;
     conversationModel_ = model;

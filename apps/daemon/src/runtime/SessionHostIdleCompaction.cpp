@@ -43,8 +43,13 @@ void SessionHost::markCompactionSeen(Session& session) {
 }
 
 void SessionHost::scheduleIdleCompaction(Session& session) {
-    const bool explicitCompaction = !std::exchange(session.compactionSource, {}).isEmpty();
-    if (explicitCompaction)
+    const QString source = std::exchange(session.compactionSource, {});
+    // A manual compaction the provider did not confirm, or that never ran, leaves the thread
+    // as it was, so what was due before it still is.
+    const bool unconfirmedManual = source == "manual" && !session.nativeCompactedThisTurn;
+    const bool explicitCompaction =
+        unconfirmedManual ? session.lastTurnCompacted : !source.isEmpty();
+    if (!source.isEmpty())
         markCompactionSeen(session);
     const auto options = journal_->agentOptions();
     const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
@@ -237,24 +242,12 @@ void SessionHost::runDueIdleCompactions() {
 
 bool SessionHost::startCompaction(Session& session, const QString& source) {
     const QString sessionId = session.stored.id;
-    session.compactionFromSeen = session.stored.lastSeenCursor >= session.stored.lastCursor;
-    const QJsonObject request{
-        {QStringLiteral("protocol_version"), protocol::currentVersion},
-        {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
-        {QStringLiteral("message_type"), QStringLiteral("session.start_turn")},
-        {QStringLiteral("sent_at"), protocol::timestamp()},
-        {QStringLiteral("session_id"), sessionId},
-        {QStringLiteral("session_generation"), session.stored.generation},
-        // Claude runs its /compact command; Codex is asked for thread/compact/start instead.
-        {QStringLiteral("payload"),
-         QJsonObject{
-             {QStringLiteral("prompt"), QStringLiteral("/compact")},
-             {QStringLiteral("display_text"),
-              source == "post_turn"
-                  ? QStringLiteral("Compacting the context after the turn")
-                  : QStringLiteral("Compacting the context before the prompt cache expires")},
-             {QStringLiteral("expected_context_revision"), session.stored.contextRevision}}}};
-    const QJsonObject result = startTurn(request, true, {{QStringLiteral("compaction"), source}});
+    // Claude runs its /compact command; Codex is asked for thread/compact/start instead.
+    const QJsonObject result = requestCompaction(
+        session, source, QUuid::createUuid().toString(QUuid::WithoutBraces),
+        source == "post_turn"
+            ? QStringLiteral("Compacting the context after the turn")
+            : QStringLiteral("Compacting the context before the prompt cache expires"));
     if (result.value(QStringLiteral("ok")).toBool())
         return true;
     if (source == "post_turn")
@@ -263,9 +256,30 @@ bool SessionHost::startCompaction(Session& session, const QString& source) {
     else
         qInfo("Not compacting %s (%s): %s", qUtf8Printable(sessionId), qUtf8Printable(source),
               qUtf8Printable(result.value(QStringLiteral("error_message")).toString()));
-    if (auto it = sessions_.find(sessionId); it != sessions_.end())
-        it->compactionFromSeen = false;
     return false;
+}
+
+QJsonObject SessionHost::requestCompaction(Session& session, const QString& source,
+                                           const QString& messageId, const QString& text) {
+    const QString sessionId = session.stored.id;
+    session.compactionFromSeen = session.stored.lastSeenCursor >= session.stored.lastCursor;
+    const QJsonObject request{
+        {QStringLiteral("protocol_version"), protocol::currentVersion},
+        {QStringLiteral("message_id"), messageId},
+        {QStringLiteral("message_type"), QStringLiteral("session.start_turn")},
+        {QStringLiteral("sent_at"), protocol::timestamp()},
+        {QStringLiteral("session_id"), sessionId},
+        {QStringLiteral("session_generation"), session.stored.generation},
+        {QStringLiteral("payload"),
+         QJsonObject{
+             {QStringLiteral("prompt"), QStringLiteral("/compact")},
+             {QStringLiteral("display_text"), text},
+             {QStringLiteral("expected_context_revision"), session.stored.contextRevision}}}};
+    const QJsonObject result = startTurn(request, true, {{QStringLiteral("compaction"), source}});
+    if (auto it = sessions_.find(sessionId);
+        it != sessions_.end() && !result.value(QStringLiteral("ok")).toBool())
+        it->compactionFromSeen = false;
+    return result;
 }
 
 QJsonObject SessionHost::agentOptions(const QString& type, const QJsonObject& payload) {

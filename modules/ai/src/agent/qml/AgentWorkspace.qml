@@ -189,7 +189,7 @@ Item {
         {id: "skills", label: "/skills", description: "Manage skills for this workspace"},
         {id: "plan", label: "/plan", description: "Plan a change without editing files"}
     ].filter(function(command) {
-        return command.id !== "compact" || root.providerSupports(root.selectedProvider, "threadCompact")
+        return command.id !== "compact" || root.compactOffered(root.selectedProvider)
     })
     readonly property var visibleSlashCommands: filterSlashCommands(prompt ? prompt.text : "")
     property int selectedSkillSuggestion: 0
@@ -482,6 +482,12 @@ Item {
         if (runtime.gated !== true) return true
         const capabilities = (runtime.providers || {})[provider] || []
         return capabilities.indexOf(capability) !== -1
+    }
+
+    // An ACP agent names its commands per conversation, so its /compact follows the open one.
+    function compactOffered(provider) {
+        return providerSupports(provider, "threadCompact")
+            || (provider.length > 0 && agentHost.compactCommandProvider === provider)
     }
 
     function filterSlashCommands(text) {

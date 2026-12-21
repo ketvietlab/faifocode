@@ -538,6 +538,15 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         emit conversationsChanged(session->path, conversations(session->path));
         return;
     }
+    if (method == "daemon/compactSupport") {
+        noteCompactSupport(session, params.value("provider").toString(),
+                           params.value("supported").toBool());
+        return;
+    }
+    if (method == "daemon/manualCompaction") {
+        session->manualCompaction = true;
+        return;
+    }
     if (method == "daemon/providerNotice") {
         const auto itemId = params.value("itemId").toString();
         if (itemId.isEmpty() || messageIndexForItem(session, itemId) >= 0)
@@ -789,6 +798,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         // ADR 0139: an idle compaction is not news. It keeps the reply the conversation waits
         // for and leaves it read or unread as it was.
         const bool compaction = !turn.value(QStringLiteral("compaction")).toString().isEmpty();
+        const bool manualCompaction = turn.value(QStringLiteral("compaction")) == "manual";
         session->completed = turnStatus == QStringLiteral("completed");
         if (!compaction)
             session->awaitingReply =
@@ -801,7 +811,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         // Viewing the completed turn keeps it read; background completions stay unread.
         if (session->completed && sessions_.value(session->path) == session)
             markConversationSeen(session->path, session->id);
-        if (turnStatus == QStringLiteral("failed")) {
+        if (turnStatus == QStringLiteral("failed") && !manualCompaction) {
             // Daemon Cursor/Claude turns emit runtime.error then turn.completed
             // failed with no error object. failSession already ran for the
             // first event; stringifying the empty object would add a `{}` row.

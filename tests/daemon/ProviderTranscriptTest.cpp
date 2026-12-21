@@ -109,6 +109,16 @@ class ProviderTranscriptTest : public QObject {
             QVERIFY(note.value("body").toString().isEmpty());
         }
         QVERIFY(daemonEventNotice("turn.completed", {{"status", "unknown"}}, "receipt").isEmpty());
+        // The end of /compact says only what is known: a bare success may have changed nothing.
+        const auto compactEnd = [](QJsonObject data) {
+            data.insert("compaction", "manual");
+            return daemonEventNotice("turn.completed", data, "c").value("title").toString();
+        };
+        QCOMPARE(compactEnd({{"status", "completed"}, {"compacted", true}}), "Context compacted");
+        QCOMPARE(compactEnd({{"status", "completed"}, {"compacted", false}}),
+                 "/compact finished without confirming a compaction");
+        QCOMPARE(compactEnd({{"status", "failed"}}), "Compaction failed");
+        QCOMPARE(compactEnd({{"status", "interrupted"}, {"reason", "user"}}), "Compaction stopped");
         // As the mock's turn the user stopped; only a Stop says "by you".
         QCOMPARE(daemonEventNotice("turn.completed",
                                    {{"status", "interrupted"}, {"reason", "user"}}, "receipt")

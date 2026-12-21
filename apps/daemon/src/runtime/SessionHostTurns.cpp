@@ -114,6 +114,8 @@ void SessionHost::addCodexAgentTools(Session& session, QJsonObject& params, QJso
 ProviderAdapter::DispatchGuard SessionHost::turnDispatchGuard(const Session& session,
                                                               const QString& directory,
                                                               const RetryScope& retry) {
+    if (session.compactionSource == QStringLiteral("manual"))
+        return manualCompactionGuard(session);
     return retry ? retry->check : decisionDispatchGuard(session, directory);
 }
 
@@ -398,6 +400,8 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
     }
     if (!it->stored.threadId.isEmpty())
         params.insert(QStringLiteral("resume"), it->stored.threadId);
+    if (options.contains(QStringLiteral("compaction")))
+        params.insert(QStringLiteral("compact"), true);
     if (const auto launch = agentLaunch(sessionId, generation)) {
         params.insert(QStringLiteral("agentMcpServer"), agent_tools::acpServer(*launch));
         params.insert(QStringLiteral("managedTransportEpoch"), launch->transportEpoch);
@@ -461,19 +465,20 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
     // ADR 0139: Codex compacts the loaded thread as a turn of its own, which its turn/started
     // and turn/completed notifications report like any other.
     if (options.contains(QStringLiteral("compaction"))) {
-        adapter_->call(QStringLiteral("thread/compact/start"),
-                       {{QStringLiteral("threadId"), it->stored.threadId}},
-                       [this, sessionId, generation, turn = it->stored.currentTurnSequence](
-                           const QJsonObject&, const QString& failure) {
-                           auto current = sessions_.find(sessionId);
-                           if (current == sessions_.end() ||
-                               current->stored.generation != generation ||
-                               current->stored.currentTurnSequence != turn ||
-                               current->compactionSource.isEmpty())
-                               return;
-                           if (!failure.isEmpty())
-                               failTurnStart(*current, failure);
-                       });
+        adapter_->call(
+            QStringLiteral("thread/compact/start"),
+            {{QStringLiteral("threadId"), it->stored.threadId}},
+            [this, sessionId, generation,
+             turn = it->stored.currentTurnSequence](const QJsonObject&, const QString& failure) {
+                auto current = sessions_.find(sessionId);
+                if (current == sessions_.end() || current->stored.generation != generation ||
+                    current->stored.currentTurnSequence != turn ||
+                    current->compactionSource.isEmpty())
+                    return;
+                if (!failure.isEmpty())
+                    failTurnStart(*current, failure);
+            },
+            turnDispatchGuard(*it, it->submittedExecutionDirectory, retry));
         return;
     }
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
@@ -540,11 +545,18 @@ void SessionHost::failTurnStart(Session& session, const QString& message) {
     session.interruptPending = false;
     releaseTurnAttachments(session);
     // ADR 0139: a compaction nobody asked for leaves the conversation as it was.
-    const QString source = std::exchange(session.compactionSource, {});
-    const bool compaction = !source.isEmpty();
-    session.lastTurnCompacted = session.lastTurnCompacted || compaction;
+    const bool compaction = !session.compactionSource.isEmpty();
+    const bool manual = session.compactionSource == QStringLiteral("manual");
     session.stored.state = compaction ? QStringLiteral("ready") : QStringLiteral("failed");
     journal_->upsertSession(session.stored);
+    // The user stopped the compaction before the provider had it: stopped, not failed.
+    if (manual && session.stopRequested) {
+        appendEvent(session, QStringLiteral("turn.completed"),
+                    turnCompletion(session, QStringLiteral("interrupted")));
+        return;
+    }
+    const QString source = std::exchange(session.compactionSource, {});
+    session.lastTurnCompacted = session.lastTurnCompacted || (compaction && !manual);
     // The turn never ran and no turn.completed follows: said on the event, with the turn,
     // so the broker ends the requests that turn carried (ADR 0114 §8).
     QJsonObject failure{{QStringLiteral("message"), message},
@@ -639,6 +651,9 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
     // the reply the conversation waits for, and its work report, as they were.
     if (!session.compactionSource.isEmpty()) {
         completed.insert(QStringLiteral("compaction"), session.compactionSource);
+        // The command ending is not proof that the context shrank; the provider's marker is.
+        if (session.compactionSource == QStringLiteral("manual"))
+            completed.insert(QStringLiteral("compacted"), session.nativeCompactedThisTurn);
         if (std::exchange(session.stopRequested, false) &&
             (status == QStringLiteral("interrupted") || status == QStringLiteral("stopped")))
             completed.insert(QStringLiteral("reason"), QStringLiteral("user"));

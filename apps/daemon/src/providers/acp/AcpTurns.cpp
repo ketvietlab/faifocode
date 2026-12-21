@@ -102,50 +102,80 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback,
         [this, params, callback = std::move(callback), sessionId,
          beforeDispatch = std::move(beforeDispatch)](const QJsonObject& result,
                                                      const QString& error) {
-            startingSessions_.remove(sessionId);
-            if (cancelledPreparations_.remove(sessionId)) {
-                callback({}, QStringLiteral("Turn preparation was stopped."));
+            const auto settle = [this, params, callback, sessionId, beforeDispatch,
+                                 acpId = result.value(QStringLiteral("sessionId")).toString()](
+                                    const QString& failure) {
+                startingSessions_.remove(sessionId);
+                if (cancelledPreparations_.remove(sessionId)) {
+                    callback({}, QStringLiteral("Turn preparation was stopped."));
+                    return;
+                }
+                if (!failure.isEmpty()) {
+                    callback({}, failure);
+                    return;
+                }
+                beginPrompt(params, acpId, callback, beforeDispatch);
+            };
+            if (!error.isEmpty() || cancelledPreparations_.contains(sessionId) ||
+                !params.value(QStringLiteral("compact")).toBool()) {
+                settle(error.isEmpty() ? QString{} : sessionError(error));
                 return;
             }
-            if (!error.isEmpty()) {
-                callback({}, sessionError(error));
+            // A new ACP session has none of the history the user asked to compact.
+            const QString loaded = result.value(QStringLiteral("sessionId")).toString();
+            if (loaded != params.value(QStringLiteral("resume")).toString()) {
+                settle(QStringLiteral("%1 could not reopen this conversation's history, so "
+                                      "there is nothing to compact.")
+                           .arg(label_));
                 return;
             }
-            TurnState turn;
-            turn.faifocodeSessionId = sessionId;
-            turn.acpSessionId = result.value(QStringLiteral("sessionId")).toString();
-            // Unique across restarts: a transcript joins items by id, so an id a later
-            // process reuses would land this turn's text in an earlier turn.
-            turn.turnId = QStringLiteral("%1-turn-%2-%3")
-                              .arg(name())
-                              .arg(nextTurnNumber_++)
-                              .arg(QUuid::createUuid().toString(QUuid::Id128).left(12));
-            turn.itemId = QStringLiteral("%1-answer-%2-0").arg(name(), turn.turnId);
-            turn.permission = permissionBySession_.value(sessionId);
-            turns_.insert(sessionId, turn);
-            QJsonObject reply{
-                {QStringLiteral("turn"), QJsonObject{{QStringLiteral("id"), turn.turnId}}},
-                {QStringLiteral("thread"), QJsonObject{{QStringLiteral("id"), turn.acpSessionId}}}};
-            if (isolatedWorker_)
-                reply.insert("managedTransportEpoch", params.value("managedTransportEpoch"));
-            const auto dispatchError = sendPrompt(turn, params, beforeDispatch);
-            if (!dispatchError.isEmpty()) {
-                turns_.remove(sessionId);
-                callback({}, dispatchError);
-                return;
-            }
-            callback(reply, {});
-            emit canonicalEvent(sessionId, QStringLiteral("turn.started"),
-                                {{QStringLiteral("turn_id"), turn.turnId},
-                                 {QStringLiteral("thread_id"), turn.acpSessionId}});
+            awaitCompactCommand(loaded, settle);
         });
+}
+
+void AcpAdapter::beginPrompt(const QJsonObject& params, const QString& acpSessionId,
+                             const Callback& callback, const DispatchGuard& beforeDispatch) {
+    const QString sessionId = params.value(QStringLiteral("sessionId")).toString();
+    TurnState turn;
+    turn.faifocodeSessionId = sessionId;
+    turn.acpSessionId = acpSessionId;
+    // Unique across restarts: a transcript joins items by id, so an id a later
+    // process reuses would land this turn's text in an earlier turn.
+    turn.turnId = QStringLiteral("%1-turn-%2-%3")
+                      .arg(name())
+                      .arg(nextTurnNumber_++)
+                      .arg(QUuid::createUuid().toString(QUuid::Id128).left(12));
+    turn.itemId = QStringLiteral("%1-answer-%2-0").arg(name(), turn.turnId);
+    turn.permission = permissionBySession_.value(sessionId);
+    turns_.insert(sessionId, turn);
+    QJsonObject reply{
+        {QStringLiteral("turn"), QJsonObject{{QStringLiteral("id"), turn.turnId}}},
+        {QStringLiteral("thread"), QJsonObject{{QStringLiteral("id"), turn.acpSessionId}}}};
+    if (isolatedWorker_)
+        reply.insert("managedTransportEpoch", params.value("managedTransportEpoch"));
+    const auto dispatchError = sendPrompt(turn, params, beforeDispatch);
+    if (!dispatchError.isEmpty()) {
+        turns_.remove(sessionId);
+        callback({}, dispatchError);
+        return;
+    }
+    callback(reply, {});
+    emit canonicalEvent(sessionId, QStringLiteral("turn.started"),
+                        {{QStringLiteral("turn_id"), turn.turnId},
+                         {QStringLiteral("thread_id"), turn.acpSessionId}});
 }
 
 QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
                                DispatchGuard beforeDispatch) {
     // ACP has no system-prompt field. Supply host context as a separate block;
     // the journal and user prompt remain unchanged, including image attachments.
-    auto prompt = promptContent(params);
+    // A compaction is the agent's own command: one text block, with nothing added to it.
+    const bool compact = params.value(QStringLiteral("compact")).toBool();
+    auto prompt =
+        compact
+            ? QJsonArray{QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                     {QStringLiteral("text"), QLatin1Char('/') + compactCommand()}}}
+            : promptContent(params);
     QString hostText =
         browser_tools::hostAgentInstructions(browserSessions_.contains(turn.faifocodeSessionId)) +
         QStringLiteral("\n\n") +
@@ -156,10 +186,13 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
     hostText = withResponseGuidance(hostText, agentTools, params.value("teamRole") == "reviewer");
     const auto guidanceKey = qMakePair(turn.faifocodeSessionId, turn.acpSessionId);
     const auto digest = QCryptographicHash::hash(hostText.toUtf8(), QCryptographicHash::Sha256);
-    const bool sendGuidance = guidanceOwner_->sentHostGuidance_.value(guidanceKey) != digest;
+    const bool sendGuidance =
+        !compact && guidanceOwner_->sentHostGuidance_.value(guidanceKey) != digest;
     if (sendGuidance)
         prompt.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                    {QStringLiteral("text"), hostText}});
+    if (compact && !advertisesCompact_.value(turn.acpSessionId))
+        return compactUnavailable();
     if (beforeDispatch) {
         const auto error = process_->state() != QProcess::Running
                                ? QStringLiteral("The provider transport is no longer running.")
@@ -169,8 +202,8 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
     }
     sendCall(QStringLiteral("session/prompt"),
              {{QStringLiteral("sessionId"), turn.acpSessionId}, {QStringLiteral("prompt"), prompt}},
-             [this, sessionId = turn.faifocodeSessionId, guidanceKey, digest,
-              sendGuidance](const QJsonObject& result, const QString& error) {
+             [this, sessionId = turn.faifocodeSessionId, guidanceKey, digest, sendGuidance,
+              compact](const QJsonObject& result, const QString& error) {
                  auto it = turns_.find(sessionId);
                  if (it == turns_.end())
                      return;
@@ -187,6 +220,9 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
                  const QString stop = result.value(QStringLiteral("stopReason")).toString();
                  if (sendGuidance && stop != "cancelled" && stop != "interrupted")
                      guidanceOwner_->sentHostGuidance_.insert(guidanceKey, digest);
+                 // A summary may drop the host guidance; the next turn supplies it again.
+                 if (compact)
+                     guidanceOwner_->sentHostGuidance_.remove(guidanceKey);
                  finishTurn(sessionId, stop == QStringLiteral("cancelled") ||
                                                stop == QStringLiteral("interrupted")
                                            ? QStringLiteral("interrupted")
@@ -317,10 +353,14 @@ void AcpAdapter::handleSessionUpdate(const QJsonObject& params) {
     if (update.isEmpty() && params.contains(QStringLiteral("sessionUpdate")))
         update = params;
     const QString acpId = params.value(QStringLiteral("sessionId")).toString();
+    const QString kind = update.value(QStringLiteral("sessionUpdate")).toString();
+    if (kind == QStringLiteral("available_commands_update")) {
+        noteAvailableCommands(acpId, update);
+        return;
+    }
     const QString sessionId = faifocodeByAcp_.value(acpId);
     if (sessionId.isEmpty())
         return;
-    const QString kind = update.value(QStringLiteral("sessionUpdate")).toString();
     if (kind == QStringLiteral("usage_update")) {
         emitContextUsage(sessionId, update);
         return;

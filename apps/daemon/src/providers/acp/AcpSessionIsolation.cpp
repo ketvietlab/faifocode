@@ -44,7 +44,10 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
     worker->workerEpoch_ = epoch;
     worker->requireSessionLoad_ = !params.value("resume").toString().isEmpty();
     sessionWorkers_.insert(session, worker);
+    worker->compactCommandWaitMs_ = compactCommandWaitMs_;
     connect(worker, &ProviderAdapter::canonicalEvent, this, &ProviderAdapter::canonicalEvent);
+    connect(worker, &ProviderAdapter::compactSupportChanged, this,
+            &ProviderAdapter::compactSupportChanged);
     connect(worker, &ProviderAdapter::requestReceived, this,
             [this, worker](const QJsonValue& id, const QString& method, const QJsonObject& params) {
                 // ACP processes may reuse request IDs. A reply for a dead worker

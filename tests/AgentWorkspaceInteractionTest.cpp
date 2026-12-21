@@ -835,6 +835,23 @@ void AgentWorkspaceViewTest::compactFollowsProviderCapabilities() {
     view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(QJsonArray{
         QJsonObject{{"provider", "codex"}, {"capabilities", QJsonArray{"threadCompact"}}}}));
     QVERIFY(offersCompact());
+    // An ACP agent offers its own command in one conversation: only for that provider, and only
+    // until it withdraws it.
+    view.setProviderRuntime(faifocode::ProviderRuntimeStatus::stateFrom(
+        QJsonArray{QJsonObject{{"provider", "copilot"}, {"capabilities", QJsonArray{}}},
+                   QJsonObject{{"provider", "codex"}, {"capabilities", QJsonArray{}}}}));
+    const auto configure = [&view](const QString& provider, const QString& offered) {
+        view.setConversationConfiguration(
+            {{"id", "conversation"}, {"provider", provider}, {"compactCommandProvider", offered}});
+    };
+    configure("copilot", "copilot");
+    QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("copilot"));
+    QVERIFY(offersCompact());
+    configure("copilot", {});
+    QTRY_VERIFY(!offersCompact());
+    configure("codex", "copilot");
+    QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("codex"));
+    QVERIFY(!offersCompact());
 }
 
 void AgentWorkspaceViewTest::weeklyLimitFooter() {

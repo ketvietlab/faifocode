@@ -21,7 +21,8 @@ Rectangle {
     readonly property bool lineOnly: eventLine || reconnecting || subtype === "turnEnd"
     // The mock's turn end: one quiet line, its status in bold and the details after it.
     readonly property bool turnEnd: subtype === "turnEnd"
-    readonly property string turnLabel: failed ? "Failed" : status === "completed" ? "Completed" : "Stopped"
+    // A manual compaction words its own end: "Completed" would claim more than is known.
+    readonly property string turnLabel: turnEnd && title.length > 0 && !title.startsWith("Turn ") ? title : failed ? "Failed" : status === "completed" ? "Completed" : "Stopped"
     readonly property var recipe: Kit.FaifoTheme.bannerRecipe(FaifoTheme.dark, FaifoTheme.zoom, failed ? Kit.FaifoTheme.BannerTone.Danger : Kit.FaifoTheme.BannerTone.Info)
     // The turn's end is a bare line in the mock, so it sits closer to its neighbours than
     // a framed notice does.

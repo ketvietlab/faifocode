@@ -227,8 +227,14 @@ void AcpAdapter::failPending(const QString& reason) {
     browserSessions_.clear();
     agentSessions_.clear();
     computerSessions_.clear();
+    const QStringList unbound = acpSessionByFaifoCode_.keys();
     acpSessionByFaifoCode_.clear();
     faifocodeByAcp_.clear();
+    // The next process publishes its sessions' commands again.
+    advertisesCompact_.clear();
+    settleCompactWaits({}, reason);
+    for (const QString& session : unbound)
+        emit compactSupportChanged(session);
     resetProviderState();
     const auto turns = std::exchange(turns_, {});
     for (const TurnState& turn : turns) {

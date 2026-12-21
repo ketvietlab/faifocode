@@ -1,0 +1,574 @@
+// ADR 2026-12-21-manual-compaction: the user's /compact through the daemon, with the scripted
+// fake providers and a fake clock. No real provider is started.
+#include "AgentTestFixture.h"
+#include "FakeAntigravity.h"
+#include "FakeCopilot.h"
+#include "providers/AntigravityAdapter.h"
+#include "providers/CopilotAdapter.h"
+#include "storage/LocalJournal.h"
+
+#include <QElapsedTimer>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTest>
+#include <QTimeZone>
+
+using namespace faifocode::daemon;
+
+namespace {
+
+const QDateTime base(QDate(2026, 1, 1), QTime(9, 0), QTimeZone::UTC);
+
+std::optional<StoredSession> storedSession(const LocalJournal& journal, const QString& id) {
+    for (const StoredSession& session : journal.sessions())
+        if (session.id == id)
+            return session;
+    return std::nullopt;
+}
+
+struct Run final {
+    agent_test::Fixture fixture;
+    qint64 minutes{0};
+
+    bool open() {
+        if (!fixture.open())
+            return false;
+        useClock();
+        return true;
+    }
+    void useClock() {
+        fixture.host->setClockForTest([this] { return base.addSecs(minutes * 60); });
+    }
+    StoredSession stored(const QString& session) const {
+        return storedSession(*fixture.journal, session).value_or(StoredSession{});
+    }
+    bool ready(const QString& session) const { return stored(session).state == "ready"; }
+    QList<QJsonObject> compactions(const QString& session, const QString& source) const {
+        QList<QJsonObject> found;
+        for (const auto& payload : fixture.payloads(session, "turn.completed"))
+            if (payload.value("compaction").toString() == source)
+                found.append(payload);
+        return found;
+    }
+    QJsonObject compact(const QString& session, const QJsonObject& payload = {},
+                        const QString& client = "desktop-test") {
+        return fixture.host->handleCommand(
+            agent_test::request("session.compact", payload, session, 1), client);
+    }
+    QString refusal(const QString& session, const QJsonObject& payload = {}) {
+        const QJsonObject result = compact(session, payload);
+        // Every refusal says why.
+        return result.value("ok").toBool() || result.value("error_message").toString().isEmpty()
+                   ? QStringLiteral("accepted or unexplained: ") + agent_test::text(result)
+                   : result.value("error_code").toString();
+    }
+    bool turn(const QString& provider, const QString& prompt, QString& session) {
+        const int before = session.isEmpty() ? 0 : fixture.count(session, "turn.completed");
+        const QString started = fixture.start(provider, prompt, session);
+        if (started.isEmpty())
+            return false;
+        session = started;
+        return QTest::qWaitFor(
+            [&] { return fixture.count(session, "turn.completed") > before && ready(session); },
+            5000);
+    }
+    void restUntil(const qint64 at) {
+        minutes = at;
+        fixture.host->runDueIdleCompactions();
+    }
+    QString logPath(const QString& provider) const {
+        return provider == "codex" ? fixture.codexLog : fixture.claudeLog;
+    }
+    int sent(const QString& provider) const {
+        return agent_test::logText(logPath(provider)).count("compact:");
+    }
+    // The fake's next compactions behave as `behavior` says: noop, hold or fail.
+    bool compactionsWill(const QString& provider, const QString& behavior) const {
+        QFile file(logPath(provider) + "." + behavior + "-compact");
+        return file.open(QIODevice::WriteOnly);
+    }
+    bool awaitingReply(const QString& session) {
+        const auto listed =
+            fixture.host->handleCommand(agent_test::request("session.list"), "desktop-test");
+        for (const auto& value : listed.value("sessions").toArray())
+            if (value.toObject().value("session_id") == session)
+                return value.toObject().value("awaiting_reply").toBool();
+        return false;
+    }
+};
+
+// One ACP provider behind the host, with the commands its fake publishes.
+struct AcpRun final {
+    QTemporaryDir directory{QDir::tempPath() + "/kp-m-XXXXXX"};
+    QString provider;
+    QString log;
+    std::unique_ptr<LocalJournal> journal;
+    std::unique_ptr<CodexAdapter> codex;
+    std::unique_ptr<AcpAdapter> adapter;
+    std::unique_ptr<SessionHost> host;
+    QString session;
+
+    ~AcpRun() {
+        if (adapter)
+            adapter->stop();
+        host.reset();
+    }
+    bool open(const QString& name, const QString& mode) {
+        provider = name;
+        log = directory.filePath("acp.log");
+        const QString path = directory.filePath(fixtureName(name));
+        if (!(name == "copilot" ? writeFakeCopilot(path, log, mode)
+                                : writeFakeAntigravity(path, log, mode)))
+            return false;
+        journal = std::make_unique<LocalJournal>(directory.filePath("journal.sqlite3"));
+        codex = std::make_unique<CodexAdapter>(directory.filePath("missing-codex"));
+        if (name == "copilot")
+            adapter = std::make_unique<CopilotAdapter>(path);
+        else
+            adapter = std::make_unique<AntigravityAdapter>(path);
+        adapter->setCompactCommandWait(400);
+        host = std::make_unique<SessionHost>(journal.get(), codex.get(),
+                                             QList<ProviderAdapter*>{adapter.get()});
+        return journal->isOpen();
+    }
+    QList<QJsonObject> payloads(const QString& type) const {
+        QList<QJsonObject> found;
+        for (const auto& value : journal->eventsAfter(session, 1, 0))
+            if (value.toObject().value("event_type") == type)
+                found.append(value.toObject().value("payload").toObject());
+        return found;
+    }
+    bool ready() const {
+        const auto stored = storedSession(*journal, session);
+        return stored && stored->state == "ready";
+    }
+    bool turn(const QString& prompt) {
+        const auto before = session.isEmpty() ? 0 : payloads("turn.completed").size();
+        const auto result = host->handleCommand(
+            agent_test::request("session.start_turn",
+                                {{"worktree_path", directory.path()},
+                                 {"prompt", prompt},
+                                 {"options", QJsonObject{{"provider", provider},
+                                                         {"permission", "workspace-write"}}}},
+                                session, session.isEmpty() ? -1 : 1),
+            "desktop-test");
+        if (!result.value("ok").toBool())
+            return false;
+        session = result.value("session_id").toString();
+        return QTest::qWaitFor(
+            [&] { return payloads("turn.completed").size() > before && ready(); }, 8000);
+    }
+    QJsonObject compact() {
+        return host->handleCommand(agent_test::request("session.compact", {}, session, 1),
+                                   "desktop-test");
+    }
+    // Every prompt the agent received, as its content blocks.
+    QList<QJsonArray> prompts() const {
+        QList<QJsonArray> found;
+        for (const auto& line : agent_test::logText(log).split('\n')) {
+            const auto message = QJsonDocument::fromJson(line).object();
+            if (message.value("method") == "session/prompt")
+                found.append(message.value("params").toObject().value("prompt").toArray());
+        }
+        return found;
+    }
+    int compactPrompts() const {
+        int total = 0;
+        for (const auto& prompt : prompts())
+            total += prompt.last().toObject().value("text") == "/compact";
+        return total;
+    }
+    bool offered() {
+        const auto listed =
+            host->handleCommand(agent_test::request("session.list"), "desktop-test");
+        return listed.value("sessions")
+            .toArray()
+            .first()
+            .toObject()
+            .value("compact_supported")
+            .toBool();
+    }
+};
+
+void bothProviders() {
+    QTest::addColumn<QString>("provider");
+    QTest::newRow("codex") << QString("codex");
+    QTest::newRow("claude") << QString("claude");
+}
+
+} // namespace
+
+class ManualCompactionTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void compactsTheSameHistory_data() { bothProviders(); }
+    void compactsTheSameHistory() {
+        QFETCH(QString, provider);
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn(provider, "first", session));
+        const auto before = run.stored(session);
+        const auto result =
+            run.compact(session, {{"expected_context_revision", before.contextRevision},
+                                  {"provider", provider}});
+        QVERIFY2(result.value("ok").toBool(), qPrintable(agent_test::text(result)));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        const auto end = run.compactions(session, "manual").first();
+        QCOMPARE(end.value("status"), QJsonValue("completed"));
+        QCOMPARE(end.value("compacted"), QJsonValue(true));
+        QCOMPARE(run.fixture.payloads(session, "user.message").last().value("compaction"),
+                 QJsonValue("manual"));
+        const auto after = run.stored(session);
+        QCOMPARE(after.threadId, before.threadId);
+        QCOMPARE(after.generation, before.generation);
+        QCOMPARE(after.adapter, before.adapter);
+        QCOMPARE(after.contextRevision, before.contextRevision);
+        QCOMPARE(run.sent(provider), 1);
+
+        QVERIFY(run.turn(provider, "second", session));
+        QCOMPARE(run.stored(session).threadId, before.threadId);
+        QVERIFY(!run.fixture.payloads(session, "turn.completed").last().contains("compaction"));
+    }
+
+    // A retried request is the same compaction, not another one.
+    void aRepeatedRequestCompactsOnce() {
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn("codex", "first", session));
+        const auto request = agent_test::request("session.compact", {}, session, 1);
+        QVERIFY(run.fixture.host->handleCommand(request, "desktop-test").value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        QVERIFY(run.fixture.host->handleCommand(request, "desktop-test").value("ok").toBool());
+        QTest::qWait(100);
+        QCOMPARE(run.sent("codex"), 1);
+    }
+
+    // Only a native marker proves a compaction. Without it the idle one stays due as it was.
+    void onlyAConfirmedCompactionReplacesTheIdleOne_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("noop");
+        QTest::newRow("codex confirmed") << QString("codex") << false;
+        QTest::newRow("codex no-op") << QString("codex") << true;
+        QTest::newRow("claude confirmed") << QString("claude") << false;
+        QTest::newRow("claude no-op") << QString("claude") << true;
+    }
+    void onlyAConfirmedCompactionReplacesTheIdleOne() {
+        QFETCH(QString, provider);
+        QFETCH(bool, noop);
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn(provider, "big-context", session));
+        if (noop)
+            QVERIFY(run.compactionsWill(provider, "noop"));
+        run.minutes = 10;
+        QVERIFY(run.compact(session).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        const auto end = run.compactions(session, "manual").first();
+        QCOMPARE(end.value("status"), QJsonValue("completed"));
+        QCOMPARE(end.value("compacted"), QJsonValue(!noop));
+        run.restUntil(provider == "codex" ? 27 : 54);
+        QTest::qWait(100);
+        // The fake's report after /compact is 20,000 tokens, below the idle threshold.
+        QCOMPARE(run.compactions(session, "idle").size(), 0);
+        QVERIFY(run.turn(provider, "big-context again", session));
+        run.restUntil(run.minutes + (provider == "codex" ? 27 : 54));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "idle").size(), 1, 5000);
+    }
+
+    void aFailedCompactionLeavesTheSessionReady_data() { bothProviders(); }
+    void aFailedCompactionLeavesTheSessionReady() {
+        QFETCH(QString, provider);
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn(provider, "first", session));
+        const QString thread = run.stored(session).threadId;
+        QVERIFY(run.compactionsWill(provider, "fail"));
+        (void)run.compact(session);
+        QTRY_COMPARE_WITH_TIMEOUT(run.fixture.count(session, "runtime.error"), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        QCOMPARE(run.fixture.payloads(session, "runtime.error").first().value("compaction"),
+                 QJsonValue("manual"));
+        QVERIFY(run.turn(provider, "second", session));
+        QCOMPARE(run.stored(session).threadId, thread);
+    }
+
+    void aStoppedCompactionLeavesTheSessionReady_data() { bothProviders(); }
+    void aStoppedCompactionLeavesTheSessionReady() {
+        QFETCH(QString, provider);
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn(provider, "first", session));
+        const QString thread = run.stored(session).threadId;
+        QVERIFY(run.compactionsWill(provider, "hold"));
+        QVERIFY(run.compact(session).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.sent(provider), 1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(run.stored(session).state, QString("running"), 5000);
+        // One at a time, for the user and for the idle timer.
+        QCOMPARE(run.refusal(session), QString("session_busy"));
+        QVERIFY(run.fixture.host
+                    ->handleCommand(agent_test::request("session.interrupt", {}, session, 1),
+                                    "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+        const auto end = run.compactions(session, "manual").first();
+        QCOMPARE(end.value("status"), QJsonValue("interrupted"));
+        QCOMPARE(end.value("compacted"), QJsonValue(false));
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        QVERIFY(run.turn(provider, "second", session));
+        QCOMPARE(run.stored(session).threadId, thread);
+    }
+
+    void refusesWithAReason() {
+        Run run;
+        QVERIFY(run.open());
+        QString claude;
+        QVERIFY(run.turn("claude", "first", claude));
+        QCOMPARE(run.refusal(claude, {{"provider", "codex"}}), QString("provider_changed"));
+        QCOMPARE(run.refusal(claude, {{"expected_context_revision", 7}}), QString("stale_context"));
+
+        QString cursor;
+        QVERIFY(run.turn("cursor", "first", cursor));
+        QCOMPARE(run.refusal(cursor), QString("compact_unsupported"));
+        QVERIFY(!agent_test::logText(run.fixture.cursorLog).contains("/compact"));
+
+        QString background;
+        QVERIFY(run.turn("claude", "background", background));
+        QCOMPARE(run.refusal(background), QString("background_work"));
+
+        const QString busy = run.fixture.start("codex", "hang");
+        QVERIFY(!busy.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(run.stored(busy).state, QString("running"), 5000);
+        QCOMPARE(run.refusal(busy), QString("session_busy"));
+
+        // The relay's path is not part of this change.
+        QCOMPARE(run.compact(claude, {}, "cloud-control-v2").value("error_code"),
+                 QJsonValue("unknown_operation"));
+        QCOMPARE(run.sent("claude"), 0);
+        QCOMPARE(run.sent("codex"), 0);
+    }
+
+    void aConversationWithoutHistoryHasNothingToCompact() {
+        Run run;
+        QVERIFY(run.open());
+        const QString session = run.fixture.start("claude", "fail-start");
+        QVERIFY(!session.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(session, "runtime.error") > 0, 5000);
+        QVERIFY(run.stored(session).threadId.isEmpty());
+        QCOMPARE(run.refusal(session), QString("nothing_to_compact"));
+        QCOMPARE(run.sent("claude"), 0);
+    }
+
+    // The question the agent left still waits for the user after the compaction.
+    void aCompactionAnswersNoQuestion() {
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn("claude", "ask-approval", session));
+        QVERIFY(run.awaitingReply(session));
+        QVERIFY(run.compact(session).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        QVERIFY(!run.compactions(session, "manual").first().contains("awaiting_reply"));
+        QVERIFY(run.awaitingReply(session));
+        run.fixture.restart();
+        QVERIFY(run.awaitingReply(session));
+
+        // And one that waits for nothing does not start to.
+        QVERIFY(run.turn("claude", "plain answer", session));
+        QVERIFY(!run.awaitingReply(session));
+        QVERIFY(run.compact(session).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 2, 5000);
+        QVERIFY(!run.awaitingReply(session));
+    }
+
+    // The user asks just before the idle timer fires: the timer finds it running and leaves.
+    void aManualCompactionJustBeforeTheIdleOneRunsAlone_data() { bothProviders(); }
+    void aManualCompactionJustBeforeTheIdleOneRunsAlone() {
+        QFETCH(QString, provider);
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn(provider, "big-context", session));
+        const int due = provider == "codex" ? 27 : 54;
+        run.minutes = due;
+        QVERIFY(run.compact(session).value("ok").toBool());
+        run.restUntil(due);
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+        run.restUntil(due);
+        run.restUntil(due * 3);
+        QTest::qWait(50);
+        QCOMPARE(run.sent(provider), 1);
+        QCOMPARE(run.compactions(session, "idle").size(), 0);
+    }
+
+    // The user asks as a leader's large turn ends, where the post-turn compaction starts.
+    void aManualRequestAtTheEndOfALeaderTurnCompactsOnce_data() { bothProviders(); }
+    void aManualRequestAtTheEndOfALeaderTurnCompactsOnce() {
+        QFETCH(QString, provider);
+        Run run;
+        QVERIFY(run.open());
+        const auto created = run.fixture.host->handleCommand(
+            agent_test::request(
+                "team.create",
+                {{"repository", run.fixture.directory.path()},
+                 {"name", "Manual compact"},
+                 {"goal", "Exercise the completion boundary"},
+                 {"integration_branch", "integration"},
+                 {"execution_policy", "full"},
+                 {"risk_acknowledged", true},
+                 {"plan",
+                  QJsonObject{{"leader", QJsonObject{{"provider", provider}}},
+                              {"developers", QJsonObject{{"count", 1}, {"provider", "codex"}}},
+                              {"reviewer", QJsonObject{{"provider", provider}}}}}}),
+            "desktop-test");
+        QString leader;
+        for (const auto& value : created.value("team").toObject().value("members").toArray())
+            if (value.toObject().value("role") == "leader")
+                leader = value.toObject().value("session_id").toString();
+        QVERIFY2(!leader.isEmpty(), qPrintable(agent_test::text(created)));
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        const int before = run.sent(provider);
+        bool asked = false;
+        connect(run.fixture.host.get(), &SessionHost::eventReady, this,
+                [&](const QJsonObject& event) {
+                    if (asked || event.value("session_id") != leader ||
+                        event.value("event_type") != "turn.completed")
+                        return;
+                    asked = true;
+                    run.fixture.host->handleCommandDeferred(
+                        agent_test::request("session.compact", {}, leader, 1), "desktop-test",
+                        [](const QJsonObject&) {});
+                });
+        QVERIFY(run.turn(provider, "post-turn 250000 normal", leader));
+        const auto total = [&] {
+            return run.compactions(leader, "manual").size() +
+                   run.compactions(leader, "post_turn").size();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(total(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        run.restUntil(provider == "codex" ? 27 : 54);
+        QTest::qWait(50);
+        QCOMPARE(total(), 1);
+        QCOMPARE(run.sent(provider), before + 1);
+        QVERIFY(run.turn(provider, "next", leader));
+    }
+
+    void anAdvertisedAcpCommandIsSentAsOneTextBlock_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::newRow("copilot") << QString("copilot");
+        QTest::newRow("antigravity") << QString("antigravity");
+    }
+    void anAdvertisedAcpCommandIsSentAsOneTextBlock() {
+        QFETCH(QString, provider);
+        AcpRun run;
+        QVERIFY(run.open(provider, "commands"));
+        QSignalSpy notices(run.host.get(), &SessionHost::noticeReady);
+        QVERIFY(run.turn("first"));
+        QTRY_VERIFY_WITH_TIMEOUT(run.offered(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::any_of(notices.cbegin(), notices.cend(),
+                        [](const QVariantList& notice) {
+                            return notice.at(0) == "session.compact_support" &&
+                                   notice.at(1).toJsonObject().value("supported").toBool();
+                        }),
+            5000);
+        const auto before = storedSession(*run.journal, run.session);
+        const auto result = run.compact();
+        QVERIFY2(result.value("ok").toBool(), qPrintable(agent_test::text(result)));
+        QTRY_COMPARE_WITH_TIMEOUT(run.payloads("turn.completed").size(), 2, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(), 5000);
+        // Nothing but the command, or the agent would read a prompt.
+        QCOMPARE(run.prompts().last(),
+                 (QJsonArray{QJsonObject{{"type", "text"}, {"text", "/compact"}}}));
+        const auto end = run.payloads("turn.completed").last();
+        QCOMPARE(end.value("status"), QJsonValue("completed"));
+        QCOMPARE(end.value("compaction"), QJsonValue("manual"));
+        // The command ran; no native marker says that it compacted.
+        QCOMPARE(end.value("compacted"), QJsonValue(false));
+        QCOMPARE(storedSession(*run.journal, run.session)->threadId, before->threadId);
+        QVERIFY(run.turn("second"));
+        QCOMPARE(run.compactPrompts(), 1);
+    }
+
+    void anAcpCommandThatIsNotOfferedIsRefused_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QString>("mode");
+        for (const QString provider : {"copilot", "antigravity"})
+            for (const QString mode : {"", "commands-other", "commands-withdrawn"})
+                QTest::newRow(qPrintable(provider + " " + mode)) << provider << mode;
+    }
+    void anAcpCommandThatIsNotOfferedIsRefused() {
+        QFETCH(QString, provider);
+        QFETCH(QString, mode);
+        AcpRun run;
+        QVERIFY(run.open(provider, mode));
+        QVERIFY(run.turn("first"));
+        QTRY_VERIFY_WITH_TIMEOUT(!run.offered(), 5000);
+        const auto result = run.compact();
+        QCOMPARE(result.value("error_code"), QJsonValue("compact_unsupported"));
+        QVERIFY(!result.value("error_message").toString().isEmpty());
+        QTest::qWait(50);
+        QCOMPARE(run.compactPrompts(), 0);
+        QVERIFY(run.turn("second"));
+    }
+
+    // What an ended process offered says nothing about the next one.
+    void aStoppedAcpAgentOffersNothing() {
+        AcpRun run;
+        QVERIFY(run.open("copilot", "commands"));
+        QVERIFY(run.turn("first"));
+        QTRY_VERIFY_WITH_TIMEOUT(run.offered(), 5000);
+        run.adapter->stop();
+        QTRY_VERIFY_WITH_TIMEOUT(!run.offered(), 5000);
+        QCOMPARE(run.compact().value("error_code"), QJsonValue("compact_unsupported"));
+        QCOMPARE(run.compactPrompts(), 0);
+    }
+
+    void anAcpCompactionThatFailsOrStopsLeavesTheSessionReady_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QString>("mode");
+        for (const QString provider : {"copilot", "antigravity"})
+            for (const QString mode : {"commands-fail", "commands-hold"})
+                QTest::newRow(qPrintable(provider + " " + mode)) << provider << mode;
+    }
+    void anAcpCompactionThatFailsOrStopsLeavesTheSessionReady() {
+        QFETCH(QString, provider);
+        QFETCH(QString, mode);
+        AcpRun run;
+        QVERIFY(run.open(provider, mode));
+        QVERIFY(run.turn("first"));
+        QTRY_VERIFY_WITH_TIMEOUT(run.offered(), 5000);
+        QVERIFY(run.compact().value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactPrompts(), 1, 5000);
+        if (mode == "commands-hold")
+            QVERIFY(
+                run.host
+                    ->handleCommand(agent_test::request("session.interrupt", {}, run.session, 1),
+                                    "desktop-test")
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(), 5000);
+        const auto ends =
+            run.payloads(mode == "commands-hold" ? "turn.completed" : "runtime.error");
+        QVERIFY(!ends.isEmpty());
+        QCOMPARE(ends.last().value("compaction"), QJsonValue("manual"));
+        QVERIFY(run.turn("second"));
+    }
+};
+
+QTEST_GUILESS_MAIN(ManualCompactionTest)
+#include "ManualCompactionTest.moc"
