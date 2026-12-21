@@ -42,6 +42,15 @@ using cloud_control::object;
 using cloud_control::responseCode;
 
 void CloudControlClient::sync() {
+    if (machineId_.isEmpty() && enrollmentUnread_) {
+        // A read refused at startup is not a sign-out: read the enrollment again.
+        restoreEnrollment();
+        if (machineId_.isEmpty())
+            return;
+        lastError_.clear();
+        pollCommands();
+        wakeups_.start();
+    }
     if (machineId_.isEmpty())
         return;
     heartbeat();

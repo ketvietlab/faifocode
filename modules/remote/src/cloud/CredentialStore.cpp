@@ -2,12 +2,14 @@
 #include "DaemonPaths.h"
 #include "cloud/CredentialBackend.h"
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QThread>
 #include <utility>
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
@@ -23,6 +25,8 @@
 namespace faifocode::daemon {
 namespace {
 constexpr qsizetype maximumRecordBytes = 16 * 1024 * 1024;
+constexpr int lockWait = 3000;
+constexpr unsigned long lockRetryMs = 10;
 bool fail(QString* error, const QString& message) {
     if (error)
         *error = message;
@@ -46,23 +50,39 @@ class StoreLock {
             ::CloseHandle(handle_);
 #endif
     }
+    // Another process or thread holds the lock only while it reads or writes the record, which
+    // can take a moment when the OS store is slow. Wait that long instead of failing: a refused
+    // read at startup leaves the engine signed out, and one later refuses a phone's command.
     bool acquire(const QString& path, QString* error) {
+        const QDeadlineTimer deadline(lockWait);
 #if defined(Q_OS_UNIX)
         descriptor_ = ::open(QFile::encodeName(path).constData(),
                              O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
         struct stat status{};
         if (descriptor_ >= 0 && ::fstat(descriptor_, &status) == 0 && S_ISREG(status.st_mode) &&
-            status.st_uid == ::geteuid() && (status.st_mode & 0077) == 0 && status.st_nlink == 1 &&
-            ::flock(descriptor_, LOCK_EX | LOCK_NB) == 0)
-            return true;
+            status.st_uid == ::geteuid() && (status.st_mode & 0077) == 0 && status.st_nlink == 1) {
+            while (true) {
+                if (::flock(descriptor_, LOCK_EX | LOCK_NB) == 0)
+                    return true;
+                if ((errno != EWOULDBLOCK && errno != EINTR) || deadline.hasExpired())
+                    break;
+                QThread::msleep(lockRetryMs);
+            }
+        }
 #elif defined(Q_OS_WIN)
         // Share mode 0: a second opener, in this or another process, is refused until this
         // handle closes, which the system also does when the process exits.
-        handle_ = ::CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()),
-                                GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
-                                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-        if (handle_ != INVALID_HANDLE_VALUE)
-            return true;
+        while (true) {
+            handle_ =
+                ::CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(path).utf16()),
+                              GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+            if (handle_ != INVALID_HANDLE_VALUE)
+                return true;
+            if (::GetLastError() != ERROR_SHARING_VIOLATION || deadline.hasExpired())
+                break;
+            QThread::msleep(lockRetryMs);
+        }
 #else
         Q_UNUSED(path);
 #endif

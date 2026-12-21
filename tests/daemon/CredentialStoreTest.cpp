@@ -8,6 +8,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <chrono>
+#include <thread>
 #if defined(Q_OS_UNIX)
 #include <sys/file.h>
 #endif
@@ -272,6 +274,26 @@ class CredentialStoreTest final : public QObject {
         QVERIFY(!error.isEmpty());
         f.backend->locked = false;
         QCOMPARE(f.store.read("key"), "synthetic");
+#else
+        QSKIP("Native credential locking is supported on macOS and Linux.");
+#endif
+    }
+    void aLockHeldForAMomentIsWaitedFor() {
+#if defined(Q_OS_UNIX)
+        Fixture f;
+        QVERIFY(f.store.write("key", "synthetic"));
+        QFile lock(f.path + ".lock");
+        QVERIFY(lock.open(QIODevice::ReadWrite));
+        QCOMPARE(::flock(lock.handle(), LOCK_EX | LOCK_NB), 0);
+        // Another process reading the record at startup holds the lock briefly.
+        std::thread holder([&lock] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            ::flock(lock.handle(), LOCK_UN);
+        });
+        QString error;
+        QCOMPARE(f.store.read("key", &error), QByteArray("synthetic"));
+        QVERIFY(error.isEmpty());
+        holder.join();
 #else
         QSKIP("Native credential locking is supported on macOS and Linux.");
 #endif
