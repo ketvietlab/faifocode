@@ -8,6 +8,7 @@
 #include "FaifoConversationRecipes.h"
 #include "FaifoIcons.h"
 #include "FaifoSidebarTree.h"
+#include "FaifoSpinnerFrames.h"
 #include "teams/TeamMenus.h"
 #include "workspace/SidebarRepositoryList.h"
 
@@ -72,19 +73,21 @@ class TeamSpinner final : public QWidget {
         QWidget::hideEvent(event);
     }
 
+    // Blits the kit's cached frame for this clock step, as the member rows do: one frame a
+    // step, never a rotated draw.
     void paintEvent(QPaintEvent*) override {
         const auto recipe = faifo::conversationStatusRecipe(faifo::ConversationStatus::Working,
                                                             faifo::Appearance::instance().theme());
         const qreal side = width() * 0.81;
-        const auto icon =
-            faifo::Icons::pixmap(recipe.icon, side, devicePixelRatioF(), recipe.iconColor);
+        const QPointF topLeft((width() - side) / 2.0, (height() - side) / 2.0);
         QPainter painter(this);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.translate(width() / 2.0, height() / 2.0);
         if (recipe.spinMs > 0)
-            painter.rotate(360.0 * (faifo::AnimationClock::instance().elapsed() % recipe.spinMs) /
-                           recipe.spinMs);
-        painter.drawPixmap(QPointF(-side / 2, -side / 2), icon);
+            faifo::SpinnerFrames::paint(painter, topLeft, recipe.icon, side, devicePixelRatioF(),
+                                        recipe.iconColor, recipe.spinMs,
+                                        faifo::AnimationClock::instance().steppedMs());
+        else
+            painter.drawPixmap(topLeft, faifo::Icons::pixmap(recipe.icon, side, devicePixelRatioF(),
+                                                             recipe.iconColor));
     }
 };
 
