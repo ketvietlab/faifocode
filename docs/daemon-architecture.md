@@ -331,6 +331,8 @@ Forward paging is **local only**: `after_cursor` is not available over the hoste
 (mobile) transcript windows are served as restore requests with `turn_limit` capped at 3, and a
 service-carried `after_cursor` is rejected with `invalid_page` ("Restore requests cannot page forward with
 after_cursor."), so a mobile client that needs newer rows reloads the newest window instead.
+A restore page starts at turn 1: turn 0 holds only the events before the first prompt
+(`session.created` and the like), so it is neither served nor counted in `has_more_before`.
 Existing cloud/mobile `session.transcript_page` behavior is unchanged. See
 [ADR 0005](decisions/0005-bounded-local-transcript-windows.md) for the exact local
 contract, access bounds, and remaining renderer responsibilities.

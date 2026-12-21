@@ -335,6 +335,37 @@ class DaemonTranscriptWindowTest final : public QObject {
                  QStringLiteral("invalid_page"));
     }
 
+    void restoreOfANewConversationStartsAtItsFirstTurn() {
+        QTemporaryDir directory;
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        QVERIFY(seedSession(journal, directory.path()));
+        // What precedes the first prompt is journaled as turn 0.
+        QVERIFY(journal.appendEvent("session", 1, "session.created", {{"cwd", "/tmp"}}) > 0);
+        const qint64 prologue = journal.sessions().first().lastCursor;
+        QCOMPARE(journal.restoreTranscriptWindow("session", 1, 0, prologue).events.size(), 0);
+
+        QVERIFY(journal.appendEvent("session", 1, "user.message", {{"text", "prompt"}}) > 0);
+        QVERIFY(appendAnswer(journal, "answer", "answer") > 0);
+        const qint64 snapshot = journal.sessions().first().lastCursor;
+        const auto page = journal.restoreTranscriptWindow("session", 1, 0, snapshot);
+        QVERIFY2(page.errorCode.isEmpty(), qPrintable(page.errorMessage));
+        QCOMPARE(page.events.size(), 2);
+        for (const QJsonValue& event : page.events)
+            QVERIFY(event.toObject().value("turn_sequence").toInteger() > 0);
+        QCOMPARE(page.beforeCursor, prologue + 1);
+        QVERIFY(!page.hasMoreBefore);
+        QVERIFY(!page.partialFirstTurn);
+        // Nothing earlier is offered as a page either.
+        QCOMPARE(
+            journal.restoreTranscriptWindow("session", 1, prologue + 1, snapshot).events.size(), 0);
+
+        // The desktop's own window still reads the whole journal.
+        const auto local = journal.transcriptWindow("session", 1);
+        QCOMPARE(local.events.size(), 3);
+        QCOMPARE(local.events.first().toObject().value("event_type").toString(),
+                 QStringLiteral("session.created"));
+    }
+
     void completionDoesNotDeleteAnotherTurnsReusedItemIdentity() {
         QTemporaryDir directory;
         LocalJournal journal(directory.filePath("journal.sqlite3"));

@@ -240,7 +240,10 @@ TranscriptWindow LocalJournal::transcriptWindowImpl(
         if (!turn.exec()) {
             return fail(QStringLiteral("journal_error"), turn.lastError().text());
         }
-        if (!turn.next()) {
+        // Turn 0 holds only what precedes the first prompt (session.created and the like). A
+        // restore page leaves the machine for clients that accept real turns only, so it ends
+        // at turn 1.
+        if (!turn.next() || (bindCurrentProjection && turn.value(0).toLongLong() == 0)) {
             break;
         }
         earliestTurn = turn.value(0).toLongLong();
@@ -368,7 +371,8 @@ TranscriptWindow LocalJournal::transcriptWindowImpl(
     if (!previous.exec()) {
         return fail(QStringLiteral("journal_error"), previous.lastError().text());
     }
-    page.hasMoreBefore = previous.next();
+    page.hasMoreBefore =
+        previous.next() && (!bindCurrentProjection || previous.value(0).toLongLong() > 0);
     page.partialFirstTurn =
         page.hasMoreBefore &&
         previous.value(0).toLongLong() == first.value(QStringLiteral("turn_sequence")).toInteger();
