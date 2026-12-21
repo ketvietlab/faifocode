@@ -72,6 +72,16 @@ Runner.
 - Windows has no managed local processes, so a local setup is refused there.
 - Remote-machine windows do not offer the dialog yet.
 
+The dialog's states, from the offline test with invented data, in both themes:
+[choosing a place](../evidence/worktree-setup/1-choose-place-light.png),
+[approving here](../evidence/worktree-setup/2-approve-here-light.png),
+[a busy Runner pool](../evidence/worktree-setup/3-approve-runner-light.png),
+[changed since approval](../evidence/worktree-setup/4-changed-light.png),
+[a failed run](../evidence/worktree-setup/5-failed-light.png),
+[running](../evidence/worktree-setup/6-running-light.png),
+[no configuration](../evidence/worktree-setup/7-no-configuration-light.png) and
+[an invalid one](../evidence/worktree-setup/8-invalid-configuration-light.png).
+
 ## Alternatives
 
 - **Run setup when a worktree is created.** Rejected: it delays work that needs no setup and runs
