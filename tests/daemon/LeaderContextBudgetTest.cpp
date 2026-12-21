@@ -243,6 +243,60 @@ class LeaderContextBudgetTest final : public QObject {
         QVERIFY2(context <= 40 * 240, qPrintable(QString::number(context)));
     }
 
+    // A native compaction may be told after its turn completed, or while the next one runs. It may
+    // have dropped the worktree notice, so the turn after it carries the whole notice again.
+    void aLateCompactionSendsTheWholeNoticeAgain() {
+        Leader run;
+        QVERIFY(run.open(true));
+        QVERIFY(run.revision() > 1);
+        const auto notice = [&run](const QString& prompt) -> QString {
+            const int turns = run.fixture.count(run.leader, "turn.completed");
+            QJsonObject started;
+            const bool ready = QTest::qWaitFor(
+                [&] {
+                    started = run.fixture.host->handleCommand(
+                        agent_test::request(
+                            "session.start_turn",
+                            {{"prompt", prompt}, {"expected_context_revision", run.revision()}},
+                            run.leader, 1),
+                        "desktop-test");
+                    return started.value("error_code") != "team_checkout_preparing";
+                },
+                15000);
+            if (!ready || !started.value("ok").toBool() ||
+                !QTest::qWaitFor(
+                    [&] {
+                        return run.fixture.count(run.leader, "turn.completed") > turns &&
+                               run.idle(run.leader);
+                    },
+                    15000))
+                return agent_test::text(started);
+            for (const auto& value : run.inputs().last()) {
+                const QString text = value.toObject().value("text").toString();
+                if (text.startsWith("FaifoCode execution context"))
+                    return text.contains("(unchanged)")          ? QStringLiteral("short")
+                           : text.contains("Re-read the target") ? QStringLiteral("whole")
+                                                                 : text;
+            }
+            return QStringLiteral("none");
+        };
+        const auto compactions = [&run] {
+            int count = 0;
+            for (const auto& payload : run.fixture.payloads(run.leader, "item.completed"))
+                count += payload.value("item_type") == "contextCompaction" ? 1 : 0;
+            return count;
+        };
+        (void)notice("First");
+        QCOMPARE(notice("Second"), "short");
+        QCOMPARE(notice("post-turn 10 native-late"), "short");
+        QTRY_COMPARE(compactions(), 1);
+        QCOMPARE(notice("After a late compaction"), "whole");
+        QCOMPARE(notice("post-turn 10 native-previous"), "short");
+        QCOMPARE(compactions(), 2);
+        QCOMPARE(notice("After the previous turn's compaction"), "whole");
+        QCOMPARE(notice("Last"), "short");
+    }
+
     // 36 digests of four tasks: the notes, checks and moves of work that goes on, and one thing
     // that needs the leader in each.
     void digests() {
@@ -553,6 +607,66 @@ class LeaderContextBudgetTest final : public QObject {
         QCOMPARE(steered.at(1).toObject().value("detail").toString(), "high");
         QVERIFY(steered.at(1).toObject().value("url").toString().startsWith("data:image/png"));
         QVERIFY(scaled(steered));
+    }
+
+    // An image the host cannot offer again, inline, past the fifth or not one the store takes,
+    // keeps its original detail; the others are still scaled, each named by its own place.
+    void anImageWithoutAStoredOriginalStaysWhole() {
+        Leader run;
+        QVERIFY(run.open());
+        const QDir directory(run.fixture.directory.path());
+        const QString large = png(directory.filePath("large.png"), 3840, 2160);
+        QFile source(large);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const QString url = "data:image/png;base64," + source.readAll().toBase64();
+        QFile unknown(directory.filePath("unknown.jpg"));
+        QVERIFY(unknown.open(QIODevice::WriteOnly) && unknown.write("no image") > 0);
+        unknown.close();
+        const auto local = [](const QString& path) {
+            return QJsonObject{{"type", "localImage"}, {"path", path}};
+        };
+        const auto send = [&run](const QJsonArray& images) {
+            const int turns = run.fixture.count(run.leader, "turn.completed");
+            QJsonArray input{QJsonObject{{"type", "text"}, {"text", "Look"}}};
+            for (const auto& image : images)
+                input.append(image);
+            const auto started = run.fixture.host->handleCommand(
+                agent_test::request("session.start_turn", {{"prompt", "Look"}, {"input", input}},
+                                    run.leader, 1),
+                "desktop-test");
+            if (!started.value("ok").toBool() ||
+                !QTest::qWaitFor(
+                    [&] {
+                        return run.fixture.count(run.leader, "turn.completed") > turns &&
+                               run.idle(run.leader);
+                    },
+                    15000))
+                return QJsonArray{agent_test::text(started)};
+            return run.inputs().last();
+        };
+        const auto details = [](const QJsonArray& input) {
+            QStringList result;
+            for (const auto& value : input)
+                if (value.toObject().value("type").toString().endsWith("mage"))
+                    result << value.toObject().value("detail").toString("none");
+            return result;
+        };
+        const auto mixed = send({QJsonObject{{"type", "image"}, {"url", url}},
+                                 local(unknown.fileName()), local(large)});
+        QCOMPARE(details(mixed), QStringList({"original", "original", "high"}));
+        const QString note = mixed.last().toObject().value("text").toString();
+        QVERIFY2(note.contains("image 3 (3840x2160): "), qPrintable(note));
+        QVERIFY2(!note.contains("image 1 ") && !note.contains("image 2 "), qPrintable(note));
+
+        QJsonArray many;
+        for (int index = 0; index < 6; ++index)
+            many.append(local(
+                png(directory.filePath(QStringLiteral("%1.png").arg(index)), 3000 + index, 2160)));
+        const auto six = send(many);
+        QCOMPARE(details(six), QStringList({"high", "high", "high", "high", "high", "original"}));
+        const QString named = six.last().toObject().value("text").toString();
+        QVERIFY2(named.contains("image 5 (3004x2160): ") && !named.contains("image 6 "),
+                 qPrintable(named));
     }
 
     // A leader that changes provider hands over a transcript that names its images; no image is

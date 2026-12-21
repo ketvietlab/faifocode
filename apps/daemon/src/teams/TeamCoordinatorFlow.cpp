@@ -587,18 +587,17 @@ std::optional<TeamMessage> TeamCoordinator::dueDigest(const qint64 teamId, qint6
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
     if (!leader || team->paused || !team->quiescedReason.isEmpty())
         return std::nullopt;
-    const QList<TeamUpdateRecord> updates = updateRecords(teamId, true, 500);
     // A wait is shown, but it is never the reason for a digest (T-39): a digest that would only
     // repeat waits, the leader's own or a developer's, is not sent and starts no turn. The
     // waits stay undigested and ride along with the next digest that has something to act on.
     // The same holds for what the leader itself did (T-9): closing, assigning or creating a task
     // is context for the next digest, never a reason to start a turn.
-    const bool actionable =
-        std::any_of(updates.cbegin(), updates.cend(), [leader](const TeamUpdateRecord& update) {
-            return digest::needsLeader(update, leader->sessionId) &&
-                   update.kind != QStringLiteral("wait");
-        });
-    if (!actionable)
+    if (!journal_->teamDigestIsDue(teamId, leader->sessionId))
+        return std::nullopt;
+    // Every waiting update, so routine ones that piled up hide none that needs the leader; the
+    // digest bounds what it says, and reading it once clears the backlog.
+    const QList<TeamUpdateRecord> updates = updateRecords(teamId, true, -1);
+    if (updates.isEmpty())
         return std::nullopt;
     *lastUpdate = updates.last().id;
     return TeamMessage{.teamId = team->id,

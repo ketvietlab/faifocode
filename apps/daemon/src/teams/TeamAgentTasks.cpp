@@ -31,6 +31,32 @@ QJsonValue cutValue(const QJsonValue& value, const QString& hint) {
     return value;
 }
 
+// What an update says beside its text, such as check counts, a head commit or a workflow's
+// result. A field that does not fit is named, so a page stays within its size.
+void insertUpdateData(QJsonObject& row, const QJsonObject& data) {
+    constexpr qsizetype maximumDataBytes = 4 * 1024;
+    QJsonObject kept;
+    QJsonArray leftOut;
+    qsizetype bytes = 0;
+    for (auto field = data.constBegin(); field != data.constEnd(); ++field) {
+        // The host's own key for a repeated question.
+        if (field.key() == QStringLiteral("question_key"))
+            continue;
+        const QJsonObject one{{field.key(), cutValue(field.value(), {})}};
+        const qsizetype size = QJsonDocument(one).toJson(QJsonDocument::Compact).size();
+        if (bytes + size > maximumDataBytes) {
+            leftOut.append(field.key());
+            continue;
+        }
+        bytes += size;
+        kept.insert(field.key(), one.value(field.key()));
+    }
+    if (!kept.isEmpty())
+        row.insert(QStringLiteral("data"), kept);
+    if (!leftOut.isEmpty())
+        row.insert(QStringLiteral("data_left_out"), leftOut);
+}
+
 QJsonObject entryJson(const HistoryEntry& entry, const qsizetype index) {
     QJsonObject json = toJson(entry);
     json.insert(QStringLiteral("entry"), index);
@@ -206,11 +232,12 @@ QJsonObject TeamCoordinator::agentUpdates(const Team& team, const qint64 before,
     qsizetype bytes = 0;
     // One more than the page says whether an older one is left.
     for (const TeamUpdateRecord& update : updateRecords(team.id, false, count + 1, before)) {
-        const QJsonObject row{{"id", update.id},
-                              {"at", update.at},
-                              {"task_id", update.taskId},
-                              {"kind", update.kind},
-                              {"text", update.text}};
+        QJsonObject row{{"id", update.id},
+                        {"at", update.at},
+                        {"task_id", update.taskId},
+                        {"kind", update.kind},
+                        {"text", update.text}};
+        insertUpdateData(row, update.data);
         bytes += QJsonDocument(row).toJson(QJsonDocument::Compact).size();
         if (updates.size() == count || (!updates.isEmpty() && bytes > maximumPageBytes)) {
             result.insert("next_updates_before", updates.last().toObject().value("id"));

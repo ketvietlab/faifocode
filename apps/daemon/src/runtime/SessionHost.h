@@ -437,10 +437,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void appendTurnContext(Session& session, QJsonArray& input, const QString& directory,
                            bool worktreeMissing) const;
     static void noteTurnContextTold(Session& session, const QJsonObject& completion);
-    // The images of a Codex leader's message: `high` detail unless the sender chose one, and
-    // where to open the original of each image that loses pixels to it.
+    // The images of a Codex leader's message, unless the sender chose a detail: `high` for one
+    // whose stored original (`storedImages`, by the path the provider reads) can be opened
+    // again, with where to open it when it loses pixels, and `original` for any other.
     void prepareLeaderImages(const Session& session, QJsonArray& input,
-                             const QJsonArray& references) const;
+                             const QHash<QString, QJsonObject>& storedImages) const;
     void cleanUnusedLeaderCheckouts();
     QHash<QString, QList<CommandCallback>> leaderCheckoutWaiters_;
     QSet<QString> unusedLeaderCheckouts_;
@@ -793,11 +794,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void endBackgroundTasks(Session& session, const QString& reason);
     void providerReloaded(const QString& provider, const QString& reason);
     // Adds a message's images and text files to its provider input and records each image in
-    // `messageImages`. Staged attachments and temporary copies join the turn's, released when
-    // it ends; on failure only those this call added are dropped, and the error is returned.
+    // `messageImages`, and in `storedImages` by the path the provider reads. Staged attachments
+    // and temporary copies join the turn's, released when it ends; on failure only those this
+    // call added are dropped, and the error is returned.
     [[nodiscard]] QJsonObject attachMessageMedia(Session& session, const QJsonObject& payload,
                                                  bool localClient, QJsonArray& input,
-                                                 QJsonArray& messageImages);
+                                                 QJsonArray& messageImages,
+                                                 QHash<QString, QJsonObject>& storedImages);
     void releaseTurnAttachments(Session& session);
     // What a provider that takes a single prompt reads from a message's input, and the paths of
     // its images.

@@ -56,7 +56,7 @@ void SessionHost::appendTurnContext(Session& session, QJsonArray& input, const Q
 }
 
 void SessionHost::prepareLeaderImages(const Session& session, QJsonArray& input,
-                                      const QJsonArray& references) const {
+                                      const QHash<QString, QJsonObject>& storedImages) const {
     // Codex keeps every image of a thread in its history, at `original` unless told otherwise.
     // Claude and the ACP providers take no detail and scale images themselves.
     if (session.stored.adapter != QStringLiteral("codex") ||
@@ -66,35 +66,30 @@ void SessionHost::prepareLeaderImages(const Session& session, QJsonArray& input,
     static const QStringList details{QStringLiteral("auto"), QStringLiteral("low"),
                                      QStringLiteral("high"), QStringLiteral("original")};
     const QString key = QStringLiteral("detail");
-    QStringList sent;
+    int number = 0;
+    QStringList originals;
     for (qsizetype index = 0; index < input.size(); ++index) {
         QJsonObject block = input.at(index).toObject();
         const QString type = block.value(QStringLiteral("type")).toString();
         if (type != QStringLiteral("localImage") && type != QStringLiteral("image"))
             continue;
-        // The sender's own choice stands.
-        if (!details.contains(block.value(key).toString())) {
-            block.insert(key, QStringLiteral("high"));
-            input[index] = block;
-        }
-        sent << block.value(key).toString();
-    }
-    QStringList originals;
-    for (qsizetype index = 0; index < references.size(); ++index) {
-        const QJsonObject reference = references.at(index).toObject();
-        // Not every image has a reference; one that cannot be matched is named, never skipped.
-        if (sent.size() == references.size() && sent.at(index) == QStringLiteral("original"))
-            continue;
+        ++number;
+        // An inline image, or one the store did not take, has no original to go back to.
+        const QJsonObject reference =
+            storedImages.value(block.value(QStringLiteral("path")).toString());
         const int width = reference.value(QStringLiteral("width")).toInt();
         const int height = reference.value(QStringLiteral("height")).toInt();
-        const QString path = mediaStore_.path(reference);
-        if (path.isEmpty() || !scaledAtHighDetail(width, height))
+        const QString path = width > 0 && height > 0 ? mediaStore_.path(reference) : QString{};
+        // The sender's own choice stands.
+        if (!details.contains(block.value(key).toString())) {
+            block.insert(key, path.isEmpty() ? QStringLiteral("original") : QStringLiteral("high"));
+            input[index] = block;
+        }
+        if (path.isEmpty() || block.value(key).toString() == QStringLiteral("original") ||
+            !scaledAtHighDetail(width, height))
             continue;
-        originals << QStringLiteral("image %1 (%2x%3): %4")
-                         .arg(index + 1)
-                         .arg(width)
-                         .arg(height)
-                         .arg(path);
+        originals
+            << QStringLiteral("image %1 (%2x%3): %4").arg(number).arg(width).arg(height).arg(path);
     }
     if (!originals.isEmpty())
         input.append(QJsonObject{

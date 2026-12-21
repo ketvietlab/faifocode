@@ -3,6 +3,7 @@
 #include "teams/TeamRiskPolicy.h"
 
 #include <QHash>
+#include <QJsonDocument>
 #include <QSet>
 #include <QStringList>
 
@@ -175,11 +176,19 @@ QString text(const Team& team, const QList<TeamUpdateRecord>& updates,
             routine[update.taskId] << &update;
             continue;
         }
-        const QString line =
-            (needs ? QStringLiteral("- [needs you] ") : QStringLiteral("- ")) +
-            cut(updateText(team, update), needs ? actionableCharacters : routineCharacters);
-        // The same thing said again about the same task is one thing to act on.
-        const QString identity = update.taskId + QLatin1Char('\n') + line;
+        const QString whole = updateText(team, update).simplified();
+        QString line = (needs ? QStringLiteral("- [needs you] ") : QStringLiteral("- ")) +
+                       cut(whole, needs ? actionableCharacters : routineCharacters);
+        if (needs && whole.size() > actionableCharacters)
+            line += QStringLiteral(" (whole: team_status updates_before=%1 limit=1)")
+                        .arg(update.id + 1);
+        // The same thing said again about the same task is one thing to act on. It is compared
+        // whole, with its data: two questions may differ only after the cut.
+        const QString identity =
+            QStringList{
+                update.taskId, update.kind, whole,
+                QString::fromUtf8(QJsonDocument(update.data).toJson(QJsonDocument::Compact))}
+                .join(QLatin1Char('\n'));
         if (needs && actionableLines.contains(identity)) {
             ++all[actionableLines.value(identity)].updates;
             continue;

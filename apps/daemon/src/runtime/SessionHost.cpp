@@ -1553,8 +1553,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                  {QStringLiteral("text"), prompt}});
     }
     QJsonArray messageImages;
+    QHash<QString, QJsonObject> storedImages;
     if (const QJsonObject failure =
-            attachMessageMedia(*it, payload, localClient, input, messageImages);
+            attachMessageMedia(*it, payload, localClient, input, messageImages, storedImages);
         !failure.isEmpty())
         return failure;
     // A provider handoff starts a fresh native context, including on A -> B -> A. Only the
@@ -1727,7 +1728,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // ADR 0139: the provider's own compaction command, with nothing FaifoCode adds to a turn.
     const QString compaction = agentOrigin.value("compaction").toString();
     if (compaction.isEmpty()) {
-        prepareLeaderImages(*it, input, messageImages);
+        prepareLeaderImages(*it, input, storedImages);
         appendTurnContext(*it, input, turnDirectory, worktreeMissing);
     }
 
@@ -2013,11 +2014,12 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                  {QStringLiteral("text"), prompt}});
     QJsonArray images;
+    QHash<QString, QJsonObject> storedImages;
     if (const QJsonObject refused =
-            attachMessageMedia(*session, payload, localClient, input, images);
+            attachMessageMedia(*session, payload, localClient, input, images, storedImages);
         !refused.isEmpty())
         return refused;
-    prepareLeaderImages(*session, input, images);
+    prepareLeaderImages(*session, input, storedImages);
     // A steer can wait behind a running tool. Send image bytes to Codex now rather
     // than a temporary path that may disappear before queued guidance is consumed.
     // Claude's sidecar already converts its image paths to inline image blocks.
@@ -2943,7 +2945,8 @@ static QByteArray readRetryImage(const QString& path, qsizetype maximumBytes) {
 
 QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject& payload,
                                             bool localClient, QJsonArray& input,
-                                            QJsonArray& messageImages) {
+                                            QJsonArray& messageImages,
+                                            QHash<QString, QJsonObject>& storedImages) {
     const QString sessionId = session.stored.id;
     const qint64 generation = session.stored.generation;
     // The provider only sees temporary copies of the message's images, removed once the turn
@@ -3009,6 +3012,7 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
         QJsonObject stored = mediaStore_.storeImage(bytes, mimeType, sessionId);
         if (stored.isEmpty())
             continue;
+        storedImages.insert(providerInput.last().toObject().value("path").toString(), stored);
         stored.insert("name", QFileInfo(path).fileName().left(255));
         messageImages.append(stored);
     }
@@ -3096,6 +3100,8 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
         file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         file.close();
         copies.append(path);
+        if (!stored.isEmpty())
+            storedImages.insert(path, stored);
         input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("localImage")},
                                  {QStringLiteral("path"), path}});
     }

@@ -231,6 +231,17 @@ for line in sys.stdin:
             if behavior == 'native':
                 emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                     'turnId': turn_id, 'item': {'id': 'native-' + turn_id, 'type': 'contextCompaction'}}})
+            if behavior == 'native-previous':
+                # The compaction of the turn before is told while this one runs.
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': 'turn-' + str(turns - 1),
+                    'item': {'id': 'previous-' + turn_id, 'type': 'contextCompaction'}}})
+            if behavior == 'native-late':
+                finish(thread_id, turn_id)
+                threading.Timer(0.2, emit, args=({'method': 'item/completed', 'params': {
+                    'threadId': thread_id, 'turnId': turn_id,
+                    'item': {'id': 'late-' + turn_id, 'type': 'contextCompaction'}}},)).start()
+                continue
             if behavior in ('failed', 'interrupted'):
                 emit({'method': 'turn/completed', 'params': {
                     'threadId': thread_id, 'turn': {'id': turn_id, 'status': behavior}}})

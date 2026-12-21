@@ -170,6 +170,10 @@ void SessionHost::dispatchPostTurnCompaction(const StoredSession& completed, con
 }
 
 void SessionHost::noteNativeCompaction(Session& session, const QString& turnId) {
+    // It may be told after its turn completed, or while the next one runs, and may have dropped
+    // the worktree notice either way: the next turn carries the whole notice again.
+    session.toldContextKey.clear();
+    session.turnContextKey.clear();
     if (turnId.isEmpty())
         return;
     if (turnId == session.stored.turnId) {

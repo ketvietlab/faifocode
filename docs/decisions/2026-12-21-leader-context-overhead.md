@@ -23,9 +23,9 @@ not read new host instructions until its next compaction:
 - `FaifoCode execution context`: the worktree and its revision. The whole notice,
   which tells the agent to read the target worktree again, is sent until a turn that
   carried it completes on the same thread, revision and directory. Later turns end in
-  `(unchanged)`. A failed turn, any compaction, a new thread, another checkout and a
-  daemon restart all send it whole again; the marker is only in memory, so a doubt
-  repeats the notice and never drops it.
+  `(unchanged)`. A failed turn, any compaction, also one told after its turn completed, a
+  new thread, another checkout and a daemon restart all send it whole again; the marker
+  is only in memory, so a doubt repeats the notice and never drops it.
 - `Team planning`: open or closed, with the plan branch. Guards on task creation and
   on the planning checkout are the daemon's and did not change.
 
@@ -40,15 +40,20 @@ about a task is written once. Of a task's other updates, notes, criteria marks, 
 and workflow notices, moves and plan changes become one line: counts, the newest check
 result and the start of the newest note. Blocks, verdicts, decisions, waits,
 developers without work and updates about the team keep their own lines. Text is cut between characters, and a
-line break in a member's text cannot start a line.
+line break in a member's text cannot start a line. Two lines are the same only when their
+whole text and data are; a line that was cut names the call that reads it whole.
 
 A digest stays within 40 lines and 8 KiB, of which what does not need the leader may
-take 3 KiB. When a digest is due, its delay and what starts one did not change.
+take 3 KiB. Its delay and what starts one did not change, but it is looked for among
+all waiting updates: before, 500 routine ones hid every later one that needs the leader.
+A digest reads the whole backlog and so clears it.
 
 Nothing is lost to the summary: `team_status updates_before=<id>` reads the journal's
-updates below an ID, newest first and whole, at most 20 and 16 KiB a page, with
-`next_updates_before` for the page after. The digest names its ID. It works after a
-restart, and only for the member who is the leader at the time of the call.
+updates below an ID, newest first, at most 20 and 16 KiB a page, with
+`next_updates_before` for the page after. Each carries its data, such as check counts, the
+head commit and a workflow's conclusion; a field past 4 KiB of data is named in
+`data_left_out`. The digest names its ID. It works after a restart, and only for the
+member who is the leader at the time of the call.
 
 ## Tool schemas
 
@@ -67,7 +72,8 @@ app-server protocol has no setting for its text, so this decision does not reduc
 Codex's app-server accepts a `detail` for each image (`auto`, `low`, `high`,
 `original`) from 0.142.1, the oldest version FaifoCode supports. FaifoCode sent none, and
 current threads then record `original`. An image in a message to a leader on Codex now
-has `high` unless its sender chose another. `high` keeps 2,048
+has `high` unless its sender chose another. One the host cannot offer again, because it
+came inline or the media store did not keep it, has `original`. `high` keeps 2,048
 pixels a side and 2,500 patches; an image within that is the same at both. For a larger
 one the turn names the stored original, which the leader can open at `original` detail
 with Codex's image tool.
