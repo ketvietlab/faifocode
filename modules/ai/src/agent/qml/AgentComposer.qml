@@ -80,7 +80,8 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 visible: agentHost.attachments.length > 0
-                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
+                Layout.bottomMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
+                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                 Repeater {
                     model: agentHost.attachments
                     AgentAttachmentChip {
@@ -462,6 +463,60 @@ Item {
                 text: "Permissions for the next message. Restricted actions are blocked without approval prompts."
             }
         }
+        // The mock's [clock Schedule] beside the permission: a first message to send later, or
+        // this conversation's schedules.
+        Kit.FaifoButton {
+            id: scheduleClock
+            objectName: "composerScheduleClock"
+            readonly property var bridge: agentHost.scheduleBridge
+            visible: !!bridge && bridge.clockVisible
+            variant: Kit.FaifoTheme.ButtonVariant.Ghost
+            controlSize: Kit.FaifoTheme.ControlSize.Small
+            leftPadding: FaifoTheme.px(7, FaifoTheme.zoom)
+            rightPadding: FaifoTheme.px(7, FaifoTheme.zoom)
+            Layout.minimumHeight: FaifoTheme.px(28, FaifoTheme.zoom)
+            readonly property bool active: !!bridge && bridge.clockActive
+            previewState: schedulePopover.visible || existingScheduleMenu.visible ? {hovered: true, focused: visualFocus} : null
+            text: "Schedule"
+            contentItem: Row {
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
+                FaifoIcon {
+                    width: FaifoTheme.px(14, FaifoTheme.zoom)
+                    height: FaifoTheme.px(14, FaifoTheme.zoom)
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: FaifoTheme.iconForLucide("clock")
+                    color: scheduleClock.active ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
+                    box: FaifoTheme.px(14, FaifoTheme.zoom)
+                }
+                Text {
+                    text: scheduleClock.text
+                    visible: !composer.compactControls
+                    color: scheduleClock.active ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: permissionButton.recipe.fontPixels
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+            Accessible.name: bridge ? bridge.tooltip : "Schedule first message"
+            onClicked: {
+                skillsPopup.close()
+                permissionMenu.close()
+                modelPopup.close()
+                if (usageLimitsPopover.close)
+                    usageLimitsPopover.close()
+                if (!bridge)
+                    return
+                if (bridge.newConversation)
+                    schedulePopover.open()
+                else
+                    existingScheduleMenu.open()
+            }
+            FaifoToolTip {
+                objectName: "ketToolTip"
+                visible: scheduleClock.hovered && !schedulePopover.visible && !existingScheduleMenu.visible
+                text: scheduleClock.Accessible.name
+            }
+        }
         Kit.FaifoButton {
             id: skillsButton
             variant: Kit.FaifoTheme.ButtonVariant.Ghost
@@ -594,40 +649,6 @@ Item {
                 }
             }
         }
-        Kit.FaifoIconButton {
-            id: scheduleClock
-            objectName: "composerScheduleClock"
-            readonly property var bridge: agentHost.scheduleBridge
-            visible: !!bridge && bridge.clockVisible
-            Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: usageRingButton.implicitWidth
-            Layout.preferredHeight: usageRingButton.implicitHeight
-            controlSize: Kit.FaifoTheme.ControlSize.Small
-            glyphSize: Math.max(1, usageRingButton.implicitWidth * 1.24)
-            iconName: Kit.FaifoTheme.iconForLucide("clock")
-            checkable: true
-            checked: !!bridge && bridge.clockActive
-            Accessible.name: bridge ? bridge.tooltip : "Schedule first message"
-            onClicked: {
-                checked = Qt.binding(() => !!scheduleClock.bridge && scheduleClock.bridge.clockActive)
-                skillsPopup.close()
-                permissionMenu.close()
-                modelPopup.close()
-                if (usageLimitsPopover.close)
-                    usageLimitsPopover.close()
-                if (!bridge)
-                    return
-                if (bridge.newConversation)
-                    schedulePopover.open()
-                else
-                    existingScheduleMenu.open()
-            }
-            FaifoToolTip {
-                objectName: "ketToolTip"
-                visible: scheduleClock.hovered && !schedulePopover.visible && !existingScheduleMenu.visible
-                text: scheduleClock.Accessible.name
-            }
-        }
     }
     function placeAboveClock(popup) {
         const overlay = popup.parent
@@ -636,7 +657,7 @@ Item {
         const origin = scheduleClock.mapToItem(overlay, 0, 0)
         const width = popup.width > 0 ? popup.width : popup.implicitWidth
         const height = popup.height > 0 ? popup.height : popup.implicitHeight
-        popup.x = Math.max(8, Math.min(origin.x + scheduleClock.width - width, overlay.width - width - 8))
+        popup.x = Math.max(8, Math.min(origin.x, overlay.width - width - 8))
         const above = origin.y - height - 8
         popup.y = above >= 8 ? above : origin.y + scheduleClock.height + 8
     }

@@ -1,91 +1,174 @@
 import Faifo
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import QtQuick.Layouts
 import Faifo as Kit
 
-Rectangle {
+// A file waiting in the composer, drawn as a card: an image as its thumbnail, any other file as
+// its icon, name and type. The × shows on hover or focus; Delete or Backspace removes it too.
+FocusScope {
     id: attachmentChip
     required property var workspace
     required property var imagePreview
-    readonly property var root: workspace
-    readonly property var recipe: Kit.FaifoTheme.attachmentChipRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom, attachmentChipHover.hovered)
-    objectName: "composerAttachmentChip"
     required property var modelData
     required property int index
-    width: recipe.maxWidth
-    height: recipe.height
-    radius: recipe.radius
-    color: recipe.background
-    border.width: modelData.image && attachmentChipHover.hovered ? 1 : 0
-    border.color: FaifoTheme.t.colorFocus
-    Accessible.role: modelData.image ? Accessible.Button : Accessible.StaticText
-    Accessible.name: modelData.image ? "Preview " + (modelData.name || "image") : (modelData.name || "Attachment")
+    readonly property var root: workspace
+    readonly property bool image: !!modelData.image
+    readonly property bool hot: cardHover.hovered || activeFocus || removeAttachmentButton.hovered
+    // The extension as the card's type line ("PDF"); a name without one is a "File".
+    readonly property string fileType: {
+        const name = String(modelData.name || "");
+        const dot = name.lastIndexOf(".");
+        return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : "File";
+    }
+    readonly property string iconName: {
+        const type = fileType.toLowerCase();
+        if (["pdf", "md", "txt", "rtf", "doc", "docx", "csv", "tsv", "log"].indexOf(type) >= 0)
+            return "file-text";
+        if (["json", "js", "ts", "tsx", "jsx", "py", "cpp", "h", "hpp", "c", "swift", "qml", "rs", "go", "java", "kt", "rb", "sh", "yaml", "yml", "toml", "xml", "html", "css"].indexOf(type) >= 0)
+            return "file-code";
+        return "file";
+    }
+    objectName: "composerAttachmentChip"
+    width: image ? FaifoTheme.px(72, FaifoTheme.zoom) : FaifoTheme.px(208, FaifoTheme.zoom)
+    height: FaifoTheme.px(72, FaifoTheme.zoom)
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: image ? "Preview " + (modelData.name || "image") : (modelData.name || "Attachment") + ", " + fileType
+    Accessible.description: "Press Delete to remove"
     Accessible.onPressAction: attachmentChip.previewAttachment()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+            event.accepted = true;
+            agentHost.removeAttachment(index);
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) && image) {
+            event.accepted = true;
+            previewAttachment();
+        }
+    }
     function previewAttachment() {
         if (!modelData.image || !modelData.url)
             return;
         imagePreview.showImages([modelData.url], 0);
     }
     HoverHandler {
-        id: attachmentChipHover
-        enabled: !!modelData.image
+        id: cardHover
     }
-    RowLayout {
-        id: chipRow
+
+    Rectangle {
+        id: card
         anchors.fill: parent
-        anchors.leftMargin: recipe.paddingInline
-        anchors.rightMargin: recipe.paddingInline
-        spacing: recipe.spacing
+        radius: FaifoTheme.px(10, FaifoTheme.zoom)
+        color: attachmentChip.image ? FaifoTheme.t.panelBgSubtle : (cardHover.hovered ? FaifoTheme.t.surfaceHover : FaifoTheme.t.surfaceRaised)
+        border.width: attachmentChip.activeFocus ? 2 : 1
+        border.color: attachmentChip.activeFocus ? FaifoTheme.t.focusBorder : (cardHover.hovered ? FaifoTheme.t.borderStrong : FaifoTheme.t.panelBorder)
+        clip: true
+
+        // An image: its thumbnail fills the card, cropped to the square.
         Image {
+            id: thumbnail
             objectName: "composerAttachmentImage"
-            visible: modelData.image
-            source: modelData.image ? modelData.url : ""
-            sourceSize.width: 56
-            sourceSize.height: 56
-            Layout.preferredWidth: recipe.iconSize
-            Layout.preferredHeight: recipe.iconSize
+            visible: attachmentChip.image
+            anchors.fill: parent
+            anchors.margins: card.border.width
+            source: attachmentChip.image ? modelData.url : ""
+            sourceSize.width: 160
+            sourceSize.height: 160
+            asynchronous: true
             fillMode: Image.PreserveAspectCrop
         }
-        Text {
-            Layout.fillWidth: true
-            text: modelData.name
-            elide: Text.ElideMiddle
-            color: recipe.text
-            font.pixelSize: recipe.fontPixels
-        }
-        Basic.ToolButton {
-            id: removeAttachmentButton
-            objectName: "removeAttachmentButton"
-            z: 2
-            contentItem: Kit.FaifoIcon {
-                name: Kit.FaifoTheme.iconForLucide("x")
-                box: attachmentChip.recipe.iconSize
-                color: attachmentChip.recipe.text
+
+        // Any other file: an icon tile, then the name over its type.
+        Item {
+            visible: !attachmentChip.image
+            anchors.fill: parent
+            anchors.leftMargin: FaifoTheme.px(10, FaifoTheme.zoom)
+            anchors.rightMargin: FaifoTheme.px(26, FaifoTheme.zoom)
+            Rectangle {
+                id: iconTile
+                anchors.verticalCenter: parent.verticalCenter
+                width: FaifoTheme.px(40, FaifoTheme.zoom)
+                height: width
+                radius: FaifoTheme.px(8, FaifoTheme.zoom)
+                color: FaifoTheme.t.accentSubtle
+                Kit.FaifoIcon {
+                    objectName: "composerAttachmentIcon"
+                    anchors.centerIn: parent
+                    name: Kit.FaifoTheme.iconForLucide(attachmentChip.iconName)
+                    box: FaifoTheme.px(20, FaifoTheme.zoom)
+                    color: FaifoTheme.t.accentText
+                }
             }
-            Layout.preferredWidth: FaifoTheme.px(24, FaifoTheme.zoom)
-            Layout.preferredHeight: FaifoTheme.px(24, FaifoTheme.zoom)
-            onClicked: agentHost.removeAttachment(index)
-            FaifoToolTip {
-                objectName: "ketToolTip"
-                visible: removeAttachmentButton.hovered
-                text: "Remove attachment"
+            Column {
+                anchors.left: iconTile.right
+                anchors.leftMargin: FaifoTheme.px(10, FaifoTheme.zoom)
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: FaifoTheme.px(2, FaifoTheme.zoom)
+                Text {
+                    objectName: "composerAttachmentName"
+                    width: parent.width
+                    text: modelData.name || "Attachment"
+                    elide: Text.ElideMiddle
+                    color: FaifoTheme.t.textMain
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.px(13, FaifoTheme.zoom)
+                    font.weight: Font.Medium
+                }
+                Text {
+                    objectName: "composerAttachmentType"
+                    width: parent.width
+                    text: attachmentChip.fileType
+                    elide: Text.ElideRight
+                    color: FaifoTheme.t.textMuted
+                    font.family: FaifoTheme.fontFamily
+                    font.pixelSize: FaifoTheme.px(11, FaifoTheme.zoom)
+                }
             }
         }
     }
+
     MouseArea {
         id: attachmentPreviewArea
         objectName: "composerAttachmentPreviewArea"
-        z: 1
         anchors.fill: parent
-        anchors.rightMargin: removeAttachmentButton.width + chipRow.spacing + recipe.paddingInline
-        enabled: !!modelData.image
+        enabled: attachmentChip.image
         cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: attachmentChip.previewAttachment()
     }
+
+    Basic.ToolButton {
+        id: removeAttachmentButton
+        objectName: "removeAttachmentButton"
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: FaifoTheme.px(4, FaifoTheme.zoom)
+        width: FaifoTheme.px(20, FaifoTheme.zoom)
+        height: width
+        opacity: attachmentChip.hot ? 1 : 0
+        enabled: opacity > 0
+        focusPolicy: Qt.NoFocus
+        Accessible.name: "Remove " + (modelData.name || "attachment")
+        background: Rectangle {
+            radius: width / 2
+            color: removeAttachmentButton.hovered ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+            border.width: 1
+            border.color: FaifoTheme.t.panelBg
+        }
+        contentItem: Kit.FaifoIcon {
+            name: Kit.FaifoTheme.iconForLucide("x")
+            box: FaifoTheme.px(12, FaifoTheme.zoom)
+            color: FaifoTheme.t.panelBg
+        }
+        onClicked: agentHost.removeAttachment(index)
+        FaifoToolTip {
+            objectName: "ketToolTip"
+            visible: removeAttachmentButton.hovered
+            text: "Remove attachment"
+        }
+    }
     FaifoToolTip {
         objectName: "ketToolTip"
-        visible: modelData.image && attachmentChipHover.hovered && !removeAttachmentButton.hovered
-        text: "Click to preview"
+        visible: cardHover.hovered && !removeAttachmentButton.hovered
+        text: attachmentChip.image ? "Click to preview" : (modelData.name || "")
     }
 }
