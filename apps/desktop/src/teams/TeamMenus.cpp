@@ -121,16 +121,20 @@ QString team_states::label(const QString& state) {
     return state;
 }
 
-TeamFolderMenuActions addTeamFolderMenuActions(QMenu& menu, const QJsonObject& team) {
+TeamFolderMenuActions addTeamFolderMenuActions(QMenu& menu, const QJsonObject& team,
+                                               const bool remove) {
     TeamFolderMenuActions actions;
     actions.open = entry(menu, tr("Open team"), u"users", "openTeamAction");
     actions.addMember = entry(menu, tr("Add member…"), u"plus", "addTeamMemberAction");
     refuse(actions.addMember, team_roles::fullReason(team));
-    menu.addSeparator();
-    actions.remove = entry(menu, tr("Delete team…"), u"trash", "deleteTeamAction");
-    actions.remove->setProperty(faifo::Style::kDangerProperty, true);
+    if (remove) {
+        menu.addSeparator();
+        actions.remove = entry(menu, tr("Delete team…"), u"trash", "deleteTeamAction");
+        actions.remove->setProperty(faifo::Style::kDangerProperty, true);
+    }
     for (QAction* action : {actions.open, actions.addMember, actions.remove})
-        action->setData(team.value(QStringLiteral("id")).toString());
+        if (action)
+            action->setData(team.value(QStringLiteral("id")).toString());
     return actions;
 }
 
