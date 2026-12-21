@@ -183,6 +183,7 @@ void MainWindow::refreshSidebarRepositories() {
             agentWorkspace_ != nullptr ? agentWorkspace_->activePath() : QString{};
         const QString currentWorktree =
             normalizedPath(transcriptPath.isEmpty() ? workspaceRoot_ : transcriptPath);
+        const QString shownWorktree = normalizedPath(shownConversationWorktree());
         QStringList paths = agentManager_->conversationPaths().values();
         // A stable order: moving the open worktree first would reshuffle rows on every click.
         std::sort(paths.begin(), paths.end());
@@ -220,6 +221,9 @@ void MainWindow::refreshSidebarRepositories() {
                     openConversationListed = true;
                 conversation.insert(QStringLiteral("path"), path);
                 conversation.insert(QStringLiteral("selected"), selected);
+                conversation.insert(QStringLiteral("viewed"),
+                                    path == shownWorktree &&
+                                        conversation.value(QStringLiteral("active")).toBool());
                 if (selected) {
                     selectedRepository = repository;
                     selectedGroupFound = true;

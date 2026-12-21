@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <tuple>
 
 namespace faifocode::attention {
 namespace {
@@ -147,7 +148,7 @@ class Projection final {
             // A machine that does not say what was read lists no results rather than all.
             if (conversation.contains(QStringLiteral("seen")) &&
                 !conversation.value(QStringLiteral("seen")).toBool() &&
-                !conversation.value(QStringLiteral("selected")).toBool())
+                !sidebarConversationViewed(conversation))
                 entry.facts.append({.kind = Kind::Result,
                                     .id = QStringLiteral("result"),
                                     .title = Text::tr("Finished"),
@@ -260,61 +261,67 @@ class Projection final {
 
     // One scope's reading of a pull request.
     struct Reading final {
+        const PullRequestScope* scope{nullptr};
         const WorkspacePullRequest* request{nullptr};
-        bool stale{false};
-
-        // Two readings at different commits: the one GitHub was asked for last has the newer
-        // commit, whichever scope it came from. At one commit a verified reading comes first.
-        [[nodiscard]] bool supersedes(const Reading& other) const {
-            if (request->head == other.request->head && stale != other.stale)
-                return !stale;
-            return request->readAt > other.request->readAt;
-        }
     };
 
+    // The commit is the one GitHub named last, whichever scope asked. Of the readings at that
+    // commit a verified one comes first, then the latest.
+    [[nodiscard]] static Reading chosen(const QList<Reading>& readings) {
+        const QString head =
+            std::max_element(readings.cbegin(), readings.cend(),
+                             [](const Reading& left, const Reading& right) {
+                                 return left.request->readAt < right.request->readAt;
+                             })
+                ->request->head;
+        const auto rank = [&head](const Reading& reading) {
+            return std::tuple(reading.request->head == head, !reading.scope->stale,
+                              reading.request->readAt);
+        };
+        return *std::max_element(readings.cbegin(), readings.cend(),
+                                 [&rank](const Reading& left, const Reading& right) {
+                                     return rank(left) < rank(right);
+                                 });
+    }
+
     void addPullRequests(const QList<PullRequestScope>& scopes) {
-        // Teams come first: what a team recorded stands until a later reading says otherwise.
-        QHash<QString, Reading> latest;
+        // Teams come first: what a team recorded says whose it is, whoever else has it.
+        QStringList keys;
+        QHash<QString, QList<Reading>> readings;
         for (const bool ofTeams : {true, false})
             for (const PullRequestScope& scope : scopes) {
                 if (scope.teamId.isEmpty() == ofTeams)
                     continue;
                 for (const WorkspacePullRequest& request : scope.rows) {
-                    const Reading reading{&request, scope.stale};
-                    const auto known = latest.find(pullRequestKey(request));
-                    if (known == latest.end())
-                        latest.insert(pullRequestKey(request), reading);
-                    else if (reading.supersedes(*known))
-                        *known = reading;
+                    const QString key = pullRequestKey(request);
+                    if (!readings.contains(key))
+                        keys.append(key);
+                    readings[key].append({&scope, &request});
                 }
             }
-        QSet<QString> placed;
-        for (const PullRequestScope& scope : scopes) {
-            if (scope.teamId.isEmpty())
+        for (const QString& key : std::as_const(keys)) {
+            const QList<Reading>& known = readings[key];
+            const Reading latest = chosen(known);
+            auto fact = pullRequestFact(*latest.request, latest.scope->stale);
+            if (!fact)
                 continue;
-            for (const WorkspacePullRequest& recorded : scope.rows) {
-                const QString key = pullRequestKey(recorded);
-                if (placed.contains(key))
-                    continue;
-                placed.insert(key);
-                const Reading reading = latest.value(key);
-                if (auto fact = pullRequestFact(*reading.request, reading.stale)) {
-                    fact->teamId = scope.teamId;
-                    placeTeamPullRequest(scope.teamId, recorded, std::move(*fact));
+            // It belongs where the chosen commit is: a checkout still at an older one has other
+            // work. Of several places at that commit the first keeps it, so that reading them in
+            // turn does not move the entry.
+            Reading holder = known.constFirst();
+            const bool ofTeam = !holder.scope->teamId.isEmpty();
+            for (const Reading& reading : known)
+                if (reading.scope->teamId.isEmpty() != ofTeam &&
+                    reading.request->head == latest.request->head &&
+                    reading.scope->stale == latest.scope->stale) {
+                    holder = reading;
+                    break;
                 }
-            }
-        }
-        for (const PullRequestScope& scope : scopes) {
-            if (!scope.teamId.isEmpty())
-                continue;
-            for (const WorkspacePullRequest& request : scope.rows) {
-                const QString key = pullRequestKey(request);
-                if (placed.contains(key))
-                    continue;
-                placed.insert(key);
-                const Reading reading = latest.value(key);
-                if (auto fact = pullRequestFact(*reading.request, reading.stale))
-                    placeCheckoutPullRequest(scope.checkout, request, std::move(*fact));
+            if (ofTeam) {
+                fact->teamId = holder.scope->teamId;
+                placeTeamPullRequest(holder.scope->teamId, *holder.request, std::move(*fact));
+            } else {
+                placeCheckoutPullRequest(holder.scope->checkout, *holder.request, std::move(*fact));
             }
         }
     }

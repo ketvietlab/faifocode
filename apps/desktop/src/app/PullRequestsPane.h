@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class QResizeEvent;
+class QScrollArea;
 class QVBoxLayout;
 namespace faifo {
 class IconButton;
@@ -59,6 +60,9 @@ class PullRequestsPane final : public QWidget {
   public:
     explicit PullRequestsPane(QWidget* parent = nullptr);
     void setSnapshot(const WorkspacePullRequests& snapshot);
+    // Brings a pull request's row on screen, listing all when the filter hides it. False when
+    // the pane is hidden, shows another scope or does not list it.
+    bool reveal(const QString& scope, const QString& repository, qint64 number);
 
   protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -68,6 +72,7 @@ class PullRequestsPane final : public QWidget {
     void updateActionLabels();
 
     WorkspacePullRequests snapshot_;
+    QScrollArea* scroll_;
     QVBoxLayout* rows_;
     bool showAll_{false};
 };

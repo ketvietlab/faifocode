@@ -210,7 +210,7 @@ void MainWindow::openAttention(const Board::Destination& destination) {
         attentionPullRequestScope_ = team.isEmpty() ? QStringLiteral("conversation:") + session
                                                     : QStringLiteral("team:") + team;
         // The rows kept from an earlier visit may have it; what they lack is asked again.
-        if (listsAttentionPullRequest())
+        if (attentionPullRequestRow() != nullptr)
             settleAttentionPullRequest();
         else if (pullRequestFeed_ != nullptr)
             pullRequestFeed_->refresh();
@@ -225,14 +225,16 @@ void MainWindow::openAttention(const Board::Destination& destination) {
         agentWorkspace_->requestBackgroundTaskOutput(destination.fact.reference);
 }
 
-bool MainWindow::listsAttentionPullRequest() const {
-    if (pullRequestFeed_ == nullptr)
-        return false;
+const WorkspacePullRequest* MainWindow::attentionPullRequestRow() const {
+    if (pullRequestFeed_ == nullptr ||
+        pullRequestFeed_->snapshot().scope != attentionPullRequestScope_)
+        return nullptr;
     const auto& rows = pullRequestFeed_->snapshot().rows;
-    return pullRequestFeed_->snapshot().scope == attentionPullRequestScope_ &&
-           std::any_of(rows.cbegin(), rows.cend(), [this](const WorkspacePullRequest& request) {
-               return attention::pullRequestKey(request) == attentionPullRequest_;
-           });
+    const auto found =
+        std::find_if(rows.cbegin(), rows.cend(), [this](const WorkspacePullRequest& request) {
+            return attention::pullRequestKey(request) == attentionPullRequest_;
+        });
+    return found == rows.cend() ? nullptr : &*found;
 }
 
 void MainWindow::settleAttentionPullRequest() {
@@ -241,14 +243,17 @@ void MainWindow::settleAttentionPullRequest() {
     const auto panes = findChildren<PullRequestsPane*>();
     const bool visible = std::any_of(panes.cbegin(), panes.cend(),
                                      [](const auto* pane) { return pane->isVisible(); });
-    const auto& snapshot = pullRequestFeed_->snapshot();
-    if (!visible || snapshot.scope != attentionPullRequestScope_) {
+    const auto* row = attentionPullRequestRow();
+    if (!visible || pullRequestFeed_->snapshot().scope != attentionPullRequestScope_) {
         // The user went elsewhere before it was shown.
         attentionPullRequest_.clear();
-    } else if (listsAttentionPullRequest()) {
+    } else if (row != nullptr && std::any_of(panes.cbegin(), panes.cend(), [&](auto* pane) {
+                   return pane->reveal(attentionPullRequestScope_, row->repository, row->number);
+               })) {
         // Cleared first: the board's change comes back to this window.
         Board::instance().pullRequestShown(std::exchange(attentionPullRequest_, {}));
-    } else if (snapshot.freshness != WorkspacePullRequests::Freshness::Loading) {
+    } else if (pullRequestFeed_->snapshot().freshness !=
+               WorkspacePullRequests::Freshness::Loading) {
         // Listed later, it would no longer be what the user came to see: it stays unread.
         statusBar()->showMessage(tr("%1 is not among the pull requests listed here now.")
                                      .arg(std::exchange(attentionPullRequest_, {})),

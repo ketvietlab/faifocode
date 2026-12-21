@@ -148,6 +148,10 @@ void WorkspacePullRequestFeed::refresh() {
                               : state == QStringLiteral("loading") ? Freshness::Loading
                               : state == QStringLiteral("stale")   ? Freshness::Stale
                                                                    : Freshness::Unavailable;
+                          // Only the review, a conflict or comments are missing, and the pane
+                          // shows none of them.
+                          if (reply.value(QStringLiteral("checks_verified")).toBool())
+                              latest.freshness = Freshness::Current;
                       }
                       guard->publish(std::move(latest));
                       if (guard)

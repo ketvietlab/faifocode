@@ -809,8 +809,9 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
             session->lastEventCursor <= session->lastSeenCursor)
             session->lastEventCursor = session->lastSeenCursor + 1;
         // Viewing the completed turn keeps it read; background completions stay unread. Every
-        // worktree has a current conversation: only the one of the worktree on screen is viewed.
-        if (session->completed && isActiveSession(session) && session->path == activePath_)
+        // worktree has a current conversation: only the one on screen is viewed, and none is
+        // while another page covers it.
+        if (session->completed && isShownSession(session))
             markConversationSeen(session->path, session->id);
         if (turnStatus == QStringLiteral("failed") && !manualCompaction) {
             // Daemon Cursor/Claude turns emit runtime.error then turn.completed

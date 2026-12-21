@@ -401,7 +401,11 @@ class MainWindow final : public QMainWindow {
     // The conversation sessions a dialog needs, without opening the agent pane outside its mode.
     void ensureAgentSessions();
     void syncAgentWorkspaceContext(bool loadTranscript);
+    // The worktree whose current conversation is on screen, in the Agent Workspace or an Atlas
+    // tab; empty while another page covers it.
+    [[nodiscard]] QString shownConversationWorktree() const;
     void markShownConversationSeen();
+    void markSeenWhenShown(QWidget* transcript);
     void createAgentWorktree();
     // Create worktree… in a conversation's picker: creates in `repository` and moves that
     // conversation to it, checked against the picker's context `revision`.
@@ -622,7 +626,7 @@ class MainWindow final : public QMainWindow {
     // Tells the board once the pull request opened from Attention is listed in the scope it was
     // opened in. Its rows arrive later; a list without it leaves the pull request unread.
     void settleAttentionPullRequest();
-    [[nodiscard]] bool listsAttentionPullRequest() const;
+    [[nodiscard]] const WorkspacePullRequest* attentionPullRequestRow() const;
     // The machine whose repositories the sidebar lists.
     [[nodiscard]] QString sidebarMachineId() const;
     // Asks for a Git checkout's path on the machine and registers it with the machine's daemon

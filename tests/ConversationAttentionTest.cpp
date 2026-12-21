@@ -268,6 +268,23 @@ for line in sys.stdin:
 
         manager.selectConversation(first, row().value("id").toString());
         QVERIFY(row().value("seen").toBool());
+
+        // The window knows what is on screen: nothing while another page covers the conversation.
+        QString shown;
+        manager.setShownWorktreeSource([&shown] { return shown; });
+        manager.submitPrompt(first, "Behind a page");
+        QTRY_COMPARE(manager.messages(first).size(), 6);
+        complete();
+        QTRY_VERIFY(!manager.isRunning(first));
+        QVERIFY(!row().value("seen").toBool());
+        manager.markConversationSeen(first, row().value("id").toString());
+
+        shown = first;
+        manager.submitPrompt(first, "On screen again");
+        QTRY_COMPARE(manager.messages(first).size(), 8);
+        complete();
+        QTRY_VERIFY(!manager.isRunning(first));
+        QVERIFY(row().value("seen").toBool());
     }
 
     // ADR 0127: a turn that ends on a live managed job waits on it, so its row is neither

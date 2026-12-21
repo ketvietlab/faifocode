@@ -324,6 +324,94 @@ class AttentionModelTest final : public QObject {
         }
     }
 
+    // Two checkouts of no team name #4 at two commits: it waits in the conversation whose
+    // checkout has the commit that was chosen, whichever checkout is listed first.
+    void aPullRequestFollowsTheCheckoutOfItsCommit_data() {
+        QTest::addColumn<bool>("newerFirst");
+        QTest::newRow("newer-listed-first") << true;
+        QTest::newRow("newer-listed-last") << false;
+    }
+
+    void aPullRequestFollowsTheCheckoutOfItsCommit() {
+        QFETCH(bool, newerFirst);
+        const auto source = sourceOf(
+            {repository("/work/shop",
+                        {conversation("s1", "Old work"),
+                         conversation("s2", "New work",
+                                      {{"path", "/work/new"}, {"executionPath", "/work/new"}})})});
+        auto old = pullRequest(4, "old");
+        old.readAt = 1000;
+        auto recent = pullRequest(4, "new");
+        recent.readAt = 2000;
+        recent.ci = WorkspacePullRequest::Ci::Failed;
+        const auto keysOf = [&] {
+            QList<PullRequestScope> scopes{{.checkout = "/work/shop", .rows = {old}},
+                                           {.checkout = "/work/new", .rows = {recent}}};
+            if (newerFirst)
+                scopes.swapItemsAt(0, 1);
+            QStringList keys;
+            for (const Entry& entry : project(source, scopes, Memory()))
+                keys.append(entry.key);
+            return keys;
+        };
+        QCOMPARE(keysOf(), QStringList{"local/s2"});
+
+        // Both at one commit: reading them in turn does not move the entry.
+        old = recent;
+        const auto placed = keysOf();
+        QCOMPARE(placed.size(), 1);
+        old.readAt = 3000;
+        QCOMPARE(keysOf(), placed);
+        recent.readAt = 4000;
+        QCOMPARE(keysOf(), placed);
+    }
+
+    // Three checkouts, two commits: the order they are listed in decides nothing.
+    void theChosenReadingDoesNotDependOnTheOrder() {
+        using Ci = WorkspacePullRequest::Ci;
+        const auto scope = [](const QString& checkout, const QString& head, const qint64 readAt,
+                              const Ci ci, const bool stale) {
+            auto request = pullRequest(4, head);
+            request.readAt = readAt;
+            request.ci = ci;
+            return PullRequestScope{.checkout = checkout, .rows = {request}, .stale = stale};
+        };
+        const QList<PullRequestScope> scopes{scope("/work/a", "one", 1000, Ci::Failed, false),
+                                             scope("/work/b", "one", 3000, Ci::Failed, true),
+                                             scope("/work/c", "two", 2000, Ci::Failed, false)};
+        const auto source = sourceOf({repository(
+            "/work/a",
+            {conversation("s1", "A", {{"path", "/work/a"}, {"executionPath", "/work/a"}}),
+             conversation("s2", "B", {{"path", "/work/b"}, {"executionPath", "/work/b"}}),
+             conversation("s3", "C", {{"path", "/work/c"}, {"executionPath", "/work/c"}})})});
+        QList<int> order{0, 1, 2};
+        do {
+            QList<PullRequestScope> listed;
+            for (const int index : std::as_const(order))
+                listed.append(scopes.at(index));
+            const auto entries = project(source, listed, Memory());
+            QCOMPARE(entries.size(), 1);
+            QCOMPARE(entries.constFirst().key, QStringLiteral("local/s1"));
+            QVERIFY(!entries.constFirst().primary().stale);
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+
+    // The open conversation's row stays selected while another page covers it: only the one being
+    // looked at has no unread result.
+    void aSelectedConversationBehindAPageHasItsResult() {
+        const auto entries = [](const QVariantMap& more) {
+            QVariantMap row = more;
+            row.insert("seen", false);
+            row.insert("selected", true);
+            return project(sourceOf({repository("/work/shop", {conversation("s1", "Done", row)})}),
+                           {}, Memory())
+                .size();
+        };
+        QCOMPARE(entries({{"viewed", false}}), 1);
+        QCOMPARE(entries({{"viewed", true}}), 0);
+        QCOMPARE(entries({}), 0);
+    }
+
     // At one commit, a reading that could not be verified again does not replace one that was.
     void aStaleReadingOfTheSameCommitYields() {
         const SidebarTeam folder{

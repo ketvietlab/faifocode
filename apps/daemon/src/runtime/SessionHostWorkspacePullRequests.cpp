@@ -133,22 +133,8 @@ void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandC
                             return;
                         }
                     }
-                    auto snapshot = result;
-                    if (snapshot.contains("rows"))
-                        snapshot.insert("rows", workspace_pull_requests::keepKnown(
-                                                    current->result.value("rows").toArray(),
-                                                    snapshot.value("rows").toArray()));
-                    if (scope == QStringLiteral("team") &&
-                        snapshot.value("freshness") == QStringLiteral("stale")) {
-                        snapshot.insert("rows", workspace_pull_requests::mergeRows(
-                                                    current->result.value("rows").toArray(),
-                                                    snapshot.value("rows").toArray()));
-                    } else if (snapshot.value("freshness") != QStringLiteral("current") &&
-                               snapshot.value("rows").toArray().isEmpty() &&
-                               !current->result.value("rows").toArray().isEmpty()) {
-                        snapshot.insert("rows", current->result.value("rows"));
-                        snapshot.insert("freshness", "stale");
-                    }
+                    const auto snapshot =
+                        workspace_pull_requests::settleRead(current->result, result);
                     const bool changed =
                         !workspace_pull_requests::sameFacts(snapshot, current->result);
                     current->result = snapshot;

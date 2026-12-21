@@ -47,6 +47,14 @@ struct SidebarTeam final {
 // One repository in the product sidebar. Conversations are the navigation unit;
 // each conversation map carries the worktree it runs in as "path" and whether it
 // is the window's current conversation as "selected".
+// Whether the user is looking at a row's conversation. "selected" is the row of the open one, also
+// while another page covers it; a source that knows says so in "viewed".
+[[nodiscard]] inline bool sidebarConversationViewed(const QVariantMap& conversation) {
+    return conversation
+        .value(QStringLiteral("viewed"), conversation.value(QStringLiteral("selected")))
+        .toBool();
+}
+
 struct SidebarRepository final {
     QString path;
     QString name;

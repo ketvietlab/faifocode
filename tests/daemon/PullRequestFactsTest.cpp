@@ -43,6 +43,109 @@ QJsonObject row(const QString& head, const QJsonObject& more = {}) {
     return result;
 }
 
+#ifndef Q_OS_WIN
+// A checkout of branch `work` and a `gh` that answers from files: the pull requests of the
+// branch, each one's state and checks, and the batch with reviews, conflicts and comments. A file
+// that is missing is a request that failed.
+class Checkout final {
+  public:
+    Checkout() {
+        git({"init", "-q", "-b", "work"});
+        git({"remote", "add", "origin", "https://github.com/octo/widgets.git"});
+        commit();
+        QFile gh(directory_.filePath("gh"));
+        if (!gh.open(QIODevice::WriteOnly))
+            return;
+        gh.write(R"sh(#!/bin/sh
+dir="$(dirname "$0")"
+case "$1 $2" in
+  'pr list') cat "$dir/list.json" ;;
+  'pr view') cat "$dir/view-${3##*/}.json" ;;
+  'api graphql') cat "$dir/graphql.json" ;;
+  *) echo '{"workflow_runs":[]}' ;;
+esac
+)sh");
+        gh.close();
+        gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    }
+
+    void commit() {
+        git({"commit", "-q", "--allow-empty", "-m", "Work"});
+        head = git({"rev-parse", "HEAD"}).trimmed();
+    }
+
+    // The branch's pull requests at its present commit; `failing` ones cannot be read.
+    void list(const QList<int>& numbers, const QList<int>& failing = {}) {
+        QJsonArray found;
+        for (const int number : numbers) {
+            auto info = facts(number, head);
+            info.insert("isCrossRepository", false);
+            found.append(info);
+            auto view = facts(number, head);
+            view.insert("statusCheckRollup", QJsonArray{QJsonObject{{"status", "COMPLETED"},
+                                                                    {"conclusion", "SUCCESS"}}});
+            const QString file = QStringLiteral("view-%1.json").arg(number);
+            if (failing.contains(number))
+                QFile::remove(directory_.filePath(file));
+            else
+                write(file, QJsonDocument(view));
+        }
+        write("list.json", QJsonDocument(found));
+    }
+
+    // What the batch says of #4 at a commit.
+    void review(const QString& commit, const QString& mergeable) {
+        auto node = facts(4, commit);
+        node.insert("reviewDecision", "CHANGES_REQUESTED");
+        node.insert("mergeable", mergeable);
+        node.insert("comments", nodes({comment("2026-12-20T10:00:00Z")}));
+        write("graphql.json",
+              QJsonDocument(
+                  QJsonObject{{"data", QJsonObject{{"repository", QJsonObject{{"p0", node}}}}}}));
+    }
+
+    [[nodiscard]] QJsonObject read() const {
+        return workspace_pull_requests::read(directory_.path(), {}, nullptr,
+                                             directory_.filePath("gh"));
+    }
+
+    QString head;
+
+  private:
+    static QJsonObject facts(const int number, const QString& commit) {
+        return {{"url", QStringLiteral("https://github.com/octo/widgets/pull/%1").arg(number)},
+                {"state", "OPEN"},
+                {"title", "Work"},
+                {"isDraft", false},
+                {"headRefName", "work"},
+                {"headRefOid", commit},
+                {"baseRefName", "main"}};
+    }
+    void write(const QString& name, const QJsonDocument& document) const {
+        QFile file(directory_.filePath(name));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(document.toJson());
+    }
+    QString git(const QStringList& arguments) const {
+        QProcess process;
+        process.start("git", QStringList{"-C", directory_.path(), "-c", "user.name=Test", "-c",
+                                         "user.email=test@example.com"} +
+                                 arguments);
+        process.waitForFinished();
+        return QString::fromUtf8(process.readAllStandardOutput());
+    }
+
+    QTemporaryDir directory_;
+};
+
+QList<int> numbersOf(const QJsonObject& snapshot) {
+    QList<int> numbers;
+    for (const auto& row : snapshot.value("rows").toArray())
+        numbers.append(row.toObject().value("number").toInt());
+    return numbers;
+}
+#endif
+
 } // namespace
 
 // The review, conflict and comment facts Attention shows for a pull request.
@@ -158,77 +261,114 @@ class PullRequestFactsTest final : public QObject {
 #ifdef Q_OS_WIN
         QSKIP("The GitHub fixture is a POSIX shell script.");
 #else
-        QTemporaryDir checkout;
-        QVERIFY(checkout.isValid());
-        const auto git = [&checkout](const QStringList& arguments) {
-            QProcess process;
-            process.start("git", QStringList{"-C", checkout.path(), "-c", "user.name=Test", "-c",
-                                             "user.email=test@example.com"} +
-                                     arguments);
-            process.waitForFinished();
-            return process.exitCode() == 0 ? QString::fromUtf8(process.readAllStandardOutput())
-                                           : QString{};
-        };
-        git({"init", "-q", "-b", "work"});
-        git({"commit", "-q", "--allow-empty", "-m", "First"});
-        git({"remote", "add", "origin", "https://github.com/octo/widgets.git"});
-        const QString head = git({"rev-parse", "HEAD"}).trimmed();
-        QCOMPARE(head.size(), 40);
-        QFile gh(checkout.filePath("gh"));
-        QVERIFY(gh.open(QIODevice::WriteOnly));
-        gh.write(QStringLiteral(R"sh(#!/bin/sh
-dir="$(dirname "$0")"
-pr='"url":"%1","headRefName":"work","headRefOid":"%2","baseRefName":"main"'
-case "$1 $2" in
-  'pr list') printf '[{%s,"isCrossRepository":false}]
-' "$pr" ;;
-  'pr view') printf '{%s,"state":"OPEN","title":"Work","isDraft":false,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}
-' "$pr" ;;
-  'api graphql') [ -f "$dir/graphql.json" ] || exit 1; cat "$dir/graphql.json" ;;
-  *) echo '{"workflow_runs":[]}' ;;
-esac
-)sh")
-                     .arg(url, head)
-                     .toUtf8());
-        gh.close();
-        QVERIFY(gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                  QFileDevice::ExeOwner));
-        const auto read = [&] {
-            return workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
-        };
-        const auto answer = [&](const QString& commit) {
-            const QJsonObject node{{"url", url},
-                                   {"state", "OPEN"},
-                                   {"headRefOid", commit},
-                                   {"headRefName", "work"},
-                                   {"baseRefName", "main"},
-                                   {"reviewDecision", "CHANGES_REQUESTED"},
-                                   {"comments", nodes({comment("2026-12-20T10:00:00Z")})}};
-            QFile file(checkout.filePath("graphql.json"));
-            const auto body =
-                QJsonDocument(
-                    QJsonObject{{"data", QJsonObject{{"repository", QJsonObject{{"p0", node}}}}}})
-                    .toJson();
-            return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
-        };
+        Checkout checkout;
+        QCOMPARE(checkout.head.size(), 40);
+        checkout.list({4});
 
-        const auto failed = read();
-        QCOMPARE(failed.value("rows").toArray().size(), 1);
+        const auto failed = checkout.read();
+        QCOMPARE(numbersOf(failed), QList<int>{4});
         QCOMPARE(failed.value("rows").toArray().first().toObject().value("ci").toString(),
                  QStringLiteral("passed"));
         QCOMPARE(failed.value("freshness").toString(), QStringLiteral("stale"));
+        // What the pull request pane shows was read.
+        QVERIFY(failed.value("checks_verified").toBool());
 
         // The review of another commit is not this one's.
-        QVERIFY(answer(QString(40, u'b')));
-        const auto moved = read();
+        checkout.review(QString(40, u'b'), "MERGEABLE");
+        const auto moved = checkout.read();
         QCOMPARE(moved.value("freshness").toString(), QStringLiteral("stale"));
         QVERIFY(!moved.value("rows").toArray().first().toObject().contains("review"));
 
-        QVERIFY(answer(head));
-        const auto whole = read();
+        checkout.review(checkout.head, "MERGEABLE");
+        const auto whole = checkout.read();
         QCOMPARE(whole.value("freshness").toString(), QStringLiteral("current"));
+        QVERIFY(!whole.contains("checks_verified"));
         QCOMPARE(whole.value("rows").toArray().first().toObject().value("review").toString(),
                  QStringLiteral("changes_requested"));
+#endif
+    }
+
+    // GitHub answered with the review and the comments and is still working the conflict out.
+    // The conflict known before stays, and the snapshot does not call it verified.
+    void anUnknownConflictIsStale() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        using namespace workspace_pull_requests;
+        Checkout checkout;
+        checkout.list({4});
+        checkout.review(checkout.head, "CONFLICTING");
+        const auto known = settleRead({}, checkout.read());
+        QCOMPARE(known.value("freshness").toString(), QStringLiteral("current"));
+        QVERIFY(!known.contains("unread"));
+
+        checkout.review(checkout.head, "UNKNOWN");
+        const auto pending = settleRead(known, checkout.read());
+        QCOMPARE(pending.value("freshness").toString(), QStringLiteral("stale"));
+        const auto kept = pending.value("rows").toArray().first().toObject();
+        QVERIFY(kept.value("conflict").toBool());
+        QVERIFY(kept.contains("comment_times"));
+
+        checkout.review(checkout.head, "MERGEABLE");
+        const auto settled = settleRead(pending, checkout.read());
+        QCOMPARE(settled.value("freshness").toString(), QStringLiteral("current"));
+        QCOMPARE(settled.value("rows").toArray().first().toObject().value("conflict"),
+                 QJsonValue(false));
+
+        // The monitor reads no conflict either, and a closed pull request has none to read.
+        const QJsonObject read{{"comment_times", QJsonArray{}}, {"read_at", 9000}};
+        auto open = row(checkout.head, read);
+        open.insert("state", "open");
+        auto merged = open;
+        merged.insert("state", "merged");
+        const QList<Link> links{{.url = url}};
+        const QJsonObject partial{
+            {"rows", QJsonArray{open}}, {"freshness", "stale"}, {"partial_facts", true}};
+        QCOMPARE(mergeTeamMonitor(partial, links, {url}, {open}).value("freshness").toString(),
+                 QStringLiteral("stale"));
+        QCOMPARE(mergeTeamMonitor(partial, links, {url}, {merged}).value("freshness").toString(),
+                 QStringLiteral("current"));
+#endif
+    }
+
+    // The branch has two pull requests and one could not be read: its verified row stays, as
+    // stale, until GitHub says that the checkout no longer has it.
+    void aCheckoutKeepsThePullRequestItCouldNotRead() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        using workspace_pull_requests::settleRead;
+        Checkout checkout;
+        checkout.list({4, 5});
+        const auto both = settleRead({}, checkout.read());
+        QCOMPARE(numbersOf(both), (QList<int>{4, 5}));
+
+        for (const int failing : {4, 5}) {
+            checkout.list({4, 5}, {failing});
+            const auto one = checkout.read();
+            QCOMPARE(numbersOf(one), QList<int>{9 - failing});
+            const auto kept = settleRead(both, one);
+            QCOMPARE(numbersOf(kept), (QList<int>{4, 5}));
+            QCOMPARE(kept.value("freshness").toString(), QStringLiteral("stale"));
+            QVERIFY(!kept.contains("checks_verified"));
+            QVERIFY(!kept.contains("unread"));
+            const auto index = failing - 4;
+            QCOMPARE(kept.value("rows").toArray().at(index),
+                     both.value("rows").toArray().at(index));
+        }
+        checkout.list({4, 5}, {4, 5});
+        QCOMPARE(numbersOf(settleRead(both, checkout.read())), (QList<int>{4, 5}));
+
+        // GitHub no longer lists #5 for the branch, whether or not #4 can be read.
+        checkout.list({4});
+        QCOMPARE(numbersOf(settleRead(both, checkout.read())), QList<int>{4});
+        checkout.list({4}, {4});
+        QCOMPARE(numbersOf(settleRead(both, checkout.read())), QList<int>{4});
+
+        // The checkout moved on: what was read at its old commit is not its state now.
+        checkout.commit();
+        checkout.list({4, 5}, {5});
+        QCOMPARE(numbersOf(settleRead(both, checkout.read())), QList<int>{4});
 #endif
     }
 };

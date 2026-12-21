@@ -130,7 +130,7 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
             // Daemon-backed `seen` is authoritative across relaunch; drop stale local marks
             // when a background turn completes and the conversation becomes unread again.
             if (conversation.value(QStringLiteral("seen")).toBool() ||
-                conversation.value(QStringLiteral("selected")).toBool()) {
+                sidebarConversationViewed(conversation)) {
                 if (!id.isEmpty() && !seenConversationIds_.contains(id)) {
                     seenConversationIds_.insert(id);
                     seenChanged = true;

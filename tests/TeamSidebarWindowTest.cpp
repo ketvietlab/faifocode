@@ -66,22 +66,13 @@ class ScriptedDaemon final : public QObject {
     }
     // The managed jobs of a session: in the list, and as the event that announces a change.
     void sendJobs(const QString& session, const QJsonArray& jobs) {
-        ++cursor_;
-        for (auto value : sessions) {
-            auto row = value.toObject();
-            if (row.value("session_id").toString() != session)
-                continue;
-            row.insert("background_tasks", jobs);
-            row.insert("last_event_cursor", cursor_);
-            value = row;
-        }
-        for (auto* socket : buffers_.keys())
-            write(socket, {{"message_type", "session.event"},
-                           {"session_id", session},
-                           {"session_generation", 1},
-                           {"cursor", cursor_},
-                           {"payload", QJsonObject{{"event_type", "tasks.changed"},
-                                                   {"data", QJsonObject{{"tasks", jobs}}}}}});
+        sendEvent(session, "tasks.changed", {{"tasks", jobs}}, {{"background_tasks", jobs}});
+    }
+    // A turn of a session that ran and ended.
+    void finishTurn(const QString& session) {
+        ++turn_;
+        sendEvent(session, "turn.started", {}, {{"state", "running"}});
+        sendEvent(session, "turn.completed", {{"status", "completed"}}, {{"state", "ready"}});
     }
     // What GitHub says of a scope's pull requests ("team:7", "conversation:<session>"), and the
     // notice that it changed.
@@ -103,6 +94,27 @@ class ScriptedDaemon final : public QObject {
     QString otherRepository;
 
   private:
+    // An event of a session, and what the list says of the session after it.
+    void sendEvent(const QString& session, const QString& type, const QJsonObject& data,
+                   const QJsonObject& listed) {
+        ++cursor_;
+        for (auto value : sessions) {
+            auto row = value.toObject();
+            if (row.value("session_id").toString() != session)
+                continue;
+            for (auto it = listed.begin(); it != listed.end(); ++it)
+                row.insert(it.key(), it.value());
+            row.insert("last_event_cursor", cursor_);
+            value = row;
+        }
+        for (auto* socket : buffers_.keys())
+            write(socket, {{"message_type", "session.event"},
+                           {"session_id", session},
+                           {"session_generation", 1},
+                           {"turn_sequence", turn_},
+                           {"cursor", cursor_},
+                           {"payload", QJsonObject{{"event_type", type}, {"data", data}}}});
+    }
     void read(QLocalSocket* socket) {
         QByteArray& buffer = buffers_[socket];
         buffer.append(socket->readAll());
@@ -178,6 +190,7 @@ class ScriptedDaemon final : public QObject {
     }
 
     qint64 cursor_{0};
+    qint64 turn_{0};
     QJsonObject teamList_;
     QLocalServer server_;
     QHash<QLocalSocket*, QByteArray> buffers_;
@@ -497,6 +510,18 @@ class TeamSidebarWindowTest final : public QObject {
                 QVERIFY(team && team->isVisible() && team->pullRequestsVisible());
                 QTRY_VERIFY(listsPullRequest(window, 4));
                 QTRY_COMPARE(pullRequestDetail(), QString{});
+
+                // Merged since it was listed, so the page's Open filter hides it: it counts as
+                // read because opening it lists it all the same.
+                daemon.pullRequests["team:7"] = {pullRequestRow(4, "passed", 3)};
+                daemon.announcePullRequests("team", "7");
+                QTRY_COMPARE(pullRequestDetail(), QStringLiteral("1 new comment"));
+                auto merged = pullRequestRow(4, "passed", 3);
+                merged.insert("state", "merged");
+                daemon.pullRequests["team:7"] = {merged};
+                QVERIFY(openPullRequestFact(window));
+                QTRY_COMPARE(pullRequestDetail(), QString{});
+                QVERIFY(listsPullRequest(window, 4));
             },
             true,
             [](ScriptedDaemon& daemon, const QString&) {
@@ -571,6 +596,81 @@ class TeamSidebarWindowTest final : public QObject {
                 home.insert("last_seen_cursor", 1);
                 daemon.sessions = {solo, home};
                 daemon.pullRequests["conversation:s-solo"] = {pullRequestRow(9, "failed", 1)};
+            });
+    }
+
+    // The conversation that was open stays its worktree's current one while Attention or a team
+    // covers it. What it finishes there is unread until the user is back in it.
+    void aResultBehindAnotherPageStaysUnread() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                using faifocode::attention::Board;
+                const auto results = [] { return Board::instance().total().results; };
+                const auto openSolo = [&window] {
+                    for (auto* row : window.findChildren<QAbstractButton*>(
+                             QStringLiteral("productConversationButton")))
+                        if (row->property("conversationId").toString() ==
+                            window.property("soloId").toString())
+                            row->click();
+                };
+                faifocode::AgentSessionManager* manager = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    (manager = window.findChild<faifocode::AgentSessionManager*>()) != nullptr,
+                    10000);
+                const auto solo = [&] {
+                    for (const auto& value : manager->conversations(daemon.otherRepository))
+                        if (value.toMap().value("sessionId") == "s-solo")
+                            return value.toMap();
+                    return QVariantMap{};
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(!solo().isEmpty(), 10000);
+                window.setProperty("soloId", solo().value("id"));
+                const auto shown = [&window] {
+                    const auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                    return agent != nullptr && agent->isVisible();
+                };
+                openSolo();
+                QTRY_VERIFY(shown());
+                QTest::qWait(300);
+                daemon.finishTurn("s-solo");
+                QTRY_VERIFY(solo().value("completed").toBool());
+                QTest::qWait(300);
+                QCOMPARE(results(), 0);
+
+                const auto cover = [&window](const bool byTeam) {
+                    if (byTeam)
+                        for (auto* folder : window.findChildren<QAbstractButton*>(
+                                 QStringLiteral("productTeamFolderName")))
+                            folder->click();
+                    else
+                        window.findChild<QAbstractButton*>("sidebarAttention")->click();
+                };
+                for (const bool byTeam : {false, true}) {
+                    cover(byTeam);
+                    QTRY_VERIFY(!shown());
+                    QCOMPARE(window.findChild<faifocode::TeamPage*>() != nullptr, byTeam);
+                    daemon.commands.clear();
+                    daemon.finishTurn("s-solo");
+                    QTRY_COMPARE(results(), 1);
+                    QTest::qWait(300);
+                    QCOMPARE(results(), 1);
+                    QVERIFY(!solo().value("seen").toBool());
+                    QVERIFY(!daemon.commands.contains("session.mark_seen"));
+
+                    openSolo();
+                    QTRY_VERIFY(shown());
+                    QTRY_COMPARE(results(), 0);
+                    QTRY_VERIFY(daemon.commands.contains("session.mark_seen"));
+                }
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString&) {
+                auto solo = daemon.sessions.first().toObject();
+                solo.insert("session_id", "s-solo");
+                solo.insert("title", "Refund endpoint");
+                solo.insert("number", "1235");
+                solo.insert("conversation_path", daemon.otherRepository);
+                daemon.sessions = {solo};
             });
     }
 

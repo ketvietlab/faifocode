@@ -1249,6 +1249,15 @@ void AgentSessionManager::markConversationSeen(const QString& worktreePath,
         emit conversationsChanged(path, conversations(path));
 }
 
+void AgentSessionManager::setShownWorktreeSource(std::function<QString()> source) {
+    shownWorktree_ = std::move(source);
+}
+
+bool AgentSessionManager::isShownSession(const SessionPtr& session) const {
+    return isActiveSession(session) &&
+           session->path == (shownWorktree_ ? normalizedPath(shownWorktree_()) : activePath_);
+}
+
 // Records the conversation as read up to its latest event. Returns whether that changed; the
 // caller publishes conversationsChanged.
 bool AgentSessionManager::markSeen(const SessionPtr& target) {

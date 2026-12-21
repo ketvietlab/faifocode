@@ -4,6 +4,7 @@
 #include "app/AgentConversationWidth.h"
 #include "app/AgentWorktreeCreator.h"
 #include "app/AgentWorktreeDialog.h"
+#include "app/AtlasBuilderTab.h"
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
@@ -63,6 +64,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace faifocode {
@@ -75,6 +77,23 @@ QString normalizedPath(const QString& path) {
     const QString canonical = file.canonicalFilePath();
     return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
 }
+
+// Tells when a widget comes on screen, also because the page around it did.
+class ShowFollower final : public QObject {
+  public:
+    ShowFollower(QObject* parent, std::function<void()> shown)
+        : QObject(parent), shown_(std::move(shown)) {}
+
+  protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() == QEvent::Show)
+            shown_();
+        return QObject::eventFilter(watched, event);
+    }
+
+  private:
+    std::function<void()> shown_;
+};
 
 } // namespace
 
@@ -113,6 +132,7 @@ void MainWindow::ensureAgentWorkspace() {
     }
 
     agentWorkspace_ = new AgentWorkspaceView(workspaceSplit_);
+    markSeenWhenShown(agentWorkspace_);
     attachComposerSchedule();
     connectAtlasResults(agentWorkspace_);
     connectConversationViews();
@@ -174,6 +194,9 @@ void MainWindow::ensureAgentWorkspace() {
     } else {
         agentManager_ = new AgentSessionManager(this);
     }
+    agentManager_->setShownWorktreeSource([window = QPointer(this)] {
+        return window ? window->shownConversationWorktree() : QString{};
+    });
     connect(this, &QObject::destroyed,
             [owner = static_cast<QObject*>(this)] { WaitingBadge::instance().forget(owner); });
     followAttentionSource();
@@ -916,16 +939,33 @@ void MainWindow::syncAgentWorkspaceContext(const bool loadTranscript) {
     refreshAgentWorktrees();
 }
 
+QString MainWindow::shownConversationWorktree() const {
+    if (agentWorkspace_ != nullptr && agentWorkspace_->isVisible())
+        return agentWorkspace_->activePath();
+    const auto* builder = atlasTabs_ != nullptr
+                              ? qobject_cast<AtlasBuilderTab*>(atlasTabs_->currentWidget())
+                              : nullptr;
+    if (builder != nullptr && builder->chatView()->isVisible() && agentManager_ != nullptr &&
+        agentManager_->activeConversationId(builder->workspaceRoot()) == builder->conversationId())
+        return builder->workspaceRoot();
+    return {};
+}
+
 // A worktree brought on screen shows its current conversation, whichever way it was picked. A
 // folder opened behind the editor shows none. Opening a conversation passes through the worktree
 // that was open before, so this waits until the navigation has settled.
 void MainWindow::markShownConversationSeen() {
     QTimer::singleShot(0, this, [this] {
-        if (!agentWorkspaceMode_ || agentWorkspace_ == nullptr || agentManager_ == nullptr)
-            return;
-        const QString path = agentWorkspace_->activePath();
-        agentManager_->markConversationSeen(path, agentManager_->activeConversationId(path));
+        const QString path = shownConversationWorktree();
+        if (agentManager_ != nullptr && !path.isEmpty())
+            agentManager_->markConversationSeen(path, agentManager_->activeConversationId(path));
     });
+}
+
+// What ended behind another page is read once that page is gone.
+void MainWindow::markSeenWhenShown(QWidget* transcript) {
+    transcript->installEventFilter(
+        new ShowFollower(transcript, [this] { markShownConversationSeen(); }));
 }
 
 void MainWindow::clearPendingWorktreeDeletion() {
