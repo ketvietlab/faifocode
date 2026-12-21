@@ -5,6 +5,7 @@
 #include "runtime/SessionHost.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
+#include "teams/Team.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -116,7 +117,7 @@ struct Host final {
     std::unique_ptr<CodexAdapter> adapter;
     std::unique_ptr<SessionHost> host;
 
-    bool start(const QString& cwd, const QString& thread) {
+    bool start(const QString& cwd, const QString& thread, const QString& teamRole = {}) {
         qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
         if (!writeFakeCodex(directory.filePath(fixtureName("fake-codex")), log))
             return false;
@@ -129,6 +130,23 @@ struct Host final {
         owner.executionPolicy = "full";
         if (!journal.upsertSession(owner))
             return false;
+        // The owner as a member of a team, with another member leading it.
+        if (!teamRole.isEmpty()) {
+            StoredSession lead = owner;
+            lead.id = teamRole == teams::role::leader ? "developer" : "lead";
+            if (!journal.upsertSession(lead))
+                return false;
+            teams::Team team;
+            team.name = "Synthetic team";
+            team.repository = cwd;
+            team.members.append({.sessionId = "owner", .role = teamRole, .name = "Owner"});
+            team.members.append({.sessionId = lead.id,
+                                 .role = teamRole == teams::role::leader ? teams::role::developer
+                                                                         : teams::role::leader,
+                                 .name = "Other"});
+            if (!journal.insertTeam(cwd, teams::toJson(team), team.memberSessions()))
+                return false;
+        }
         adapter = std::make_unique<CodexAdapter>(directory.filePath(fixtureName("fake-codex")));
         host = std::make_unique<SessionHost>(&journal, adapter.get());
         return true;
@@ -201,6 +219,43 @@ class ManagedTaskForkTest final : public QObject {
                                   {{"prompt", "Review it"}, {"context", "fork"}, {"model", "m"}}))
                      .value("error_code"),
                  "invalid_request");
+    }
+
+    // A team developer does its task itself; the leader may still delegate, and the developer
+    // keeps process jobs for builds and tests.
+    void aTeamDeveloperStartsNoAgentJobs() {
+        Host developer;
+        const auto cwd = QFileInfo(developer.directory.path()).canonicalFilePath();
+        QVERIFY(developer.start(cwd, "owner-thread", teams::role::developer));
+        for (const auto& spec : {QJsonObject{{"prompt", "Split and commit"}},
+                                 QJsonObject{{"prompt", "Review it"}, {"context", "fork"}}}) {
+            const auto refused = command(*developer.host, "session.task.start",
+                                         agentJob(spec.value("context").toString("fresh"), spec));
+            QCOMPARE(refused.value("error_code"), "team_role_refused");
+        }
+        QVERIFY(!readAll(developer.log).contains("fork:"));
+        const auto process =
+            command(*developer.host, "session.task.start",
+                    {{"client_request_id", "build"},
+                     {"kind", "process"},
+                     {"title", "Build"},
+                     {"timeout_ms", 10000},
+                     {"on_completion", "notify"},
+                     {"execution_spec", QJsonObject{{"argv", QJsonArray{"/bin/echo", "ok"}},
+                                                    {"cwd", cwd},
+                                                    {"env_delta", QJsonObject{}}}}});
+        QVERIFY2(process.value("ok").toBool(),
+                 qPrintable(process.value("error_message").toString()));
+
+        Host leader;
+        const auto leaderCwd = QFileInfo(leader.directory.path()).canonicalFilePath();
+        QVERIFY(leader.start(leaderCwd, "owner-thread", teams::role::leader));
+        const auto started = command(*leader.host, "session.task.start",
+                                     agentJob("lead", {{"prompt", "Survey the parser"}}));
+        QVERIFY2(started.value("ok").toBool(),
+                 qPrintable(started.value("error_message").toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(task(*leader.host, taskId(started)).value("state"), "completed",
+                                  8000);
     }
 
     void aForkNeedsTheOwnersProviderHistory() {
