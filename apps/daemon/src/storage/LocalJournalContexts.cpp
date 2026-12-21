@@ -516,6 +516,21 @@ bool LocalJournal::recordsCompletedFileAccess(const QString& sessionId, qint64 g
     return query.next();
 }
 
+bool LocalJournal::ownsResourceEvent(const QString& sessionId, qint64 generation,
+                                     qint64 cursor) const {
+    QSqlQuery query(database_);
+    query.prepare("SELECT 1 FROM sessions WHERE id=? AND generation=? "
+                  "AND ? > inherited_resource_cursor LIMIT 1");
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    query.addBindValue(cursor);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return query.next();
+}
+
 qint64 LocalJournal::switchSessionWorktree(const StoredSession& previous, const QString& target,
                                            const QString& messageId, const QJsonObject& result,
                                            QString* error) {

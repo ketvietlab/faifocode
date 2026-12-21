@@ -353,6 +353,9 @@ class LocalJournal final {
                                          int limit = 500) const;
     [[nodiscard]] bool recordsCompletedFileAccess(const QString& sessionId, qint64 generation,
                                                   const QString& absolutePath) const;
+    // False for an event a fork copied from its source: it grants no file access here.
+    [[nodiscard]] bool ownsResourceEvent(const QString& sessionId, qint64 generation,
+                                         qint64 cursor) const;
     // True when the newest turn.started has no turn.completed after it.
     [[nodiscard]] bool hasOpenTurn(const QString& sessionId, qint64 generation) const;
     [[nodiscard]] EventReplayPage compactedEventsAfter(const QString& sessionId, qint64 generation,

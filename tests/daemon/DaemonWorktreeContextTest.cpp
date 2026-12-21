@@ -1045,6 +1045,40 @@ class DaemonWorktreeContextTest final : public QObject {
         }
     }
 
+    void aReplyLinkGrantsOnlyTheLinkedFileAndNoCredentials() {
+        Fixture f;
+        QVERIFY(f.initialize());
+        QVERIFY(f.journal->recordSessionContext(f.journal->sessions().first()));
+        const auto write = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write("x") == 1;
+        };
+        const auto report = f.b + "/report.md";
+        const auto unlinked = f.b + "/other.md";
+        const auto secret = f.b + "/.env";
+        QVERIFY(write(report) && write(unlinked) && write(secret));
+        const auto text = QString("[Report](%1) and [Env](%2)").arg(report, secret);
+        const auto reply = [&](const QString& eventType) {
+            return f.journal->appendEvent(
+                "conversation", 1, eventType,
+                {{"context_revision", 1},
+                 {"item", QJsonObject{{"type", "agentMessage"}, {"text", text}}}});
+        };
+        const auto resolves = [&](qint64 cursor, const QString& path) {
+            return f
+                .call("session.resource.resolve", "link",
+                      {{"event_cursor", cursor}, {"path", path}})
+                .value("ok")
+                .toBool();
+        };
+        const auto completed = reply("item.completed");
+        QVERIFY(resolves(completed, report));
+        QVERIFY(!resolves(completed, unlinked));
+        QVERIFY(!resolves(completed, secret));
+        // A reply still streaming has not said where it points yet.
+        QVERIFY(!resolves(reply("item.updated"), report));
+    }
+
     void markdownLinksResolveRecordedCheckoutAfterSwitch() {
         Fixture f;
         QVERIFY(f.initialize());
@@ -1067,10 +1101,11 @@ class DaemonWorktreeContextTest final : public QObject {
             {{"context_revision", 1},
              {"resource_provenance", "unknown"},
              {"item", QJsonObject{{"type", "agentMessage"}, {"text", text}}}});
-        QVERIFY(!f.call("session.resource.resolve", "reply-only",
-                        {{"event_cursor", cursor}, {"path", foreignPath}})
-                     .value("ok")
-                     .toBool());
+        // The reply's own link grants that one file, read-only, before any tool touched it.
+        const auto replyOnly = f.call("session.resource.resolve", "reply-only",
+                                      {{"event_cursor", cursor}, {"path", foreignPath}});
+        QVERIFY2(replyOnly.value("ok").toBool(), qPrintable(replyOnly["error_message"].toString()));
+        QCOMPARE(replyOnly.value("external_file").toString(), foreignPath);
         QVERIFY(f.journal->appendEvent(
                     "conversation", 1, "item.completed",
                     {{"item", QJsonObject{{"type", "fileChange"},

@@ -1048,8 +1048,14 @@ out of it.
 
 An absolute path outside that context can resolve when the same conversation has a
 retained, successfully completed structured tool event recording a read or edit
-of that exact path. A Markdown link, an incomplete or failed tool call, another
-conversation's history, and events inherited by a fork confer no file access.
+of that exact path. A completed agent reply in the same conversation also grants
+each file its own Markdown links name, so a phone opens what the agent points at
+as the desktop does. A link never grants a path that matches the workspace secret
+names (`.env`, private keys, credential files) or lies in a hidden folder of the
+home directory, such as `~/.ssh` or `~/.config`. A reply still streaming, an
+incomplete or failed tool call, another conversation's history, and events
+inherited by a fork confer no file access. A grant covers one file read-only and
+never its folder: the phone cannot list, search or write next to it.
 The file can live in a plain directory. The daemon records canonical paths
 when tool items complete and looks them up by conversation, generation and path,
 without rereading tool output. Existing journals index retained events once on
