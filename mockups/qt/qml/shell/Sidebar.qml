@@ -240,6 +240,7 @@ Rectangle {
 
             Repeater {
                 model: [
+                    { id: "attention", text: "Attention", icon: "view-list" },
                     // Approved brand reference specimens.
                     { id: "brand", text: "Brand", icon: "palette" }
                 ]
@@ -250,10 +251,16 @@ Rectangle {
                     font.weight: Font.Medium
                     text: modelData.text
                     iconName: modelData.icon
-                    count: modelData.count || -1
+                    objectName: "nav-" + modelData.id
+                    count: modelData.id === "attention" ? sidebar.window.flows.attention.counts("").total || -1 : -1
                     checkable: false
                     checked: sidebar.window.screen === modelData.id
-                    onClicked: sidebar.window.showScreen(modelData.id)
+                    onClicked: {
+                        if (modelData.id === "attention")
+                            sidebar.window.navigator.openInbox("", "")
+                        else
+                            sidebar.window.showScreen(modelData.id)
+                    }
                 }
             }
         }
@@ -386,6 +393,8 @@ Rectangle {
                                                         FaifoTheme.ConversationStatus.AwaitingReply,
                                                         FaifoTheme.ConversationStatus.Error].includes(statusOf(c))
                                                        || (!!c.unread && statusOf(c) === FaifoTheme.ConversationStatus.Completed)).length
+                            attention: sidebar.window.flows.attention.counts(repo.modelData.name)
+                            onAttentionRequested: group => sidebar.window.navigator.openInbox(repo.modelData.name, group)
                             onToggled: expanded => {
                                 const next = Object.assign({}, sidebar.expanded)
                                 next[repo.modelData.name] = expanded
@@ -472,7 +481,7 @@ Rectangle {
                                     SidebarRow {
                                         id: row
                                         required property var modelData
-                                        unread: !!modelData.unread
+                                        unread: !!modelData.unread && sidebar.window.flows.attention.hasResult(repo.modelData.name, modelData.number)
                                         detail: modelData.from ? "from " + modelData.from : ""
                                         objectName: "conversation-" + modelData.number
                                         x: sidebar.inset

@@ -15,6 +15,8 @@ QtObject {
     property string machine: ""
     property string group: ""
     property var log: []
+    // What the user answered, by decision; a conversation shows it after its question.
+    property var answered: ({})
     readonly property var groups: [
         { id: "reply", title: "Needs a reply" },
         { id: "check", title: "To check" },
@@ -39,7 +41,7 @@ QtObject {
 
     function load(state) {
         items = Data.attention
-        seen = ({}); offline = ({}); repo = ""; machine = ""; group = ""; log = []
+        seen = ({}); offline = ({}); answered = ({}); repo = ""; machine = ""; group = ""; log = []
         if (state === "offline" || state === "reconnected") disconnect(Data.linux, "14:02")
         if (state === "reconnected") reconnect(Data.linux)
         if (state === "empty") items = []
@@ -64,7 +66,9 @@ QtObject {
     }
     function find(key) { return entries.find(e => e.key === key) || null }
     // The entry a conversation shows as a card, because its transcript does not hold the fact.
-    function cardFor(number) { return entries.find(e => e.conversation === number && e.card) || null }
+    function cardFor(repoName, number) {
+        return entries.find(e => e.repo === repoName && e.conversation === number && e.card) || null
+    }
     function show(repoName, groupId) { repo = repoName || ""; machine = ""; group = groupId || "" }
 
     // Opening an entry clears its unread mark. Only a finished result leaves the list with it.
@@ -77,9 +81,24 @@ QtObject {
         if (entry.group === "done") items = items.filter(i => keyOf(i) !== key)
         return entry
     }
+    // Opening a conversation reads what it holds. A team's decision is on the team's page, so
+    // its entry stays unread.
+    function viewConversation(repoName, number) {
+        for (const e of entries.filter(e => e.repo === repoName && e.conversation === number && !e.team))
+            view(e.key)
+    }
+    function hasResult(repoName, number) {
+        return entries.some(e => e.group === "done" && e.repo === repoName && e.conversation === number)
+    }
+    function answersOf(number) {
+        return Object.keys(answered).map(id => answered[id]).filter(a => a.card && a.conversation === number)
+    }
     function answer(decisionId, option) {
         const entry = entries.find(e => e.decisionId === decisionId)
         if (!entry || !String(option || "").trim() || offline[entry.machine]) return false
+        const next = Object.assign({}, answered)
+        next[decisionId] = { option: String(option).trim(), title: entry.title, conversation: entry.conversation, card: !!entry.card }
+        answered = next
         items = items.filter(i => i.decisionId !== decisionId)
         log = log.concat([decisionId + ": " + option])
         return true

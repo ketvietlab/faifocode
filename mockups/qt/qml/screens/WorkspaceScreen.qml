@@ -124,6 +124,7 @@ Item {
         detailsPane.openContent(kind)
         detailsOpen = true
     }
+    function showTranscriptEnd() { showEnd.restart() }
     function showAllPullRequests() { detailsPane.showAllPullRequests() }
     function openContentDemo(kind) {
         contentSession.tabs = []; contentSession.currentId = ""; contentSession.terminalSerial = 0
@@ -150,6 +151,7 @@ Item {
         const keepPullRequests = detailsOpen && detailsTab === "pullRequests"
         detailsOpen = false
         syncPlan()
+        ensureReview()
         if (keepPullRequests)
             openContent("pullRequests")
     }
@@ -182,8 +184,9 @@ Item {
     readonly property real preferredChat: Math.round((wide ? 1.2 : 1) * Math.max(px(320), Math.min(px(400), width * 0.33)))
     readonly property bool explorerShown: editorView && width - paneListWidth - preferredChat - 1 >= minimumContent
     readonly property real explorerWidth: explorerShown ? paneListWidth : 0
-    // Git's change list cannot fold away, so it counts like the explorer.
-    readonly property real sideWidth: gitView ? paneListWidth : explorerWidth
+    // Git's change list folds into a menu over the diff in the same way.
+    readonly property bool changesShown: gitView && width - paneListWidth - preferredChat - 1 >= minimumContent
+    readonly property real sideWidth: gitView ? (changesShown ? paneListWidth : 0) : explorerWidth
     readonly property real chatWidth: Math.max(px(240), Math.min(preferredChat, width - sideWidth - minimumContent - 1))
     readonly property real halfWidth: Math.floor((width - 1) / 2)
     readonly property bool paneVisible: editorView || (detailsOpen && !sideChat)
@@ -215,7 +218,22 @@ Item {
     }
 
     // Git: the worktree's changes and the selected file's diff; Open file goes to the Editor.
+    // The user's notes on that diff go to a conversation (workflows/DiffReviewModel).
+    readonly property var review: window.flows.review
+    readonly property string reviewKey: review.keyFor(window.repository, conversation.worktree)
+    readonly property alias sourceControl: sourceControl
+    function ensureReview() {
+        if (gitView)
+            review.ensure(window.repository, conversation,
+                          Fixtures.gitChanges.concat(Fixtures.gitStaged.map(f => Object.assign({ staged: true }, f))))
+    }
+    onGitViewChanged: ensureReview()
     SourceControlScreen {
+        id: sourceControl
+        listShown: screen.changesShown
+        branch: screen.conversation.worktree
+        review: screen.review
+        reviewKey: screen.reviewKey
         visible: screen.gitView
         y: screen.headerHeight
         width: screen.width - screen.chatWidth - 1
@@ -249,6 +267,13 @@ Item {
                              * Math.max(0, scroll.contentItem.contentHeight - scroll.height)
             }
 
+            // After the layout has settled, as the app scrolls to a new message.
+            Timer {
+                id: showEnd
+                interval: 60
+                onTriggered: scroll.contentItem.contentY = Math.max(0, scroll.contentItem.contentHeight - scroll.height)
+            }
+
             Column {
                 width: scroll.availableWidth
                 Loader {
@@ -278,6 +303,15 @@ Item {
                     reportOpen: screen.paneVisible && screen.detailsTab === "report"
                     conversation: screen.conversation
                     onOpenDetails: tab => screen.openContent(tab)
+                }
+                WorkflowTranscript {
+                    id: workflowTranscript
+                    visible: transcript.visible && implicitHeight > 0
+                    width: parent.width
+                    window: screen.window
+                    conversation: screen.conversation
+                    // What the user just sent or opened is at the end; show it.
+                    onGrew: showEnd.restart()
                 }
             }
         }

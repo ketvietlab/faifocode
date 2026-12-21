@@ -44,13 +44,21 @@ QtObject {
             finishSending()
         }
     }
-    // A worktree without review data of its own: its conversation is the one to write to.
-    function ensure(worktree, repo, files, conversation) {
-        if (sets[worktree]) return
+    // Branch names repeat across repositories; the story's repository keeps the plain name.
+    function keyFor(repo, branch) { return repo === Data.reviewSet.repo ? branch : repo + "/" + branch }
+    // A worktree without review data of its own takes the given files. Every conversation that
+    // opens its diff can get the notes; the last one that did is the target until the user picks.
+    function ensure(repo, conversation, files) {
+        const key = keyFor(repo, conversation.worktree)
+        const known = sets[key]
+        const target = { number: conversation.number, title: conversation.title, role: "This conversation", busy: false }
+        if (known && (known.review || locked(key))) return
+        const targets = known ? known.targets : []
         const next = Object.assign({}, sets)
-        next[worktree] = { worktree: worktree, repo: repo, task: "", request: 0, version: "first", files: files,
-            owner: conversation.number, target: conversation.number, review: null,
-            targets: [{ number: conversation.number, title: conversation.title, role: "This conversation", busy: false }] }
+        next[key] = Object.assign({ worktree: key, repo: repo, task: "", request: 0, version: "first", files: files, review: null },
+                                  known || {}, { owner: target.number, target: target.number,
+                                  targets: [target].concat(targets.filter(t => t.number !== target.number)
+                                                                  .map(t => Object.assign({}, t, { role: "Same worktree" }))) })
         sets = next
     }
     function setOf(worktree) { return sets[worktree] || null }
@@ -186,9 +194,10 @@ QtObject {
             return
         }
         const inbox = received[batch.target] || []
+        const busy = !!(setOf(worktree).targets.find(t => t.number === batch.target) || {}).busy
         if (!inbox.some(b => b.id === batch.id)) {
             const next = Object.assign({}, received)
-            next[batch.target] = inbox.concat([{ id: batch.id, worktree: worktree, text: batch.text, count: batch.notes.length }])
+            next[batch.target] = inbox.concat([{ id: batch.id, worktree: worktree, text: batch.text, count: batch.notes.length, queued: busy }])
             received = next
         }
         if (outcome === "lost") {
@@ -198,8 +207,7 @@ QtObject {
         const ids = batch.notes.map(n => n.id)
         notes = notes.filter(n => !ids.includes(n.id))
         setOutgoing(worktree, null)
-        const receipt = { id: batch.id, worktree: worktree, target: batch.target, count: ids.length, text: batch.text,
-                          queued: !!(setOf(worktree).targets.find(t => t.number === batch.target) || {}).busy }
+        const receipt = { id: batch.id, worktree: worktree, target: batch.target, count: ids.length, text: batch.text, queued: busy }
         sent = sent.concat([receipt])
         delivered(worktree, receipt)
     }

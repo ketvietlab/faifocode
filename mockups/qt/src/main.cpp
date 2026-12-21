@@ -16,6 +16,7 @@
 #include "FaifoProfile.h"
 #include "MacTitleBar.h"
 #include "MockController.h"
+#include "WorkflowChecks.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -80,17 +81,6 @@ bool checkDecisionKeys(QQuickWindow* window) {
                [card] { return card->property("status").toString() == QStringLiteral("answered"); },
                1200) &&
            card->property("response") == card->property("decline");
-}
-
-QQuickItem* findVisibleItem(QQuickItem* root, const QString& name) {
-    if (!root->isVisible())
-        return nullptr;
-    if (root->objectName() == name)
-        return root;
-    for (auto* child : root->childItems())
-        if (auto* match = findVisibleItem(child, name))
-            return match;
-    return nullptr;
 }
 
 bool checkPullRequestRow(QQuickWindow* window, int number, bool wraps = false) {
@@ -446,19 +436,21 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(
             1200, window,
             [window, evidenceValid, checkLanguage, checkDecision, checkRequests,
-             checkNarrowRequestRows] {
+             checkNarrowRequestRows, flowScreen = controller.initialScreen,
+             flowState = controller.initialState] {
                 const bool languageValid = !checkLanguage || checkTeamLanguages(window);
                 const bool decisionValid = !checkDecision || checkDecisionKeys(window);
                 const bool requestsValid =
                     (!checkRequests || checkPullRequests(window)) &&
                     (!checkNarrowRequestRows ||
                      (checkPullRequestRow(window, 418) && checkPullRequestRow(window, 421, true)));
+                const bool workflowValid = checkWorkflow(window, flowScreen, flowState);
                 if (!decisionValid)
                     qWarning("Decision fixture keyboard check failed");
                 if (!requestsValid)
                     qWarning("Pull requests fixture interaction check failed");
                 QApplication::exit(evidenceValid() && languageValid && decisionValid &&
-                                           requestsValid && qmlProblems == 0
+                                           requestsValid && workflowValid && qmlProblems == 0
                                        ? 0
                                        : 1);
             });

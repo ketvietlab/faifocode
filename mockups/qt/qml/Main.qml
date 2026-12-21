@@ -39,12 +39,27 @@ Basic.ApplicationWindow {
         "connections/expired", "connections/sign-in", "settings", "settings/typography", "settings/account",
         "settings/browser", "settings/computer", "settings/providers", "settings/archived",
         "settings/updates", "settings/storage", "workspace/storage-warning", "atlas", "atlas/sync", "mobile-picker", "workspace/compact",
+        // The review, attention, pull request, worktree and rewind flows (workflows/WorkflowStore).
+        "workspace/review", "workspace/review-drafts", "workspace/review-changed", "workspace/review-failed",
+        "workspace/review-unconfirmed", "workspace/review-sent",
+        "attention", "attention/offline", "attention/reconnected", "attention/empty",
         // Provider setup (Fixtures.providerSetup): the provider cannot start a turn, or ended one.
         "workspace/setup-cli-missing", "workspace/setup-cli-outdated", "workspace/setup-signed-out",
         "workspace/setup-claude-signed-out", "workspace/setup-sidecar-missing", "workspace/setup-expired",
         "workspace/setup-key-rejected", "workspace/setup-limit", "workspace/setup-capacity",
         "workspace/setup-plan-blocked", "settings/providers-setup"
     ]
+    // One store for those flows, so what happens in one shows in the others.
+    readonly property WorkflowStore flows: WorkflowStore {}
+    Connections {
+        target: app.flows.review
+        function onDelivered(worktree, batch) {
+            app.notify((batch.count === 1 ? "1 note" : batch.count + " notes") + " sent to @agent/" + batch.target)
+        }
+    }
+    readonly property WorkflowNavigator navigator: WorkflowNavigator {
+        app: app; store: app.flows; workspace: workspace; teams: teams
+    }
     readonly property string planningState: workspace.planState
     function planStatus(number, fallback) { return workspace.planStatus(number, fallback) }
     property string screen: "workspace"
@@ -170,8 +185,9 @@ Basic.ApplicationWindow {
         const fixture = Fixtures.repositories.find(r => r.name === repository)
         return (fixture ? fixture.conversations : []).concat(started[repository] || [])
     }
-    function findConversation(number) {
-        for (const r of Fixtures.repositories) {
+    // Fixture numbers can repeat across repositories; name the repository to be exact.
+    function findConversation(number, repositoryName) {
+        for (const r of Fixtures.repositories.filter(r => !repositoryName || r.name === repositoryName)) {
             const match = conversationsOf(r.name).find(c => c.number === number)
             if (match)
                 return { repository: r.name, conversation: match }
@@ -469,6 +485,14 @@ Basic.ApplicationWindow {
         // that view of a conversation.
         if (name === "workspace" && state)
             workspace.viewModes = ({})
+        if (name === "workspace" && navigator.workspaceFlows.includes(state.split("-")[0])) {
+            setCompact(false)
+            workspace.detailsOpen = false
+            navigator.showFlow(state)
+            return
+        }
+        if (name === "attention")
+            flows.load("attention", state)
         if (name === "workspace" && state.startsWith("pull-requests")) {
             setCompact(false)
             const number = state === "pull-requests-empty" ? "9410"
@@ -582,9 +606,14 @@ Basic.ApplicationWindow {
         screen = name
     }
 
+    function repositoryOf(number) {
+        const found = findConversation(number)
+        return found ? found.repository : ""
+    }
     function openConversation(repositoryName, item) {
         repository = repositoryName
         conversation = item
+        flows.attention.viewConversation(repositoryName, item.number)
         screen = "workspace"
     }
 
@@ -727,6 +756,7 @@ Basic.ApplicationWindow {
             FaifoMenuItem { text: "Editor View"; onTriggered: app.openView("editor") }
             FaifoMenuItem { text: "Chat View"; onTriggered: app.openView("chat") }
             FaifoMenuItem { text: "Connections"; onTriggered: app.showScreen("connections") }
+            FaifoMenuItem { text: "Attention"; iconName: "view-list"; onTriggered: navigator.openInbox("", "") }
             FaifoMenuSeparator {}
             FaifoMenuItem { text: "Schedules…"; shortcut: "⇧⌘J"; iconName: "clock"; onTriggered: app.openSchedules() }
         }
@@ -782,7 +812,7 @@ Basic.ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: ["workspace", "editor", "changes", "connections", "settings",
-                               "atlas", "mobile-picker", "teams", "brand"].indexOf(app.screen)
+                               "atlas", "mobile-picker", "teams", "brand", "attention"].indexOf(app.screen)
 
                 WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
                 EditorScreen { id: editor; window: app }
@@ -793,6 +823,7 @@ Basic.ApplicationWindow {
                 MobilePickerScreen { window: app }
                 TeamsScreen { id: teams; window: app }
                 BrandScreen { }
+                AttentionScreen { window: app }
             }
         }
     }

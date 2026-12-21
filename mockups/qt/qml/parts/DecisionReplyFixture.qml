@@ -13,6 +13,7 @@ Column {
     readonly property string allowLabel: fixture === "long" ? "Allow both merges into integration" : "Allow both merges"
     readonly property string allow: "You may merge #41 and #42 into integration in Cinder Trail."
     readonly property string decline: "Do not merge #41 or #42 into integration in Cinder Trail."
+    signal answered(string text)
     spacing: FaifoTheme.px(12, FaifoTheme.zoom)
 
     function reset() {
@@ -34,7 +35,7 @@ Column {
     Timer {
         id: sendTimer
         interval: 500
-        onTriggered: root.status = "answered"
+        onTriggered: { root.status = "answered"; root.answered(root.response) }
     }
 
     Text {

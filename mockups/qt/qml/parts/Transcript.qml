@@ -304,10 +304,12 @@ Item {
 
         FaifoQuestionCard {
             visible: transcript.kind === "report" && !transcript.datasetAnswered
+                     && !transcript.window.flows.attention.answered["D-1"]
             width: parent.width
             question: Fixtures.datasetQuestion
             FaifoChoice {
                 width: parent.width
+                id: bundledDataset
                 kind: FaifoTheme.ToggleKind.Radio
                 checked: true
                 text: "Bundled trail dataset"
@@ -324,6 +326,7 @@ Item {
                 variant: FaifoTheme.ButtonVariant.Primary
                 onClicked: {
                     transcript.datasetAnswered = true
+                    transcript.window.navigator.answerDecision("D-1", bundledDataset.checked ? "Bundled trail dataset" : "Full QA dataset")
                     transcript.window.notify("Dataset selected · the turn can continue")
                 }
             }
@@ -334,7 +337,10 @@ Item {
             active: transcript.kind === "decision"
             visible: active
             width: parent.width
-            sourceComponent: DecisionReplyFixture { fixture: transcript.decisionFixture }
+            sourceComponent: DecisionReplyFixture {
+                fixture: transcript.decisionFixture
+                onAnswered: text => transcript.window.flows.attention.answer("Q-7124", text)
+            }
         }
 
         // A pending question pauses the turn.
@@ -356,6 +362,7 @@ Item {
                             transcript.questionStep = 1
                         else {
                             transcript.questionStep = 0
+                            transcript.window.flows.attention.answer("Q-3366", "Answered in the conversation")
                             transcript.window.notify("Answers sent · the turn continues")
                         }
                     }
@@ -395,7 +402,10 @@ Item {
             message: "Codex did not answer for 60 seconds. Your message and the work so far are kept."
             actionText: "Retry"
             actionIcon: "refresh"
-            onActionTriggered: transcript.window.notify("Retrying the turn")
+            onActionTriggered: {
+                transcript.window.flows.attention.resolve("a-6120")
+                transcript.window.notify("Retrying the turn")
+            }
         }
     }
 }

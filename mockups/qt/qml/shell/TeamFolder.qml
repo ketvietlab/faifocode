@@ -243,7 +243,7 @@ Column {
                     objectName: "member-" + modelData.number
                     required property var modelData
                     readonly property var item: folder.conversation(modelData.number)
-                    unread: !!item.unread
+                    unread: !!item.unread && window.flows.attention.hasResult(window.repositoryOf(item.number), item.number)
                     detail: item.from ? "from " + item.from : ""
                     width: folder.width
                     indent: folder.rowLeft
