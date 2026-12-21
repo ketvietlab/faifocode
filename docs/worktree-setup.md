@@ -74,27 +74,33 @@ The commands themselves run on the worktree's files as they are, so a script suc
 The dialog shows the source, the machine or the Runner label, the folder and every command. The
 approval is for exactly that, together with the content of the files in `setup.files` and of the
 scripts the commands name (`sh scripts/generate.sh`, `./build.sh`), and of `package.json`, a
-`Makefile` or a `justfile` when a command uses its tool. When any of it changes, also while the
-run waits for its turn, nothing runs and FaifoCode asks again.
+`Makefile` or a `justfile` when a command uses its tool. Where a link leads counts as well: a
+command that goes through `selected` asks again once `selected` leads to another folder, even when
+the files there are the same. When any of it changes, also while the run waits for its turn,
+nothing runs and FaifoCode asks again.
 
-Quotes, `sh -c '…'`, `python -m`, `$PWD`, `$HOME` and a `cd` or `make -C` to another folder are
-followed, through `&&`, `||` and `( … )` as the shell does. A loop, a condition, a function, `eval`,
-`trap`, `cd -` and `popd` may change folder in any order, so a command that has one of them and could
-leave the worktree by any order of its `cd`s is refused: give the step a `directory`, or move the
-command to a script. A
-script, a program, an input or an output outside the worktree is refused, by an absolute path,
-through `..` or through a link: copy it into the worktree. Installed tools such as
-`/usr/bin/env` and `/dev/null` may be named. On a Runner a script or program at another absolute
-path is refused as well, since it cannot be read from here; that includes this worktree's own
-absolute path, which is another place there. A program in the worktree that is a link to an
-installed tool, such as `.venv/bin/python`, counts as outside: activate the environment instead
-(`. .venv/bin/activate && python …`).
+Quotes, `sh -c '…'`, `$PWD`, `$HOME` and a `cd` or `make -C` to another folder are followed, through
+`&&`, `||` and `( … )` as the shell does. For `python -m a.b` that is `a/b.py` and the `__init__.py`
+and `__main__.py` of its packages, also below a `PYTHONPATH` the command sets. A loop, a condition,
+a function, `eval`, `trap`, `cd -` and `popd` may change folder in any order, so a command that has
+one of them and could leave the worktree by any order of its `cd`s is refused: give the step a
+`directory`, or move the command to a script. A script, a program, an input or an output outside the
+worktree is refused, by an absolute path, through `..` or through a link: copy it into the worktree.
+Installed tools such as `/usr/bin/env` and `/dev/null` may be named. On a Runner a script or program
+at another absolute path is refused as well, since it cannot be read from here; that includes this
+worktree's own absolute path, which is another place there. A program in the worktree that is a link
+to an installed tool, such as `.venv/bin/python`, counts as outside: activate the environment
+instead (`. .venv/bin/activate && python …`).
+
+The machine that runs a step checks its folders again when the step starts: a folder it changes to,
+runs a script in or writes to must be in the worktree, also when an earlier step made it. A link
+that a command makes and then uses itself is not checked in between.
 
 A path that holds another variable or a pattern (`"$DIR/x.sh"`, `scripts/*.sh`), a script that
-starts other scripts, a folder that a loop makes and enters again inside itself, and what a package
-manager downloads are not followed. List a file in
-`setup.files` when a change to it should ask again. Approved commands run with the
-access of your account, or of the Runner's user: approval is not a sandbox.
+starts other scripts, what a script or a module imports, a folder that a loop makes and enters again
+inside itself, and what a package manager downloads are not followed. List a file in `setup.files`
+when a change to it should ask again. Approved commands run with the access of your account, or of
+the Runner's user: approval is not a sandbox.
 
 ## On this machine
 
@@ -104,7 +110,8 @@ it, and opening **Set up or test…** in any conversation of that worktree shows
 
 A step that fails stops the rest. Trying again goes on at that step while the configuration, the
 files, the outputs and the scripts of the finished steps are the same, whether or not Git ignores
-them; choose **Run every setup step again** to start over. Build
+them; choose **Run every setup step again** to start over. A setup that makes a link and changes
+to it runs once more the next time, since the link gives the folder a second name. Build
 and test always run again.
 
 Local setups need macOS or Linux: background commands are not available on Windows yet.
@@ -122,7 +129,10 @@ A file that Git ignores is not in the snapshot. The dialog names those the comma
 A Runner keeps the files earlier runs made. The approval does not cover those, so before the first
 command the script removes from the Runner's copy each file a command names that the snapshot does
 not hold. It keeps one that is as the finished setup left it, or that has the approved content of a
-`setup.files` entry. When one that setup left has changed, setup starts over, and it then also
+`setup.files` entry. A link that the snapshot does not hold goes the same way, wherever it is on
+the path of a file or folder a command names; only the link is removed, never what it leads to. It
+stays when the finished setup left it leading to the same place in the copy. When one that setup
+left has changed, setup starts over, and it then also
 removes an output that holds such a file and nothing of the snapshot, for example `node_modules`. A
 program that build makes and test runs is therefore built each time: choose Build together with
 Test. The

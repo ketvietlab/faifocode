@@ -7,10 +7,17 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <optional>
 
 // Where a command's relative paths start and lead, as the system resolves them.
 namespace faifocode::daemon::setup {
+
+// One name the system reads on the way of a path. No link stands before it: it is where it says.
+struct PathPlace final {
+    QString path; // below the root
+    bool link{false};
+};
 
 class WorktreePaths final {
   public:
@@ -25,6 +32,13 @@ class WorktreePaths final {
     // nullopt behind a link that leads nowhere.
     [[nodiscard]] std::optional<QString> real(const QString& folder, const QString& text) const;
     [[nodiscard]] QString relative(const QString& path) const;
+    // Every place below the root on the way of `path`, which is below the root too, in the order
+    // the system reads them; the last is where it leads. A link that `follows` refuses counts as
+    // not there, so what comes after it keeps its name.
+    [[nodiscard]] QList<PathPlace>
+    places(const QString& path, const std::function<bool(const QString&)>& follows = {}) const;
+    // Where `path` leads, as the driver's `holds` says it: absolute, empty when nothing is there.
+    [[nodiscard]] QString settled(const QString& path) const;
 
   private:
     WorktreeFacts worktree_;

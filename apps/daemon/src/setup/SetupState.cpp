@@ -12,6 +12,7 @@ namespace {
 // As the driver's `seen`: a line for every path the first `steps` setup steps can name.
 QString evidenceDigest(const SetupPlan& plan, const int steps) {
     const QDir root(plan.worktree.root);
+    const WorktreePaths places(plan.worktree);
     QCryptographicHash all(QCryptographicHash::Sha256);
     for (const QStringList& paths : plan.evidence.first(steps))
         for (const QString& path : paths) {
@@ -23,6 +24,12 @@ QString evidenceDigest(const SetupPlan& plan, const int steps) {
                             ? content.result().toHex()
                             : QByteArray();
             }
+            // And where it is when a link leads there.
+            if (const QString place = places.settled(path);
+                !place.isEmpty() && place != plan.worktree.root + u'/' + path)
+                found +=
+                    '=' +
+                    QCryptographicHash::hash(place.toUtf8(), QCryptographicHash::Sha256).toHex();
             all.addData(found + ' ' + path.toUtf8() + '\n');
         }
     return QString::fromLatin1(all.result().toHex());
@@ -34,7 +41,7 @@ QString localStatePath(const WorktreeFacts& worktree) {
     return QDir(worktree.gitDirectory).filePath(QStringLiteral("faifocode-setup"));
 }
 
-// The lines SetupDriver writes: v3, the key, the machine, the finished steps, the digest of what
+// The lines SetupDriver writes: v4, the key, the machine, the finished steps, the digest of what
 // those steps' commands name, then "output " and every output that was there.
 SetupState localState(const SetupPlan& plan) {
     SetupState state{0, plan.setupSteps()};
@@ -44,7 +51,7 @@ SetupState localState(const SetupPlan& plan) {
     if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024)
         return state;
     const QStringList lines = QString::fromUtf8(file.readAll()).split(u'\n');
-    if (lines.size() < 6 || lines.at(0) != u"v3" || lines.at(1) != plan.setupKey)
+    if (lines.size() < 6 || lines.at(0) != u"v4" || lines.at(1) != plan.setupKey)
         return state;
     const WorktreePaths paths(plan.worktree);
     const QString output = QStringLiteral("output ");

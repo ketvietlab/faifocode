@@ -39,7 +39,23 @@ struct PlanFile final {
     // Ignored by Git or below an output, and no listed input: the setup may make it. It is
     // approved as it is before the run, and a step of the run may change it.
     bool product{false};
+    // For a file the snapshot does not hold: its path on a Runner, where a link that Git ignores
+    // is not there.
+    QString there;
     bool operator==(const PlanFile&) const = default;
+};
+
+// A link on the way of a path the commands name. Where it leads is part of the approval: the same
+// command elsewhere is another one.
+struct PlanLink final {
+    QString path; // the link's own place, below the worktree's root
+    // Where it leads, below the root; absolute for a folder outside it, empty when nowhere.
+    QString real;
+    QList<int> steps;
+    bool input{false};   // on the way of a file listed in setup.files
+    bool product{false}; // as for a file
+    // Whether it and what it leads to are where the commands run before the first of them.
+    bool sent{false};
 };
 
 struct SetupPlan final {
@@ -55,6 +71,10 @@ struct SetupPlan final {
     // The canonical directory of each step, below the root; "." is the root.
     QStringList directories;
     QList<PlanFile> files;
+    QList<PlanLink> links;
+    // For each step, the places that must be below the root when it starts, if they are there: the
+    // folders its command changes to, runs programs in or writes in.
+    QList<QStringList> kept;
     // For each setup step, every path its command can name, there or not. Their content when the
     // step finished is part of its evidence, so a script changed later is not taken for done.
     QList<QStringList> evidence;
@@ -63,6 +83,9 @@ struct SetupPlan final {
     // Runner has there came from an earlier run and counts only as finished setup left it.
     QStringList unsent;
     QStringList unsentOutputs;
+    // On a Runner: every place on the way of a path the commands name, parents first, where the
+    // snapshot has no link. A link found there came from an earlier run as well.
+    QStringList crossed;
     std::optional<QStringList> labels;
     bool build{false};
     bool test{false};
@@ -82,6 +105,8 @@ struct SetupPlan final {
 };
 
 [[nodiscard]] SetupPlan buildPlan(const SetupRequest& request);
+// Sets the digest and the setup key from everything else in the plan.
+void sealPlan(SetupPlan& plan);
 // The preview a client shows before anything is approved.
 [[nodiscard]] QJsonObject planJson(const SetupPlan& plan);
 

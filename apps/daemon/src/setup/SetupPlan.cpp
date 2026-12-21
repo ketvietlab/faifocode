@@ -2,14 +2,13 @@
 
 #include "setup/SetupCommand.h"
 #include "setup/SetupFolders.h"
+#include "setup/SetupUsedPaths.h"
 
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QJsonArray>
-#include <QJsonDocument>
 
 #include <algorithm>
 #include <utility>
@@ -19,23 +18,9 @@ namespace {
 constexpr int maximumFiles = 128;
 constexpr int maximumEvidence = 2048;
 constexpr int maximumUnsent = 256;
+constexpr int maximumCrossed = 512;
 constexpr qint64 maximumFileBytes = 16 * 1024 * 1024;
 constexpr qint64 maximumTotalBytes = 64 * 1024 * 1024;
-
-QString digestOf(const QJsonObject& facts) {
-    return QString::fromLatin1(
-        QCryptographicHash::hash(QJsonDocument(facts).toJson(QJsonDocument::Compact),
-                                 QCryptographicHash::Sha256)
-            .toHex());
-}
-
-bool inside(const QString& root, const QString& path) {
-    return path == root || path.startsWith(root + u'/');
-}
-
-QString joined(const QString& directory, const QString& path) {
-    return QDir::cleanPath(directory == u"." ? path : directory + u'/' + path);
-}
 
 // A program installed on the machine, such as /usr/bin/env: the command shows it, and it is no
 // script of the repository's.
@@ -47,11 +32,6 @@ bool isInstalledTool(const QString& path) {
     return folders.contains(path.section(u'/', -2, -2)) &&
            std::any_of(places.cbegin(), places.cend(),
                        [&](const QString& place) { return path.startsWith(place); });
-}
-
-bool hasControlCharacter(const QString& path) {
-    return std::any_of(path.cbegin(), path.cend(),
-                       [](const QChar c) { return c.category() == QChar::Other_Control; });
 }
 
 // The name of `path` as its folder lists it. A file system that ignores case finds one Makefile
@@ -94,9 +74,10 @@ class Planner final {
                           QStringLiteral("This folder is not the root of a Git worktree."));
         plan_.worktree = *worktree;
         paths_.emplace(plan_.worktree);
+        used_.emplace(plan_, *paths_);
         if (!readConfig() || !collectSteps() || !collectFiles())
             return plan_;
-        seal();
+        sealPlan(plan_);
         return plan_;
     }
 
@@ -198,12 +179,11 @@ class Planner final {
         if (found != index_.cend())
             return plan_.files[*found];
         index_.insert(path, plan_.files.size());
-        plan_.files.append(PlanFile{path, PlanFile::State::Absent, {}, {}, false, false});
+        plan_.files.append(PlanFile{path, PlanFile::State::Absent, {}, {}, false, false, {}});
         return plan_.files.last();
     }
 
     bool collectFiles() {
-        const QString& root = plan_.worktree.root;
         for (const QString& path : std::as_const(plan_.config.files))
             fileAt(path).input = true;
         for (int i = 0; i < plan_.steps.size(); ++i)
@@ -212,12 +192,25 @@ class Planner final {
         qsizetype evidence = 0;
         for (const QStringList& paths : std::as_const(plan_.evidence))
             evidence += paths.size();
-        if (plan_.files.size() > maximumFiles || evidence > maximumEvidence ||
-            plan_.unsent.size() + plan_.files.size() > maximumUnsent)
-            return refused(
-                QStringLiteral("too_many_files"),
-                QStringLiteral("The commands name more than %1 files.").arg(maximumFiles));
-        return readFiles();
+        for (const QString& path : std::as_const(plan_.config.files))
+            used_->use(path, -1);
+        for (const QString& output : std::as_const(plan_.config.outputs))
+            used_->use(output, -1);
+        if (plan_.files.size() > maximumFiles || plan_.links.size() > maximumFiles ||
+            evidence > maximumEvidence)
+            return tooManyFiles();
+        if (!used_->readIgnored())
+            return gitFailed();
+        if (!readFiles())
+            return false;
+        if (!used_->finish())
+            return gitFailed();
+        return (plan_.unsent.size() <= maximumUnsent && plan_.crossed.size() <= maximumCrossed) ||
+               tooManyFiles();
+    }
+    bool tooManyFiles() {
+        return refused(QStringLiteral("too_many_files"),
+                       QStringLiteral("The commands name more than %1 files.").arg(maximumFiles));
     }
 
     bool leadsOut(const int step, const QString& word) {
@@ -268,6 +261,13 @@ class Planner final {
                                .arg(plan_.steps.at(step).name),
                            plan_.steps.at(step).line);
         evidence_.clear();
+        kept_.clear();
+        for (const QString& folder : folders.all) {
+            if (hasControlCharacter(folder))
+                return unsupportedName();
+            remember(folder, step);
+            keep(folder);
+        }
         QList<std::pair<CommandWord, QStringList>> seen;
         for (qsizetype i = 0; i < words.size(); ++i) {
             const CommandWord& word = words.at(i);
@@ -280,6 +280,7 @@ class Planner final {
         }
         if (step < plan_.setupSteps())
             plan_.evidence.append(evidence_);
+        plan_.kept.append(kept_);
         return true;
     }
 
@@ -312,7 +313,19 @@ class Planner final {
                                         !(plan_.remote() && (word.command || word.script));
             if (word.written || !mere)
                 return leadsOut(step, word.text);
+            if (place.isDir())
+                used_->use(paths_->named(folder, word.text), step);
         }
+        for (const QString& folder : used)
+            if (staysFrom(folder) && (word.written || word.command || word.script)) {
+                const QString path = paths_->named(folder, word.text);
+                if (path.contains(u'/'))
+                    keep(path.section(u'/', 0, -2));
+                // A program made by an earlier step may be a link to an installed one.
+                if (word.written || word.script)
+                    keep(path);
+                used_->use(path, step);
+            }
         if (word.written)
             return true; // not read: it only has to stay in the worktree
 
@@ -321,27 +334,27 @@ class Planner final {
             if (!staysFrom(folder))
                 continue;
             for (const QString& implied : impliedFiles(word.text.section(u'/', -1))) {
-                const QString read = joined(folder, implied);
-                remember(read);
+                const QString read = joinedPath(folder, implied);
+                remember(read, step);
                 const QFileInfo file(root.filePath(read));
                 const QString listed = file.isFile() ? listedName(file.filePath()) : QString();
                 if (!listed.isEmpty())
-                    name(joined(folder, listed), step);
+                    name(joinedPath(folder, listed), step);
                 if (listed != implied)
-                    miss(read);
+                    used_->miss(read);
             }
             const QString path = paths_->named(folder, word.text);
-            remember(path);
+            remember(path, step);
             if (word.text.contains(QStringLiteral("..")))
                 // After a linked folder the name says another place than the system finds.
                 if (const QString real = paths_->relative(*paths_->real(folder, word.text));
                     real != path) {
-                    remember(real);
+                    remember(real, step);
                     if (QFileInfo(root.filePath(real)).isFile()) {
                         name(real, step);
                         there = true;
                     } else if (!root.exists(real)) {
-                        miss(real);
+                        used_->miss(real);
                     }
                 }
             const QFileInfo target(root.filePath(path));
@@ -351,7 +364,7 @@ class Planner final {
                 there = true;
                 name(path, step);
             } else if (word.script || word.text.contains(u'/') || word.text.contains(u'.')) {
-                miss(path);
+                used_->miss(path);
             }
         }
         // A bare word is a file only when it is there; a path is one either way.
@@ -366,16 +379,16 @@ class Planner final {
         return true;
     }
 
-    void remember(const QString& path) {
-        if (!evidence_.contains(path) && !hasControlCharacter(path))
-            evidence_.append(path);
+    void remember(const QString& path, const int step) {
+        if (evidence_.contains(path) || hasControlCharacter(path))
+            return;
+        evidence_.append(path);
+        used_->use(path, step);
     }
-    // Not here, but a Runner may have one from an earlier run.
-    void miss(const QString& path) {
-        if (plan_.remote() && !plan_.unsent.contains(path) && !hasControlCharacter(path))
-            plan_.unsent.append(path);
+    void keep(const QString& path) {
+        if (path != u"." && !kept_.contains(path) && !hasControlCharacter(path))
+            kept_.append(path);
     }
-
     static bool hasSpace(const QString& text) {
         return std::any_of(text.cbegin(), text.cend(), [](const QChar c) { return c.isSpace(); });
     }
@@ -386,29 +399,22 @@ class Planner final {
             file.steps.append(step);
     }
 
-    // Git takes no path through a linked folder, only the one it leads to.
-    [[nodiscard]] QString asGitNames(const QString& path) const {
-        const auto folder = paths_->real(QStringLiteral("."), path.section(u'/', 0, -2));
-        return folder && paths_->holds(*folder)
-                   ? joined(paths_->relative(*folder), path.section(u'/', -1))
-                   : path;
+    bool unsupportedName() {
+        return refused(QStringLiteral("unsupported_name"),
+                       QStringLiteral("A file the commands use has a line break or another "
+                                      "control character in its name."));
+    }
+    bool gitFailed() {
+        return refused(QStringLiteral("git_unavailable"),
+                       QStringLiteral("Git could not check this worktree's files."));
     }
 
     bool readFiles() {
         const QString& root = plan_.worktree.root;
-        QStringList paths;
-        for (const PlanFile& file : std::as_const(plan_.files))
-            paths.append(asGitNames(file.path));
-        const auto ignored = ignoredPaths(plan_.worktree, paths);
-        if (!ignored)
-            return refused(QStringLiteral("git_unavailable"),
-                           QStringLiteral("Git could not check this worktree's files."));
         qint64 total = 0;
         for (PlanFile& file : plan_.files) {
             if (hasControlCharacter(file.path))
-                return refused(QStringLiteral("unsupported_name"),
-                               QStringLiteral("A file the commands use has a line break or another "
-                                              "control character in its name."));
+                return unsupportedName();
             const QFileInfo info(QDir(root).filePath(file.path));
             const QString canonical = info.canonicalFilePath();
             if (canonical.isEmpty() && info.isSymLink())
@@ -417,17 +423,12 @@ class Planner final {
             if (!canonical.isEmpty() && !paths_->holds(canonical))
                 return refused(QStringLiteral("outside_worktree"),
                                QStringLiteral("%1 leads out of this worktree.").arg(file.path));
-            const bool ignoredByGit = ignored->contains(asGitNames(file.path));
-            const bool unsent = plan_.remote() && ignoredByGit;
-            const auto& outputs = plan_.config.outputs;
-            file.product = !file.input &&
-                           (ignoredByGit ||
-                            std::any_of(outputs.cbegin(), outputs.cend(),
-                                        [&](const QString& o) { return inside(o, file.path); }));
+            const bool unsent = plan_.remote() && !used_->isSent(file.path);
+            file.product = !file.input && used_->isProduct(file.path);
             if (unsent)
                 file.state = PlanFile::State::Ignored;
-            if (unsent || canonical.isEmpty())
-                miss(file.path);
+            if (plan_.remote() && (unsent || canonical.isEmpty()))
+                file.there = used_->leaveOut(file.path);
             // A listed input still decides whether an approval and a finished setup hold.
             if (canonical.isEmpty() || (unsent && !file.input))
                 continue;
@@ -449,76 +450,15 @@ class Planner final {
                 file.state = PlanFile::State::Present;
             file.sha256 = QString::fromLatin1(hash.result().toHex());
         }
-        for (const QString& output : plan_.config.outputs) {
-            if (std::none_of(plan_.unsent.cbegin(), plan_.unsent.cend(), [&](const QString& path) {
-                    return path != output && inside(output, path);
-                }))
-                continue;
-            const auto own = hasOwnFiles(plan_.worktree, asGitNames(output));
-            if (!own)
-                return refused(QStringLiteral("git_unavailable"),
-                               QStringLiteral("Git could not check this worktree's files."));
-            if (!*own)
-                plan_.unsentOutputs.append(output);
-        }
         return true;
-    }
-
-    [[nodiscard]] QJsonObject stepFacts(const int i) const {
-        const SetupStep& step = plan_.steps.at(i);
-        return {{QStringLiteral("section"), step.section},
-                {QStringLiteral("name"), step.name},
-                {QStringLiteral("run"), step.run},
-                {QStringLiteral("directory"), plan_.directories.at(i)}};
-    }
-
-    void seal() {
-        QJsonArray steps;
-        QJsonArray setupSteps;
-        for (int i = 0; i < plan_.steps.size(); ++i) {
-            steps.append(stepFacts(i));
-            if (i < plan_.setupSteps())
-                setupSteps.append(stepFacts(i));
-        }
-        QJsonArray files;
-        QJsonArray setupFiles;
-        for (const PlanFile& file : std::as_const(plan_.files)) {
-            const QJsonObject facts{{QStringLiteral("path"), file.path},
-                                    {QStringLiteral("state"), static_cast<int>(file.state)},
-                                    {QStringLiteral("sha256"), file.sha256}};
-            files.append(facts);
-            bool ofSetup = file.input;
-            for (const int step : file.steps)
-                ofSetup = ofSetup || step < plan_.setupSteps();
-            if (ofSetup && !file.product)
-                setupFiles.append(facts);
-        }
-        const QJsonArray outputs = QJsonArray::fromStringList(plan_.config.outputs);
-        plan_.setupKey = digestOf({{QStringLiteral("format"), 1},
-                                   {QStringLiteral("identity"), plan_.worktree.identity},
-                                   {QStringLiteral("steps"), setupSteps},
-                                   {QStringLiteral("files"), setupFiles},
-                                   {QStringLiteral("outputs"), outputs}});
-        plan_.digest =
-            digestOf({{QStringLiteral("format"), 1},
-                      {QStringLiteral("repository"), plan_.worktree.repository},
-                      {QStringLiteral("worktree"), plan_.worktree.root},
-                      {QStringLiteral("identity"), plan_.worktree.identity},
-                      {QStringLiteral("ref"), plan_.base->ref},
-                      {QStringLiteral("config"), plan_.configBlob},
-                      {QStringLiteral("timeout"), plan_.config.timeoutMinutes},
-                      {QStringLiteral("steps"), steps},
-                      {QStringLiteral("files"), files},
-                      {QStringLiteral("outputs"), outputs},
-                      {QStringLiteral("runner"),
-                       plan_.labels ? QJsonValue(QJsonArray::fromStringList(*plan_.labels))
-                                    : QJsonValue(false)}});
     }
 
     const SetupRequest& request_;
     SetupPlan plan_;
     std::optional<WorktreePaths> paths_;
+    std::optional<UsedPaths> used_;
     QStringList evidence_; // of the step being read
+    QStringList kept_;     // as well
     QHash<QString, qsizetype> index_;
 };
 

@@ -9,6 +9,7 @@
 namespace faifocode::daemon::setup {
 namespace {
 constexpr int maximumFolders = 32;
+constexpr int maximumLinks = 40; // as many as a system follows
 
 bool inside(const QString& root, const QString& path) {
     return path == root || path.startsWith(root + u'/');
@@ -257,6 +258,60 @@ std::optional<QString> WorktreePaths::real(const QString& folder, const QString&
         place = found.isEmpty() ? next.filePath() : found;
     }
     return place;
+}
+
+QList<PathPlace> WorktreePaths::places(const QString& path,
+                                       const std::function<bool(const QString&)>& follows) const {
+    QList<PathPlace> found;
+    QStringList rest = path.split(u'/');
+    QString place = worktree_.root;
+    bool named = false; // behind a link that is not followed only names are left
+    for (int links = 0; !rest.isEmpty();) {
+        const QString part = rest.takeFirst();
+        if (part.isEmpty() || part == u".")
+            continue;
+        if (part == u"..") {
+            place = place.section(u'/', 0, -2);
+            continue;
+        }
+        const QString next = place + u'/' + part;
+        const bool below = next != worktree_.root && inside(worktree_.root, next);
+        const QFileInfo info(next);
+        bool link = !named && info.isSymbolicLink();
+        if (link && below && follows && !follows(relative(next))) {
+            named = true;
+            link = false;
+        }
+        if (below)
+            found.append({relative(next), link});
+        if (!link) {
+            place = next;
+            continue;
+        }
+        if (++links > maximumLinks)
+            break;
+        const QString target = info.readSymLink();
+        if (QDir::isAbsolutePath(target))
+            place.clear();
+        rest = target.split(u'/') + rest;
+    }
+    return found;
+}
+
+QString WorktreePaths::settled(const QString& path) const {
+    QString place = worktree_.root + u'/' + path;
+    for (int links = 0; QFileInfo(place).isSymbolicLink();) {
+        if (++links > maximumLinks)
+            return {};
+        const QString target = QFileInfo(place).readSymLink();
+        place = QDir::isAbsolutePath(target) ? target : place.section(u'/', 0, -2) + u'/' + target;
+    }
+    const QFileInfo info(place);
+    if (!info.exists())
+        return {};
+    return info.isDir() ? info.canonicalFilePath()
+                        : QFileInfo(place.section(u'/', 0, -2) + u'/').canonicalFilePath() + u'/' +
+                              place.section(u'/', -1);
 }
 
 CommandFolders foldersOf(const WorktreePaths& paths, const QString& start,

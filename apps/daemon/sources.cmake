@@ -81,7 +81,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/setup/SetupPlan.cpp
     src/setup/SetupPlan.h
     src/setup/SetupPlanJson.cpp
+    src/setup/SetupSeal.cpp
     src/setup/SetupState.cpp
+    src/setup/SetupUsedPaths.cpp
+    src/setup/SetupUsedPaths.h
     src/setup/SetupYaml.cpp
     src/setup/SetupYaml.h
     src/runtime/SessionHostManagedTasks.cpp

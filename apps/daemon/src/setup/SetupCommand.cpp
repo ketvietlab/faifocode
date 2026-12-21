@@ -3,6 +3,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode::daemon::setup {
@@ -26,16 +27,35 @@ bool runsOutOfOrder(const QString& word) {
     return words.contains(word);
 }
 
+bool isPython(const QString& program) { return program.startsWith(QStringLiteral("python")); }
+
 // Programs whose first argument is a script to run.
 bool interprets(const QString& program) {
     static const QStringList programs{"sh",   "bash", "dash", "zsh",  "ksh",  ".",   "source",
                                       "node", "deno", "bun",  "ruby", "perl", "php", "osascript"};
-    return programs.contains(program) || program.startsWith(QStringLiteral("python"));
+    return programs.contains(program) || isPython(program);
 }
 
 bool isName(const QStringView text) {
     static const QRegularExpression name(QStringLiteral("\\A[A-Za-z_][A-Za-z0-9_]*\\z"));
     return name.matchView(text).hasMatch();
+}
+
+bool isModule(const QString& text) {
+    const QStringList parts = text.split(u'.');
+    return std::all_of(parts.cbegin(), parts.cend(),
+                       [](const QString& part) { return isName(part); });
+}
+
+// What an interpreter runs when it is given a folder, or a name without its ending.
+QStringList shorterNames(const QString& program, const QString& script) {
+    const QString name = script.startsWith(QStringLiteral("./")) ? script.sliced(2) : script;
+    if (isPython(program))
+        return {name + QStringLiteral("/__main__.py")};
+    if (program == u"node" || program == u"bun")
+        return {name + QStringLiteral(".js"), name + QStringLiteral("/package.json"),
+                name + QStringLiteral("/index.js")};
+    return {};
 }
 
 class Reader final {
@@ -148,7 +168,9 @@ class Reader final {
         bool code{false};
         bool written{false};
         bool directory{false};
-        bool module{false};
+        bool module{false};  // the word after -m
+        bool modules{false}; // python runs a module, and may be given others to run
+        bool value{false};   // an option's own, such as -W ignore
         QString running;
     };
 
@@ -191,6 +213,10 @@ class Reader final {
         const bool starts = state_.program;
         state_.any = true;
         state_.first = false;
+        if (name == u"PYTHONPATH")
+            for (const QString& folder : text.mid(equals + 1).split(u':', Qt::SkipEmptyParts))
+                if (!folder.contains(u'$') && !modulePaths_.contains(folder))
+                    modulePaths_.append(folder);
 
         if (std::exchange(state_.written, false)) {
             add({text, false, false, true, false}, expanded);
@@ -207,11 +233,13 @@ class Reader final {
                 mark(Mark::Unordered);
             else
                 add({text, false, false, false, true, moves}, expanded);
+        } else if (std::exchange(state_.value, false)) {
+            add({text}, expanded);
         } else if (std::exchange(state_.module, false)) {
-            // python -m a.b runs a/b.py or a/b/__main__.py when the folder has one.
-            const QString path = QString(text).replace(u'.', u'/');
-            add({path + QStringLiteral(".py")}, expanded);
-            add({path + QStringLiteral("/__main__.py")}, expanded);
+            addModule(text, expanded);
+            if (!isPython(state_.running))
+                add({text}, expanded);
+            state_.modules = true;
         } else if (state_.program) {
             if (runsOutOfOrder(text))
                 mark(Mark::Unordered);
@@ -225,7 +253,13 @@ class Reader final {
             }
             add({text, true}, expanded);
         } else {
-            add({text, code && !split, std::exchange(state_.script, false)}, expanded);
+            const bool script = std::exchange(state_.script, false);
+            add({text, code && !split, script}, expanded);
+            if (script)
+                for (const QString& found : shorterNames(state_.running, text))
+                    add({found}, expanded);
+            if (state_.modules && text.contains(u'.')) // python -m unittest a.b
+                addModule(text, expanded);
             if (!name.isEmpty())
                 add({text.mid(equals + 1)}, expanded);
         }
@@ -248,17 +282,52 @@ class Reader final {
         state_.directory = movesTo(text);
         if (text.startsWith(QStringLiteral("-C")) && text.size() > 2)
             add({text.mid(2), false, false, false, true}, false);
-        // sh -c, sh -ec, node -e, python -c: code follows, not a script's name.
+        if (state_.script && isPython(state_.running)) {
+            pythonOption(text);
+            return;
+        }
+        // Another tool that starts python: coverage run -m x, uv run python -m x.
+        state_.module = text == u"-m" && !state_.script;
+        // sh -c, sh -ec, node -e: code follows, not a script's name.
         const bool shell = state_.running.endsWith(QStringLiteral("sh"));
         const bool single = !text.startsWith(QStringLiteral("--"));
         if (state_.script && single &&
             (text.endsWith(u'c') || (!shell && (text.endsWith(u'e') || text == u"-p")))) {
             state_.script = false;
             state_.code = shell;
-        } else if (state_.script && single && text.endsWith(u'm') &&
-                   state_.running.startsWith(QStringLiteral("python"))) {
-            state_.script = false;
-            state_.module = true;
+        }
+    }
+    // Letters can stand together, and the last takes the rest of the word: -Im x, -mx, -Wignore.
+    void pythonOption(const QString& text) {
+        if (text.startsWith(QStringLiteral("--")))
+            return;
+        for (qsizetype i = 1; i < text.size(); ++i) {
+            const QChar letter = text.at(i);
+            if (!QStringView(u"cmWX").contains(letter))
+                continue;
+            const QString rest = text.sliced(i + 1);
+            if (letter == u'm' || letter == u'c')
+                state_.script = false;
+            if (letter == u'm' && !rest.isEmpty())
+                addModule(rest, false);
+            state_.modules = letter == u'm';
+            state_.module = letter == u'm' && rest.isEmpty();
+            state_.value = letter != u'm' && rest.isEmpty();
+            return;
+        }
+    }
+    // python -m a.b runs a/__init__.py, then a/b.py, or a/b/__init__.py and a/b/__main__.py. It
+    // looks in the folder it is in and in PYTHONPATH.
+    void addModule(const QString& text, const bool expanded) {
+        if (!isModule(text))
+            return;
+        const QStringList parts = text.split(u'.');
+        for (const QString& folder : QStringList{QString()} + modulePaths_) {
+            const QString start = folder.isEmpty() ? QString() : folder + u'/';
+            for (qsizetype i = 1; i <= parts.size(); ++i)
+                add({start + parts.first(i).join(u'/') + QStringLiteral("/__init__.py")}, expanded);
+            add({start + parts.join(u'/') + QStringLiteral(".py")}, expanded);
+            add({start + parts.join(u'/') + QStringLiteral("/__main__.py")}, expanded);
         }
     }
     // cd without a folder.
@@ -278,6 +347,7 @@ class Reader final {
     }
 
     State state_;
+    QStringList modulePaths_; // PYTHONPATH, wherever the text sets it
 };
 } // namespace
 

@@ -27,16 +27,19 @@ Runner.
    accepts the small part of YAML the schema needs and refuses the rest with a line number.
 
 3. **Approval is a digest of facts.** The daemon builds a plan and hashes the repository, the
-   worktree and its identity (its git directory and that directory's birth time), the ref and
-   the configuration's blob, every command and canonical directory, the content of listed files
-   and of scripts the commands name, the outputs, the time limit, this machine or the labels, and
-   whether build and test are included. `session.setup.start` carries the digest that was shown.
-   A different one is refused as `approval_changed` with the new plan. The facts are read again
-   when a job leaves the queue: before a local process starts and before a spec goes to the
-   Runner that took the job. A mismatch ends the job as `setup_changed`, never launched. The
-   job's script checks the hashes once more before its first command, and a script again before
-   its own step unless Git ignores it or it is below an output. A listed file that Git ignores
-   counts for a Runner too, although the snapshot leaves it out.
+   worktree and its identity (its git directory and that directory's birth time), the ref and the
+   configuration's blob, every command and canonical directory, the content of listed files and of
+   scripts the commands name, where every link on the way of a named path leads, the outputs, the
+   time limit, this machine or the labels, and whether build and test are included.
+   `session.setup.start` carries the digest that was shown. A different one is refused as
+   `approval_changed` with the new plan. The facts are read again when a job leaves the queue:
+   before a local process starts and before a spec goes to the Runner that took the job. A mismatch
+   ends the job as `setup_changed`, never launched. The job's script checks the hashes once more
+   before its first command, and a script again before its own step unless Git ignores it or it is
+   below an output. Links are checked the same way. The machine that runs a step also resolves the
+   folders the step changes to, runs scripts in or writes to when it starts, and refuses one outside
+   the root: only that machine knows what an earlier step or run left there. A listed file that Git
+   ignores counts for a Runner too, although the snapshot leaves it out.
 
    What a command names is read the way a shell splits it: quotes, `sh -c` text, `$PWD`, `$HOME`,
    redirections, and the folders `cd` or `-C` change to, command by command. Where the order is not
@@ -70,8 +73,14 @@ Runner.
    A Runner's workspace also keeps files of earlier runs that no snapshot replaces. The script
    compares those the commands can name with what the record says finished setup left; it starts
    over when one of them changed, and removes the rest before its first command. So one
-   approval does not run whatever version of an unseen script a workspace happens to hold. Refusing such commands instead was
-   rejected, since a build's own test program is one.
+   approval does not run whatever version of an unseen script a workspace happens to hold. Refusing
+   such commands instead was rejected, since a build's own test program is one.
+
+   Links of earlier runs come first. At every place on the way of a named path where the snapshot
+   has no link, one in the workspace is removed unless finished setup left it leading to the same
+   place below the root. Only then are files removed, each from the folder its name says. So a
+   leftover link neither sends a command elsewhere nor makes the clearing delete a file that the
+   snapshot brought.
 
 7. **One setup at a time on a machine**, across conversations, decided where the ledger gives out
    slots. It holds back only other setups. A Runner job takes no local slot, waits while no
@@ -81,8 +90,8 @@ Runner.
 
 - Failure, cancellation and output are those of any managed job, listed under the conversation
   that started it. Nothing new decides what needs attention.
-- The digest follows the scripts a command names, not what those scripts start or download, nor a
-  path that holds another variable or a pattern.
+- The digest follows the scripts a command names, not what those scripts start, import or download,
+  nor a path that holds another variable or a pattern.
   Approved commands have the access of the account that runs them; this is not a sandbox.
 - Trying a job again names that job, and the daemon uses the worktree recorded with it. Only the
   conversation that started it may, and only while the same worktree exists.

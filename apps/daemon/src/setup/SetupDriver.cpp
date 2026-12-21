@@ -32,22 +32,20 @@ run() {
   code=$?
   [ "$code" = 0 ] || { say "failed step=$step code=$code"; exit "$code"; }
 }
-# The content of $1, or - when it is no file.
-content() { if [ -f "$root/$1" ]; then sum "$root/$1"; else echo -; fi; }
 # What the first $1 setup steps can name, as it is now.
 seen() {
   named "$1" | while IFS= read -r path; do printf '%s %s\n' "$(content "$path")" "$path"; done | sha
 }
-# Whether $1 is there and really below the root, wherever its links lead.
+# Whether $1 is there and really below the root, wherever its links lead: $place says where.
 holds() {
   place=$root/$1
   links=0
   while [ -L "$place" ]; do
     links=$((links + 1))
-    [ "$links" -le 40 ] && link=$(readlink "$place") || return 1
+    [ "$links" -le 40 ] && link=$(readlink "$place") || { place=; return 1; }
     case "$link" in /*) place=$link ;; *) place=${place%/*}/$link ;; esac
   done
-  [ -e "$place" ] || return 1
+  [ -e "$place" ] || { place=; return 1; }
   if [ -d "$place" ]; then
     place=$(cd -P "$place" 2>/dev/null && pwd -P) || return 1
   else
@@ -55,49 +53,92 @@ holds() {
   fi
   case "$place/" in "$root/.git/"*) return 1 ;; "$root"/?*) return 0 ;; *) return 1 ;; esac
 }
+# A link still leads where it was approved to. A file system that ignores case has other names.
+lower() { printf %s "$1" | tr '[:upper:]' '[:lower:]'; }
+leads() {
+  [ -L "$root/$1" ] && holds "$1" || refuse "changed $1"
+  [ "$place" = "$root/$2" ] || [ "$(lower "$place")" = "$(lower "$root/$2")" ] || refuse "changed $1"
+}
+# What a step uses stays below the root on the machine that runs it, whatever ran before.
+stays() {
+  [ ! -e "$root/$1" ] && [ ! -L "$root/$1" ] || holds "$1" || refuse "directory $1"
+}
+# The content of $1, or - when it is no file, and where it is when a link leads there.
+content() {
+  if [ -f "$root/$1" ]; then found=$(sum "$root/$1"); else found=-; fi
+  holds "$1"
+  [ -z "$place" ] || [ "$place" = "$root/$1" ] || found=$found=$(printf %s "$place" | sha)
+  printf '%s\n' "$found"
+}
 # A Runner's workspace keeps files of earlier runs that no snapshot replaces. Those the commands
 # can name are listed by `unsent`, which calls $1 with the approved content, or -, and the path.
+# `crossed` does so for every place on the way to a path where the snapshot has no link.
 # A file system that ignores case shows another file under a name it does not list.
-kept() {
-  path=$root/$1
-  if ls -a "${path%/*}/" 2>/dev/null | grep -Fxq -e "${path##*/}"; then content "$1"; else echo -; fi
+listed() { path=$root/$1; ls -a "${path%/*}/" 2>/dev/null | grep -Fxq -e "${path##*/}"; }
+file() { if listed "$1"; then content "$1"; else echo -; fi; }
+link() {
+  if [ ! -L "$root/$1" ] || ! listed "$1"; then
+    echo -
+  elif holds "$1"; then
+    printf %s "$place" | sha
+  else
+    echo out
+  fi
 }
-record() { printf 'made %s %s\n' "$(kept "$2")" "$2"; }
+record() { printf 'made %s %s %s\n' "$1" "$("$1" "$3")" "$3"; }
+unsent_record() { record file "$1" "$2"; }
+crossed_record() { record link "$1" "$2"; }
 recorded() {
   while IFS= read -r line; do
-    case "$line" in "made "*) line=${line#made }; [ "${line#* }" != "$1" ] || { echo "${line%% *}"; return; } ;; esac
+    case "$line" in "made $1 "*) line=${line#"made $1 "}; [ "${line#* }" != "$2" ] || { echo "${line%% *}"; return; } ;; esac
   done <"$state"
   echo '?'
+}
+# Whether no link leads to the folder of $1.
+straight() {
+  path=$root/$1
+  [ "$(cd -P "${path%/*}/" 2>/dev/null && pwd -P)" = "${path%/*}" ]
 }
 # Finished steps count while what they left is the same.
 compare() {
   [ "$completed" != 0 ] || return 0
-  now=$(kept "$2")
-  [ "$now" = - ] || [ "$now" != "$1" ] || return 0
-  was=$(recorded "$2")
-  case "$was" in "$now"|-) ;; '?') [ "$now" = - ] || completed=0 ;; *) completed=0 ;; esac
+  now=$("$1" "$3")
+  [ "$now" = - ] || [ "$now" != "$2" ] || return 0
+  was=$(recorded "$1" "$3")
+  [ "$now" != out ] || was=
+  case "$was" in
+    "$now") ;;
+    -) straight "$3" || completed=0 ;;
+    '?') [ "$now" = - ] || completed=0 ;;
+    *) completed=0 ;;
+  esac
 }
+unsent_compare() { compare file "$1" "$2"; }
+crossed_compare() { compare link "$1" "$2"; }
 # What nobody approved and no finished step left is removed before anything runs.
 clear() {
-  now=$(kept "$2")
-  [ "$now" = - ] || [ "$now" != "$1" ] || return 0
-  [ "$completed" = 0 ] || [ "$now" = - ] || [ "$now" != "$(recorded "$2")" ] || return 0
-  [ -d "$root/$2" ] || remove "$2"
+  now=$("$1" "$3")
+  [ "$now" = - ] || [ "$now" != "$2" ] || return 0
+  [ "$completed" = 0 ] || [ "$now" = - ] || [ "$now" != "$(recorded "$1" "$3")" ] || return 0
+  [ -d "$root/$3" ] && [ "$1" = file ] || remove "$3"
 }
+unsent_clear() { clear file "$1" "$2"; }
+crossed_clear() { [ ! -L "$root/$2" ] || clear link "$1" "$2"; }
+# Only from the folder it is named in: behind a link it may be a file of the snapshot.
 remove() {
-  path=$root/$1
-  ls -a "${path%/*}/" 2>/dev/null | grep -Fxq -e "${path##*/}" || return 0
-  case "$(cd -P "${path%/*}/" && pwd -P)/" in "$root"/*) ;; *) refuse "directory $1" ;; esac
-  rm -rf "$path" || refuse "changed $1"
+  listed "$1" || return 0
+  straight "$1" || refuse "directory $1"
+  rm -rf "$root/$1" || refuse "changed $1"
 }
 # The draft is a new file of its own: nothing that was there before, such as a link, is written to.
 save() {
   { [ ! -L "${state%/*}" ] && [ ! -d "$state" ] && draft=$(mktemp "$state.XXXXXXXX" 2>/dev/null); } || { draft=; say "unsaved"; return 0; }
-  { printf 'v3\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$(seen "$1")"
+  { printf 'v4\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$(seen "$1")"
     outputs | while IFS= read -r path; do
       if holds "$path"; then printf 'output %s\n' "$path"; fi
     done
-    unsent record
+    unsent unsent_record
+    crossed crossed_record
   } >"$draft" 2>/dev/null && mv -f "$draft" "$state" 2>/dev/null || { rm -f "$draft"; say "unsaved"; }
   draft=
 }
@@ -106,7 +147,7 @@ finished() {
   evidence=
   [ -f "$state" ] && [ ! -L "$state" ] || return 0
   { IFS= read -r version; IFS= read -r saved; IFS= read -r machine; IFS= read -r count; IFS= read -r evidence
-    if [ "$version" = v3 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
+    if [ "$version" = v4 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
       case "$count" in ''|*[!0-9]*) ;; *) completed=$count ;; esac
       while IFS= read -r line; do
         case "$line" in "output "*) holds "${line#output }" || completed=0 ;; esac
@@ -141,10 +182,14 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
     for (const QString& path : plan.unsent) {
         QString approved = QStringLiteral("-");
         for (const PlanFile& file : plan.files)
-            if (file.path == path && file.input && !file.sha256.isEmpty())
+            if (file.there == path && file.input && !file.sha256.isEmpty())
                 approved = file.sha256;
         lines << QStringLiteral("\"$1\" %1 %2").arg(approved, quoted(path));
     }
+    lines << QStringLiteral("}");
+    lines << QStringLiteral("crossed() { :");
+    for (const QString& path : plan.crossed)
+        lines << QStringLiteral("\"$1\" - ") + quoted(path);
     lines << QStringLiteral("}");
     lines << QStringLiteral("named() { :");
     for (int i = 0; i < plan.evidence.size(); ++i) {
@@ -159,6 +204,12 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
     lines << QString::fromLatin1(prelude);
 
     // Everything approved is checked before anything runs.
+    const auto leads = [](const PlanLink& link) {
+        return QStringLiteral("leads %1 %2").arg(quoted(link.path), quoted(link.real));
+    };
+    for (const PlanLink& link : plan.links)
+        if (link.sent)
+            lines << leads(link);
     for (const PlanFile& file : plan.files) {
         if (file.state == PlanFile::State::Present)
             lines << QStringLiteral("present %1 %2").arg(quoted(file.path), file.sha256);
@@ -171,14 +222,16 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
                                     "\"$root/.faifocode\" || refuse \"directory .faifocode\"");
         if (options.fresh)
             lines << QStringLiteral("rm -f \"$state\"");
-        lines << QStringLiteral("finished") << QStringLiteral("unsent compare")
+        lines << QStringLiteral("finished") << QStringLiteral("crossed crossed_compare")
+              << QStringLiteral("unsent unsent_compare")
               << QStringLiteral("say \"reused $completed/$setups\"")
               << QStringLiteral("[ \"$completed\" != 0 ] || rm -f \"$state\"");
     }
     if (plan.remote()) {
+        // Links first, parents before what is below them: the rest is then where its name says.
+        lines << QStringLiteral("crossed crossed_clear") << QStringLiteral("unsent unsent_clear");
         for (const QString& path : plan.unsentOutputs)
             lines << QStringLiteral("[ \"$completed\" != 0 ] || remove ") + quoted(path);
-        lines << QStringLiteral("unsent clear");
     }
     for (int i = 0; i < plan.steps.size(); ++i) {
         const SetupStep& step = plan.steps.at(i);
@@ -187,7 +240,12 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
         lines << QStringLiteral("step=%1").arg(i + 1);
         if (setup)
             lines << QStringLiteral("if [ \"$completed\" -lt %1 ]; then").arg(i + 1);
-        // An earlier step must not swap a script this step was approved with.
+        // An earlier step must not swap a script or a link this step was approved with.
+        for (const PlanLink& link : plan.links)
+            if (i > 0 && !link.product && link.sent && link.steps.contains(i))
+                lines << leads(link);
+        for (const QString& path : plan.kept.at(i))
+            lines << QStringLiteral("stays ") + quoted(path);
         for (const PlanFile& file : plan.files)
             if (i > 0 && !file.product && file.state == PlanFile::State::Present &&
                 file.steps.contains(i))
