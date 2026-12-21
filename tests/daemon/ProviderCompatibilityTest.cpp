@@ -319,10 +319,10 @@ class ProviderCompatibilityTest final : public QObject {
         QVERIFY(!trusts("2026.09.18"));
         QVERIFY(trusts("2026.11.11"));
         QVERIFY(trusts("2026.12.15-99da7c2"));
-        // The daemon does not implement compaction for any provider yet.
-        for (const QString provider :
-             {QStringLiteral("codex"), QStringLiteral("cursor"), QStringLiteral("claude")})
-            QVERIFY(!compat::policy(provider).baselineSupports(compat::capability::threadCompact));
+        // Cursor's /compress has no evidence of doing the same over ACP.
+        for (const QString provider : {QStringLiteral("codex"), QStringLiteral("claude")})
+            QVERIFY(compat::policy(provider).baselineSupports(compat::capability::threadCompact));
+        QVERIFY(!cursor.baselineSupports(compat::capability::threadCompact));
     }
 
     void narrowsCapabilitiesAtRuntime() {

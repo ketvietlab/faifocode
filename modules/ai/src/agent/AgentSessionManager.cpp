@@ -34,6 +34,13 @@ using namespace agent_message;
 
 namespace {
 
+// /compact with anything after it is still the command, whichever whitespace separates them.
+bool isCompactCommand(const QString& text) {
+    const auto command = QStringLiteral("/compact");
+    return text.startsWith(command) &&
+           (text.size() == command.size() || text.at(command.size()).isSpace());
+}
+
 bool providerTurnAllowed(const QString& provider, const bool usesDaemon) {
     if (provider.isEmpty() || provider == QStringLiteral("codex"))
         return true;
@@ -490,6 +497,7 @@ QVariantMap AgentSessionManager::conversationConfiguration(const QString& worktr
             {QStringLiteral("configurationRevision"), (*found)->configurationRevision},
             {QStringLiteral("compactWindow"), (*found)->options.value("compactWindow")},
             {QStringLiteral("compactWindowSupported"), server_->hasCompactWindowSupport()},
+            {QStringLiteral("compactCommandProvider"), (*found)->compactCommandProvider},
             {QStringLiteral("configurationWritable"), server_->isReady()},
             {QStringLiteral("permission"), (*found)->permission.isEmpty()
                                                ? QStringLiteral("workspace-write")
@@ -761,14 +769,19 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
         emit errorOccurred(QStringLiteral("The selected agent provider is not available."));
         return;
     }
-    if (value == QStringLiteral("/compact") || value.startsWith(QStringLiteral("/compact "))) {
+    if (isCompactCommand(value)) {
         if (value != QStringLiteral("/compact") || !attachments.isEmpty()) {
             emit errorOccurred(
                 QStringLiteral("/compact does not accept arguments or attachments."));
             return;
         }
-        if (!providerStatus_->supports(provider, QStringLiteral("threadCompact"))) {
-            emit errorOccurred(QStringLiteral("This provider does not support /compact."));
+        if (!providerStatus_->supports(provider, QStringLiteral("threadCompact")) &&
+            session->compactCommandProvider != provider) {
+            emit errorOccurred(
+                provider == "copilot" || provider == "antigravity"
+                    ? QStringLiteral("The agent does not offer /compact in this conversation now. "
+                                     "It names its commands once a turn has run.")
+                    : QStringLiteral("This provider does not support /compact."));
             return;
         }
         if (session->threadId.isEmpty()) {
@@ -776,6 +789,8 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
             return;
         }
         session->pendingCompact = true;
+        session->pendingCompactProvider = provider;
+        session->manualCompaction = true;
         session->cancelRequested = false;
         updateState(session, QStringLiteral("Requesting compaction…"), true);
         ensureThread(session);
@@ -1009,7 +1024,8 @@ void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString
             "The turn is not ready for steering. Your draft has been kept; try again."));
         return;
     }
-    if (value == QStringLiteral("/compact") || value.startsWith(QStringLiteral("/compact "))) {
+    // The composer wraps a message that names files or skills; `shown` is what the user typed.
+    if (isCompactCommand(shown)) {
         reject(QStringLiteral("Wait for the current turn to finish before using /compact. Your "
                               "draft has been kept."));
         return;
@@ -1709,6 +1725,8 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
     if (const QString number = stored.value(QStringLiteral("number")).toString(); !number.isEmpty())
         session->number = number;
     session->awaitingReply = stored.value(QStringLiteral("awaiting_reply")).toBool();
+    noteCompactSupport(session, stored.value(QStringLiteral("adapter")).toString(),
+                       stored.value(QStringLiteral("compact_supported")).toBool());
     session->spawnedBy = stored.value(QStringLiteral("spawned_by")).toObject().toVariantMap();
     const QJsonObject agentTurn = stored.value(QStringLiteral("agent_turn")).toObject();
     session->agentTurnNumber = agentTurn.value(QStringLiteral("number")).toString();

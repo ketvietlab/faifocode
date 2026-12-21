@@ -124,6 +124,13 @@ struct AgentSessionManager::Session final {
     bool readyInProcess{false};
     bool cancelRequested{false};
     bool pendingCompact{false};
+    // The provider whose history the pending /compact is for.
+    QString pendingCompactProvider;
+    // A compaction the user asked for is running: it answers no question the agent left.
+    bool manualCompaction{false};
+    // The provider whose agent offers its compact command in this conversation now (ACP
+    // agents publish their commands per session); empty when none does.
+    QString compactCommandProvider;
     QSet<QString> activeCompactions;
     bool attaching{false};
     bool historyLoaded{false};

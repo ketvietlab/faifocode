@@ -1,5 +1,6 @@
 #pragma once
 
+#include "providers/compat/ProviderCapabilities.h"
 #include "providers/compat/ProviderCompatibility.h"
 
 #include <QJsonObject>
@@ -54,6 +55,13 @@ class ProviderAdapter : public QObject {
     // Requires verified owned-transport drain and replacement MCP bootstrap.
     // Protocol load support or an adapter fixture alone cannot enable this.
     [[nodiscard]] virtual bool supportsManagedMutations() const { return false; }
+    // ADR 2026-12-21-manual-compaction: whether this conversation's native thread takes a
+    // compaction the user asks for. An ACP agent publishes its commands per session, so there the
+    // answer is per thread too.
+    [[nodiscard]] virtual bool compactSupported(const QString& /*sessionId*/,
+                                                const QString& threadId) const {
+        return !threadId.isEmpty() && supports(compat::capability::threadCompact);
+    }
 
   signals:
     // Providers that emit normalized transcript events (Claude and ACP).
@@ -61,6 +69,8 @@ class ProviderAdapter : public QObject {
     void requestReceived(const QJsonValue& requestId, const QString& method,
                          const QJsonObject& params);
     void stopped(const QString& reason);
+    // compactSupported() may answer differently for this conversation now.
+    void compactSupportChanged(const QString& sessionId);
 };
 
 } // namespace faifocode::daemon

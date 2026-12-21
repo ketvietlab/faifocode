@@ -521,6 +521,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                              const QJsonObject& payload) {
                     handleCanonicalEvent(name, sessionId, type, payload);
                 });
+        connect(provider, &ProviderAdapter::compactSupportChanged, this,
+                &SessionHost::announceCompactSupport);
         connect(provider, &ProviderAdapter::requestReceived, this,
                 [this, name](const QJsonValue& requestId, const QString& method,
                              const QJsonObject& params) {
@@ -743,6 +745,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         result = scheduleCommand(type, request);
     } else if (type == QStringLiteral("session.start_turn")) {
         result = startTurn(request, localClient(clientId));
+    } else if (type == QStringLiteral("session.compact")) {
+        if (!localClient(clientId))
+            return error("unknown_operation", "Compacting by hand requires the local Desktop UI.");
+        result = compactSession(request);
     } else if (type == QStringLiteral("session.rename")) {
         result = renameSession(request);
     } else if (type == QStringLiteral("session.mark_seen")) {
@@ -2191,7 +2197,7 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         readClaudeAccountUsage(request, clientId, std::move(done));
         return;
     }
-    if ((type == "session.start_turn" ||
+    if ((type == "session.start_turn" || (type == "session.compact" && localClient(clientId)) ||
          (type == "session.decision.answer" &&
           (localClient(clientId) ||
            !request.value(QStringLiteral("_verified_sender_device_id")).toString().isEmpty()))) &&
@@ -2355,6 +2361,12 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         // announces turn.started.  Returning accepted keeps the Desktop control responsive.
         if (session->startingTurn) {
             session->interruptPending = true;
+            // A compaction can wait for the agent to name its commands; nothing else ends that.
+            if (session->compactionSource == QStringLiteral("manual") &&
+                sessionCompactSupport(session->stored))
+                target->call(QStringLiteral("turn/interrupt"),
+                             {{QStringLiteral("sessionId"), sessionId}},
+                             [](const QJsonObject&, const QString&) {});
             return ok({{QStringLiteral("accepted"), true}});
         }
         const auto finish = [this, sessionId, generation](const QJsonObject&,
@@ -3159,7 +3171,9 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     // T-10: the thread's cache is as warm as its last request, so a turn's end (not the user's
     // last message) starts the rest, and the context size is the latest the provider named.
     if (type == QStringLiteral("turn.completed") || type == QStringLiteral("runtime.stopped")) {
-        session.lastTurnEnded = clock_();
+        // An unconfirmed manual compaction may not have touched the provider's cache.
+        if (session.compactionSource != "manual" || session.nativeCompactedThisTurn)
+            session.lastTurnEnded = clock_();
         if (type == QStringLiteral("turn.completed")) {
             noteTurnContextTold(session, payload);
             postTurn = postTurnCompaction(session, payload);
@@ -3170,6 +3184,11 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     } else if (type == "runtime.error" && payload.value("turn_start_failed").toBool() &&
                payload.value("compaction").isString()) {
         markCompactionSeen(session);
+        if (payload.value("compaction") == "manual") {
+            // It never ran: the idle compaction its start cancelled is due again.
+            session.compactionSource = QStringLiteral("manual");
+            scheduleIdleCompaction(session);
+        }
     } else if (type == QStringLiteral("user.message")) {
         session.idleCompactionDue = {};
     } else if (type == QStringLiteral("usage.context"))
@@ -3230,6 +3249,10 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
                                           : QStringLiteral("runtime_stopped"),
                               payload.value(QStringLiteral("message")).toString());
     }
+    if (!alive.isNull() &&
+        (type == "turn.started" || type == "turn.completed" || type == "runtime.stopped" ||
+         type == "session.provider_changed" || type == "session.context_reset"))
+        announceCompactSupport(sessionId);
     // Messages and wakes may have taken the session in the completion hooks above.
     if (postTurn && !alive.isNull())
         QTimer::singleShot(0, this, std::move(postTurn));
@@ -3262,6 +3285,7 @@ bool SessionHost::isMutating(const QString& messageType) {
            messageType == QStringLiteral("storage.export.start") ||
            messageType == QStringLiteral("session.worktree.switch") ||
            messageType == QStringLiteral("session.start_turn") ||
+           messageType == QStringLiteral("session.compact") ||
            messageType == QStringLiteral("session.rename") ||
            messageType == QStringLiteral("session.mark_seen") ||
            messageType == QStringLiteral("session.set_archived") ||

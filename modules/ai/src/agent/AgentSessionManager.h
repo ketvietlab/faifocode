@@ -373,6 +373,8 @@ class AgentSessionManager final : public QObject {
                          std::function<void(QJsonArray, QString, QString)> callback);
     void copyHistoryPage(const SessionPtr& session, int generation);
     void emitConfiguration(const SessionPtr& session);
+    // Whether the agent of provider offers its compact command in this conversation now.
+    void noteCompactSupport(const SessionPtr& session, const QString& provider, bool supported);
     // A conversation with no turn yet whose provider the user did not pick moves to one the
     // machine can run when its remembered one cannot. Returns whether it moved.
     bool settleDefaultProvider(const SessionPtr& session);

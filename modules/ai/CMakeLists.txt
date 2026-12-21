@@ -107,6 +107,7 @@ add_library(faifocode_ai STATIC
     src/agent/CodexAppServer.h
     src/agent/CodexAppServerDaemonEvents.cpp
     src/agent/CodexDaemonTasks.cpp
+    src/agent/CodexAppServerDaemonCompaction.cpp
     src/agent/CodexAppServerDaemonSessions.cpp
     src/agent/CodexAppServerProcess.cpp
     src/agent/CodexDaemonTranscript.cpp

@@ -84,8 +84,9 @@ Initial dialects: Codex `codex-app-server-v2` from `0.142.1`
 turnInterrupt, turnSteer); Cursor `cursor-acp-v1` from `2026.06.25` (images,
 modelList, threadResume, turnInterrupt); Claude bundled (images, modelList,
 threadFork, threadResume, turnInterrupt, turnSteer). `threadFork` was added
-with ADR 0016. `threadCompact` is in no list because the daemon has
-no compaction path yet.
+with ADR 0016. `threadCompact` joined the Codex and Claude lists with
+[2026-12-21](2026-12-21-manual-compaction.md); Copilot and Antigravity offer it per
+ACP session instead of in a list.
 
 Support status follows from the detected version:
 
@@ -142,7 +143,8 @@ shares one CLI process. They are reported in `provider.runtime_status` as
   `threadResume`; the journal still holds the transcript.
 - Desktop (`agent/ProviderRuntimeStatus`) fetches the status when the daemon
   connection becomes ready and hides `/compact` and the usage popover's compact
-  button when the provider lacks `threadCompact`. Until the answer arrives,
+  button when the provider lacks `threadCompact`. An ACP agent that offers its
+  compact command in the open conversation shows `/compact` there. Until the answer arrives,
   optional actions are hidden. The test-only direct Codex transport is not
   gated.
 

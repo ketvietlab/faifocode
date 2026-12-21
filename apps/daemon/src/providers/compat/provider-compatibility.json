@@ -19,6 +19,7 @@
                         "images",
                         "modelList",
                         "rateLimits",
+                        "threadCompact",
                         "threadFork",
                         "threadRename",
                         "threadResume",
@@ -66,6 +67,7 @@
             "capabilities": [
                 "images",
                 "modelList",
+                "threadCompact",
                 "threadFork",
                 "threadResume",
                 "turnInterrupt",

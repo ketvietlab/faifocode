@@ -26,6 +26,7 @@ lock = threading.Lock()
 threads = 0
 turns = 0
 failed_compactions = {}
+held_compactions = {}
 approvals = {}
 names = {}
 previews = {}
@@ -433,9 +434,13 @@ for line in sys.stdin:
             continue
         emit({'method': 'turn/started', 'params': {
             'threadId': thread_id, 'turn': {'id': turn_id, 'status': 'inProgress'}}})
-        emit({'method': 'item/completed', 'params': {
-            'threadId': thread_id, 'turnId': turn_id,
-            'item': {'id': 'compact-' + turn_id, 'type': 'contextCompaction'}}})
+        if os.path.exists(log_path + '.hold-compact'):
+            held_compactions[turn_id] = thread_id
+            continue
+        if not os.path.exists(log_path + '.noop-compact'):
+            emit({'method': 'item/completed', 'params': {
+                'threadId': thread_id, 'turnId': turn_id,
+                'item': {'id': 'compact-' + turn_id, 'type': 'contextCompaction'}}})
         emit({'method': 'thread/tokenUsage/updated', 'params': {
             'threadId': thread_id, 'turnId': turn_id,
             'tokenUsage': {'last': {'totalTokens': 20000}, 'modelContextWindow': 1000000}}})
@@ -450,6 +455,11 @@ for line in sys.stdin:
         elif os.environ.get('FAIFOCODE_FAKE_CODEX_LOG_INPUT'):
             log('steer-input:' + json.dumps(message['params'].get('input', [])))
         emit({'id': message_id, 'result': {}})
+        turn_id = message['params'].get('turnId')
+        if method == 'turn/interrupt' and turn_id in held_compactions:
+            emit({'method': 'turn/completed', 'params': {
+                'threadId': held_compactions.pop(turn_id),
+                'turn': {'id': turn_id, 'status': 'interrupted'}}})
     elif method is None and message_id in approvals:
         kind, thread_id, turn_id = approvals.pop(message_id)
         result = message.get('result', {})

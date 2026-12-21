@@ -103,9 +103,9 @@ QString backgroundTaskResultHeading(const QJsonObject& result) {
 }
 
 QVariantMap backgroundTaskWakeNotice(const QJsonObject& data, const QString& itemId) {
-    // ADR 0139: an automatic compaction is a notice in the transcript.
+    // ADR 0139: a compaction is a notice in the transcript, also the one the user asked for.
     const QString compaction = data.value("compaction").toString();
-    if (compaction == "idle" || compaction == "post_turn") {
+    if (compaction == "idle" || compaction == "post_turn" || compaction == "manual") {
         auto entry =
             providerNoticeMessage(data.value("text").toString(), itemId,
                                   compaction == "idle" ? QStringLiteral("Idle compaction")
@@ -306,6 +306,17 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
             return {}; // Do not invent success for an unknown provider state.
         facts.stoppedByUser =
             title == "Turn stopped" && data.value("reason").toString() == QLatin1String("user");
+        if (data.value("compaction") == "manual") {
+            // The command's end alone is no proof that the context shrank.
+            if (status == "failed")
+                title = "Compaction failed";
+            else if (status == "completed")
+                title = data.value("compacted").toBool()
+                            ? "Context compacted"
+                            : "/compact finished without confirming a compaction";
+            else
+                title = "Compaction stopped";
+        }
         detail = turnEndText(facts, usage);
         trimmed = trimmedDetailText(data.value("detail_trimmed").toObject());
     } else if (type == "runtime.error" &&

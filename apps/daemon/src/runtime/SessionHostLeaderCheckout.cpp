@@ -353,7 +353,9 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
                 return;
             }
             auto payload = request.value("payload").toObject();
-            payload.insert("worktree_path", session->stored.worktreePath);
+            // Only a turn names its checkout. session.compact refuses every field it does not know.
+            if (request.value("message_type") == "session.start_turn")
+                payload.insert("worktree_path", session->stored.worktreePath);
             payload.insert("expected_context_revision", session->stored.contextRevision);
             auto adjusted = request;
             adjusted.insert("payload", payload);

@@ -57,6 +57,13 @@ void AgentSessionManager::emitConfiguration(const SessionPtr& session) {
     }
 }
 
+void AgentSessionManager::noteCompactSupport(const SessionPtr& session, const QString& provider,
+                                             const bool supported) {
+    const QString offered = supported ? provider : QString{};
+    if (std::exchange(session->compactCommandProvider, offered) != offered)
+        emitConfiguration(session);
+}
+
 void AgentSessionManager::emitUsageSnapshot(const SessionPtr& session) {
     if (isActiveSession(session))
         emit usageSnapshotChanged(session->path, usageSnapshot(session->path));
@@ -297,9 +304,11 @@ void AgentSessionManager::updateState(const SessionPtr& session, const QString& 
     if (running || state == QStringLiteral("Error") || state == QStringLiteral("Stopped") ||
         state == QStringLiteral("Canceled")) {
         session->completed = false;
-        session->awaitingReply = false; // a new turn or its end without an answer
+        if (!session->manualCompaction)
+            session->awaitingReply = false; // a new turn or its end without an answer
     }
     if (!running) {
+        session->manualCompaction = false;
         setWorkingDetail(session, {});
         session->pendingInputIds.clear();
         settleActivityGroups(session);

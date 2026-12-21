@@ -36,6 +36,7 @@ class CopilotAdapter final : public AcpAdapter {
     QString responseError(const QJsonObject& error) override;
     QString processFailure(const QString& fallback, std::optional<int> exitCode) override;
     QString sessionError(const QString& error) const override;
+    QString compactCommand() const override { return QStringLiteral("compact"); }
     QString turnFailureMessage(const QString& error) const override;
     int requestTimeoutMs(const QString& method) const override;
     void prepareSessionModel(const QString& sessionId, const QString& model,

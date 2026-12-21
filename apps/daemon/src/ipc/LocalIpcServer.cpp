@@ -463,7 +463,7 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
     if (SessionHost::isManagedTaskCommand(type) || SessionHost::isBackgroundTaskCommand(type) ||
         type.startsWith(QStringLiteral("team.")) || type == QStringLiteral("session.worktrees") ||
         type == QStringLiteral("pull_requests.get") || type == QStringLiteral("git.run") ||
-        type == QStringLiteral("session.start_turn") ||
+        type == QStringLiteral("session.start_turn") || type == QStringLiteral("session.compact") ||
         type == QStringLiteral("session.decision.answer")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
         host_->handleCommandDeferred(request, it->clientId,

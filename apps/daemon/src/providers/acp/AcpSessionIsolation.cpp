@@ -44,7 +44,10 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
     worker->workerEpoch_ = epoch;
     worker->requireSessionLoad_ = !params.value("resume").toString().isEmpty();
     sessionWorkers_.insert(session, worker);
+    worker->compactCommandWaitMs_ = compactCommandWaitMs_;
     connect(worker, &ProviderAdapter::canonicalEvent, this, &ProviderAdapter::canonicalEvent);
+    connect(worker, &ProviderAdapter::compactSupportChanged, this,
+            &ProviderAdapter::compactSupportChanged);
     connect(worker, &ProviderAdapter::requestReceived, this,
             [this, worker](const QJsonValue& id, const QString& method, const QJsonObject& params) {
                 // ACP processes may reuse request IDs. A reply for a dead worker
@@ -54,6 +57,8 @@ bool AcpAdapter::routeIsolatedCall(const QString& method, const QJsonObject& par
                 isolatedRequests_.insert(route, {worker, id});
                 emit requestReceived(route, method, params);
             });
+    // Until this worker loads the session it offers nothing, and a failed load never binds it.
+    emit compactSupportChanged(session);
     // A worker exit is local to its session; failPending publishes its canonical
     // failure. Forwarding stopped() would fence every session using this provider.
     worker->call(method, params, std::move(callback), std::move(beforeDispatch));
@@ -96,8 +101,10 @@ bool AcpAdapter::releaseSessionTransport(const QString& session) {
     // Never stop the shared catalog process or another conversation.
     disconnect(old, nullptr, this, nullptr);
     old->stop();
-    if (old->process_->state() != QProcess::NotRunning)
+    if (old->process_->state() != QProcess::NotRunning) {
+        emit compactSupportChanged(session);
         return false;
+    }
     for (auto it = isolatedRequests_.begin(); it != isolatedRequests_.end();) {
         if (it->worker == old)
             it = isolatedRequests_.erase(it);
@@ -106,6 +113,8 @@ bool AcpAdapter::releaseSessionTransport(const QString& session) {
     }
     sessionWorkers_.remove(session);
     delete old;
+    // The disconnected worker could not say that its commands went with it.
+    emit compactSupportChanged(session);
     return true;
 }
 

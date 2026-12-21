@@ -19,7 +19,9 @@
 #include "CodexBrowserTools.h"
 #include "CodexLaunchReloader.h"
 #include "DaemonClient.h"
+#include "FakeAntigravity.h"
 #include "FakeCodex.h"
+#include "FakeCopilot.h"
 #include "FakeCursor.h"
 
 #include <QCryptographicHash>
@@ -706,8 +708,9 @@ class DesktopDaemonClientTest final : public QObject {
         status->refresh();
         QTRY_VERIFY_WITH_TIMEOUT(
             status->supports(QStringLiteral("codex"), QStringLiteral("turnSteer")), 5000);
-        // No provider offers compaction through the daemon yet.
-        QVERIFY(!status->supports(QStringLiteral("codex"), QStringLiteral("threadCompact")));
+        QVERIFY(status->supports(QStringLiteral("codex"), QStringLiteral("threadCompact")));
+        QVERIFY(!status->supports(QStringLiteral("cursor"), QStringLiteral("threadCompact")));
+        QVERIFY(client.hasFeature(QStringLiteral("session.compact/1")));
     }
 
     void largeTombstoneCatalogCrossesRealIpcInBoundedPages() {
@@ -1843,6 +1846,144 @@ class DesktopDaemonClientTest final : public QObject {
         qunsetenv("FAIFOCODE_DAEMON_STATE");
         qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
         QSettings().remove(faifocode::agent_message::persistedKey(worktree));
+    }
+
+    // ADR 2026-12-21-manual-compaction: the composer's /compact, the real daemon and the
+    // capabilities it reports, with scripted providers.
+    void compactsOnRequestThroughDaemon_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<QString>("end"); // empty: refused, with nothing sent
+        const QString unconfirmed = "/compact finished without confirming a compaction";
+        QTest::newRow("codex") << "codex" << "" << "Context compacted";
+        QTest::newRow("claude") << "claude" << "" << "Context compacted";
+        QTest::newRow("codex no-op") << "codex" << "noop" << unconfirmed;
+        QTest::newRow("claude no-op") << "claude" << "noop" << unconfirmed;
+        QTest::newRow("codex start failure") << "codex" << "fail" << "start-failure";
+        QTest::newRow("claude failure") << "claude" << "fail" << "Compaction failed";
+        QTest::newRow("copilot advertised") << "copilot" << "commands" << unconfirmed;
+        QTest::newRow("antigravity advertised") << "antigravity" << "commands" << unconfirmed;
+        for (const QString acp : {"copilot", "antigravity"})
+            QTest::newRow(qPrintable(acp + " load failure"))
+                << acp << "commands-load-fail" << "start-failure";
+        QTest::newRow("copilot not advertised") << "copilot" << "" << "";
+        QTest::newRow("copilot withdrawn") << "copilot" << "commands-withdrawn" << "";
+        QTest::newRow("cursor") << "cursor" << "" << "";
+    }
+
+    void compactsOnRequestThroughDaemon() {
+        QFETCH(QString, provider);
+        QFETCH(QString, mode);
+        QFETCH(QString, end);
+        const bool acp = provider == "copilot" || provider == "antigravity";
+        QTemporaryDir directory(QDir::tempPath() + "/kp-c-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString worktree = directory.filePath("worktree");
+        QVERIFY(QDir().mkpath(worktree));
+        const auto path = [&](const QString& name) { return directory.filePath(name); };
+        const auto executable = [&](const QString& name) { return path(fixtureName(name)); };
+        const QString log = path(provider + ".log");
+        QVERIFY(writeFakeCodex(executable("codex"), path("codex.log")));
+        QVERIFY(writeFakeClaude(executable("claude"), path("claude.log")));
+        QVERIFY(writeFakeCursor(executable("cursor"), path("cursor.log")));
+        QVERIFY(writeFakeCopilot(executable("copilot"), path("copilot.log"), mode));
+        QVERIFY(writeFakeAntigravity(executable("agy"), path("antigravity.log"), mode));
+        qputenv("FAIFOCODE_DAEMON_SOCKET", path("daemon.sock").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_STATE", path("journal.sqlite3").toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", path("local.token").toUtf8());
+        const auto restore = qScopeGuard([&] {
+            qunsetenv("FAIFOCODE_DAEMON_SOCKET");
+            qunsetenv("FAIFOCODE_DAEMON_STATE");
+            qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+            QSettings().remove(faifocode::agent_message::persistedKey(worktree));
+        });
+        DaemonService service({path("journal.sqlite3"), path("local.token"), path("daemon.sock"),
+                               executable("codex"), executable("claude"), executable("cursor"),
+                               executable("copilot"), executable("agy")});
+        QVERIFY2(service.start(), qPrintable(service.errorString()));
+
+        AgentSessionManager desktop;
+        QSignalSpy errors(&desktop, &AgentSessionManager::errorOccurred);
+        desktop.activate(worktree);
+        desktop.providerStatus()->refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(desktop.providerStatus()->supports("codex", "turnSteer"), 5000);
+        // An ACP provider's permission modes come with its models.
+        const auto model = [&] {
+            for (const QVariant& value : desktop.models())
+                if (value.toMap().value("provider") == provider)
+                    return value.toMap().value("model").toString();
+            return QString();
+        };
+        if (acp)
+            QTRY_VERIFY_WITH_TIMEOUT(!model().isEmpty(), 8000);
+        const QVariantMap options{{"provider", provider},
+                                  {"model", acp ? model() : QString()},
+                                  {"permission", "workspace-write"}};
+        const auto ends = [&] {
+            QVariantList rows;
+            for (const QVariant& row : desktop.messages(worktree))
+                if (row.toMap().value("subtype") == "turnEnd")
+                    rows.append(row);
+            return rows;
+        };
+        // No history yet: refused before anything reaches the engine.
+        desktop.submitPrompt(worktree, "/compact", options);
+        QCOMPARE(errors.size(), 1);
+        errors.clear();
+
+        desktop.submitPrompt(worktree, "Inspect the tree", options);
+        QVERIFY2(errors.isEmpty(), qPrintable(errors.value(0).value(0).toString()));
+        QTRY_COMPARE_WITH_TIMEOUT(ends().size(), 1, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(worktree), 5000);
+        QCOMPARE(errors.size(), 0);
+        const auto offered = [&] {
+            return desktop.conversationConfiguration(worktree)
+                .value("compactCommandProvider")
+                .toString();
+        };
+        if (acp && (mode == "commands" || mode == "commands-load-fail"))
+            QTRY_COMPARE_WITH_TIMEOUT(offered(), provider, 5000);
+        else
+            QTRY_COMPARE_WITH_TIMEOUT(offered(), QString(), 5000);
+        if (!acp && !mode.isEmpty()) {
+            QFile behavior(log + "." + mode + "-compact");
+            QVERIFY(behavior.open(QIODevice::WriteOnly));
+        }
+
+        desktop.submitPrompt(worktree, "/compact", options);
+        if (end.isEmpty()) {
+            QCOMPARE(errors.size(), 1);
+            QVERIFY(!desktop.isRunning(worktree));
+            QTest::qWait(100);
+            QCOMPARE(ends().size(), 1);
+            // Never an ordinary prompt instead.
+            QVERIFY(!readFile(log).contains("/compact"));
+        } else if (end == "start-failure") {
+            QTRY_VERIFY_WITH_TIMEOUT(errors.size() > 0, 8000);
+            QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(worktree), 5000);
+            // The menu follows at once, without a new listing or another turn.
+            if (acp)
+                QCOMPARE(offered(), QString());
+        } else {
+            QTRY_COMPARE_WITH_TIMEOUT(ends().size(), 2, 8000);
+            QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(worktree), 5000);
+            QCOMPARE(ends().last().toMap().value("title").toString(), end);
+            QCOMPARE(errors.size(), mode == "fail" ? 1 : 0);
+        }
+        const auto status = [&] {
+            for (const QVariant& row : desktop.conversations(worktree))
+                if (row.toMap().value("active").toBool())
+                    return row.toMap().value("status").toString();
+            return QString();
+        };
+        QCOMPARE(status(), QString("Ready"));
+
+        // The conversation goes on in the same history.
+        const auto before = ends().size();
+        desktop.submitPrompt(worktree, "Continue", options);
+        QTRY_VERIFY_WITH_TIMEOUT(ends().size() > before, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(worktree), 5000);
+        QCOMPARE(ends().last().toMap().value("title").toString(), QString("Turn completed"));
     }
 
     void codexRetryPinsCheckoutAcrossResume_data() {

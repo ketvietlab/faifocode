@@ -20,6 +20,7 @@
 #include <QJsonValue>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -362,6 +363,8 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
             "daemon/decisionSettled",
             {{"threadId", sessionId}, {"receipt", receipt}, {"followingTurn", sequence}});
         const auto itemId = agent_message::daemonUserItemId(cursor);
+        if (data.value("compaction") == "manual" && !found->replaying)
+            emit notificationReceived("daemon/manualCompaction", {{"threadId", sessionId}});
         if (auto wake = agent_message::backgroundTaskWakeNotice(data, itemId); !wake.isEmpty()) {
             wake.insert("timestamp", envelope.value("sent_at").toString());
             emit notificationReceived(
@@ -556,11 +559,28 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
     if (type == QStringLiteral("runtime.error") || type == QStringLiteral("runtime.stopped")) {
         if (data.value("will_retry").toBool() || data.value("willRetry").toBool())
             return;
+        // A compaction the user asked for leaves the conversation usable when it fails: its
+        // error is a row, and its end (which these two events have no turn.completed for) is
+        // Ready, not a failed conversation.
+        const bool manualCompaction = data.value("compaction") == "manual";
+        const auto endCompaction = qScopeGuard([&] {
+            auto current = daemonSessions_.find(sessionId);
+            if (!manualCompaction || current == daemonSessions_.end() || current->replaying ||
+                (type == "runtime.error" && !data.value("turn_start_failed").toBool()))
+                return;
+            const QString turnId = std::exchange(current->turnId, {});
+            emit notificationReceived(
+                "turn/completed",
+                {{"threadId", sessionId},
+                 {"turn",
+                  QJsonObject{{"id", turnId}, {"status", "ready"}, {"compaction", "manual"}}}});
+        });
         emit notificationReceived(
             QStringLiteral("error"),
             {{QStringLiteral("threadId"), sessionId},
              // Replayed history must not raise old errors again as new failures.
              {QStringLiteral("replayed"), found->replaying},
+             {QStringLiteral("nonFatal"), manualCompaction},
              {QStringLiteral("error"),
               QJsonObject{{QStringLiteral("code"), data.value(QStringLiteral("code"))},
                           {QStringLiteral("message"), data.value(QStringLiteral("message"))},

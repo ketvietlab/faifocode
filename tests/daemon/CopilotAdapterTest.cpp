@@ -277,6 +277,63 @@ class CopilotAdapterTest final : public QObject {
         for (const auto& entry : logEntries(log))
             QVERIFY(entry.toObject()["method"] != "session/load");
     }
+    // A compaction reopens the conversation's own session, waits for its commands and sends the
+    // command only when they name it.
+    void compactsOnlyAReopenedSessionThatOffersIt_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<bool>("stop");
+        QTest::addColumn<QString>("failure"); // empty: sent
+        QTest::newRow("offered") << "commands" << false << "";
+        QTest::newRow("no list") << "" << false << "does not offer /compact";
+        QTest::newRow("another command") << "commands-other" << false << "does not offer /compact";
+        QTest::newRow("history cannot be reopened") << "no-load" << false << "could not reopen";
+        QTest::newRow("stopped while waiting") << "" << true << "stopped";
+    }
+    void compactsOnlyAReopenedSessionThatOffersIt() {
+        QFETCH(QString, mode);
+        QFETCH(bool, stop);
+        QFETCH(QString, failure);
+        QTemporaryDir dir;
+        const QString path = dir.filePath(fixtureName("copilot")), log = dir.filePath("log");
+        QVERIFY(writeFakeCopilot(path, log, mode));
+        CopilotAdapter adapter(path);
+        adapter.setCompactCommandWait(stop ? 5000 : 300);
+        auto input = params();
+        // The fake names every session it creates "copilot-session".
+        input.insert("resume", mode == "no-load" ? "earlier-session" : "copilot-session");
+        input.insert("compact", true);
+        int settled = 0;
+        QString error;
+        adapter.call("turn/start", input, [&](const QJsonObject&, const QString& reason) {
+            ++settled;
+            error = reason;
+        });
+        const auto received = [&](const QString& method) {
+            QJsonArray found;
+            for (const auto& entry : logEntries(log))
+                if (entry.toObject()["method"] == method)
+                    found.append(entry.toObject()["params"]);
+            return found;
+        };
+        if (stop) {
+            QTRY_VERIFY(!received("session/load").isEmpty());
+            QTest::qWait(100);
+            QCOMPARE(settled, 0);
+            adapter.call("turn/interrupt", {{"sessionId", "test-session"}},
+                         [](const QJsonObject&, const QString&) {});
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(settled, 1, 7000);
+        if (failure.isEmpty()) {
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            QTRY_COMPARE(received("session/prompt").size(), 1);
+            QCOMPARE(received("session/prompt").first().toObject()["prompt"].toArray(),
+                     (QJsonArray{QJsonObject{{"type", "text"}, {"text", "/compact"}}}));
+            return;
+        }
+        QVERIFY2(error.contains(failure), qPrintable(error));
+        QTest::qWait(100);
+        QCOMPARE(received("session/prompt").size(), 0);
+    }
     void rejectsUnsupportedProtocolVersion() {
         QTemporaryDir dir;
         const QString path = dir.filePath(fixtureName("copilot"));

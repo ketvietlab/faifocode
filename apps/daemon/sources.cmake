@@ -180,6 +180,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/acp/AcpTurns.cpp
     src/providers/acp/AcpPermissions.cpp
     src/providers/acp/AcpSession.cpp
+    src/providers/acp/AcpCompaction.cpp
     src/providers/acp/AcpSessionIsolation.cpp
     src/providers/acp/AcpToolItem.h
     src/providers/CursorAdapter.h
@@ -336,6 +337,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
     src/runtime/SessionHostIdleCompaction.cpp
+    src/runtime/SessionHostManualCompaction.cpp
     src/storage/LocalJournalAgentRelease.cpp
     src/runtime/SessionHostUsage.cpp
     src/runtime/SessionHostStorage.cpp

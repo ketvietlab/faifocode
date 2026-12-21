@@ -210,7 +210,9 @@ void SessionHost::noteAwaitingReply(Session& session, const QString& type,
             session.lastAnswerText.clear();
             session.decisionRequested = false;
         }
-        setAwaitingReply(session, false);
+        // Compacting by hand answers nothing: the question before it still waits.
+        if (session.compactionSource != QStringLiteral("manual"))
+            setAwaitingReply(session, false);
         return;
     }
     if (type != QStringLiteral("item.completed"))

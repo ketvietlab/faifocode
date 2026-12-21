@@ -58,8 +58,12 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
             callback({}, QStringLiteral("%1 ACP returned no session id.").arg(label_));
             return;
         }
-        if (!acpSessionByFaifoCode_.value(faifocodeSessionId).isEmpty())
-            faifocodeByAcp_.remove(acpSessionByFaifoCode_.value(faifocodeSessionId));
+        if (const QString left = acpSessionByFaifoCode_.value(faifocodeSessionId);
+            !left.isEmpty()) {
+            faifocodeByAcp_.remove(left);
+            if (left != acpId)
+                advertisesCompact_.remove(left);
+        }
         acpSessionByFaifoCode_.insert(faifocodeSessionId, acpId);
         if (browserInjected)
             browserSessions_.insert(faifocodeSessionId, turnEndFile);
@@ -74,6 +78,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         else
             computerSessions_.remove(faifocodeSessionId);
         faifocodeByAcp_.insert(acpId, faifocodeSessionId);
+        // Its commands may have been published before the session was bound.
+        emit compactSupportChanged(faifocodeSessionId);
         prepareSessionModel(
             acpId, model, result,
             [this, callback, acpId, faifocodeSessionId, turnEndFile, strictMode,

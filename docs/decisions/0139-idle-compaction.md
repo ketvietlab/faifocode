@@ -3,6 +3,9 @@
 Status: accepted
 Date: 2026-12-06
 
+The user can also ask for a compaction:
+[2026-12-21](2026-12-21-manual-compaction.md) adds the source `"manual"` to the ones below.
+
 ## Context
 
 A provider's prompt cache keeps the processed prefix of a conversation for a limited time.
