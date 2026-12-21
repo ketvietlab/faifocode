@@ -123,7 +123,7 @@ void storeCollapsedTeams(const QSet<QString>& keys) {
 void setDropping(QWidget* folder, const bool dropping) {
     folder->setProperty("dropping", dropping);
     if (auto* branch = branchOf(folder))
-        branch->setSelected(dropping);
+        branch->setSelected(dropping || folder->property("multiSelected").toBool());
 }
 
 } // namespace
@@ -196,8 +196,13 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     applyAddRefusal(branch, team.addRefusal);
     connect(branch, &faifo::SidebarTeamBranch::addTriggered, this,
             [this, id = team.id] { emit teamAddMemberRequested(id); });
-    connect(branch, &faifo::SidebarTeamBranch::activated, this,
-            [this, id = team.id] { emit teamRequested(id); });
+    connect(branch, &faifo::SidebarTeamBranch::activated, this, [this, id = team.id] {
+        if (selectionClick(QStringLiteral("t:") + id)) {
+            presentSelection();
+            return;
+        }
+        emit teamRequested(id);
+    });
     // A click, not toggled: presenting the stored fold must not store it again.
     connect(branch->foldButton(), &QAbstractButton::clicked, this,
             [this, key = teamFoldKey(repository.path, team.id)] {
@@ -206,8 +211,11 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
                 storeCollapsedTeams(collapsedTeams_);
                 applyPresentation();
             });
-    connect(branch->nameButton(), &QWidget::customContextMenuRequested, this,
-            [this, id = team.id] { emit teamMenuRequested(id); });
+    branch->nameButton()->installEventFilter(this);
+    connect(branch->nameButton(), &QWidget::customContextMenuRequested, this, [this, id = team.id] {
+        if (!selectionMenu(QStringLiteral("t:") + id))
+            emit teamMenuRequested(id);
+    });
     auto* menu = branch->menuAction();
     menu->setObjectName(QStringLiteral("productTeamFolderMenu"));
     menu->setLabel(tr("Team actions"));

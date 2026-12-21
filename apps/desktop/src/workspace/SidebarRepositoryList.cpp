@@ -12,8 +12,10 @@
 
 #include "workspace/SidebarFilterText.h"
 #include <QEvent>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QSet>
 #include <QSettings>
@@ -153,6 +155,7 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
     // Selecting a conversation only changes state; rebuilding would flash the sidebar. Only the
     // groups whose shown structure changed are built again.
     presentGroups(repositories);
+    presentSelection();
 }
 
 void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& repositories) {
@@ -363,7 +366,19 @@ void SidebarRepositoryList::persistCollapsedRepositories() const {
     QSettings().setValue(kCollapsedSetting, values);
 }
 
+void SidebarRepositoryList::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Escape && !selection_.isEmpty()) {
+        clearSelection();
+        event->accept();
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
 bool SidebarRepositoryList::eventFilter(QObject* watched, QEvent* event) {
+    // The selection reads the modifiers of the click that activates a row or team.
+    if (event->type() == QEvent::MouseButtonRelease)
+        clickModifiers_ = static_cast<QMouseEvent*>(event)->modifiers();
     if (handleDrag(watched, event))
         return true;
     if (event->type() == QEvent::MouseButtonDblClick) {

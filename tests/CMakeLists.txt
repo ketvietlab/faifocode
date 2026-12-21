@@ -200,6 +200,10 @@ target_link_libraries(faifocode_conversation_menu_tests PRIVATE Qt6::Test faifoc
 
 faifocode_add_gui_test(faifocode_sidebar_teams_tests SidebarTeamsTest.cpp)
 target_link_libraries(faifocode_sidebar_teams_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# Several conversations and teams selected together, and Archive and Delete on all of them.
+faifocode_add_gui_test(faifocode_sidebar_multi_select_tests SidebarMultiSelectTest.cpp)
+target_link_libraries(faifocode_sidebar_multi_select_tests PRIVATE Qt6::Test
+    faifocode_desktop_shell)
 # ADR 0143: agents' conversations nested under the conversation that started them.
 faifocode_add_gui_test(faifocode_sidebar_agent_children_tests SidebarAgentChildrenTest.cpp)
 target_link_libraries(faifocode_sidebar_agent_children_tests PRIVATE Qt6::Test faifocode_desktop_shell)

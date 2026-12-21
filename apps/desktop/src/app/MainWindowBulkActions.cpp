@@ -1,0 +1,207 @@
+// Archive and Delete on several conversations and teams selected together in the sidebar.
+#include "LinkedWorktreeRemoval.h"
+#include "app/MainWindow.h"
+
+#include "FaifoDialog.h"
+#include "agent/AgentSessionManager.h"
+#include "git/GitService.h"
+#include "app/AgentWorktreeDialog.h"
+#include "teams/SidebarBulkActions.h"
+#include "teams/TeamCommands.h"
+#include "teams/TeamDirectory.h"
+#include "teams/TeamMenus.h"
+#include "workspace/ActivityBar.h"
+#include "workspace/SidebarRepositoryList.h"
+
+#include <QCursor>
+#include <QDir>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPointer>
+#include <QStatusBar>
+#include <QtConcurrent>
+
+namespace faifocode {
+
+namespace {
+
+QString normalizedPath(const QString& path) {
+    if (path.isEmpty())
+        return {};
+    const QFileInfo file(path);
+    const QString canonical = file.canonicalFilePath();
+    return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
+}
+
+struct WorktreeRemovalResult {
+    QStringList removed;
+    QStringList kept; // "path: reason"
+};
+
+WorktreeRemovalResult removeWorktrees(const QList<BulkWorktree>& removals,
+                                      const git::LocalChanges changes) {
+    WorktreeRemovalResult result;
+    for (const BulkWorktree& removal : removals) {
+        if (!QFileInfo(QDir(removal.worktree).filePath(QStringLiteral(".git"))).isFile())
+            continue; // Already gone, or a main checkout.
+        const QString refusal = git::removeLinkedWorktree(removal.repository, removal.worktree, {},
+                                                          git::IgnoredFiles::Keep, {}, changes);
+        if (refusal.isEmpty())
+            result.removed.append(removal.worktree);
+        else
+            result.kept.append(
+                QStringLiteral("%1: %2").arg(QDir::toNativeSeparators(removal.worktree), refusal));
+    }
+    return result;
+}
+
+} // namespace
+
+void MainWindow::showSidebarSelectionMenu(const QVariantList& conversations,
+                                          const QStringList& teamIds) {
+    if (selectedMachineId_ != QStringLiteral("local")) {
+        statusBar()->showMessage(tr("Actions on several conversations work on This Mac only."),
+                                 5000);
+        return;
+    }
+    ensureAgentWorkspace();
+    const int count = static_cast<int>(conversations.size() + teamIds.size());
+    QMenu menu(this);
+    menu.setObjectName(QStringLiteral("sidebarSelectionMenu"));
+    QAction* archive = menu.addAction(tr("Archive %1 Items").arg(count));
+    archive->setObjectName(QStringLiteral("sidebarSelectionArchive"));
+    QAction* remove = menu.addAction(tr("Delete %1 Items…").arg(count));
+    remove->setObjectName(QStringLiteral("sidebarSelectionDelete"));
+    QAction* chosen = menu.exec(QCursor::pos());
+    if (chosen != archive && chosen != remove)
+        return;
+    const BulkAction action = chosen == archive ? BulkAction::Archive : BulkAction::Delete;
+    afterMenuCloses(this, [this, conversations, teamIds, action] {
+        runSidebarBulkAction(conversations, teamIds, action);
+    });
+}
+
+void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const QStringList& teamIds,
+                                      const BulkAction action) {
+    if (agentManager_ == nullptr ||
+        agentDialogOpen(this, QStringLiteral("sidebarBulkActionDialog")))
+        return;
+    QList<QJsonObject> teams;
+    for (const QString& id : teamIds)
+        if (const auto team = teams_ ? teams_->team(id) : std::nullopt)
+            teams.append(*team);
+    QHash<QString, QVariantList> listed;
+    for (const QString& path : agentManager_->conversationPaths().values())
+        listed.insert(path, agentManager_->conversations(path));
+    const BulkSelection selection = bulkSelection(conversations, teams, listed);
+    const BulkPlan plan = bulkPlan(selection, action);
+    // The worktrees an archived team leaves behind, read before its conversations are gone.
+    QList<BulkWorktree> worktrees;
+    if (action == BulkAction::Archive)
+        for (const BulkTeam& team : selection.teams) {
+            QStringList paths = team.taskWorktrees;
+            for (const BulkConversation& member : team.members)
+                paths += agentManager_->conversationOwnedWorktreePaths(member.path, member.id);
+            paths.removeDuplicates();
+            for (const QString& path : paths)
+                worktrees.append({team.repository, path});
+        }
+    auto* dialog = bulkActionConfirmation(this, action, plan);
+    connect(dialog, &faifo::Dialog::accepted, this, [this, dialog, plan, worktrees] {
+        const bool discardChanges = discardsWorktreeChanges(dialog);
+        if (auto* list = activityBar_->repositoryList())
+            list->clearSelection();
+        applySidebarBulkPlan(plan, worktrees, discardChanges);
+    });
+    dialog->open();
+}
+
+void MainWindow::applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
+                                      const bool discardChanges) {
+    int failed = 0;
+    for (const auto& [path, id] : plan.archive)
+        failed += agentManager_->archiveConversation(path, id) ? 0 : 1;
+    if (plan.deletedTeams.isEmpty()) {
+        for (const auto& [path, id] : plan.remove)
+            failed += agentManager_->deleteConversation(path, id) ? 0 : 1;
+        reportSidebarBulkAction(plan, failed);
+        return;
+    }
+    // Each team is deleted first, so deleting its leader does not pause it; then its
+    // conversations, then its worktrees, once nothing of the team uses them.
+    auto pending = std::make_shared<int>(static_cast<int>(plan.deletedTeams.size()));
+    auto errors = std::make_shared<QStringList>();
+    for (const QString& teamId : plan.deletedTeams)
+        teams_->commands()->send(
+            TeamCommands::key(teamId, QStringLiteral("delete")), {}, QStringLiteral("team.delete"),
+            QJsonObject{{QStringLiteral("team_id"), teamId}},
+            [this, plan, worktrees, discardChanges, failed, pending, errors](const QJsonObject&,
+                                                                             const QString& error) {
+                if (!error.isEmpty())
+                    errors->append(error);
+                if (--*pending > 0)
+                    return;
+                if (!errors->isEmpty()) {
+                    // A team that is still there keeps its conversations and worktrees.
+                    statusBar()->showMessage(errors->join(QLatin1Char(' ')), 10000);
+                    return;
+                }
+                int failures = failed;
+                for (const auto& [path, id] : plan.remove)
+                    failures += agentManager_->deleteConversation(path, id) ? 0 : 1;
+                reportSidebarBulkAction(plan, failures);
+                removeSidebarBulkWorktrees(worktrees, discardChanges);
+            });
+}
+
+void MainWindow::removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees,
+                                            const bool discardChanges) {
+    if (worktrees.isEmpty())
+        return;
+    const QString primary = primaryWorktreePath();
+    for (const BulkWorktree& removal : worktrees)
+        if (normalizedPath(removal.worktree) == normalizedPath(workspaceRoot_) &&
+            normalizedPath(primary) != normalizedPath(removal.worktree)) {
+            switchToWorktree(primary);
+            break;
+        }
+    auto* watcher = new QFutureWatcher<WorktreeRemovalResult>(this);
+    connect(watcher, &QFutureWatcher<WorktreeRemovalResult>::finished, this, [this, watcher] {
+        const WorktreeRemovalResult result = watcher->result();
+        watcher->deleteLater();
+        for (const QString& path : result.removed)
+            agentManager_->archiveConversationsForWorktree(path);
+        git_->scheduleRefresh(0);
+        if (result.kept.isEmpty())
+            return;
+        auto* notice = new QMessageBox(
+            QMessageBox::Warning, tr("Some worktrees were kept"),
+            tr("These worktrees have changes or are in use and were not deleted. Archive again "
+               "with \"Also delete worktrees with changes\" ticked to delete them:\n%1")
+                .arg(result.kept.join(QLatin1Char('\n'))),
+            QMessageBox::Ok, this);
+        notice->setObjectName(QStringLiteral("worktreeDeletionSkipped"));
+        notice->setAttribute(Qt::WA_DeleteOnClose);
+        notice->open();
+    });
+    watcher->setFuture(
+        QtConcurrent::run(removeWorktrees, worktrees,
+                          discardChanges ? git::LocalChanges::Discard : git::LocalChanges::Keep));
+}
+
+void MainWindow::reportSidebarBulkAction(const BulkPlan& plan, const int failed) {
+    const int total = static_cast<int>(plan.archive.size() + plan.remove.size());
+    if (failed > 0)
+        statusBar()->showMessage(
+            tr("%1 of %2 conversations could not be changed. A team member is archived only "
+               "with its team, and a running conversation is never deleted.")
+                .arg(failed)
+                .arg(total),
+            10000);
+    else
+        statusBar()->showMessage(tr("Done: %1 conversations.").arg(total), 5000);
+}
+
+} // namespace faifocode

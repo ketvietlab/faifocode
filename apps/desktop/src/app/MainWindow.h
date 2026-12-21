@@ -6,6 +6,7 @@
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
+#include "teams/SidebarBulkActions.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/NavigationPanelWidth.h"
 #include "workspace/WorkspaceFileIndex.h"
@@ -337,6 +338,14 @@ class MainWindow final : public QMainWindow {
     void joinTeam(const QString& teamId, const QString& sessionId);
     void leaveTeam(const QString& teamId, const QString& sessionId);
     void deleteTeam(const QString& teamId);
+    // Archive and Delete on a sidebar selection of two or more (MainWindowBulkActions.cpp).
+    void showSidebarSelectionMenu(const QVariantList& conversations, const QStringList& teamIds);
+    void runSidebarBulkAction(const QVariantList& conversations, const QStringList& teamIds,
+                              BulkAction action);
+    void applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
+                              bool discardChanges);
+    void removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees, bool discardChanges);
+    void reportSidebarBulkAction(const BulkPlan& plan, int failed);
     void showNewTeamDialog(const QString& repository);
     void showAddTeamMemberDialog(const QString& teamId);
     void showAddTeamReviewerDialog(const QString& teamId);

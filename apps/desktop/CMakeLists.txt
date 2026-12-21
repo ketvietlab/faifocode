@@ -89,6 +89,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarRepositoryListLayout.cpp
     src/workspace/SidebarRepositoryListGroups.cpp
     src/workspace/SidebarRepositoryListRows.cpp
+    src/workspace/SidebarRepositoryListSelection.cpp
     src/workspace/SidebarRepositoryListChildren.cpp
     src/workspace/SidebarRepositoryListTeams.cpp
     src/workspace/SidebarRepositoryPins.cpp
@@ -112,6 +113,8 @@ add_library(faifocode_desktop_support STATIC
     src/schedules/ScheduleWindows.h
     src/teams/TeamMenus.cpp
     src/teams/TeamMenus.h
+    src/teams/SidebarBulkActions.cpp
+    src/teams/SidebarBulkActions.h
     src/teams/TeamAgentDialog.cpp
     src/teams/TeamProviderDialog.cpp
     src/teams/TeamProviderDialog.h
@@ -240,6 +243,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowChrome.cpp
     src/app/MainWindowAgent.cpp
     src/app/MainWindowConversationActions.cpp
+    src/app/MainWindowBulkActions.cpp
     src/app/ConversationMenu.cpp
     src/app/MainWindowTeams.cpp
     src/app/MainWindowPlanning.cpp

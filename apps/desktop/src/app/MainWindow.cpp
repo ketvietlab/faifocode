@@ -33,6 +33,7 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 #include "workspace/SearchPanel.h"
+#include "workspace/SidebarRepositoryList.h"
 
 #include "FaifoToast.h"
 
@@ -201,6 +202,8 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                 ensureAgentWorkspace();
                 showAgentConversationContextMenu(normalizedPath(worktreePath), conversationId);
             });
+    connect(activityBar_->repositoryList(), &SidebarRepositoryList::selectionContextMenuRequested,
+            this, &MainWindow::showSidebarSelectionMenu);
     connect(activityBar_, &ActivityBar::conversationRenameRequested, this,
             [this](const QString& worktreePath, const QString& conversationId) {
                 if (selectedMachineId_ != QStringLiteral("local")) {

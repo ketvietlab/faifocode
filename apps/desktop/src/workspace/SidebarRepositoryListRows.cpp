@@ -117,13 +117,19 @@ faifo::SidebarRow* SidebarRepositoryList::createRow(QWidget* parent,
     row->setWorktree(QFileInfo(worktreePath).fileName());
     updateRow(row, conversation);
     connect(row, &QAbstractButton::clicked, this, [this, row, worktreePath, id] {
+        if (selectionClick(QStringLiteral("c:") + id)) {
+            presentSelection();
+            return;
+        }
         markConversationSeen(id);
         // Selection follows the session manager; the refresh re-checks the row.
         row->setChecked(row->property("selectedConversation").toBool());
         emit conversationRequested(worktreePath, id);
     });
-    connect(row, &QWidget::customContextMenuRequested, this,
-            [this, worktreePath, id] { emit conversationContextMenuRequested(worktreePath, id); });
+    connect(row, &QWidget::customContextMenuRequested, this, [this, worktreePath, id] {
+        if (!selectionMenu(QStringLiteral("c:") + id))
+            emit conversationContextMenuRequested(worktreePath, id);
+    });
     if (buildingRows_ != nullptr)
         buildingRows_->insert(id, row);
     return row;
@@ -137,7 +143,7 @@ void SidebarRepositoryList::updateRow(faifo::SidebarRow* row,
         conversation.value(QStringLiteral("seen")).toBool() || seenConversationIds_.contains(id);
     const auto status = sidebar_list::conversationStatus(conversation);
     row->setProperty("selectedConversation", selected);
-    row->setChecked(selected);
+    row->setChecked(selected || selection_.contains(QStringLiteral("c:") + id));
     row->setStatus(status);
     row->setUnread(status == faifo::ConversationStatus::Completed && !seen);
     row->setProperty("unread", row->isUnread());
