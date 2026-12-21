@@ -34,7 +34,7 @@ def error(id, message, data=None):
 
 # ACP v1 slash commands: 'commands' offers compact, 'commands-withdrawn' takes it back when the
 # first turn ends, 'commands-other' never names it, 'commands-new-only' names it when it creates a
-# session and not when it reopens one.
+# session and not when it reopens one, 'commands-load-fail' fails the first reopening.
 def commands(*names):
     emit({'jsonrpc':'2.0','method':'session/update','params':{
         'sessionId':'copilot-session','update':{'sessionUpdate':'available_commands_update',
@@ -42,7 +42,7 @@ def commands(*names):
 
 def publish(loaded=False):
     if mode == 'commands-new-only' and not loaded: commands('help','compact')
-    elif mode in ('commands','commands-withdrawn','commands-hold','commands-fail'): commands('help','compact')
+    elif mode in ('commands','commands-withdrawn','commands-hold','commands-fail','commands-load-fail'): commands('help','compact')
     elif mode == 'commands-other': commands('help','compact-notes')
 
 def update(text):
@@ -82,6 +82,9 @@ for line in sys.stdin:
         else:
             reply(id, {'sessionId':'copilot-session'})
             publish()
+    elif method == 'session/load' and mode == 'commands-load-fail' and not os.path.exists(log_path+'.load-failed'):
+        open(log_path+'.load-failed','w').close()
+        error(id, 'Session could not be loaded')
     elif method in ('session/load','session/set_mode'):
         reply(id, {})
         if method == 'session/load': publish(True)

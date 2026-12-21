@@ -34,6 +34,13 @@ using namespace agent_message;
 
 namespace {
 
+// /compact with anything after it is still the command, whichever whitespace separates them.
+bool isCompactCommand(const QString& text) {
+    const auto command = QStringLiteral("/compact");
+    return text.startsWith(command) &&
+           (text.size() == command.size() || text.at(command.size()).isSpace());
+}
+
 bool providerTurnAllowed(const QString& provider, const bool usesDaemon) {
     if (provider.isEmpty() || provider == QStringLiteral("codex"))
         return true;
@@ -762,7 +769,7 @@ void AgentSessionManager::submitPrompt(const QString& worktreePath, const QStrin
         emit errorOccurred(QStringLiteral("The selected agent provider is not available."));
         return;
     }
-    if (value == QStringLiteral("/compact") || value.startsWith(QStringLiteral("/compact "))) {
+    if (isCompactCommand(value)) {
         if (value != QStringLiteral("/compact") || !attachments.isEmpty()) {
             emit errorOccurred(
                 QStringLiteral("/compact does not accept arguments or attachments."));
@@ -1017,7 +1024,8 @@ void AgentSessionManager::steerPrompt(const QString& worktreePath, const QString
             "The turn is not ready for steering. Your draft has been kept; try again."));
         return;
     }
-    if (value == QStringLiteral("/compact") || value.startsWith(QStringLiteral("/compact "))) {
+    // The composer wraps a message that names files or skills; `shown` is what the user typed.
+    if (isCompactCommand(shown)) {
         reject(QStringLiteral("Wait for the current turn to finish before using /compact. Your "
                               "draft has been kept."));
         return;

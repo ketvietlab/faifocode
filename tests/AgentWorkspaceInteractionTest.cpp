@@ -119,6 +119,20 @@ for line in sys.stdin:
     auto* root = view.quickView()->rootObject();
     auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
     QVERIFY(prompt);
+    // Anything after the command refuses it: nothing is sent and the draft stays.
+    const QStringList withArguments{"/compact now", "/compact\tnow", "/compact\nnow",
+                                    "/compact\r\nnow", QStringLiteral("/compact\u00a0now")};
+    for (const QString& draft : withArguments) {
+        errors.clear();
+        prompt->setProperty("text", draft);
+        const auto kept = prompt->property("text").toString();
+        QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        QCOMPARE(errors.count(), 1);
+        QVERIFY(errors.first().first().toString().contains("does not accept arguments"));
+        QVERIFY(!manager.isRunning(path));
+        QCOMPARE(prompt->property("text").toString(), kept);
+        QCOMPARE(manager.messages(path).size(), 1);
+    }
     prompt->setProperty("text", "/compact");
     QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
     QTRY_COMPARE(manager.status(path), QStringLiteral("Compacting context…"));
@@ -150,8 +164,20 @@ for line in sys.stdin:
     const auto compactionRow = [&] { return manager.messages(path).at(1).toMap(); };
     itemEvent("item/completed", "stale-turn", "c1", "contextCompaction");
     QCOMPARE(manager.status(path), QStringLiteral("Compacting context…"));
-    manager.steerPrompt(path, "/compact");
-    QCOMPARE(errors.count(), 2);
+    QSignalSpy steered(&manager, &faifocode::AgentSessionManager::steeringFinished);
+    const auto refusesToSteer = [&](const QString& text, const QString& typed) {
+        errors.clear();
+        steered.clear();
+        manager.steerPrompt(path, text, {}, typed);
+        return errors.count() == 1 && steered.count() == 1 && !steered.first().at(3).toBool() &&
+               errors.first().first().toString().contains("before using /compact");
+    };
+    QVERIFY(refusesToSteer("/compact", {}));
+    for (const QString& draft : withArguments)
+        QVERIFY2(refusesToSteer(draft, {}), qPrintable(draft));
+    // The composer puts the paths of mentioned files before what the user typed.
+    QVERIFY(refusesToSteer("Files: a.txt\n\nUser steering request:\n/compact @a.txt",
+                           "/compact @a.txt"));
     const auto original = manager.activeConversationId(path);
     manager.newSession(path);
     QVERIFY(!manager.isRunning(path));

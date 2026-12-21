@@ -155,9 +155,8 @@ struct AcpRun final {
         const auto stored = storedSession(*journal, session);
         return stored && stored->state == "ready";
     }
-    bool turn(const QString& prompt) {
-        const auto before = session.isEmpty() ? 0 : payloads("turn.completed").size();
-        const auto result = host->handleCommand(
+    QJsonObject start(const QString& prompt) {
+        return host->handleCommand(
             agent_test::request("session.start_turn",
                                 {{"worktree_path", directory.path()},
                                  {"prompt", prompt},
@@ -165,6 +164,10 @@ struct AcpRun final {
                                                          {"permission", "workspace-write"}}}},
                                 session, session.isEmpty() ? -1 : 1),
             "desktop-test");
+    }
+    bool turn(const QString& prompt) {
+        const auto before = session.isEmpty() ? 0 : payloads("turn.completed").size();
+        const auto result = start(prompt);
         if (!result.value("ok").toBool())
             return false;
         session = result.value("session_id").toString();
@@ -432,6 +435,40 @@ class ManualCompactionTest final : public QObject {
         QCOMPARE(run.sent("codex"), 0);
     }
 
+    // Content in the request is refused, not dropped: no turn starts and nothing is sent.
+    void aRequestWithContentIsRefused_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QJsonObject>("content");
+        const QJsonArray input{QJsonObject{{"type", "text"}, {"text", "keep the plan"}}};
+        for (const QString provider : {"codex", "claude"}) {
+            const auto row = [&provider](const char* name, const QJsonObject& content) {
+                QTest::newRow(qPrintable(provider + " " + name)) << provider << content;
+            };
+            row("prompt", {{"prompt", "keep the plan"}});
+            row("input", {{"input", input}});
+            row("attachments", {{"attachment_ids", QJsonArray{"file-1"}}});
+            row("beside valid fields",
+                {{"provider", provider}, {"expected_context_revision", 1}, {"prompt", "more"}});
+        }
+    }
+    void aRequestWithContentIsRefused() {
+        QFETCH(QString, provider);
+        QFETCH(QJsonObject, content);
+        Run run;
+        QVERIFY(run.open());
+        QString session;
+        QVERIFY(run.turn(provider, "first", session));
+        const auto before = run.stored(session);
+        QCOMPARE(run.refusal(session, content), QString("invalid_payload"));
+        QTest::qWait(50);
+        QCOMPARE(run.sent(provider), 0);
+        QCOMPARE(run.stored(session).lastCursor, before.lastCursor);
+        QVERIFY(run.ready(session));
+        // The same conversation still compacts when only the command is asked for.
+        QVERIFY(run.compact(session).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+    }
+
     void aConversationWithoutHistoryHasNothingToCompact() {
         Run run;
         QVERIFY(run.open());
@@ -649,6 +686,52 @@ class ManualCompactionTest final : public QObject {
             QVERIFY(ends.last().value("message").toString().contains("does not offer /compact"));
         QCOMPARE(run.compactPrompts(), 0);
         QVERIFY(run.turn("second"));
+    }
+
+    // The process that offered the command is gone, and the one after it never got the session.
+    void aFailedReloadWithdrawsTheCommand_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("firstInSharedProcess");
+        QTest::addColumn<bool>("compaction");
+        for (const QString provider : {"copilot", "antigravity"}) {
+            QTest::newRow(qPrintable(provider + " prompt")) << provider << false << false;
+            QTest::newRow(qPrintable(provider + " compaction")) << provider << false << true;
+            QTest::newRow(qPrintable(provider + " after the shared process"))
+                << provider << true << false;
+        }
+    }
+    void aFailedReloadWithdrawsTheCommand() {
+        QFETCH(QString, provider);
+        QFETCH(bool, firstInSharedProcess);
+        QFETCH(bool, compaction);
+        AcpRun run;
+        QVERIFY(run.open(provider, "commands-load-fail"));
+        if (!firstInSharedProcess)
+            run.giveEachTurnItsOwnProcess();
+        QSignalSpy notices(run.host.get(), &SessionHost::noticeReady);
+        // What a client that only follows the notices shows.
+        const auto announced = [&notices] {
+            bool supported = false;
+            for (const auto& notice : notices)
+                if (notice.at(0) == "session.compact_support")
+                    supported = notice.at(1).toJsonObject().value("supported").toBool();
+            return supported;
+        };
+        QVERIFY(run.turn("first"));
+        QTRY_VERIFY_WITH_TIMEOUT(run.offered() && announced(), 5000);
+        run.giveEachTurnItsOwnProcess();
+        const auto result = compaction ? run.compact() : run.start("second");
+        QVERIFY2(result.value("ok").toBool(), qPrintable(agent_test::text(result)));
+        QTRY_COMPARE_WITH_TIMEOUT(run.payloads("runtime.error").size(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(), 5000);
+        QCOMPARE(run.reopened(), 1);
+        QVERIFY(!run.offered());
+        QVERIFY(!announced());
+        QCOMPARE(run.compact().value("error_code"), QJsonValue("compact_unsupported"));
+        QCOMPARE(run.compactPrompts(), 0);
+        // A turn that loads the session again brings the command back.
+        QVERIFY(run.turn("third"));
+        QTRY_VERIFY_WITH_TIMEOUT(run.offered() && announced(), 5000);
     }
 
     // What an ended process offered says nothing about the next one.

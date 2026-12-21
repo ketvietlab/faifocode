@@ -88,8 +88,13 @@ QJsonObject SessionHost::compactSession(const QJsonObject& request) {
     Session* session = nullptr;
     if (const auto failure = checkedSession(request, &session); !failure.isEmpty())
         return failure;
-    if (const auto refusal = manualCompactionRefusal(*session, request.value("payload").toObject());
-        !refusal.isEmpty())
+    const auto payload = request.value("payload").toObject();
+    // Text or files here would be dropped without a word, so nothing is compacted instead.
+    for (auto field = payload.constBegin(); field != payload.constEnd(); ++field)
+        if (field.key() != u"expected_context_revision" && field.key() != u"provider")
+            return refused("invalid_payload",
+                           QStringLiteral("/compact does not accept arguments or attachments."));
+    if (const auto refusal = manualCompactionRefusal(*session, payload); !refusal.isEmpty())
         return refusal;
     return requestCompaction(*session, QStringLiteral("manual"),
                              request.value("message_id").toString(),

@@ -26,7 +26,8 @@ A successful answer alone may mean that there was nothing to compact.
 ### A separate operation
 
 Local IPC gets `session.compact`, announced as the feature `session.compact/1`. Its payload has an
-optional `expected_context_revision` and an optional `provider`, and takes no text or attachment.
+optional `expected_context_revision` and an optional `provider`. Any other field, such as text or
+an attachment, refuses the request, because dropping it silently would lose what the user sent.
 It is not a flag on `session.start_turn`: an older engine would ignore the flag and send
 `/compact` as an ordinary prompt. Desktop refuses with an explanation when the engine lacks the
 feature. Control v2 clients get `unknown_operation`.
@@ -41,6 +42,7 @@ Nothing is sent to the provider, and the answer says why, when:
 
 | Code | When |
 | --- | --- |
+| `invalid_payload` | the request carries text, attachments or another unknown field |
 | `session_busy` | a turn runs, starts or is being stopped |
 | `nothing_to_compact` | there is no native thread, or the next message starts a fresh context |
 | `provider_changed`, `stale_context` | the conversation is not the one the user saw |
@@ -50,7 +52,8 @@ Nothing is sent to the provider, and the answer says why, when:
 | `compact_unsupported` | the provider, or this ACP session now, does not offer the command |
 | `session_archived`, `journal_recovering` | the conversation cannot start a turn |
 
-A refused `/compact` never becomes a prompt.
+A refused `/compact` never becomes a prompt. Desktop refuses the command with anything after it,
+whichever whitespace separates them, also while a turn runs, and keeps the draft.
 
 ### ACP
 
@@ -62,9 +65,10 @@ before. Copilot and Antigravity declare the name `compact`; Cursor declares none
 The flag ends with the ACP session it came from: a new session, a stopped process or another
 provider starts without it. After an engine restart the command is therefore unknown until a turn
 has run, and `/compact` is refused with that explanation. Every turn loads the conversation's ACP
-session, and one with the agent tools does so in a new process. There the adapter waits up to five
-seconds for the list, or until the user stops the compaction. It never compacts a session other
-than the conversation's own.
+session, and one with the agent tools does so in a new process. The command is withdrawn until that
+process has loaded the session, so a failed load leaves it withdrawn. There the adapter waits up to
+five seconds for the list, or until the user stops the compaction. It never compacts a session
+other than the conversation's own.
 
 The command is sent as exactly one text block. The agent's guidance is left out of that prompt and
 sent again with the next message.

@@ -1863,6 +1863,9 @@ class DesktopDaemonClientTest final : public QObject {
         QTest::newRow("claude failure") << "claude" << "fail" << "Compaction failed";
         QTest::newRow("copilot advertised") << "copilot" << "commands" << unconfirmed;
         QTest::newRow("antigravity advertised") << "antigravity" << "commands" << unconfirmed;
+        for (const QString acp : {"copilot", "antigravity"})
+            QTest::newRow(qPrintable(acp + " load failure"))
+                << acp << "commands-load-fail" << "start-failure";
         QTest::newRow("copilot not advertised") << "copilot" << "" << "";
         QTest::newRow("copilot withdrawn") << "copilot" << "commands-withdrawn" << "";
         QTest::newRow("cursor") << "cursor" << "" << "";
@@ -1938,7 +1941,7 @@ class DesktopDaemonClientTest final : public QObject {
                 .value("compactCommandProvider")
                 .toString();
         };
-        if (acp && mode == "commands")
+        if (acp && (mode == "commands" || mode == "commands-load-fail"))
             QTRY_COMPARE_WITH_TIMEOUT(offered(), provider, 5000);
         else
             QTRY_COMPARE_WITH_TIMEOUT(offered(), QString(), 5000);
@@ -1958,6 +1961,9 @@ class DesktopDaemonClientTest final : public QObject {
         } else if (end == "start-failure") {
             QTRY_VERIFY_WITH_TIMEOUT(errors.size() > 0, 8000);
             QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(worktree), 5000);
+            // The menu follows at once, without a new listing or another turn.
+            if (acp)
+                QCOMPARE(offered(), QString());
         } else {
             QTRY_COMPARE_WITH_TIMEOUT(ends().size(), 2, 8000);
             QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(worktree), 5000);
