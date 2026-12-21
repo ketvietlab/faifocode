@@ -3,8 +3,10 @@
 #include "ToolLocations.h"
 #include "setup/SetupConfig.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -211,6 +213,67 @@ std::optional<bool> hasOwnFiles(const WorktreeFacts& worktree, const QString& pa
     if (!answer || answer->exitCode != 0)
         return std::nullopt;
     return !answer->output.isEmpty();
+}
+
+WorktreeContent worktreeContent(const WorktreeFacts& worktree) {
+    constexpr qsizetype maximumListing = 64 * 1024 * 1024;
+    constexpr int maximumChanged = 4096;
+    constexpr qint64 maximumBytes = 256 * 1024 * 1024;
+    const auto index =
+        runSetupGit(worktree.root,
+                    {QStringLiteral("ls-files"), QStringLiteral("--stage"), QStringLiteral("-z")},
+                    maximumListing);
+    const auto status =
+        runSetupGit(worktree.root,
+                    {QStringLiteral("status"), QStringLiteral("--porcelain=v1"),
+                     QStringLiteral("-z"), QStringLiteral("--untracked-files=all"),
+                     QStringLiteral("--no-renames"), QStringLiteral("--ignore-submodules=none")},
+                    maximumListing);
+    if (!index || !status)
+        return {{}, QStringLiteral("Git could not list this worktree's files.")};
+    QCryptographicHash all(QCryptographicHash::Sha256);
+    all.addData(*index);
+    int changed = 0;
+    qint64 bytes = 0;
+    const QDir root(worktree.root);
+    for (const QByteArray& entry : status->split('\0')) {
+        // "XY path": Y says how the file differs from the index, ?? that Git does not track it.
+        if (entry.size() < 4 || (entry.at(1) == ' ' && !entry.startsWith("??")))
+            continue;
+        const QByteArray name = entry.sliced(3);
+        if (++changed > maximumChanged)
+            return {{},
+                    QStringLiteral("More than %1 files of this worktree are not committed. Commit "
+                                   "them, or let Git ignore what a build makes.")
+                        .arg(maximumChanged)};
+        const QFileInfo file(root.filePath(QString::fromUtf8(name)));
+        all.addData(QByteArrayView("\0path\0"));
+        all.addData(name);
+        if (file.isSymLink()) {
+            all.addData(QByteArrayView("\0link\0"));
+            all.addData(file.symLinkTarget().toUtf8());
+        } else if (file.isFile()) {
+            bytes += file.size();
+            QFile content(file.filePath());
+            QCryptographicHash hash(QCryptographicHash::Sha256);
+            if (bytes > maximumBytes)
+                return {{},
+                        QStringLiteral("The files of this worktree that are not committed are "
+                                       "too large to check before every run.")};
+            if (!content.open(QIODevice::ReadOnly) || !hash.addData(&content))
+                return {{}, QStringLiteral("%1 could not be read.").arg(file.filePath())};
+            all.addData(QByteArrayView("\0file\0"));
+            all.addData(hash.result());
+        } else if (!file.exists()) {
+            all.addData(QByteArrayView("\0absent\0"));
+        } else {
+            return {{},
+                    QStringLiteral("%1 has changes that Git does not list file by file, such as a "
+                                   "submodule or another repository. Commit them, or remove it.")
+                        .arg(QString::fromUtf8(name))};
+        }
+    }
+    return {QString::fromLatin1(all.result().toHex()), {}};
 }
 
 } // namespace faifocode::daemon::setup

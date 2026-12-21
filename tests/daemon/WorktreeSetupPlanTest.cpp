@@ -273,11 +273,6 @@ class WorktreeSetupPlanTest final : public QObject {
             << QByteArray("python3 -m unittest tools.gen") << "tools/__init__.py";
         QTest::newRow("a folder python runs") << QByteArray("python3 tools") << "tools/__main__.py";
         QTest::newRow("a folder node runs") << QByteArray("node ./tools") << "tools/index.js";
-        QTest::newRow("the main of a folder node runs")
-            << QByteArray("node ./tools") << "tools/lib/start.js";
-        QTest::newRow("a main without its ending") << QByteArray("node tools") << "tools/run.js";
-        QTest::newRow("the module of a folder bun runs")
-            << QByteArray("bun ./tools") << "tools/esm/index.mjs";
         QTest::newRow("make -C") << QByteArray("make -C scripts") << "scripts/Makefile";
     }
     void aScriptIsFollowedHoweverItIsWritten() {
@@ -285,12 +280,6 @@ class WorktreeSetupPlanTest final : public QObject {
         QFETCH(QString, path);
         const Fixture f("version: 1\nsetup:\n  steps:\n    - run: |\n        " + command + "\n");
         QVERIFY(write(f.worktree + '/' + path, "true\n"));
-        if (path.startsWith("tools/") && path != "tools/index.js") {
-            const QByteArray main = path.endsWith("run.js") ? "./run" : path.mid(6).toUtf8();
-            const QByteArray key = path.contains("esm") ? "module" : "main";
-            QVERIFY(write(f.worktree + "/tools/package.json",
-                          "{\"name\": \"tools\", \"" + key + "\": \"" + main + "\"}\n"));
-        }
         // Here and on a Runner.
         const QList<SetupRequest> requests{local(f), remote(f)};
         QList<SetupPlan> before;
@@ -307,6 +296,147 @@ class WorktreeSetupPlanTest final : public QObject {
             QVERIFY(after.setupKey != before.at(i).setupKey);
             // The plan approved before runs nothing.
             QCOMPARE(run(before.at(i), false, i == 0 ? QString() : copyOf(f, "one")).code, 90);
+        }
+    }
+
+    // node and bun run what package.json names in the folder they are given, however it is written.
+    void theMainOfAFolderIsFollowed_data() {
+        QTest::addColumn<QByteArray>("command");
+        QTest::addColumn<QString>("folder");
+        QTest::addColumn<QByteArray>("field");
+        QTest::addColumn<QString>("path");
+        QTest::newRow("node ./tools")
+            << QByteArray("node ./tools") << "tools" << QByteArray("main") << "lib/start.js";
+        QTest::newRow("node ./tools/")
+            << QByteArray("node ./tools/") << "tools" << QByteArray("main") << "lib/start.js";
+        QTest::newRow("without its ending")
+            << QByteArray("node tools") << "tools" << QByteArray("main") << "run";
+        QTest::newRow("node ./") << QByteArray("node ./") << "." << QByteArray("main")
+                                 << "start.js";
+        QTest::newRow("node .") << QByteArray("node .") << "." << QByteArray("main") << "start.js";
+        QTest::newRow("bun's module")
+            << QByteArray("bun ./tools") << "tools" << QByteArray("module") << "esm/index.mjs";
+    }
+    void theMainOfAFolderIsFollowed() {
+        QFETCH(QByteArray, command);
+        QFETCH(QString, folder);
+        QFETCH(QByteArray, field);
+        QFETCH(QString, path);
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: " + command + "\n");
+        const QString file = QDir::cleanPath(
+            folder + '/' + (path.contains('.') ? path : path + QStringLiteral(".js")));
+        QVERIFY(write(f.worktree + '/' + file, "true\n"));
+        QVERIFY(write(f.worktree + '/' + folder + "/package.json",
+                      "{\"" + field + "\": \"./" + path.toUtf8() + "\"}\n"));
+        const QList<SetupRequest> requests{local(f), remote(f)};
+        QList<SetupPlan> before;
+        for (const SetupRequest& request : requests) {
+            before.append(buildPlan(request));
+            QVERIFY2(before.last().ok(), qPrintable(before.last().error));
+            QVERIFY(std::any_of(before.last().files.cbegin(), before.last().files.cend(),
+                                [&](const PlanFile& named) { return named.path == file; }));
+        }
+        QVERIFY(write(f.worktree + '/' + file, "false\n"));
+        for (qsizetype i = 0; i < requests.size(); ++i) {
+            const auto after = buildPlan(requests.at(i));
+            QVERIFY(after.digest != before.at(i).digest);
+            QVERIFY(after.setupKey != before.at(i).setupKey);
+            const auto ran = run(before.at(i), false, i == 0 ? QString() : copyOf(f, "one"));
+            QCOMPARE(ran.code, 90);
+            QCOMPARE(ran.progress.detail, file);
+        }
+    }
+
+    // The approval holds every file Git does not ignore, also one that no command names, such as a
+    // module a script imports. Whether setup has to run again still follows what the steps name.
+    void everyFileOfTheWorktreeIsApproved() {
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: sh scripts/prepare.sh\n");
+        const auto unchanged = buildPlan(local(f));
+        QVERIFY2(unchanged.ok(), qPrintable(unchanged.error));
+        QCOMPARE(buildPlan(local(f)).digest, unchanged.digest);
+        QStringList digests{unchanged.digest};
+        const auto changed = [&] {
+            const auto plan = buildPlan(local(f));
+            if (!plan.ok() || digests.contains(plan.digest) || plan.setupKey != unchanged.setupKey)
+                return false;
+            digests.append(plan.digest);
+            return true;
+        };
+        QVERIFY(write(f.worktree + "/lib/helper.js", "one\n"));
+        QVERIFY(changed());
+        QVERIFY(write(f.worktree + "/lib/helper.js", "two\n"));
+        QVERIFY(changed());
+        QVERIFY(git(f.worktree, {"add", "lib/helper.js"}));
+        QVERIFY(changed());
+        QVERIFY(write(f.worktree + "/.gitignore", "made\nruns.txt\ngo\nextra\n"));
+        QVERIFY(changed());
+        QVERIFY(QFile::link("lib", f.worktree + "/lib-link"));
+        QVERIFY(changed());
+        QVERIFY(QFile::remove(f.worktree + "/lib-link") &&
+                QFile::link("scripts", f.worktree + "/lib-link"));
+        QVERIFY(changed());
+        QVERIFY(QFile::remove(f.worktree + "/lock.txt"));
+        QVERIFY(changed());
+        // What Git ignores is not in it.
+        QVERIFY(write(f.worktree + "/runs.txt", "x\n"));
+        QCOMPARE(buildPlan(local(f)).digest, digests.last());
+    }
+    // What cannot be read file by file is not approved blindly.
+    void aWorktreeThatCannotBeReadIsRefused() {
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: sh scripts/prepare.sh\n");
+        QVERIFY(QDir().mkpath(f.worktree + "/nested"));
+        QVERIFY(git(f.worktree + "/nested", {"init", "-q"}));
+        QVERIFY(write(f.worktree + "/nested/a.txt", "a\n"));
+        for (const auto& request : {local(f), remote(f)}) {
+            const auto plan = buildPlan(request);
+            QCOMPARE(plan.errorCode, QStringLiteral("worktree_unconfirmed"));
+            QVERIFY2(plan.error.contains("nested"), qPrintable(plan.error));
+        }
+    }
+
+    // A name in the worktree that a link there takes out of it is refused, whatever the word is.
+    void aLinkOutOfTheWorktreeIsNoMereArgument_data() {
+        QTest::addColumn<QByteArray>("command");
+        QTest::newRow("argument") << QByteArray("cp lock.txt selected");
+        QTest::newRow("below an argument") << QByteArray("cp lock.txt selected/copy.txt");
+        QTest::newRow("not there yet") << QByteArray("mkdir -p selected/child/sub");
+        QTest::newRow("read") << QByteArray("cat selected/a.txt");
+    }
+    void aLinkOutOfTheWorktreeIsNoMereArgument() {
+        QFETCH(QByteArray, command);
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: " + command + "\n");
+        const auto outside = f.root + "/other";
+        QVERIFY(write(outside + "/a.txt", "a\n"));
+        QVERIFY(QFile::link(outside, f.worktree + "/selected"));
+        for (const auto& request : {local(f), remote(f)}) {
+            const auto plan = buildPlan(request);
+            QCOMPARE(plan.errorCode, QStringLiteral("outside_worktree"));
+            QVERIFY2(plan.error.contains("selected"), qPrintable(plan.error));
+        }
+    }
+
+    // Where only running decides the path, the step cannot be checked and does not run.
+    void whatOnlyRunningDecidesIsRefused_data() {
+        QTest::addColumn<QByteArray>("command");
+        QTest::addColumn<bool>("refused");
+        QTest::newRow("cd") << QByteArray("cd \"$DIR\" && make") << true;
+        QTest::newRow("make -C") << QByteArray("make -C \"$DIR\"") << true;
+        QTest::newRow("script") << QByteArray("sh \"$SCRIPT\"") << true;
+        QTest::newRow("in a loop")
+            << QByteArray("for f in scripts/*.sh; do sh \"$f\"; done") << true;
+        QTest::newRow("written") << QByteArray("echo x > \"$OUT\"") << true;
+        QTest::newRow("program") << QByteArray("\"$TOOL\" build") << true;
+        QTest::newRow("output") << QByteArray("cd $(cat where.txt) && make") << true;
+        QTest::newRow("an argument") << QByteArray("echo \"$PATH\"") << false;
+        QTest::newRow("a value") << QByteArray("export PATH=\"$PWD/bin:$PATH\"") << false;
+    }
+    void whatOnlyRunningDecidesIsRefused() {
+        QFETCH(QByteArray, command);
+        QFETCH(bool, refused);
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: |\n        " + command + "\n");
+        for (const auto& request : {local(f), remote(f)}) {
+            const auto plan = buildPlan(request);
+            QCOMPARE(plan.errorCode, refused ? QStringLiteral("unconfirmed_path") : QString());
         }
     }
 
@@ -737,6 +867,8 @@ class WorktreeSetupPlanTest final : public QObject {
         QTest::newRow("argument") << QByteArray("cp lock.txt made");
         QTest::newRow("below an argument") << QByteArray("cp lock.txt made/copy.txt");
         QTest::newRow("written") << QByteArray("echo x > made/new.txt");
+        QTest::newRow("not there yet") << QByteArray("mkdir -p made/child/sub");
+        QTest::newRow("written below") << QByteArray("echo x > made/child/new.txt");
     }
     void aStepStaysInTheWorktreeWhereItRuns() {
         QFETCH(QByteArray, command);
@@ -791,9 +923,8 @@ class WorktreeSetupPlanTest final : public QObject {
         // A finished setup whose output now leads elsewhere does not count.
         QVERIFY(QDir(made).removeRecursively() && QFile::link(target, made));
         QCOMPARE(localState(buildPlan(local(f))).completed, 0);
-        // A command names the output: a link to a file outside is refused before anything runs.
-        QCOMPARE(buildPlan(local(f)).errorCode,
-                 file ? QStringLiteral("outside_worktree") : QString());
+        // A command names the output: a link out of the worktree is refused before anything runs.
+        QCOMPARE(buildPlan(local(f)).errorCode, QStringLiteral("outside_worktree"));
         // Nor on a Runner, where only the script can tell.
         const Fixture there;
         const auto workspace = copyOf(there, "one");
@@ -812,8 +943,9 @@ class WorktreeSetupPlanTest final : public QObject {
         qunsetenv("TARGET");
         QCOMPARE(ran.code, 90);
         QCOMPARE(ran.progress.outcome, QStringLiteral("output"));
-        // With a link to a file the next plan is refused, as above.
-        QCOMPARE(localState(buildPlan(local(other))).completed, file ? 0 : 1);
+        // The next plan is refused, as above.
+        QCOMPARE(buildPlan(local(other)).errorCode, QStringLiteral("outside_worktree"));
+        QCOMPARE(localState(buildPlan(local(other))).completed, 0);
     }
     // A link that stays in the worktree is an output like any other.
     void anOutputMayBeALinkInTheWorktree() {

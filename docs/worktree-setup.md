@@ -72,8 +72,13 @@ The commands themselves run on the worktree's files as they are, so a script suc
 ## What approval covers
 
 The dialog shows the source, the machine or the Runner label, the folder and every command. The
-approval is for exactly that, together with the content of the files in `setup.files` and of the
-scripts the commands name (`sh scripts/generate.sh`, `./build.sh`), and of `package.json`, a
+approval is for exactly that, together with the content of every file of the worktree that Git does
+not ignore, as Git lists it: committed, changed or new. A file no command names, such as a module a
+script imports, is part of it too, so any change to the worktree, also while the run waits, asks
+again. A worktree whose files Git cannot list one by one, such as a changed submodule or another
+repository inside it, or more than 4096 files that are not committed, cannot be approved. For files
+Git ignores, the approval holds the content of the files in `setup.files` and of the scripts the
+commands name (`sh scripts/generate.sh`, `./build.sh`), and of `package.json`, a
 `Makefile` or a `justfile` when a command uses its tool. Where a link leads counts as well: a
 command that goes through `selected` asks again once `selected` leads to another folder, even when
 the files there are the same. When any of it changes, also while the run waits for its turn,
@@ -94,17 +99,30 @@ worktree's own absolute path, which is another place there. A program in the wor
 to an installed tool, such as `.venv/bin/python`, counts as outside: activate the environment
 instead (`. .venv/bin/activate && python …`).
 
+A name in the worktree that a link takes out of it, such as `cp lock.txt selected` while
+`selected` leads elsewhere, is refused. A folder to change to, a path to write, a script or a
+program that a variable, a pattern or another command decides (`cd "$DIR"`, `sh "$f"`,
+`> "$OUT"`) is refused as well, since it can only be known once it runs: write the path out.
+
 The machine that runs a step checks its paths again when the step starts: a folder it changes to,
 runs a script in or writes to, and every other word of the command that names a place in the
 worktree, such as the target of `cp`, must still be in the worktree, also when an earlier step made
-it. A link
+it. For a path that is not there yet, the nearest place on its way that is there must lead into the
+worktree, so `mkdir -p made/child` stops when an earlier step made `made` a link out of it. A link
 that a command makes and then uses itself is not checked in between.
 
-A path that holds another variable or a pattern (`"$DIR/x.sh"`, `scripts/*.sh`), a script that
-starts other scripts, what a script or a module imports, a folder that a loop makes and enters again
-inside itself, and what a package manager downloads are not followed. List a file in `setup.files`
-when a change to it should ask again. Approved commands run with the access of your account, or of
-the Runner's user: approval is not a sandbox.
+What is enforced, and what only helps you read the commands:
+
+- **Enforced:** the approved content above, read again just before the job leaves the queue and,
+  for the files a step names, by the job's script before that step; the folder each step runs in;
+  and the paths the commands name, resolved on the machine that runs them as above. On a Runner the
+  job gets a snapshot of exactly the approved files, in the managed job's containment; a Runner
+  that cannot contain a job refuses it.
+- **Not a boundary:** reading the commands. What a script starts or writes, what a module imports,
+  what a package manager downloads, and a path an argument builds at run time are not followed.
+  Approved commands run with the access of your account, or of the Runner's user: on this machine
+  approval is not a sandbox, and a command can write outside the worktree wherever your account
+  can.
 
 ## On this machine
 

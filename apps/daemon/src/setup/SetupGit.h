@@ -58,4 +58,14 @@ struct ConfigFile final {
 // snapshot takes; nullopt when Git could not tell.
 [[nodiscard]] std::optional<bool> hasOwnFiles(const WorktreeFacts& worktree, const QString& path);
 
+// Every file of the worktree that Git does not ignore, as it is now, as one digest: the index, and
+// the content (or where a link leads) of each file that differs from it or that Git does not
+// track. What a command runs without naming it, such as a module it imports, is in it. `error`
+// says why it could not be read; the digest is empty then.
+struct WorktreeContent final {
+    QString digest;
+    QString error;
+};
+[[nodiscard]] WorktreeContent worktreeContent(const WorktreeFacts& worktree);
+
 } // namespace faifocode::daemon::setup

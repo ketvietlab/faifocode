@@ -49,12 +49,21 @@ bool isModule(const QString& text) {
 
 // What an interpreter runs when it is given a folder, or a name without its ending.
 QStringList shorterNames(const QString& program, const QString& script) {
-    const QString name = script.startsWith(QStringLiteral("./")) ? script.sliced(2) : script;
+    QString name = script;
+    while (name.size() > 1 && name.endsWith(u'/')) // node ./tools/
+        name.chop(1);
+    if (name.startsWith(QStringLiteral("./")))
+        name = name.sliced(2);
+    if (name.isEmpty()) // node ./
+        name = QStringLiteral(".");
     if (isPython(program))
         return {name + QStringLiteral("/__main__.py")};
     if (program == u"node" || program == u"bun")
-        return {name + QStringLiteral(".js"), name + QStringLiteral("/package.json"),
-                name + QStringLiteral("/index.js")};
+        return name == u"."
+                   ? QStringList{QStringLiteral("./package.json"), QStringLiteral("./index.js")}
+                   : QStringList{name + QStringLiteral(".js"),
+                                 name + QStringLiteral("/package.json"),
+                                 name + QStringLiteral("/index.js")};
     return {};
 }
 
@@ -341,6 +350,11 @@ class Reader final {
     void add(CommandWord word, const bool expanded) {
         while (word.text.endsWith(u':') || word.text.endsWith(u','))
             word.text.chop(1);
+        if (expanded && (word.directory || word.written || word.command || word.script)) {
+            word.unknown = true;
+            words.append(std::move(word));
+            return;
+        }
         if (expanded || word.text.isEmpty() || word.text.size() > maximumWord ||
             word.text.contains(QStringLiteral("://")) ||
             (!word.directory && (word.text == u"." || word.text == u"..")))

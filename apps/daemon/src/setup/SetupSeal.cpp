@@ -64,7 +64,8 @@ void sealPlan(SetupPlan& plan) {
                               {QStringLiteral("links"), setupLinks},
                               {QStringLiteral("outputs"), outputs}});
     plan.digest = digestOf(
-        {{QStringLiteral("format"), 2},
+        {{QStringLiteral("format"), 3},
+         {QStringLiteral("content"), plan.content},
          {QStringLiteral("repository"), plan.worktree.repository},
          {QStringLiteral("worktree"), plan.worktree.root},
          {QStringLiteral("identity"), plan.worktree.identity},

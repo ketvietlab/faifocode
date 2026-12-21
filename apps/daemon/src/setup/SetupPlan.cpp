@@ -77,7 +77,7 @@ class Planner final {
         plan_.worktree = *worktree;
         paths_.emplace(plan_.worktree);
         used_.emplace(plan_, *paths_);
-        if (!readConfig() || !collectSteps() || !collectFiles())
+        if (!readConfig() || !collectSteps() || !collectFiles() || !readContent())
             return plan_;
         sealPlan(plan_);
         return plan_;
@@ -210,6 +210,15 @@ class Planner final {
         return (plan_.unsent.size() <= maximumUnsent && plan_.crossed.size() <= maximumCrossed) ||
                tooManyFiles();
     }
+    // Every file Git does not ignore, whoever names it: what a tool finds by itself is approved
+    // too.
+    bool readContent() {
+        const WorktreeContent content = worktreeContent(plan_.worktree);
+        if (!content.error.isEmpty())
+            return refused(QStringLiteral("worktree_unconfirmed"), content.error);
+        plan_.content = content.digest;
+        return true;
+    }
     bool tooManyFiles() {
         return refused(QStringLiteral("too_many_files"),
                        QStringLiteral("The commands name more than %1 files.").arg(maximumFiles));
@@ -241,6 +250,16 @@ class Planner final {
     // Everything the step's command names, looked up in every folder the command changes to.
     bool collectWords(const int step) {
         QList<CommandWord> words = commandWords(plan_.steps.at(step).run);
+        for (const CommandWord& word : std::as_const(words))
+            if (word.unknown)
+                return refused(
+                    QStringLiteral("unconfirmed_path"),
+                    QStringLiteral("“%1” uses %2, which a variable, a pattern or another command "
+                                   "decides only when it runs, so it cannot be checked to stay in "
+                                   "this worktree. Write the path out, or give the step a "
+                                   "“directory”.")
+                        .arg(plan_.steps.at(step).name, word.text),
+                    plan_.steps.at(step).line);
         for (CommandWord& word : words) {
             if (word.text == u"~" || word.text.startsWith(QStringLiteral("~/")))
                 word.text.replace(0, 1, QDir::homePath());
@@ -307,6 +326,12 @@ class Planner final {
         for (const QString& folder : used) {
             if (staysFrom(folder))
                 continue;
+            // A name in the worktree that a link takes out of it reads as if it stayed.
+            if (const QString named = paths_->named(folder, word.text); !named.isEmpty())
+                if (const auto real = paths_->real(folder, word.text);
+                    real && real->compare(QDir(plan_.worktree.root).filePath(named),
+                                          Qt::CaseInsensitive) != 0)
+                    return leadsOut(step, word.text);
             const QFileInfo place(paths_->real(folder, word.text).value_or(QString()));
             // A folder, or nothing, may be a mere argument.
             const bool mere = place.isDir()

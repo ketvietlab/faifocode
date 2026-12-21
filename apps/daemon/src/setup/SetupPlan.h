@@ -95,6 +95,8 @@ struct SetupPlan final {
     QString error;
     int errorLine{0};
 
+    // Every file of the worktree that Git does not ignore, as it is now: see worktreeContent.
+    QString content;
     QString digest;
     // What finished setup steps stay valid for, on the machine that ran them.
     QString setupKey;

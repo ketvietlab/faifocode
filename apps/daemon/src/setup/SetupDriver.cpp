@@ -59,9 +59,14 @@ leads() {
   [ -L "$root/$1" ] && holds "$1" || refuse "changed $1"
   [ "$place" = "$root/$2" ] || [ "$(lower "$place")" = "$(lower "$root/$2")" ] || refuse "changed $1"
 }
-# What a step uses stays below the root on the machine that runs it, whatever ran before.
+# What a step uses stays below the root on the machine that runs it, whatever ran before. What is
+# not there yet is made where the nearest place on its way that is there leads.
 stays() {
-  [ ! -e "$root/$1" ] && [ ! -L "$root/$1" ] || holds "$1" || refuse "directory $1"
+  near=$1
+  while [ ! -e "$root/$near" ] && [ ! -L "$root/$near" ]; do
+    case "$near" in */*) near=${near%/*} ;; *) return 0 ;; esac
+  done
+  holds "$near" || refuse "directory $near"
 }
 # The content of $1, or - when it is no file, and where it is when a link leads there.
 content() {

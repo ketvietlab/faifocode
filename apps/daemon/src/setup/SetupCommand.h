@@ -27,6 +27,9 @@ struct CommandWord final {
     bool directory{false}; // where later relative paths start: cd x, make -C x
     bool moves{false};     // a directory the shell itself changes to: cd x, not make -C x
     bool manifest{false};  // the package.json of a folder node runs: its "main" runs as well
+    // A folder, a written path, a program or a script built from a variable, a pattern or another
+    // command's output: where it leads is only known once it runs.
+    bool unknown{false};
     Mark mark{Mark::Word};
     bool operator==(const CommandWord&) const = default;
 };

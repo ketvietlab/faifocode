@@ -28,8 +28,10 @@ Runner.
 
 3. **Approval is a digest of facts.** The daemon builds a plan and hashes the repository, the
    worktree and its identity (its git directory and that directory's birth time), the ref and the
-   configuration's blob, every command and canonical directory, the content of listed files and of
-   scripts the commands name, where every link on the way of a named path leads, the outputs, the
+   configuration's blob, every command and canonical directory, the content of every file Git does
+   not ignore (the index, and each changed or untracked file or link as it is now; a changed
+   submodule, a nested repository or more than 4096 uncommitted files refuse the plan), the content
+   of listed files and of scripts the commands name, where every link on the way of a named path leads, the outputs, the
    time limit, this machine or the labels, and whether build and test are included.
    `session.setup.start` carries the digest that was shown. A different one is refused as
    `approval_changed` with the new plan. The facts are read again when a job leaves the queue:
@@ -90,9 +92,18 @@ Runner.
 
 - Failure, cancellation and output are those of any managed job, listed under the conversation
   that started it. Nothing new decides what needs attention.
-- The digest follows the scripts a command names, not what those scripts start, import or download,
-  nor a path that holds another variable or a pattern.
-  Approved commands have the access of the account that runs them; this is not a sandbox.
+- Reading the commands is not a boundary. The digest holds every file Git does not ignore, so
+  what a script imports is approved with it; among ignored files it follows only the listed files
+  and the scripts a command names. A folder, a written path, a script or a program that a variable,
+  a pattern or another command decides refuses the plan, and so does a name in the worktree that a
+  link takes out of it. The job's script resolves a path that is not there yet through the nearest
+  place on its way that is.
+  Approved commands have the access of the account that runs them; on this machine this is not a
+  sandbox. Whether local setup should run in an operating-system sandbox that only lets it write
+  to the worktree, the temporary folder and named tool caches is left open: it would stop setups
+  that write to caches such as `~/.npm` unless those are listed.
+- Whether setup must run again still follows the files the steps name, not the whole worktree, so
+  a change elsewhere asks for approval again without discarding finished setup.
 - Trying a job again names that job, and the daemon uses the worktree recorded with it. Only the
   conversation that started it may, and only while the same worktree exists.
 - A conversation has no daemon session before its first message, so it cannot run a setup until
