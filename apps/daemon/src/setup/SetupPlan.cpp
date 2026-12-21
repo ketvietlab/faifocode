@@ -9,6 +9,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <algorithm>
 #include <utility>
@@ -316,16 +318,20 @@ class Planner final {
             if (place.isDir())
                 used_->use(paths_->named(folder, word.text), step);
         }
-        for (const QString& folder : used)
-            if (staysFrom(folder) && (word.written || word.command || word.script)) {
-                const QString path = paths_->named(folder, word.text);
-                if (path.contains(u'/'))
-                    keep(path.section(u'/', 0, -2));
-                // A program made by an earlier step may be a link to an installed one.
-                if (word.written || word.script)
-                    keep(path);
+        for (const QString& folder : used) {
+            if (!staysFrom(folder))
+                continue;
+            // Any word may be where a command writes, such as the target of cp: a link an earlier
+            // step made there must not take it out of the worktree.
+            const QString path = paths_->named(folder, word.text);
+            if (path.contains(u'/'))
+                keep(path.section(u'/', 0, -2));
+            // A program made by an earlier step may be a link to an installed one.
+            if (!word.command)
+                keep(path);
+            if (word.written || word.command || word.script)
                 used_->use(path, step);
-            }
+        }
         if (word.written)
             return true; // not read: it only has to stay in the worktree
 
@@ -367,6 +373,10 @@ class Planner final {
                 used_->miss(path);
             }
         }
+        if (word.manifest)
+            for (const CommandWord& entry : entriesOf(word, folders))
+                if (!collectWord(entry, used, folders, step))
+                    return false;
         // A bare word is a file only when it is there; a path is one either way.
         if (there || !word.text.startsWith(QStringLiteral("./")) || hasSpace(word.text))
             return true;
@@ -377,6 +387,43 @@ class Planner final {
                 break;
             }
         return true;
+    }
+
+    // What node or bun runs from a folder's package.json: its "main", or bun's "module", as a file
+    // or as a folder of its own. Without one they run index.js, which is named already.
+    [[nodiscard]] QList<CommandWord> entriesOf(const CommandWord& manifest,
+                                               const QStringList& folders) const {
+        const QDir root(plan_.worktree.root);
+        const QString package = manifest.text.section(u'/', 0, -2);
+        QStringList mains;
+        for (const QString& folder : folders) {
+            const QString path = paths_->named(folder, manifest.text);
+            QFile file(QFileInfo(root.filePath(path)).canonicalFilePath());
+            if (path.isEmpty() || file.fileName().isEmpty() || !paths_->holds(file.fileName()) ||
+                !QFileInfo(file).isFile() || file.size() > maximumFileBytes ||
+                !file.open(QIODevice::ReadOnly))
+                continue;
+            const QJsonObject fields = QJsonDocument::fromJson(file.readAll()).object();
+            for (const QLatin1StringView key :
+                 {QLatin1StringView("main"), QLatin1StringView("module")})
+                if (const QString main = fields.value(key).toString();
+                    !main.isEmpty() && !mains.contains(main))
+                    mains.append(main);
+        }
+        static const QStringList endings{"",           ".js",        ".mjs",      ".cjs",
+                                         ".ts",        ".json",      ".node",     "/index.js",
+                                         "/index.mjs", "/index.cjs", "/index.ts", "/index.json",
+                                         "/index.node"};
+        QList<CommandWord> entries;
+        for (const QString& main : std::as_const(mains))
+            for (const QString& ending : endings) {
+                CommandWord entry;
+                entry.text = (QDir::isAbsolutePath(main) ? main : package + u'/' + main) + ending;
+                entry.script = true;
+                if (!hasControlCharacter(entry.text))
+                    entries.append(std::move(entry));
+            }
+        return entries;
     }
 
     void remember(const QString& path, const int step) {

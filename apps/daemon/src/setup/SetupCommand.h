@@ -26,6 +26,7 @@ struct CommandWord final {
     bool written{false};   // only written, by a redirection
     bool directory{false}; // where later relative paths start: cd x, make -C x
     bool moves{false};     // a directory the shell itself changes to: cd x, not make -C x
+    bool manifest{false};  // the package.json of a folder node runs: its "main" runs as well
     Mark mark{Mark::Word};
     bool operator==(const CommandWord&) const = default;
 };

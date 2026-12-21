@@ -273,6 +273,11 @@ class WorktreeSetupPlanTest final : public QObject {
             << QByteArray("python3 -m unittest tools.gen") << "tools/__init__.py";
         QTest::newRow("a folder python runs") << QByteArray("python3 tools") << "tools/__main__.py";
         QTest::newRow("a folder node runs") << QByteArray("node ./tools") << "tools/index.js";
+        QTest::newRow("the main of a folder node runs")
+            << QByteArray("node ./tools") << "tools/lib/start.js";
+        QTest::newRow("a main without its ending") << QByteArray("node tools") << "tools/run.js";
+        QTest::newRow("the module of a folder bun runs")
+            << QByteArray("bun ./tools") << "tools/esm/index.mjs";
         QTest::newRow("make -C") << QByteArray("make -C scripts") << "scripts/Makefile";
     }
     void aScriptIsFollowedHoweverItIsWritten() {
@@ -280,14 +285,29 @@ class WorktreeSetupPlanTest final : public QObject {
         QFETCH(QString, path);
         const Fixture f("version: 1\nsetup:\n  steps:\n    - run: |\n        " + command + "\n");
         QVERIFY(write(f.worktree + '/' + path, "true\n"));
-        const auto before = buildPlan(local(f));
-        QVERIFY2(before.ok(), qPrintable(before.error));
-        QVERIFY(std::any_of(before.files.cbegin(), before.files.cend(),
-                            [&](const PlanFile& file) { return file.path == path; }));
+        if (path.startsWith("tools/") && path != "tools/index.js") {
+            const QByteArray main = path.endsWith("run.js") ? "./run" : path.mid(6).toUtf8();
+            const QByteArray key = path.contains("esm") ? "module" : "main";
+            QVERIFY(write(f.worktree + "/tools/package.json",
+                          "{\"name\": \"tools\", \"" + key + "\": \"" + main + "\"}\n"));
+        }
+        // Here and on a Runner.
+        const QList<SetupRequest> requests{local(f), remote(f)};
+        QList<SetupPlan> before;
+        for (const SetupRequest& request : requests) {
+            before.append(buildPlan(request));
+            QVERIFY2(before.last().ok(), qPrintable(before.last().error));
+            QVERIFY(std::any_of(before.last().files.cbegin(), before.last().files.cend(),
+                                [&](const PlanFile& file) { return file.path == path; }));
+        }
         QVERIFY(write(f.worktree + '/' + path, "false\n"));
-        const auto after = buildPlan(local(f));
-        QVERIFY(after.digest != before.digest);
-        QVERIFY(after.setupKey != before.setupKey);
+        for (qsizetype i = 0; i < requests.size(); ++i) {
+            const auto after = buildPlan(requests.at(i));
+            QVERIFY(after.digest != before.at(i).digest);
+            QVERIFY(after.setupKey != before.at(i).setupKey);
+            // The plan approved before runs nothing.
+            QCOMPARE(run(before.at(i), false, i == 0 ? QString() : copyOf(f, "one")).code, 90);
+        }
     }
 
     // After a linked folder, .. is the parent of the folder it links to.
@@ -709,10 +729,20 @@ class WorktreeSetupPlanTest final : public QObject {
         QCOMPARE(localState(moved).completed, 0);
         QCOMPARE(run(moved).progress.reused, 0);
     }
-    // The machine that runs a step says where its folders are, whatever an earlier step made.
+    // The machine that runs a step says where its folders are, whatever an earlier step made: a
+    // link made there does not lead a word out, whatever the word is to its program.
+    void aStepStaysInTheWorktreeWhereItRuns_data() {
+        QTest::addColumn<QByteArray>("command");
+        QTest::newRow("cd") << QByteArray("cd made && echo x > new.txt");
+        QTest::newRow("argument") << QByteArray("cp lock.txt made");
+        QTest::newRow("below an argument") << QByteArray("cp lock.txt made/copy.txt");
+        QTest::newRow("written") << QByteArray("echo x > made/new.txt");
+    }
     void aStepStaysInTheWorktreeWhereItRuns() {
+        QFETCH(QByteArray, command);
         const Fixture f("version: 1\nsetup:\n  steps:\n    - run: ln -sfn \"$TARGET\" made\n"
-                        "    - run: cd made && echo x > new.txt\n");
+                        "    - run: " +
+                        command + "\n");
         const auto outside = f.root + "/other";
         QVERIFY(QDir().mkpath(outside));
         qputenv("TARGET", outside.toUtf8());

@@ -81,7 +81,9 @@ nothing runs and FaifoCode asks again.
 
 Quotes, `sh -c '…'`, `$PWD`, `$HOME` and a `cd` or `make -C` to another folder are followed, through
 `&&`, `||` and `( … )` as the shell does. For `python -m a.b` that is `a/b.py` and the `__init__.py`
-and `__main__.py` of its packages, also below a `PYTHONPATH` the command sets. A loop, a condition,
+and `__main__.py` of its packages, also below a `PYTHONPATH` the command sets. For `node tools` or
+`bun tools` it is `tools/index.js` and the file that `main` (or bun's `module`) in
+`tools/package.json` names. A loop, a condition,
 a function, `eval`, `trap`, `cd -` and `popd` may change folder in any order, so a command that has
 one of them and could leave the worktree by any order of its `cd`s is refused: give the step a
 `directory`, or move the command to a script. A script, a program, an input or an output outside the
@@ -92,8 +94,10 @@ worktree's own absolute path, which is another place there. A program in the wor
 to an installed tool, such as `.venv/bin/python`, counts as outside: activate the environment
 instead (`. .venv/bin/activate && python …`).
 
-The machine that runs a step checks its folders again when the step starts: a folder it changes to,
-runs a script in or writes to must be in the worktree, also when an earlier step made it. A link
+The machine that runs a step checks its paths again when the step starts: a folder it changes to,
+runs a script in or writes to, and every other word of the command that names a place in the
+worktree, such as the target of `cp`, must still be in the worktree, also when an earlier step made
+it. A link
 that a command makes and then uses itself is not checked in between.
 
 A path that holds another variable or a pattern (`"$DIR/x.sh"`, `scripts/*.sh`), a script that

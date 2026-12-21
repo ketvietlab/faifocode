@@ -256,8 +256,11 @@ class Reader final {
             const bool script = std::exchange(state_.script, false);
             add({text, code && !split, script}, expanded);
             if (script)
-                for (const QString& found : shorterNames(state_.running, text))
-                    add({found}, expanded);
+                for (const QString& found : shorterNames(state_.running, text)) {
+                    CommandWord shorter{found};
+                    shorter.manifest = found.endsWith(QStringLiteral("/package.json"));
+                    add(std::move(shorter), expanded);
+                }
             if (state_.modules && text.contains(u'.')) // python -m unittest a.b
                 addModule(text, expanded);
             if (!name.isEmpty())
