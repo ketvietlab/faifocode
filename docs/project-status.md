@@ -381,7 +381,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   There is no Worktrees page (ADR 0111): worktrees are created for a
   conversation, from New conversation or the repository picker's Create
   worktree… card, which moves that conversation to the new worktree, and
-  switched from inside the conversation.
+  switched from inside the conversation. Set up or test… runs the commands of
+  `.faifocode/worktree.yaml` on the worktree's base branch, only after a person
+  approves them, here or on a Runner ([guide](worktree-setup.md)). It has offline
+  fixture tests; it has not run on a hosted Runner pool, and it is not offered in
+  remote-machine windows or on Windows machines.
   Connections follows the mock's signed-in page: a page up to 1000 px wide, one
   card per phone and per Linux machine, kit badge metrics, inset activity
   separators and the kit empty state and avatar. Its phone pairing dialog shows

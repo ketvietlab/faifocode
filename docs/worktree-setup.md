@@ -1,0 +1,103 @@
+# Worktree setup, build and test on request
+
+A new worktree is ready to read, edit and review at once. When it needs installed packages,
+generated files, a build or a test, a repository can describe those commands in
+`.faifocode/worktree.yaml`. FaifoCode never runs them by itself: a person opens **Set up or
+test…**, reads the exact commands and where they run, and approves them. The decision and its
+security properties are in the
+[on-demand worktree setup decision](decisions/2026-12-22-worktree-setup-on-demand.md).
+
+## Open it
+
+In a conversation, from the worktree's menu in the sidebar, or from **Repository & worktree**.
+The setup belongs to the worktree the conversation works in now. A conversation needs its first
+message before it can run a setup, and a read-only conversation cannot run one.
+
+## The file
+
+Commit `.faifocode/worktree.yaml` to the branch worktrees start from:
+
+```yaml
+version: 1
+timeout_minutes: 60
+setup:
+  files:
+    - package-lock.json
+  outputs:
+    - node_modules
+  steps:
+    - name: Install packages
+      run: npm ci
+    - name: Generate the client
+      run: sh scripts/generate.sh
+build:
+  steps:
+    - name: Build the web app
+      run: npm run build
+      directory: web
+test:
+  steps:
+    - run: npm test
+```
+
+| Key | Meaning |
+| --- | --- |
+| `version` | Required. `1` is the only version. |
+| `timeout_minutes` | The whole run, waiting included. 1 to 1440; 120 when left out. |
+| `setup.files` | Files that decide whether a finished setup still counts, such as a lock file. A change asks for approval again and sets up again. |
+| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, and runs again when one is gone later. |
+| `setup.steps`, `build.steps`, `test.steps` | Commands in order. Build and test are optional and run only when chosen. |
+| `run` | Required. One command, or several lines with <code>&#124;</code>. It runs with `/bin/sh -e`. |
+| `name` | Shown while it runs; the command's first line when left out. |
+| `directory` | Where it runs, below the worktree's root; the root when left out. |
+
+Paths are relative to the worktree's root and cannot leave it. The file is at most 64 KiB, with
+at most 32 steps of 8 KiB each. FaifoCode reads a small part of YAML: mappings, lists, plain and
+quoted values, comments and `|` blocks. Anchors, tags, `{}` and `[]`, `>` and tabs are refused
+with the line they are on, as is an unknown key.
+
+## Which version of the file counts
+
+The file is read from the branch the worktree starts from, not from the worktree. Editing it in
+the worktree changes nothing until it reaches that branch. FaifoCode uses, in this order, the
+branch chosen when it created the worktree, the default branch of `origin`, and the branch of
+the main checkout. The dialog names the branch and commit and lets you choose another of them.
+It does not fetch.
+
+The commands themselves run on the worktree's files as they are, so a script such as
+`scripts/generate.sh` is the worktree's own version.
+
+## What approval covers
+
+The dialog shows the source, the machine or the Runner label, the folder and every command. The
+approval is for exactly that, together with the content of the files in `setup.files` and of the
+scripts the commands name (`sh scripts/generate.sh`, `./build.sh`), and of `package.json`, a
+`Makefile` or a `justfile` when a command uses its tool. When any of it changes, also while the
+run waits for its turn, nothing runs and FaifoCode asks again.
+
+A script that starts other scripts, and what a package manager downloads, are not followed. List
+a file in `setup.files` when a change to it should ask again. Approved commands run with the
+access of your account, or of the Runner's user: approval is not a sandbox.
+
+## On this machine
+
+One setup runs at a time on a machine, whichever conversation asked for it. Others wait and say
+so. Its state, output and **Stop** are in the background tasks of the conversation that started
+it, and opening **Set up or test…** in any conversation of that worktree shows it too.
+
+A step that fails stops the rest. Trying again goes on at that step while the configuration, the
+files and the outputs are the same; choose **Run every setup step again** to start over. Build
+and test always run again.
+
+Local setups need macOS or Linux: background commands are not available on Windows yet.
+
+## On a Runner
+
+Choose a label of a paired Runner. The Runner gets a snapshot of the worktree, sets it up if it
+has not done so for this worktree and these inputs, then builds and tests as chosen, all in one
+job. The worktree on your machine stays as it is. While no Runner is free the job waits; it never
+runs on your machine instead. Another Runner, or one that lost its files, sets up again.
+
+A file that Git ignores is not in the snapshot. The dialog names those the commands use. The
+Runner keeps the setup's progress in `.faifocode/.setup-state` of its own copy, so that path must
+not exist in the worktree.

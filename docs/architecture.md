@@ -324,6 +324,12 @@ includes frequently used tools in the initial context through role-specific
 loading metadata. The MCP list shows Team tools allowed for the member's role
 and planning mode. Calls continue through the daemon authorization checks.
 
+A worktree's setup (`apps/daemon/src/setup`) is one managed job that a person starts from the
+local desktop: the daemon reads the configuration from the base branch, hashes what would run,
+and checks the hash again when the job leaves the queue
+([decision](decisions/2026-12-22-worktree-setup-on-demand.md)). `session.setup.*` is not
+offered to agents or remote devices.
+
 Managed background tools use the daemon registry (ADR 0127). The injected agent
 MCP read credential does not authorize start/stop: those operations require a
 separate, immutable per-turn capability bound to owner, generation, effective

@@ -63,3 +63,4 @@ decision, retain the old record and link both documents.
 - [Google Antigravity runs through its own ACP server](2026-12-17-google-antigravity-provider.md)
 - [What the host adds to a leader's context](2026-12-21-leader-context-overhead.md)
 - [`/compact` runs through FaifoEngine](2026-12-21-manual-compaction.md)
+- [A worktree is set up on request](2026-12-22-worktree-setup-on-demand.md)

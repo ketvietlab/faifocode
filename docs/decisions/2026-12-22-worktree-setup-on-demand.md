@@ -1,0 +1,83 @@
+# A worktree is set up on request
+
+Status: accepted
+Date: 2026-12-22
+
+## Context
+
+A conversation owns its worktrees ([ADR 0111](0111-worktrees-belong-to-conversations.md)). Reading,
+editing and reviewing need nothing but the files, while a build may need packages and generated
+code. Running a repository's commands whenever a worktree is made would slow every worktree down
+and run code nobody read. The daemon already runs managed jobs with durable state, output and
+Stop ([ADR 0127](0127-daemon-background-tasks.md)) and sends a snapshot of a worktree to a paired
+Runner.
+
+## Decision
+
+1. **Nothing runs by itself.** Creating a worktree does not read or run a configuration. A person
+   opens Set up or test…, picks this machine or a Runner label, with neither preselected, and
+   approves. There is no Settings page for commands.
+
+2. **The configuration is `.faifocode/worktree.yaml` on the base branch**, read with a bounded
+   git from a commit of a local or remote-tracking branch. The worktree's own copy does not
+   count, so a change an agent makes there cannot replace the commands before review. The desktop
+   records the base branch of a worktree it creates as `branch.<name>.faifocode-base` in the
+   repository's own Git configuration; other worktrees use the default branch of `origin`, then
+   the main checkout's branch. The [guide](../worktree-setup.md) has the schema. The parser
+   accepts the small part of YAML the schema needs and refuses the rest with a line number.
+
+3. **Approval is a digest of facts.** The daemon builds a plan and hashes the repository, the
+   worktree and its identity (its git directory and that directory's birth time), the ref and
+   the configuration's blob, every command and canonical directory, the content of listed files
+   and of scripts the commands name, the outputs, the time limit, this machine or the labels, and
+   whether build and test are included. `session.setup.start` carries the digest that was shown.
+   A different one is refused as `approval_changed` with the new plan. The facts are read again
+   when a job leaves the queue: before a local process starts and before a spec goes to the
+   Runner that took the job. A mismatch ends the job as `setup_changed`, never launched. The
+   job's script checks the hashes once more before its first command, and a script again before
+   its own step unless Git ignores it or it is below an output.
+
+4. **Only the local desktop asks.** `session.setup.preview`, `start`, `status` and `stop` are
+   refused to remote devices and have no agent tool. A task an agent starts cannot carry a
+   setup's metadata. Read-only conversations cannot start one. The approval replaces the job's
+   usual permission request, since it is for the same command, and grants nothing else.
+
+5. **One managed job runs the whole chain**: check the files, skip setup steps that finished,
+   set up, then build and test. It is a generated `/bin/sh` script, so it is the same here and on
+   a Runner, and it stops at the first failure. Its marker lines carry a tag of that job, from
+   which the daemon reads the current step out of the job's ordinary output. A setup reports with
+   `on_completion: notify`: a person asked for it, and no agent turn starts.
+
+6. **Finished setup steps are evidence for one place.** The script records the number of finished
+   steps under a key of the setup's commands, files, outputs and worktree identity, with the
+   machine and the outputs that were there. Here that is a file in the worktree's git directory,
+   which goes with the worktree; on a Runner it is a file in the workspace that Runner keeps for
+   the worktree. Another key, machine, or a missing output starts over. Build and test are never
+   skipped.
+
+7. **One setup at a time on a machine**, across conversations, decided where the ledger gives out
+   slots. It holds back only other setups. A Runner job takes no local slot, waits while no
+   Runner is free, and never falls back to this machine or to a team's slots.
+
+## Consequences
+
+- Failure, cancellation and output are those of any managed job, listed under the conversation
+  that started it. Nothing new decides what needs attention.
+- The digest follows the scripts a command names, not what those scripts start or download.
+  Approved commands have the access of the account that runs them; this is not a sandbox.
+- A conversation has no daemon session before its first message, so it cannot run a setup until
+  then. The dialog says so.
+- A daemon killed during a step leaves that step unfinished; trying again starts at it, so steps
+  should be safe to repeat.
+- Windows has no managed local processes, so a local setup is refused there.
+- Remote-machine windows do not offer the dialog yet.
+
+## Alternatives
+
+- **Run setup when a worktree is created.** Rejected: it delays work that needs no setup and runs
+  unread commands.
+- **Commands in Settings.** Rejected: they would not be reviewed with the code they build.
+- **Read the worktree's copy of the file.** Rejected: the change under review would choose what
+  runs. Its scripts are still its own, which is why their content is part of the approval.
+- **A job for each step.** Rejected: a Runner pool could give each to another machine, and the
+  daemon would need a scheduler of dependent jobs.
