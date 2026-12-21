@@ -107,13 +107,18 @@ struct Run final {
     QString repository(const QString& name = QStringLiteral("repository")) const {
         return QDir(QFileInfo(fixture.directory.path()).canonicalFilePath()).filePath(name);
     }
+    // A team moves only to a repository with a remote named origin.
     static bool seedRepository(const QString& path) {
         const auto git = [&path](const QStringList& arguments) {
             return QProcess::execute("git", QStringList{"-C", path} + arguments) == 0;
         };
+        const QString origin = path + ".git";
         return QDir().mkpath(path) && git({"init", "-q", "-b", "integration"}) &&
                git({"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
-                    "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "start"});
+                    "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "start"}) &&
+               git({"clone", "-q", "--bare", path, origin}) &&
+               git({"remote", "add", "origin", origin}) &&
+               git({"push", "-q", "-u", "origin", "integration"});
     }
     bool turn(const QString& provider, const QString& prompt, QString& session) {
         const int before = session.isEmpty() ? 0 : fixture.count(session, "turn.completed");
