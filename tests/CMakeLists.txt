@@ -433,6 +433,8 @@ endif()
 
 faifocode_add_gui_test(faifocode_execution_worktree_ui_tests ExecutionWorktreeDialogTest.cpp)
 target_link_libraries(faifocode_execution_worktree_ui_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_worktree_setup_dialog_tests WorktreeSetupDialogTest.cpp)
+target_link_libraries(faifocode_worktree_setup_dialog_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
 faifocode_add_gui_test(faifocode_desktop_document_modes_tests DesktopDocumentModesTest.cpp)
 target_link_libraries(faifocode_desktop_document_modes_tests PRIVATE Qt6::Test faifocode_desktop_shell)

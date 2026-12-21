@@ -54,6 +54,9 @@ class ExecutionWorktreeDialogTest final : public QObject {
         QCOMPARE(QFileInfo(target).fileName(),
                  QStringLiteral("repo with ' and $-feature-literal;branch"));
         QVERIFY(git({"show-ref", "--verify", "refs/heads/" + branch}));
+        // The branch it starts from, by full name, for the setup's configuration.
+        QVERIFY(git({"config", "--fixed-value", "--get", "branch." + branch + ".faifocode-base",
+                     "refs/heads/main"}));
 
         creator.create(repository, repository, QStringLiteral("feature-literal;branch"));
         QCOMPARE(failed.size(), 1);

@@ -1154,6 +1154,50 @@ class BackgroundTaskLedgerTest final : public QObject {
         QSqlDatabase::removeDatabase(name);
     }
 
+    // ADR 2026-12-22: one worktree setup at a time on this machine, across conversations; it
+    // holds back only other setups.
+    void aSecondSetupWaitsForTheFirstWhileOtherJobsRun() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY2(ledger.initialize(&error), qPrintable(error));
+            QVERIFY(seedOwner(db));
+            const auto approved = [&](const QString& key, const QString& owner, const bool setup) {
+                auto start = intent();
+                start.clientRequestId = key;
+                start.owner.sessionId = owner;
+                if (setup)
+                    start.executionMetadata.insert("worktree_setup",
+                                                   QJsonObject{{"worktree", "/" + key}});
+                const auto id = taskId(ledger.create(start));
+                BackgroundTaskChange approval;
+                approval.state = "queued";
+                approval.permissionApproved = true;
+                return ledger.change(id, 1, approval).value("ok").toBool() ? id : QString();
+            };
+            const auto first = approved("first", "owner", true);
+            const auto second = approved("second", "other", true);
+            const auto build = approved("build", "other", false);
+            QVERIFY(!first.isEmpty() && !second.isEmpty() && !build.isEmpty());
+            QCOMPARE(taskId(ledger.claimNext()), first);
+            QCOMPARE(taskId(ledger.claimNext()), build); // passes the waiting setup
+            QVERIFY(ledger.claimNext().value("task").isNull());
+            // What a job is refused for when it leaves the queue.
+            BackgroundTaskChange changed;
+            changed.state = "failed";
+            changed.reason = "setup_changed";
+            changed.neverLaunched = true;
+            const auto revision = ledger.runtimeTask(first).value("revision").toInteger();
+            QVERIFY(ledger.change(first, revision, changed).value("ok").toBool());
+            QCOMPARE(taskId(ledger.claimNext()), second);
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
     void queueAndNonterminalCapsDoNotRejectIdempotentRetries() {
         const auto name = QUuid::createUuid().toString();
         {

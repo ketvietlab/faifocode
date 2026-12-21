@@ -405,6 +405,8 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] QString primaryWorktreePath() const;
     void showAgentWorktreeContextMenu(const QString& path);
     void showWorktreeMenu(const QString& path, const QPoint& globalPosition);
+    // Set up or test… the worktree the open conversation works in.
+    void showWorktreeSetup();
     void showAgentConversationContextMenu(const QString& worktreePath,
                                           const QString& conversationId);
     void changeAgentConversationWorktree(const QString& worktreePath,

@@ -295,6 +295,7 @@ class Planner final {
         }
         const QJsonArray outputs = QJsonArray::fromStringList(plan_.config.outputs);
         plan_.setupKey = digestOf({{QStringLiteral("format"), 1},
+                                   {QStringLiteral("identity"), plan_.worktree.identity},
                                    {QStringLiteral("steps"), setupSteps},
                                    {QStringLiteral("files"), setupFiles},
                                    {QStringLiteral("outputs"), outputs}});

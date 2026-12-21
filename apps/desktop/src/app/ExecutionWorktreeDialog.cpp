@@ -144,7 +144,8 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                                  std::function<void(const QString&)> selected,
                                  const QString& fileContextPath, const QStringList& repositories,
                                  const QString& currentRepository,
-                                 std::function<void(const QString&, qint64)> createWorktree) {
+                                 std::function<void(const QString&, qint64)> createWorktree,
+                                 std::function<void()> setUpWorktree) {
     // The mock's Repository & worktree picker: choose a repository, then one of its worktrees,
     // and "Use this repository" moves the conversation's next turn there (ADR 0105).
     // An in-window card as the mock's FaifoDialog (`width: px(800)`): title and close button in
@@ -209,6 +210,15 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     auto* create = dialog->addButton("Create worktree…", faifo::ButtonVariant::Ghost);
     create->setObjectName("createWorktreeButton");
     create->setIcon(faifo::Icons::icon(u"plus"));
+    auto* setUp = dialog->addButton("Set up or test…", faifo::ButtonVariant::Ghost);
+    setUp->setObjectName("setUpWorktreeButton");
+    setUp->setToolTip("The worktree this conversation works in now");
+    setUp->setVisible(static_cast<bool>(setUpWorktree));
+    QObject::connect(setUp, &QAbstractButton::clicked, dialog,
+                     [dialog, setUpWorktree = std::move(setUpWorktree)] {
+                         dialog->reject();
+                         setUpWorktree();
+                     });
     auto* use = dialog->addButton("Use this repository", faifo::ButtonVariant::Primary);
     use->setObjectName("useRepositoryButton");
     use->setEnabled(false);

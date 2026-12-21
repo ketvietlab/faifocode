@@ -1,0 +1,338 @@
+#include "app/WorktreeSetupDialog.h"
+#include "FaifoBanner.h"
+#include "FaifoDialog.h"
+#include "FaifoTextArea.h"
+#include "ui/Theme.h"
+
+#include <QAbstractButton>
+#include <QComboBox>
+#include <QDir>
+#include <QJsonArray>
+#include <QLabel>
+#include <QtTest>
+
+namespace {
+// The daemon's side: answers previews for what was asked, keeps what was started and stopped.
+struct Daemon {
+    QJsonObject problem;
+    QJsonObject job;
+    QJsonObject startAnswer;
+    QString digestSuffix;
+    QString previewError;
+    int completed{0};
+    QList<QJsonObject> previews;
+    QList<QJsonObject> starts;
+    QList<QJsonObject> stops;
+
+    [[nodiscard]] QJsonObject preview(const QJsonObject& asked) const {
+        QJsonArray steps{QJsonObject{{"section", "setup"},
+                                     {"name", "Install packages"},
+                                     {"command", "npm ci"},
+                                     {"directory", "web"}},
+                         QJsonObject{{"section", "setup"},
+                                     {"name", "Generate code"},
+                                     {"command", "sh scripts/generate.sh"},
+                                     {"directory", "."}}};
+        const bool build = asked.value("build").toBool();
+        if (build)
+            steps.append(QJsonObject{{"section", "build"},
+                                     {"name", "Build the app"},
+                                     {"command", "npm run build"},
+                                     {"directory", "web"}});
+        const auto labels = asked.value("runs_on").toArray();
+        const QJsonObject main{{"ref", "refs/heads/main"},
+                               {"label", "main"},
+                               {"reason", "recorded"},
+                               {"commit", "0123456789abcdef"}};
+        QJsonObject reply{
+            {"ok", true},
+            {"worktree_path", "/work/app-feature"},
+            {"branch", "feature/login"},
+            {"context_revision", 3},
+            {"machine", "studio"},
+            {"config", QJsonObject{{"path", ".faifocode/worktree.yaml"}, {"base", main}}},
+            {"base_candidates", QJsonArray{main}},
+            {"has_setup", true},
+            {"has_build", true},
+            {"has_test", false},
+            {"build", build},
+            {"test", false},
+            {"runs_on", labels.isEmpty() ? QJsonValue() : QJsonValue(labels)},
+            {"steps", problem.isEmpty() ? steps : QJsonArray()},
+            {"files",
+             QJsonArray{QJsonObject{{"path", "web/package-lock.json"}, {"state", "present"}},
+                        QJsonObject{{"path", "scripts/generate.sh"}, {"state", "present"}}}},
+            {"finished", QJsonObject{{"completed", completed}, {"total", 2}}},
+            {"digest",
+             problem.isEmpty()
+                 ? QStringLiteral("digest%1%2%3")
+                       .arg(build ? "-build" : "",
+                            labels.isEmpty() ? QString() : "-" + labels[0].toString(), digestSuffix)
+                 : QString()}};
+        if (!problem.isEmpty())
+            reply.insert("problem", problem);
+        if (!job.isEmpty())
+            reply.insert("job", job);
+        return reply;
+    }
+    faifocode::ExecutionWorktreeRequest request() {
+        return [this](const QString& type, const QJsonObject& payload, auto done) {
+            if (type == "session.setup.preview") {
+                previews.append(payload);
+                if (previewError.isEmpty())
+                    done(preview(payload), {});
+                else
+                    done({}, previewError);
+            } else if (type == "session.setup.start") {
+                starts.append(payload);
+                done(startAnswer.isEmpty() ? QJsonObject{{"ok", true}} : startAnswer, {});
+            } else if (type == "session.setup.stop") {
+                stops.append(payload);
+                job.insert("state", "stopping");
+                done({{"ok", true}}, {});
+            } else {
+                done({{"ok", true}, {"job", job}}, {});
+            }
+        };
+    }
+    static faifocode::runners::Requester runners(const QJsonArray& rows) {
+        return [rows](const QString&, const QJsonObject&, auto done) {
+            done({{"ok", true}, {"runners", rows}, {"complete", true}}, {});
+        };
+    }
+};
+
+template <typename T> T* find(QWidget& window, const char* name) {
+    auto* found = window.findChild<T*>(name);
+    if (!found)
+        qFatal("no %s", name);
+    return found;
+}
+
+void capture(QWidget& window, const QString& name) {
+    const auto dir = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
+    if (dir.isEmpty())
+        return;
+    QDir().mkpath(dir);
+    for (const auto mode :
+         {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
+        const bool light = mode == faifocode::ThemeManager::Mode::Light;
+        faifocode::ThemeManager theme;
+        theme.setMode(mode);
+        QTest::qWait(120);
+        window.grab().save(QStringLiteral("%1/%2-%3.png").arg(dir, name, light ? "light" : "dark"));
+    }
+}
+} // namespace
+
+class WorktreeSetupDialogTest final : public QObject {
+    Q_OBJECT
+  private slots:
+    void init() {
+        window_ = std::make_unique<QWidget>();
+        window_->resize(900, 820);
+        window_->show();
+    }
+    void cleanup() { window_.reset(); }
+
+    void nothingIsChosenOrStartedForThePerson() {
+        Daemon daemon;
+        open(daemon);
+        QVERIFY(!button("worktreeSetupHere")->isChecked());
+        QVERIFY(!button("worktreeSetupRunner")->isChecked());
+        QVERIFY(!button("worktreeSetupStart")->isEnabled());
+        QVERIFY(!shown("worktreeSetupCommands"));
+        QVERIFY(daemon.starts.isEmpty());
+        capture(*window_, "1-choose-place");
+    }
+
+    void theExactCommandsAreReadBeforeTheyRun() {
+        Daemon daemon;
+        open(daemon);
+        button("worktreeSetupHere")->click();
+        const auto commands = find<faifo::TextArea>(*window_, "worktreeSetupCommands")->text();
+        QVERIFY(commands.contains("npm ci"));
+        QVERIFY(commands.contains("in web"));
+        QVERIFY(commands.contains("sh scripts/generate.sh"));
+        const auto source = find<QLabel>(*window_, "worktreeSetupSource")->text();
+        for (const auto* fact : {".faifocode/worktree.yaml", "012345678", "studio", "app-feature"})
+            QVERIFY2(source.contains(fact), qPrintable(source));
+        QVERIFY(find<QLabel>(*window_, "worktreeSetupFiles")->text().contains("generate.sh"));
+        auto* start = button("worktreeSetupStart");
+        QCOMPARE(start->text(), QStringLiteral("Approve and set up"));
+        QVERIFY(!start->isEnabled());
+        button("worktreeSetupRead")->click();
+        QVERIFY(start->isEnabled());
+        capture(*window_, "2-approve-here");
+        // Another action is another approval.
+        button("worktreeSetupBuild")->click();
+        QVERIFY(!start->isEnabled());
+        QVERIFY(!button("worktreeSetupRead")->isChecked());
+        button("worktreeSetupRead")->click();
+        start->click();
+        QCOMPARE(daemon.starts.size(), 1);
+        const auto sent = daemon.starts.first();
+        QCOMPARE(sent.value("digest").toString(), QStringLiteral("digest-build"));
+        QCOMPARE(sent.value("build").toBool(), true);
+        QCOMPARE(sent.value("expected_context_revision").toInt(), 3);
+        QVERIFY(!sent.contains("runs_on"));
+        QVERIFY(!sent.value("client_request_id").toString().isEmpty());
+        QCOMPARE(started_, 1);
+        QTRY_VERIFY(!window_->findChild<faifo::Dialog*>("worktreeSetupDialog"));
+    }
+
+    void aRunnerIsChosenByItsLabelAndABusyPoolWaits() {
+        Daemon daemon;
+        open(daemon, {runner("run_aaaaaaaaaaaa", "forge", "busy")});
+        button("worktreeSetupRunner")->click();
+        QCOMPARE(daemon.previews.last().value("runs_on").toArray().size(), 1);
+        bool waits = false;
+        for (const auto* label : window_->findChildren<QLabel*>())
+            waits = waits || (label->isVisible() &&
+                              label->text().contains("does not run on this machine instead"));
+        QVERIFY(waits);
+        QCOMPARE(button("worktreeSetupStart")->text(), QStringLiteral("Approve and send"));
+        button("worktreeSetupRead")->click();
+        capture(*window_, "3-approve-runner");
+        button("worktreeSetupStart")->click();
+        QCOMPARE(daemon.starts.first().value("runs_on").toArray(),
+                 (QJsonArray{find<QComboBox>(*window_, "worktreeSetupLabel")->currentText()}));
+    }
+    void withoutAPairedRunnerOnlyThisMachineIsOffered() {
+        Daemon daemon;
+        open(daemon);
+        QVERIFY(!button("worktreeSetupRunner")->isEnabled());
+        QVERIFY(button("worktreeSetupHere")->isEnabled());
+    }
+
+    void anApprovalThatNoLongerHoldsIsAskedAgain() {
+        Daemon daemon;
+        open(daemon);
+        button("worktreeSetupHere")->click();
+        button("worktreeSetupRead")->click();
+        daemon.digestSuffix = "-changed";
+        daemon.job = {{"state", "completed"}, {"digest", "digest"}, {"build", false},
+                      {"test", false},        {"live", false},      {"runs_on", QJsonValue()}};
+        daemon.startAnswer = {
+            {"ok", false}, {"error_code", "approval_changed"}, {"preview", daemon.preview({})}};
+        button("worktreeSetupStart")->click();
+        QCOMPARE(started_, 0);
+        QVERIFY(!button("worktreeSetupRead")->isChecked());
+        QVERIFY(!button("worktreeSetupStart")->isEnabled());
+        QCOMPARE(find<faifo::Banner>(*window_, "worktreeSetupApproval")->title(),
+                 QStringLiteral("Changed since you approved it"));
+        capture(*window_, "4-changed");
+        daemon.startAnswer = {};
+        button("worktreeSetupRead")->click();
+        button("worktreeSetupStart")->click();
+        QCOMPARE(daemon.starts.last().value("digest").toString(), QStringLiteral("digest-changed"));
+    }
+
+    void aFailedRunSaysWhereAndIsTriedAgain() {
+        Daemon daemon;
+        daemon.completed = 1;
+        daemon.job = {{"state", "failed"},
+                      {"digest", "digest"},
+                      {"live", false},
+                      {"progress", QJsonObject{{"outcome", "failed"},
+                                               {"name", "Generate code"},
+                                               {"step", 2},
+                                               {"total", 2},
+                                               {"exit_code", 3}}}};
+        open(daemon);
+        const auto* notice = find<faifo::Banner>(*window_, "worktreeSetupNotice");
+        QVERIFY(notice->isVisible());
+        QVERIFY(notice->message().contains("Generate code"));
+        QVERIFY(notice->message().contains("code 3"));
+        button("worktreeSetupHere")->click();
+        // The same commands were approved before; the click is the intent.
+        QVERIFY(!shown("worktreeSetupRead"));
+        capture(*window_, "5-failed");
+        button("worktreeSetupFresh")->click();
+        button("worktreeSetupStart")->click();
+        QCOMPARE(daemon.starts.first().value("fresh").toBool(), true);
+    }
+
+    void aLiveSetupIsShownAndCanBeStopped() {
+        Daemon daemon;
+        daemon.job = {
+            {"task_id", "t"},
+            {"state", "running"},
+            {"live", true},
+            {"progress", QJsonObject{{"name", "Install packages"}, {"step", 1}, {"total", 2}}}};
+        open(daemon);
+        const auto* notice = find<faifo::Banner>(*window_, "worktreeSetupNotice");
+        QVERIFY2(notice->title().contains("Step 1 of 2"), qPrintable(notice->title()));
+        QVERIFY(!shown("worktreeSetupStart"));
+        QVERIFY(!shown("worktreeSetupHere"));
+        capture(*window_, "6-running");
+        button("worktreeSetupStop")->click();
+        QCOMPARE(daemon.stops.first().value("task_id").toString(), QStringLiteral("t"));
+        QVERIFY(!button("worktreeSetupStop")->isEnabled());
+        daemon.job = {{"task_id", "t"}, {"state", "cancelled"}, {"live", false}};
+        QTRY_VERIFY_WITH_TIMEOUT(shown("worktreeSetupHere"), 4000);
+    }
+
+    void aMissingOrBrokenConfigurationIsExplained() {
+        {
+            Daemon daemon;
+            daemon.problem = {{"code", "config_missing"}, {"message", "main has none."}};
+            open(daemon);
+            const auto* notice = find<faifo::Banner>(*window_, "worktreeSetupNotice");
+            QVERIFY(notice->message().contains(".faifocode/worktree.yaml"));
+            QVERIFY(!shown("worktreeSetupHere"));
+            QVERIFY(!button("worktreeSetupStart")->isEnabled());
+            capture(*window_, "7-no-configuration");
+        }
+        cleanup();
+        init();
+        Daemon daemon;
+        daemon.problem = {
+            {"code", "config_invalid"}, {"message", "“version” must be 1."}, {"line", 4}};
+        open(daemon);
+        const auto* notice = find<faifo::Banner>(*window_, "worktreeSetupNotice");
+        QVERIFY2(notice->message().contains("line 4"), qPrintable(notice->message()));
+        capture(*window_, "8-invalid-configuration");
+        // Corrected on the branch and read again.
+        daemon.problem = {};
+        button("worktreeSetupReload")->click();
+        QVERIFY(shown("worktreeSetupHere"));
+    }
+    void aDaemonThatCannotAnswerIsSaidWithARetry() {
+        Daemon daemon;
+        daemon.previewError = "Start a conversation before choosing its execution worktree.";
+        open(daemon);
+        QVERIFY(find<faifo::Banner>(*window_, "worktreeSetupNotice")
+                    ->message()
+                    .contains("Start a conversation"));
+        daemon.previewError.clear();
+        button("worktreeSetupReload")->click();
+        QVERIFY(shown("worktreeSetupHere"));
+    }
+
+  private:
+    static QJsonObject runner(const QString& id, const QString& name, const QString& state) {
+        return {{"runner_id", id},
+                {"name", name},
+                {"os", "linux"},
+                {"arch", "x86_64"},
+                {"labels", QJsonArray{"os:linux"}},
+                {"state", state},
+                {"pinned", true},
+                {"paired_with_this_machine", true}};
+    }
+    void open(Daemon& daemon, const QJsonArray& runners = {}) {
+        started_ = 0;
+        faifocode::showWorktreeSetupDialog(window_.get(), daemon.request(),
+                                           Daemon::runners(runners), [this] { ++started_; });
+        QVERIFY(find<faifo::Dialog>(*window_, "worktreeSetupDialog")->isVisible());
+    }
+    QAbstractButton* button(const char* name) { return find<QAbstractButton>(*window_, name); }
+    bool shown(const char* name) { return find<QWidget>(*window_, name)->isVisible(); }
+
+    std::unique_ptr<QWidget> window_;
+    int started_{0};
+};
+
+QTEST_MAIN(WorktreeSetupDialogTest)
+#include "WorktreeSetupDialogTest.moc"

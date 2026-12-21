@@ -246,7 +246,11 @@ class WorktreeSetupHostTest final : public QObject {
         Local l("version: 1\nsetup:\n  steps:\n    - run: sleep 30\n");
         QVERIFY(l.approve().value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("running"), 10000);
-        QVERIFY(l.run("session.task.stop", {{"task_id", l.job().value("task_id")}})
+        // Another conversation of the same worktree may stop it.
+        l.seed("mate", l.f.worktree);
+        QVERIFY(l.run("session.setup.stop", {{"task_id", "other"}}).value("error_code") ==
+                "task_not_found");
+        QVERIFY(l.run("session.setup.stop", {{"task_id", l.job().value("task_id")}})
                     .value("ok")
                     .toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("cancelled"), 15000);

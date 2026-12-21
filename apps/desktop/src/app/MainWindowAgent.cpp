@@ -244,8 +244,11 @@ void MainWindow::ensureAgentWorkspace() {
             // Worktrees are made here, for the conversation; there is no Worktrees screen.
             [this](const QString& repository, qint64 revision) {
                 createConversationWorktree(repository, revision);
-            });
+            },
+            [this] { showWorktreeSetup(); });
     });
+    connect(agentWorkspace_, &AgentWorkspaceView::worktreeSetupRequested, this,
+            &MainWindow::showWorktreeSetup);
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this,
             [this] { agentWorkspace_->setExecutionBranch({}); });
 

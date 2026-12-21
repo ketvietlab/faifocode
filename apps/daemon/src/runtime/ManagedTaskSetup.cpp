@@ -47,7 +47,7 @@ setup::SetupRequest requestOf(const QJsonObject& recorded) {
 
 bool ManagedTaskBridge::isSetupCommand(const QString& type) {
     return type == "session.setup.preview" || type == "session.setup.start" ||
-           type == "session.setup.status";
+           type == "session.setup.status" || type == "session.setup.stop";
 }
 
 // The newest setup job of a worktree, whichever conversation started it. Finished jobs are kept
@@ -138,7 +138,31 @@ void ManagedTaskBridge::setupCommand(const QJsonObject& request, Done done) {
               {"job", setupJob(worktree)}});
         return;
     }
-    if (setupReads_.activeThreadCount() >= setupReads_.maxThreadCount() * 4) {
+    if (type == "session.setup.stop") {
+        // Any conversation of the worktree may stop its setup, as its own job.
+        const auto task = latestSetup(worktree);
+        const auto id = payload.value("task_id").toString();
+        if (task.isEmpty() || task.value("task_id") != id) {
+            done(failure("task_not_found", "That setup is not this worktree's newest one."));
+            return;
+        }
+        const BackgroundTaskOwner owner{task.value("owner_session_id").toString(),
+                                        task.value("owner_generation").toInteger(),
+                                        {}};
+        if (const auto code = remoteJobs_ ? remoteJobs_->stop(id) : std::nullopt; code) {
+            if (!code->isEmpty()) {
+                done(failure(*code, "The Runner's job cannot be stopped now."));
+                return;
+            }
+        } else if (const auto stopped = runtime_->stop(id, owner, true);
+                   !stopped.value("ok").toBool()) {
+            done(stopped);
+            return;
+        }
+        done({{"ok", true}, {"job", setupJob(worktree)}});
+        return;
+    }
+    if (setupReadsPending_ >= 16) {
         done(failure("setup_busy", "Other worktrees are being read. Try again."));
         return;
     }
@@ -159,6 +183,7 @@ void ManagedTaskBridge::setupCommand(const QJsonObject& request, Done done) {
     const BackgroundTaskOwner owner{session->stored.id, session->stored.generation, {}};
     const auto context = session->stored.contextRevision;
     const QPointer<ManagedTaskBridge> guard(this);
+    ++setupReadsPending_;
     // Git and file reads stay off the event loop; the answer is checked against the session again.
     setupReads_.start([guard, wanted, owner, context, type, payload, done = std::move(done)] {
         auto plan = std::make_shared<setup::SetupPlan>(setup::buildPlan(wanted));
@@ -168,6 +193,7 @@ void ManagedTaskBridge::setupCommand(const QJsonObject& request, Done done) {
             [guard, plan, state, owner, context, type, payload, done] {
                 if (!guard)
                     return;
+                --guard->setupReadsPending_;
                 const auto current = guard->host_->sessions_.constFind(owner.sessionId);
                 if (current == guard->host_->sessions_.cend() ||
                     current->stored.generation != owner.generation ||

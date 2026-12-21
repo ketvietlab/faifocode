@@ -32,12 +32,17 @@ class AgentWorktreeCreator final : public QObject {
   private:
     void appendOutput();
     void finish(bool succeeded, const QString& fallbackError = {});
+    // Keeps the branch the worktree starts from in the repository's own configuration, where a
+    // setup reads its commands from; `created` follows whether or not Git could.
+    void recordBase();
 
     QProcess process_;
     QTimer timeout_;
     QByteArray output_;
     QString targetPath_;
     QString branchName_;
+    QString repositoryPath_;
+    QString baseBranch_;
     bool active_{false};
     bool timedOut_{false};
     bool pruning_{false};

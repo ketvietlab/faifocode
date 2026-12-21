@@ -159,6 +159,7 @@ class ManagedTaskBridge final : public QObject {
     QHash<QString, QList<QByteArray>> streamedItems_;
     bool deliveryPending_{false};
     QThreadPool setupReads_;
+    int setupReadsPending_{0};
     // How far each worktree's newest setup log was read, by worktree.
     struct SetupLog {
         QString taskId;
