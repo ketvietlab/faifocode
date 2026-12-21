@@ -24,6 +24,8 @@ namespace {
 constexpr qsizetype maxDiscoveryOutput = 128 * 1024;
 constexpr int lookupMs = 5000;
 constexpr int readMs = 12000;
+// Marks a snapshot whose last read did not get every review, conflict and comment.
+constexpr QLatin1String partialFacts("partial_facts");
 
 bool validHead(const QString& head) {
     static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
@@ -182,6 +184,7 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
         links = *discovered;
     }
 
+    const auto readAt = QDateTime::currentDateTimeUtc();
     QStringList urls;
     team_pull_requests::MonitoredBranches expectations;
     const auto pinned = pinLinks(links);
@@ -227,15 +230,24 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
             branch->trimmed() != links.front().branch)
             return {{"freshness", "loading"}};
     }
-    const auto rows = project(pinned, facts);
+    const auto rows = project(pinned, facts, readAt);
     QSet<QString> expected;
     for (const auto& link : links)
         expected.insert(linkKey(link));
     const bool missing = rows.size() < expected.size();
-    return {{"rows", rows}, {"freshness", missing ? "stale" : "current"}};
+    // The checks were read but the review, the conflict or the comments were not: what is known
+    // of those is from an earlier read.
+    const bool partial = std::any_of(rows.cbegin(), rows.cend(), [](const auto& row) {
+        return !row.toObject().contains("comment_times");
+    });
+    QJsonObject snapshot{{"rows", rows}, {"freshness", missing || partial ? "stale" : "current"}};
+    if (partial)
+        snapshot.insert(partialFacts, true);
+    return snapshot;
 }
 
-QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRequestFact>& facts) {
+QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRequestFact>& facts,
+                   const QDateTime& readAt) {
     QMultiHash<QString, Link> linked;
     for (const auto& link : pinned)
         linked.insert(TeamPullRequestStreams::route(link.url), link);
@@ -279,7 +291,8 @@ QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRe
                         {"draft", fact.draft},
                         {"head_commit", fact.headCommit},
                         {"ci", ciState(fact, number)},
-                        {"tasks", tasks}};
+                        {"tasks", tasks},
+                        {"read_at", readAt.toMSecsSinceEpoch()}};
         // A field that is missing was not read; an empty review was read and has no decision.
         if (fact.commentTimes) {
             row.insert("review", fact.review);
@@ -301,6 +314,10 @@ QJsonArray keepKnown(const QJsonArray& previous, QJsonArray rows) {
         const auto before = known.constFind(rowKey(row));
         if (before == known.cend())
             continue;
+        if (before->value("read_at").toInteger() > row.value("read_at").toInteger()) {
+            value = *before;
+            continue;
+        }
         const bool sameHead = before->value("head_commit") == row.value("head_commit");
         for (const auto* field : {"review", "conflict", "comment_times"})
             if (!row.contains(QLatin1String(field)) && before->contains(QLatin1String(field)) &&
@@ -336,7 +353,12 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
     if (requested.isEmpty())
         return snapshot;
 
-    if (rows.size() == requested.size() && requested == expected)
+    // The monitor reads the checks alone: it cannot make up for a review that was not read.
+    const bool partial = snapshot.value(partialFacts).toBool() &&
+                         std::any_of(rows.cbegin(), rows.cend(), [](const auto& row) {
+                             return !row.toObject().contains("comment_times");
+                         });
+    if (rows.size() == requested.size() && requested == expected && !partial)
         return {{"rows", keepKnown(snapshot.value("rows").toArray(), rows)},
                 {"freshness", "current"}};
 
@@ -345,6 +367,21 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
     if (rows.size() < requested.size() || snapshot.isEmpty())
         result.insert("freshness", "stale");
     return result;
+}
+
+bool sameFacts(const QJsonObject& first, const QJsonObject& second) {
+    const auto undated = [](QJsonObject snapshot) {
+        auto rows = snapshot.value("rows").toArray();
+        for (auto&& value : rows) {
+            auto row = value.toObject();
+            row.remove("read_at");
+            value = row;
+        }
+        if (snapshot.contains("rows"))
+            snapshot.insert("rows", rows);
+        return snapshot;
+    };
+    return undated(first) == undated(second);
 }
 
 } // namespace faifocode::daemon::workspace_pull_requests

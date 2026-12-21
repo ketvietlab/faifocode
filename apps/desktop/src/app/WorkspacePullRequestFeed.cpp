@@ -40,20 +40,21 @@ QList<WorkspacePullRequest> readWorkspacePullRequests(const QJsonArray& rows) {
             (state != QStringLiteral("open") && state != QStringLiteral("merged") &&
              state != QStringLiteral("closed")))
             continue;
-        WorkspacePullRequest request{
-            .repository = repo,
-            .number = number,
-            .head = head,
-            .title = row.value(QStringLiteral("title")).toString(),
-            .state = state == QStringLiteral("open")     ? State::Open
-                     : state == QStringLiteral("merged") ? State::Merged
-                                                         : State::Closed,
-            .ci = ciState(row.value(QStringLiteral("ci")).toString()),
-            .draft = row.value(QStringLiteral("draft")).toBool(),
-            .conflict = row.value(QStringLiteral("conflict")).toBool(),
-            .changesRequested = row.value(QStringLiteral("review")).toString() ==
-                                QStringLiteral("changes_requested"),
-            .commentsKnown = row.contains(QStringLiteral("comment_times"))};
+        WorkspacePullRequest request{.repository = repo,
+                                     .number = number,
+                                     .head = head,
+                                     .title = row.value(QStringLiteral("title")).toString(),
+                                     .state = state == QStringLiteral("open")     ? State::Open
+                                              : state == QStringLiteral("merged") ? State::Merged
+                                                                                  : State::Closed,
+                                     .ci = ciState(row.value(QStringLiteral("ci")).toString()),
+                                     .draft = row.value(QStringLiteral("draft")).toBool(),
+                                     .conflict = row.value(QStringLiteral("conflict")).toBool(),
+                                     .changesRequested =
+                                         row.value(QStringLiteral("review")).toString() ==
+                                         QStringLiteral("changes_requested"),
+                                     .commentsKnown = row.contains(QStringLiteral("comment_times")),
+                                     .readAt = row.value(QStringLiteral("read_at")).toInteger()};
         for (const auto& time : row.value(QStringLiteral("comment_times")).toArray())
             request.commentTimes.append(time.toString());
         for (const auto& task : row.value(QStringLiteral("tasks")).toArray())
@@ -137,6 +138,10 @@ void WorkspacePullRequestFeed::refresh() {
                       } else {
                           latest.rows = readWorkspacePullRequests(
                               reply.value(QStringLiteral("rows")).toArray());
+                          // The pane does not say when a row was read: the same row read again
+                          // is no change to show.
+                          for (auto& row : latest.rows)
+                              row.readAt = 0;
                           const QString state = reply.value(QStringLiteral("freshness")).toString();
                           latest.freshness =
                               state == QStringLiteral("current")   ? Freshness::Current
@@ -145,6 +150,8 @@ void WorkspacePullRequestFeed::refresh() {
                                                                    : Freshness::Unavailable;
                       }
                       guard->publish(std::move(latest));
+                      if (guard)
+                          emit guard->answered();
                   });
 }
 

@@ -100,12 +100,17 @@ QVariantList unresolvedFailedJobs(const QVariantList& tasks) {
         if (later.value("kind") != earlier.value("kind") ||
             before.value("cwd") != after.value("cwd"))
             return false;
-        if (earlier.value("title") == later.value("title"))
-            return true;
-        for (const auto* field : {"execution_digest", "run_id", "pull_request"})
-            if (before.contains(field) && before.value(field) == after.value(field))
-                return true;
-        return false;
+        // What a job ran says whether another one replaces it. Two jobs can share a title, so a
+        // title decides only when neither says what it ran.
+        bool recorded = false;
+        for (const auto* field : {"execution_digest", "run_id", "pull_request", "prompt"}) {
+            if (!before.contains(field) && !after.contains(field))
+                continue;
+            if (before.value(field) != after.value(field))
+                return false;
+            recorded = true;
+        }
+        return recorded || earlier.value("title") == later.value("title");
     };
     // Only the ledger's records say when a job was made and what it ran.
     QList<QVariantMap> ended;

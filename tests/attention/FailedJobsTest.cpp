@@ -89,6 +89,32 @@ class FailedJobsTest final : public QObject {
             QStringList{});
     }
 
+    // Two jobs of one directory can share a title: what they ran tells them apart.
+    void aSharedTitleIsNotTheSameWork() {
+        const auto with = [](const QString& id, const QString& state, const qint64 created,
+                             const QVariantMap& ran) {
+            QVariantMap execution{{"cwd", "/work/a"}};
+            execution.insert(ran);
+            return job(id, state, created, execution);
+        };
+        for (const QString field : {"execution_digest", "run_id", "pull_request", "prompt"}) {
+            const auto failed = with("a", "failed", 1, {{field, "7"}});
+            QCOMPARE(waiting({failed, with("b", "completed", 2, {{field, "8"}})}),
+                     QStringList{"a"});
+            QCOMPARE(waiting({failed, with("b", "completed", 2, {{field, "7"}})}), QStringList{});
+            // One that does not say what it ran is not known to be the same.
+            QCOMPARE(waiting({failed, with("b", "completed", 2, {})}), QStringList{"a"});
+        }
+        QCOMPARE(waiting({with("a", "failed", 1, {{"run_id", "7"}}),
+                          with("b", "completed", 2, {{"pull_request", 7}})}),
+                 QStringList{"a"});
+        // Both failures wait, each on its own.
+        QCOMPARE(waiting({with("a", "failed", 1, {{"execution_digest", "x"}}),
+                          with("b", "failed", 2, {{"execution_digest", "y"}}),
+                          with("c", "completed", 3, {{"execution_digest", "y"}})}),
+                 QStringList{"a"});
+    }
+
     // What a provider reports by itself has no record of when it was made.
     void onlyTheLedgersJobsCount() {
         auto native = job("a", "failed", 1);

@@ -30,8 +30,9 @@ An entry keeps every fact that waits and stands in the group of its most urgent 
 
 A new job or pull request therefore never moves an unanswered question out of its group.
 
-Three entries have no single conversation: a pull request that several tasks of a team name, which
-opens the team; a pull request of a checkout that several conversations share without one owning
+Three entries have no single conversation: a pull request that several tasks of a team name with
+different owners, or with an owner that is not known for each of them, which opens the team; a pull
+request of a checkout that several conversations share without one owning
 it, which asks which conversation to open; and a decision of a team whose leader is not listed.
 
 ### It projects, it does not store
@@ -49,8 +50,14 @@ before Attention first ran are history and are not listed.
 
 Opening an entry goes to the surface that handles it. It wakes no agent, writes nothing to GitHub
 and changes no team state. Only an unread result is read by opening, through the conversation's
-existing seen cursor. Questions, decisions and pull requests stay until their source says
-otherwise. Dismiss puts away one failure, on this computer.
+existing seen cursor. A turn that ends is read at once only when its worktree is the one on
+screen: every worktree keeps a current conversation, and the others stay unread until they are
+opened. Questions, decisions and pull requests stay until their source says otherwise. Dismiss puts
+away one failure, on this computer.
+
+A pull request a team recorded opens on the team's page, which lists it whatever branch its owner
+has checked out now. One found at a conversation's checkout opens in that conversation's list. New
+comments count as read when that list shows the pull request, not when it is asked for.
 
 ### Pull requests
 
@@ -61,17 +68,21 @@ first seen are not news.
 
 Teams that recorded a pull request and the most recent checkouts are followed, at most 12 of each.
 One request starts every 5 seconds at most; a team is read every 3 minutes, a checkout every 5, and
-`pull_requests.changed` asks again at once. An answer to an older request is dropped. When a team
-and its checkout name one pull request at different heads, the checkout's head decides. A read that
-fails keeps the last verified rows and marks them as last known.
+`pull_requests.changed` asks again at once. An answer to an older request is dropped. Each row says
+when GitHub was asked (`read_at`). When a team and a checkout name one pull request at different
+heads, the later reading decides; at one head a verified reading comes before a stale one. A read
+that fails keeps the last verified rows and marks them as last known. So does a read that got the
+checks but not the review, the conflict or the comments: its snapshot is `stale`, and the team
+monitor, which reads checks alone, does not turn it `current`.
 
 ### A failed job is answered by its replacement only
 
 A failed, timed out or interrupted job stops counting when a later job of the same work ended;
 what the later one ended with then counts. The same work is a job of the same conversation, kind
-and working directory with the same title, specification, workflow run or pull request, or one
-that continues the failed job. Another job, the same job in another worktree, and a job that still
-runs or was cancelled clear nothing. The rule lives in `modules/ai` beside the job
+and working directory that ran the same command, workflow run, pull request or prompt, or one that
+continues the failed job. Titles are compared only when neither job recorded what it ran. Another
+job, also one with the same title, the same job in another worktree, and a job that still runs or
+was cancelled clear nothing. The rule lives in `modules/ai` beside the job
 snapshots.
 
 ### Machines

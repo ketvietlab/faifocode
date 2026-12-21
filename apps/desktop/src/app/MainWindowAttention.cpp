@@ -8,6 +8,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "app/WorkspacePullRequestFeed.h"
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
 #include "git/GitChangesPanel.h"
@@ -22,6 +23,9 @@
 
 #include <QSplitter>
 #include <QStatusBar>
+
+#include <algorithm>
+#include <utility>
 
 namespace faifocode {
 
@@ -184,17 +188,72 @@ void MainWindow::openAttention(const Board::Destination& destination) {
             teamPage_->revealDecision(destination.fact.reference);
         return;
     }
+    if (destination.fact.kind == attention::Kind::PullRequest) {
+        // The team's page lists what its tasks recorded, whatever their owners have checked out
+        // now. A pull request no team recorded is listed at its conversation's checkout.
+        const QString& team = destination.fact.teamId;
+        if (team.isEmpty()) {
+            openTeamMember(session);
+            const QString path =
+                agentWorkspace_ != nullptr ? agentWorkspace_->activePath() : QString{};
+            if (conversationSessionId(path, agentManager_->activeConversationId(path)) != session)
+                return;
+            openAgentPullRequestsTab();
+        } else {
+            openTeam(team);
+            if (teamPage_ == nullptr || teamPage_->teamId() != team)
+                return;
+            teamPage_->openPullRequests();
+        }
+        // Set last: opening passes through other scopes.
+        attentionPullRequest_ = destination.fact.reference;
+        attentionPullRequestScope_ = team.isEmpty() ? QStringLiteral("conversation:") + session
+                                                    : QStringLiteral("team:") + team;
+        // The rows kept from an earlier visit may have it; what they lack is asked again.
+        if (listsAttentionPullRequest())
+            settleAttentionPullRequest();
+        else if (pullRequestFeed_ != nullptr)
+            pullRequestFeed_->refresh();
+        return;
+    }
     if (session.isEmpty()) {
         openTeam(entry.teamId);
-        if (teamPage_ != nullptr && destination.fact.kind == attention::Kind::PullRequest)
-            teamPage_->openPullRequests();
         return;
     }
     openTeamMember(session);
-    if (destination.fact.kind == attention::Kind::PullRequest)
-        openAgentPullRequestsTab();
-    else if (destination.fact.kind == attention::Kind::Job && agentWorkspace_ != nullptr)
+    if (destination.fact.kind == attention::Kind::Job && agentWorkspace_ != nullptr)
         agentWorkspace_->requestBackgroundTaskOutput(destination.fact.reference);
+}
+
+bool MainWindow::listsAttentionPullRequest() const {
+    if (pullRequestFeed_ == nullptr)
+        return false;
+    const auto& rows = pullRequestFeed_->snapshot().rows;
+    return pullRequestFeed_->snapshot().scope == attentionPullRequestScope_ &&
+           std::any_of(rows.cbegin(), rows.cend(), [this](const WorkspacePullRequest& request) {
+               return attention::pullRequestKey(request) == attentionPullRequest_;
+           });
+}
+
+void MainWindow::settleAttentionPullRequest() {
+    if (attentionPullRequest_.isEmpty())
+        return;
+    const auto panes = findChildren<PullRequestsPane*>();
+    const bool visible = std::any_of(panes.cbegin(), panes.cend(),
+                                     [](const auto* pane) { return pane->isVisible(); });
+    const auto& snapshot = pullRequestFeed_->snapshot();
+    if (!visible || snapshot.scope != attentionPullRequestScope_) {
+        // The user went elsewhere before it was shown.
+        attentionPullRequest_.clear();
+    } else if (listsAttentionPullRequest()) {
+        // Cleared first: the board's change comes back to this window.
+        Board::instance().pullRequestShown(std::exchange(attentionPullRequest_, {}));
+    } else if (snapshot.freshness != WorkspacePullRequests::Freshness::Loading) {
+        // Listed later, it would no longer be what the user came to see: it stays unread.
+        statusBar()->showMessage(tr("%1 is not among the pull requests listed here now.")
+                                     .arg(std::exchange(attentionPullRequest_, {})),
+                                 5000);
+    }
 }
 
 } // namespace faifocode

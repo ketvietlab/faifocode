@@ -71,10 +71,13 @@ class Board final : public QObject {
     // By repository path, for one machine's sidebar.
     [[nodiscard]] QHash<QString, Counts> repositoryCounts(const QString& machineId) const;
 
-    // Opens a fact where it happened, in `preferred` when that window shows the machine. New
-    // comments count as read then; everything else keeps waiting until its source moves on.
+    // Opens a fact where it happened, in `preferred` when that window shows the machine. It keeps
+    // waiting until its source moves on.
     bool open(const QString& entryKey, const QString& factId, const QString& sessionId = {},
               QObject* preferred = nullptr);
+    // A window put this pull request ("owner/name#4") in front of the user: its new comments
+    // count as read. Opening is not enough, as the list it opens may no longer have it.
+    void pullRequestShown(const QString& reference);
     // Puts a failure away on this computer.
     void dismiss(const QString& entryKey, const QString& factId);
 

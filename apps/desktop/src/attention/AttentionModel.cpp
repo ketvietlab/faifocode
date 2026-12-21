@@ -258,14 +258,36 @@ class Projection final {
                     .stale = stale};
     }
 
+    // One scope's reading of a pull request.
+    struct Reading final {
+        const WorkspacePullRequest* request{nullptr};
+        bool stale{false};
+
+        // Two readings at different commits: the one GitHub was asked for last has the newer
+        // commit, whichever scope it came from. At one commit a verified reading comes first.
+        [[nodiscard]] bool supersedes(const Reading& other) const {
+            if (request->head == other.request->head && stale != other.stale)
+                return !stale;
+            return request->readAt > other.request->readAt;
+        }
+    };
+
     void addPullRequests(const QList<PullRequestScope>& scopes) {
-        // A checkout's pull requests are read at the commit it has now, so for a pull request a
-        // team recorded too, that reading wins when the two are at different commits.
-        QHash<QString, const WorkspacePullRequest*> atCheckout;
-        for (const PullRequestScope& scope : scopes)
-            if (scope.teamId.isEmpty() && !scope.stale)
-                for (const WorkspacePullRequest& request : scope.rows)
-                    atCheckout.insert(pullRequestKey(request), &request);
+        // Teams come first: what a team recorded stands until a later reading says otherwise.
+        QHash<QString, Reading> latest;
+        for (const bool ofTeams : {true, false})
+            for (const PullRequestScope& scope : scopes) {
+                if (scope.teamId.isEmpty() == ofTeams)
+                    continue;
+                for (const WorkspacePullRequest& request : scope.rows) {
+                    const Reading reading{&request, scope.stale};
+                    const auto known = latest.find(pullRequestKey(request));
+                    if (known == latest.end())
+                        latest.insert(pullRequestKey(request), reading);
+                    else if (reading.supersedes(*known))
+                        *known = reading;
+                }
+            }
         QSet<QString> placed;
         for (const PullRequestScope& scope : scopes) {
             if (scope.teamId.isEmpty())
@@ -275,10 +297,11 @@ class Projection final {
                 if (placed.contains(key))
                     continue;
                 placed.insert(key);
-                const auto* current = atCheckout.value(key);
-                const bool newer = current != nullptr && current->head != recorded.head;
-                if (auto fact = pullRequestFact(newer ? *current : recorded, scope.stale && !newer))
+                const Reading reading = latest.value(key);
+                if (auto fact = pullRequestFact(*reading.request, reading.stale)) {
+                    fact->teamId = scope.teamId;
                     placeTeamPullRequest(scope.teamId, recorded, std::move(*fact));
+                }
             }
         }
         for (const PullRequestScope& scope : scopes) {
@@ -289,26 +312,29 @@ class Projection final {
                 if (placed.contains(key))
                     continue;
                 placed.insert(key);
-                if (auto fact = pullRequestFact(request, scope.stale))
+                const Reading reading = latest.value(key);
+                if (auto fact = pullRequestFact(*reading.request, reading.stale))
                     placeCheckoutPullRequest(scope.checkout, request, std::move(*fact));
             }
         }
     }
 
-    // The tasks that recorded it say whose it is. Two owners: the team's page is where to pick.
+    // The tasks that recorded it say whose it is. Two owners, or a task among several that names
+    // none or is not in the team's document: the team's page is where to pick.
     void placeTeamPullRequest(const QString& teamId, const WorkspacePullRequest& request,
                               Fact fact) {
         const auto place = teamPlaces_.value(teamId);
         if (place.team == nullptr)
             return;
-        QSet<QString> owners;
+        QHash<QString, QString> ownerOf;
         for (const auto& value :
-             source_.teams.value(teamId).value(QStringLiteral("tasks")).toArray()) {
-            const QJsonObject task = value.toObject();
-            if (request.tasks.contains(text(task, "id")) && !text(task, "owner").isEmpty())
-                owners.insert(text(task, "owner"));
-        }
-        if (owners.size() > 1) {
+             source_.teams.value(teamId).value(QStringLiteral("tasks")).toArray())
+            ownerOf.insert(text(value.toObject(), "id"), text(value.toObject(), "owner"));
+        // A task without a known owner counts as an owner of its own, the empty one.
+        QSet<QString> owners;
+        for (const QString& task : request.tasks)
+            owners.insert(ownerOf.value(task));
+        if (owners.size() > 1 || (request.tasks.size() > 1 && owners.contains(QString{}))) {
             Entry& entry = unplacedPullRequest(*place.repository, request, std::move(fact));
             entry.teamId = teamId;
             entry.teamName = place.team->name;

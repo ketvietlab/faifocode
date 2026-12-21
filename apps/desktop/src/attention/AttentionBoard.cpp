@@ -200,21 +200,22 @@ bool Board::open(const QString& entryKey, const QString& factId, const QString& 
     }
     if (!opener)
         return false;
-    if (destination.fact.kind == Kind::PullRequest) {
-        bool read = false;
-        for (const PullRequestScope& scope : tracker_->scopes())
-            for (const WorkspacePullRequest& request : scope.rows)
-                if (pullRequestKey(request) == destination.fact.reference)
-                    read = memory_.readComments(destination.fact.reference, request.commentTimes) ||
-                           read;
-        if (read)
-            for (Reported& reported : reported_)
-                if (reported.machine.id == kLocalMachine)
-                    rebuild(reported);
-    }
     opener(destination);
-    announce();
     return true;
+}
+
+void Board::pullRequestShown(const QString& reference) {
+    bool read = false;
+    for (const PullRequestScope& scope : tracker_->scopes())
+        for (const WorkspacePullRequest& request : scope.rows)
+            if (pullRequestKey(request) == reference)
+                read = memory_.readComments(reference, request.commentTimes) || read;
+    if (!read)
+        return;
+    for (Reported& reported : reported_)
+        if (reported.machine.id == kLocalMachine)
+            rebuild(reported);
+    announce();
 }
 
 void Board::dismiss(const QString& entryKey, const QString& factId) {

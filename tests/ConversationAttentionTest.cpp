@@ -210,6 +210,66 @@ for line in sys.stdin:
         QCOMPARE(badge.total(), 0);
     }
 
+    // Every worktree keeps a current conversation. One that finishes while another worktree is on
+    // screen stays unread until it is opened; the one on screen is read as it finishes.
+    void aResultInAnotherWorktreeStaysUnread() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString executable = fixtureName(directory.filePath("fake-codex"));
+        QFile file(executable);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"PY(#!/usr/bin/python3
+import json, sys
+def send(value): print(json.dumps(value), flush=True)
+for line in sys.stdin:
+    request = json.loads(line)
+    method, rid = request.get("method"), request.get("id")
+    if method == "initialize": send({"id":rid,"result":{}})
+    elif method == "thread/start":
+        send({"id":rid,"result":{"thread":{"id":"result-thread","turns":[]}}})
+    elif method == "turn/start":
+        send({"id":rid,"result":{"turn":{"id":"result-turn"}}})
+        send({"method":"turn/started","params":{"threadId":"result-thread","turn":{"id":"result-turn"}}})
+        item = {"id":"note-%d" % rid,"type":"agentMessage","phase":"commentary","text":"Working"}
+        send({"method":"item/completed","params":{"threadId":"result-thread","turnId":"result-turn","item":item}})
+)PY");
+        file.close();
+        QVERIFY(finalizeScriptFixture(file));
+        CodexAppServer server(executable);
+        AgentSessionManager manager(&server);
+        QVERIFY(QDir(directory.path()).mkpath("a"));
+        QVERIFY(QDir(directory.path()).mkpath("b"));
+        const QString first = QFileInfo(directory.filePath("a")).canonicalFilePath();
+        const QString second = QFileInfo(directory.filePath("b")).canonicalFilePath();
+        const auto complete = [&] {
+            server.notificationReceived(
+                "turn/completed",
+                {{"threadId", "result-thread"},
+                 {"turn", QJsonObject{{"id", "result-turn"}, {"status", "completed"}}}});
+        };
+        const auto row = [&] { return manager.conversations(first).first().toMap(); };
+
+        manager.activate(first);
+        manager.submitPrompt(first, "On screen");
+        QTRY_COMPARE(manager.messages(first).size(), 2);
+        complete();
+        QTRY_VERIFY(!manager.isRunning(first));
+        QVERIFY(row().value("seen").toBool());
+
+        manager.submitPrompt(first, "In the background");
+        QTRY_COMPARE(manager.messages(first).size(), 4);
+        manager.activate(second);
+        complete();
+        QTRY_VERIFY(!manager.isRunning(first));
+        // Still the current conversation of its worktree, which is not the one on screen.
+        QVERIFY(row().value("active").toBool());
+        QVERIFY(row().value("completed").toBool());
+        QVERIFY(!row().value("seen").toBool());
+
+        manager.selectConversation(first, row().value("id").toString());
+        QVERIFY(row().value("seen").toBool());
+    }
+
     // ADR 0127: a turn that ends on a live managed job waits on it, so its row is neither
     // done nor unread; a job whose cleanup needs the user makes the row wait on the user.
     void waitingOnJob() {

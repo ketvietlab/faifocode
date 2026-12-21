@@ -277,31 +277,104 @@ class AttentionModelTest final : public QObject {
         QCOMPARE(entries.constFirst().teamId, QStringLiteral("7"));
     }
 
-    // The team recorded #4 at an older commit than its checkout has now: only what is true at
-    // the checkout's commit is listed.
-    void anOlderCommitsFailureIsNotTheNewState() {
+    // The team and a checkout name #4 at two commits. The one read last from GitHub decides,
+    // whichever of the two it is and whichever is listed first.
+    void theLastVerifiedCommitDecides_data() {
+        QTest::addColumn<bool>("checkoutIsNewer");
+        QTest::addColumn<bool>("checkoutFirst");
+        QTest::newRow("checkout-after-team") << true << false;
+        QTest::newRow("checkout-after-team-listed-first") << true << true;
+        QTest::newRow("team-after-checkout") << false << false;
+        QTest::newRow("team-after-checkout-listed-first") << false << true;
+    }
+
+    void theLastVerifiedCommitDecides() {
+        QFETCH(bool, checkoutIsNewer);
+        QFETCH(bool, checkoutFirst);
         const SidebarTeam folder{
             .id = "7", .name = "Checkout", .members = {conversation("dev1", "Dev 1")}};
         const auto source = sourceOf({repository("/work/shop", {}, {folder})},
                                      {team("7", {task("T-2", "dev1", "4")})});
-        auto recorded = pullRequest(4, "old", {"T-2"});
+        using Ci = WorkspacePullRequest::Ci;
+        const auto list = [&](const Ci older, const Ci newer, const bool olderIsStale = false) {
+            auto recorded = pullRequest(4, checkoutIsNewer ? "old" : "new", {"T-2"});
+            recorded.ci = checkoutIsNewer ? older : newer;
+            recorded.readAt = checkoutIsNewer ? 1000 : 2000;
+            auto found = pullRequest(4, checkoutIsNewer ? "new" : "old");
+            found.ci = checkoutIsNewer ? newer : older;
+            found.readAt = checkoutIsNewer ? 2000 : 1000;
+            QList<PullRequestScope> scopes{
+                {.teamId = "7", .rows = {recorded}, .stale = olderIsStale && checkoutIsNewer},
+                {.checkout = "/work/shop",
+                 .rows = {found},
+                 .stale = olderIsStale && !checkoutIsNewer}};
+            if (checkoutFirst)
+                scopes.swapItemsAt(0, 1);
+            return project(source, scopes, Memory());
+        };
+        QCOMPARE(list(Ci::Failed, Ci::Passed).size(), 0);
+        for (const bool olderIsStale : {false, true}) {
+            const auto entries = list(Ci::Passed, Ci::Failed, olderIsStale);
+            QCOMPARE(entries.size(), 1);
+            QCOMPARE(entries.constFirst().key, QStringLiteral("local/dev1"));
+            QCOMPARE(entries.constFirst().facts.size(), 1);
+            QVERIFY(!entries.constFirst().primary().stale);
+            // Its team lists it, whatever the owner has checked out.
+            QCOMPARE(entries.constFirst().primary().teamId, QStringLiteral("7"));
+        }
+    }
+
+    // At one commit, a reading that could not be verified again does not replace one that was.
+    void aStaleReadingOfTheSameCommitYields() {
+        const SidebarTeam folder{
+            .id = "7", .name = "Checkout", .members = {conversation("dev1", "Dev 1")}};
+        auto recorded = pullRequest(4, "abc", {"T-2"});
         recorded.ci = WorkspacePullRequest::Ci::Failed;
-        auto current = pullRequest(4, "new");
-        current.ci = WorkspacePullRequest::Ci::Passed;
-        QCOMPARE(project(source,
-                         {{.teamId = "7", .rows = {recorded}},
-                          {.checkout = "/work/shop", .rows = {current}}},
-                         Memory())
-                     .size(),
-                 0);
-        current.ci = WorkspacePullRequest::Ci::Failed;
-        const auto entries = project(
-            source,
-            {{.teamId = "7", .rows = {recorded}}, {.checkout = "/work/shop", .rows = {current}}},
-            Memory());
+        recorded.readAt = 1000;
+        auto partial = recorded;
+        partial.tasks.clear();
+        partial.readAt = 2000;
+        const auto entries = project(sourceOf({repository("/work/shop", {}, {folder})},
+                                              {team("7", {task("T-2", "dev1", "4")})}),
+                                     {{.teamId = "7", .rows = {recorded}},
+                                      {.checkout = "/work/shop", .rows = {partial}, .stale = true}},
+                                     Memory());
         QCOMPARE(entries.size(), 1);
-        QCOMPARE(entries.constFirst().key, QStringLiteral("local/dev1"));
-        QCOMPARE(entries.constFirst().facts.size(), 1);
+        QVERIFY(!entries.constFirst().primary().stale);
+    }
+
+    // Several tasks name #5, but not all of them say whose they are: nobody is guessed.
+    void aPartlyKnownLinkIsPickedInItsTeam_data() {
+        QTest::addColumn<QString>("otherOwner");
+        QTest::addColumn<bool>("otherListed");
+        QTest::addColumn<QString>("key");
+        const QString choose = QStringLiteral("local/pull/acme/shop#5");
+        QTest::newRow("same-owner") << "dev1" << true << "local/dev1";
+        QTest::newRow("other-owner") << "dev2" << true << choose;
+        QTest::newRow("no-owner") << "" << true << choose;
+        QTest::newRow("not-in-the-team") << "dev1" << false << choose;
+    }
+
+    void aPartlyKnownLinkIsPickedInItsTeam() {
+        QFETCH(QString, otherOwner);
+        QFETCH(bool, otherListed);
+        QFETCH(QString, key);
+        const SidebarTeam folder{
+            .id = "7",
+            .name = "Checkout",
+            .members = {conversation("dev1", "Dev 1"), conversation("dev2", "Dev 2")}};
+        QJsonArray tasks{task("T-3", "dev1", "5")};
+        if (otherListed)
+            tasks.append(task("T-4", otherOwner, "5"));
+        auto request = pullRequest(5, "abc", {"T-3", "T-4"});
+        request.ci = WorkspacePullRequest::Ci::Failed;
+        const auto entries =
+            project(sourceOf({repository("/work/shop", {}, {folder})}, {team("7", tasks)}),
+                    {{.teamId = "7", .rows = {request}}}, Memory());
+        QCOMPARE(entries.size(), 1);
+        QCOMPARE(entries.constFirst().key, key);
+        QCOMPARE(entries.constFirst().teamId, QStringLiteral("7"));
+        QCOMPARE(entries.constFirst().primary().teamId, QStringLiteral("7"));
     }
 
     // Dismissing puts away that failure only: the next failed turn or job is another one.

@@ -30,6 +30,9 @@ struct Fact final {
     QString id;
     // What to open: the decision ("D-2"), the job, or "owner/name#4".
     QString reference;
+    // The team that recorded the pull request, and whose page lists it whatever its people have
+    // checked out now; empty for a pull request found at a conversation's checkout.
+    QString teamId;
     // The source's own words: a decision's question, a job's or a pull request's title.
     QString title;
     QString detail;

@@ -348,11 +348,13 @@ void MainWindow::ensureAgentWorkspace() {
                 // ADR 0144: the machine's worktree; the daemon decides whether it still exists.
                 agentWorkspace_->setActivePath(path);
                 agentManager_->activate(path);
+                markShownConversationSeen();
                 return;
             }
             if (!QFileInfo(path).isDir()) {
                 agentWorkspace_->setActivePath(path);
                 agentManager_->activate(path);
+                markShownConversationSeen();
                 statusBar()->showMessage(QStringLiteral(
                     "Worktree missing. The agent continues from the repository's main worktree."));
                 return;
@@ -360,6 +362,7 @@ void MainWindow::ensureAgentWorkspace() {
             if (normalizedPath(path) == normalizedPath(workspaceRoot_)) {
                 agentWorkspace_->setActivePath(path);
                 agentManager_->activate(path);
+                markShownConversationSeen();
                 refreshAgentWorktrees();
             } else {
                 switchToWorktree(path);
@@ -888,6 +891,7 @@ void MainWindow::setAgentWorkspaceVisible(const bool visible) {
 
     agentWorkspace_->setActivePath(activePath);
     agentManager_->activate(activePath);
+    markShownConversationSeen();
     syncPullRequestScope();
     refreshAgentWorktrees();
     if (agentDetailTabs_ != nullptr && agentDetailTabs_->count() > 0) {
@@ -908,7 +912,20 @@ void MainWindow::syncAgentWorkspaceContext(const bool loadTranscript) {
     }
     agentWorkspace_->setActivePath(workspaceRoot_);
     agentManager_->activate(workspaceRoot_, loadTranscript, navigatingConversationId_);
+    markShownConversationSeen();
     refreshAgentWorktrees();
+}
+
+// A worktree brought on screen shows its current conversation, whichever way it was picked. A
+// folder opened behind the editor shows none. Opening a conversation passes through the worktree
+// that was open before, so this waits until the navigation has settled.
+void MainWindow::markShownConversationSeen() {
+    QTimer::singleShot(0, this, [this] {
+        if (!agentWorkspaceMode_ || agentWorkspace_ == nullptr || agentManager_ == nullptr)
+            return;
+        const QString path = agentWorkspace_->activePath();
+        agentManager_->markConversationSeen(path, agentManager_->activeConversationId(path));
+    });
 }
 
 void MainWindow::clearPendingWorktreeDeletion() {

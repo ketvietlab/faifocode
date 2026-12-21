@@ -555,10 +555,18 @@ esac
                                 {route, checkout.path(), "draft-docs", "integration", "T-2", {}},
                                 {foreign, checkout.path(), "draft-docs", "integration", "T-3", {}},
                                 {other, checkout.path(), "draft-docs", "develop", "T-4", {}}};
+        // The rows without when they were read, which differs between two reads.
+        const auto undated = [](const QJsonObject& snapshot) {
+            QJsonArray rows;
+            for (const auto& value : snapshot.value("rows").toArray()) {
+                auto row = value.toObject();
+                row.remove("read_at");
+                rows.append(row);
+            }
+            return rows;
+        };
         const auto teamRows = [&] {
-            return workspace_pull_requests::read({}, links, nullptr, gh.fileName())
-                .value("rows")
-                .toArray();
+            return undated(workspace_pull_requests::read({}, links, nullptr, gh.fileName()));
         };
         const auto rows = teamRows();
         QCOMPARE(rows.size(), 2);
@@ -574,7 +582,7 @@ esac
 
         const auto conversation =
             workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName());
-        const auto direct = conversation.value("rows").toArray();
+        const auto direct = undated(conversation);
         QCOMPARE(direct.size(), 1);
         QVERIFY(direct.first().toObject().value("tasks").toArray().isEmpty());
 
@@ -610,13 +618,11 @@ esac
                                                             QStringLiteral("draft-session");
                                              }),
                                  12000);
-        QCOMPARE(readScope("draft-session").value("rows").toArray(), direct);
+        QCOMPARE(undated(readScope("draft-session")), direct);
         QVERIFY(readScope("other-session").value("rows").toArray().isEmpty());
         QVERIFY(writeRun("completed", "failure"));
         const auto completed =
-            workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName())
-                .value("rows")
-                .toArray();
+            undated(workspace_pull_requests::read(checkout.path(), {}, nullptr, gh.fileName()));
         QCOMPARE(completed.size(), 1);
         auto failed = direct.first().toObject();
         failed.insert("ci", "failed");
@@ -727,7 +733,8 @@ esac
         const auto result = workspace_pull_requests::read({}, links, nullptr, gh.fileName());
         const auto rows = result.value("rows").toArray();
         QCOMPARE(rows.size(), 3);
-        QCOMPARE(result.value("freshness").toString(), QStringLiteral("current"));
+        // The one read by itself comes without its review and comments.
+        QCOMPARE(result.value("freshness").toString(), QStringLiteral("stale"));
         QCOMPARE(rows.at(0).toObject().value("ci").toString(), QStringLiteral("passed"));
         QCOMPARE(rows.at(1).toObject().value("state").toString(), QStringLiteral("merged"));
         QCOMPARE(rows.at(1).toObject().value("ci").toString(), QStringLiteral("running"));

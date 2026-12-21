@@ -401,6 +401,7 @@ class MainWindow final : public QMainWindow {
     // The conversation sessions a dialog needs, without opening the agent pane outside its mode.
     void ensureAgentSessions();
     void syncAgentWorkspaceContext(bool loadTranscript);
+    void markShownConversationSeen();
     void createAgentWorktree();
     // Create worktree… in a conversation's picker: creates in `repository` and moves that
     // conversation to it, checked against the picker's context `revision`.
@@ -582,6 +583,10 @@ class MainWindow final : public QMainWindow {
     QPointer<attention::Page> attentionPage_;
     // The picked machine this window reports to Attention; empty while This Mac is picked.
     QString attentionMachineId_;
+    // The pull request opened from Attention and the feed scope that should list it; empty once
+    // it was shown or the user went elsewhere.
+    QString attentionPullRequest_;
+    QString attentionPullRequestScope_;
     WorkspacePullRequestFeed* pullRequestFeed_{nullptr};
     QStringList remoteMachineIds_;
     QString selectedMachineId_{QStringLiteral("local")};
@@ -614,6 +619,10 @@ class MainWindow final : public QMainWindow {
                        std::optional<attention::Group> group);
     void hideAttention();
     void openAttention(const attention::Board::Destination& destination);
+    // Tells the board once the pull request opened from Attention is listed in the scope it was
+    // opened in. Its rows arrive later; a list without it leaves the pull request unread.
+    void settleAttentionPullRequest();
+    [[nodiscard]] bool listsAttentionPullRequest() const;
     // The machine whose repositories the sidebar lists.
     [[nodiscard]] QString sidebarMachineId() const;
     // Asks for a Git checkout's path on the machine and registers it with the machine's daemon

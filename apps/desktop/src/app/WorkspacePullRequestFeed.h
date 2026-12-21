@@ -25,6 +25,8 @@ class WorkspacePullRequestFeed final : public QObject {
 
   signals:
     void changed();
+    // The daemon answered for the selected scope; `changed` came first if it said something new.
+    void answered();
 
   private:
     void publish(WorkspacePullRequests snapshot);

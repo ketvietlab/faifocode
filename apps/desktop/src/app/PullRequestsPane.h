@@ -32,6 +32,8 @@ struct WorkspacePullRequest {
     bool changesRequested{false};
     bool commentsKnown{false};
     QStringList commentTimes;
+    // When the Engine asked GitHub for this row, in ms; 0 when it did not say.
+    qint64 readAt{0};
 
     bool operator==(const WorkspacePullRequest&) const = default;
 };

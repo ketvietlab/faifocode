@@ -5,11 +5,13 @@
 #include "FaifoDialog.h"
 #include "FaifoProfile.h"
 #include "FaifoStyle.h"
+#include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
+#include "attention/AttentionPullRequests.h"
 #include "teams/TeamPage.h"
 #include "ui/Theme.h"
 #include "workspace/SidebarRepositoryList.h"
@@ -33,6 +35,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <functional>
 
 namespace {
 
@@ -79,6 +83,21 @@ class ScriptedDaemon final : public QObject {
                            {"payload", QJsonObject{{"event_type", "tasks.changed"},
                                                    {"data", QJsonObject{{"tasks", jobs}}}}}});
     }
+    // What GitHub says of a scope's pull requests ("team:7", "conversation:<session>"), and the
+    // notice that it changed.
+    QHash<QString, QJsonArray> pullRequests;
+    void announcePullRequests(const QString& scope, const QString& id) {
+        for (auto* socket : buffers_.keys())
+            write(socket, {{"message_type", "pull_requests.changed"},
+                           {"payload", QJsonObject{{"scope", scope}, {"id", id}}}});
+    }
+    void setTeamTasks(const QJsonArray& tasks) {
+        auto teams = teamList_.value("teams").toArray();
+        auto team = teams.first().toObject();
+        team.insert("tasks", tasks);
+        teams.replace(0, team);
+        teamList_.insert("teams", teams);
+    }
     // Sessions listed to the desktop, and a repository only one of them runs in.
     QJsonArray sessions;
     QString otherRepository;
@@ -105,7 +124,12 @@ class ScriptedDaemon final : public QObject {
                 payload = teamList_;
             else if (type == "session.list")
                 payload.insert("sessions", sessions);
-            else if (type == "workspace.list" && !removedRepository.isEmpty())
+            else if (type == "pull_requests.get") {
+                const auto asked = envelope.value("payload").toObject();
+                payload.insert("freshness", "current");
+                payload.insert("rows", pullRequests.value(asked.value("scope").toString() + u':' +
+                                                          asked.value("id").toString()));
+            } else if (type == "workspace.list" && !removedRepository.isEmpty())
                 payload.insert("removed_repositories", QJsonArray{removedRepository});
             else if (type == "workspace.repository.preview") {
                 payload = {
@@ -179,6 +203,51 @@ QJsonObject team(const QString& repository) {
             {"open_decisions", 1}};
 }
 
+// A pull request with one comment an hour, from ten o'clock.
+QJsonObject pullRequestRow(const int number, const QString& ci, const int comments) {
+    QJsonArray times;
+    for (int hour = 0; hour < comments; ++hour)
+        times.append(QStringLiteral("2026-12-20T1%1:00:00Z").arg(hour));
+    return {{"repository", "octo/shop"},
+            {"number", number},
+            {"title", QStringLiteral("Change %1").arg(number)},
+            {"state", "open"},
+            {"head_commit", QString(40, u'a')},
+            {"ci", ci},
+            {"review", ""},
+            {"conflict", false},
+            {"comment_times", times},
+            {"tasks", number == 4 ? QJsonArray{"T-2"} : QJsonArray{}},
+            {"read_at", 1000}};
+}
+
+// What Attention says of the one pull request that waits; empty when none does.
+QString pullRequestDetail() {
+    for (const auto& entry : faifocode::attention::Board::instance().entries())
+        for (const auto& fact : entry.facts)
+            if (fact.kind == faifocode::attention::Kind::PullRequest)
+                return fact.detail;
+    return {};
+}
+
+bool openPullRequestFact(faifocode::MainWindow& window) {
+    if (window.findChild<faifocode::attention::Page*>() == nullptr)
+        window.findChild<QAbstractButton*>("sidebarAttention")->click();
+    for (auto* button : window.findChildren<QAbstractButton*>("attentionFact"))
+        if (button->property("factId").toString().startsWith("pull/")) {
+            button->click();
+            return true;
+        }
+    return false;
+}
+
+bool listsPullRequest(faifocode::MainWindow& window, const int number) {
+    for (auto* button : window.findChildren<QAbstractButton*>("pullRequestGitHub"))
+        if (button->isVisible() && button->property("pullRequestNumber").toInt() == number)
+            return true;
+    return false;
+}
+
 } // namespace
 
 class TeamSidebarWindowTest final : public QObject {
@@ -192,7 +261,9 @@ class TeamSidebarWindowTest final : public QObject {
     }
 
   private:
-    template <typename Check> void withSidebarWindow(Check check, bool memberCheckout = false) {
+    using Prepare = std::function<void(ScriptedDaemon& daemon, const QString& repository)>;
+    template <typename Check>
+    void withSidebarWindow(Check check, bool memberCheckout = false, const Prepare& prepare = {}) {
         QTemporaryDir directory(QDir::tempPath() + QStringLiteral("/kpts-XXXXXX"));
         QVERIFY(directory.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
@@ -248,6 +319,9 @@ class TeamSidebarWindowTest final : public QObject {
                                            {"title", "Checkout task"},
                                            {"number", "1234"}}};
         }
+
+        if (prepare)
+            prepare(daemon, canonical);
 
         faifocode::ThemeManager theme(*qApp);
         faifocode::MainWindow window(theme);
@@ -393,6 +467,111 @@ class TeamSidebarWindowTest final : public QObject {
                 QTRY_COMPARE(jobs(), QStringList{});
             },
             true);
+    }
+
+    // Dev 1 recorded #4 and moved on to another branch, so nothing at the checkout lists it. It
+    // opens on the team's page, and its comment counts as read once that page lists it.
+    void attentionOpensATeamsPullRequestWhereItIsListed() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                using faifocode::attention::Board;
+                auto& board = Board::instance();
+                QTRY_VERIFY_WITH_TIMEOUT(!board.pullRequests()->scopes().isEmpty(), 10000);
+                QCOMPARE(pullRequestDetail(), QString{});
+                daemon.pullRequests["team:7"] = {pullRequestRow(4, "passed", 2)};
+                daemon.announcePullRequests("team", "7");
+                QTRY_COMPARE(pullRequestDetail(), QStringLiteral("1 new comment"));
+
+                // The team no longer lists it: opening leads there and leaves it unread.
+                daemon.pullRequests["team:7"] = {};
+                QVERIFY(openPullRequestFact(window));
+                auto* team = window.findChild<faifocode::TeamPage*>();
+                QVERIFY(team && team->isVisible() && team->pullRequestsVisible());
+                QVERIFY(!listsPullRequest(window, 4));
+                QTest::qWait(300);
+                QCOMPARE(pullRequestDetail(), QStringLiteral("1 new comment"));
+
+                daemon.pullRequests["team:7"] = {pullRequestRow(4, "passed", 2)};
+                QVERIFY(openPullRequestFact(window));
+                team = window.findChild<faifocode::TeamPage*>();
+                QVERIFY(team && team->isVisible() && team->pullRequestsVisible());
+                QTRY_VERIFY(listsPullRequest(window, 4));
+                QTRY_COMPARE(pullRequestDetail(), QString{});
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString&) {
+                daemon.setTeamTasks(
+                    {QJsonObject{{"id", "T-2"},
+                                 {"title", "Cart"},
+                                 {"state", "in_progress"},
+                                 {"owner", "s-dev1"},
+                                 {"pull_request", "https://github.com/octo/shop/pull/4"}}});
+                daemon.pullRequests["team:7"] = {pullRequestRow(4, "passed", 1)};
+            });
+    }
+
+    // A conversation of no team opens its own list. Its checkout may have changed branch since
+    // the pull request was found: then nothing was shown, and the comment stays unread.
+    void attentionReadsACheckoutsPullRequestOnlyWhenShown() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                using faifocode::attention::Board;
+                auto& board = Board::instance();
+                const QString scope = "conversation:s-solo";
+                QTRY_VERIFY_WITH_TIMEOUT(!board.pullRequests()->scopes().isEmpty(), 10000);
+                QCOMPARE(pullRequestDetail(), QStringLiteral("CI failed"));
+                daemon.pullRequests[scope] = {pullRequestRow(9, "failed", 2)};
+                daemon.announcePullRequests("conversation", "s-solo");
+                const QString unread = QStringLiteral("CI failed · 1 new comment");
+                QTRY_COMPARE(pullRequestDetail(), unread);
+
+                daemon.pullRequests[scope] = {};
+                QVERIFY(openPullRequestFact(window));
+                auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                QTRY_VERIFY(agent && agent->isVisible());
+                QTest::qWait(300);
+                QVERIFY(!listsPullRequest(window, 9));
+                QCOMPARE(pullRequestDetail(), unread);
+
+                daemon.pullRequests[scope] = {pullRequestRow(9, "failed", 2)};
+                QVERIFY(openPullRequestFact(window));
+                QTRY_VERIFY(listsPullRequest(window, 9));
+                // The failure still waits.
+                QTRY_COMPARE(pullRequestDetail(), QStringLiteral("CI failed"));
+
+                // Another worktree has a result nobody saw. Its conversation is that worktree's
+                // current one, and it is read when the worktree comes on screen, not before.
+                auto* manager = window.findChild<faifocode::AgentSessionManager*>();
+                QVERIFY(manager);
+                const auto seen = [&] {
+                    for (const auto& value : manager->conversations(repository))
+                        if (const auto row = value.toMap(); row.value("sessionId") == "s-home")
+                            return row.value("seen").toBool();
+                    return false;
+                };
+                QVERIFY(!seen());
+                agent->selectWorktree(repository);
+                QTRY_VERIFY(seen());
+                QTRY_VERIFY(daemon.commands.contains("session.mark_seen"));
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& repository) {
+                auto solo = daemon.sessions.first().toObject();
+                solo.insert("session_id", "s-solo");
+                solo.insert("title", "Refund endpoint");
+                solo.insert("number", "1235");
+                solo.insert("conversation_path", daemon.otherRepository);
+                auto home = solo;
+                home.insert("session_id", "s-home");
+                home.insert("title", "Release notes");
+                home.insert("number", "1236");
+                home.insert("conversation_path", repository);
+                home.insert("worktree_path", repository);
+                home.insert("last_event_cursor", 5);
+                home.insert("last_seen_cursor", 1);
+                daemon.sessions = {solo, home};
+                daemon.pullRequests["conversation:s-solo"] = {pullRequestRow(9, "failed", 1)};
+            });
     }
 
     // Selecting a team member whose task runs in a checkout of another repository highlights
