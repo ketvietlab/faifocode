@@ -3,7 +3,8 @@ import QtQuick
 import "WorkflowData.js" as Data
 
 // A new worktree is ready to read, edit and review at once. Preparing it with the repository's
-// commands is a separate step that runs only when the user asks. It needs an approval of exactly
+// commands is a separate step that runs only when the user asks. The commands come from the YAML
+// file in the repository's .faifocode folder, as its base branch has it; nothing here edits them. It needs an approval of exactly
 // these commands, scripts, folder and place; any change asks again. Fixture only: every run is
 // simulated.
 QtObject {
@@ -76,7 +77,7 @@ QtObject {
     // `seen` is the key of what the user read. Anything newer is not approved with it.
     function approve(repo, base, label, seen) {
         const setup = setupFor(repo, base, label)
-        if (!setup || setupError(setup) || !setup.commands.length || (seen !== undefined && seen !== keyOf(setup))) return false
+        if (!setup || !folderAllowed(setup.folder) || !setup.commands.length || (seen !== undefined && seen !== keyOf(setup))) return false
         const next = Object.assign({}, approvals)
         next[approvalKey(repo, label)] = { key: keyOf(setup), commands: setup.commands.slice(), machine: setup.machine,
                                            folder: setup.folder, scripts: setup.scripts }
@@ -112,6 +113,7 @@ QtObject {
             if (old.scripts[name] && old.scripts[name] !== setup.scripts[name]) result.push(name + " has new content")
         return result
     }
+    // The file, or one of its scripts, changes in the repository.
     function edit(repo, values) {
         const next = Object.assign({}, configs)
         next[repo] = Object.assign({}, next[repo], values)
@@ -122,13 +124,8 @@ QtObject {
         const name = Object.keys(setupFor(repo, base).scripts)[0]
         if (name) edit(repo, { changedScripts: { [name]: "77aa01b" } })
     }
-    function editCommands(repo, text) { edit(repo, { commands: text.split("\n").map(l => l.trim()).filter(l => l !== "") }) }
-    function setupError(setup) {
-        const folder = setup.folder.trim()
-        if (folder === "" || folder.startsWith("/") || folder.startsWith("~") || folder.split("/").includes(".."))
-            return "Use a folder inside the worktree, such as . or tools."
-        return ""
-    }
+    // The file may only name a folder inside the worktree.
+    function folderAllowed(folder) { return folder !== "" && !/^[\/~]/.test(folder) && !folder.split("/").includes("..") }
     function branchError(name, taken) {
         if (!name.trim()) return "Name the branch."
         if (/\s|\.\.|[~^:?*\[\\]/.test(name) || name.startsWith("/") || name.endsWith("/")) return "A branch name has no spaces or special characters."
@@ -147,7 +144,7 @@ QtObject {
     function start(repo, branch, base) {
         const setup = setupFor(repo, base)
         const id = idOf(repo, branch)
-        if (!setup || !isApproved(repo, base) || setupError(setup)) return false
+        if (!setup || !isApproved(repo, base) || !folderAllowed(setup.folder)) return false
         if (runs.some(r => r.id === id && ["running", "waiting"].includes(r.status))) return false
         const steps = setup.commands.map(c => ({ title: c, command: c, status: "waiting", output: "" }))
         runs = runs.filter(r => r.id !== id).concat([{ id: id, repo: repo, branch: branch, base: base, machine: setup.machine,

@@ -7,8 +7,6 @@
 
 var mac = "This Mac"
 var linux = "Linux · cinder-build"
-var machines = [mac, linux]
-var repositories = ["cinder-trail", "cinder-trail-lab"]
 var storyWorktree = "feat/pending-sync"
 var storyRequest = 418
 var storyAgent = "8215"
@@ -221,6 +219,8 @@ var requestSteps = { "pull-requests": 5, "pull-requests-team": 12, "pull-request
 
 // Worktree setup ----------------------------------------------------------------------------
 
+// What the YAML file in each repository's .faifocode folder says, and the machine the repository
+// is on. The other repositories have no such file.
 var setups = {
     "cinder-trail": { machine: mac, folder: ".", approved: true,
         commands: ["cmake --preset dev", "tools/fetch-tiles.sh --small"],

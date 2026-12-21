@@ -20,14 +20,12 @@ QtObject {
         "attention/pull-requests", "attention/pull-requests-team",
         "attention/pull-requests-choose", "attention/pull-requests-merged", "attention/build-failed",
         "workspace/worktree", "workspace/worktree-created", "workspace/worktree-changed", "workspace/worktree-running", "workspace/worktree-queued", "workspace/worktree-failed",
-        "workspace/worktree-done", "settings/worktree-setup",
+        "workspace/worktree-done",
         "worktrees", "worktrees/selected", "worktrees/preview", "worktrees/results", "worktrees/offline",
         "workspace/build", "workspace/build-waiting", "workspace/build-unavailable", "workspace/build-running", "workspace/build-failed",
         "workspace/build-reused", "workspace/build-moved",
         "workspace/rewind", "workspace/rewind-ready", "workspace/rewind-preview", "workspace/rewind-failed", "workspace/rewind-done"
     ]
-    // The repository whose setup Settings shows.
-    property string setupRepository: Data.repositories[0]
     function showFlow(state) {
         const parts = state.split("-")
         const flow = parts[0]
@@ -105,11 +103,6 @@ QtObject {
         store.resources.show = ""
         app.screen = "worktrees"
     }
-    function openSetupSettings(repository) {
-        setupRepository = repository || Data.repositories[0]
-        app.settingsTab = "worktree-setup"
-        app.screen = "settings"
-    }
     // The build of the current conversation, and the question where to set up or test.
     function openBuild() {
         app.screen = "workspace"
@@ -117,9 +110,9 @@ QtObject {
         workspace.openContent("build")
     }
     function subjectOf(conversation) { return store.subjectFor(app.repository, conversation.worktree, conversation, app.teamOf(conversation.number)) }
-    function askBuild(worktree) {
+    function askBuild(worktree, place) {
         app.dialogs.build.ask(worktree ? store.subjectFor(worktree.repo, worktree.branch, app.conversation, app.teamOf(app.conversation.number))
-                                       : subjectOf(app.conversation))
+                                       : subjectOf(app.conversation), place)
     }
     function openHistory() {
         app.screen = "workspace"
@@ -131,7 +124,6 @@ QtObject {
         if (name === "attention") openInbox("", "")
         else if (name === "worktrees") openWorktrees("")
         else if (name === "new-worktree") app.dialogs.createWorktree.openForm("")
-        else if (name === "setup") openSetupSettings(app.repository)
         else if (name === "build") openBuild()
         else if (name === "history") openHistory()
     }

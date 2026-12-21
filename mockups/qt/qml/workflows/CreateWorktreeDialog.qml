@@ -95,7 +95,7 @@ FaifoDialog {
                 }
                 Rectangle { width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
                 FlowText { font.weight: Font.DemiBold; color: FaifoTheme.t.textMain; text: "Setup" }
-                FlowText { visible: !dialog.hasSetup; width: parent.width; text: "This repository has no setup commands. Add them in Settings → Worktree setup." }
+                FlowText { visible: !dialog.hasSetup; width: parent.width; text: "This repository has no setup commands. They come from a YAML file in its .faifocode folder." }
                 FaifoCheckbox {
                     objectName: "worktreeSetUp"
                     visible: dialog.hasSetup
@@ -142,8 +142,8 @@ FaifoDialog {
                     tone: FaifoTheme.BannerTone.Warning
                     title: "The setup changed after this run started"
                     message: "Leave the rest out here. The new commands need your approval first."
-                    actionText: "Open setup"
-                    onActionTriggered: { dialog.close(); dialog.window.navigator.openSetupSettings(dialog.run.repo) }
+                    actionText: "Read the new commands"
+                    onActionTriggered: { dialog.close(); dialog.window.navigator.askBuild(dialog.run, "local") }
                 }
                 FaifoBanner {
                     objectName: "setupWaiting"

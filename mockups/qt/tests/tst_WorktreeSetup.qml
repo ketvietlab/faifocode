@@ -10,9 +10,9 @@ TestCase {
     SignalSpy { id: created; target: setup; signalName: "created" }
     function init() { setup.load(""); created.clear() }
     function steps() { return setup.run.steps.map(s => s.status) }
-    function test_editing_a_command_ends_the_approval() {
+    function test_a_changed_command_ends_the_approval() {
         verify(setup.isApproved(repo, "develop"))
-        setup.editCommands(repo, "cmake --preset dev\ntools/fetch-tiles.sh --all")
+        setup.edit(repo, { commands: ["cmake --preset dev", "tools/fetch-tiles.sh --all"] })
         verify(!setup.isApproved(repo, "develop"))
         verify(!setup.start(repo, "feat/a", "develop"))
         compare(setup.changes(repo, "develop").map(c => c.kind), ["same", "remove", "add"])
@@ -95,7 +95,7 @@ TestCase {
         setup.start(repo, "feat/a", "develop")
         setup.advance()
         compare(setup.run.status, "failed")
-        setup.editCommands(repo, "cmake --preset release")
+        setup.edit(repo, { commands: ["cmake --preset release"] })
         verify(!setup.retry())
         verify(setup.skipRest())
         compare(steps(), ["failed", "skipped"])

@@ -7,7 +7,7 @@ import FaifoCodeMock.Native
 
 // Settings, in the order of apps/desktop SettingsWorkspacePage: Appearance (live theme and
 // zoom), Typography, Account & devices, Agent models (opens the model picker in the Agent
-// Workspace), Teams, Worktree setup, Browser, Computer use, Providers, Archived and Updates.
+// Workspace), Teams, Browser, Computer use, Providers, Archived and Updates.
 Item {
     id: screen
 
@@ -23,7 +23,6 @@ Item {
         { id: "account", text: "Account & devices", icon: "display" },
         { id: "agent-models", text: "Agent models", icon: "sliders" },
         { id: "teams", text: "Teams", icon: "bot" },
-        { id: "worktree-setup", text: "Worktree setup", icon: "branch" },
         { id: "browser", text: "Browser", icon: "globe" },
         { id: "computer", text: "Computer use", icon: "display" },
         { id: "providers", text: "Providers", icon: "package" },
@@ -189,18 +188,13 @@ Item {
                         width: parent.width
                         sourceComponent: ({ appearance: appearance, typography: typography, account: account,
                                             teams: teams, browser: browser, computer: computer, providers: providers,
-                                            archived: archived, storage: storage, "worktree-setup": worktreeSetup,
+                                            archived: archived, storage: storage,
                                             updates: updates })[screen.current.id]
                     }
                 }
             }
             Item { width: 1; height: screen.px(20) }
         }
-    }
-
-    Component {
-        id: worktreeSetup
-        WorktreeSetupSettings { window: screen.window }
     }
 
     Component {

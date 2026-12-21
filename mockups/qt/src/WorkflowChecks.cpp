@@ -435,6 +435,26 @@ void checkWorktreeSetup(Driver& d) {
     d.ask("setup", "it.advance()");
     d.click("setupClose");
     d.waitFor("worktreeSetupBar", false);
+
+    // A command that changed after a failure is read and approved again, then starts over.
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/tile-cache")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+    d.ask("setup", "it.failCommand = 'cmake --preset dev'");
+    d.click("setupRead");
+    d.click("worktreeCreate");
+    d.waitFor("setupStep1");
+    d.ask("setup", "it.advance()");
+    d.waitFor("setupFailed");
+    d.ask("setup", "it.edit('cinder-trail', { commands: ['cmake --preset release'] })");
+    d.clickButton("setupRetryBlocked", "Read the new commands");
+    d.waitFor("buildStart");
+    d.require(!d.enabled("buildStart"), "new commands wait for approval");
+    d.click("setupRead");
+    d.click("buildStart");
+    d.waitUntil(
+        [&] { return d.ask("setup", "it.run.status").toString() == QStringLiteral("running"); },
+        "the new commands run");
 }
 
 // One build on the shared Runners: it waits for another team, fails in its setup, shows on the
@@ -492,26 +512,6 @@ void checkBuild(Driver& d) {
             d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[3].status").toString() ==
                 QStringLiteral("done"),
         "another Runner sets up again");
-}
-
-// Editing the commands in Settings takes the approval away until the user gives it again.
-void checkSetupSettings(Driver& d) {
-    d.waitFor("setupApproval");
-    d.require(d.text("setupApproval") == QStringLiteral("Approved"), "approved at first");
-    d.focus("setupFolder");
-    d.key(Qt::Key_End);
-    d.type("./x");
-    d.require(d.ask("setup", "it.configs['cinder-trail'].folder").toString() ==
-                      QStringLiteral("../x") &&
-                  !d.enabled("setupApprove"),
-              "a folder outside the worktree is refused");
-    for (int i = 0; i < 4; ++i)
-        d.key(Qt::Key_Backspace);
-    d.type("tools");
-    d.waitUntil([&] { return d.text("setupApproval") == QStringLiteral("Needs approval"); },
-                "a change needs approval");
-    d.click("setupApprove");
-    d.waitUntil([&] { return d.text("setupApproval") == QStringLiteral("Approved"); }, "approved");
 }
 
 // Only what nothing needs can be selected; each worktree is checked again when it is removed.
@@ -584,7 +584,6 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("attention/pull-requests"), checkPullRequestStatus},
         {QStringLiteral("workspace/worktree"), checkWorktreeSetup},
         {QStringLiteral("workspace/build"), checkBuild},
-        {QStringLiteral("settings/worktree-setup"), checkSetupSettings},
         {QStringLiteral("worktrees/"), checkWorktrees},
         {QStringLiteral("workspace/rewind"), checkRewind},
     };

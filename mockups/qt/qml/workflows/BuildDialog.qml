@@ -55,7 +55,7 @@ FaifoDialog {
             id: form
             width: body.availableWidth
             spacing: dialog.px(12)
-            FlowText { width: parent.width; visible: !dialog.hasSetup; text: "This repository has no setup commands. Add them in Settings → Worktree setup." }
+            FlowText { width: parent.width; visible: !dialog.hasSetup; text: "This repository has no setup commands. They come from a YAML file in its .faifocode folder." }
             Repeater {
                 model: dialog.hasSetup && dialog.subject ? [
                     { place: "local", text: "On " + dialog.subject.source,

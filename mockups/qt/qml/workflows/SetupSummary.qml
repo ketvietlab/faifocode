@@ -2,8 +2,8 @@
 import QtQuick
 import Faifo
 
-// Exactly what a setup, or with a label a build on a Runner, would run: the machine, the folder and the commands. After a change it
-// shows them beside the ones the user approved.
+// Exactly what a setup, or with a label a build on a Runner, would run: the machine, the folder and
+// the commands, and where they come from. After a change it shows them beside the approved ones.
 Column {
     id: summary
     required property var setup
@@ -29,7 +29,8 @@ Column {
                  + (summary.label ? "The commands run on whichever Runner takes the build." : "The commands run with your account's access.") + " Read them before you approve."
     }
     Repeater {
-        model: summary.config ? [["Machine", summary.config.machine],
+        model: summary.config ? [["From", "The YAML file in .faifocode on " + summary.base],
+                                 ["Machine", summary.config.machine],
                                  ["Folder", (summary.path ? summary.path + "/" : "") + (summary.config.folder === "." ? "" : summary.config.folder)]] : []
         Item {
             required property var modelData
