@@ -39,7 +39,9 @@ Runner.
    counts for a Runner too, although the snapshot leaves it out.
 
    What a command names is read the way a shell splits it: quotes, `sh -c` text, `$PWD`, `$HOME`,
-   redirections, and the folders `cd` or `-C` change to. A path that leads out of the worktree,
+   redirections, and the folders `cd` or `-C` change to, command by command. Where the order is not
+   plain, as in a loop, every order counts. Paths are resolved as the system does, link by link, so
+   `..` after a linked folder is the parent of its target. A path that leads out of the worktree,
    directly or through a link, is refused when it is run, read or written. Only installed tools,
    `/dev`, and folders or missing paths that are mere arguments may be outside.
 
@@ -60,10 +62,16 @@ Runner.
    can name. The key leaves out what setup may make itself; the digest is taken after a step, so
    an ignored script that changes later is not taken for done. The record is drafted in a new
    file with an unpredictable name and moved into place, so a link in a snapshot is never written
-   through. Here that is a file in the worktree's git directory,
-   which goes with the worktree; on a Runner it is a file in the workspace that Runner keeps for
-   the worktree. Another key, machine or digest, or a missing output starts over. Build and test are never
-   skipped.
+   through. Here that is a file in the worktree's git directory, which goes with the worktree; on
+   a Runner it is a file in the workspace that Runner keeps for the worktree. Another key, machine
+   or digest, or a missing output starts over, and an output counts only when it is really below
+   the root. Build and test are never skipped.
+
+   A Runner's workspace also keeps files of earlier runs that no snapshot replaces. The script
+   compares those the commands can name with what the record says finished setup left; it starts
+   over when one of them changed, and removes the rest before its first command. So one
+   approval does not run whatever version of an unseen script a workspace happens to hold. Refusing such commands instead was
+   rejected, since a build's own test program is one.
 
 7. **One setup at a time on a machine**, across conversations, decided where the ledger gives out
    slots. It holds back only other setups. A Runner job takes no local slot, waits while no

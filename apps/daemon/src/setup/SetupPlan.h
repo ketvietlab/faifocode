@@ -29,7 +29,7 @@ struct PlanFile final {
     enum class State {
         Present, // approved with this content
         Absent,  // approved as not being there yet
-        Ignored, // Git ignores it and it does not go to a Runner: named, not checked there
+        Ignored, // Git ignores it and it does not go to a Runner: a step has to make it there
     };
     QString path; // below the worktree's root
     State state{State::Absent};
@@ -58,6 +58,11 @@ struct SetupPlan final {
     // For each setup step, every path its command can name, there or not. Their content when the
     // step finished is part of its evidence, so a script changed later is not taken for done.
     QList<QStringList> evidence;
+    // On a Runner: paths the commands can name that the snapshot does not hold, because Git ignores
+    // them or they are not there yet, and the outputs that hold nothing but such files. What a
+    // Runner has there came from an earlier run and counts only as finished setup left it.
+    QStringList unsent;
+    QStringList unsentOutputs;
     std::optional<QStringList> labels;
     bool build{false};
     bool test{false};

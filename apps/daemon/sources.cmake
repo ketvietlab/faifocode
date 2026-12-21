@@ -72,6 +72,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/setup/SetupConfig.h
     src/setup/SetupDriver.cpp
     src/setup/SetupDriver.h
+    src/setup/SetupFolders.cpp
+    src/setup/SetupFolders.h
     src/setup/SetupGit.cpp
     src/setup/SetupGit.h
     src/setup/SetupCommand.cpp

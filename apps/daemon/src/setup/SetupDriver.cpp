@@ -11,7 +11,9 @@ QString quoted(QString text) {
 // POSIX sh. A marker starts on its own line whatever a command printed before it. Exit code 90
 // is the script's own refusal; its marker says why.
 constexpr char prelude[] = R"sh(
+unset CDPATH
 step=0
+completed=0
 say() { printf '\n[faifocode setup %s] %s\n' "$tag" "$*"; }
 refuse() { say "$*"; exit 90; }
 draft=
@@ -30,19 +32,72 @@ run() {
   code=$?
   [ "$code" = 0 ] || { say "failed step=$step code=$code"; exit "$code"; }
 }
+# The content of $1, or - when it is no file.
+content() { if [ -f "$root/$1" ]; then sum "$root/$1"; else echo -; fi; }
 # What the first $1 setup steps can name, as it is now.
 seen() {
-  named "$1" | while IFS= read -r path; do
-    if [ -f "$root/$path" ]; then printf '%s %s\n' "$(sum "$root/$path")" "$path"; else printf '%s %s\n' - "$path"; fi
-  done | sha
+  named "$1" | while IFS= read -r path; do printf '%s %s\n' "$(content "$path")" "$path"; done | sha
+}
+# Whether $1 is there and really below the root, wherever its links lead.
+holds() {
+  place=$root/$1
+  links=0
+  while [ -L "$place" ]; do
+    links=$((links + 1))
+    [ "$links" -le 40 ] && link=$(readlink "$place") || return 1
+    case "$link" in /*) place=$link ;; *) place=${place%/*}/$link ;; esac
+  done
+  [ -e "$place" ] || return 1
+  if [ -d "$place" ]; then
+    place=$(cd -P "$place" 2>/dev/null && pwd -P) || return 1
+  else
+    place=$(cd -P "${place%/*}/" 2>/dev/null && pwd -P)/${place##*/} || return 1
+  fi
+  case "$place/" in "$root/.git/"*) return 1 ;; "$root"/?*) return 0 ;; *) return 1 ;; esac
+}
+# A Runner's workspace keeps files of earlier runs that no snapshot replaces. Those the commands
+# can name are listed by `unsent`, which calls $1 with the approved content, or -, and the path.
+# A file system that ignores case shows another file under a name it does not list.
+kept() {
+  path=$root/$1
+  if ls -a "${path%/*}/" 2>/dev/null | grep -Fxq -e "${path##*/}"; then content "$1"; else echo -; fi
+}
+record() { printf 'made %s %s\n' "$(kept "$2")" "$2"; }
+recorded() {
+  while IFS= read -r line; do
+    case "$line" in "made "*) line=${line#made }; [ "${line#* }" != "$1" ] || { echo "${line%% *}"; return; } ;; esac
+  done <"$state"
+  echo '?'
+}
+# Finished steps count while what they left is the same.
+compare() {
+  [ "$completed" != 0 ] || return 0
+  now=$(kept "$2")
+  [ "$now" = - ] || [ "$now" != "$1" ] || return 0
+  was=$(recorded "$2")
+  case "$was" in "$now"|-) ;; '?') [ "$now" = - ] || completed=0 ;; *) completed=0 ;; esac
+}
+# What nobody approved and no finished step left is removed before anything runs.
+clear() {
+  now=$(kept "$2")
+  [ "$now" = - ] || [ "$now" != "$1" ] || return 0
+  [ "$completed" = 0 ] || [ "$now" = - ] || [ "$now" != "$(recorded "$2")" ] || return 0
+  [ -d "$root/$2" ] || remove "$2"
+}
+remove() {
+  path=$root/$1
+  ls -a "${path%/*}/" 2>/dev/null | grep -Fxq -e "${path##*/}" || return 0
+  case "$(cd -P "${path%/*}/" && pwd -P)/" in "$root"/*) ;; *) refuse "directory $1" ;; esac
+  rm -rf "$path" || refuse "changed $1"
 }
 # The draft is a new file of its own: nothing that was there before, such as a link, is written to.
 save() {
   { [ ! -L "${state%/*}" ] && [ ! -d "$state" ] && draft=$(mktemp "$state.XXXXXXXX" 2>/dev/null); } || { draft=; say "unsaved"; return 0; }
-  { printf 'v2\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$(seen "$1")"
+  { printf 'v3\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$(seen "$1")"
     outputs | while IFS= read -r path; do
-      if [ -e "$root/$path" ]; then printf '%s\n' "$path"; fi
+      if holds "$path"; then printf 'output %s\n' "$path"; fi
     done
+    unsent record
   } >"$draft" 2>/dev/null && mv -f "$draft" "$state" 2>/dev/null || { rm -f "$draft"; say "unsaved"; }
   draft=
 }
@@ -51,9 +106,11 @@ finished() {
   evidence=
   [ -f "$state" ] && [ ! -L "$state" ] || return 0
   { IFS= read -r version; IFS= read -r saved; IFS= read -r machine; IFS= read -r count; IFS= read -r evidence
-    if [ "$version" = v2 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
+    if [ "$version" = v3 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
       case "$count" in ''|*[!0-9]*) ;; *) completed=$count ;; esac
-      while IFS= read -r path; do [ -e "$root/$path" ] || completed=0; done
+      while IFS= read -r line; do
+        case "$line" in "output "*) holds "${line#output }" || completed=0 ;; esac
+      done
     fi
   } <"$state"
   [ "$completed" -le "$setups" ] && [ "$(seen "$completed")" = "$evidence" ] || completed=0
@@ -80,6 +137,15 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
     for (const QString& path : plan.config.outputs)
         outputs += QStringLiteral("; printf '%s\\n' ") + quoted(path);
     lines << outputs + QStringLiteral("; }");
+    lines << QStringLiteral("unsent() { :");
+    for (const QString& path : plan.unsent) {
+        QString approved = QStringLiteral("-");
+        for (const PlanFile& file : plan.files)
+            if (file.path == path && file.input && !file.sha256.isEmpty())
+                approved = file.sha256;
+        lines << QStringLiteral("\"$1\" %1 %2").arg(approved, quoted(path));
+    }
+    lines << QStringLiteral("}");
     lines << QStringLiteral("named() { :");
     for (int i = 0; i < plan.evidence.size(); ++i) {
         QStringList paths;
@@ -96,7 +162,7 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
     for (const PlanFile& file : plan.files) {
         if (file.state == PlanFile::State::Present)
             lines << QStringLiteral("present %1 %2").arg(quoted(file.path), file.sha256);
-        else if (file.state == PlanFile::State::Absent)
+        else if (file.state == PlanFile::State::Absent && !plan.remote())
             lines << QStringLiteral("absent %1").arg(quoted(file.path));
     }
     if (setups > 0) {
@@ -105,8 +171,14 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
                                     "\"$root/.faifocode\" || refuse \"directory .faifocode\"");
         if (options.fresh)
             lines << QStringLiteral("rm -f \"$state\"");
-        lines << QStringLiteral("finished") << QStringLiteral("say \"reused $completed/$setups\"")
+        lines << QStringLiteral("finished") << QStringLiteral("unsent compare")
+              << QStringLiteral("say \"reused $completed/$setups\"")
               << QStringLiteral("[ \"$completed\" != 0 ] || rm -f \"$state\"");
+    }
+    if (plan.remote()) {
+        for (const QString& path : plan.unsentOutputs)
+            lines << QStringLiteral("[ \"$completed\" != 0 ] || remove ") + quoted(path);
+        lines << QStringLiteral("unsent clear");
     }
     for (int i = 0; i < plan.steps.size(); ++i) {
         const SetupStep& step = plan.steps.at(i);
@@ -128,7 +200,7 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
         if (setup) {
             if (i + 1 == setups)
                 for (const QString& path : plan.config.outputs)
-                    lines << QStringLiteral("[ -e \"$root\"/%1 ] || refuse %2")
+                    lines << QStringLiteral("holds %1 || refuse %2")
                                  .arg(quoted(path), quoted(QStringLiteral("output ") + path));
             lines << QStringLiteral("save %1").arg(i + 1) << QStringLiteral("fi");
         }

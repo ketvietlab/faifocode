@@ -457,7 +457,8 @@ class SetupDialog final : public QObject {
             notes.append(tr("Approved as they are now: %1. A change asks you again.")
                              .arg(checked.join(QStringLiteral(", "))));
         if (!unsent.isEmpty())
-            notes.append(tr("Ignored by Git, so not sent to the Runner: %1.")
+            notes.append(tr("Ignored by Git, so not sent to the Runner: %1. A step has to make "
+                            "them there.")
                              .arg(unsent.join(QStringLiteral(", "))));
         files_->setText(notes.join(u'\n'));
         files_->setVisible(!notes.isEmpty());

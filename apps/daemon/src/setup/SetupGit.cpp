@@ -201,4 +201,16 @@ std::optional<QStringList> ignoredPaths(const WorktreeFacts& worktree, const QSt
     return ignored;
 }
 
+std::optional<bool> hasOwnFiles(const WorktreeFacts& worktree, const QString& path) {
+    const auto answer =
+        answerOf(worktree.root,
+                 {QStringLiteral("--literal-pathspecs"), QStringLiteral("ls-files"),
+                  QStringLiteral("-z"), QStringLiteral("--cached"), QStringLiteral("--others"),
+                  QStringLiteral("--exclude-standard"), QStringLiteral("--"), path},
+                 {}, 16 * 1024 * 1024);
+    if (!answer || answer->exitCode != 0)
+        return std::nullopt;
+    return !answer->output.isEmpty();
+}
+
 } // namespace faifocode::daemon::setup

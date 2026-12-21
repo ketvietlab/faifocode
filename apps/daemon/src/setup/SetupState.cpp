@@ -1,4 +1,5 @@
 // Which setup steps finished here and still count: the C++ side of the file SetupDriver writes.
+#include "setup/SetupFolders.h"
 #include "setup/SetupPlan.h"
 
 #include <QCryptographicHash>
@@ -33,8 +34,8 @@ QString localStatePath(const WorktreeFacts& worktree) {
     return QDir(worktree.gitDirectory).filePath(QStringLiteral("faifocode-setup"));
 }
 
-// The lines SetupDriver writes: v2, the key, the machine, the finished steps, the digest of what
-// those steps' commands name, then every output that was there.
+// The lines SetupDriver writes: v3, the key, the machine, the finished steps, the digest of what
+// those steps' commands name, then "output " and every output that was there.
 SetupState localState(const SetupPlan& plan) {
     SetupState state{0, plan.setupSteps()};
     if (!plan.ok() || plan.remote())
@@ -43,12 +44,17 @@ SetupState localState(const SetupPlan& plan) {
     if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024)
         return state;
     const QStringList lines = QString::fromUtf8(file.readAll()).split(u'\n');
-    if (lines.size() < 6 || lines.at(0) != u"v2" || lines.at(1) != plan.setupKey)
+    if (lines.size() < 6 || lines.at(0) != u"v3" || lines.at(1) != plan.setupKey)
         return state;
-    const QDir root(plan.worktree.root);
-    for (const QString& path : lines.sliced(5))
-        if (!path.isEmpty() && !QFileInfo::exists(root.filePath(path)))
+    const WorktreePaths paths(plan.worktree);
+    const QString output = QStringLiteral("output ");
+    for (const QString& line : lines.sliced(5)) {
+        if (!line.startsWith(output))
+            continue;
+        const auto place = paths.real(QStringLiteral("."), line.sliced(output.size()));
+        if (!place || !QFileInfo::exists(*place) || !paths.holds(*place))
             return state;
+    }
     bool number = false;
     const int completed = lines.at(3).toInt(&number);
     if (number && completed >= 0 && completed <= state.total &&

@@ -54,5 +54,8 @@ struct ConfigFile final {
 // Those of `paths` (relative to the root) that Git ignores; nullopt when Git could not tell.
 [[nodiscard]] std::optional<QStringList> ignoredPaths(const WorktreeFacts& worktree,
                                                       const QStringList& paths);
+// Whether the worktree has a file at or below `path` that Git does not ignore, which is what a
+// snapshot takes; nullopt when Git could not tell.
+[[nodiscard]] std::optional<bool> hasOwnFiles(const WorktreeFacts& worktree, const QString& path);
 
 } // namespace faifocode::daemon::setup

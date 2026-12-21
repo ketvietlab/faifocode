@@ -47,7 +47,7 @@ test:
 | `version` | Required. `1` is the only version. |
 | `timeout_minutes` | The whole run, waiting included. 1 to 1440; 120 when left out. |
 | `setup.files` | Files that decide whether a finished setup still counts, such as a lock file. A change asks for approval again and sets up again. |
-| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, and runs again when one is gone later. List a file here when a step makes it, a command names it and Git does not ignore it: otherwise its appearance counts as a change and setup starts over. |
+| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, or is a link that leads out of the worktree, and runs again when that is so later. List a file here when a step makes it, a command names it and Git does not ignore it: otherwise its appearance counts as a change and setup starts over. |
 | `setup.steps`, `build.steps`, `test.steps` | Commands in order. Build and test are optional and run only when chosen. |
 | `run` | Required. One command, or several lines with <code>&#124;</code>. It runs with `/bin/sh -e`. |
 | `name` | Shown while it runs; the command's first line when left out. |
@@ -77,11 +77,18 @@ scripts the commands name (`sh scripts/generate.sh`, `./build.sh`), and of `pack
 `Makefile` or a `justfile` when a command uses its tool. When any of it changes, also while the
 run waits for its turn, nothing runs and FaifoCode asks again.
 
-Quotes, `sh -c '…'`, `$PWD`, `$HOME` and a `cd` or `make -C` to another folder are followed. A
+Quotes, `sh -c '…'`, `python -m`, `$PWD`, `$HOME` and a `cd` or `make -C` to another folder are
+followed, through `&&`, `||` and `( … )` as the shell does. A loop, a condition, a function, `eval`,
+`trap`, `cd -` and `popd` may change folder in any order, so a command that has one of them and could
+leave the worktree by any order of its `cd`s is refused: give the step a `directory`, or move the
+command to a script. A
 script, a program, an input or an output outside the worktree is refused, by an absolute path,
 through `..` or through a link: copy it into the worktree. Installed tools such as
 `/usr/bin/env` and `/dev/null` may be named. On a Runner a script or program at another absolute
-path is refused as well, since it cannot be read from here.
+path is refused as well, since it cannot be read from here; that includes this worktree's own
+absolute path, which is another place there. A program in the worktree that is a link to an
+installed tool, such as `.venv/bin/python`, counts as outside: activate the environment instead
+(`. .venv/bin/activate && python …`).
 
 A path that holds another variable or a pattern (`"$DIR/x.sh"`, `scripts/*.sh`), a script that
 starts other scripts, and what a package manager downloads are not followed. List a file in
@@ -109,6 +116,14 @@ job. The worktree on your machine stays as it is. While no Runner is free the jo
 runs on your machine instead. Another Runner, or one that lost its files, sets up again.
 
 A file that Git ignores is not in the snapshot. The dialog names those the commands use. One that
-`setup.files` lists still counts: a change to it here asks again and sets up again there. The
+`setup.files` lists still counts: a change to it here asks again and sets up again there.
+
+A Runner keeps the files earlier runs made. The approval does not cover those, so before the first
+command the script removes from the Runner's copy each file a command names that the snapshot does
+not hold. It keeps one that is as the finished setup left it, or that has the approved content of a
+`setup.files` entry. When one that setup left has changed, setup starts over, and it then also
+removes an output that holds such a file and nothing of the snapshot, for example `node_modules`. A
+program that build makes and test runs is therefore built each time: choose Build together with
+Test. The
 Runner keeps the setup's progress in `.faifocode/.setup-state` of its own copy, so that path must
 not exist in the worktree.
