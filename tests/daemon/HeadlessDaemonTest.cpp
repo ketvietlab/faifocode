@@ -1,6 +1,7 @@
 #include "DaemonClient.h"
 #include "DaemonPaths.h"
 #include "FakeCodex.h"
+#include "LocalOwnerRequest.h"
 #include "TestPaths.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
@@ -8,6 +9,7 @@
 #include "service/DaemonService.h"
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -38,6 +40,7 @@ QJsonObject command(const QString& type, const QString& path = {}) {
     return {{"protocol_version", protocol::currentVersion},
             {"message_id", QUuid::createUuid().toString()},
             {"message_type", type},
+            {"sent_at", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
             {"payload", QJsonObject{{"path", path}}}};
 }
 bool initializeGit(const QString& path) {
@@ -393,6 +396,11 @@ class HeadlessDaemonTest final : public QObject {
             CodexAdapter adapter("/nonexistent/faifocode-test-codex");
             SessionHost host(&journal, &adapter);
 
+            // The desktop reaches removal through the owner socket, not by calling the host.
+            const auto overSocket = agent_test::localOwnerRequest(&host, previewRequest);
+            QVERIFY2(overSocket.value("ok").toBool(),
+                     qPrintable(overSocket.value("error_message").toString()));
+            QCOMPARE(overSocket.value("conversation_count").toInt(), 2);
             const auto preview = repositoryCommand(host, previewRequest);
             QVERIFY2(preview.value("ok").toBool(),
                      qPrintable(preview.value("error_message").toString()));
