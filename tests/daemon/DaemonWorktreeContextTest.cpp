@@ -445,6 +445,14 @@ class DaemonWorktreeContextTest final : public QObject {
         QCOMPARE(told("post-turn 1000 native"), "short");
         QCOMPARE(told("four"), "whole");
         QCOMPARE(told("five"), "short");
+        // So may it be after the user's own compaction, which carries no notice itself.
+        const auto compacted =
+            f.call("session.compact", "manual-compact", {{"expected_context_revision", revision}});
+        QVERIFY2(compacted["ok"].toBool(), QJsonDocument(compacted).toJson().constData());
+        QTRY_VERIFY_WITH_TIMEOUT(f.output().contains("compact:"), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(f.journal->sessions().first().state, "ready", 5000);
+        QCOMPARE(told("after the manual compaction"), "whole");
+        QCOMPARE(told("and the next"), "short");
         // A turn that failed may never have carried it.
         QCOMPARE(told("post-turn 1000 failed", "failed"), "short");
         QCOMPARE(told("six"), "whole");

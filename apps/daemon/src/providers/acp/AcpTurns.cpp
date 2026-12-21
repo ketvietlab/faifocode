@@ -272,6 +272,11 @@ void AcpAdapter::interruptTurn(const QJsonObject& params, Callback callback) {
                 {"method", "session/cancel"},
                 {"params", QJsonObject{{"sessionId", acpId}}}});
     callback({}, {});
+    // A compaction still waiting for the agent's commands has no prompt to cancel. It ends after
+    // the caller has recorded the stop.
+    QTimer::singleShot(0, this, [this, acpId] {
+        settleCompactWaits(acpId, QStringLiteral("The compaction was stopped."));
+    });
 }
 
 void AcpAdapter::finishTurn(const QString& faifocodeSessionId, const QString& status,

@@ -33,14 +33,16 @@ def error(id, message, data=None):
     emit({'jsonrpc':'2.0','id':id,'error':obj})
 
 # ACP v1 slash commands: 'commands' offers compact, 'commands-withdrawn' takes it back when the
-# first turn ends, 'commands-other' never names it.
+# first turn ends, 'commands-other' never names it, 'commands-new-only' names it when it creates a
+# session and not when it reopens one.
 def commands(*names):
     emit({'jsonrpc':'2.0','method':'session/update','params':{
         'sessionId':'copilot-session','update':{'sessionUpdate':'available_commands_update',
         'availableCommands':[{'name':name,'description':name} for name in names]}}})
 
-def publish():
-    if mode in ('commands','commands-withdrawn','commands-hold','commands-fail'): commands('help','compact')
+def publish(loaded=False):
+    if mode == 'commands-new-only' and not loaded: commands('help','compact')
+    elif mode in ('commands','commands-withdrawn','commands-hold','commands-fail'): commands('help','compact')
     elif mode == 'commands-other': commands('help','compact-notes')
 
 def update(text):
@@ -82,7 +84,7 @@ for line in sys.stdin:
             publish()
     elif method in ('session/load','session/set_mode'):
         reply(id, {})
-        if method == 'session/load': publish()
+        if method == 'session/load': publish(True)
     elif method == 'session/prompt':
         text = msg['params']['prompt'][-1]['text']
         pending = id

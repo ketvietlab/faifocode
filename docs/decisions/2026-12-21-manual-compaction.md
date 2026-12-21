@@ -62,8 +62,9 @@ before. Copilot and Antigravity declare the name `compact`; Cursor declares none
 The flag ends with the ACP session it came from: a new session, a stopped process or another
 provider starts without it. After an engine restart the command is therefore unknown until a turn
 has run, and `/compact` is refused with that explanation. When a session has to be loaded again
-for the compaction, the adapter waits up to five seconds for the list, and it never compacts a
-session other than the conversation's own.
+for the compaction, the adapter waits up to five seconds for the list, or until the user stops the
+compaction, and it never compacts a session other than the conversation's own. A conversation with
+the agent tools has its own process per turn, so its session is always loaded again.
 
 The command is sent as exactly one text block. The agent's guidance is left out of that prompt and
 sent again with the next message.

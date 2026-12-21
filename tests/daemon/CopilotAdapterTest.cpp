@@ -299,7 +299,8 @@ class CopilotAdapterTest final : public QObject {
         CopilotAdapter adapter(path);
         adapter.setCompactCommandWait(stop ? 5000 : 300);
         auto input = params();
-        input.insert("resume", "copilot-session");
+        // The fake names every session it creates "copilot-session".
+        input.insert("resume", mode == "no-load" ? "earlier-session" : "copilot-session");
         input.insert("compact", true);
         int settled = 0;
         QString error;

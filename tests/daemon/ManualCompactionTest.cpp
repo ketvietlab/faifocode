@@ -134,6 +134,16 @@ struct AcpRun final {
                                              QList<ProviderAdapter*>{adapter.get()});
         return journal->isOpen();
     }
+    // With the agent tools every turn has its own process, which reopens the ACP session.
+    void giveEachTurnItsOwnProcess() {
+        host->setAgentEndpoint(directory.filePath("daemon.sock"), "/opt/faifoengine");
+    }
+    int reopened() const {
+        int total = 0;
+        for (const auto& line : agent_test::logText(log).split('\n'))
+            total += QJsonDocument::fromJson(line).object().value("method") == "session/load";
+        return total;
+    }
     QList<QJsonObject> payloads(const QString& type) const {
         QList<QJsonObject> found;
         for (const auto& value : journal->eventsAfter(session, 1, 0))
@@ -372,9 +382,14 @@ class ManualCompactionTest final : public QObject {
             return;
         }
         if (change == "delete") {
-            (void)command("session.delete");
-            QTest::qWait(500);
-            QCOMPARE(run.sent("codex"), 0);
+            // A conversation is deleted only once its turn has ended, a compaction included.
+            QCOMPARE(command("session.delete").value("error_code"), QJsonValue("session_busy"));
+            QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "manual").size(), 1, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(run.ready(session), 5000);
+            QCOMPARE(run.sent("codex"), 1);
+            QCOMPARE(run.stored(session).threadId, before.threadId);
+            const auto deleted = command("session.delete");
+            QVERIFY2(deleted.value("ok").toBool(), qPrintable(agent_test::text(deleted)));
             return;
         }
         QVERIFY(command("session.interrupt").value("ok").toBool());
@@ -527,13 +542,19 @@ class ManualCompactionTest final : public QObject {
 
     void anAdvertisedAcpCommandIsSentAsOneTextBlock_data() {
         QTest::addColumn<QString>("provider");
-        QTest::newRow("copilot") << QString("copilot");
-        QTest::newRow("antigravity") << QString("antigravity");
+        QTest::addColumn<bool>("ownProcess");
+        for (const QString provider : {"copilot", "antigravity"}) {
+            QTest::newRow(qPrintable(provider)) << provider << false;
+            QTest::newRow(qPrintable(provider + " reopened")) << provider << true;
+        }
     }
     void anAdvertisedAcpCommandIsSentAsOneTextBlock() {
         QFETCH(QString, provider);
+        QFETCH(bool, ownProcess);
         AcpRun run;
         QVERIFY(run.open(provider, "commands"));
+        if (ownProcess)
+            run.giveEachTurnItsOwnProcess();
         QSignalSpy notices(run.host.get(), &SessionHost::noticeReady);
         QVERIFY(run.turn("first"));
         QTRY_VERIFY_WITH_TIMEOUT(run.offered(), 5000);
@@ -552,6 +573,7 @@ class ManualCompactionTest final : public QObject {
         // Nothing but the command, or the agent would read a prompt.
         QCOMPARE(run.prompts().last(),
                  (QJsonArray{QJsonObject{{"type", "text"}, {"text", "/compact"}}}));
+        QCOMPARE(run.reopened(), ownProcess ? 1 : 0);
         const auto end = run.payloads("turn.completed").last();
         QCOMPARE(end.value("status"), QJsonValue("completed"));
         QCOMPARE(end.value("compaction"), QJsonValue("manual"));
@@ -580,6 +602,49 @@ class ManualCompactionTest final : public QObject {
         QCOMPARE(result.value("error_code"), QJsonValue("compact_unsupported"));
         QVERIFY(!result.value("error_message").toString().isEmpty());
         QTest::qWait(50);
+        QCOMPARE(run.compactPrompts(), 0);
+        QVERIFY(run.turn("second"));
+    }
+
+    // The conversation offered the command, and its reopened session does not.
+    void aReopenedAcpSessionWithoutTheCommandIsSentNothing_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("stop");
+        for (const QString provider : {"copilot", "antigravity"}) {
+            QTest::newRow(qPrintable(provider + " not offered")) << provider << false;
+            QTest::newRow(qPrintable(provider + " stopped while waiting")) << provider << true;
+        }
+    }
+    void aReopenedAcpSessionWithoutTheCommandIsSentNothing() {
+        QFETCH(QString, provider);
+        QFETCH(bool, stop);
+        AcpRun run;
+        QVERIFY(run.open(provider, "commands-new-only"));
+        run.giveEachTurnItsOwnProcess();
+        run.adapter->setCompactCommandWait(stop ? 60000 : 300);
+        QVERIFY(run.turn("first"));
+        QTRY_VERIFY_WITH_TIMEOUT(run.offered(), 5000);
+        const auto result = run.compact();
+        QVERIFY2(result.value("ok").toBool(), qPrintable(agent_test::text(result)));
+        if (stop) {
+            QTRY_COMPARE_WITH_TIMEOUT(run.reopened(), 1, 5000);
+            QTest::qWait(300); // the reopened session is bound and waits for its commands
+            QVERIFY(!run.ready());
+            QVERIFY(
+                run.host
+                    ->handleCommand(agent_test::request("session.interrupt", {}, run.session, 1),
+                                    "desktop-test")
+                    .value("ok")
+                    .toBool());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(), 5000);
+        const auto ends = run.payloads(stop ? "turn.completed" : "runtime.error");
+        QCOMPARE(ends.size(), stop ? 2 : 1);
+        QCOMPARE(ends.last().value("compaction"), QJsonValue("manual"));
+        if (stop)
+            QCOMPARE(ends.last().value("status"), QJsonValue("interrupted"));
+        else
+            QVERIFY(ends.last().value("message").toString().contains("does not offer /compact"));
         QCOMPARE(run.compactPrompts(), 0);
         QVERIFY(run.turn("second"));
     }

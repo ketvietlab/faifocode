@@ -56,14 +56,16 @@ def error(id, message, code=-32000):
     emit({'jsonrpc':'2.0','id':id,'error':{'code':code,'message':message}})
 
 # ACP v1 slash commands: 'commands' offers compact, 'commands-withdrawn' takes it back when the
-# first turn ends, 'commands-other' never names it.
+# first turn ends, 'commands-other' never names it, 'commands-new-only' names it when it creates a
+# session and not when it reopens one.
 def commands(*names):
     emit({'jsonrpc':'2.0','method':'session/update','params':{
         'sessionId':'agy-session','update':{'sessionUpdate':'available_commands_update',
         'availableCommands':[{'name':name,'description':name} for name in names]}}})
 
-def publish():
-    if mode in ('commands','commands-withdrawn','commands-hold','commands-fail'): commands('help','compact')
+def publish(loaded=False):
+    if mode == 'commands-new-only' and not loaded: commands('help','compact')
+    elif mode in ('commands','commands-withdrawn','commands-hold','commands-fail'): commands('help','compact')
     elif mode == 'commands-other': commands('help','compact-notes')
 
 def update(text):
@@ -103,7 +105,7 @@ for line in sys.stdin:
         publish()
     elif method in ('session/load','session/set_mode','session/set_config_option'):
         reply(id, {})
-        if method == 'session/load': publish()
+        if method == 'session/load': publish(True)
     elif method == 'session/prompt':
         pending = id
         if mode.startswith('commands') and msg['params']['prompt'][-1]['text'] == '/compact':
