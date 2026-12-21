@@ -9,6 +9,8 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QLabel>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QtTest>
 
 namespace {
@@ -109,25 +111,14 @@ template <typename T> T* find(QWidget& window, const char* name) {
     return found;
 }
 
-void capture(QWidget& window, const QString& name) {
-    const auto dir = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
-    if (dir.isEmpty())
-        return;
-    QDir().mkpath(dir);
-    for (const auto mode :
-         {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
-        const bool light = mode == faifocode::ThemeManager::Mode::Light;
-        faifocode::ThemeManager theme(*qApp);
-        theme.setMode(mode);
-        QTest::qWait(120);
-        window.grab().save(QStringLiteral("%1/%2-%3.png").arg(dir, name, light ? "light" : "dark"));
-    }
-}
 } // namespace
 
 class WorktreeSetupDialogTest final : public QObject {
     Q_OBJECT
   private slots:
+    // As in the app, the theme manager exists before any dialog.
+    void initTestCase() { theme_ = std::make_unique<faifocode::ThemeManager>(*qApp); }
+    void cleanupTestCase() { theme_.reset(); }
     void init() {
         window_ = std::make_unique<QWidget>();
         window_->resize(900, 820);
@@ -143,7 +134,7 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(!button("worktreeSetupStart")->isEnabled());
         QVERIFY(!shown("worktreeSetupCommands"));
         QVERIFY(daemon.starts.isEmpty());
-        capture(*window_, "1-choose-place");
+        look("1-choose-place");
     }
 
     void theExactCommandsAreReadBeforeTheyRun() {
@@ -163,7 +154,7 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(!start->isEnabled());
         button("worktreeSetupRead")->click();
         QVERIFY(start->isEnabled());
-        capture(*window_, "2-approve-here");
+        look("2-approve-here");
         // Another action is another approval.
         button("worktreeSetupBuild")->click();
         QVERIFY(!start->isEnabled());
@@ -193,7 +184,7 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(waits);
         QCOMPARE(button("worktreeSetupStart")->text(), QStringLiteral("Approve and send"));
         button("worktreeSetupRead")->click();
-        capture(*window_, "3-approve-runner");
+        look("3-approve-runner");
         button("worktreeSetupStart")->click();
         QCOMPARE(daemon.starts.first().value("runs_on").toArray(),
                  (QJsonArray{find<QComboBox>(*window_, "worktreeSetupLabel")->currentText()}));
@@ -221,7 +212,7 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(!button("worktreeSetupStart")->isEnabled());
         QCOMPARE(find<faifo::Banner>(*window_, "worktreeSetupApproval")->title(),
                  QStringLiteral("Changed since you approved it"));
-        capture(*window_, "4-changed");
+        look("4-changed");
         daemon.startAnswer = {};
         button("worktreeSetupRead")->click();
         button("worktreeSetupStart")->click();
@@ -247,7 +238,7 @@ class WorktreeSetupDialogTest final : public QObject {
         button("worktreeSetupHere")->click();
         // The same commands were approved before; the click is the intent.
         QVERIFY(!shown("worktreeSetupRead"));
-        capture(*window_, "5-failed");
+        look("5-failed");
         button("worktreeSetupFresh")->click();
         button("worktreeSetupStart")->click();
         QCOMPARE(daemon.starts.first().value("fresh").toBool(), true);
@@ -265,7 +256,7 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY2(notice->title().contains("Step 1 of 2"), qPrintable(notice->title()));
         QVERIFY(!shown("worktreeSetupStart"));
         QVERIFY(!shown("worktreeSetupHere"));
-        capture(*window_, "6-running");
+        look("6-running");
         button("worktreeSetupStop")->click();
         QCOMPARE(daemon.stops.first().value("task_id").toString(), QStringLiteral("t"));
         QVERIFY(!button("worktreeSetupStop")->isEnabled());
@@ -282,7 +273,7 @@ class WorktreeSetupDialogTest final : public QObject {
             QVERIFY(notice->message().contains(".faifocode/worktree.yaml"));
             QVERIFY(!shown("worktreeSetupHere"));
             QVERIFY(!button("worktreeSetupStart")->isEnabled());
-            capture(*window_, "7-no-configuration");
+            look("7-no-configuration");
         }
         cleanup();
         init();
@@ -292,7 +283,7 @@ class WorktreeSetupDialogTest final : public QObject {
         open(daemon);
         const auto* notice = find<faifo::Banner>(*window_, "worktreeSetupNotice");
         QVERIFY2(notice->message().contains("line 4"), qPrintable(notice->message()));
-        capture(*window_, "8-invalid-configuration");
+        look("8-invalid-configuration");
         // Corrected on the branch and read again.
         daemon.problem = {};
         button("worktreeSetupReload")->click();
@@ -327,9 +318,40 @@ class WorktreeSetupDialogTest final : public QObject {
                                            Daemon::runners(runners), [this] { ++started_; });
         QVERIFY(find<faifo::Dialog>(*window_, "worktreeSetupDialog")->isVisible());
     }
+    // Both themes on the open dialog: its text follows, and it scrolls only when the window is
+    // too short. FAIFOCODE_SETUP_CAPTURE_DIR saves what each looks like.
+    void look(const QString& name) {
+        using Mode = faifocode::ThemeManager::Mode;
+        const auto dir = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
+        for (const auto mode : {Mode::Dark, Mode::Light}) {
+            theme_->setMode(mode);
+            QTest::qWait(60);
+            auto* dialog = find<faifo::Dialog>(*window_, "worktreeSetupDialog");
+            const bool light = mode == Mode::Light;
+            for (const auto* label : dialog->card()->findChildren<QLabel*>()) {
+                if (!label->isVisible() || !label->isEnabled() || label->text().isEmpty())
+                    continue;
+                const auto lightness =
+                    label->palette().color(QPalette::Active, QPalette::WindowText).lightness();
+                QVERIFY2(light ? lightness < 150 : lightness > 105,
+                         qPrintable(name + ": " + label->text()));
+            }
+            const auto* scroll = dialog->card()->findChild<QScrollArea*>();
+            QVERIFY(scroll);
+            QVERIFY2(scroll->verticalScrollBar()->maximum() == 0 ||
+                         dialog->card()->height() > window_->height() - 80,
+                     qPrintable(name));
+            if (!dir.isEmpty()) {
+                QDir().mkpath(dir);
+                QVERIFY(window_->grab().save(
+                    QStringLiteral("%1/%2-%3.png").arg(dir, name, light ? "light" : "dark")));
+            }
+        }
+    }
     QAbstractButton* button(const char* name) { return find<QAbstractButton>(*window_, name); }
     bool shown(const char* name) { return find<QWidget>(*window_, name)->isVisible(); }
 
+    std::unique_ptr<faifocode::ThemeManager> theme_;
     std::unique_ptr<QWidget> window_;
     int started_{0};
 };

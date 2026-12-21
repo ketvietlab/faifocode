@@ -1,4 +1,6 @@
 #include "app/WorktreeSetupDialog.h"
+
+#include "app/WorktreeSetupForm.h"
 #include "app/WorktreeSetupText.h"
 
 #include "FaifoAppearance.h"
@@ -21,7 +23,6 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QPointer>
-#include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTextEdit>
@@ -41,36 +42,6 @@ QString tr(const char* source) {
     return QCoreApplication::translate("WorktreeSetupDialog", source);
 }
 
-// A scroll area as tall as its content until the dialog runs out of room.
-class FormScroll final : public QScrollArea {
-  public:
-    explicit FormScroll(QWidget* form) {
-        setFrameShape(QFrame::NoFrame);
-        setWidgetResizable(true);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        setFocusPolicy(Qt::NoFocus);
-        viewport()->setAutoFillBackground(false);
-        setWidget(form);
-        form->setAutoFillBackground(false);
-        form->installEventFilter(this);
-    }
-    [[nodiscard]] QSize sizeHint() const override {
-        const int wide = qMax(width(), 320);
-        const QLayout* layout = widget()->layout();
-        const int tall = layout->hasHeightForWidth() ? layout->heightForWidth(wide)
-                                                     : layout->sizeHint().height();
-        return {wide, qMin(tall, 560)};
-    }
-    [[nodiscard]] QSize minimumSizeHint() const override { return {280, 120}; }
-
-  protected:
-    bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() == QEvent::LayoutRequest)
-            updateGeometry();
-        return QScrollArea::eventFilter(watched, event);
-    }
-};
-
 class SetupDialog final : public QObject {
   public:
     SetupDialog(faifo::Dialog* dialog, ExecutionWorktreeRequest request,
@@ -89,7 +60,7 @@ class SetupDialog final : public QObject {
     enum class Place { None, Here, Runner };
 
     void build() {
-        auto* form = new QWidget;
+        auto* form = new WorktreeSetupForm;
         auto* layout = new QVBoxLayout(form);
         layout->setContentsMargins(0, 0, 0, 0);
         layout->setSpacing(12);
@@ -184,7 +155,7 @@ class SetupDialog final : public QObject {
         layout->addWidget(approval_);
         layout->addStretch(1);
 
-        dialog_->setBody(new FormScroll(form));
+        dialog_->setBody(new WorktreeSetupScroll(form));
         text::follow(form);
         stop_ = dialog_->addButton(tr("Stop setup"), faifo::ButtonVariant::GhostDanger);
         stop_->setObjectName("worktreeSetupStop");
@@ -457,7 +428,15 @@ class SetupDialog final : public QObject {
                                job().value("test") == preview_.value("test");
         state_->setTitle(samePlace ? tr("Changed since you approved it")
                                    : tr("You have not approved these commands yet"));
-        state_->setMessage(tr("They come from the repository and run with your account’s access."));
+        const QString access =
+            place() == Place::Runner
+                ? tr("These commands come from the repository and have the access of the Runner’s "
+                     "user.")
+                : tr("These commands come from the repository and have your account’s access.");
+        state_->setMessage(samePlace
+                               ? tr("A command, a file it uses or its folder is different now.") +
+                                     QLatin1Char(' ') + access
+                               : access);
     }
 
     void refreshButtons() {
