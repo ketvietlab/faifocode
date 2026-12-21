@@ -25,13 +25,15 @@ struct Local {
     }
     ~Local() { stop(); }
     [[nodiscard]] QString codex() const { return f.root + '/' + fixtureName("fake-codex"); }
-    void seed(const QString& id, const QString& path, const QString& policy = "ask") {
+    void seed(const QString& id, const QString& path, const QString& policy = "ask",
+              const qint64 context = 1) {
         StoredSession session;
         session.id = id;
         session.worktreePath = path;
         session.adapter = "codex";
         session.state = "ready";
         session.executionPolicy = policy;
+        session.contextRevision = context;
         if (!journal->upsertSession(session))
             qFatal("seed");
     }
@@ -270,6 +272,46 @@ class WorktreeSetupHostTest final : public QObject {
         QVERIFY(preview.value("ok").toBool());
         QVERIFY(!preview.contains("job"));
         QCOMPARE(preview.value("finished").toObject().value("completed").toInt(), 0);
+    }
+
+    // Trying a job again stays with that job's worktree after the conversation moved on.
+    void anEarlierJobIsTriedAgainInItsOwnWorktree() {
+        Local l("version: 1\nsetup:\n  steps:\n    - run: sh ./go\n");
+        const auto other = l.f.root + "/other";
+        QVERIFY(git(l.f.repository, {"worktree", "add", "-q", "-b", "other", other, "main"}));
+        QVERIFY(l.approve().value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("failed"), 15000);
+        const auto id = l.job().value("task_id").toString();
+        l.stop();
+        l.seed("owner", other, "ask", 2); // the conversation moved
+        l.seed("mate", l.f.worktree);
+        l.start();
+        QCOMPARE(l.preview().value("worktree_path").toString(), other);
+        const QJsonObject again{{"setup_task_id", id}};
+        const auto shown = l.preview(again);
+        QCOMPARE(shown.value("worktree_path").toString(), l.f.worktree);
+        QCOMPARE(shown.value("job").toObject().value("task_id").toString(), id);
+        // Only the conversation that started it, and only a setup.
+        QCOMPARE(l.preview(again, "mate").value("error_code").toString(),
+                 QStringLiteral("task_not_found"));
+        for (const QJsonValue& unknown : {QJsonValue("none"), QJsonValue(""), QJsonValue(7)})
+            QCOMPARE(l.preview({{"setup_task_id", unknown}}).value("error_code").toString(),
+                     QStringLiteral("task_not_found"));
+        QVERIFY(write(l.f.worktree + "/go", "echo again >> runs.txt\n"));
+        QVERIFY(l.approve(again).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(
+            l.run("session.setup.status", again).value("job").toObject().value("state").toString(),
+            QStringLiteral("completed"), 15000);
+        QCOMPARE(l.f.runs(), QStringList{"again"});
+        QVERIFY(!QFile::exists(other + "/runs.txt"));
+        QVERIFY(l.job().isEmpty());
+        // A worktree made again at the path is not the job's.
+        QVERIFY(git(l.f.repository, {"worktree", "remove", "--force", l.f.worktree}));
+        QCOMPARE(l.preview(again).value("error_code").toString(),
+                 QStringLiteral("invalid_worktree"));
+        QVERIFY(git(l.f.repository, {"worktree", "add", "-q", l.f.worktree, "feature"}));
+        QCOMPARE(l.preview(again).value("error_code").toString(),
+                 QStringLiteral("invalid_worktree"));
     }
 
     void aMovedConversationIsNotSetUpByAnOldPreview() {

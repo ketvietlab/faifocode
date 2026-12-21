@@ -45,8 +45,9 @@ QString tr(const char* source) {
 class SetupDialog final : public QObject {
   public:
     SetupDialog(faifo::Dialog* dialog, ExecutionWorktreeRequest request,
-                runners::Requester runnerRequest, std::function<void()> started)
-        : QObject(dialog), dialog_(dialog), request_(std::move(request)),
+                runners::Requester runnerRequest, const QString& taskId,
+                std::function<void()> started)
+        : QObject(dialog), dialog_(dialog), request_(std::move(request)), taskId_(taskId),
           runnerRequest_(std::move(runnerRequest)), started_(std::move(started)) {
         build();
         poll_.setInterval(jobPollMs);
@@ -120,15 +121,17 @@ class SetupDialog final : public QObject {
         connect(test_, &QAbstractButton::clicked, this, [this] { load(); });
         layout->addWidget(choices_);
 
+        base_ = new faifo::Select(form);
+        base_->setObjectName("worktreeSetupBase");
+        base_->setAccessibleName(tr("Branch the configuration is read from"));
+        connect(base_, &QComboBox::activated, this, [this] { load(); });
+        baseRow_ = new faifo::FieldRow(tr("Commands from"), base_, {}, form);
+        layout->addWidget(baseRow_);
+
         approval_ = new QWidget(form);
         auto* approval = new QVBoxLayout(approval_);
         approval->setContentsMargins(0, 0, 0, 0);
         approval->setSpacing(8);
-        base_ = new faifo::Select(approval_);
-        base_->setObjectName("worktreeSetupBase");
-        base_->setAccessibleName(tr("Branch the configuration is read from"));
-        connect(base_, &QComboBox::activated, this, [this] { load(); });
-        approval->addWidget(new faifo::FieldRow(tr("Commands from"), base_, {}, approval_));
         source_ = text::make({}, text::Role::Help, approval_);
         source_->setObjectName("worktreeSetupSource");
         approval->addWidget(source_);
@@ -184,29 +187,55 @@ class SetupDialog final : public QObject {
         return payload;
     }
 
+    void send(const QString& type, QJsonObject payload,
+              std::function<void(const QJsonObject&, const QString&)> done) {
+        if (!taskId_.isEmpty())
+            payload.insert("setup_task_id", taskId_);
+        request_(type, payload, std::move(done));
+    }
+
     void load() {
         const int serial = ++serial_;
         loading_ = true;
         read_->setChecked(false);
         refreshButtons();
         const QPointer<SetupDialog> guard(this);
-        request_("session.setup.preview", wanted(),
-                 [guard, serial](const QJsonObject& reply, const QString& error) {
-                     if (!guard || guard->serial_ != serial)
+        send("session.setup.preview", wanted(),
+             [guard, serial](const QJsonObject& reply, const QString& error) {
+                 if (!guard || guard->serial_ != serial)
+                     return;
+                 guard->loading_ = false;
+                 guard->failed_ = {};
+                 if (!error.isEmpty() || !reply.value("ok").toBool()) {
+                     guard->preview_ = {};
+                     guard->failed_ = !error.isEmpty() ? error
+                                      : !reply.value("error_message").toString().isEmpty()
+                                          ? reply.value("error_message").toString()
+                                          : tr("The setup could not be read.");
+                 } else {
+                     guard->preview_ = reply;
+                     // Another branch may have no build or test to go on with.
+                     if (guard->dropMissing()) {
+                         guard->load();
                          return;
-                     guard->loading_ = false;
-                     guard->failed_ = {};
-                     if (!error.isEmpty() || !reply.value("ok").toBool()) {
-                         guard->preview_ = {};
-                         guard->failed_ = !error.isEmpty() ? error
-                                          : !reply.value("error_message").toString().isEmpty()
-                                              ? reply.value("error_message").toString()
-                                              : tr("The setup could not be read.");
-                     } else {
-                         guard->preview_ = reply;
                      }
-                     guard->show();
-                 });
+                 }
+                 guard->show();
+             });
+    }
+
+    // Whether a chosen build or test is not in the configuration that was read.
+    bool dropMissing() {
+        if (!configured())
+            return false;
+        bool dropped = false;
+        for (const auto& [option, key] : {std::pair{build_, "has_build"}, {test_, "has_test"}}) {
+            if (option->isChecked() && !preview_.value(key).toBool()) {
+                option->setChecked(false);
+                dropped = true;
+            }
+        }
+        return dropped;
     }
 
     void readRunners() {
@@ -258,6 +287,10 @@ class SetupDialog final : public QObject {
                   "on this machine instead.");
     }
 
+    // The configuration was read, whatever can be run of it with what is chosen now.
+    [[nodiscard]] bool configured() const {
+        return preview_.value("config").toObject().value("state") == "ready";
+    }
     [[nodiscard]] QJsonObject job() const { return preview_.value("job").toObject(); }
     [[nodiscard]] bool approvedBefore() const {
         const auto digest = preview_.value("digest").toString();
@@ -270,7 +303,6 @@ class SetupDialog final : public QObject {
         const auto current = job();
         const bool live = current.value("live").toBool();
         const bool readable = !preview_.isEmpty();
-        const bool configured = readable && !preview_.value("steps").toArray().isEmpty();
 
         if (readable) {
             const auto branch = preview_.value("branch").toString();
@@ -284,8 +316,12 @@ class SetupDialog final : public QObject {
                 here_->setText(tr("On %1").arg(machine));
         }
         intro_->setVisible(!readable && failed_.isEmpty());
-        choices_->setVisible(configured && !live);
-        approval_->setVisible(configured && !live && place() != Place::None && code.isEmpty());
+        choices_->setVisible(configured() && !live);
+        approval_->setVisible(configured() && !live && place() != Place::None && code.isEmpty());
+        // Without usable commands, another branch may still have them.
+        baseRow_->setVisible(approval_->isVisibleTo(dialog_) ||
+                             (readable && !live && !configured() &&
+                              preview_.value("base_candidates").toArray().size() > 1));
 
         showNotice(problem, current);
         const bool canRun = runnersRead_ && label_->count() > 0;
@@ -297,13 +333,15 @@ class SetupDialog final : public QObject {
         labelRow_->setVisible(place() == Place::Runner);
         if (place() == Place::Runner)
             labelRow_->setHelp(availability());
+        const bool setup = preview_.value("has_setup").toBool();
+        build_->setText(setup ? tr("Build after setup") : tr("Build"));
+        test_->setText(setup ? tr("Test after setup") : tr("Test"));
         build_->setVisible(preview_.value("has_build").toBool());
         test_->setVisible(preview_.value("has_test").toBool());
         const auto finished = preview_.value("finished").toObject();
         const int completed = finished.value("completed").toInt();
         const int total = finished.value("total").toInt();
-        fresh_->setVisible(preview_.value("has_setup").toBool() &&
-                           (place() == Place::Runner || completed > 0));
+        fresh_->setVisible(setup && (place() == Place::Runner || completed > 0));
         fresh_->setDescription(
             place() == Place::Runner
                 ? tr("Otherwise steps this Runner already finished for the same "
@@ -347,6 +385,10 @@ class SetupDialog final : public QObject {
                              .value("label")
                              .toString()),
                 true);
+        } else if (problem.value("code") == "no_setup") {
+            say(Tone::Info, tr("There is nothing to set up"),
+                tr("This repository only has commands to build or test. Choose what to run."),
+                false);
         } else if (!problem.isEmpty()) {
             const int line = problem.value("line").toInt();
             say(Tone::Warning, tr("The setup cannot run as it is"),
@@ -450,8 +492,11 @@ class SetupDialog final : public QObject {
         start_->setEnabled(ready && (before || read_->isChecked()) &&
                            (!remote || label_->currentIndex() >= 0));
         start_->setVisible(!live);
+        const bool runs = configured() && !preview_.value("has_setup").toBool();
         start_->setText(starting_ ? tr("Starting…")
                         : remote  ? (before ? tr("Send to Runner") : tr("Approve and send"))
+                        : runs
+                            ? (before || place() == Place::None ? tr("Run") : tr("Approve and run"))
                         : before || place() == Place::None ? tr("Set up")
                                                            : tr("Approve and set up"));
         stop_->setVisible(live);
@@ -468,69 +513,69 @@ class SetupDialog final : public QObject {
         starting_ = true;
         refreshButtons();
         const QPointer<SetupDialog> guard(this);
-        request_("session.setup.start", payload,
-                 [guard](const QJsonObject& reply, const QString& error) {
-                     if (!guard)
-                         return;
-                     guard->starting_ = false;
-                     if (error.isEmpty() && reply.value("ok").toBool()) {
-                         if (guard->started_)
-                             guard->started_();
-                         guard->dialog_->accept();
-                         return;
-                     }
-                     guard->read_->setChecked(false);
-                     const auto code = reply.value("error_code").toString();
-                     if (reply.value("preview").isObject()) {
-                         guard->preview_ = reply.value("preview").toObject();
-                         guard->show();
-                         return;
-                     }
-                     if (code == u"setup_running") {
-                         guard->load();
-                         return;
-                     }
-                     guard->failed_ = !error.isEmpty() ? error
-                                      : !reply.value("error_message").toString().isEmpty()
-                                          ? reply.value("error_message").toString()
-                                          : tr("The setup could not start.");
+        send("session.setup.start", payload,
+             [guard](const QJsonObject& reply, const QString& error) {
+                 if (!guard)
+                     return;
+                 guard->starting_ = false;
+                 if (error.isEmpty() && reply.value("ok").toBool()) {
+                     if (guard->started_)
+                         guard->started_();
+                     guard->dialog_->accept();
+                     return;
+                 }
+                 guard->read_->setChecked(false);
+                 const auto code = reply.value("error_code").toString();
+                 if (reply.value("preview").isObject()) {
+                     guard->preview_ = reply.value("preview").toObject();
                      guard->show();
-                 });
+                     return;
+                 }
+                 if (code == u"setup_running") {
+                     guard->load();
+                     return;
+                 }
+                 guard->failed_ = !error.isEmpty() ? error
+                                  : !reply.value("error_message").toString().isEmpty()
+                                      ? reply.value("error_message").toString()
+                                      : tr("The setup could not start.");
+                 guard->show();
+             });
     }
 
     void stopJob() {
         stop_->setEnabled(false);
         const QPointer<SetupDialog> guard(this);
         // Stopped as its own conversation's job, whichever conversation opened this.
-        request_("session.setup.stop", {{"task_id", job().value("task_id")}},
-                 [guard](const QJsonObject& reply, const QString& error) {
-                     if (!guard)
-                         return;
-                     if (!error.isEmpty() || !reply.value("ok").toBool())
-                         guard->failed_ =
-                             !error.isEmpty() ? error : reply.value("error_message").toString();
-                     guard->readJob();
-                 });
+        send("session.setup.stop", {{"task_id", job().value("task_id")}},
+             [guard](const QJsonObject& reply, const QString& error) {
+                 if (!guard)
+                     return;
+                 if (!error.isEmpty() || !reply.value("ok").toBool())
+                     guard->failed_ =
+                         !error.isEmpty() ? error : reply.value("error_message").toString();
+                 guard->readJob();
+             });
     }
 
     void readJob() {
         const QPointer<SetupDialog> guard(this);
-        request_(
-            "session.setup.status", {}, [guard](const QJsonObject& reply, const QString& error) {
-                if (!guard)
-                    return;
-                const auto job = reply.value("job").toObject();
-                if (error.isEmpty() && reply.value("ok").toBool() && job.value("live").toBool()) {
-                    guard->preview_.insert("job", job);
-                    guard->show();
-                    return;
-                }
-                guard->load(); // it ended: read what counts now
-            });
+        send("session.setup.status", {}, [guard](const QJsonObject& reply, const QString& error) {
+            if (!guard)
+                return;
+            const auto job = reply.value("job").toObject();
+            if (error.isEmpty() && reply.value("ok").toBool() && job.value("live").toBool()) {
+                guard->preview_.insert("job", job);
+                guard->show();
+                return;
+            }
+            guard->load(); // it ended: read what counts now
+        });
     }
 
     faifo::Dialog* dialog_;
     ExecutionWorktreeRequest request_;
+    QString taskId_;
     runners::Requester runnerRequest_;
     std::function<void()> started_;
     QJsonObject preview_;
@@ -555,6 +600,7 @@ class SetupDialog final : public QObject {
     faifo::Choice* fresh_{};
     QWidget* approval_{};
     faifo::Select* base_{};
+    faifo::FieldRow* baseRow_{};
     QLabel* source_{};
     faifo::TextArea* commands_{};
     QLabel* files_{};
@@ -567,12 +613,13 @@ class SetupDialog final : public QObject {
 } // namespace
 
 void showWorktreeSetupDialog(QWidget* parent, ExecutionWorktreeRequest request,
-                             runners::Requester runners, std::function<void()> started) {
+                             runners::Requester runners, const QString& taskId,
+                             std::function<void()> started) {
     auto* dialog = new faifo::Dialog(tr("Set up or test this worktree"), parent);
     dialog->setObjectName("worktreeSetupDialog");
     dialog->setCardWidth(600);
     QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
-    new SetupDialog(dialog, std::move(request), std::move(runners), std::move(started));
+    new SetupDialog(dialog, std::move(request), std::move(runners), taskId, std::move(started));
     dialog->open();
 }
 

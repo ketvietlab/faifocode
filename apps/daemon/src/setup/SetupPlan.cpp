@@ -1,5 +1,7 @@
 #include "setup/SetupPlan.h"
 
+#include "setup/SetupCommand.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -8,11 +10,14 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode::daemon::setup {
 namespace {
 constexpr int maximumFiles = 128;
+constexpr int maximumDirectories = 32;
+constexpr int maximumEvidence = 2048;
 constexpr qint64 maximumFileBytes = 16 * 1024 * 1024;
 constexpr qint64 maximumTotalBytes = 64 * 1024 * 1024;
 
@@ -29,6 +34,23 @@ bool inside(const QString& root, const QString& path) {
 
 QString joined(const QString& directory, const QString& path) {
     return QDir::cleanPath(directory == u"." ? path : directory + u'/' + path);
+}
+
+// A program installed on the machine, such as /usr/bin/env: the command shows it, and it is no
+// script of the repository's.
+bool isInstalledTool(const QString& path) {
+    static const QStringList places{"/bin/",          "/sbin/",          "/usr/",    "/opt/",
+                                    "/nix/",          "/snap/",          "/System/", "/Library/",
+                                    "/Applications/", "/home/linuxbrew/"};
+    static const QStringList folders{"bin", "sbin", "libexec"};
+    return folders.contains(path.section(u'/', -2, -2)) &&
+           std::any_of(places.cbegin(), places.cend(),
+                       [&](const QString& place) { return path.startsWith(place); });
+}
+
+bool hasControlCharacter(const QString& path) {
+    return std::any_of(path.cbegin(), path.cend(),
+                       [](const QChar c) { return c.category() == QChar::Other_Control; });
 }
 
 // The files a tool reads its commands from when the command does not name them.
@@ -121,7 +143,7 @@ class Planner final {
             plan_.steps += config.test;
         if (plan_.steps.isEmpty())
             return refused(QStringLiteral("no_setup"),
-                           QStringLiteral("The configuration has no setup steps."));
+                           QStringLiteral("There is no setup: choose build or test."));
         const QString& root = plan_.worktree.root;
         for (const SetupStep& step : std::as_const(plan_.steps)) {
             const QString directory =
@@ -174,40 +196,212 @@ class Planner final {
         const QString& root = plan_.worktree.root;
         for (const QString& path : std::as_const(plan_.config.files))
             fileAt(path).input = true;
-        for (int i = 0; i < plan_.steps.size(); ++i) {
-            const QString& directory = plan_.directories.at(i);
-            for (const QString& word : commandWords(plan_.steps.at(i).run)) {
-                for (const QString& implied : impliedFiles(word))
-                    if (QFileInfo(QDir(root).filePath(joined(directory, implied))).isFile())
-                        name(joined(directory, implied), i);
-                QString path = word;
-                if (QDir::isAbsolutePath(word)) {
-                    if (!inside(root, QDir::cleanPath(word)))
-                        continue; // a tool of the machine, shown in the command itself
-                    path = QDir(root).relativeFilePath(QDir::cleanPath(word));
-                } else {
-                    path = joined(directory, word);
-                }
-                const bool leaves = path == u".." || path.startsWith(u"../");
-                const QFileInfo target(QDir(root).filePath(path));
-                if (leaves && (target.exists() || target.isSymLink()))
-                    return refused(QStringLiteral("outside_worktree"),
-                                   QStringLiteral("“%1” uses %2, which is outside this worktree.")
-                                       .arg(plan_.steps.at(i).name, word),
-                                   plan_.steps.at(i).line);
-                if (leaves || target.isDir())
-                    continue;
-                // A bare word is a file only when it is there; a path is one either way.
-                if (target.exists() || target.isSymLink() ||
-                    (word.contains(u'/') && word.startsWith(u"./")))
-                    name(path, i);
-            }
-        }
-        if (plan_.files.size() > maximumFiles)
+        for (int i = 0; i < plan_.steps.size(); ++i)
+            if (!collectWords(i))
+                return false;
+        qsizetype evidence = 0;
+        for (const QStringList& paths : std::as_const(plan_.evidence))
+            evidence += paths.size();
+        if (plan_.files.size() > maximumFiles || evidence > maximumEvidence)
             return refused(
                 QStringLiteral("too_many_files"),
                 QStringLiteral("The commands name more than %1 files.").arg(maximumFiles));
         return readFiles();
+    }
+
+    bool leadsOut(const int step, const QString& word) {
+        return refused(QStringLiteral("outside_worktree"),
+                       QStringLiteral("“%1” uses %2, which is outside this worktree.")
+                           .arg(plan_.steps.at(step).name, word),
+                       plan_.steps.at(step).line);
+    }
+
+    // `path` below the root when `text` is used in `directory`; empty when it is not below it.
+    [[nodiscard]] QString below(const QString& directory, const QString& text) const {
+        const QString& root = plan_.worktree.root;
+        QString path = joined(directory, text);
+        if (QDir::isAbsolutePath(text)) {
+            path = QDir::cleanPath(text);
+            // The same place written another way, such as /tmp and /private/tmp.
+            if (const QString real = QFileInfo(path).canonicalFilePath();
+                !inside(root, path) && !real.isEmpty() && inside(root, real))
+                path = real;
+            if (!inside(root, path))
+                return {};
+            path = QDir(root).relativeFilePath(path);
+        }
+        return path == u".." || path.startsWith(u"../") ? QString() : path;
+    }
+
+    // Whether a command may use this path outside the worktree. A script, a program that is not an
+    // installed tool, and a file would run or count without being part of the approval.
+    [[nodiscard]] bool mayUseOutside(const CommandWord& word, const QString& path) const {
+        if (path.startsWith(QStringLiteral("/dev/")))
+            return true;
+        if (word.written)
+            return false;
+        if (isInstalledTool(path) && !word.script)
+            return true;
+        const QFileInfo target(path);
+        if (word.command || word.script)
+            // What is on a Runner cannot be seen from here.
+            return !plan_.remote() && !target.exists() && !target.isSymLink();
+        return target.isDir() || (!target.exists() && !target.isSymLink());
+    }
+
+    // Where the system finds `text` from `folder`, below the root: `..` after a linked folder leads
+    // to the parent of the folder it links to. Empty when nothing is there.
+    [[nodiscard]] QString realPath(const QString& folder, const QString& text) const {
+        const QString path =
+            QDir::isAbsolutePath(text) ? text : plan_.worktree.root + u'/' + folder + u'/' + text;
+        const QString real = QFileInfo(path).canonicalFilePath();
+        return real.isEmpty() ? QString() : QDir(plan_.worktree.root).relativeFilePath(real);
+    }
+
+    [[nodiscard]] bool allowedInside(const QString& path) const {
+        const QString full = QDir::cleanPath(QDir(plan_.worktree.root).filePath(path));
+        return inside(plan_.worktree.root, full) && !insideGit(full);
+    }
+
+    // The step's folder and every folder its command changes to.
+    std::optional<QStringList> foldersOf(const int step, const QList<CommandWord>& words) {
+        QStringList folders{plan_.directories.at(step)};
+        for (const CommandWord& word : words) {
+            if (!word.directory)
+                continue;
+            QStringList found;
+            for (const QString& folder : std::as_const(folders)) {
+                const QString path = below(folder, word.text);
+                if (path.isEmpty())
+                    continue;
+                found.append(path);
+                for (const QString& real :
+                     {realPath(folder, word.text), realPath(QStringLiteral("."), path)}) {
+                    if (real.isEmpty())
+                        continue;
+                    if (!allowedInside(real)) {
+                        leadsOut(step, word.text);
+                        return std::nullopt;
+                    }
+                    found.append(real);
+                }
+            }
+            if (found.isEmpty()) {
+                leadsOut(step, word.text);
+                return std::nullopt;
+            }
+            for (const QString& path : std::as_const(found))
+                if (!folders.contains(path))
+                    folders.append(path);
+            if (folders.size() > maximumDirectories) {
+                refuse(QStringLiteral("too_many_files"),
+                       QStringLiteral("“%1” changes folder too often to check. Move it to a "
+                                      "script in this worktree.")
+                           .arg(plan_.steps.at(step).name),
+                       plan_.steps.at(step).line);
+                return std::nullopt;
+            }
+        }
+        return folders;
+    }
+
+    // Everything the step's command names: it is found from the step's folder and from every
+    // folder the command changes to.
+    bool collectWords(const int step) {
+        const QDir root(plan_.worktree.root);
+        const bool setup = step < plan_.setupSteps();
+        QList<CommandWord> words = commandWords(plan_.steps.at(step).run);
+        for (CommandWord& word : words)
+            if (word.text == u"~" || word.text.startsWith(QStringLiteral("~/")))
+                word.text.replace(0, 1, QDir::homePath());
+        const auto changes = foldersOf(step, words);
+        if (!changes)
+            return false;
+        const QStringList& folders = *changes;
+        QStringList evidence;
+        const auto remember = [&](const QString& path) {
+            if (setup && !evidence.contains(path) && !hasControlCharacter(path))
+                evidence.append(path);
+        };
+        for (const CommandWord& word : std::as_const(words)) {
+            if (word.directory)
+                continue;
+            if (QDir::isAbsolutePath(word.text) &&
+                below(QStringLiteral("."), word.text).isEmpty()) {
+                if (!mayUseOutside(word, QDir::cleanPath(word.text)))
+                    return leadsOut(step, word.text);
+                continue;
+            }
+            bool there = false;
+            const bool canStay =
+                std::any_of(folders.cbegin(), folders.cend(), [&](const QString& folder) {
+                    return !below(folder, word.text).isEmpty();
+                });
+            for (const QString& folder : std::as_const(folders)) {
+                const QString path = below(folder, word.text);
+                if (path.isEmpty()) {
+                    // From one folder it stays in the worktree, from this one it does not.
+                    const QFileInfo outside(root.filePath(joined(folder, word.text)));
+                    const bool used =
+                        outside.isDir() ? !canStay
+                        : outside.exists() || outside.isSymLink()
+                            ? true
+                            : !canStay && (word.written ||
+                                           (plan_.remote() && (word.command || word.script)));
+                    if (used)
+                        return leadsOut(step, word.text);
+                    continue;
+                }
+                const QFileInfo target(root.filePath(path));
+                if (word.written) {
+                    // Written, not read: it only has to stay in the worktree.
+                    const QString real =
+                        QFileInfo(target.exists() || target.isSymLink() ? target.filePath()
+                                                                        : target.path())
+                            .canonicalFilePath();
+                    if ((target.isSymLink() && real.isEmpty()) ||
+                        (!real.isEmpty() &&
+                         (!inside(plan_.worktree.root, real) || insideGit(real))))
+                        return leadsOut(step, word.text);
+                    continue;
+                }
+                for (const QString& implied : impliedFiles(word.text.section(u'/', -1))) {
+                    const QString read = joined(folder, implied);
+                    remember(read);
+                    if (QFileInfo(root.filePath(read)).isFile())
+                        name(read, step);
+                }
+                remember(path);
+                if (word.text.contains(QStringLiteral(".."))) {
+                    const QString real = realPath(folder, word.text);
+                    if (!real.isEmpty() && real != path && root.exists(real) &&
+                        !QFileInfo(root.filePath(real)).isDir()) {
+                        if (!allowedInside(real))
+                            return leadsOut(step, word.text);
+                        remember(real);
+                        name(real, step);
+                        there = true;
+                    }
+                }
+                if (target.isDir() || (!target.exists() && !target.isSymLink()))
+                    continue;
+                there = true;
+                name(path, step);
+            }
+            // A bare word is a file only when it is there; a path is one either way.
+            if (const QString path = below(folders.constFirst(), word.text);
+                !there && !word.written && !path.isEmpty() &&
+                word.text.startsWith(QStringLiteral("./")) && !hasSpace(word.text) &&
+                !QFileInfo(root.filePath(path)).isDir())
+                name(path, step);
+        }
+        if (setup)
+            plan_.evidence.append(evidence);
+        return true;
+    }
+
+    static bool hasSpace(const QString& text) {
+        return std::any_of(text.cbegin(), text.cend(), [](const QChar c) { return c.isSpace(); });
     }
 
     void name(const QString& path, const int step) {
@@ -227,6 +421,10 @@ class Planner final {
                            QStringLiteral("Git could not check this worktree's files."));
         qint64 total = 0;
         for (PlanFile& file : plan_.files) {
+            if (hasControlCharacter(file.path))
+                return refused(QStringLiteral("unsupported_name"),
+                               QStringLiteral("A file the commands use has a line break or another "
+                                              "control character in its name."));
             const QFileInfo info(QDir(root).filePath(file.path));
             const QString canonical = info.canonicalFilePath();
             if (canonical.isEmpty() && info.isSymLink())
@@ -235,15 +433,17 @@ class Planner final {
             if (!canonical.isEmpty() && (!inside(root, canonical) || insideGit(canonical)))
                 return refused(QStringLiteral("outside_worktree"),
                                QStringLiteral("%1 leads out of this worktree.").arg(file.path));
-            file.product = !file.input && ignored->contains(file.path);
-            for (const QString& output : std::as_const(plan_.config.outputs))
-                file.product = file.product || inside(output, file.path);
-            if (plan_.remote() && ignored->contains(file.path)) {
+            const bool unsent = plan_.remote() && ignored->contains(file.path);
+            const auto& outputs = plan_.config.outputs;
+            file.product = !file.input &&
+                           (ignored->contains(file.path) ||
+                            std::any_of(outputs.cbegin(), outputs.cend(),
+                                        [&](const QString& o) { return inside(o, file.path); }));
+            if (unsent)
                 file.state = PlanFile::State::Ignored;
+            // A listed input still decides whether an approval and a finished setup hold.
+            if (canonical.isEmpty() || (unsent && !file.input))
                 continue;
-            }
-            if (canonical.isEmpty())
-                continue; // Absent
             if (!QFileInfo(canonical).isFile())
                 return refused(QStringLiteral("not_a_file"),
                                QStringLiteral("%1 is not a file.").arg(file.path));
@@ -258,7 +458,8 @@ class Planner final {
             if (!content.open(QIODevice::ReadOnly) || !hash.addData(&content))
                 return refused(QStringLiteral("file_unreadable"),
                                QStringLiteral("%1 could not be read.").arg(file.path));
-            file.state = PlanFile::State::Present;
+            if (!unsent)
+                file.state = PlanFile::State::Present;
             file.sha256 = QString::fromLatin1(hash.result().toHex());
         }
         return true;
@@ -320,133 +521,8 @@ class Planner final {
     QHash<QString, qsizetype> index_;
 };
 
-QString stateName(const PlanFile::State state) {
-    switch (state) {
-    case PlanFile::State::Present:
-        return QStringLiteral("present");
-    case PlanFile::State::Ignored:
-        return QStringLiteral("ignored");
-    case PlanFile::State::Absent:
-        break;
-    }
-    return QStringLiteral("absent");
-}
 } // namespace
 
-QStringList commandWords(const QString& command) {
-    QStringList words;
-    QString word;
-    const auto end = [&] {
-        while (word.endsWith(u':') || word.endsWith(u','))
-            word.chop(1);
-        // An option's value after "=" was split off already; the option itself names nothing.
-        if (!word.isEmpty() && !word.startsWith(u'-') && !word.contains(QStringLiteral("://")) &&
-            word.size() <= 1024 && word != u"." && word != u".." && !words.contains(word))
-            words.append(word);
-        word.clear();
-    };
-    for (qsizetype i = 0; i < command.size(); ++i) {
-        const QChar c = command.at(i);
-        if (c == u'\\' && i + 1 < command.size()) {
-            if (command.at(++i) != u'\n')
-                word += command.at(i);
-        } else if (c.isSpace() || QStringView(u";|&()<>\"'`$={}*?[]!#").contains(c)) {
-            end();
-        } else {
-            word += c;
-        }
-    }
-    end();
-    return words;
-}
-
 SetupPlan buildPlan(const SetupRequest& request) { return Planner(request).build(); }
-
-QString localStatePath(const WorktreeFacts& worktree) {
-    return QDir(worktree.gitDirectory).filePath(QStringLiteral("faifocode-setup"));
-}
-
-// The lines SetupDriver writes: v1, the key, the machine, the finished steps, then every output
-// that was there.
-SetupState localState(const SetupPlan& plan) {
-    SetupState state{0, plan.setupSteps()};
-    if (!plan.ok() || plan.remote())
-        return state;
-    QFile file(localStatePath(plan.worktree));
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024)
-        return state;
-    const QStringList lines = QString::fromUtf8(file.readAll()).split(u'\n');
-    if (lines.size() < 5 || lines.at(0) != u"v1" || lines.at(1) != plan.setupKey)
-        return state;
-    const QDir root(plan.worktree.root);
-    for (const QString& path : lines.sliced(4))
-        if (!path.isEmpty() && !QFileInfo::exists(root.filePath(path)))
-            return state;
-    bool number = false;
-    const int completed = lines.at(3).toInt(&number);
-    if (number && completed >= 0 && completed <= state.total)
-        state.completed = completed;
-    return state;
-}
-
-QJsonObject planJson(const SetupPlan& plan) {
-    const auto baseJson = [](const BaseRef& base) {
-        return QJsonObject{{QStringLiteral("ref"), base.ref},
-                           {QStringLiteral("label"), base.label},
-                           {QStringLiteral("reason"), base.reason},
-                           {QStringLiteral("commit"), base.commit}};
-    };
-    QJsonObject config{{QStringLiteral("path"), QString::fromLatin1(configPath)}};
-    config.insert(QStringLiteral("state"), plan.configState == ConfigFile::State::Found &&
-                                                   plan.errorCode != u"config_invalid"
-                                               ? QStringLiteral("ready")
-                                           : plan.configState == ConfigFile::State::Missing
-                                               ? QStringLiteral("missing")
-                                               : QStringLiteral("invalid"));
-    if (plan.base)
-        config.insert(QStringLiteral("base"), baseJson(*plan.base));
-    QJsonArray candidates;
-    for (const BaseRef& base : plan.candidates)
-        candidates.append(baseJson(base));
-    QJsonArray steps;
-    for (int i = 0; i < plan.steps.size() && i < plan.directories.size(); ++i)
-        steps.append(QJsonObject{{QStringLiteral("section"), plan.steps.at(i).section},
-                                 {QStringLiteral("name"), plan.steps.at(i).name},
-                                 {QStringLiteral("command"), plan.steps.at(i).run},
-                                 {QStringLiteral("directory"), plan.directories.at(i)}});
-    QJsonArray files;
-    for (const PlanFile& file : plan.files) {
-        QJsonArray used;
-        for (const int step : file.steps)
-            used.append(step);
-        files.append(QJsonObject{{QStringLiteral("path"), file.path},
-                                 {QStringLiteral("state"), stateName(file.state)},
-                                 {QStringLiteral("sha256"), file.sha256},
-                                 {QStringLiteral("steps"), used},
-                                 {QStringLiteral("input"), file.input}});
-    }
-    QJsonObject result{
-        {QStringLiteral("worktree_path"), plan.worktree.root},
-        {QStringLiteral("branch"), plan.worktree.branch},
-        {QStringLiteral("config"), config},
-        {QStringLiteral("base_candidates"), candidates},
-        {QStringLiteral("has_setup"), !plan.config.setup.isEmpty()},
-        {QStringLiteral("has_build"), !plan.config.build.isEmpty()},
-        {QStringLiteral("has_test"), !plan.config.test.isEmpty()},
-        {QStringLiteral("build"), plan.build},
-        {QStringLiteral("test"), plan.test},
-        {QStringLiteral("timeout_minutes"), plan.config.timeoutMinutes},
-        {QStringLiteral("runs_on"),
-         plan.labels ? QJsonValue(QJsonArray::fromStringList(*plan.labels)) : QJsonValue()},
-        {QStringLiteral("steps"), steps},
-        {QStringLiteral("files"), files},
-        {QStringLiteral("digest"), plan.digest}};
-    if (!plan.ok())
-        result.insert(QStringLiteral("problem"),
-                      QJsonObject{{QStringLiteral("code"), plan.errorCode},
-                                  {QStringLiteral("message"), plan.error},
-                                  {QStringLiteral("line"), plan.errorLine}});
-    return result;
-}
 
 } // namespace faifocode::daemon::setup

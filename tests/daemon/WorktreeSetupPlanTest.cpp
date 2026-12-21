@@ -1,4 +1,5 @@
 #include "WorktreeSetupFixture.h"
+#include "setup/SetupCommand.h"
 #include "setup/SetupDriver.h"
 #include "setup/SetupPlan.h"
 #include "setup/SetupYaml.h"
@@ -8,6 +9,7 @@
 #include <QStandardPaths>
 #include <QtTest>
 
+#include <algorithm>
 #include <csignal>
 
 using namespace faifocode::daemon::setup;
@@ -213,6 +215,118 @@ class WorktreeSetupPlanTest final : public QObject {
             QCOMPARE(codeOf(f), QStringLiteral("outside_worktree"));
         }
     }
+    void aScriptIsFollowedHoweverItIsWritten_data() {
+        QTest::addColumn<QByteArray>("command");
+        QTest::addColumn<QString>("path");
+        QTest::newRow("quoted") << QByteArray("sh 'scripts/prepare file.sh'")
+                                << "scripts/prepare file.sh";
+        QTest::newRow("part quoted")
+            << QByteArray("sh scripts/\"prepare file\".sh") << "scripts/prepare file.sh";
+        QTest::newRow("escaped") << QByteArray("sh scripts/prepare\\ file.sh")
+                                 << "scripts/prepare file.sh";
+        QTest::newRow("nested") << QByteArray("sh -c \"sh 'scripts/prepare file.sh'\"")
+                                << "scripts/prepare file.sh";
+        QTest::newRow("from the working folder")
+            << QByteArray("sh \"$PWD/scripts/prepare file.sh\"") << "scripts/prepare file.sh";
+        QTest::newRow("after cd") << QByteArray("cd scripts && sh 'prepare file.sh'")
+                                  << "scripts/prepare file.sh";
+        QTest::newRow("up again") << QByteArray("cd scripts && sh ../top.sh") << "top.sh";
+        QTest::newRow("make -C") << QByteArray("make -C scripts") << "scripts/Makefile";
+    }
+    void aScriptIsFollowedHoweverItIsWritten() {
+        QFETCH(QByteArray, command);
+        QFETCH(QString, path);
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: |\n        " + command + "\n");
+        QVERIFY(write(f.worktree + '/' + path, "true\n"));
+        const auto before = buildPlan(local(f));
+        QVERIFY2(before.ok(), qPrintable(before.error));
+        QVERIFY(std::any_of(before.files.cbegin(), before.files.cend(),
+                            [&](const PlanFile& file) { return file.path == path; }));
+        QVERIFY(write(f.worktree + '/' + path, "false\n"));
+        const auto after = buildPlan(local(f));
+        QVERIFY(after.digest != before.digest);
+        QVERIFY(after.setupKey != before.setupKey);
+    }
+
+    // After a linked folder, .. is the parent of the folder it links to.
+    void aScriptBehindALinkedFolderIsFollowed_data() {
+        QTest::addColumn<QByteArray>("command");
+        QTest::newRow("after cd") << QByteArray("cd link && sh ../go.sh");
+        QTest::newRow("in the path") << QByteArray("sh link/../go.sh");
+    }
+    void aScriptBehindALinkedFolderIsFollowed() {
+        QFETCH(QByteArray, command);
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: " + command + "\n");
+        QVERIFY(QDir(f.worktree).mkpath("deep/inner"));
+        QVERIFY(QFile::link("deep/inner", f.worktree + "/link"));
+        QVERIFY(write(f.worktree + "/deep/go.sh", "echo one >> \"$OLDPWD/runs.txt\"\n"));
+        const auto before = buildPlan(local(f));
+        QVERIFY2(before.ok(), qPrintable(before.error));
+        QVERIFY(std::any_of(before.files.cbegin(), before.files.cend(),
+                            [](const PlanFile& file) { return file.path == "deep/go.sh"; }));
+        QVERIFY(write(f.worktree + "/deep/go.sh", "true\n"));
+        QVERIFY(buildPlan(local(f)).digest != before.digest);
+    }
+
+    void whatRunsFromOutsideIsRefused_data() {
+        QTest::addColumn<QString>("command"); // %1 is a folder outside the worktree
+        QTest::addColumn<bool>("remote");
+        QTest::addColumn<bool>("allowed");
+        QTest::newRow("script") << "sh %1/outside.sh" << false << false;
+        QTest::newRow("quoted script") << "sh '%1/out side.sh'" << false << false;
+        QTest::newRow("program") << "%1/outside.sh" << false << false;
+        QTest::newRow("sourced") << ". %1/outside.sh" << false << false;
+        QTest::newRow("input") << "cp %1/outside.sh x" << false << false;
+        QTest::newRow("redirected input") << "sh < %1/outside.sh" << false << false;
+        QTest::newRow("folder") << "cd %1 && sh outside.sh" << false << false;
+        QTest::newRow("home folder") << "cd && sh outside.sh" << false << false;
+        QTest::newRow("folder above") << "cd .. && sh outside.sh" << false << false;
+        QTest::newRow("make elsewhere") << "make -C %1" << false << false;
+        QTest::newRow("written") << "echo x > %1/new.txt" << false << false;
+        QTest::newRow("written above") << "echo x > ../new.txt" << false << false;
+        // It cannot be seen from here what a Runner has there.
+        QTest::newRow("unseen on a Runner") << "sh /srv/none/setup.sh" << true << false;
+        QTest::newRow("unseen program on a Runner") << "/srv/none/setup" << true << false;
+        QTest::newRow("installed tools")
+            << "/usr/bin/env SHELL=/bin/sh /bin/sh -c true" << false << true;
+        QTest::newRow("tools on a Runner") << "/usr/bin/env /opt/tools/bin/x" << true << true;
+        QTest::newRow("no output") << "echo x > /dev/null 2>&1" << true << true;
+        QTest::newRow("pattern") << "awk '/^a/ {print}' lock.txt" << true << true;
+        QTest::newRow("folder of a build") << "mkdir -p b && cd b && ls ../" << false << true;
+    }
+    void whatRunsFromOutsideIsRefused() {
+        QFETCH(QString, command);
+        QFETCH(bool, remote);
+        QFETCH(bool, allowed);
+        const Fixture f("version: 1\n");
+        QVERIFY(write(f.root + "/outside.sh", "true\n"));
+        QVERIFY(write(f.root + "/out side.sh", "true\n"));
+        if (command.contains("%1"))
+            command = command.arg(f.root);
+        QVERIFY(f.configure("version: 1\nsetup:\n  steps:\n    - run: |\n        " +
+                            command.toUtf8() + "\n"));
+        auto request = local(f);
+        if (remote)
+            request.labels = QStringList{"os:linux"};
+        const auto plan = buildPlan(request);
+        QCOMPARE(plan.errorCode, allowed ? QString() : QStringLiteral("outside_worktree"));
+    }
+
+    // A listed input counts on a Runner too, although an ignored file is not sent there.
+    void anIgnoredInputCountsForARunner() {
+        const Fixture f(QByteArray(configuration).replace("- lock.txt", "- go"));
+        QVERIFY(write(f.worktree + "/go", "one\n"));
+        auto request = local(f);
+        request.labels = QStringList{"os:linux"};
+        const auto before = buildPlan(request);
+        QVERIFY2(before.ok(), qPrintable(before.error));
+        QCOMPARE(before.files.constFirst().state, PlanFile::State::Ignored);
+        QVERIFY(write(f.worktree + "/go", "two\n"));
+        const auto after = buildPlan(request);
+        QVERIFY(after.digest != before.digest);
+        QVERIFY(after.setupKey != before.setupKey);
+    }
+
     void aRunnersProgressPathMustBeFree() {
         Fixture f;
         auto request = local(f);
@@ -255,6 +369,70 @@ class WorktreeSetupPlanTest final : public QObject {
         QByteArray status;
         QVERIFY(git(f.worktree, {"status", "--porcelain"}, &status));
         QCOMPARE(status, QByteArray(" M lock.txt\n"));
+    }
+
+    // Git ignores the script, so it may be the setup's own; changed after it ran, it is not done.
+    void aChangedIgnoredScriptIsRunAgain() {
+        const Fixture f("version: 1\nsetup:\n  steps:\n    - run: echo one >> runs.txt\n"
+                        "    - run: sh go\n    - run: echo made > made.txt; cat made.txt\n");
+        QVERIFY(write(f.repository + "/.git/info/exclude", "made.txt\n"));
+        QVERIFY(write(f.worktree + "/go", "echo go >> runs.txt\n"));
+        QCOMPARE(run(buildPlan(local(f))).code, 0);
+        // What the setup made itself does not start it again.
+        QVERIFY(localState(buildPlan(local(f))).complete());
+        QCOMPARE(run(buildPlan(local(f))).progress.reused, 3);
+        QVERIFY(write(f.worktree + "/go", "echo other >> runs.txt\n"));
+        const auto changed = buildPlan(local(f));
+        QCOMPARE(localState(changed).completed, 0);
+        QCOMPARE(run(changed).progress.reused, 0);
+        QCOMPARE(f.runs(), (QStringList{"one", "go", "one", "other"}));
+        // The same in a Runner's workspace, where only the script can tell.
+        auto request = local(f);
+        request.labels = QStringList{"os:linux"};
+        const auto remote = buildPlan(request);
+        const auto workspace = f.root + "/runner";
+        QProcess::execute("/bin/cp", {"-R", f.worktree, workspace});
+        QCOMPARE(run(remote, false, workspace).progress.reused, 0);
+        QCOMPARE(run(remote, false, workspace).progress.reused, 3);
+        QVERIFY(write(workspace + "/go", "true\n"));
+        QCOMPARE(run(remote, false, workspace).progress.reused, 0);
+    }
+
+    // A snapshot can hold links where the progress is drafted: they are never written through.
+    void theProgressIsNotWrittenThroughALink() {
+        const Fixture f;
+        auto request = local(f);
+        request.labels = QStringList{"os:linux"};
+        const auto victim = f.root + "/victim.txt";
+        QVERIFY(write(victim, "kept\n"));
+        QVERIFY(QDir(f.worktree).mkpath(".faifocode"));
+        for (const auto* name : {".setup-state.tmp", ".setup-state.XXXXXXXX"})
+            QVERIFY(QFile::link(victim, f.worktree + "/.faifocode/" + name));
+        const auto plan = buildPlan(request);
+        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        QCOMPARE(run(plan).code, 0);
+        QCOMPARE(run(plan).progress.reused, 2);
+        QCOMPARE(read(victim), QByteArray("kept\n"));
+        const QFileInfo state(f.worktree + "/.faifocode/.setup-state");
+        QVERIFY(state.isFile() && !state.isSymLink());
+        // No draft is left behind.
+        QCOMPARE(QDir(state.path())
+                     .entryList({".setup-state*"}, QDir::AllEntries | QDir::Hidden | QDir::System)
+                     .size(),
+                 3);
+    }
+
+    void aConfigurationWithOnlyABuildCanBeBuilt() {
+        const Fixture f("version: 1\nbuild:\n  steps:\n    - run: echo build >> runs.txt\n");
+        const auto nothing = buildPlan(local(f));
+        QCOMPARE(nothing.errorCode, QStringLiteral("no_setup"));
+        const auto shown = planJson(nothing);
+        QCOMPARE(shown.value("config").toObject().value("state").toString(),
+                 QStringLiteral("ready"));
+        QVERIFY(shown.value("has_build").toBool() && !shown.value("has_setup").toBool());
+        const auto ran = run(buildPlan(local(f, true)));
+        QVERIFY2(ran.code == 0, ran.output);
+        QCOMPARE(f.runs(), QStringList{"build"});
     }
 
     void aFailedStepStopsTheRestAndIsWhereRetryStarts() {
@@ -357,8 +535,39 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void wordsOfACommand() {
-        QCOMPARE(commandWords("FOO=a.sh ./x.sh --in=b/c.txt 'd e' | sh \"f.sh\" https://x.y/z"),
-                 (QStringList{"FOO", "a.sh", "./x.sh", "b/c.txt", "d", "e", "sh", "f.sh"}));
+        const auto texts = [](const QString& command) {
+            QStringList found;
+            for (const auto& word : commandWords(command))
+                found.append(word.text);
+            return found;
+        };
+        QCOMPARE(texts("FOO=a.sh ./x.sh --in=b/c.txt 'd e' | sh \"f.sh\" https://x.y/z # sh g.sh"),
+                 (QStringList{"a.sh", "./x.sh", "b/c.txt", "d e", "d", "e", "sh", "f.sh"}));
+        QCOMPARE(texts("sh scripts/'a b'.sh c\\ d"),
+                 (QStringList{"sh", "scripts/a b.sh", "scripts/a", "b.sh", "c d", "c", "d"}));
+        QCOMPARE(texts("sh \"$PWD/a.sh\" $HOME/b.sh \"$X/c.sh\""),
+                 (QStringList{"sh", "./a.sh", "~/b.sh"}));
+        // A lone quote in a here-document does not hide what comes after it.
+        QVERIFY(texts("cat <<E\ndon't\nE\nsh 'a b.sh'\n").contains("a b.sh"));
+        QVERIFY(texts("X=$(sh \"a b.sh\")").contains("a b.sh"));
+
+        const auto wordOf = [](const QString& command, const QString& text) {
+            for (const auto& word : commandWords(command))
+                if (word.text == text)
+                    return word;
+            return CommandWord{};
+        };
+        QVERIFY(wordOf("env A=1 /x/run y", "/x/run").command);
+        QVERIFY(wordOf("true && sh -e x.sh", "x.sh").script);
+        QVERIFY(wordOf(". ./x.sh", "./x.sh").script);
+        QVERIFY(!wordOf("python3 -c 'y'", "y").script);
+        QVERIFY(wordOf("sh -c \"sh 'a b.sh'\"", "a b.sh").script);
+        QVERIFY(wordOf("sh -c ./x.sh", "./x.sh").command);
+        QVERIFY(wordOf("a 2>&1 >out.txt", "out.txt").written);
+        QVERIFY(wordOf("cd web && make", "web").directory);
+        QVERIFY(wordOf("make -C web", "web").directory);
+        QVERIFY(wordOf("npm --prefix=web ci", "web").directory);
+        QVERIFY(!wordOf("./configure --prefix=web", "web").directory);
     }
 };
 

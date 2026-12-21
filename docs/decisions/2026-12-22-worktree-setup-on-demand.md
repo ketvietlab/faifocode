@@ -35,7 +35,13 @@ Runner.
    when a job leaves the queue: before a local process starts and before a spec goes to the
    Runner that took the job. A mismatch ends the job as `setup_changed`, never launched. The
    job's script checks the hashes once more before its first command, and a script again before
-   its own step unless Git ignores it or it is below an output.
+   its own step unless Git ignores it or it is below an output. A listed file that Git ignores
+   counts for a Runner too, although the snapshot leaves it out.
+
+   What a command names is read the way a shell splits it: quotes, `sh -c` text, `$PWD`, `$HOME`,
+   redirections, and the folders `cd` or `-C` change to. A path that leads out of the worktree,
+   directly or through a link, is refused when it is run, read or written. Only installed tools,
+   `/dev`, and folders or missing paths that are mere arguments may be outside.
 
 4. **Only the local desktop asks.** `session.setup.preview`, `start`, `status` and `stop` are
    refused to remote devices and have no agent tool. A task an agent starts cannot carry a
@@ -50,9 +56,13 @@ Runner.
 
 6. **Finished setup steps are evidence for one place.** The script records the number of finished
    steps under a key of the setup's commands, files, outputs and worktree identity, with the
-   machine and the outputs that were there. Here that is a file in the worktree's git directory,
+   machine, the outputs that were there, and a digest of every path the finished steps' commands
+   can name. The key leaves out what setup may make itself; the digest is taken after a step, so
+   an ignored script that changes later is not taken for done. The record is drafted in a new
+   file with an unpredictable name and moved into place, so a link in a snapshot is never written
+   through. Here that is a file in the worktree's git directory,
    which goes with the worktree; on a Runner it is a file in the workspace that Runner keeps for
-   the worktree. Another key, machine, or a missing output starts over. Build and test are never
+   the worktree. Another key, machine or digest, or a missing output starts over. Build and test are never
    skipped.
 
 7. **One setup at a time on a machine**, across conversations, decided where the ledger gives out
@@ -63,8 +73,11 @@ Runner.
 
 - Failure, cancellation and output are those of any managed job, listed under the conversation
   that started it. Nothing new decides what needs attention.
-- The digest follows the scripts a command names, not what those scripts start or download.
+- The digest follows the scripts a command names, not what those scripts start or download, nor a
+  path that holds another variable or a pattern.
   Approved commands have the access of the account that runs them; this is not a sandbox.
+- Trying a job again names that job, and the daemon uses the worktree recorded with it. Only the
+  conversation that started it may, and only while the same worktree exists.
 - A conversation has no daemon session before its first message, so it cannot run a setup until
   then. The dialog says so.
 - A daemon killed during a step leaves that step unfinished; trying again starts at it, so steps
@@ -79,8 +92,10 @@ The dialog's states, from the offline test with invented data, in both themes:
 [changed since approval](../evidence/worktree-setup/4-changed-light.png),
 [a failed run](../evidence/worktree-setup/5-failed-light.png),
 [running](../evidence/worktree-setup/6-running-light.png),
-[no configuration](../evidence/worktree-setup/7-no-configuration-light.png) and
-[an invalid one](../evidence/worktree-setup/8-invalid-configuration-light.png).
+[no configuration](../evidence/worktree-setup/7-no-configuration-light.png),
+[an invalid one](../evidence/worktree-setup/8-invalid-configuration-light.png),
+[another branch to choose](../evidence/worktree-setup/9-another-branch-light.png) and
+[only a build](../evidence/worktree-setup/10-only-a-build-light.png).
 
 ## Alternatives
 

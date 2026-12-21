@@ -14,10 +14,12 @@ constexpr char prelude[] = R"sh(
 step=0
 say() { printf '\n[faifocode setup %s] %s\n' "$tag" "$*"; }
 refuse() { say "$*"; exit 90; }
-trap 'say "cancelled step=$step"; exit 143' TERM INT HUP
-sum() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi 2>/dev/null | cut -c1-64
+draft=
+trap '[ -z "$draft" ] || rm -f "$draft"; say "cancelled step=$step"; exit 143' TERM INT HUP
+sha() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi 2>/dev/null | cut -c1-64
 }
+sum() { [ -r "$1" ] && sha <"$1"; }
 present() { [ "$(sum "$root/$1")" = "$2" ] || refuse "changed $1"; }
 absent() { [ ! -e "$root/$1" ] && [ ! -L "$root/$1" ] || refuse "changed $1"; }
 run() {
@@ -28,23 +30,33 @@ run() {
   code=$?
   [ "$code" = 0 ] || { say "failed step=$step code=$code"; exit "$code"; }
 }
+# What the first $1 setup steps can name, as it is now.
+seen() {
+  named "$1" | while IFS= read -r path; do
+    if [ -f "$root/$path" ]; then printf '%s %s\n' "$(sum "$root/$path")" "$path"; else printf '%s %s\n' - "$path"; fi
+  done | sha
+}
+# The draft is a new file of its own: nothing that was there before, such as a link, is written to.
 save() {
-  { printf 'v1\n%s\n%s\n%s\n' "$key" "$host" "$1"
+  { [ ! -L "${state%/*}" ] && [ ! -d "$state" ] && draft=$(mktemp "$state.XXXXXXXX" 2>/dev/null); } || { draft=; say "unsaved"; return 0; }
+  { printf 'v2\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$(seen "$1")"
     outputs | while IFS= read -r path; do
       if [ -e "$root/$path" ]; then printf '%s\n' "$path"; fi
     done
-  } >"$state.tmp" 2>/dev/null && mv -f "$state.tmp" "$state" 2>/dev/null || say "unsaved"
+  } >"$draft" 2>/dev/null && mv -f "$draft" "$state" 2>/dev/null || { rm -f "$draft"; say "unsaved"; }
+  draft=
 }
 finished() {
   completed=0
+  evidence=
   [ -f "$state" ] && [ ! -L "$state" ] || return 0
-  { IFS= read -r version; IFS= read -r saved; IFS= read -r machine; IFS= read -r count
-    if [ "$version" = v1 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
+  { IFS= read -r version; IFS= read -r saved; IFS= read -r machine; IFS= read -r count; IFS= read -r evidence
+    if [ "$version" = v2 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
       case "$count" in ''|*[!0-9]*) ;; *) completed=$count ;; esac
       while IFS= read -r path; do [ -e "$root/$path" ] || completed=0; done
     fi
   } <"$state"
-  [ "$completed" -le "$setups" ] || completed=0
+  [ "$completed" -le "$setups" ] && [ "$(seen "$completed")" = "$evidence" ] || completed=0
 }
 )sh";
 } // namespace
@@ -68,6 +80,16 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
     for (const QString& path : plan.config.outputs)
         outputs += QStringLiteral("; printf '%s\\n' ") + quoted(path);
     lines << outputs + QStringLiteral("; }");
+    lines << QStringLiteral("named() { :");
+    for (int i = 0; i < plan.evidence.size(); ++i) {
+        QStringList paths;
+        for (const QString& path : plan.evidence.at(i))
+            paths.append(quoted(path));
+        if (!paths.isEmpty())
+            lines << QStringLiteral("[ \"$1\" -lt %1 ] || printf '%s\\n' ").arg(i + 1) +
+                         paths.join(u' ');
+    }
+    lines << QStringLiteral("}");
     lines << QString::fromLatin1(prelude);
 
     // Everything approved is checked before anything runs.

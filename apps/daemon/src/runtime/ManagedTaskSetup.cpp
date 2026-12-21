@@ -23,10 +23,14 @@ bool terminal(const QJsonObject& task) { return task.value("ended_at").isDouble(
 
 QString titleOf(const setup::SetupPlan& plan) {
     const auto folder = QFileInfo(plan.worktree.root).fileName();
-    const auto title = plan.build && plan.test ? QStringLiteral("Set up, build and test %1")
-                       : plan.build            ? QStringLiteral("Set up and build %1")
-                       : plan.test             ? QStringLiteral("Set up and test %1")
-                                               : QStringLiteral("Set up %1");
+    const auto title = plan.config.setup.isEmpty()
+                           ? (!plan.test   ? QStringLiteral("Build %1")
+                              : plan.build ? QStringLiteral("Build and test %1")
+                                           : QStringLiteral("Test %1"))
+                       : plan.build && plan.test ? QStringLiteral("Set up, build and test %1")
+                       : plan.build              ? QStringLiteral("Set up and build %1")
+                       : plan.test               ? QStringLiteral("Set up and test %1")
+                                                 : QStringLiteral("Set up %1");
     return title.arg(folder).left(200);
 }
 
@@ -126,14 +130,31 @@ void ManagedTaskBridge::setupCommand(const QJsonObject& request, Done done) {
     }
     const auto type = request.value("message_type").toString();
     const auto payload = request.value("payload").toObject();
+    // Trying a job again is about that job's worktree, which the conversation may have left.
+    const auto earlier = payload.value("setup_task_id").toString();
+    QJsonObject recorded;
+    const bool ofConversation = !payload.contains("setup_task_id");
+    if (!ofConversation) {
+        const auto task = ledger_.runtimeTask(earlier);
+        recorded = task.value("execution").toObject().value("worktree_setup").toObject();
+        if (recorded.isEmpty() || task.value("owner_session_id") != session->stored.id) {
+            done(failure("task_not_found", "This conversation has no such setup."));
+            return;
+        }
+    }
     const auto revision = payload.value("expected_context_revision");
-    if (!revision.isUndefined() && revision.toInteger(-1) != session->stored.contextRevision) {
+    if (ofConversation && !revision.isUndefined() &&
+        revision.toInteger(-1) != session->stored.contextRevision) {
         done(failure("stale_context", "The conversation moved to another worktree."));
         return;
     }
-    const auto worktree = QFileInfo(session->stored.worktreePath).canonicalFilePath();
+    const auto worktree = QFileInfo(ofConversation ? session->stored.worktreePath
+                                                   : recorded.value("worktree").toString())
+                              .canonicalFilePath();
     if (worktree.isEmpty()) {
-        done(failure("invalid_worktree", "This conversation's worktree is not on this machine."));
+        done(failure("invalid_worktree",
+                     ofConversation ? "This conversation's worktree is not on this machine."
+                                    : "The worktree of this setup is no longer on this machine."));
         return;
     }
     if (type == "session.setup.status") {
@@ -190,20 +211,26 @@ void ManagedTaskBridge::setupCommand(const QJsonObject& request, Done done) {
     const QPointer<ManagedTaskBridge> guard(this);
     ++setupReadsPending_;
     // Git and file reads stay off the event loop; the answer is checked against the session again.
-    setupReads_.start([guard, wanted, owner, context, type, payload, done = std::move(done)] {
+    setupReads_.start([guard, wanted, owner, context, type, payload, ofConversation,
+                       identity = recorded.value("identity").toString(), done = std::move(done)] {
         auto plan = std::make_shared<setup::SetupPlan>(setup::buildPlan(wanted));
         const auto state = setup::localState(*plan);
         QMetaObject::invokeMethod(
             guard.data(),
-            [guard, plan, state, owner, context, type, payload, done] {
+            [guard, plan, state, owner, context, type, payload, ofConversation, identity, done] {
                 if (!guard)
                     return;
                 --guard->setupReadsPending_;
                 const auto current = guard->host_->sessions_.constFind(owner.sessionId);
                 if (current == guard->host_->sessions_.cend() ||
                     current->stored.generation != owner.generation ||
-                    current->stored.contextRevision != context) {
+                    (ofConversation && current->stored.contextRevision != context)) {
                     done(failure("stale_context", "The conversation moved to another worktree."));
+                    return;
+                }
+                if (!ofConversation && plan->worktree.identity != identity) {
+                    done(failure("invalid_worktree",
+                                 "The worktree of this setup is no longer on this machine."));
                     return;
                 }
                 if (type == "session.setup.start") {

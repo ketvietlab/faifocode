@@ -74,8 +74,12 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/setup/SetupDriver.h
     src/setup/SetupGit.cpp
     src/setup/SetupGit.h
+    src/setup/SetupCommand.cpp
+    src/setup/SetupCommand.h
     src/setup/SetupPlan.cpp
     src/setup/SetupPlan.h
+    src/setup/SetupPlanJson.cpp
+    src/setup/SetupState.cpp
     src/setup/SetupYaml.cpp
     src/setup/SetupYaml.h
     src/runtime/SessionHostManagedTasks.cpp

@@ -29,15 +29,15 @@ struct PlanFile final {
     enum class State {
         Present, // approved with this content
         Absent,  // approved as not being there yet
-        Ignored, // Git ignores it and it does not go to a Runner: named, never vouched for
+        Ignored, // Git ignores it and it does not go to a Runner: named, not checked there
     };
     QString path; // below the worktree's root
     State state{State::Absent};
     QString sha256;
     QList<int> steps;  // steps whose command names it
     bool input{false}; // listed in setup.files
-    // Made by the setup: ignored by Git or below an output, and no listed input. It is approved
-    // as it is before the run, and a step of the run may change it.
+    // Ignored by Git or below an output, and no listed input: the setup may make it. It is
+    // approved as it is before the run, and a step of the run may change it.
     bool product{false};
     bool operator==(const PlanFile&) const = default;
 };
@@ -55,6 +55,9 @@ struct SetupPlan final {
     // The canonical directory of each step, below the root; "." is the root.
     QStringList directories;
     QList<PlanFile> files;
+    // For each setup step, every path its command can name, there or not. Their content when the
+    // step finished is part of its evidence, so a script changed later is not taken for done.
+    QList<QStringList> evidence;
     std::optional<QStringList> labels;
     bool build{false};
     bool test{false};
@@ -89,8 +92,5 @@ struct SetupState final {
 };
 // The setup steps that finished on this machine and still count for `plan`.
 [[nodiscard]] SetupState localState(const SetupPlan& plan);
-
-// The words of a shell command that can name a file: no options, URLs or expansions.
-[[nodiscard]] QStringList commandWords(const QString& command);
 
 } // namespace faifocode::daemon::setup

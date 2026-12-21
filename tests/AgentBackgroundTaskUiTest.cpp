@@ -338,6 +338,8 @@ void AgentWorkspaceViewTest::managedTaskWaitIsShown() {
     QSignalSpy setupRequested(&view, &faifocode::AgentWorkspaceView::worktreeSetupRequested);
     QVERIFY(QMetaObject::invokeMethod(again, "clicked"));
     QCOMPARE(setupRequested.size(), 1);
+    // It names its job: the conversation may work in another worktree by now.
+    QCOMPARE(setupRequested.first().first().toString(), QStringLiteral("job"));
 
     // A job stopping toward cancellation wakes no one (ADR 0127): the pane says so.
     auto cancelling = task("job", "stopping");

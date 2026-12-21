@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QLabel>
+#include <QLayout>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -26,9 +27,14 @@ struct Daemon {
     QString digestSuffix;
     QString previewError;
     int completed{0};
+    bool hasSetup{true};
+    bool hasBuild{true};
+    QString brokenBase;  // the branch `problem` is about; empty for every branch
+    bool release{false}; // another branch to choose
     QList<QJsonObject> previews;
     QList<QJsonObject> starts;
     QList<QJsonObject> stops;
+    QList<QJsonObject> statuses;
 
     [[nodiscard]] QJsonObject preview(const QJsonObject& asked) const {
         QJsonArray steps{QJsonObject{{"section", "setup"},
@@ -40,6 +46,8 @@ struct Daemon {
                                      {"command", "sh scripts/generate.sh"},
                                      {"directory", "."}}};
         const bool build = asked.value("build").toBool();
+        if (!hasSetup)
+            steps = {};
         if (build)
             steps.append(QJsonObject{{"section", "build"},
                                      {"name", "Build the app"},
@@ -50,16 +58,30 @@ struct Daemon {
                                {"label", "main"},
                                {"reason", "recorded"},
                                {"commit", "0123456789abcdef"}};
+        const QJsonObject other{{"ref", "refs/heads/release"},
+                                {"label", "release"},
+                                {"reason", "main_checkout"},
+                                {"commit", "fedcba9876543210"}};
+        const auto base = asked.value("base_ref") == other.value("ref") && release ? other : main;
+        const auto problem =
+            this->problem.isEmpty() || brokenBase.isEmpty() || base.value("ref") == brokenBase
+                ? this->problem
+                : QJsonObject();
+        const auto code = problem.value("code").toString();
+        const auto state = code == "config_missing"   ? "missing"
+                           : code == "config_invalid" ? "invalid"
+                                                      : "ready";
         QJsonObject reply{
             {"ok", true},
             {"worktree_path", "/work/app-feature"},
             {"branch", "feature/login"},
             {"context_revision", 3},
             {"machine", "studio"},
-            {"config", QJsonObject{{"path", ".faifocode/worktree.yaml"}, {"base", main}}},
-            {"base_candidates", QJsonArray{main}},
-            {"has_setup", true},
-            {"has_build", true},
+            {"config",
+             QJsonObject{{"path", ".faifocode/worktree.yaml"}, {"state", state}, {"base", base}}},
+            {"base_candidates", release ? QJsonArray{main, other} : QJsonArray{main}},
+            {"has_setup", hasSetup},
+            {"has_build", hasBuild},
             {"has_test", false},
             {"build", build},
             {"test", false},
@@ -77,6 +99,10 @@ struct Daemon {
                  : QString()}};
         if (!problem.isEmpty())
             reply.insert("problem", problem);
+        else if (!hasSetup && !build) {
+            reply.insert("problem", QJsonObject{{"code", "no_setup"}, {"message", "No setup."}});
+            reply.insert("digest", QString());
+        }
         if (!job.isEmpty())
             reply.insert("job", job);
         return reply;
@@ -97,6 +123,7 @@ struct Daemon {
                 job.insert("state", "stopping");
                 done({{"ok", true}}, {});
             } else {
+                statuses.append(payload);
                 done({{"ok", true}, {"job", job}}, {});
             }
         };
@@ -330,6 +357,78 @@ class WorktreeSetupDialogTest final : public QObject {
         button("worktreeSetupReload")->click();
         QVERIFY(shown("worktreeSetupHere"));
     }
+    // The branch that was picked first may lack what another one has.
+    void anotherBranchCanBeChosenWhenOneHasNoUsableConfiguration() {
+        for (const auto* code : {"config_missing", "config_invalid"}) {
+            Daemon daemon;
+            daemon.release = true;
+            daemon.problem = {{"code", code}, {"message", "Not on main."}};
+            daemon.brokenBase = "refs/heads/main";
+            open(daemon);
+            QVERIFY(!shown("worktreeSetupHere"));
+            QVERIFY(shown("worktreeSetupBase"));
+            if (code == QLatin1String("config_missing"))
+                look("9-another-branch");
+            auto* base = find<QComboBox>(*window_, "worktreeSetupBase");
+            QCOMPARE(base->currentText(), QStringLiteral("main"));
+            base->setCurrentIndex(1);
+            emit base->activated(1);
+            QCOMPARE(daemon.previews.last().value("base_ref").toString(),
+                     QStringLiteral("refs/heads/release"));
+            QVERIFY(shown("worktreeSetupHere"));
+            button("worktreeSetupHere")->click();
+            QCOMPARE(base->currentText(), QStringLiteral("release"));
+            QVERIFY(find<QLabel>(*window_, "worktreeSetupSource")->text().contains("fedcba987"));
+            cleanup();
+            init();
+        }
+    }
+    void aConfigurationWithOnlyABuildOffersIt() {
+        Daemon daemon;
+        daemon.hasSetup = false;
+        open(daemon);
+        QVERIFY(shown("worktreeSetupHere"));
+        QVERIFY(shown("worktreeSetupBuild"));
+        QCOMPARE(button("worktreeSetupBuild")->text(), QStringLiteral("Build"));
+        button("worktreeSetupHere")->click();
+        QVERIFY(!shown("worktreeSetupCommands"));
+        QVERIFY(!button("worktreeSetupStart")->isEnabled());
+        look("10-only-a-build");
+        button("worktreeSetupBuild")->click();
+        QVERIFY(find<faifo::TextArea>(*window_, "worktreeSetupCommands")
+                    ->text()
+                    .contains("npm run build"));
+        button("worktreeSetupRead")->click();
+        QCOMPARE(button("worktreeSetupStart")->text(), QStringLiteral("Approve and run"));
+        button("worktreeSetupStart")->click();
+        QCOMPARE(daemon.starts.first().value("build").toBool(), true);
+    }
+    void aBuildThatAnotherBranchLacksIsDropped() {
+        Daemon daemon;
+        open(daemon);
+        button("worktreeSetupHere")->click();
+        button("worktreeSetupBuild")->click();
+        daemon.hasBuild = false;
+        button("worktreeSetupHere")->click();
+        QVERIFY(!button("worktreeSetupBuild")->isChecked());
+        QCOMPARE(daemon.previews.last().value("build").toBool(), false);
+    }
+    // Every request names the job it was opened for.
+    void tryingAJobAgainStaysWithThatJob() {
+        Daemon daemon;
+        daemon.job = {{"task_id", "newer"}, {"state", "running"}, {"live", true}};
+        open(daemon, {}, "earlier");
+        button("worktreeSetupStop")->click();
+        daemon.job = {{"task_id", "newer"}, {"state", "cancelled"}, {"live", false}};
+        QTRY_VERIFY_WITH_TIMEOUT(shown("worktreeSetupHere"), 10000);
+        button("worktreeSetupHere")->click();
+        button("worktreeSetupRead")->click();
+        button("worktreeSetupStart")->click();
+        QCOMPARE(daemon.starts.size(), 1);
+        QVERIFY(!daemon.statuses.isEmpty());
+        for (const auto& sent : daemon.previews + daemon.starts + daemon.stops + daemon.statuses)
+            QCOMPARE(sent.value("setup_task_id").toString(), QStringLiteral("earlier"));
+    }
     void aDaemonThatCannotAnswerIsSaidWithARetry() {
         Daemon daemon;
         daemon.previewError = "Start a conversation before choosing its execution worktree.";
@@ -353,10 +452,11 @@ class WorktreeSetupDialogTest final : public QObject {
                 {"pinned", true},
                 {"paired_with_this_machine", true}};
     }
-    void open(Daemon& daemon, const QJsonArray& runners = {}) {
+    void open(Daemon& daemon, const QJsonArray& runners = {}, const QString& taskId = {}) {
         started_ = 0;
         faifocode::showWorktreeSetupDialog(window_.get(), daemon.request(),
-                                           Daemon::runners(runners), [this] { ++started_; });
+                                           Daemon::runners(runners), taskId,
+                                           [this] { ++started_; });
         QVERIFY(find<faifo::Dialog>(*window_, "worktreeSetupDialog")->isVisible());
     }
     // Both themes on the open dialog: its text follows, and it scrolls only when the window is
@@ -381,11 +481,47 @@ class WorktreeSetupDialogTest final : public QObject {
                 return {};
             };
             QTRY_COMPARE(behind(), QString());
+            // The dialog fits what it shows: no text or button is cut off.
+            const auto cut = [&]() -> QString {
+                for (const auto* label : dialog->card()->findChildren<QLabel*>()) {
+                    if (!label->isVisible() || label->text().isEmpty())
+                        continue;
+                    const int needed = label->hasHeightForWidth()
+                                           ? label->heightForWidth(label->width())
+                                           : label->sizeHint().height();
+                    if (label->height() < needed)
+                        return QStringLiteral("text %1: %2 of %3")
+                            .arg(label->text())
+                            .arg(label->height())
+                            .arg(needed);
+                }
+                for (const auto* each : dialog->card()->findChildren<QAbstractButton*>()) {
+                    QSize needed = each->minimumSizeHint();
+                    if (each->hasHeightForWidth())
+                        needed.setHeight(each->heightForWidth(each->width()));
+                    if (each->isVisible() &&
+                        (each->width() < needed.width() || each->height() < needed.height()))
+                        return QStringLiteral("button %1: %2x%3 of %4x%5")
+                            .arg(each->text())
+                            .arg(each->width())
+                            .arg(each->height())
+                            .arg(needed.width())
+                            .arg(needed.height());
+                }
+                return {};
+            };
+            QTRY_COMPARE(cut(), QString());
             const auto* scroll = dialog->card()->findChild<QScrollArea*>();
             QVERIFY(scroll);
-            QVERIFY2(scroll->verticalScrollBar()->maximum() == 0 ||
-                         dialog->card()->height() > window_->height() - 80,
-                     qPrintable(name));
+            QTRY_VERIFY2(scroll->verticalScrollBar()->maximum() == 0 ||
+                             dialog->card()->height() > window_->height() - 80,
+                         qPrintable(name));
+            // Nor is it taller than that.
+            const auto spare = [&] {
+                return scroll->viewport()->height() -
+                       scroll->widget()->layout()->heightForWidth(scroll->viewport()->width());
+            };
+            QTRY_VERIFY2(spare() <= 1, qPrintable(QStringLiteral("%1: %2").arg(name).arg(spare())));
             if (!dir.isEmpty()) {
                 QDir().mkpath(dir);
                 QVERIFY(window_->grab().save(

@@ -309,7 +309,7 @@ void MainWindow::createConversationWorktree(const QString& repository, const qin
             });
 }
 
-void MainWindow::showWorktreeSetup() {
+void MainWindow::showWorktreeSetup(const QString& taskId) {
     if (agentManager_ == nullptr || agentWorkspace_ == nullptr ||
         refuseOnMachine(tr("Setting up a worktree")))
         return;
@@ -325,7 +325,7 @@ void MainWindow::showWorktreeSetup() {
             }
             agentManager_->executionWorktreeCommand(path, type, payload, std::move(callback));
         },
-        runners::daemonRequester(accountDaemon()));
+        runners::daemonRequester(accountDaemon()), taskId);
 }
 
 void MainWindow::moveConversationToCreatedWorktree(const QString& worktreePath,

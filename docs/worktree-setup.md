@@ -10,7 +10,9 @@ security properties are in the
 ## Open it
 
 In a conversation, from the worktree's menu in the sidebar, or from **Repository & worktree**.
-The setup belongs to the worktree the conversation works in now. A conversation needs its first
+The setup belongs to the worktree the conversation works in now. **Try again…** on a setup in the
+background tasks is about that setup's worktree instead, also after the conversation moved on; it
+is refused once that worktree is gone. A conversation needs its first
 message before it can run a setup, and a read-only conversation cannot run one.
 
 ## The file
@@ -61,8 +63,8 @@ with the line they are on, as is an unknown key.
 The file is read from the branch the worktree starts from, not from the worktree. Editing it in
 the worktree changes nothing until it reaches that branch. FaifoCode uses, in this order, the
 branch chosen when it created the worktree, the default branch of `origin`, and the branch of
-the main checkout. The dialog names the branch and commit and lets you choose another of them.
-It does not fetch.
+the main checkout. The dialog names the branch and commit and lets you choose another of them,
+also when the first has no usable file. It does not fetch.
 
 The commands themselves run on the worktree's files as they are, so a script such as
 `scripts/generate.sh` is the worktree's own version.
@@ -75,8 +77,15 @@ scripts the commands name (`sh scripts/generate.sh`, `./build.sh`), and of `pack
 `Makefile` or a `justfile` when a command uses its tool. When any of it changes, also while the
 run waits for its turn, nothing runs and FaifoCode asks again.
 
-A script that starts other scripts, and what a package manager downloads, are not followed. List
-a file in `setup.files` when a change to it should ask again. Approved commands run with the
+Quotes, `sh -c '…'`, `$PWD`, `$HOME` and a `cd` or `make -C` to another folder are followed. A
+script, a program, an input or an output outside the worktree is refused, by an absolute path,
+through `..` or through a link: copy it into the worktree. Installed tools such as
+`/usr/bin/env` and `/dev/null` may be named. On a Runner a script or program at another absolute
+path is refused as well, since it cannot be read from here.
+
+A path that holds another variable or a pattern (`"$DIR/x.sh"`, `scripts/*.sh`), a script that
+starts other scripts, and what a package manager downloads are not followed. List a file in
+`setup.files` when a change to it should ask again. Approved commands run with the
 access of your account, or of the Runner's user: approval is not a sandbox.
 
 ## On this machine
@@ -86,7 +95,8 @@ so. Its state, output and **Stop** are in the background tasks of the conversati
 it, and opening **Set up or test…** in any conversation of that worktree shows it too.
 
 A step that fails stops the rest. Trying again goes on at that step while the configuration, the
-files and the outputs are the same; choose **Run every setup step again** to start over. Build
+files, the outputs and the scripts of the finished steps are the same, whether or not Git ignores
+them; choose **Run every setup step again** to start over. Build
 and test always run again.
 
 Local setups need macOS or Linux: background commands are not available on Windows yet.
@@ -98,6 +108,7 @@ has not done so for this worktree and these inputs, then builds and tests as cho
 job. The worktree on your machine stays as it is. While no Runner is free the job waits; it never
 runs on your machine instead. Another Runner, or one that lost its files, sets up again.
 
-A file that Git ignores is not in the snapshot. The dialog names those the commands use. The
+A file that Git ignores is not in the snapshot. The dialog names those the commands use. One that
+`setup.files` lists still counts: a change to it here asks again and sets up again there. The
 Runner keeps the setup's progress in `.faifocode/.setup-state` of its own copy, so that path must
 not exist in the worktree.

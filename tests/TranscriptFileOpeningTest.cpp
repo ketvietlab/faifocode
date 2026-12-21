@@ -350,7 +350,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QVERIFY(git(worktree, {"init", "-b", "main"}));
         QVERIFY(git(worktree, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
                                "commit", "--allow-empty", "-m", "Fixture"}));
-        QVERIFY(git(worktree, {"worktree", "add", "-b", "linked", linked}));
+        QVERIFY(git(worktree, {"worktree", "add", "-b", "linked-branch", linked}));
         const QString planName = QStringLiteral("Kế hoạch #1.md");
         const QString fileName = "example.txt";
         const QString parenName = "guide(v2).txt";
@@ -799,6 +799,21 @@ class TranscriptFileOpeningTest final : public QObject {
         QTRY_VERIFY(switchAnswered);
         QVERIFY2(switched, qPrintable(switchError));
         QTRY_COMPARE(agent->executionPath(), QFileInfo(linked).canonicalFilePath());
+        QTRY_COMPARE(agent->property("executionBranch").toString(),
+                     QStringLiteral("linked-branch"));
+        // Reading a worktree's setup leaves the conversation's place and branch as they are.
+        QSignalSpy moved(manager, &faifocode::AgentSessionManager::executionContextChanged);
+        for (const auto* type : {"session.setup.preview", "session.setup.status"}) {
+            bool read = false;
+            manager->executionWorktreeCommand(agent->activePath(), type, {},
+                                              [&](const QJsonObject& reply, const QString&) {
+                                                  read = reply.value("ok").toBool();
+                                              });
+            QTRY_VERIFY2(read, type);
+        }
+        for (const auto& change : std::as_const(moved))
+            QCOMPARE(change.at(2).toString(), QStringLiteral("linked-branch"));
+        QCOMPARE(agent->property("executionBranch").toString(), QStringLiteral("linked-branch"));
         checkOpen(window, agent, "Relative file", sourcePath, 2, true);
         checkOpen(window, agent, "Parentheses", parenPath, 1, true);
         checkOpen(window, agent, absoluteLink, sourcePath, 3);

@@ -1,0 +1,60 @@
+// Which setup steps finished here and still count: the C++ side of the file SetupDriver writes.
+#include "setup/SetupPlan.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+
+namespace faifocode::daemon::setup {
+namespace {
+// As the driver's `seen`: a line for every path the first `steps` setup steps can name.
+QString evidenceDigest(const SetupPlan& plan, const int steps) {
+    const QDir root(plan.worktree.root);
+    QCryptographicHash all(QCryptographicHash::Sha256);
+    for (const QStringList& paths : plan.evidence.first(steps))
+        for (const QString& path : paths) {
+            QByteArray found("-");
+            if (const QString target = root.filePath(path); QFileInfo(target).isFile()) {
+                QFile file(target);
+                QCryptographicHash content(QCryptographicHash::Sha256);
+                found = file.open(QIODevice::ReadOnly) && content.addData(&file)
+                            ? content.result().toHex()
+                            : QByteArray();
+            }
+            all.addData(found + ' ' + path.toUtf8() + '\n');
+        }
+    return QString::fromLatin1(all.result().toHex());
+}
+
+} // namespace
+
+QString localStatePath(const WorktreeFacts& worktree) {
+    return QDir(worktree.gitDirectory).filePath(QStringLiteral("faifocode-setup"));
+}
+
+// The lines SetupDriver writes: v2, the key, the machine, the finished steps, the digest of what
+// those steps' commands name, then every output that was there.
+SetupState localState(const SetupPlan& plan) {
+    SetupState state{0, plan.setupSteps()};
+    if (!plan.ok() || plan.remote())
+        return state;
+    QFile file(localStatePath(plan.worktree));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024)
+        return state;
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(u'\n');
+    if (lines.size() < 6 || lines.at(0) != u"v2" || lines.at(1) != plan.setupKey)
+        return state;
+    const QDir root(plan.worktree.root);
+    for (const QString& path : lines.sliced(5))
+        if (!path.isEmpty() && !QFileInfo::exists(root.filePath(path)))
+            return state;
+    bool number = false;
+    const int completed = lines.at(3).toInt(&number);
+    if (number && completed >= 0 && completed <= state.total &&
+        lines.at(4) == evidenceDigest(plan, completed))
+        state.completed = completed;
+    return state;
+}
+
+} // namespace faifocode::daemon::setup

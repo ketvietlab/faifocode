@@ -94,7 +94,7 @@ ColumnLayout {
         text: "Try again…"
         controlSize: FaifoTheme.ControlSize.Small
         enabled: !taskBar.offline
-        onClicked: agentHost.requestWorktreeSetup()
+        onClicked: agentHost.requestWorktreeSetup(row.modelData.task_id)
     }
     Text {
         objectName: "backgroundTaskActionError_" + row.modelData.task_id
