@@ -77,15 +77,8 @@ struct Run final {
     // the team's own checkout, which every request prepares first.
     QString teamLeader(const QString& provider, const bool inGit) {
         const QString path = inGit ? repository() : fixture.directory.path();
-        if (inGit) {
-            const auto git = [&path](const QStringList& arguments) {
-                return QProcess::execute("git", QStringList{"-C", path} + arguments) == 0;
-            };
-            if (!QDir().mkpath(path) || !git({"init", "-q", "-b", "integration"}) ||
-                !git({"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
-                      "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "start"}))
-                return {};
-        }
+        if (inGit && !seedRepository(path))
+            return {};
         const auto created = fixture.host->handleCommand(
             agent_test::request(
                 "team.create",
@@ -111,8 +104,16 @@ struct Run final {
         }
         return {};
     }
-    QString repository() const {
-        return QDir(QFileInfo(fixture.directory.path()).canonicalFilePath()).filePath("repository");
+    QString repository(const QString& name = QStringLiteral("repository")) const {
+        return QDir(QFileInfo(fixture.directory.path()).canonicalFilePath()).filePath(name);
+    }
+    static bool seedRepository(const QString& path) {
+        const auto git = [&path](const QStringList& arguments) {
+            return QProcess::execute("git", QStringList{"-C", path} + arguments) == 0;
+        };
+        return QDir().mkpath(path) && git({"init", "-q", "-b", "integration"}) &&
+               git({"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+                    "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "start"});
     }
     bool turn(const QString& provider, const QString& prompt, QString& session) {
         const int before = session.isEmpty() ? 0 : fixture.count(session, "turn.completed");
@@ -577,13 +578,13 @@ class ManualCompactionTest final : public QObject {
     }
 
     // A leader in a Git repository compacts once its checkout is ready, also when preparing it
-    // moved the leader back from another one. The post-turn compaction does not stand in for it.
+    // moves the leader to the team's new repository. No post-turn compaction stands in for it.
     void aLeaderInAGitCheckoutCompacts_data() {
         QTest::addColumn<QString>("provider");
         QTest::addColumn<bool>("moved");
         for (const QString provider : {"codex", "claude"}) {
             QTest::newRow(qPrintable(provider)) << provider << false;
-            QTest::newRow(qPrintable(provider + " moved back")) << provider << true;
+            QTest::newRow(qPrintable(provider + " while its checkout moves")) << provider << true;
         }
     }
     void aLeaderInAGitCheckoutCompacts() {
@@ -596,17 +597,7 @@ class ManualCompactionTest final : public QObject {
         const auto before = run.stored(leader);
         QVERIFY(before.worktreePath != run.repository());
         const int sent = run.sent(provider);
-        if (moved) {
-            const auto switched = run.fixture.host->handleCommand(
-                agent_test::request("session.worktree.switch",
-                                    {{"worktree_path", run.repository()},
-                                     {"expected_context_revision", before.contextRevision}},
-                                    leader, 1),
-                "desktop-test");
-            QVERIFY2(switched.value("ok").toBool(), qPrintable(agent_test::text(switched)));
-            QCOMPARE(run.stored(leader).worktreePath, run.repository());
-        }
-        const qint64 revision = run.stored(leader).contextRevision;
+        const qint64 revision = before.contextRevision;
 
         // The client may not name a checkout either: the preparation does not let it through.
         const auto refused = run.deferred(
@@ -616,6 +607,17 @@ class ManualCompactionTest final : public QObject {
         QCOMPARE(refused.value("error_code"), QJsonValue("invalid_payload"));
         QCOMPARE(run.sent(provider), sent);
 
+        if (moved) {
+            const QString next = run.repository("next");
+            QVERIFY(Run::seedRepository(next));
+            const auto changed = run.fixture.agents(leader, "agents.team_repository_set",
+                                                    {{"repository", next},
+                                                     {"integration_branch", "integration"},
+                                                     {"reason", "The work moved here."}});
+            QVERIFY2(changed.value("ok").toBool(), qPrintable(agent_test::text(changed)));
+            // The move is still being prepared: the request names the context before it.
+            QCOMPARE(run.stored(leader).contextRevision, revision);
+        }
         const auto result =
             run.deferred("session.compact",
                          {{"expected_context_revision", revision}, {"provider", provider}}, leader);
@@ -631,7 +633,7 @@ class ManualCompactionTest final : public QObject {
         QCOMPARE(run.sent(provider), sent + 1);
         const auto after = run.stored(leader);
         QCOMPARE(after.threadId, before.threadId);
-        QCOMPARE(after.worktreePath, before.worktreePath);
+        QCOMPARE(after.worktreePath != before.worktreePath, moved);
         QCOMPARE(after.contextRevision, moved ? revision + 1 : revision);
     }
 
