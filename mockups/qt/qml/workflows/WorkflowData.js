@@ -250,7 +250,7 @@ var worktrees = [
     { id: "w-gpx", repo: "cinder-trail-lab", machine: mac, branch: "chore/gpx-fixtures", path: "/workspace/cinder-trail-lab-gpx",
       gb: 0.8, days: 36, active: "5 weeks ago", agent: "" },
     { id: "w-journal", repo: "cinder-trail-lab", machine: linux, branch: "feat/journal-storage", path: "/srv/work/cinder-trail-lab-journal",
-      gb: 7.4, days: 2, active: "2 days ago", agent: "6188" }
+      gb: 7.4, days: 2, active: "2 days ago", agent: "6188", unpushed: 1 }
 ]
 // Found when cleanup checks each worktree again, after the preview.
 var changedSincePreview = { "w-sync-timeout": { uncommitted: 1 } }

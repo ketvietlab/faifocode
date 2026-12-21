@@ -39,16 +39,12 @@ Basic.ApplicationWindow {
         "connections/expired", "connections/sign-in", "settings", "settings/typography", "settings/account",
         "settings/browser", "settings/computer", "settings/providers", "settings/archived",
         "settings/updates", "settings/storage", "workspace/storage-warning", "atlas", "atlas/sync", "mobile-picker", "workspace/compact",
-        // The review, attention, pull request, worktree and rewind flows (workflows/WorkflowStore).
-        "workspace/review", "workspace/review-drafts", "workspace/review-changed", "workspace/review-failed",
-        "workspace/review-unconfirmed", "workspace/review-sent",
-        "attention", "attention/offline", "attention/reconnected", "attention/empty",
         // Provider setup (Fixtures.providerSetup): the provider cannot start a turn, or ended one.
         "workspace/setup-cli-missing", "workspace/setup-cli-outdated", "workspace/setup-signed-out",
         "workspace/setup-claude-signed-out", "workspace/setup-sidecar-missing", "workspace/setup-expired",
         "workspace/setup-key-rejected", "workspace/setup-limit", "workspace/setup-capacity",
         "workspace/setup-plan-blocked", "settings/providers-setup"
-    ]
+    ].concat(navigator.screenIds)
     // One store for those flows, so what happens in one shows in the others.
     readonly property WorkflowStore flows: WorkflowStore {}
     Connections {
@@ -454,6 +450,8 @@ Basic.ApplicationWindow {
 
     function showScreen(id) {
         schedules.hide()
+        createWorktreeDialog.close()
+        worktrees.closeDialogs()
         scheduledTranscript = false
         jobState = ""
         workspace.decisionFixture = ""
@@ -493,6 +491,10 @@ Basic.ApplicationWindow {
         }
         if (name === "attention")
             flows.load("attention", state)
+        if (name === "worktrees") {
+            flows.load("resources", state)
+            Qt.callLater(() => worktrees.showState(state))
+        }
         if (name === "workspace" && state.startsWith("pull-requests")) {
             setCompact(false)
             const number = state === "pull-requests-empty" ? "9410"
@@ -757,6 +759,7 @@ Basic.ApplicationWindow {
             FaifoMenuItem { text: "Chat View"; onTriggered: app.openView("chat") }
             FaifoMenuItem { text: "Connections"; onTriggered: app.showScreen("connections") }
             FaifoMenuItem { text: "Attention"; iconName: "view-list"; onTriggered: navigator.openInbox("", "") }
+            FaifoMenuItem { text: "Worktrees"; iconName: "folder"; onTriggered: navigator.openWorktrees("") }
             FaifoMenuSeparator {}
             FaifoMenuItem { text: "Schedules…"; shortcut: "⇧⌘J"; iconName: "clock"; onTriggered: app.openSchedules() }
         }
@@ -812,7 +815,7 @@ Basic.ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: ["workspace", "editor", "changes", "connections", "settings",
-                               "atlas", "mobile-picker", "teams", "brand", "attention"].indexOf(app.screen)
+                               "atlas", "mobile-picker", "teams", "brand", "attention", "worktrees"].indexOf(app.screen)
 
                 WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
                 EditorScreen { id: editor; window: app }
@@ -824,6 +827,7 @@ Basic.ApplicationWindow {
                 TeamsScreen { id: teams; window: app }
                 BrandScreen { }
                 AttentionScreen { window: app }
+                WorktreesScreen { id: worktrees; window: app }
             }
         }
     }
@@ -859,6 +863,10 @@ Basic.ApplicationWindow {
         onActivated: item => {
             if (item.id.startsWith("file:")) {
                 app.openFile(item.title)
+                return
+            }
+            if (item.id.startsWith("flow:")) {
+                navigator.openCommand(item.id.slice(5))
                 return
             }
             app.showScreen(item.screen)
@@ -899,43 +907,8 @@ Basic.ApplicationWindow {
     }
 
     // Worktrees are made where a conversation needs one: Repository & worktree → Create
-    // worktree, or the New conversation card. There is no Worktrees screen.
-    FaifoDialog {
-        id: createWorktreeDialog
-        title: "Create worktree"
-        FaifoFieldRow {
-            width: parent.width
-            label: "Branch name"
-            help: "A new folder next to the repository: cinder-trail-<name>."
-            FaifoTextField { id: createWorktreeName; width: parent.width; placeholderText: "feature/settings-search" }
-        }
-        FaifoFieldRow {
-            width: parent.width
-            label: "Start from"
-            FaifoSelect { width: parent.width; model: ["develop", "integration", "main"] }
-        }
-        // The picker belongs to a conversation, so the new worktree is that conversation's.
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "This conversation moves to the new worktree from its next turn."
-            color: FaifoTheme.t.textSecondary
-            font.family: FaifoTheme.fontFamily
-            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
-            lineHeight: 1.4
-        }
-        actions: [
-            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: createWorktreeDialog.reject() },
-            FaifoButton {
-                text: "Create"
-                variant: FaifoTheme.ButtonVariant.Primary
-                onClicked: {
-                    createWorktreeDialog.accept()
-                    app.notify("Next turn: " + (createWorktreeName.text || "feature/settings-search"))
-                }
-            }
-        ]
-    }
+    // worktree, a repository's menu or the New conversation card.
+    CreateWorktreeDialog { id: createWorktreeDialog; window: app }
 
     FaifoDialog {
         id: renameDialog

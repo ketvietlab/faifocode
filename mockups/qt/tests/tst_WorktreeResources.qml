@@ -6,7 +6,7 @@ import "../qml/workflows"
 TestCase {
     name: "WorktreeResources"
     WorktreeResourceModel { id: resources }
-    function init() { resources.load("") }
+    function init() { resources.load(""); resources.offline = ({}) }
     function ids(list) { return list.map(w => w.id).sort() }
     function test_every_kept_worktree_says_why() {
         const reason = id => resources.reasonFor(resources.worktrees.find(w => w.id === id))
@@ -15,6 +15,8 @@ TestCase {
         verify(reason("w-queued-uploads").includes("#421"))
         verify(reason("w-trail-picker").includes("not committed"))
         verify(reason("w-docs").includes("only here"))
+        verify(reason("w-journal").includes("only here"))
+        resources.offline = { "Linux · cinder-build": "14:02" }
         verify(reason("w-journal").includes("offline"))
         compare(reason("w-restore-note"), "")
     }

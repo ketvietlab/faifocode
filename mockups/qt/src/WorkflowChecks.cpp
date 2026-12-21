@@ -2,6 +2,7 @@
 #include "WorkflowChecks.h"
 
 #include <QJSValue>
+#include <QPointer>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -54,6 +55,28 @@ class Driver {
         if (passed())
             clickAt(item, {item->width() / 2, item->height() / 2}, {});
     }
+    // Clicks the button with this text inside a named item, such as a banner's action.
+    void clickButton(const char* container, const char* text) {
+        waitFor(container);
+        const auto button = [&]() -> QQuickItem* {
+            auto* root = find(container);
+            return root ? findButton(root, QString::fromUtf8(text)) : nullptr;
+        };
+        waitUntil([&] { return button() != nullptr; }, text);
+        if (!passed())
+            return;
+        reveal(button());
+        const auto* item = button();
+        clickAt(item, {item->width() / 2, item->height() / 2}, {});
+    }
+    bool enabled(const char* name) const {
+        const auto* item = find(name);
+        return item && item->isEnabled();
+    }
+    QString text(const char* name) const {
+        const auto* item = find(name);
+        return item ? item->property("text").toString() : QString();
+    }
     void clickLine(const char* name, int line, Qt::KeyboardModifiers modifiers = {}) {
         waitFor(name);
         if (!passed())
@@ -103,8 +126,32 @@ class Driver {
     }
 
   private:
-    // Scrolls the item into view: every flickable around it moves until its centre shows.
-    void reveal(QQuickItem* item) {
+    static QQuickItem* findButton(QQuickItem* root, const QString& text) {
+        if (!root->isVisible())
+            return nullptr;
+        if (root->inherits("QQuickAbstractButton") && root->property("text").toString() == text)
+            return root;
+        for (auto* child : root->childItems())
+            if (auto* match = findButton(child, text))
+                return match;
+        return nullptr;
+    }
+    // Scrolls the item into view, again while the layout still moves it.
+    void reveal(const QPointer<QQuickItem>& item) {
+        QPointF last(-1, -1);
+        for (int pass = 0; item && pass < 10; ++pass) {
+            QTest::qWait(20);
+            if (!item)
+                return;
+            scrollTo(item);
+            const QPointF now = item->mapToScene({0, 0});
+            if (now == last)
+                return;
+            last = now;
+        }
+    }
+    // Every flickable around the item moves until its centre shows.
+    static void scrollTo(const QQuickItem* item) {
         for (auto* parent = item->parentItem(); parent; parent = parent->parentItem()) {
             if (!parent->inherits("QQuickFlickable"))
                 continue;
@@ -115,7 +162,6 @@ class Driver {
             const qreal centre = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
             parent->setProperty("contentY", qBound(0.0, centre - parent->height() / 2, most));
         }
-        QTest::qWait(30);
     }
     void clickAt(const QQuickItem* item, QPointF position, Qt::KeyboardModifiers modifiers) {
         QTest::mouseClick(m_window, Qt::LeftButton, modifiers, item->mapToScene(position).toPoint(),
@@ -261,6 +307,158 @@ void checkAttentionOffline(Driver& d) {
     d.waitFor("attentionCardQ-6188", false);
 }
 
+// Watching a pull request until it merges, then cleaning up the worktree it leaves.
+void checkWatch(Driver& d) {
+    const auto events = [&d](int count) {
+        for (int i = 0; i < count; ++i)
+            d.ask("watch", "it.next_(418)");
+        QTest::qWait(30);
+    };
+    d.click("watchOn418");
+    events(2);
+    d.require(d.ask("watch", "it.of(418).fixTurns").toInt() == 1, "a repeated event costs nothing");
+    events(2);
+    d.require(d.ask("watch", "it.turns(418)").toInt() == 1, "a late event costs nothing");
+    d.click("watchPause418");
+    events(1);
+    d.require(d.ask("watch", "it.of(418).commentTurns").toInt() == 0, "paused wakes nobody");
+    d.click("watchResume418");
+    events(2);
+    d.require(d.ask("watch", "it.of(418).fixTurns").toInt() == 3, "fix turns");
+    events(1);
+    d.waitUntil([&] { return d.text("watchStatus418") == QStringLiteral("Turn limit reached"); },
+                "turn limit");
+    d.click("watchOnce418");
+    d.require(d.ask("watch", "it.of(418).extraTurns === 1 && it.status(418) === 'limit'").toBool(),
+              "one more turn by hand");
+    d.click("watchTakeOver418");
+    d.click("watchHandBack418");
+    d.require(d.ask("watch", "it.status(418)").toString() == QStringLiteral("limit"),
+              "handing back does not refill the turns");
+    events(1);
+    d.waitUntil([&] { return d.text("watchStatus418") == QStringLiteral("You have it"); },
+                "a push takes over");
+    events(3);
+    d.require(d.ask("watch", "it.turns(418)").toInt() == 4, "no turn after the takeover");
+
+    d.click("watchWorktrees418");
+    d.require(d.screen() == QStringLiteral("worktrees"), "from the merge to its worktree");
+    d.click("worktreeCheck-w-pending-sync");
+    d.click("worktreePreview");
+    d.click("cleanupConfirm");
+    d.waitUntil(
+        [&] { return d.text("cleanupSummary").startsWith(QStringLiteral("Removed 1, kept 0")); },
+        "cleanup after the merge");
+    d.click("cleanupClose");
+    d.waitFor("worktreeRow-w-pending-sync", false);
+}
+
+// A base branch with other commands asks again; a failed command is retried where it stopped.
+void checkWorktreeSetup(Driver& d) {
+    d.ask("setup", "it.autoplay = false");
+    d.waitFor("worktreeCreate");
+    d.require(d.enabled("worktreeCreate"), "the approved setup is ready");
+    d.focus("worktreeBase");
+    d.key(Qt::Key_Down);
+    d.waitFor("setupChanged");
+    d.require(!d.enabled("worktreeCreate"), "changed commands wait for approval");
+    d.click("setupRead");
+    d.ask("setup", "it.failCommand = 'tools/seed-notes.sh'");
+    d.click("worktreeCreate");
+    d.waitFor("setupStep3");
+    for (int i = 0; i < 4; ++i)
+        d.ask("setup", "it.advance()");
+    d.waitFor("setupFailed");
+    d.require(d.ask("resources", "it.worktrees.some(w => w.branch === 'feat/sync-badge')").toBool(),
+              "the worktree exists although its setup failed");
+    d.key(Qt::Key_Escape);
+    d.waitFor("setupRetry", false);
+    d.click("worktreeSetupDetails");
+    d.click("setupRetry");
+    d.require(d.ask("setup", "it.run.steps.map(s => s.status).join()").toString() ==
+                  QStringLiteral("done,done,done,running"),
+              "a retry repeats nothing");
+    d.ask("setup", "it.advance()");
+    d.click("setupClose");
+    d.waitFor("worktreeSetupBar", false);
+}
+
+// Editing the commands in Settings takes the approval away until the user gives it again.
+void checkSetupSettings(Driver& d) {
+    d.waitFor("setupApproval");
+    d.require(d.text("setupApproval") == QStringLiteral("Approved"), "approved at first");
+    d.focus("setupFolder");
+    d.key(Qt::Key_End);
+    d.type("./x");
+    d.require(d.ask("setup", "it.configs['cinder-trail'].folder").toString() ==
+                      QStringLiteral("../x") &&
+                  !d.enabled("setupApprove"),
+              "a folder outside the worktree is refused");
+    for (int i = 0; i < 4; ++i)
+        d.key(Qt::Key_Backspace);
+    d.type("tools");
+    d.waitUntil([&] { return d.text("setupApproval") == QStringLiteral("Needs approval"); },
+                "a change needs approval");
+    d.click("setupApprove");
+    d.waitUntil([&] { return d.text("setupApproval") == QStringLiteral("Approved"); }, "approved");
+}
+
+// Only what nothing needs can be selected; each worktree is checked again when it is removed.
+void checkWorktrees(Driver& d) {
+    d.waitFor("worktreeCheck-w-docs");
+    d.require(!d.enabled("worktreeCheck-w-docs"), "unpushed work stays");
+    d.click("worktreeSelectAll");
+    d.click("worktreeCheck-w-restore-note");
+    d.require(d.ask("resources", "it.chosen.length").toInt() == 3, "selection");
+    d.click("worktreeCheck-w-restore-note");
+    d.click("worktreePreview");
+    d.click("cleanupClose");
+    d.require(d.ask("resources", "it.worktrees.length").toInt() == 10, "a preview removes nothing");
+    d.click("worktreePreview");
+    d.click("cleanupConfirm");
+    d.waitUntil(
+        [&] {
+            return d.text("cleanupSummary")
+                .startsWith(QStringLiteral("Removed 2, kept 1, failed 1"));
+        },
+        "a result for each worktree");
+    d.click("cleanupRetry-w-gpx");
+    d.waitUntil([&] { return d.text("cleanupSummary").startsWith(QStringLiteral("Removed 3")); },
+                "retry");
+    d.click("cleanupClose");
+    d.require(d.ask("resources", "it.worktrees.length").toInt() == 7, "three are gone");
+}
+
+// Going back waits for the running turn, keeps the user's files, changes all files or none, and
+// can be undone. The diff that was under review changes with it.
+void checkRewind(Driver& d) {
+    d.waitFor("rewindBusy");
+    d.click("rewindTurn13");
+    d.waitFor("rewindOpen");
+    d.require(!d.enabled("rewindOpen"), "a running turn blocks it");
+    d.clickButton("rewindBusy", "Stop the turn");
+    d.waitFor("rewindBusy", false);
+    d.click("rewindFile-src/settings/SyncSettings.qml");
+    d.require(d.ask("rewind", "it.openPath").toString().endsWith(QStringLiteral("Settings.qml")),
+              "a file's diff");
+    d.ask("rewind", "it.failNext = true");
+    d.click("rewindOpen");
+    d.click("rewindConfirmGo");
+    d.waitFor("rewindResult");
+    d.require(d.ask("rewind", "it.result.status === 'failed' && it.turns.length === 5").toBool(),
+              "a failure changes nothing");
+    d.click("rewindOpen");
+    d.click("rewindConfirmGo");
+    d.waitUntil([&] { return d.ask("rewind", "it.result.status").toString() == "done"; }, "done");
+    d.require(
+        !d.ask("rewind", "it.result.files.some(f => f.path.includes('SyncSettings'))").toBool() &&
+            d.ask("review", "it.setOf('feat/pending-sync').version").toString() ==
+                QStringLiteral("rewound"),
+        "the user's file stays and the diff follows");
+    d.clickButton("rewindResult", "Undo");
+    d.waitUntil([&] { return d.ask("rewind", "it.turns.length").toInt() == 5; }, "undone");
+}
+
 } // namespace
 
 bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& state) {
@@ -269,6 +467,11 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("workspace/review"), checkReview},
         {QStringLiteral("attention/"), checkAttention},
         {QStringLiteral("attention/offline"), checkAttentionOffline},
+        {QStringLiteral("workspace/watch"), checkWatch},
+        {QStringLiteral("workspace/worktree"), checkWorktreeSetup},
+        {QStringLiteral("settings/worktree-setup"), checkSetupSettings},
+        {QStringLiteral("worktrees/"), checkWorktrees},
+        {QStringLiteral("workspace/rewind"), checkRewind},
     };
     const Check check = checks.value(screen + QLatin1Char('/') + state);
     if (!check)

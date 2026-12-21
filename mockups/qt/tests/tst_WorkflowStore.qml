@@ -18,6 +18,12 @@ TestCase {
         compare(watch.head, set.review.commit)
         compare([store.rewind.conversation, store.rewind.worktree], [w.agent, w.branch])
     }
+    function test_an_offline_machine_shows_in_both_lists() {
+        store.load("resources", "offline")
+        verify(store.resources.reasonFor(worktree("feat/journal-storage")).includes("offline"))
+        store.attention.reconnect("Linux · cinder-build")
+        verify(!store.resources.reasonFor(worktree("feat/journal-storage")).includes("offline"))
+    }
     function test_from_setup_to_cleanup() {
         verify(store.setup.start("cinder-trail", "feat/sync-badge", "develop", true))
         for (let i = 0; i < 3; ++i) store.setup.advance()

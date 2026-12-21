@@ -28,7 +28,7 @@ Rectangle {
     signal planRequested()
     function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     function icon(kind) {
-        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
+        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", rewind: "restore", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
     }
     // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
     function openFile(name, path) {
@@ -45,6 +45,7 @@ Rectangle {
         else if (kind === "atlas") session.open("atlas", "first-field-entry.ketatlas", "first-field-entry.ketatlas", "")
         else if (kind === "report") session.open("report", "conversation-report", "Report", "")
         else if (kind === "pullRequests") session.open("pullRequests", "pull-requests", "Pull requests", "")
+        else if (kind === "rewind") session.open("rewind", "turn-history", "Turn history", "")
         else session.open("changes", "conversation-changes", "Changes", "")
     }
     function openTabMenu() { tabMenu.popup(allTabsButton, 0, allTabsButton.height) }
@@ -125,6 +126,7 @@ Rectangle {
             active: pane.tab === "pullRequests"
             visible: active
             sourceComponent: PullRequestsPane {
+                window: pane.window
                 scope: pane.pullRequestScope
                 teamId: pane.pullRequestTeam
                 conversationNumber: pane.pullRequestConversation
@@ -234,6 +236,13 @@ Rectangle {
             Layout.fillHeight: true
             sourceComponent: ContentDocument { session: pane.session }
         }
+        Loader {
+            active: pane.tab === "rewind"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: RewindPane { window: pane.window; number: pane.window.conversation.number }
+        }
         Item {
             visible: !pane.document
             Layout.fillWidth: true
@@ -254,6 +263,7 @@ Rectangle {
         FaifoMenuItem { text: "Conversation plan"; iconName: "check-all"; enabled: !!pane.planRun; onTriggered: pane.planRequested() }
         FaifoMenuItem { text: "Changes"; iconName: "compare"; onTriggered: pane.openContent("changes") }
         FaifoMenuItem { objectName: "openWorkReportItem"; text: "Work report"; iconName: "view-list"; onTriggered: pane.openContent("report") }
+        FaifoMenuItem { objectName: "openTurnHistoryItem"; text: "Turn history"; iconName: "restore"; onTriggered: pane.openContent("rewind") }
         FaifoMenuItem { text: "first-field-entry.ketatlas"; iconName: "layers"; onTriggered: pane.openContent("atlas") }
     }
     FaifoMenu {

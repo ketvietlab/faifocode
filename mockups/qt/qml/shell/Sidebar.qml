@@ -655,6 +655,16 @@ Rectangle {
             }
         }
         FaifoMenuItem {
+            text: "New worktree…"
+            iconName: "branch"
+            onTriggered: { sidebar.window.repository = repoMenu.repository; sidebar.window.createWorktreeDialog.openForm("") }
+        }
+        FaifoMenuItem {
+            text: "Worktrees"
+            iconName: "folder"
+            onTriggered: sidebar.window.navigator.openWorktrees(repoMenu.repository)
+        }
+        FaifoMenuItem {
             text: "New team…"
             description: "A leader, developers and reviewers with one goal"
             iconName: "bot"
@@ -690,6 +700,7 @@ Rectangle {
         FaifoMenuItem { text: "Rename…"; iconName: "edit"; onTriggered: sidebar.window.renameDialog.open() }
         FaifoMenuItem { text: "Fork conversation"; iconName: "branch"; onTriggered: sidebar.window.notify("Forked into a new conversation") }
         FaifoMenuItem { text: "Change worktree…"; iconName: "branch"; onTriggered: sidebar.window.picker.open() }
+        FaifoMenuItem { text: "Turn history…"; iconName: "restore"; onTriggered: sidebar.window.navigator.openHistory() }
         FaifoMenuItem { text: "Copy reference"; iconName: "copy"; shortcut: "@agent/" + sidebar.window.conversation.number; onTriggered: sidebar.window.notify("Copied @agent/" + sidebar.window.conversation.number) }
         FaifoMenuItem {
             visible: !!rowMenu.team
@@ -705,7 +716,7 @@ Rectangle {
         // Inserted in order: a Repeater inside a Menu misplaces its items.
         Instantiator {
             model: rowMenu.team ? [] : rowMenu.joinable
-            onObjectAdded: (index, object) => rowMenu.insertItem(5 + index, object)
+            onObjectAdded: (index, object) => rowMenu.insertItem(6 + index, object)
             onObjectRemoved: (index, object) => rowMenu.removeItem(object)
             FaifoMenuItem {
                 required property var modelData

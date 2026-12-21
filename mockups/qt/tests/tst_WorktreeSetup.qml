@@ -15,7 +15,7 @@ TestCase {
         setup.editCommands(repo, "cmake --preset dev\ntools/fetch-tiles.sh --all")
         verify(!setup.isApproved(repo, "develop"))
         verify(!setup.start(repo, "feat/a", "develop", true))
-        compare(setup.changes(repo, "develop").map(c => c.kind), ["remove", "same", "add"])
+        compare(setup.changes(repo, "develop").map(c => c.kind), ["same", "remove", "add"])
         verify(setup.approve(repo, "develop"))
         verify(setup.start(repo, "feat/a", "develop", true))
     }

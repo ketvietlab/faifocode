@@ -13,7 +13,8 @@ QtObject {
     property string machine: ""
     // "" shows all, "clean" those that can go, "kept" those that stay.
     property string show: ""
-    property var offline: ({ [Data.linux]: "14:02" })
+    // Machines out of reach, as the attention inbox knows them (WorkflowStore).
+    property var offline: ({})
     property var preview: null
     property var results: []
     property var changedSince: ({})
@@ -31,7 +32,6 @@ QtObject {
     function load(state) {
         worktrees = Data.worktrees.map(w => Object.assign({}, w))
         selected = ({}); repo = ""; machine = ""; show = ""; preview = null; results = []
-        offline = ({ [Data.linux]: "14:02" })
         changedSince = Object.assign({}, Data.changedSincePreview)
         failures = Object.assign({}, Data.cleanupFailures)
         if (["selected", "preview", "results"].includes(state)) selectAll()
@@ -101,7 +101,7 @@ QtObject {
             return { status: "failed", text: text }
         }
         worktrees = worktrees.filter(x => x.id !== id)
-        return { status: "removed", text: "Folder removed. The branch stays." }
+        return { status: "removed", text: "Removed. The branch stays." }
     }
     function clean() {
         if (!preview || results.length) return false

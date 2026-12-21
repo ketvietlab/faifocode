@@ -926,6 +926,11 @@ to a local queue and are sent in order when the device reconnects. See
             { id: "atlas:onboarding", title: "First field entry", detail: atlasSummary,
               iconName: "layers", screen: "atlas" }] },
         { title: "Commands", items: [
+            { id: "flow:attention", title: "Attention", detail: "What waits for you", iconName: "view-list" },
+            { id: "flow:worktrees", title: "Worktrees", detail: "Size, pull request and cleanup", iconName: "folder" },
+            { id: "flow:new-worktree", title: "New worktree", detail: "With the repository's setup", iconName: "branch" },
+            { id: "flow:setup", title: "Worktree setup", detail: "Settings", iconName: "settings" },
+            { id: "flow:history", title: "Turn history", detail: "Go back to before a turn", iconName: "restore" },
             { id: "go:settings", title: "Open Settings", detail: "⌘ ,", iconName: "settings",
               screen: "settings" },
             { id: "go:connections", title: "Connect a phone", detail: "Connections",

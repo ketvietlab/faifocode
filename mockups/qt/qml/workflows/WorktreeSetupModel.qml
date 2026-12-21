@@ -62,8 +62,17 @@ QtObject {
         const setup = setupFor(repo, base)
         const old = approvals[repo] ? approvals[repo].commands : []
         if (!setup) return []
-        return old.filter(c => !setup.commands.includes(c)).map(c => ({ kind: "remove", text: c }))
-            .concat(setup.commands.map(c => ({ kind: !old.length || old.includes(c) ? "same" : "add", text: c })))
+        const result = []
+        const rest = old.slice()
+        // A removed command stays next to the one that took its place.
+        function dropRemoved() { while (rest.length && !setup.commands.includes(rest[0])) result.push({ kind: "remove", text: rest.shift() }) }
+        for (const c of setup.commands) {
+            dropRemoved()
+            result.push({ kind: !old.length || old.includes(c) ? "same" : "add", text: c })
+            if (rest.includes(c)) rest.splice(rest.indexOf(c), 1)
+        }
+        dropRemoved()
+        return result
     }
     // What else differs from the approval, in words.
     function otherChanges(repo, base) {

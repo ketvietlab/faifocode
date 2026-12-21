@@ -82,7 +82,7 @@ FaifoDialog {
     }
 
     actions: [
-        FaifoButton { text: "Create worktree…"; iconName: "plus"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: { picker.reject(); picker.window.createWorktreeDialog.open() } },
+        FaifoButton { text: "Create worktree…"; iconName: "plus"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: { picker.reject(); picker.window.createWorktreeDialog.openForm("") } },
         FaifoButton {
             text: "Use this repository"
             variant: FaifoTheme.ButtonVariant.Primary

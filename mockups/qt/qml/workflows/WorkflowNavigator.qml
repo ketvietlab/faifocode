@@ -12,11 +12,39 @@ QtObject {
     required property var teams
 
     // Workspace states, "<flow>" or "<flow>-<step>".
-    readonly property var workspaceFlows: ["review"]
+    readonly property var workspaceFlows: ["review", "watch", "worktree", "rewind"]
+    readonly property var screenIds: [
+        "workspace/review", "workspace/review-drafts", "workspace/review-changed", "workspace/review-failed",
+        "workspace/review-unconfirmed", "workspace/review-sent",
+        "attention", "attention/offline", "attention/reconnected", "attention/empty",
+        "workspace/watch", "workspace/watch-watching", "workspace/watch-limit", "workspace/watch-yours", "workspace/watch-merged",
+        "workspace/worktree", "workspace/worktree-changed", "workspace/worktree-running", "workspace/worktree-failed",
+        "workspace/worktree-done", "settings/worktree-setup",
+        "worktrees", "worktrees/selected", "worktrees/preview", "worktrees/results", "worktrees/offline",
+        "workspace/rewind", "workspace/rewind-ready", "workspace/rewind-preview", "workspace/rewind-failed", "workspace/rewind-done"
+    ]
+    // The repository whose setup Settings shows.
+    property string setupRepository: Data.repositories[0]
     function showFlow(state) {
         const parts = state.split("-")
         const flow = parts[0]
-        store.load(flow, parts.slice(1).join("-"))
+        const step = parts.slice(1).join("-")
+        store.load(flow === "worktree" ? "setup" : flow, step)
+        if (flow === "watch") {
+            openAgent(Data.storyAgent)
+            workspace.openContent("pullRequests")
+        }
+        if (flow === "worktree") {
+            openAgent("9410")
+            if (step === "changed")
+                store.setup.edit("cinder-trail", { commands: ["cmake --preset dev", "tools/fetch-tiles.sh --all"], scripts: { "tools/fetch-tiles.sh": "77aa01b" } })
+            Qt.callLater(() => step === "" || step === "changed" ? app.createWorktreeDialog.openForm("feat/sync-badge")
+                                                                 : app.createWorktreeDialog.openRun())
+        }
+        if (flow === "rewind") {
+            openAgent(Data.storyAgent)
+            openHistory()
+        }
         if (flow === "review") {
             openAgent(Data.storyAgent)
             workspace.setViewMode("git")
@@ -50,6 +78,30 @@ QtObject {
             workspace.openContent("report")
         else
             workspace.showTranscriptEnd()
+    }
+    function openWorktrees(repository) {
+        store.resources.repo = repository || ""
+        store.resources.machine = ""
+        store.resources.show = ""
+        app.screen = "worktrees"
+    }
+    function openSetupSettings(repository) {
+        setupRepository = repository || Data.repositories[0]
+        app.settingsTab = "worktree-setup"
+        app.screen = "settings"
+    }
+    function openHistory() {
+        app.screen = "workspace"
+        workspace.setViewMode("chat")
+        workspace.openContent("rewind")
+    }
+    // The command palette's entries, "flow:<name>".
+    function openCommand(name) {
+        if (name === "attention") openInbox("", "")
+        else if (name === "worktrees") openWorktrees("")
+        else if (name === "new-worktree") app.createWorktreeDialog.openForm("")
+        else if (name === "setup") openSetupSettings(app.repository)
+        else if (name === "history") openHistory()
     }
     // A decision answered in one place is answered in the other.
     function answerDecision(id, option) {

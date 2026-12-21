@@ -363,6 +363,13 @@ Item {
                 onCloseRequested: screen.jobOpen = false
             }
 
+            WorktreeSetupBar {
+                setup: screen.window.flows.setup
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - screen.px(48), screen.px(760))
+                onOpened: screen.window.createWorktreeDialog.openRun()
+            }
+
             Loader {
                 active: screen.setupId !== "" && !screen.window.hiddenSetups[screen.providerId]
                 visible: active

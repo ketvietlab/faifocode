@@ -200,9 +200,10 @@ showing it again opens a new tab. The Lite smoke checks this too.
 | `changes` | | Source Control, as in Pro |
 | `settings` | `typography` | Appearance and Typography only |
 
-There is no Worktrees screen: a worktree is made when a conversation needs one
-(Repository & worktree → Create worktree…, or the New conversation card) and
-switched from the conversation. App-wide: Quick search (⌘K), the repository and worktree picker, conversation
+A worktree is made when a conversation needs one (Repository & worktree → Create
+worktree…, a repository's menu or the New conversation card) and switched from the
+conversation; the Worktrees screen only lists and cleans them up (see Review and
+worktree flows). App-wide: Quick search (⌘K), the repository and worktree picker, conversation
 context menu (rename, fork, change worktree, archive, delete), compact window (⇧⌘M),
 update notice and toasts. Conversations carry no user tags (ADR 0117).
 
@@ -227,6 +228,57 @@ narrows so far that its switch runs under the toggle. With the sidebar hidden, t
 header starts after the toggle, and the other screens get a band of the header's height above
 them. `--open=sidebar-hidden` starts with it hidden; `--smoke` checks the toggle against the
 switch and the header against the toggle at each zoom (`Main.sidebarChecks`).
+
+## Review and worktree flows
+
+Concept: six flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
+the data, one model per flow holds the rules, and `WorkflowStore.qml` links them. The story is
+`@agent/8215` working on T-6 in the worktree `feat/pending-sync`, with pull request #418.
+Every send, setup, cleanup and rewind is simulated: the mock runs no command and changes
+no file. "Mock events" in a flow plays the events and failures that a user cannot cause.
+
+| Flow | Where to open it | States |
+|---|---|---|
+| Diff review to an agent | Git view of a conversation | `workspace`: `review`, `review-drafts`, `review-changed`, `review-failed`, `review-unconfirmed`, `review-sent` |
+| Attention | Sidebar, a repository's badge, View menu | `attention`: none, `offline`, `reconnected`, `empty` |
+| Pull request watch | Pull requests pane, under an open one | `workspace`: `watch`, `watch-watching`, `watch-limit`, `watch-yours`, `watch-merged` |
+| Worktree setup | Create worktree, a repository's menu, Settings → Worktree setup | `workspace`: `worktree`, `worktree-changed`, `worktree-running`, `worktree-failed`, `worktree-done`; `settings`: `worktree-setup` |
+| Worktrees | View menu, a repository's menu, Settings → Storage | `worktrees`: none, `selected`, `preview`, `results`, `offline` |
+| Turn history (rewind) | Open content, a conversation's menu | `workspace`: `rewind`, `rewind-ready`, `rewind-preview`, `rewind-failed`, `rewind-done` |
+
+Quick search (⌘K) opens them too. Rules the models keep, each with a QtTest:
+
+- **Diff review**: notes wait as drafts for one conversation. A note whose lines changed blocks the
+  batch until the user selects lines again. A failed send keeps the drafts, and a retry has the
+  same batch ID, so it arrives once. The team's own task review does not change.
+- **Attention**: one entry for each decision ID, however often it is reported. Opening an entry does not
+  answer or dismiss it; only a finished result is read once opened. Entries of an offline
+  machine are read-only until it reconnects.
+- **Pull request watch**: 3 fix turns and 10 comment turns. Repeated and late events cost nothing. A push
+  by the user, or Take over, stops the agent. Handing back does not refill the turns.
+- **Worktree setup**: an approval covers exactly the commands, script content, folder and
+  machine it was given for. A retry starts at the command that failed.
+- **Worktrees**: work in progress, uncommitted files, unpushed commits, an open pull request or an offline machine
+  keeps a worktree. Cleanup checks each one again and reports a result for each.
+- **Turn history**: files that the user changed stay. The other files all change or none
+  do, and the rewind can be undone.
+
+To walk through the whole story in one window, start without a state so nothing resets:
+
+1. Open **Offline settings** (`#8215`), choose **Git**, select lines in `SyncQueue.cpp`, add notes and send them.
+2. Click the repository's badge and answer or open what waits.
+3. In `#8215`, open **Pull requests**, choose **Watch this pull request** and play **Mock events** until it merges.
+4. Choose **Open worktrees**, select `feat/pending-sync` and clean it up.
+
+```sh
+FaifoCodeMock                                                  # the walk above
+FaifoCodeMock --screen=workspace --state=review                # one flow, from its start
+FaifoCodeMock --screen=worktrees --state=results --dark
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|Attention|PrWatch|Worktree|Rewind|WorkflowStore'
+```
+
+`mock_flow_*` drive the flows with mouse and keyboard, in light at 1440 × 900 and in dark
+at 1024 × 640 with zoom 1.25. Renders: [evidence/workflows](evidence/workflows/README.md).
 
 ## Scheduling design prototype
 

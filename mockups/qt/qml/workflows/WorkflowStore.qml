@@ -8,7 +8,7 @@ QtObject {
     id: store
 
     property DiffReviewModel review: DiffReviewModel {}
-    property AttentionModel attention: AttentionModel {}
+    property AttentionModel attention: AttentionModel { onOfflineChanged: store.resources.offline = offline }
     property PrWatchModel watch: PrWatchModel { onMerged: number => store.resources.setRequest(number, "Merged") }
     property WorktreeSetupModel setup: WorktreeSetupModel { onCreated: entry => store.resources.add(entry) }
     property WorktreeResourceModel resources: WorktreeResourceModel {}
@@ -25,6 +25,8 @@ QtObject {
         const model = ({ review: review, attention: attention, watch: watch, setup: setup, resources: resources, rewind: rewind })[flow]
         if (model && state)
             model.load(state)
+        if (flow === "resources" && state === "offline")
+            attention.load("offline")
     }
     // A pull request's row with what the watch has seen since.
     function request(row) {
