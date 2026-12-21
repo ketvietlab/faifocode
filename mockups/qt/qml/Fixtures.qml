@@ -64,17 +64,19 @@ QtObject {
           title: "Verify queued uploads after reconnecting to the offline field library",
           state: "Open", checks: "Failed", task: "T-5", team: "release", conversations: ["4821", "8213"] },
         { repo: "cinder-labs/cinder-trail", number: 405, title: "Restore a saved note after restart",
-          state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821", "2035"] }
+          state: "Merged", checks: "Passed", task: "T-2", team: "release", conversations: ["4821", "2035"] },
+        { repo: "cinder-labs/cinder-trail", number: 427, title: "Say why a note waits to sync",
+          state: "Open", checks: "Passed", task: "T-6", team: "release", conversations: ["4821", "8215"] },
+        // Linked to two tasks, so it belongs to no conversation until the user chooses one.
+        { repo: "cinder-labs/cinder-trail", number: 424, title: "Share the offline banner",
+          state: "Open", checks: "Running", task: "T-5, T-6", team: "release", conversations: [] },
+        // Conversations without a team.
+        { repo: "cinder-labs/cinder-trail", number: 430, title: "Hotfix 1.4.1",
+          state: "Open", checks: "Running", team: "", conversations: ["4822"] },
+        { repo: "cinder-labs/cinder-trail", number: 431, title: "Check atlas links before export",
+          state: "Open", checks: "Running", team: "", conversations: ["3372"] }
     ]
     readonly property var pullRequestsInterrupted: ["8213"]
-    function pullRequestsFor(teamId, conversationNumber) {
-        return pullRequests.filter(request => teamId ? request.team === teamId
-                                      : request.conversations.includes(conversationNumber))
-    }
-    function hasOpenPullRequests(teamId, conversationNumber) {
-        return pullRequestsFor(teamId, conversationNumber).some(request => request.state === "Open")
-    }
-
     readonly property var repositories: [
         {
             name: "cinder-trail",
@@ -90,7 +92,7 @@ QtObject {
                   unread: true, worktree: "develop", transcript: "report", provider: "Codex",
                   providerId: "codex", model: "GPT-5.6 Sol", effort: "Medium" },
                 { number: "8215", title: "Offline settings", status: FaifoTheme.ConversationStatus.Working,
-                  worktree: "develop", transcript: "report-running", provider: "Claude",
+                  worktree: "feat/pending-sync", transcript: "report-running", provider: "Claude",
                   providerId: "claude", model: "Opus 5.5", effort: "Medium" },
                 { number: "9410", title: "Profile cold start", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "develop", transcript: "running" },
@@ -132,7 +134,7 @@ QtObject {
             name: "cinder-trail-lab",
             conversations: [
                 { number: "7992", title: "Trail picker focus", status: FaifoTheme.ConversationStatus.Completed,
-                  worktree: "main", transcript: "activity" },
+                  unread: true, worktree: "main", transcript: "activity" },
                 { number: "8503", title: "Profile cold start", status: FaifoTheme.ConversationStatus.Working,
                   canReview: true, worktree: "main", transcript: "running" },
                 // Every content type of one provider's journal (workspace/claude, codex, cursor).
@@ -926,6 +928,11 @@ to a local queue and are sent in order when the device reconnects. See
             { id: "atlas:onboarding", title: "First field entry", detail: atlasSummary,
               iconName: "layers", screen: "atlas" }] },
         { title: "Commands", items: [
+            { id: "flow:attention", title: "Attention", detail: "What waits for you", iconName: "view-list" },
+            { id: "flow:worktrees", title: "Worktrees", detail: "Size, pull request and cleanup", iconName: "folder" },
+            { id: "flow:new-worktree", title: "New worktree", detail: "Ready to edit at once", iconName: "branch" },
+            { id: "flow:build", title: "Build and test", detail: "On a shared Runner", iconName: "package" },
+            { id: "flow:history", title: "Turn history", detail: "Go back to before a turn", iconName: "restore" },
             { id: "go:settings", title: "Open Settings", detail: "⌘ ,", iconName: "settings",
               screen: "settings" },
             { id: "go:connections", title: "Connect a phone", detail: "Connections",

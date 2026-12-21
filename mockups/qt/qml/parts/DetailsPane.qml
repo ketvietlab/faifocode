@@ -28,7 +28,7 @@ Rectangle {
     signal planRequested()
     function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     function icon(kind) {
-        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
+        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", requestDiff: "compare", rewind: "restore", build: "package", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
     }
     // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
     function openFile(name, path) {
@@ -45,8 +45,12 @@ Rectangle {
         else if (kind === "atlas") session.open("atlas", "first-field-entry.ketatlas", "first-field-entry.ketatlas", "")
         else if (kind === "report") session.open("report", "conversation-report", "Report", "")
         else if (kind === "pullRequests") session.open("pullRequests", "pull-requests", "Pull requests", "")
+        else if (kind === "build") session.open("build", "build-and-test", "Build and test", "")
+        else if (kind === "rewind") session.open("rewind", "turn-history", "Turn history", "")
         else session.open("changes", "conversation-changes", "Changes", "")
     }
+    // One tab for each pull request, so two of them can be open.
+    function openRequestDiff(number) { session.open("requestDiff", String(number), "#" + number + " diff", "") }
     function openTabMenu() { tabMenu.popup(allTabsButton, 0, allTabsButton.height) }
     function showAllPullRequests() { pullRequestsLoader.item.showAll = true }
 
@@ -97,7 +101,7 @@ Rectangle {
                         }
                         Keys.onLeftPressed: event => { documentTabs.selectRelative(-1); event.accepted = true }
                         Keys.onRightPressed: event => { documentTabs.selectRelative(1); event.accepted = true }
-                        FaifoToolTip { visible: documentTab.hovered; text: ["terminal", "pullRequests"].includes(modelData.kind) ? modelData.title : modelData.path }
+                        FaifoToolTip { visible: documentTab.hovered; text: ["terminal", "pullRequests", "requestDiff"].includes(modelData.kind) ? modelData.title : modelData.path }
                     }
                 }
             }
@@ -125,6 +129,7 @@ Rectangle {
             active: pane.tab === "pullRequests"
             visible: active
             sourceComponent: PullRequestsPane {
+                window: pane.window
                 scope: pane.pullRequestScope
                 teamId: pane.pullRequestTeam
                 conversationNumber: pane.pullRequestConversation
@@ -234,6 +239,27 @@ Rectangle {
             Layout.fillHeight: true
             sourceComponent: ContentDocument { session: pane.session }
         }
+        Loader {
+            active: pane.tab === "requestDiff"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: RequestDiffPane { window: pane.window; number: pane.tab === "requestDiff" ? Number(pane.document.path) : 0 }
+        }
+        Loader {
+            active: pane.tab === "build"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: BuildPane { window: pane.window; conversation: pane.window.conversation }
+        }
+        Loader {
+            active: pane.tab === "rewind"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: RewindPane { window: pane.window; number: pane.window.conversation.number }
+        }
         Item {
             visible: !pane.document
             Layout.fillWidth: true
@@ -254,6 +280,8 @@ Rectangle {
         FaifoMenuItem { text: "Conversation plan"; iconName: "check-all"; enabled: !!pane.planRun; onTriggered: pane.planRequested() }
         FaifoMenuItem { text: "Changes"; iconName: "compare"; onTriggered: pane.openContent("changes") }
         FaifoMenuItem { objectName: "openWorkReportItem"; text: "Work report"; iconName: "view-list"; onTriggered: pane.openContent("report") }
+        FaifoMenuItem { objectName: "openBuildItem"; text: "Build and test"; iconName: "package"; onTriggered: pane.openContent("build") }
+        FaifoMenuItem { objectName: "openTurnHistoryItem"; text: "Turn history"; iconName: "restore"; onTriggered: pane.openContent("rewind") }
         FaifoMenuItem { text: "first-field-entry.ketatlas"; iconName: "layers"; onTriggered: pane.openContent("atlas") }
     }
     FaifoMenu {

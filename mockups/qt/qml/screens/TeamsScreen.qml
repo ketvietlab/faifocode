@@ -610,8 +610,16 @@ Item {
         handoverDialog.open()
     }
 
+    // A decision answered in the conversation that asked it.
+    function answerDecision(id, option) {
+        const home = teams.find(t => t.decisions.some(d => d.id === id))
+        if (!home) return
+        showTeam(home.id)
+        decide(decisions.find(d => d.id === id), option)
+    }
     // The user's answer goes to the leader and to the owner of the task it blocks.
     function decide(decision, option) {
+        window.flows.attention.answer(decision.id, option)
         // The daemon's own decisions act on the team instead of going to a member.
         if (decision.kind === "merge" || decision.kind === "budget") {
             const yes = option === decision.options[0]
@@ -1073,7 +1081,7 @@ Item {
                 PullRequestsButton {
                     objectName: "teamPullRequests"
                     anchors.verticalCenter: parent.verticalCenter
-                    hasOpenPullRequests: Fixtures.hasOpenPullRequests(screen.pullRequestTeamId, "")
+                    hasOpenPullRequests: screen.window.flows.requestsFor(Fixtures.pullRequests, screen.pullRequestTeamId, "", "").some(r => r.state === "Open")
                     onClicked: screen.openPullRequests()
                 }
                 FaifoIconButton {

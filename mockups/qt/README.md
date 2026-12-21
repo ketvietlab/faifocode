@@ -46,7 +46,7 @@ and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.1.zip`.
 ### Pull requests
 
 Use `--screen=workspace --state=pull-requests-all` for the Agent Workspace
-with all three fixture PRs visible. `pull-requests` opens the Open filter,
+with all of its fixture PRs visible. `pull-requests` opens the Open filter,
 `pull-requests-empty` opens a conversation with no linked PRs, and
 `pull-requests-paused` shows the last known checks for a conversation with
 interrupted updates. Retry simulates the next CI result. Select a conversation
@@ -56,7 +56,8 @@ for PRs identified by team task.
 The toolbar dot indicates an open PR in the selected scope, including drafts.
 Open on GitHub sits at the right of each row and previews the destination for
 the fictional repository. In a narrow pane, the right-aligned arrow retains
-the action label as its tooltip and accessible name. Use
+the action label as its tooltip and accessible name. **View diff** opens what the request
+changes, beside its Developer's conversation (see "Review and worktree flows"). Use
 `--size=1024x640 --zoom=1.25` to review title wrapping.
 Run the toolbar, tab, filter, scope, retry and Work report checks in both themes:
 
@@ -200,9 +201,10 @@ showing it again opens a new tab. The Lite smoke checks this too.
 | `changes` | | Source Control, as in Pro |
 | `settings` | `typography` | Appearance and Typography only |
 
-There is no Worktrees screen: a worktree is made when a conversation needs one
-(Repository & worktree → Create worktree…, or the New conversation card) and
-switched from the conversation. App-wide: Quick search (⌘K), the repository and worktree picker, conversation
+A worktree is made when a conversation needs one (Repository & worktree → Create
+worktree…, a repository's menu or the New conversation card) and switched from the
+conversation; the Worktrees screen only lists and cleans them up (see Review and
+worktree flows). App-wide: Quick search (⌘K), the repository and worktree picker, conversation
 context menu (rename, fork, change worktree, archive, delete), compact window (⇧⌘M),
 update notice and toasts. Conversations carry no user tags (ADR 0117).
 
@@ -227,6 +229,94 @@ narrows so far that its switch runs under the toggle. With the sidebar hidden, t
 header starts after the toggle, and the other screens get a band of the header's height above
 them. `--open=sidebar-hidden` starts with it hidden; `--smoke` checks the toggle against the
 switch and the header against the toggle at each zoom (`Main.sidebarChecks`).
+
+## Review and worktree flows
+
+Concept: eight flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
+the data, one model per flow holds the rules, and `WorkflowStore.qml` links them. The story is
+`@agent/8215` working on T-6 in the worktree `feat/pending-sync`, with pull request #418.
+Every send, setup, build, cleanup and rewind is simulated: the mock runs no command and changes
+no file. "Mock events" in a flow plays the events and failures that a user cannot cause.
+
+| Flow | Where to open it | States |
+|---|---|---|
+| Diff review to an agent | Git view of a conversation | `workspace`: `review`, `review-drafts`, `review-changed`, `review-failed`, `review-unconfirmed`, `review-sent` |
+| Diff of a pull request | Pull requests → **View diff**, in a conversation or a team | `workspace`: `request`, `request-diff`, `request-drafts`, `request-commit`, `request-newest` |
+| Attention | Sidebar, a repository's badge, View menu | `attention`: none, `offline`, `reconnected`, `empty` |
+| Pull requests in Attention | The same list | `attention`: `pull-requests`, `pull-requests-team`, `pull-requests-choose`, `pull-requests-merged`, `build-failed` |
+| Worktree setup | Create worktree, a repository's menu | `workspace`: `worktree`, `worktree-created`, `worktree-git`, `worktree-changed`, `worktree-queued`, `worktree-blocked`, `worktree-running`, `worktree-failed`, `worktree-done` |
+| Builds on Runners | Open content → Build and test, "Set up or test…" on a new worktree | `workspace`: `build`, `build-waiting`, `build-unavailable`, `build-running`, `build-failed`, `build-labels`, `build-reused`, `build-moved` |
+| Worktrees | View menu, a repository's menu, Settings → Storage | `worktrees`: none, `selected`, `preview`, `results`, `offline` |
+| Turn history (rewind) | Open content, a conversation's menu | `workspace`: `rewind`, `rewind-ready`, `rewind-preview`, `rewind-failed`, `rewind-done` |
+
+Quick search (⌘K) opens all but the two diff reviews. Rules the models keep, each with a QtTest:
+
+- **Diff review**: notes wait as drafts for one conversation. A note whose lines changed blocks the
+  batch until the user selects lines again. A failed send keeps the drafts, and a retry has the
+  same batch ID, so it arrives once. Batches of several diffs can be on their way at once. The team's own task review does not change.
+- **Diff of a pull request**: what lies between the two ends of the request, from
+  `PullRequestData.js`, never a worktree's files. The header names the repository, the number and the
+  commit. Notes belong to the request and the commit they were written on, apart from those on the
+  worktree and on other requests. A new commit is announced and changes nothing until the user
+  opens it; then each note follows its lines or asks for new ones. The preview and the
+  message name the Developer, the request and the commit. From a team's list the diff opens at the
+  Developer, and #424 asks first which one that is. The team's review state does not change.
+- **Attention**: one entry for each decision ID, however often it is reported. Opening an entry does not
+  answer or dismiss it; only a finished result is read once opened. Entries of an offline
+  machine are read-only until it reconnects.
+- **Pull requests in Attention**: a conversation has one entry. Checks, conflicts, reviews and new comments
+  update a line on it; they add no entry and no count, and the entry keeps its group and its
+  question. A conversation joins the list only when it is not there yet. Repeated events and
+  results for an older commit change nothing. Attention only tells and opens: it starts no agent turn,
+  writes nothing to GitHub and does not change what a team does. A request that serves two tasks
+  (#424) asks on the team's page which conversation it is for.
+- **Worktree setup**: a new worktree can be read, edited and reviewed at once. Its conversation moves
+  there, so Git, builds and Attention follow it. In another repository a new conversation takes the
+  worktree. When it is cleaned up, the conversation goes back to where it was, and the diff and
+  its notes are gone: a worktree made again for the branch starts empty. No two worktrees on a
+  machine share a folder: a second branch with the same last part gets its whole name. Setup is off
+  until the user asks for it, and one setup at a time runs on a machine; the others wait. The
+  commands come from a YAML file in the repository's `.faifocode` folder, as the base branch has
+  it, so Settings has no page for them. The file's name and keys are not decided yet. An
+  approval covers exactly the commands, script content, folder and machine or Runner label it was
+  given for. A setup whose commands change while it waits does not run until the user approves the
+  new ones. Every setup can be opened again, and a retry starts at the command that failed.
+- **Builds on Runners**: a proposal, with made-up Runners. The user picks this machine or a
+  Runner label. All teams share the Runners. A build waits for a free one, learns its machine
+  only then, and never moves to the user's machine by itself; the mock promises no order between
+  teams. One build takes a snapshot, checks for files from an earlier run, sets up if they do not
+  fit, builds and tests. Those files fit only on the same Runner, for the same worktree and setup.
+  A build of a worktree that was cleaned up can only run its snapshot again. When the commands
+  changed since, the approval asks again and still runs that snapshot. A failure stays in
+  Attention until the same worktree and label are built again, or the user dismisses it.
+  A failed setup stops the later steps and adds a line to the conversation's entry in
+  Attention, with no change to what the team does.
+- **Worktrees**: work in progress, notes that are not sent, uncommitted files, unpushed commits, an open pull request or an offline machine
+  keeps a worktree. Cleanup checks each one again and reports a result for each.
+- **Turn history**: files that the user changed stay. The other files all change or none
+  do, and the rewind can be undone. Undoing it leaves what was edited after it, and that keeps the
+  worktree. Once the worktree is cleaned up there is nothing to go back to.
+
+To walk through the whole story in one window, start without a state so nothing resets:
+
+1. Open **Offline settings** (`#8215`), choose **Git**, select lines in `SyncQueue.cpp`, add notes and send them.
+2. Click the repository's badge and answer or open what waits.
+3. In **Attention**, play **Mock events** and see the pull requests change on their conversations, until #418 merges.
+4. Choose **View → Worktrees**. `feat/pending-sync` stays while its agent works: play
+   **Mock events → @agent/8215 ends its turn**, then select it and clean it up.
+
+```sh
+FaifoCodeMock                                                  # the walk above
+FaifoCodeMock --screen=workspace --state=review                # one flow, from its start
+FaifoCodeMock --screen=workspace --state=request               # two pull requests of one Developer
+FaifoCodeMock --screen=attention --state=pull-requests-team
+FaifoCodeMock --screen=workspace --state=build                 # two teams, one pool of Runners
+FaifoCodeMock --screen=worktrees --state=results --dark
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|RequestDiff|Attention|PrStatus|Worktree|Builds|Rewind|WorkflowStore'
+```
+
+`mock_flow_*` drive the flows with mouse and keyboard, in light at 1440 × 900 and in dark
+at 1024 × 640 with zoom 1.25. Renders: [evidence/workflows](evidence/workflows/README.md).
 
 ## Scheduling design prototype
 

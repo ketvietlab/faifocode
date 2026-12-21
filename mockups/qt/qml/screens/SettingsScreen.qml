@@ -7,7 +7,7 @@ import FaifoCodeMock.Native
 
 // Settings, in the order of apps/desktop SettingsWorkspacePage: Appearance (live theme and
 // zoom), Typography, Account & devices, Agent models (opens the model picker in the Agent
-// Workspace), Browser, Computer use, Providers, Archived and Updates.
+// Workspace), Teams, Browser, Computer use, Providers, Archived and Updates.
 Item {
     id: screen
 
@@ -674,6 +674,14 @@ Item {
             FaifoCheckbox { text: "Warn me when the journal passes " + storagePage.info.warnPercent + "% of its limit"; checked: true }
             FaifoCheckbox { text: "Trim older detail automatically while idle"; checked: true }
             Help { text: "The native Storage page currently supports the detail period and automatic detail trimming. The database target requires an explicit save; images, archive expiry and remaining controls are a design preview." }
+
+            Divider {}
+            SettingRow {
+                label: "Worktrees"
+                help: screen.window.flows.resources.totalGb.toFixed(1) + " GB in " + screen.window.flows.resources.worktrees.length
+                      + " worktrees. " + screen.window.flows.resources.cleanGb.toFixed(1) + " GB of it can go."
+                FaifoButton { objectName: "storageWorktrees"; anchors.right: parent.right; text: "Manage worktrees"; onClicked: screen.window.navigator.openWorktrees() }
+            }
 
             Divider {}
             SubHeading { text: "Largest conversations" }

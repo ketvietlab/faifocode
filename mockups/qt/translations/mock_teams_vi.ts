@@ -998,5 +998,13 @@
             <source>Show criteria</source>
             <translation>Hiện tiêu chí</translation>
         </message>
+        <message>
+            <source>A reviewer runs on Claude, which keeps a review read-only. Codex can review only with Full access.</source>
+            <translation>Reviewer chạy trên Claude, vốn chỉ đọc khi review. Codex chỉ review được khi có Full access.</translation>
+        </message>
+        <message>
+            <source>The reviewer runs on Claude, which keeps a review read-only. Codex can review only with Full access.</source>
+            <translation>Reviewer này chạy trên Claude, vốn chỉ đọc khi review. Codex chỉ review được khi có Full access.</translation>
+        </message>
     </context>
 </TS>

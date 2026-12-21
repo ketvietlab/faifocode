@@ -12,6 +12,8 @@ Basic.ScrollView {
     required property string scope
     required property string teamId
     required property string conversationNumber
+    // The app window, for the current state of each request (workflows/PrStatusModel).
+    required property var window
     readonly property bool compactGitHubAction: availableWidth < px(260)
     property bool showAll: false
     property string resumedConversation: ""
@@ -19,7 +21,7 @@ Basic.ScrollView {
                                         && Fixtures.pullRequestsInterrupted.includes(conversationNumber)
     readonly property var requests: {
         const seen = new Set()
-        return Fixtures.pullRequestsFor(teamId, conversationNumber).filter(request => {
+        return pane.window.flows.requestsFor(Fixtures.pullRequests, teamId, pane.window.repository, conversationNumber).filter(request => {
             const key = request.repo.toLowerCase() + "#" + request.number
             if (seen.has(key))
                 return false
@@ -155,6 +157,14 @@ Basic.ScrollView {
                                 tone: row.checks === "Failed" ? FaifoTheme.BadgeTone.Danger
                                     : row.checks === "Running" ? FaifoTheme.BadgeTone.Info : FaifoTheme.BadgeTone.Success
                             }
+                        }
+                        FaifoButton {
+                            objectName: "pullRequestDiff" + row.modelData.number
+                            text: "View diff"
+                            iconName: "compare"
+                            controlSize: FaifoTheme.ControlSize.Small
+                            Accessible.name: "View diff · #" + row.modelData.number
+                            onClicked: pane.window.navigator.openRequestDiff(row.modelData.number, pane.teamId !== "")
                         }
                     }
                     FaifoButton {

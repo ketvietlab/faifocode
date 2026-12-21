@@ -1,0 +1,813 @@
+// SPDX-License-Identifier: MPL-2.0
+#include "WorkflowChecks.h"
+
+#include <QJSValue>
+#include <QPointer>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTest>
+
+QQuickItem* findVisibleItem(QQuickItem* root, const QString& name) {
+    if (!root->isVisible())
+        return nullptr;
+    if (root->objectName() == name)
+        return root;
+    for (auto* child : root->childItems())
+        if (auto* match = findVisibleItem(child, name))
+            return match;
+    return nullptr;
+}
+
+namespace {
+
+// Drives the window as a user would and remembers the first step that failed.
+class Driver {
+  public:
+    explicit Driver(QQuickWindow* window) : m_window(window) {}
+
+    bool passed() const { return m_failure.isEmpty(); }
+    QString failure() const { return m_failure; }
+    void require(bool ok, const char* step) {
+        if (!ok && m_failure.isEmpty())
+            m_failure = QString::fromUtf8(step);
+    }
+
+    QQuickItem* find(const char* name) const {
+        return findVisibleItem(m_window->contentItem(), QString::fromUtf8(name));
+    }
+    void waitFor(const char* name, bool present = true) {
+        const bool ok =
+            passed() && QTest::qWaitFor([&] { return (find(name) != nullptr) == present; }, 2000);
+        require(ok, name);
+    }
+    template <typename Predicate> void waitUntil(Predicate predicate, const char* step) {
+        require(passed() && QTest::qWaitFor(predicate, 2000), step);
+    }
+    // Clicks an enabled item's centre. The click may destroy the item.
+    void click(const char* name) {
+        waitFor(name);
+        if (!passed())
+            return;
+        reveal(find(name));
+        const auto* item = find(name);
+        require(item && item->isEnabled(), name);
+        if (passed())
+            clickAt(item, {item->width() / 2, item->height() / 2}, {});
+    }
+    // Clicks the button with this text inside a named item, such as a banner's action.
+    void clickButton(const char* container, const char* text) {
+        waitFor(container);
+        const auto button = [&]() -> QQuickItem* {
+            auto* root = find(container);
+            return root ? findButton(root, QString::fromUtf8(text)) : nullptr;
+        };
+        waitUntil([&] { return button() != nullptr; }, text);
+        if (!passed())
+            return;
+        reveal(button());
+        const auto* item = button();
+        clickAt(item, {item->width() / 2, item->height() / 2}, {});
+    }
+    bool enabled(const char* name) const {
+        const auto* item = find(name);
+        return item && item->isEnabled();
+    }
+    QString text(const char* name) const {
+        const auto* item = find(name);
+        return item ? item->property("text").toString() : QString();
+    }
+    void clickLine(const char* name, int line, Qt::KeyboardModifiers modifiers = {}) {
+        waitFor(name);
+        if (!passed())
+            return;
+        reveal(find(name));
+        const auto* item = find(name);
+        const qreal height = item->property("lineHeight").toReal();
+        clickAt(item, {120, (line + 0.5) * height}, modifiers);
+    }
+    void focus(const char* name) {
+        waitFor(name);
+        if (!passed())
+            return;
+        auto* item = find(name);
+        item->forceActiveFocus(Qt::TabFocusReason);
+        require(item->hasActiveFocus(), name);
+    }
+    void key(Qt::Key key, Qt::KeyboardModifiers modifiers = {}) {
+        if (passed())
+            QTest::keyClick(m_window, key, modifiers);
+    }
+    void type(const char* text) {
+        for (const QChar letter : QString::fromUtf8(text))
+            if (passed())
+                QTest::keyClick(m_window, letter.toLatin1());
+    }
+
+    QQuickWindow* window() const { return m_window; }
+    QObject* picker() const { return m_window->property("picker").value<QObject*>(); }
+    QObject* dialog(const char* name) const {
+        auto* dialogs = m_window->property("dialogs").value<QObject*>();
+        return dialogs ? dialogs->property(name).value<QObject*>() : nullptr;
+    }
+    QObject* navigator() const { return m_window->property("navigator").value<QObject*>(); }
+    QObject* flow(const char* name) const {
+        auto* flows = m_window->property("flows").value<QObject*>();
+        return flows ? flows->property(name).value<QObject*>() : nullptr;
+    }
+    // Evaluates an expression with `it` as the flow's model, for state the screen does not show.
+    QVariant ask(const char* model, const char* expression) const {
+        auto* engine = qmlEngine(m_window);
+        if (!engine || !flow(model))
+            return {};
+        QJSValue function = engine->evaluate(
+            QStringLiteral("(function(it) { return %1 })").arg(QString::fromUtf8(expression)));
+        return function.call({engine->newQObject(flow(model))}).toVariant();
+    }
+    QString screen() const { return m_window->property("screen").toString(); }
+    QString conversation() const {
+        return m_window->property("conversation")
+            .toMap()
+            .value(QStringLiteral("number"))
+            .toString();
+    }
+    QString worktree() const {
+        return m_window->property("conversation")
+            .toMap()
+            .value(QStringLiteral("worktree"))
+            .toString();
+    }
+    QString repository() const { return m_window->property("repository").toString(); }
+
+  private:
+    static QQuickItem* findButton(QQuickItem* root, const QString& text) {
+        if (!root->isVisible())
+            return nullptr;
+        if (root->inherits("QQuickAbstractButton") && root->property("text").toString() == text)
+            return root;
+        for (auto* child : root->childItems())
+            if (auto* match = findButton(child, text))
+                return match;
+        return nullptr;
+    }
+    // Scrolls the item into view, again while the layout still moves it.
+    void reveal(const QPointer<QQuickItem>& item) {
+        QPointF last(-1, -1);
+        for (int pass = 0; item && pass < 10; ++pass) {
+            QTest::qWait(20);
+            if (!item)
+                return;
+            scrollTo(item);
+            const QPointF now = item->mapToScene({0, 0});
+            if (now == last)
+                return;
+            last = now;
+        }
+    }
+    // Every flickable around the item moves until its centre shows.
+    static void scrollTo(const QQuickItem* item) {
+        for (auto* parent = item->parentItem(); parent; parent = parent->parentItem()) {
+            if (!parent->inherits("QQuickFlickable"))
+                continue;
+            auto* content = parent->property("contentItem").value<QQuickItem*>();
+            const qreal most = parent->property("contentHeight").toReal() - parent->height();
+            if (!content || most <= 0)
+                continue;
+            const qreal centre = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
+            parent->setProperty("contentY", qBound(0.0, centre - parent->height() / 2, most));
+        }
+    }
+    void clickAt(const QQuickItem* item, QPointF position, Qt::KeyboardModifiers modifiers) {
+        QTest::mouseClick(m_window, Qt::LeftButton, modifiers, item->mapToScene(position).toPoint(),
+                          20);
+        QTest::qWait(30);
+    }
+
+    QQuickWindow* m_window;
+    QString m_failure;
+};
+
+// Notes on lines and on a hunk, an edit and a removal, a diff that changes, a send that fails
+// and its retry: one batch arrives and the team's review does not move.
+void checkReview(Driver& d) {
+    d.clickLine("reviewLines0", 3);
+    d.clickLine("reviewLines0", 6, Qt::ShiftModifier);
+    d.waitFor("reviewNoteText");
+    d.type("Keep the error branch.");
+    d.click("reviewNoteSave");
+    d.waitFor("reviewNoten1");
+    d.require(d.ask("review", "it.notes[0].label").toString() ==
+                  QString::fromUtf8("removed lines 43–46"),
+              "selected lines");
+
+    d.focus("reviewLines1");
+    d.key(Qt::Key_Down);
+    d.key(Qt::Key_Down, Qt::ShiftModifier);
+    d.key(Qt::Key_Return);
+    d.type("Test the count.");
+    d.key(Qt::Key_Return, Qt::ControlModifier);
+    d.waitFor("reviewNoten2");
+    d.click("reviewWholeHunk2");
+    d.type("Emit it once.");
+    d.click("reviewNoteSave");
+    d.waitFor("reviewNoten3");
+    d.require(d.ask("review", "it.notes[2].first === 0 && it.notes[2].last === 3").toBool(),
+              "whole hunk");
+
+    d.click("reviewNoteEditn1");
+    d.type(" Please.");
+    d.click("reviewNoteSave");
+    d.require(d.ask("review", "it.notes[0].text").toString().contains(QStringLiteral("Please.")),
+              "edited note");
+    d.click("reviewNoteRemoven2");
+    d.waitFor("reviewNoten2", false);
+
+    // The agent edits the file under the first note.
+    d.ask("review", "it.setVersion('feat/pending-sync', 'edited')");
+    d.waitFor("reviewStaleBanner");
+    d.click("reviewSendOpen");
+    d.waitFor("reviewBlocker");
+    d.require(d.passed() && !d.find("reviewSend")->isEnabled(), "send waits for the lines");
+    d.key(Qt::Key_Escape);
+    d.waitFor("reviewSend", false);
+    d.click("reviewNoteReselectn1");
+    d.clickLine("reviewLines0", 4);
+    d.click("reviewUseLines");
+    d.waitFor("reviewStaleBanner", false);
+
+    d.ask("review", "it.nextOutcome = 'offline'");
+    d.click("reviewSendOpen");
+    d.waitFor("reviewIndependent");
+    d.click("reviewSend");
+    d.waitFor("reviewSendFailed");
+    d.require(d.ask("review", "it.notes.length").toInt() == 2, "a failed send keeps the notes");
+    d.ask("review", "it.nextOutcome = 'lost'");
+    d.click("reviewSend");
+    d.waitUntil(
+        [&] {
+            return d.ask("review", "it.locked('feat/pending-sync')").toBool() &&
+                   d.ask("review", "it.outgoing['feat/pending-sync'].status").toString() ==
+                       QStringLiteral("unconfirmed");
+        },
+        "lost receipt");
+    d.click("reviewSend");
+    d.waitFor("reviewSend", false);
+    d.waitFor("reviewBatchB-1");
+    d.require(
+        d.ask("review",
+              "it.receivedBy('cinder-trail', '8215').length === 1 && it.notes.length === 0 && "
+              "Object.keys(it.received).length === 1")
+            .toBool(),
+        "one batch for the owner");
+    d.require(d.ask("review", "it.setOf('feat/pending-sync').review.state").toString() ==
+                  QStringLiteral("In review"),
+              "the team review is unchanged");
+}
+
+// The diff of the chosen request of two: its notes, a commit that arrives while the user reads,
+// and the batch, which names the Developer, the request and the commit. Then one from the team.
+void checkRequestDiff(Driver& d) {
+    const auto reference = [&d](const char* text) {
+        d.waitUntil([&] { return d.text("requestDiffReference") == QString::fromUtf8(text); },
+                    text);
+    };
+    d.click("pullRequestDiff427");
+    reference("cinder-labs/cinder-trail #427 · 3b8e5d1");
+    d.click("workspacePullRequests");
+    d.click("pullRequestDiff418");
+    reference("cinder-labs/cinder-trail #418 · c41f7e2");
+    // The second file, with one note on lines that change and one on lines that stay.
+    d.focus("requestDiffFile");
+    d.key(Qt::Key_Down);
+    d.clickLine("reviewLines0", 3);
+    d.clickLine("reviewLines0", 6, Qt::ShiftModifier);
+    d.type("Keep the error branch.");
+    d.click("reviewNoteSave");
+    d.waitFor("reviewNoten1");
+    d.click("reviewWholeHunk1");
+    d.type("Test the count.");
+    d.click("reviewNoteSave");
+    d.waitFor("reviewNoten2");
+    d.require(d.ask("review", "it.notesOf('cinder-labs/cinder-trail #418').length === 2 && "
+                              "it.notesOf('cinder-labs/cinder-trail #427').length === 0 && "
+                              "it.notesOf('feat/pending-sync').length === 0")
+                  .toBool(),
+              "notes stay with their pull request");
+
+    d.ask("pulls", "it.receive(it.pushOf(418))");
+    d.waitFor("requestDiffNewer");
+    reference("cinder-labs/cinder-trail #418 · c41f7e2");
+    d.require(d.find("reviewNoten1") && !d.find("reviewStaleBanner"),
+              "a new commit moves nothing by itself");
+    d.clickButton("requestDiffNewer", "Open e77a013");
+    d.waitFor("requestDiffNewer", false);
+    reference("cinder-labs/cinder-trail #418 · e77a013");
+    d.waitFor("reviewStaleBanner");
+    d.click("reviewSendOpen");
+    d.waitFor("reviewBlocker");
+    d.require(!d.enabled("reviewSend"), "send waits for the lines");
+    d.key(Qt::Key_Escape);
+    d.waitFor("reviewSend", false);
+    d.click("reviewNoteReselectn1");
+    d.clickLine("reviewLines0", 4);
+    d.click("reviewUseLines");
+    d.waitFor("reviewStaleBanner", false);
+    d.click("reviewSendOpen");
+    d.waitUntil(
+        [&] {
+            return d.text("reviewReference") ==
+                   QStringLiteral("cinder-labs/cinder-trail #418 at commit e77a013");
+        },
+        "the preview names the request and its commit");
+    d.require(d.ask("review", "it.targetOf('cinder-labs/cinder-trail #418').number").toString() ==
+                  QStringLiteral("8215"),
+              "the Developer gets the notes");
+    d.click("reviewSend");
+    d.waitFor("reviewSend", false);
+    d.waitFor("reviewBatchB-1");
+    d.require(d.ask("review", "it.receivedBy('cinder-trail', '8215')[0].text.startsWith('Notes on "
+                              "cinder-labs/cinder-trail #418 at commit e77a013:') && "
+                              "it.setOf('feat/pending-sync').version === 'first' && "
+                              "it.setOf('feat/pending-sync').review.state === 'In review'")
+                  .toBool(),
+              "the worktree's diff and the team's review are unchanged");
+
+    // From the team's list the diff opens at its Developer, once the user said which one it is.
+    QMetaObject::invokeMethod(d.window(), "openTeam", Q_ARG(QVariant, QStringLiteral("release")));
+    d.click("teamPullRequests");
+    d.click("pullRequestDiff421");
+    d.require(d.conversation() == QStringLiteral("8213"), "the Developer of #421");
+    reference("cinder-labs/cinder-trail #421 · 77be310");
+    QMetaObject::invokeMethod(d.window(), "openTeam", Q_ARG(QVariant, QStringLiteral("release")));
+    d.click("pullRequestDiff424");
+    d.click("prTarget8215");
+    d.click("prTargetOpen");
+    d.require(d.conversation() == QStringLiteral("8215"), "the chosen Developer");
+    reference("cinder-labs/cinder-trail #424 · 0f3d6aa");
+}
+
+// From the repository's badge to each group, to the facts behind the entries and back.
+void checkAttention(Driver& d) {
+    const auto openGroup = [&d](const char* group, const char* id) {
+        d.click("repositoryAttention-cinder-trail");
+        d.click(group);
+        d.waitUntil(
+            [&] {
+                return d.screen() == QStringLiteral("attention") &&
+                       d.ask("attention", "it.group + it.repo").toString() ==
+                           QString::fromUtf8(id) + QStringLiteral("cinder-trail");
+            },
+            group);
+    };
+    openGroup("attentionReply", "reply");
+    d.click("attention-D-1");
+    d.require(d.screen() == QStringLiteral("teams"), "D-1 opens the team's page");
+    d.require(d.ask("attention", "it.find('D-1') !== null && !it.find('D-1').isNew").toBool(),
+              "viewing does not answer");
+    openGroup("attentionCheck", "check");
+    d.click("attention-a-6120");
+    d.require(d.screen() == QStringLiteral("workspace") &&
+                  d.conversation() == QStringLiteral("6120"),
+              "the failure opens its conversation");
+    d.require(d.ask("attention", "it.counts('cinder-trail').check").toInt() == 2,
+              "viewing does not dismiss");
+    openGroup("attentionDone", "done");
+    d.click("attention-a-8213");
+    d.require(d.conversation() == QStringLiteral("8213") &&
+                  d.ask("attention", "it.counts('cinder-trail').done").toInt() == 0,
+              "a finished result is read once opened");
+    openGroup("attentionReply", "reply");
+    d.click("attention-Q-4822");
+    d.waitFor("attentionCardQ-4822");
+    d.click("attentionOption0");
+    d.waitFor("attentionCardQ-4822", false);
+    d.require(d.ask("attention", "it.find('Q-4822') === null").toBool(), "an answer closes it");
+}
+
+// The Linux machine is out of reach: its entries read only, and reconnecting repeats nothing.
+void checkAttentionOffline(Driver& d) {
+    d.waitFor("attentionOffline");
+    d.click("attention-Q-6188");
+    d.waitFor("attentionOption0");
+    d.require(d.passed() && !d.find("attentionOption0")->isEnabled(), "no answers offline");
+    d.click("nav-attention");
+    d.waitFor("attentionOffline");
+    d.require(d.passed() && !d.find("attentionDismiss-a-6203")->isEnabled(),
+              "no dismissal offline");
+    d.ask("attention", "it.reconnect('Linux · cinder-build')");
+    d.waitFor("attentionOffline", false);
+    d.require(d.ask("attention", "it.entries.filter(e => e.key === 'Q-6188').length === 1 && "
+                                 "it.find('Q-1187') !== null && it.find('a-6203') === null")
+                  .toBool(),
+              "reconnected entries");
+    d.click("attention-Q-6188");
+    d.click("attentionOption0");
+    d.waitFor("attentionCardQ-6188", false);
+}
+
+// Pull request events on the conversations' own entries, up to the merge that frees a worktree.
+void checkPullRequestStatus(Driver& d) {
+    const auto events = [&d](int count) {
+        for (int i = 0; i < count; ++i)
+            d.ask("pulls", "it.step()");
+    };
+    d.waitUntil(
+        [&] {
+            return d.text("attentionRequest-Q-4822") ==
+                   QString::fromUtf8("PR #430 · CI failed · 2 new comments");
+        },
+        "the question's entry has the pull request");
+    d.click("attention-chat-cinder-trail/3372");
+    d.require(d.screen() == QStringLiteral("workspace") &&
+                  d.conversation() == QStringLiteral("3372"),
+              "a pull request opens its conversation");
+    d.waitFor("pullRequestChecks431");
+    d.require(d.text("pullRequestChecks431") == QStringLiteral("CI: Failed"), "the same state");
+    events(7);
+    d.click("nav-attention");
+    d.waitFor("attention-chat-cinder-trail/8215");
+    d.require(
+        d.ask("attention", "it.entries.filter(e => e.conversation === '4822').length").toInt() == 1,
+        "one entry for a conversation");
+    d.click("attention-Q-4822");
+    d.require(d.conversation() == QStringLiteral("4822"), "back to the question");
+    d.waitFor("attentionCardQ-4822");
+
+    // Two tasks share #424: the team's page asks which conversation it is for.
+    d.click("nav-attention");
+    d.click("attention-choose-424");
+    d.require(d.screen() == QStringLiteral("teams"), "the choice is on the team's page");
+    d.waitFor("prTargetOpen");
+    d.require(!d.enabled("prTargetOpen"), "nothing is chosen for the user");
+    d.click("prTarget8215");
+    d.click("prTargetOpen");
+    d.require(d.conversation() == QStringLiteral("8215"), "the chosen conversation");
+    d.require(d.ask("attention", "it.find('choose-424') === null && "
+                                 "it.entries.filter(e => e.conversation === '8215').length === 1")
+                  .toBool(),
+              "both requests on one entry");
+    d.waitFor("pullRequestsPane");
+    d.waitFor("pullRequestChecks424");
+
+    events(5);
+    d.require(d.ask("pulls", "it.of(418).state").toString() == QStringLiteral("Merged"), "merged");
+    QMetaObject::invokeMethod(d.navigator(), "openWorktrees", Q_ARG(QVariant, QString()));
+    d.waitFor("worktreeCheck-w-pending-sync");
+    d.require(!d.enabled("worktreeCheck-w-pending-sync"), "a merge does not end the agent's turn");
+    d.ask("rewind", "it.stopTurn()");
+    d.click("worktreeCheck-w-pending-sync");
+    d.click("worktreePreview");
+    d.click("cleanupConfirm");
+    d.waitUntil(
+        [&] { return d.text("cleanupSummary").startsWith(QStringLiteral("Removed 1, kept 0")); },
+        "cleanup after the merge");
+    d.click("cleanupClose");
+    d.waitFor("worktreeRow-w-pending-sync", false);
+    QMetaObject::invokeMethod(d.navigator(), "openAgent", Q_ARG(QVariant, QStringLiteral("8215")),
+                              Q_ARG(QVariant, QStringLiteral("cinder-trail")));
+    QMetaObject::invokeMethod(d.navigator(), "openGit");
+    d.waitFor("gitEmpty");
+}
+
+// A new worktree is ready without a setup. Asking for one on a base with other commands needs an
+// approval of exactly what was read, and a failed command is retried where it stopped.
+void checkWorktreeSetup(Driver& d) {
+    d.ask("setup", "it.autoplay = false");
+    d.click("worktreeCreate");
+    d.waitFor("worktreeReadyBar");
+    d.require(d.worktree() == QStringLiteral("feat/sync-badge"), "the conversation moves");
+    d.require(
+        d.ask("setup", "it.runs.length === 0 && it.latest.branch === 'feat/sync-badge'").toBool(),
+        "nothing runs by itself");
+
+    // Reading, editing and review work at once, on the new worktree's own diff.
+    QMetaObject::invokeMethod(d.navigator(), "openGit");
+    d.waitFor("gitEmpty");
+    d.ask("builds", "it.autoplay = false");
+    QMetaObject::invokeMethod(d.navigator(), "editFiles",
+                              Q_ARG(QVariant, QStringLiteral("cinder-trail")),
+                              Q_ARG(QVariant, QStringLiteral("feat/sync-badge")));
+    d.waitFor("gitEmpty", false);
+    d.require(d.ask("review", "it.targetOf('feat/sync-badge').number").toString() ==
+                      QStringLiteral("9410") &&
+                  d.ask("setup", "it.runs.length").toInt() == 0,
+              "notes go to its conversation without a setup");
+    QMetaObject::invokeMethod(d.navigator(), "openBuild");
+    d.click("buildOpen");
+    d.waitFor("buildStart");
+    d.require(d.dialog("build")->property("subject").toMap().value(QStringLiteral("path")) ==
+                  QStringLiteral("/workspace/cinder-trail-sync-badge"),
+              "a build takes the new worktree");
+    d.key(Qt::Key_Escape);
+    d.waitFor("buildStart", false);
+
+    d.click("worktreeReadySetUp");
+    d.waitFor("buildStart");
+    d.require(!d.enabled("buildStart"), "the user picks where");
+    d.click("buildPlace-local");
+    d.click("buildStart");
+    d.waitFor("setupStep1");
+    d.click("setupClose");
+
+    // A branch that a conversation works on has a worktree, also when no list of them names it.
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/offline-onboarding")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, false));
+    d.click("worktreeCreate");
+    d.require(d.find("worktreeCreate") && d.dialog("createWorktree")
+                                              ->property("branchProblem")
+                                              .toString()
+                                              .contains(QStringLiteral("already exists")),
+              "a conversation's branch is taken");
+    d.key(Qt::Key_Escape);
+    d.waitFor("worktreeCreate", false);
+
+    // The picker's repository, not the open one.
+    QMetaObject::invokeMethod(d.picker(), "open");
+    d.click("pickerRepository-cinder-trail-lab");
+    d.click("pickerCreateWorktree");
+    d.waitFor("worktreeSetUp");
+    d.require(d.text("worktreeSetUp").contains(QStringLiteral("cinder-build")),
+              "the picked repository's machine");
+    d.key(Qt::Key_Escape);
+    d.waitFor("worktreeSetUp", false);
+
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/tile-badge")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, false));
+    d.focus("worktreeBase");
+    d.key(Qt::Key_Down);
+    d.require(d.enabled("worktreeCreate"), "no approval without a setup");
+    d.click("worktreeSetUp");
+    d.waitFor("setupChanged");
+    d.require(!d.enabled("worktreeCreate"), "changed commands wait for approval");
+    d.click("setupRead");
+    d.require(d.enabled("worktreeCreate"), "read");
+    d.ask("setup", "it.changeScript('cinder-trail', 'integration')");
+    d.waitUntil([&] { return !d.enabled("worktreeCreate"); }, "a change takes the word back");
+    d.click("setupRead");
+    d.click("worktreeCreate");
+    d.waitFor("setupWaiting");
+    d.ask("setup", "it.advance()");
+    d.ask("setup", "it.advance()");
+    d.waitFor("setupWaiting", false);
+    d.ask("setup", "it.failCommand = 'tools/seed-notes.sh'");
+    for (int i = 0; i < 3; ++i)
+        d.ask("setup", "it.advance()");
+    d.waitFor("setupFailed");
+    d.key(Qt::Key_Escape);
+    d.waitFor("setupRetry", false);
+    d.click("setupShow-feat/tile-badge");
+    d.click("setupRetry");
+    d.require(d.ask("setup", "it.run.steps.map(s => s.status).join()").toString() ==
+                  QStringLiteral("done,done,running"),
+              "a retry repeats nothing");
+    d.ask("setup", "it.advance()");
+    d.click("setupClose");
+    d.waitFor("setupBar-feat/tile-badge", false);
+
+    // A command that changed after a failure is read and approved again, then starts over.
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/tile-cache")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+    d.ask("setup", "it.failCommand = 'cmake --preset dev'");
+    d.click("setupRead");
+    d.click("worktreeCreate");
+    d.waitFor("setupStep1");
+    d.ask("setup", "it.advance()");
+    d.waitFor("setupFailed");
+    d.ask("setup", "it.edit('cinder-trail', { commands: ['cmake --preset release'] })");
+    d.clickButton("setupRetryBlocked", "Read the new commands");
+    d.waitFor("buildStart");
+    d.require(!d.enabled("buildStart"), "new commands wait for approval");
+    d.click("setupRead");
+    d.click("buildStart");
+    d.waitUntil(
+        [&] { return d.ask("setup", "it.run.status").toString() == QStringLiteral("running"); },
+        "the new commands run");
+    d.click("setupClose");
+
+    // A second setup starts while that one fails. The first keeps its own way back.
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/second")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+    d.click("worktreeCreate");
+    d.waitFor("setupWaiting");
+    d.ask("setup", "it.failCommand = 'cmake --preset release'");
+    d.ask("setup", "it.advance()");
+    d.click("setupClose");
+    d.click("setupShow-feat/tile-cache");
+    d.waitFor("setupFailed");
+    d.click("setupRetry");
+    // The commands change while it waits, so it does not start with the old approval.
+    d.waitFor("setupWaiting");
+    d.ask("setup", "it.edit('cinder-trail', { commands: ['cmake --preset asan'] })");
+    d.ask("setup", "it.advance()");
+    d.waitFor("setupRetryBlocked");
+    d.require(!d.enabled("setupRetry"), "an old approval starts nothing");
+    d.click("setupSkipRest");
+    d.click("setupClose");
+    d.click("setupDismiss-feat/second");
+    d.waitFor("setupBar-feat/second", false);
+
+    // In another repository a new conversation takes the worktree, and its build shows there.
+    QMetaObject::invokeMethod(
+        d.dialog("createWorktree"), "openForm", Q_ARG(QVariant, QStringLiteral("feat/lab-badge")),
+        Q_ARG(QVariant, QStringLiteral("cinder-trail-lab")), Q_ARG(QVariant, false));
+    d.click("worktreeCreate");
+    d.waitFor("worktreeReadyBar");
+    d.require(d.repository() == QStringLiteral("cinder-trail-lab") &&
+                  d.conversation() != QStringLiteral("9410") &&
+                  d.worktree() == QStringLiteral("feat/lab-badge"),
+              "a new conversation in the other repository");
+    const QString number = d.conversation();
+    d.click("worktreeReadySetUp");
+    d.click("buildPlace-runner");
+    d.click("setupRead");
+    d.click("buildStart");
+    d.waitFor("buildWaiting");
+    d.ask("builds", "it.failNext = ''");
+    for (int i = 0; i < 4; ++i)
+        d.ask("builds", "it.advance()");
+    d.ask("builds", "it.failNext = 'setup'");
+    for (int i = 0; i < 4; ++i)
+        d.ask("builds", "it.advance()");
+    d.waitFor("buildFailed");
+    d.click("nav-attention");
+    d.click(qPrintable(QStringLiteral("attention-chat-cinder-trail-lab/") + number));
+    d.require(d.conversation() == number, "Attention opens that conversation");
+    d.waitFor("buildFailed");
+
+    // A repository without a conversation joins the sidebar with its first one.
+    QMetaObject::invokeMethod(
+        d.dialog("createWorktree"), "openForm", Q_ARG(QVariant, QStringLiteral("feat/first")),
+        Q_ARG(QVariant, QStringLiteral("cinder-trail-mobile")), Q_ARG(QVariant, false));
+    d.click("worktreeCreate");
+    d.waitFor("repository-cinder-trail-mobile");
+    d.require(d.worktree() == QStringLiteral("feat/first"), "the first conversation there");
+}
+
+// One build on the shared Runners: it waits for another team, fails in its setup, shows on the
+// conversation's entry, and uses earlier files only on the Runner that has them.
+void checkBuild(Driver& d) {
+    const auto play = [&d](int count) {
+        for (int i = 0; i < count; ++i)
+            d.ask("builds", "it.advance()");
+    };
+    const auto status = [&d](const char* text) {
+        d.waitUntil([&] { return d.text("buildStatus") == QString::fromUtf8(text); }, text);
+    };
+    d.ask("builds", "it.autoplay = false");
+    d.click("buildOpen");
+    d.click("buildPlace-runner");
+    d.waitFor("setupChanged");
+    d.require(!d.enabled("buildStart"), "a Runner needs its own approval");
+    d.click("setupRead");
+    d.require(d.enabled("buildStart"), "approved");
+    d.focus("buildLabel");
+    d.key(Qt::Key_Down);
+    d.require(!d.enabled("buildStart"), "another label asks again");
+    d.key(Qt::Key_Up);
+    d.click("buildStart");
+    d.waitFor("buildWaiting");
+    d.require(d.text("buildRunner").startsWith(QStringLiteral("No Runner yet")), "no machine yet");
+    play(2);
+    d.waitUntil([&] { return d.text("buildRunner").startsWith(QStringLiteral("runner-linux-1")); },
+                "the machine that took it");
+    d.ask("builds", "it.failNext = 'setup'");
+    play(3);
+    d.waitFor("buildFailed");
+    d.require(d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[4].status").toString() ==
+                  QStringLiteral("skipped"),
+              "the build did not run");
+    d.click("nav-attention");
+    d.click("attention-chat-cinder-trail/8215");
+    d.require(d.conversation() == QStringLiteral("8215"), "the build's conversation");
+    d.click("buildAgain");
+    play(5);
+    status("Passed");
+    d.click("buildAgain");
+    play(4);
+    status("Passed");
+    d.require(d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[3].status").toString() ==
+                  QStringLiteral("reused"),
+              "earlier files fit");
+    // The commands changed: the approval asks again and the snapshot stays the one of before.
+    const QString first =
+        d.ask("builds", "it.latestFor('cinder-trail', '8215').snapshot").toString();
+    d.ask("setup", "it.changeScript('cinder-trail', 'release/1.4')");
+    d.click("buildSame");
+    d.waitFor("buildSnapshot");
+    d.require(!d.enabled("buildStart") && !d.find("buildPlace-local"),
+              "a snapshot runs on a Runner only, once approved");
+    d.click("setupRead");
+    d.click("buildStart");
+    play(5);
+    status("Passed");
+    d.require(d.ask("builds", "it.latestFor('cinder-trail', '8215').snapshot").toString() == first,
+              "the same snapshot after a new approval");
+    d.ask("builds", "it.setOnline('runner-linux-1', false)");
+    d.ask("builds", "it.setOnline('runner-linux-2', true)");
+    d.click("buildAgain");
+    play(5);
+    status("Passed");
+    d.require(
+        d.text("buildRunner").startsWith(QStringLiteral("runner-linux-2")) &&
+            d.ask("builds", "it.latestFor('cinder-trail', '8215').steps[3].status").toString() ==
+                QStringLiteral("done"),
+        "another Runner sets up again");
+}
+
+// Only what nothing needs can be selected; each worktree is checked again when it is removed.
+void checkWorktrees(Driver& d) {
+    d.waitFor("worktreeCheck-w-docs");
+    d.require(!d.enabled("worktreeCheck-w-docs"), "unpushed work stays");
+    d.click("worktreeSelectAll");
+    d.click("worktreeCheck-w-restore-note");
+    d.require(d.ask("resources", "it.chosen.length").toInt() == 3, "selection");
+    d.click("worktreeCheck-w-restore-note");
+    d.click("worktreePreview");
+    d.click("cleanupClose");
+    d.require(d.ask("resources", "it.worktrees.length").toInt() == 10, "a preview removes nothing");
+    d.click("worktreePreview");
+    d.click("cleanupConfirm");
+    d.waitUntil(
+        [&] {
+            return d.text("cleanupSummary")
+                .startsWith(QStringLiteral("Removed 2, kept 1, failed 1"));
+        },
+        "a result for each worktree");
+    d.click("cleanupRetry-w-gpx");
+    d.waitUntil([&] { return d.text("cleanupSummary").startsWith(QStringLiteral("Removed 3")); },
+                "retry");
+    d.click("cleanupClose");
+    d.require(d.ask("resources", "it.worktrees.length").toInt() == 7, "three are gone");
+}
+
+// Going back waits for the running turn, keeps the user's files, changes all files or none, and
+// can be undone. The diff that was under review changes with it.
+void checkRewind(Driver& d) {
+    d.waitFor("rewindBusy");
+    d.click("rewindTurn13");
+    d.waitFor("rewindOpen");
+    d.require(!d.enabled("rewindOpen"), "a running turn blocks it");
+    d.clickButton("rewindBusy", "Stop the turn");
+    d.waitFor("rewindBusy", false);
+    d.click("rewindFile-src/settings/SyncSettings.qml");
+    d.require(d.ask("rewind", "it.openPath").toString().endsWith(QStringLiteral("Settings.qml")),
+              "a file's diff");
+    d.ask("rewind", "it.failNext = true");
+    d.click("rewindOpen");
+    d.click("rewindConfirmGo");
+    d.waitFor("rewindResult");
+    d.require(d.ask("rewind", "it.result.status === 'failed' && it.turns.length === 5").toBool(),
+              "a failure changes nothing");
+    d.click("rewindOpen");
+    d.click("rewindConfirmGo");
+    d.waitUntil([&] { return d.ask("rewind", "it.result.status").toString() == "done"; }, "done");
+    d.require(
+        !d.ask("rewind", "it.result.files.some(f => f.path.includes('SyncSettings'))").toBool() &&
+            d.ask("review", "it.setOf('feat/pending-sync').version").toString() ==
+                QStringLiteral("rewound"),
+        "the user's file stays and the diff follows");
+    d.clickButton("rewindResult", "Undo");
+    d.waitUntil([&] { return d.ask("rewind", "it.turns.length").toInt() == 5; }, "undone");
+    d.require(d.ask("review", "it.setOf('feat/pending-sync').version").toString() ==
+                  QStringLiteral("first"),
+              "the diff comes back too");
+    // Once the worktree is cleaned up there is nothing to go back to, and nothing to undo.
+    d.click("rewindTurn13");
+    d.click("rewindOpen");
+    d.click("rewindConfirmGo");
+    d.waitFor("rewindResult");
+    d.ask("resources", "it.patch('w-pending-sync', { uncommitted: 0, request: 0 }), "
+                       "it.toggle('w-pending-sync'), it.openPreview(), it.clean()");
+    d.waitFor("rewindEmpty");
+    d.require(!d.find("rewindOpen") && !d.find("rewindResult"), "nothing to go back to");
+}
+
+} // namespace
+
+bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& state) {
+    using Check = void (*)(Driver&);
+    static const QHash<QString, Check> checks = {
+        {QStringLiteral("workspace/review"), checkReview},
+        {QStringLiteral("workspace/request"), checkRequestDiff},
+        {QStringLiteral("attention/"), checkAttention},
+        {QStringLiteral("attention/offline"), checkAttentionOffline},
+        {QStringLiteral("attention/pull-requests"), checkPullRequestStatus},
+        {QStringLiteral("workspace/worktree"), checkWorktreeSetup},
+        {QStringLiteral("workspace/build"), checkBuild},
+        {QStringLiteral("worktrees/"), checkWorktrees},
+        {QStringLiteral("workspace/rewind"), checkRewind},
+    };
+    const Check check = checks.value(screen + QLatin1Char('/') + state);
+    if (!check)
+        return true;
+    Driver driver(window);
+    check(driver);
+    if (!driver.passed())
+        qWarning("Workflow check %s/%s failed at: %s", qPrintable(screen), qPrintable(state),
+                 qPrintable(driver.failure()));
+    return driver.passed();
+}

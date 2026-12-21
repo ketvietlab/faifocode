@@ -53,7 +53,8 @@ FetchContent_Declare(faifocode_mock_porto_faifo_mono
 FetchContent_MakeAvailable(faifocode_mock_porto_faifo_sans faifocode_mock_porto_faifo_mono)
 
 qt_add_executable(faifocode_qt_mock MACOSX_BUNDLE src/main.cpp src/MockController.h
-                  src/MockController.cpp src/MacTitleBar.h)
+                  src/MockController.cpp src/MacTitleBar.h
+                  src/WorkflowChecks.h src/WorkflowChecks.cpp)
 # The window buttons in the sidebar's top band (MacTitleBar.h); a no-op elsewhere.
 if(APPLE)
     enable_language(OBJCXX)
@@ -141,7 +142,8 @@ if(BUILD_TESTING)
              COMMAND $<TARGET_FILE:faifocode_qt_mock> --screen=atlas --size=1440x900 --check-state)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning)
+    foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamPlanning DiffReview RequestDiff Attention PrStatus
+                  WorktreeSetup Builds WorktreeResources Rewind WorkflowStore)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
                          "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
@@ -183,4 +185,28 @@ if(BUILD_TESTING)
              --screen=teams --state=pull-requests --size=1024x640 --zoom=1.25 --light --check-state)
     set_tests_properties(mock_pull_requests_narrow_workspace mock_pull_requests_narrow_team PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    # The review, attention, pull request, worktree and rewind flows: the start states play the
+    # flow with pointer and keyboard (src/WorkflowChecks.cpp), the others must render cleanly.
+    function(add_flow_test name)
+        add_test(NAME mock_flow_${name} COMMAND $<TARGET_FILE:faifocode_qt_mock> ${ARGN} --check-state)
+        set_tests_properties(mock_flow_${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+    endfunction()
+    add_flow_test(review_light --screen=workspace --state=review --light)
+    add_flow_test(review_narrow --screen=workspace --state=review --size=1024x640 --zoom=1.25 --dark)
+    add_flow_test(request_diff_light --screen=workspace --state=request --light)
+    add_flow_test(request_diff_narrow --screen=workspace --state=request --size=1024x640 --zoom=1.25 --dark)
+    add_flow_test(attention_light --screen=attention --light)
+    add_flow_test(attention_narrow --screen=attention --size=1024x640 --zoom=1.25 --dark)
+    add_flow_test(attention_offline --screen=attention --state=offline --dark)
+    set(narrow --size=1024x640 --zoom=1.25 --dark)
+    add_flow_test(pull_requests_light --screen=attention --state=pull-requests --light)
+    add_flow_test(pull_requests_narrow --screen=attention --state=pull-requests ${narrow})
+    add_flow_test(worktree_setup_light --screen=workspace --state=worktree --light)
+    add_flow_test(worktree_setup_narrow --screen=workspace --state=worktree ${narrow})
+    add_flow_test(build_light --screen=workspace --state=build --light)
+    add_flow_test(build_narrow --screen=workspace --state=build ${narrow})
+    add_flow_test(worktrees_light --screen=worktrees --light)
+    add_flow_test(worktrees_narrow --screen=worktrees ${narrow})
+    add_flow_test(rewind_light --screen=workspace --state=rewind --light)
+    add_flow_test(rewind_narrow --screen=workspace --state=rewind ${narrow})
 endif()

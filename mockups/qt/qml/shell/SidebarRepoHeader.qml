@@ -5,8 +5,9 @@ import Faifo
 
 // A repository in the sidebar tree (concept): the root of its teams and conversations. A
 // chevron that folds it, a folder, the name in small capitals, and how many conversations it
-// holds. Folded, one dot says that something inside waits for the user. The action shows
-// while it is hovered or focused, left of the count, which stays.
+// holds. While something inside waits for the user, that number takes the count's place in the
+// accent colour and opens the inbox by group. The action shows while the header is hovered or
+// focused, left of the count, which stays.
 Item {
     id: header
 
@@ -18,8 +19,11 @@ Item {
     property int count: 0
     // Conversations that wait for the user: a question, a failure, or finished and unread.
     property int waiting: 0
+    // The same by what the user has to do ({ reply, check, done, total }); a decision that two
+    // conversations show counts once.
+    property var attention: ({ reply: 0, check: 0, done: 0, total: 0 })
     property string actionText: "New conversation"
-    readonly property bool hot: hover.hovered || fold.visualFocus || action.visualFocus
+    readonly property bool hot: hover.hovered || fold.visualFocus || action.visualFocus || badge.visualFocus || badgeMenu.visible
     readonly property real lead: divider ? px(6) : 0
     // The tree's columns: the chevron, the folder, then the name. The guide line of what the
     // repository holds runs under the chevron's centre.
@@ -27,6 +31,7 @@ Item {
     readonly property real iconLeft: px(24)
     readonly property real textLeft: px(44)
     signal actionTriggered()
+    signal attentionRequested(string group)
     // The user folds or unfolds it; the owner keeps the state.
     signal toggled(bool expanded)
 
@@ -94,21 +99,70 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: header.px(6)
 
-                // Folded only: something inside waits for the user.
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: header.waiting > 0 && !header.expanded
-                    width: header.px(6)
-                    height: width
-                    radius: width / 2
-                    color: FaifoTheme.t.accentText
-                }
                 FaifoBadge {
+                    id: countBadge
                     anchors.verticalCenter: parent.verticalCenter
-                    text: header.count
+                    text: header.attention.total || header.count
+                    tone: header.attention.total ? FaifoTheme.BadgeTone.Accent : FaifoTheme.BadgeTone.Neutral
                 }
             }
         }
+    }
+
+    // The badge as a button over the fold button, which draws it.
+    Basic.AbstractButton {
+        id: badge
+        objectName: "repositoryAttention-" + header.name
+        visible: header.attention.total > 0
+        anchors.right: parent.right
+        y: header.lead
+        width: countBadge.width + header.px(12)
+        height: header.px(30)
+        hoverEnabled: true
+        Accessible.name: header.attention.total + " waiting for you in " + header.name
+        Accessible.description: "Opens the inbox by group"
+        onClicked: badgeMenu.popup(badge, 0, badge.height)
+        background: Rectangle {
+            anchors.fill: parent
+            anchors.margins: header.px(2)
+            radius: header.px(6)
+            color: "transparent"
+            border.width: badge.visualFocus ? 2 : badge.hovered ? 1 : 0
+            border.color: FaifoTheme.t.focusBorder
+        }
+        FaifoToolTip {
+            visible: badge.hovered && !badgeMenu.visible
+            text: header.attention.total + " waiting for you · " + header.count + (header.count === 1 ? " conversation" : " conversations")
+        }
+    }
+    FaifoMenu {
+        id: badgeMenu
+        FaifoMenuItem {
+            objectName: "attentionReply"
+            text: "Needs a reply"
+            iconName: "chat"
+            shortcut: header.attention.reply
+            enabled: header.attention.reply > 0
+            onTriggered: header.attentionRequested("reply")
+        }
+        FaifoMenuItem {
+            objectName: "attentionCheck"
+            text: "To check"
+            iconName: "warning"
+            shortcut: header.attention.check
+            enabled: header.attention.check > 0
+            onTriggered: header.attentionRequested("check")
+        }
+        FaifoMenuItem {
+            objectName: "attentionDone"
+            text: "Finished, unread"
+            iconName: "check"
+            shortcut: header.attention.done
+            enabled: header.attention.done > 0
+            onTriggered: header.attentionRequested("done")
+        }
+        FaifoMenuSeparator {}
+        FaifoMenuItem { text: "All in " + header.name; onTriggered: header.attentionRequested("") }
     }
 
     FaifoIconButton {

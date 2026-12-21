@@ -44,7 +44,18 @@ Basic.ApplicationWindow {
         "workspace/setup-claude-signed-out", "workspace/setup-sidecar-missing", "workspace/setup-expired",
         "workspace/setup-key-rejected", "workspace/setup-limit", "workspace/setup-capacity",
         "workspace/setup-plan-blocked", "settings/providers-setup"
-    ]
+    ].concat(navigator.screenIds)
+    // One store for those flows, so what happens in one shows in the others.
+    readonly property WorkflowStore flows: WorkflowStore {}
+    Connections {
+        target: app.flows.review
+        function onDelivered(worktree, batch) {
+            app.notify((batch.count === 1 ? "1 note" : batch.count + " notes") + " sent to @agent/" + batch.target)
+        }
+    }
+    readonly property WorkflowNavigator navigator: WorkflowNavigator {
+        app: app; store: app.flows; workspace: workspace; teams: teams
+    }
     readonly property string planningState: workspace.planState
     function planStatus(number, fallback) { return workspace.planStatus(number, fallback) }
     property string screen: "workspace"
@@ -168,13 +179,16 @@ Basic.ApplicationWindow {
     property int startedCount: 0
     function conversationsOf(repository) {
         const fixture = Fixtures.repositories.find(r => r.name === repository)
-        return (fixture ? fixture.conversations : []).concat(started[repository] || [])
+        return flows.placed(repository, (fixture ? fixture.conversations : []).concat(started[repository] || []))
     }
-    function findConversation(number) {
-        for (const r of Fixtures.repositories) {
-            const match = conversationsOf(r.name).find(c => c.number === number)
+    // The fixtures' repositories, then others where a conversation was started.
+    readonly property var repositoryNames: Array.from(new Set(Fixtures.repositories.map(r => r.name).concat(Object.keys(started))))
+    // Fixture numbers can repeat across repositories; name the repository to be exact.
+    function findConversation(number, repositoryName) {
+        for (const name of repositoryNames.filter(name => !repositoryName || name === repositoryName)) {
+            const match = conversationsOf(name).find(c => c.number === number)
             if (match)
-                return { repository: r.name, conversation: match }
+                return { repository: name, conversation: match }
         }
         return null
     }
@@ -438,6 +452,8 @@ Basic.ApplicationWindow {
 
     function showScreen(id) {
         schedules.hide()
+        navigator.closeDialogs()
+        worktrees.closeDialogs()
         scheduledTranscript = false
         jobState = ""
         workspace.decisionFixture = ""
@@ -469,6 +485,18 @@ Basic.ApplicationWindow {
         // that view of a conversation.
         if (name === "workspace" && state)
             workspace.viewModes = ({})
+        if (name === "workspace" && navigator.workspaceFlows.includes(state.split("-")[0])) {
+            setCompact(false)
+            workspace.detailsOpen = false
+            navigator.showFlow(state)
+            return
+        }
+        if (name === "attention")
+            navigator.showAttention(state)
+        if (name === "worktrees") {
+            flows.load("resources", state)
+            Qt.callLater(() => worktrees.showState(state))
+        }
         if (name === "workspace" && state.startsWith("pull-requests")) {
             setCompact(false)
             const number = state === "pull-requests-empty" ? "9410"
@@ -582,9 +610,14 @@ Basic.ApplicationWindow {
         screen = name
     }
 
+    function repositoryOf(number) {
+        const found = findConversation(number)
+        return found ? found.repository : ""
+    }
     function openConversation(repositoryName, item) {
         repository = repositoryName
         conversation = item
+        flows.attention.viewConversation(repositoryName, item.number)
         screen = "workspace"
     }
 
@@ -727,6 +760,8 @@ Basic.ApplicationWindow {
             FaifoMenuItem { text: "Editor View"; onTriggered: app.openView("editor") }
             FaifoMenuItem { text: "Chat View"; onTriggered: app.openView("chat") }
             FaifoMenuItem { text: "Connections"; onTriggered: app.showScreen("connections") }
+            FaifoMenuItem { text: "Attention"; iconName: "view-list"; onTriggered: navigator.openInbox("", "") }
+            FaifoMenuItem { text: "Worktrees"; iconName: "folder"; onTriggered: navigator.openWorktrees("") }
             FaifoMenuSeparator {}
             FaifoMenuItem { text: "Schedules…"; shortcut: "⇧⌘J"; iconName: "clock"; onTriggered: app.openSchedules() }
         }
@@ -782,7 +817,7 @@ Basic.ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: ["workspace", "editor", "changes", "connections", "settings",
-                               "atlas", "mobile-picker", "teams", "brand"].indexOf(app.screen)
+                               "atlas", "mobile-picker", "teams", "brand", "attention", "worktrees"].indexOf(app.screen)
 
                 WorkspaceScreen { id: workspace; window: app; toastCoordinateSpace: toast.parent }
                 EditorScreen { id: editor; window: app }
@@ -793,6 +828,8 @@ Basic.ApplicationWindow {
                 MobilePickerScreen { window: app }
                 TeamsScreen { id: teams; window: app }
                 BrandScreen { }
+                AttentionScreen { window: app }
+                WorktreesScreen { id: worktrees; window: app }
             }
         }
     }
@@ -830,14 +867,13 @@ Basic.ApplicationWindow {
                 app.openFile(item.title)
                 return
             }
-            app.showScreen(item.screen)
-            if (item.id.startsWith("chat:")) {
-                const number = item.id.slice(5)
-                for (const r of Fixtures.repositories)
-                    for (const c of r.conversations)
-                        if (c.number === number)
-                            app.openConversation(r.name, c)
+            if (item.id.startsWith("flow:")) {
+                navigator.openCommand(item.id.slice(5))
+                return
             }
+            app.showScreen(item.screen)
+            if (item.id.startsWith("chat:"))
+                navigator.openAgent(item.id.slice(5))
         }
     }
 
@@ -868,43 +904,8 @@ Basic.ApplicationWindow {
     }
 
     // Worktrees are made where a conversation needs one: Repository & worktree → Create
-    // worktree, or the New conversation card. There is no Worktrees screen.
-    FaifoDialog {
-        id: createWorktreeDialog
-        title: "Create worktree"
-        FaifoFieldRow {
-            width: parent.width
-            label: "Branch name"
-            help: "A new folder next to the repository: cinder-trail-<name>."
-            FaifoTextField { id: createWorktreeName; width: parent.width; placeholderText: "feature/settings-search" }
-        }
-        FaifoFieldRow {
-            width: parent.width
-            label: "Start from"
-            FaifoSelect { width: parent.width; model: ["develop", "integration", "main"] }
-        }
-        // The picker belongs to a conversation, so the new worktree is that conversation's.
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "This conversation moves to the new worktree from its next turn."
-            color: FaifoTheme.t.textSecondary
-            font.family: FaifoTheme.fontFamily
-            font.pixelSize: FaifoTheme.px(FaifoTheme.t.textMd, FaifoTheme.zoom)
-            lineHeight: 1.4
-        }
-        actions: [
-            FaifoButton { text: "Cancel"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: createWorktreeDialog.reject() },
-            FaifoButton {
-                text: "Create"
-                variant: FaifoTheme.ButtonVariant.Primary
-                onClicked: {
-                    createWorktreeDialog.accept()
-                    app.notify("Next turn: " + (createWorktreeName.text || "feature/settings-search"))
-                }
-            }
-        ]
-    }
+    // worktree, a repository's menu or the New conversation card.
+    WorkflowDialogs { id: workflowDialogs; window: app; anchors.fill: parent }
 
     FaifoDialog {
         id: renameDialog
@@ -957,7 +958,7 @@ Basic.ApplicationWindow {
 
     property alias renameDialog: renameDialog
     property alias deleteDialog: deleteDialog
-    property alias createWorktreeDialog: createWorktreeDialog
+    property alias dialogs: workflowDialogs
     property alias spotlight: spotlight
     property alias picker: picker
 
