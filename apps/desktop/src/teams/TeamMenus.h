@@ -47,7 +47,9 @@ struct TeamFolderMenuActions {
     QAction* addMember = nullptr;
     QAction* remove = nullptr;
 };
-TeamFolderMenuActions addTeamFolderMenuActions(QMenu& menu, const QJsonObject& team);
+// `remove`: also Delete team…; the sidebar's ⋯ leaves it to TeamSettingsMenu, which ends with it.
+TeamFolderMenuActions addTeamFolderMenuActions(QMenu& menu, const QJsonObject& team,
+                                               bool remove = true);
 
 // The repository's + when teams are available.
 struct RepositoryAddMenuActions {

@@ -9,6 +9,7 @@
 #include "daemon/TestSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
+#include "teams/TeamSettingsMenu.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
@@ -502,6 +503,24 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(!actions.addMember->isEnabled());
         QCOMPARE(reason(actions.addMember),
                  QStringLiteral("The team is full: at most ten developers and three reviewers."));
+    }
+
+    // The sidebar's ⋯ lists the team page's settings after Open team and Add member…, built
+    // from the same list, so the two never drift apart.
+    void theFolderMenuOffersTheTeamPagesSettings() {
+        QMenu menu;
+        const auto actions = addTeamFolderMenuActions(menu, team("7", 2), false);
+        QVERIFY(!actions.remove);
+        menu.addSeparator();
+        const TeamSettingsMenu settings(menu, nullptr, team("7", 2));
+        QCOMPARE(texts(menu),
+                 (QStringList{"Open team", "Add member…", "—", "New team…", "Merge tasks myself",
+                              "Pause automatic turns", "Automatic turns…", "Review…", "Repository…",
+                              "Change provider…", "Add a second reviewer…", "Content language", "—",
+                              "Delete team…"}));
+        QMenu page;
+        const TeamSettingsMenu same(page, nullptr, team("7", 2));
+        QCOMPARE(texts(page), texts(menu).mid(3));
     }
 
     // T-89: the branch shows its + whenever the row is hot. On a team with room a click or the

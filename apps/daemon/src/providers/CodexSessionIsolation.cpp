@@ -9,6 +9,10 @@
 #include <utility>
 
 namespace faifocode::daemon {
+namespace {
+const QString timedOut = QStringLiteral("Timed out.");
+}
+
 bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& params,
                                      Callback& callback, DispatchGuard& beforeDispatch) {
     if (isolatedWorker_)
@@ -29,14 +33,22 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
         callback({}, "mutation_refresh_unavailable: Missing Codex transport session.");
         return true;
     }
+    startIsolatedWorker(method, params, std::move(callback), std::move(beforeDispatch), 0);
+    return true;
+}
+
+void CodexAdapter::startIsolatedWorker(const QString& method, const QJsonObject& params,
+                                       Callback callback, DispatchGuard beforeDispatch, int round) {
+    const auto session = params.value("managedSessionId").toString();
+    const auto epoch = params.value("managedTransportEpoch").toString();
     if (const auto old = sessionWorkers_.value(session); old.adapter) {
         if (old.preparing || !old.adapter->activeTurns_.isEmpty()) {
             callback({}, "A Codex turn is already running for this session.");
-            return true;
+            return;
         }
         if (!releaseSessionTransport(session)) {
             callback({}, "mutation_refresh_unavailable: Previous Codex process did not exit.");
-            return true;
+            return;
         }
     }
     auto* worker = new CodexAdapter(executable(), this);
@@ -83,8 +95,9 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
     auto* timer = new QTimer(this);
     timer->setSingleShot(true);
     const auto settled = std::make_shared<bool>(false);
-    Callback finish = [this, session, epoch, timer, settled, callback = std::move(callback)](
-                          const QJsonObject& result, const QString& error) {
+    Callback finish = [this, session, epoch, timer, settled, method, params, beforeDispatch, round,
+                       callback = std::move(callback)](const QJsonObject& result,
+                                                       const QString& error) {
         if (std::exchange(*settled, true))
             return;
         timer->stop();
@@ -94,25 +107,36 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
             return;
         current->preparing = false;
         if (!error.isEmpty()) {
+            const auto stage = current->stage;
             if (current->adapter) {
                 disconnect(current->adapter, nullptr, this, nullptr);
                 current->adapter->stop();
             }
-            callback({}, "mutation_refresh_unavailable: Codex context refresh failed: " + error);
+            // Nothing reached the provider's turn yet, so a slow start (a busy machine, several
+            // conversations starting at once) is tried once more on a fresh app-server.
+            if (error == timedOut && round == 0) {
+                qWarning("Codex setup for %s timed out while %s; starting it again.",
+                         qUtf8Printable(session), qUtf8Printable(stage));
+                QTimer::singleShot(0, this, [this, method, params, beforeDispatch, callback] {
+                    startIsolatedWorker(method, params, callback, beforeDispatch, 1);
+                });
+                return;
+            }
+            const auto reason = error == timedOut ? "Timed out while " + stage + "." : error;
+            callback({}, "mutation_refresh_unavailable: Codex context refresh failed: " + reason);
         } else {
             auto acknowledged = result;
             acknowledged.insert("managedTransportEpoch", epoch);
             callback(acknowledged, {});
         }
     };
-    connect(timer, &QTimer::timeout, this, [finish] { finish({}, "Timed out."); });
+    connect(timer, &QTimer::timeout, this, [finish] { finish({}, timedOut); });
     timer->start(originRefreshTimeoutMs_);
     auto setup = params;
     setup.remove("managedSessionId");
     setup.remove("managedTransportEpoch");
     setupIsolatedThread(session, epoch, method, setup, std::move(finish),
                         std::move(beforeDispatch));
-    return true;
 }
 
 void CodexAdapter::setupIsolatedThread(const QString& session, const QString& epoch,
@@ -127,6 +151,9 @@ void CodexAdapter::setupIsolatedThread(const QString& session, const QString& ep
     }
     const auto expected =
         method == "thread/resume" ? params.value("threadId").toString() : QString{};
+    sessionWorkers_[session].stage = method == "thread/resume"
+                                         ? QStringLiteral("resuming the conversation")
+                                         : QStringLiteral("starting the conversation");
     worker.adapter->call(
         method, params,
         [this, session, epoch, method, params, expected, done, beforeDispatch,
@@ -169,6 +196,7 @@ void CodexAdapter::confirmIsolatedMcp(const QString& session, const QString& epo
     const auto current = sessionWorkers_.value(session);
     if (current.epoch != epoch || !current.preparing || !current.adapter)
         return;
+    sessionWorkers_[session].stage = QStringLiteral("waiting for the agent tools");
     current.adapter->call(
         "mcpServerStatus/list", {{"threadId", current.threadId}, {"limit", 100}},
         [this, session, epoch, setup, done](const QJsonObject& status, const QString& error) {

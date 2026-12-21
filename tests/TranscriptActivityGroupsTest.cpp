@@ -44,9 +44,15 @@ class TranscriptActivityGroupsTest final : public QObject {
     void turnFilesGatherOnlyThisTurnsChanges() {
         using namespace faifocode::agent_message;
         const auto stats = [](const QString& path, int added, int removed,
-                              const QString& operation = "Edited", bool known = true) {
-            return QVariantMap{{"path", path},   {"destination", ""},  {"operation", operation},
-                               {"added", added}, {"removed", removed}, {"known", known}};
+                              const QString& operation = "Edited", bool known = true,
+                              qint64 cursor = 0) {
+            return QVariantMap{{"path", path},
+                               {"destination", ""},
+                               {"operation", operation},
+                               {"added", added},
+                               {"removed", removed},
+                               {"known", known},
+                               {"resourceEventCursor", cursor}};
         };
         const QList<QVariantMap> rows{
             {{"kind", "user"}, {"turnId", "t1"}},
@@ -57,6 +63,7 @@ class TranscriptActivityGroupsTest final : public QObject {
             {{"kind", "user"}, {"turnId", "t2"}},
             {{"subtype", "fileChange"},
              {"turnId", "t2"},
+             {"resourceEventCursor", qint64(41)},
              {"fileChanges", QVariantList{stats("src/a.cpp", 1, 0)}}},
             {{"subtype", "daemonGroup"},
              {"turnId", "t2"},
@@ -69,7 +76,8 @@ class TranscriptActivityGroupsTest final : public QObject {
             {{"subtype", "turnEnd"}, {"turnId", "t2"}}};
         const QVariantList files = turnChangedFiles(rows, rows.size() - 1);
         QCOMPARE(files.size(), 2);
-        QCOMPARE(files.at(0).toMap(), stats("src/a.cpp", 3, 1, "Edited", false));
+        // The file keeps the event that changed it, for a checkout the conversation left.
+        QCOMPARE(files.at(0).toMap(), stats("src/a.cpp", 3, 1, "Edited", false, 41));
         QCOMPARE(files.at(1).toMap(), stats("src/b.cpp", 4, 0, "Created"));
         QCOMPARE(turnChangedFiles(rows, 2).size(), 1);
         QVERIFY(turnChangedFiles(rows, 99).isEmpty());

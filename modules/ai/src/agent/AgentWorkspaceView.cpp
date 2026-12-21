@@ -768,10 +768,15 @@ void AgentWorkspaceView::requestClearSession() { emit clearSessionRequested(); }
 
 void AgentWorkspaceView::requestCurrentFileDiff() { emit currentFileDiffRequested(); }
 
-void AgentWorkspaceView::requestFileDiff(const QString& path) {
+void AgentWorkspaceView::requestFileDiff(const QString& path, const qint64 cursor) {
     if (localActionRefused())
         return;
     if (executionContextSwitched_ && QDir::isRelativePath(path) && !QUrl(path).isLocalFile()) {
+        // The current checkout has no diff of it; the file opens from its recorded checkout.
+        if (cursor > 0 && !path.isEmpty()) {
+            emit recordedFileOpenRequested(path, cursor);
+            return;
+        }
         emit composerErrorOccurred(
             tr("This link has no verified worktree source. Open the file from Files instead."));
         return;

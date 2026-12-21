@@ -502,7 +502,7 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
     if (to == state::inReview && blockAtLoweredLimit(team, task, updates))
         return;
     // ADR 0114 §2: a reviewer takes its tasks first in, first out; commit() sends the next.
-    if (to == state::inReview)
+    if (to == state::inReview && !closeMinorFixes(team, task, actor, updates))
         queueReview(team, task);
     // A developer whose work all left its hands needs the leader (ADR 0114 §7).
     if (!task.owner.isEmpty() && (to == state::inReview || to == state::done)) {

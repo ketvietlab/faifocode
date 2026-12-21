@@ -109,6 +109,8 @@ class CodexAdapter final : public ProviderAdapter {
                          const QString& message = {});
     bool isolatedWorkersIdle() const;
     void stopSessionWorkers();
+    void startIsolatedWorker(const QString& method, const QJsonObject& params, Callback callback,
+                             DispatchGuard beforeDispatch, int round);
     void setupIsolatedThread(const QString& session, const QString& epoch, const QString& method,
                              const QJsonObject& params, Callback done, DispatchGuard beforeDispatch,
                              int attempt = 0);
@@ -121,6 +123,7 @@ class CodexAdapter final : public ProviderAdapter {
         QString turnId;
         bool preparing{true};
         bool mutationExpected{false};
+        QString stage{QStringLiteral("starting the Codex app-server")};
     };
     struct IsolatedRequest {
         QPointer<CodexAdapter> adapter;

@@ -132,6 +132,20 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
                                            "already had more passes goes to the leader."),
                                         body);
     layout->addWidget(fields);
+    // Absent on an older engine's team: on, as the engine reads it.
+    const bool minorFixes = team.value(QStringLiteral("developer_fixes_minor")).toBool(true);
+    auto* minor = new faifo::Checkbox(tr("Developers fix p2 findings without another pass"), body);
+    minor->setObjectName(QStringLiteral("teamReviewDeveloperFixesMinor"));
+    minor->setAccessibleName(minor->text());
+    minor->setChecked(minorFixes);
+    auto* minorRow = new faifo::FieldRow(
+        tr("Minor findings"), minor,
+        tr("When a review finds only p2 or nit findings, the developer fixes them, checks the "
+           "work again and the task is ready to merge. Any p0 or p1 finding still goes back to "
+           "the reviewer."),
+        body);
+    minorRow->setObjectName(QStringLiteral("teamReviewMinorRow"));
+    layout->addWidget(minorRow);
     auto* refusal = new faifo::Banner(faifo::BannerTone::Danger, tr("Not saved"), {}, body);
     refusal->setObjectName(QStringLiteral("teamReviewRefusal"));
     refusal->hide();
@@ -146,33 +160,36 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
     teams->commands()->bind(save, key);
     const int rounds = team_review::rounds(team);
     const QString place = team_review::place(team);
-    QObject::connect(save, &QAbstractButton::clicked, dialog,
-                     [dialog, teams, teamId, key, fields, refusal, rounds, place] {
-                         if (fields->rounds() == rounds && fields->place() == place) {
-                             dialog->accept();
-                             return;
-                         }
-                         if (teams->commands()->isPending(key))
-                             return;
-                         const QPointer<faifo::Dialog> alive(dialog);
-                         teams->commands()->send(
-                             key, {}, QStringLiteral("team.update"),
-                             {{QStringLiteral("team_id"), teamId},
-                              {QStringLiteral("max_rounds"), fields->rounds()},
-                              {QStringLiteral("review_place"), fields->place()}},
-                             [alive, refusal](const QJsonObject& result, const QString& failure) {
-                                 if (!alive)
-                                     return;
-                                 if (failure.isEmpty()) {
-                                     alive->accept();
-                                     return;
-                                 }
-                                 const QString message =
-                                     result.value(QStringLiteral("error_message")).toString();
-                                 refusal->setMessage(message.isEmpty() ? failure : message);
-                                 refusal->show();
-                             });
-                     });
+    QObject::connect(
+        save, &QAbstractButton::clicked, dialog,
+        [dialog, teams, teamId, key, fields, minor, refusal, rounds, place, minorFixes] {
+            if (fields->rounds() == rounds && fields->place() == place &&
+                minor->isChecked() == minorFixes) {
+                dialog->accept();
+                return;
+            }
+            if (teams->commands()->isPending(key))
+                return;
+            const QPointer<faifo::Dialog> alive(dialog);
+            teams->commands()->send(
+                key, {}, QStringLiteral("team.update"),
+                {{QStringLiteral("team_id"), teamId},
+                 {QStringLiteral("max_rounds"), fields->rounds()},
+                 {QStringLiteral("review_place"), fields->place()},
+                 {QStringLiteral("developer_fixes_minor"), minor->isChecked()}},
+                [alive, refusal](const QJsonObject& result, const QString& failure) {
+                    if (!alive)
+                        return;
+                    if (failure.isEmpty()) {
+                        alive->accept();
+                        return;
+                    }
+                    const QString message =
+                        result.value(QStringLiteral("error_message")).toString();
+                    refusal->setMessage(message.isEmpty() ? failure : message);
+                    refusal->show();
+                });
+        });
     dialog->open();
     return dialog;
 }

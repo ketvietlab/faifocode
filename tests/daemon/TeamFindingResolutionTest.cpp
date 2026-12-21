@@ -113,6 +113,8 @@ class TeamFindingResolutionTest final : public QObject {
         teams_->load();
         teams_->setQuietPeriod(3600000);
         team_ = teams_->create(standardTeam(), "user").teamId;
+        // These cases are about the review passes; the developer's own p2 fixes have theirs.
+        QVERIFY(teams_->update(team_, {{"developer_fixes_minor", false}}, "user").ok());
         QVERIFY(teams_
                     ->createTask(team_, {.title = "Prose", .lane = "Web", .criteria = {"Verified"}},
                                  "lead", &id_)
@@ -495,6 +497,64 @@ class TeamFindingResolutionTest final : public QObject {
         QTest::newRow("unknown severity") << "unknown" << "behavior" << false;
         QTest::newRow("p2 requirement") << "p2" << "requirement" << false;
         QTest::newRow("p2 required check") << "p2" << "required_check" << false;
+        QTest::newRow("p2 unknown impact") << "p2" << "unknown" << false;
+    }
+
+    // developer_fixes_minor: the developer fixes p2 findings on a new commit and the task is
+    // Ready without another pass; the reviewer's findings stay, marked fixed by the developer.
+    void aDeveloperFixesP2FindingsWithoutAnotherPass() {
+        QVERIFY(teams_->update(team_, {{"developer_fixes_minor", true}}, "user").ok());
+        const auto reviews = host_.of("review").size();
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        QCOMPARE(task().state, state::ready);
+        QCOMPARE(host_.of("review").size(), reviews);
+        QCOMPARE(task().round, 1);
+        QCOMPARE(task().reviewFindings->findings.first().status,
+                 QStringLiteral("fixed_by_developer"));
+        QCOMPARE(task().reviewFindings->findings.first().resolvedRevision, fix_);
+        QCOMPARE(task().acceptance->source, QStringLiteral("developer_verified_fix"));
+        QVERIFY(completion::valid(*teams_->team(team_), task()));
+        const auto said = std::find_if(task().history.cbegin(), task().history.cend(),
+                                       [](const auto& e) { return e.kind == "findings_resolved"; });
+        QVERIFY(said != task().history.cend());
+        QCOMPARE(said->data.value("route").toString(), QStringLiteral("developer_verified_fix"));
+        // Stored and read back as it is.
+        QVERIFY(review_policy::fromJson(review_policy::toJson(*task().reviewFindings)));
+        // Turning the setting off takes the acceptance back to the reviewer.
+        QVERIFY(teams_->update(team_, {{"developer_fixes_minor", false}}, "user").ok());
+        QVERIFY(!completion::valid(*teams_->team(team_), task()));
+    }
+    // Handed back on the reviewed commit, nothing was fixed: the reviewer looks again.
+    void anUnchangedCommitStillGoesToTheReviewer() {
+        QVERIFY(teams_->update(team_, {{"developer_fixes_minor", true}}, "user").ok());
+        host_.heads[task().branch] = baseline_;
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        QCOMPARE(task().state, state::inReview);
+        QCOMPARE(task().reviewFindings->findings.first().status, QStringLiteral("open"));
+    }
+    // Only a review whose every finding is p2 or nit with a known, non-mandatory impact.
+    void onlyMinorFindingsAreTheDevelopersToClose() {
+        QFETCH(QString, severity);
+        QFETCH(QString, impact);
+        QFETCH(bool, closed);
+        const auto record =
+            review_policy::reply(findings(severity, impact), baseline_, "rev", 1, true);
+        QVERIFY(record);
+        QCOMPARE(review_policy::developerFixes(*record, fix_, "dev1", "2026-12-21T00:00:00.000Z")
+                     .has_value(),
+                 closed);
+        QVERIFY(
+            !review_policy::developerFixes(*record, baseline_, "dev1", "2026-12-21T00:00:00.000Z"));
+    }
+    void onlyMinorFindingsAreTheDevelopersToClose_data() {
+        QTest::addColumn<QString>("severity");
+        QTest::addColumn<QString>("impact");
+        QTest::addColumn<bool>("closed");
+        QTest::newRow("p2 behavior") << "p2" << "behavior" << true;
+        QTest::newRow("nit behavior") << "nit" << "behavior" << true;
+        QTest::newRow("p1") << "p1" << "behavior" << false;
+        QTest::newRow("p0") << "p0" << "behavior" << false;
+        QTest::newRow("unknown severity") << "unknown" << "behavior" << false;
         QTest::newRow("p2 unknown impact") << "p2" << "unknown" << false;
     }
 

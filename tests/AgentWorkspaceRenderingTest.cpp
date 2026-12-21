@@ -808,6 +808,21 @@ void AgentWorkspaceViewTest::composerPreview() {
     QCOMPARE(imagePreview->property("imageSource").toUrl().toLocalFile(), previewPath);
     QVERIFY(QMetaObject::invokeMethod(imagePreview, "close"));
     QTRY_VERIFY(!imagePreview->property("visible").toBool());
+    // A thumbnail card for an image; a file is its icon, name and type.
+    QVERIFY(chip->width() >= chip->height() - 1 && chip->width() <= chip->height() + 1);
+    const QString notesPath = attachmentDirectory.filePath("notes.md");
+    {
+        QFile notes(notesPath);
+        QVERIFY(notes.open(QIODevice::WriteOnly));
+        notes.write("# Notes\n");
+    }
+    view.addAttachments({notesPath});
+    QCOMPARE(view.attachments().size(), 2);
+    QQuickItem* fileType = nullptr;
+    QTRY_VERIFY((fileType = findVisibleItem(root, QStringLiteral("composerAttachmentType"))));
+    QCOMPARE(fileType->property("text").toString(), QStringLiteral("MD"));
+    view.removeAttachment(1);
+    QCOMPARE(view.attachments().size(), 1);
     const QString capture = qEnvironmentVariable("FAIFOCODE_COMPOSER_CAPTURE");
     if (!capture.isEmpty()) {
         const auto shot = view.quickView()->grabWindow();

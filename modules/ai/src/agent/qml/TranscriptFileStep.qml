@@ -38,7 +38,7 @@ Kit.FaifoActivityRow {
         if (hasDiff)
             diffToggled();
         else if (!missing)
-            host.requestFileDiff(targetPath);
+            host.requestFileDiff(targetPath, step.resourceEventCursor || 0);
     }
 
     Kit.FaifoIcon {

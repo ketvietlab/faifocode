@@ -549,6 +549,7 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("quiesced_reason"), team.quiescedReason},
         {QStringLiteral("max_rounds"), team.maxRounds},
         {QStringLiteral("review_place"), team.reviewPlace},
+        {QStringLiteral("developer_fixes_minor"), team.developerFixesMinor},
         {QStringLiteral("turn_budget"), team.turnBudget},
         {QStringLiteral("automatic_turns"), team.automaticTurns},
         {QStringLiteral("context_reset"), team.contextReset},
@@ -687,6 +688,7 @@ Team teamFromJson(const QJsonObject& json) {
     team.reviewPlace = json.value(QStringLiteral("review_place")).toString() == place::pullRequest
                            ? place::pullRequest
                            : place::board;
+    team.developerFixesMinor = json.value(QStringLiteral("developer_fixes_minor")).toBool(true);
     team.turnBudget = json.value(QStringLiteral("turn_budget")).toInt(defaultTurnBudget);
     team.automaticTurns = json.value(QStringLiteral("automatic_turns")).toInt();
     // A saved value outside the choices or the range is not a team's choice: the default.

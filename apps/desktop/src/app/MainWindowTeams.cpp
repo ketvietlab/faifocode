@@ -13,6 +13,7 @@
 #include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamProviderDialog.h"
+#include "teams/TeamSettingsMenu.h"
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
@@ -244,14 +245,22 @@ void MainWindow::showTeamMenu(const QString& teamId) {
         return;
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("teamFolderMenu"));
-    const auto actions = addTeamFolderMenuActions(menu, *team);
+    // Open team and Add member…, then the settings the team page's ⋯ offers.
+    const auto actions = addTeamFolderMenuActions(menu, *team, false);
+    menu.addSeparator();
+    const TeamSettingsMenu settings(menu, teams_, *team);
     QAction* chosen = menu.exec(QCursor::pos());
     if (chosen == actions.open)
         openTeam(teamId);
     else if (chosen == actions.addMember)
         afterMenuCloses(this, [this, teamId] { showAddTeamMemberDialog(teamId); });
-    else if (chosen == actions.remove)
-        afterMenuCloses(this, [this, teamId] { deleteTeam(teamId); });
+    else
+        settings.run(
+            chosen, this,
+            {.newTeam = [this](const QString& repository) { showNewTeamDialog(repository); },
+             .changeProvider = [this](const QString& id) { showTeamProviderDialog(id); },
+             .addReviewer = [this](const QString& id) { showAddTeamReviewerDialog(id); },
+             .deleteTeam = [this](const QString& id) { deleteTeam(id); }});
 }
 
 void MainWindow::openTeam(const QString& teamId) {

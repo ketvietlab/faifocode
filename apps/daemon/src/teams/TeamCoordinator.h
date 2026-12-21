@@ -557,7 +557,7 @@ class TeamCoordinator : public QObject {
     // no goal, no leader, or the journal refused the change.
     bool startLeader(qint64 teamId);
     // name, goal, integration_branch, merge_policy, leader_writes_requirements, planning, paused,
-    // max_rounds (1 to 5), review_place ("board" or "pull_request"),
+    // max_rounds (1 to 5), review_place ("board" or "pull_request"), developer_fixes_minor,
     // turn_budget, and repository with an optional reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
@@ -1017,6 +1017,10 @@ class TeamCoordinator : public QObject {
     // reviewer that joins takes what waited; one that leaves hands its reviews over, the one
     // in flight first and not counted.
     static void queueReview(Team& team, const Task& task);
+    // developer_fixes_minor: the task's developer hands it back after a review that found only
+    // p2/nit findings, on a new commit. The findings become fixed_by_developer and the task
+    // Ready, without another pass. False, with nothing changed, otherwise.
+    bool closeMinorFixes(Team& team, Task& task, const QString& actor, QList<Update>& updates);
     static void dropReview(Team& team, const QString& taskId);
     static void reviewerJoined(Team& team, const QString& sessionId);
     static void reviewerLeft(Team& team, const QString& sessionId);

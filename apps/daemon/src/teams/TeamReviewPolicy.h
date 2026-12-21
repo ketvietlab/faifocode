@@ -79,6 +79,14 @@ struct Request final {
                                                  const QString& actor, const QString& at);
 // A task id such as T-3.
 [[nodiscard]] bool taskReference(const QString& value);
+// A developer that fixed every open p2/nit finding of a review on a later commit: each becomes
+// `fixed_by_developer` at that commit. Nothing when the record is legacy, was given for that
+// same commit, or has a finding that is not leaderAcceptable (any p0, p1, unknown or
+// mandatory rule keeps the next review pass).
+[[nodiscard]] std::optional<Record> developerFixes(const Record& record, const QString& head,
+                                                   const QString& actor, const QString& at);
+// Whether the record is one developerFixes() made for this head.
+[[nodiscard]] bool fixedByDeveloper(const std::optional<Record>& record, const QString& head);
 // The record as the last allowed pass leaves it: every open minor finding is
 // `accepted_at_limit`. Nothing when it is legacy or another finding still blocks.
 [[nodiscard]] std::optional<Record> acceptedAtLimit(const Record& record);

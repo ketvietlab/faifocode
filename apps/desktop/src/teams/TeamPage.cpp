@@ -17,6 +17,7 @@
 #include "teams/TeamPageParts.h"
 #include "teams/TeamRepositorySettings.h"
 #include "teams/TeamReviewSettings.h"
+#include "teams/TeamSettingsMenu.h"
 #include "teams/TeamTurnBudget.h"
 
 #include <QFileInfo>
@@ -534,88 +535,14 @@ void TeamPage::buildHeading(const QJsonObject& team) {
 void TeamPage::showMenu(QWidget* anchor, const QJsonObject& team) {
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("teamPageActions"));
-    auto* create = menu.addAction(faifo::Icons::icon(u"users"), tr("New team…"));
-    const bool userMerges =
-        team.value(QStringLiteral("merge_policy")).toString() == QStringLiteral("user");
-    auto* merges =
-        menu.addAction(userMerges ? tr("Let the leader merge tasks") : tr("Merge tasks myself"));
-    const bool paused = team.value(QStringLiteral("paused")).toBool();
-    auto* pause =
-        menu.addAction(paused ? tr("Resume automatic turns") : tr("Pause automatic turns"));
-    auto* budget = menu.addAction(faifo::Icons::icon(u"clock"), tr("Automatic turns…"));
-    budget->setObjectName(QStringLiteral("teamPageTurnBudget"));
-    auto* review = menu.addAction(faifo::Icons::icon(u"eye"), tr("Review…"));
-    review->setObjectName(QStringLiteral("teamPageReview"));
-    // T-90: where the team works; started tasks keep theirs.
-    auto* repository = menu.addAction(faifo::Icons::icon(u"folder"), tr("Repository…"));
-    repository->setObjectName(QStringLiteral("teamPageRepositorySettings"));
-    // T-3: every member, or the ones left checked, moves to another provider.
-    auto* provider = menu.addAction(faifo::Icons::icon(u"sparkles"), tr("Change provider…"));
-    provider->setObjectName(QStringLiteral("teamPageChangeProvider"));
-    // T-23: another reviewer, at any team size, up to the most a team has.
-    const int reviewers = TeamDirectory::count(team, QStringLiteral("reviewer"));
-    auto* reviewer =
-        menu.addAction(faifo::Icons::icon(u"plus"), reviewers == 1   ? tr("Add a second reviewer…")
-                                                    : reviewers == 2 ? tr("Add a third reviewer…")
-                                                                     : tr("Add a reviewer…"));
-    reviewer->setObjectName(QStringLiteral("teamPageAddReviewer"));
-    reviewer->setEnabled(reviewers < team_roles::maximumReviewers);
-    // Content preference only; the interface always stays English.
-    QMenu* languages = menu.addMenu(tr("Content language"));
-    languages->setObjectName(QStringLiteral("teamPageLanguage"));
-    const QString language =
-        team_language::orEnglish(team.value(QStringLiteral("language")).toString());
-    for (const QString& code : team_language::supported()) {
-        QAction* choice = languages->addAction(team_language::nativeName(code));
-        choice->setObjectName(QStringLiteral("teamPageLanguage_") + code);
-        choice->setData(code);
-        choice->setCheckable(true);
-        choice->setChecked(code == language);
-    }
-    menu.addSeparator();
-    auto* remove = menu.addAction(faifo::Icons::icon(u"trash"), tr("Delete team…"));
-    remove->setProperty(faifo::Style::kDangerProperty, true);
-    merges->setObjectName(QStringLiteral("teamPageMergePolicy"));
-    pause->setObjectName(QStringLiteral("teamPagePause"));
-    remove->setObjectName(QStringLiteral("teamPageDelete"));
-    // A change still on its way to the daemon is not offered again (TeamCommands).
-    TeamCommands* commands = teams_->commands();
-    commands->bind(merges, commandKey(QStringLiteral("merge_policy")));
-    commands->bind(pause, commandKey(QStringLiteral("paused")));
-    commands->bind(budget, commandKey(QStringLiteral("turn_budget")));
-    commands->bind(review, commandKey(QStringLiteral("review")));
-    commands->bind(repository, commandKey(QStringLiteral("repository")));
-    commands->bind(provider, commandKey(QStringLiteral("provider")));
-    commands->bind(remove, commandKey(QStringLiteral("delete")));
-    commands->bind(languages->menuAction(), commandKey(QStringLiteral("language")));
+    const TeamSettingsMenu settings(menu, teams_, team);
     QAction* chosen = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
-    if (chosen == create)
-        afterMenuCloses(this,
-                        [this, repository = team.value(QStringLiteral("repository")).toString()] {
-                            emit newTeamRequested(repository);
-                        });
-    else if (chosen == merges)
-        send(QStringLiteral("merge_policy"), {}, QStringLiteral("team.update"),
-             {{QStringLiteral("merge_policy"),
-               userMerges ? QStringLiteral("leader") : QStringLiteral("user")}});
-    else if (chosen == pause)
-        send(QStringLiteral("paused"), QStringLiteral("menu"), QStringLiteral("team.update"),
-             {{QStringLiteral("paused"), !paused}});
-    else if (chosen == budget)
-        afterMenuCloses(this, [this, team] { TeamTurnBudgetForm::present(this, teams_, team); });
-    else if (chosen == review)
-        afterMenuCloses(this, [this, team] { (void)teamReviewSettings(this, teams_, team); });
-    else if (chosen == repository)
-        afterMenuCloses(this, [this, team] { (void)teamRepositorySettings(this, teams_, team); });
-    else if (chosen == provider)
-        afterMenuCloses(this, [this] { emit changeProviderRequested(teamId_); });
-    else if (chosen == reviewer)
-        afterMenuCloses(this, [this] { emit addReviewerRequested(teamId_); });
-    else if (chosen == remove)
-        afterMenuCloses(this, [this, id = teamId_] { emit deleteRequested(id); });
-    else if (chosen && chosen->parent() == languages && chosen->data().toString() != language)
-        send(QStringLiteral("language"), {}, QStringLiteral("team.update"),
-             {{QStringLiteral("language"), chosen->data().toString()}});
+    settings.run(
+        chosen, this,
+        {.newTeam = [this](const QString& repository) { emit newTeamRequested(repository); },
+         .changeProvider = [this](const QString& id) { emit changeProviderRequested(id); },
+         .addReviewer = [this](const QString& id) { emit addReviewerRequested(id); },
+         .deleteTeam = [this](const QString& id) { emit deleteRequested(id); }});
 }
 
 void TeamPage::startPlanning() {

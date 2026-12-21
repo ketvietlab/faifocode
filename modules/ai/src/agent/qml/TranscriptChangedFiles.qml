@@ -52,9 +52,9 @@ Rectangle {
                 Accessible.role: Accessible.Link
                 Accessible.name: (modelData.path || "Changed file") + (missing ? ", no longer exists" : "")
                 Accessible.onPressAction: if (!missing)
-                    activity.host.requestFileDiff(targetPath)
+                    activity.host.requestFileDiff(targetPath, activity.resourceEventCursor || 0)
                 Keys.onReturnPressed: if (!missing)
-                    activity.host.requestFileDiff(targetPath)
+                    activity.host.requestFileDiff(targetPath, activity.resourceEventCursor || 0)
                 Text {
                     id: fileLabel
                     objectName: "changedFileLabel"
@@ -102,7 +102,7 @@ Rectangle {
                         if (mouse.button === Qt.RightButton)
                             fileContextMenu.popup();
                         else if (!fileRow.missing)
-                            activity.host.requestFileDiff(fileRow.targetPath);
+                            activity.host.requestFileDiff(fileRow.targetPath, activity.resourceEventCursor || 0);
                     }
                 }
 

@@ -291,10 +291,12 @@ class CodexSessionIsolationTest final : public QObject {
     void missingHistoryOrMcpNeverAcknowledgesAnEpoch_data() {
         QTest::addColumn<QString>("thread");
         QTest::addColumn<QString>("epoch");
-        QTest::newRow("missing-history") << "missing" << "fresh";
-        QTest::newRow("load-timeout") << "timeout" << "fresh";
-        QTest::newRow("mcp-timeout") << "" << "no-mcp";
-        QTest::newRow("mutation-tools-missing") << "" << "no-mutation";
+        QTest::addColumn<QString>("stage");
+        QTest::newRow("missing-history") << "missing" << "fresh" << "";
+        QTest::newRow("load-timeout") << "timeout" << "fresh" << "resuming the conversation";
+        QTest::newRow("mcp-timeout") << "" << "no-mcp" << "waiting for the agent tools";
+        QTest::newRow("mutation-tools-missing") << "" << "no-mutation"
+                                                << "waiting for the agent tools";
     }
 
     void readOnlyEpochDoesNotRequireHiddenMutationTools() {
@@ -420,6 +422,7 @@ class CodexSessionIsolationTest final : public QObject {
     void missingHistoryOrMcpNeverAcknowledgesAnEpoch() {
         QFETCH(QString, thread);
         QFETCH(QString, epoch);
+        QFETCH(QString, stage);
         QTemporaryDir folder;
         const auto path = folder.filePath(fixtureName("fake-codex"));
         QVERIFY(fixture(path));
@@ -427,19 +430,30 @@ class CodexSessionIsolationTest final : public QObject {
         adapter.originRefreshTimeoutMs_ = 1000;
         adapter.setBrowserArgumentsProvider([] { return QStringList{}; });
         bool done = false;
+        QString failure;
+        if (!stage.isEmpty())
+            QTest::ignoreMessage(QtWarningMsg, qPrintable("Codex setup for A timed out while " +
+                                                          stage + "; starting it again."));
         adapter.call(thread.isEmpty() ? "thread/start" : "thread/resume",
                      setup(folder.path(), "A", epoch, thread),
                      [&](const QJsonObject& result, const QString& error) {
                          QVERIFY(result.isEmpty());
-                         QVERIFY2(error.contains("mutation_refresh_unavailable"),
-                                  qPrintable(error));
+                         failure = error;
                          done = true;
                      });
-        QTRY_VERIFY(done);
+        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+        QVERIFY2(failure.contains("mutation_refresh_unavailable"), qPrintable(failure));
+        // A timeout names the step that stalled, after one more try on a fresh app-server.
+        if (!stage.isEmpty())
+            QVERIFY2(failure.endsWith("Timed out while " + stage + "."), qPrintable(failure));
+        int resumes = 0;
         for (const auto& e : events(folder.path())) {
             QVERIFY(thread.isEmpty() || e.value("event") != "new");
             QVERIFY(e.value("event") != "turn");
+            resumes += e.value("event") == "resume";
         }
+        if (thread == "timeout")
+            QCOMPARE(resumes, 2);
         adapter.stop();
     }
 };

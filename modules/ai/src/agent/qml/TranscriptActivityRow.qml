@@ -259,6 +259,7 @@ Column {
                 operation: String(fileEntry.modelData.operation || "")
                 path: String(fileEntry.modelData.destination || fileEntry.path)
                 host: root.host
+                resourceEventCursor: root.resourceEventCursor
             }
         }
     }
@@ -555,6 +556,7 @@ Column {
             operation: root.files.length === 1 ? String(root.files[0].operation || "") : ""
             path: root.files.length === 1 ? String(root.files[0].destination || root.files[0].path || "") : ""
             host: root.host
+            resourceEventCursor: root.resourceEventCursor
         }
         TranscriptChangedFiles {
             activity: root

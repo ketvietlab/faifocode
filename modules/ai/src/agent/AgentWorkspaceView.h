@@ -590,7 +590,9 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void requestNewSession();
     Q_INVOKABLE void requestClearSession();
     Q_INVOKABLE void requestCurrentFileDiff();
-    Q_INVOKABLE void requestFileDiff(const QString& path);
+    // `cursor`: the completed event that changed the file. After the conversation moved to
+    // another checkout, a relative path opens from the one that event ran in.
+    Q_INVOKABLE void requestFileDiff(const QString& path, qint64 cursor = 0);
     Q_INVOKABLE QString absoluteFilePath(const QString& path) const;
     Q_INVOKABLE QString displayFilePath(const QString& path) const;
     Q_INVOKABLE QString revealFileActionText() const;

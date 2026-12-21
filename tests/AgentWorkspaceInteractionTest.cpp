@@ -1554,6 +1554,20 @@ void AgentWorkspaceViewTest::exposesUiInteractions() {
     QCOMPARE(fileDiffRequested.count(), 1);
     QCOMPARE(fileDiffRequested.constFirst().constFirst().toString(),
              QStringLiteral("src/editor/EditorWidget.cpp"));
+    // After a move to another checkout, a changed file opens from the checkout its event ran
+    // in; without that event there is nothing to verify it against.
+    view.setExecutionBranch(QStringLiteral("other"), QStringLiteral("/tmp/other"), 2);
+    QSignalSpy recordedOpen(&view, &faifocode::AgentWorkspaceView::recordedFileOpenRequested);
+    QSignalSpy refused(&view, &faifocode::AgentWorkspaceView::composerErrorOccurred);
+    view.requestFileDiff(QStringLiteral("src/http.ts"), 5206);
+    QCOMPARE(recordedOpen.count(), 1);
+    QCOMPARE(recordedOpen.constFirst().at(0).toString(), QStringLiteral("src/http.ts"));
+    QCOMPARE(recordedOpen.constFirst().at(1).toLongLong(), 5206);
+    view.requestFileDiff(QStringLiteral("src/http.ts"));
+    QCOMPARE(recordedOpen.count(), 1);
+    QCOMPARE(refused.count(), 1);
+    QCOMPARE(fileDiffRequested.count(), 1);
+    view.setExecutionBranch(QStringLiteral("main"), QStringLiteral("/tmp/main"), 1);
 
     QSignalSpy submitted(&view, &faifocode::AgentWorkspaceView::promptSubmitted);
     view.submitPrompt(QStringLiteral("  benchmark this UI  "));

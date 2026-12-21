@@ -12,6 +12,7 @@ Column {
     required property string operation
     required property string path
     required property var host
+    property var resourceEventCursor: 0
     readonly property int lineLimit: 400
     // The fence language for the kit's syntax colours: the extension, with a few aliases.
     readonly property string language: {
@@ -68,6 +69,6 @@ Column {
             border.color: fullDiff.activeFocus ? FaifoTheme.t.colorFocus : FaifoTheme.t.panelBorder
             radius: FaifoTheme.px(4, FaifoTheme.zoom)
         }
-        onClicked: fileDiff.host.requestFileDiff(fileDiff.path)
+        onClicked: fileDiff.host.requestFileDiff(fileDiff.path, fileDiff.resourceEventCursor || 0)
     }
 }

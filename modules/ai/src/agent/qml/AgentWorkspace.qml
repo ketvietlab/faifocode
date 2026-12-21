@@ -1494,9 +1494,13 @@ Item {
             // A turn that ended other than failed needs no retry, whatever errors it showed.
             if (row.subtype === "turnEnd" && row.status !== "failed")
                 return null
-            // The daemon owns task wakes and their retries.
-            if (row.eventType === "background_task.wake")
-                return null
+            // The daemon owns task wakes and their retries, except a wake whose turn could not
+            // start: Retry hands its result to the agent as a new turn.
+            if (row.eventType === "background_task.wake") {
+                const result = String(row.body || row.title || "").trim()
+                return errorKey.length > 0 && result.length > 0
+                    ? {key: errorKey, prompt: "Continue with this background task result:\n" + result} : null
+            }
             if (row.kind === "error") {
                 if (errorKey.length === 0)
                     errorKey = String(row.messageKey || "")

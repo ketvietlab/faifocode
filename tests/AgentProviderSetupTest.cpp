@@ -249,13 +249,22 @@ void AgentWorkspaceViewTest::providerSetupClosesTheTurnTheProviderEnded() {
     QTRY_VERIFY(!shownItem(root, "transcriptProviderSetup"));
     QTRY_VERIFY(shownItem(root, "transcriptNoticeTitle"));
 
-    // If the wake itself fails, Retry must not resend an earlier user prompt.
+    // If the wake itself fails, Retry hands the task's result to the agent again; it never
+    // resends an earlier user prompt.
     auto wakeFailure = rows.at(1).toMap();
     wakeFailure.insert("messageKey", "wake-failure");
     rows.append(wakeFailure);
     view.resetMessages(rows, "expired-during-wake");
     QTRY_VERIFY(shownItem(root, "transcriptProviderSetup"));
-    QVERIFY(shownItem(root, "agentProviderSetupPrimary")->property("text").toString() != "Retry");
+    auto* wakeRetry = shownItem(root, "agentProviderSetupPrimary");
+    QTRY_COMPARE(wakeRetry->property("text").toString(), QStringLiteral("Retry"));
+    sent.clear();
+    QVERIFY(QMetaObject::invokeMethod(wakeRetry, "clicked"));
+    QTRY_COMPARE(sent.count(), 1);
+    const QString resent = sent.first().first().toString();
+    QVERIFY2(resent.startsWith(QStringLiteral("Continue with this background task result:")),
+             qPrintable(resent));
+    QVERIFY(!resent.contains(QStringLiteral("Profile it")));
 }
 
 void AgentWorkspaceViewTest::claudeSignOutGuidesWithoutHoldingTheMessage() {

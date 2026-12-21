@@ -17,7 +17,8 @@ bool fullHead(const QString& head) {
 bool sourceKnown(const QString& source) {
     return source == "leader_policy" || source == "independent_review" ||
            source == "leader_review" || source == "leader_targeted_verification" ||
-           source == "leader_acceptance" || source == "owner_acceptance";
+           source == "developer_verified_fix" || source == "leader_acceptance" ||
+           source == "owner_acceptance";
 }
 } // namespace
 
@@ -70,7 +71,8 @@ QString repositoryId(QString url) {
         QCryptographicHash::hash(canonical, QCryptographicHash::Sha256).toHex());
 }
 
-QString context(const Team& team, const Task& task) {
+namespace {
+QString boundContext(const Team& team, const Task& task, const bool teamDecisions) {
     // Deliberately separate from receipt lifetime. Only daemon-generated audit,
     // transport revisions, merge UI bookkeeping and merge decisions are normalized;
     // the accepted delta, findings, route, requirements and policy remain bound.
@@ -95,10 +97,17 @@ QString context(const Team& team, const Task& task) {
             dependency->mergeOffered = false;
             dependency->leaderMayMerge = false;
         }
-    policy.decisions.removeIf(
-        [&](const Decision& d) { return d.kind == "merge" && d.taskId == task.id; });
+    // A question the leader asks about the team, not this task, does not change the accepted
+    // work: raising one must not send a reviewed task back to review. A decision that changes
+    // the task reaches it through its own fields, which stay bound.
+    policy.decisions.removeIf([&](const Decision& d) {
+        return (d.kind == "merge" && d.taskId == task.id) || (!teamDecisions && d.taskId.isEmpty());
+    });
     return RoutingEvidence::semanticRevision(policy, accepted, task.headCommit);
 }
+} // namespace
+
+QString context(const Team& team, const Task& task) { return boundContext(team, task, false); }
 
 void seal(const Team& team, Task& task, const QString& source, const QString& actor,
           const QString& repository) {
@@ -122,9 +131,16 @@ bool valid(const Team& team, const Task& task) {
     // same review a reviewer's does, so it is checked as one, by the leader's role.
     const bool reviewed = task.acceptance->source == "independent_review" ||
                           task.acceptance->source == "leader_review";
+    // developer_verified_fix: a reviewer's findings were all p2/nit, and the task's developer
+    // fixed them on a later commit while the team allows it (developer_fixes_minor).
+    const bool developerFix = task.acceptance->source == "developer_verified_fix" &&
+                              team.developerFixesMinor && actor && actor->sessionId == task.owner &&
+                              actor->role == role::developer &&
+                              review_policy::fixedByDeveloper(task.reviewFindings, task.headCommit);
     const bool trusted =
-        task.acceptance->source == "owner_acceptance"
-            ? task.acceptance->actor == "user"
+        task.acceptance->source == "owner_acceptance" ? task.acceptance->actor == "user"
+        : task.acceptance->source == "developer_verified_fix"
+            ? developerFix
             : actor && actor->sessionId != task.owner &&
                   (task.acceptance->source == "independent_review" ? actor->role == role::reviewer
                                                                    : actor->role == role::leader);
@@ -138,7 +154,9 @@ bool valid(const Team& team, const Task& task) {
              return dependency && dependency->state == state::done;
          })))
         return false;
-    return task.acceptance->context == context(team, task);
+    // Acceptances sealed before team questions were left out keep matching until one changes.
+    return task.acceptance->context == context(team, task) ||
+           task.acceptance->context == boundContext(team, task, true);
 }
 
 bool canFinish(const Team& team, const Task& task) {
