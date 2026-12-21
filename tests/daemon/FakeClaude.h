@@ -101,7 +101,8 @@ def compact(session_id, turn_id, thread_id):
         item = {'id': turn_id + '-compact', 'type': 'contextCompaction'}
         emit({'method': 'event', 'params': {
             'sessionId': session_id, 'type': 'item.completed',
-            'payload': {'item_id': item['id'], 'item_type': 'contextCompaction', 'item': item}}})
+            'payload': {'turn_id': turn_id, 'item_id': item['id'],
+                        'item_type': 'contextCompaction', 'item': item}}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.context',
         'payload': {'tokenUsage': {'last': {'totalTokens': 20000},

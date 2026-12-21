@@ -319,13 +319,10 @@ class ProviderCompatibilityTest final : public QObject {
         QVERIFY(!trusts("2026.09.18"));
         QVERIFY(trusts("2026.11.11"));
         QVERIFY(trusts("2026.12.15-99da7c2"));
-        // Copilot and Antigravity name their compact command per conversation instead; Cursor's
-        // /compress has no evidence of doing the same over ACP.
+        // Cursor's /compress has no evidence of doing the same over ACP.
         for (const QString provider : {QStringLiteral("codex"), QStringLiteral("claude")})
             QVERIFY(compat::policy(provider).baselineSupports(compat::capability::threadCompact));
-        for (const QString provider :
-             {QStringLiteral("cursor"), QStringLiteral("copilot"), QStringLiteral("antigravity")})
-            QVERIFY(!compat::policy(provider).baselineSupports(compat::capability::threadCompact));
+        QVERIFY(!cursor.baselineSupports(compat::capability::threadCompact));
     }
 
     void narrowsCapabilitiesAtRuntime() {

@@ -1904,7 +1904,18 @@ class DesktopDaemonClientTest final : public QObject {
         desktop.activate(worktree);
         desktop.providerStatus()->refresh();
         QTRY_VERIFY_WITH_TIMEOUT(desktop.providerStatus()->supports("codex", "turnSteer"), 5000);
-        const QVariantMap options{{"provider", provider}, {"permission", "workspace-write"}};
+        // An ACP provider's permission modes come with its models.
+        const auto model = [&] {
+            for (const QVariant& value : desktop.models())
+                if (value.toMap().value("provider") == provider)
+                    return value.toMap().value("model").toString();
+            return QString();
+        };
+        if (acp)
+            QTRY_VERIFY_WITH_TIMEOUT(!model().isEmpty(), 8000);
+        const QVariantMap options{{"provider", provider},
+                                  {"model", acp ? model() : QString()},
+                                  {"permission", "workspace-write"}};
         const auto ends = [&] {
             QVariantList rows;
             for (const QVariant& row : desktop.messages(worktree))
@@ -1918,6 +1929,7 @@ class DesktopDaemonClientTest final : public QObject {
         errors.clear();
 
         desktop.submitPrompt(worktree, "Inspect the tree", options);
+        QVERIFY2(errors.isEmpty(), qPrintable(errors.value(0).value(0).toString()));
         QTRY_COMPARE_WITH_TIMEOUT(ends().size(), 1, 8000);
         QTRY_VERIFY_WITH_TIMEOUT(!desktop.isRunning(worktree), 5000);
         QCOMPARE(errors.size(), 0);

@@ -80,7 +80,10 @@ struct Run final {
         return provider == "codex" ? fixture.codexLog : fixture.claudeLog;
     }
     int sent(const QString& provider) const {
-        return agent_test::logText(logPath(provider)).count("compact:");
+        int total = 0;
+        for (const QByteArray& line : agent_test::logText(logPath(provider)).split('\n'))
+            total += line.startsWith("compact:");
+        return total;
     }
     // The fake's next compactions behave as `behavior` says: noop, hold or fail.
     bool compactionsWill(const QString& provider, const QString& behavior) const {
@@ -279,7 +282,7 @@ class ManualCompactionTest final : public QObject {
         QTest::qWait(100);
         // The fake's report after /compact is 20,000 tokens, below the idle threshold.
         QCOMPARE(run.compactions(session, "idle").size(), 0);
-        QVERIFY(run.turn(provider, "big-context again", session));
+        QVERIFY(run.turn(provider, "big-context", session));
         run.restUntil(run.minutes + (provider == "codex" ? 27 : 54));
         QTRY_COMPARE_WITH_TIMEOUT(run.compactions(session, "idle").size(), 1, 5000);
     }
