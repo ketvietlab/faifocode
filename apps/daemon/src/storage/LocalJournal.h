@@ -582,7 +582,7 @@ class LocalJournal final {
     [[nodiscard]] std::optional<qint64> appendTeamUpdate(const TeamUpdateRecord& update,
                                                          QString* error = nullptr);
     // Newest first, or with `undigestedOnly` the waiting ones oldest first; with `beforeId`,
-    // only those older than it.
+    // only those older than it. A negative limit reads all of them.
     [[nodiscard]] QList<TeamUpdateRecord> teamUpdates(qint64 teamId, bool undigestedOnly, int limit,
                                                       qint64 beforeId = 0,
                                                       const QString& planningRound = {}) const;
@@ -590,6 +590,9 @@ class LocalJournal final {
                                                                const QString& roundId) const;
     [[nodiscard]] bool teamQuestionWasDigested(qint64 teamId, const QString& taskId,
                                                const QString& leader, const QString& key) const;
+    // Whether an undigested update is a reason to wake `leader`: actionable, not the leader's
+    // own and not a wait, however many others came before it.
+    [[nodiscard]] bool teamDigestIsDue(qint64 teamId, const QString& leader) const;
     bool markTeamUpdatesDigested(qint64 teamId, qint64 throughId);
     // What the journal keeps of a conversation's current native thread: when its last turn
     // ended (ISO, empty: none) and the context size its last usage.context named (-1: none).

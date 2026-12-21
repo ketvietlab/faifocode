@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSize>
 #include <QtEndian>
@@ -239,6 +240,19 @@ QJsonObject McpMediaStore::storeImage(const QByteArray& bytes, const QString& mi
         !reference(sessionId, {stored.value(QStringLiteral("media_ref")).toString().mid(7)}))
         return {};
     return stored;
+}
+
+QString McpMediaStore::path(const QJsonObject& reference) const {
+    static const QRegularExpression pattern(QStringLiteral("^sha256:([0-9a-f]{64})$"));
+    const auto match = pattern.match(reference.value(QStringLiteral("media_ref")).toString());
+    if (!match.hasMatch())
+        return {};
+    const QString extension =
+        reference.value(QStringLiteral("mime")).toString() == QStringLiteral("image/png")
+            ? QStringLiteral(".png")
+            : QStringLiteral(".jpg");
+    const QFileInfo info(QDir(directory_).filePath(match.captured(1) + extension));
+    return info.isFile() && !info.isSymLink() ? info.absoluteFilePath() : QString{};
 }
 
 QJsonObject McpMediaStore::write(const QByteArray& bytes, const QString& extension) const {

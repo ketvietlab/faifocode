@@ -1559,8 +1559,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                  {QStringLiteral("text"), prompt}});
     }
     QJsonArray messageImages;
+    QHash<QString, QJsonObject> storedImages;
     if (const QJsonObject failure =
-            attachMessageMedia(*it, payload, localClient, input, messageImages);
+            attachMessageMedia(*it, payload, localClient, input, messageImages, storedImages);
         !failure.isEmpty())
         return failure;
     // A provider handoff starts a fresh native context, including on A -> B -> A. Only the
@@ -1600,7 +1601,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             handoffTranscript = provider_handoff::writeTranscript(
                 handoffDirectory(sessionId),
                 provider_handoff::renderTranscript(
-                    provider_handoff::journalEvents(*journal_, sessionId, it->stored.generation)),
+                    provider_handoff::journalEvents(*journal_, sessionId, it->stored.generation),
+                    [this](const QJsonObject& image) { return mediaStore_.path(image); }),
                 &writeError);
             if (handoffTranscript.isEmpty()) {
                 releaseTurnAttachments(*it);
@@ -1732,60 +1734,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     // ADR 0139: the provider's own compaction command, with nothing FaifoCode adds to a turn.
     const QString compaction = agentOrigin.value("compaction").toString();
     if (compaction.isEmpty()) {
-        if (it->stored.contextRevision > 1) {
-            const QJsonObject context{{"worktree_path", turnDirectory},
-                                      {"context_revision", it->stored.contextRevision}};
-            input.append(QJsonObject{
-                {"type", "text"},
-                {"text",
-                 QStringLiteral("FaifoCode execution context for this turn: %1. "
-                                "Earlier messages may reference other worktrees. Re-read the "
-                                "target worktree's instructions and files before editing.")
-                     .arg(QString::fromUtf8(
-                         QJsonDocument(context).toJson(QJsonDocument::Compact)))}});
-        }
-        if (worktreeMissing)
-            input.append(QJsonObject{
-                {"type", "text"},
-                {"text",
-                 QStringLiteral("FaifoCode: this conversation's worktree %1 is missing or now "
-                                "holds another repository, so this turn runs in %2. If you "
-                                "recreate a worktree for this work, FaifoCode moves the "
-                                "conversation to it after the turn.")
-                     .arg(it->stored.worktreePath, turnDirectory)}});
-        if (planningAuthor) {
-            const auto* planTeam = leaderIntegrationTeam(sessionId);
-            const auto* round = planTeam ? planTeam->activePlanningRound() : nullptr;
-            if (round)
-                input.append(QJsonObject{
-                    {"type", "text"},
-                    {"text",
-                     QStringLiteral(
-                         "Managed Planning round %1, revision %2. "
-                         "Your checkout is %3. Use team_planning_write "
-                         "for %4. Include the returned plan_link in your chat reply after "
-                         "presenting. "
-                         "Use team_get for current scope and PR state. "
-                         "Do not create or assign implementation tasks before "
-                         "the verified merge. This turn is read-only outside the plan tool.")
-                         .arg(round->id)
-                         .arg(round->revision)
-                         .arg(round->branch(planTeam->id), round->path())}});
-        } else if (leaderTeam && leaderTeam->planningDocument) {
-            input.append(QJsonObject{
-                {"type", "text"},
-                {"text",
-                 leaderTeam->planningPullRequestOpen()
-                     ? teams::TeamCoordinator::planningInstructions(*leaderTeam)
-                     : QStringLiteral("This team's plans are merged pull requests in %1 (an "
-                                      "earlier one may be the read-only Markdown plan, "
-                                      "team_plan_read). Split planned work from what the last plan "
-                                      "merged. Create, assign and update tasks through the usual "
-                                      "team tools.")
-                           .arg(leaderTeam->integrationBranch)}});
-        }
-        if (const auto note = leaderTeam ? leaderCheckoutNote(*it) : QString{}; !note.isEmpty())
-            input.append(QJsonObject{{"type", "text"}, {"text", note}});
+        prepareLeaderImages(*it, input, storedImages);
+        appendTurnContext(*it, input, turnDirectory, worktreeMissing);
     }
 
     const auto* decisionRound = planningAuthor ? leaderTeam->activePlanningRound() : nullptr;
@@ -2070,10 +2020,12 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                  {QStringLiteral("text"), prompt}});
     QJsonArray images;
+    QHash<QString, QJsonObject> storedImages;
     if (const QJsonObject refused =
-            attachMessageMedia(*session, payload, localClient, input, images);
+            attachMessageMedia(*session, payload, localClient, input, images, storedImages);
         !refused.isEmpty())
         return refused;
+    prepareLeaderImages(*session, input, storedImages);
     // A steer can wait behind a running tool. Send image bytes to Codex now rather
     // than a temporary path that may disappear before queued guidance is consumed.
     // Claude's sidecar already converts its image paths to inline image blocks.
@@ -2089,9 +2041,12 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
             if (bytes.isEmpty())
                 return error("attachment_unreadable", "An attached image is empty.");
             const QString mime = bytes.startsWith("\x89PNG") ? "image/png" : "image/jpeg";
-            input[i] = QJsonObject{
+            QJsonObject inlined{
                 {"type", "image"},
                 {"url", "data:" + mime + ";base64," + QString::fromLatin1(bytes.toBase64())}};
+            if (block.contains("detail"))
+                inlined.insert("detail", block.value("detail"));
+            input[i] = inlined;
         }
     }
     const QString sessionId = session->stored.id;
@@ -2996,7 +2951,8 @@ static QByteArray readRetryImage(const QString& path, qsizetype maximumBytes) {
 
 QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject& payload,
                                             bool localClient, QJsonArray& input,
-                                            QJsonArray& messageImages) {
+                                            QJsonArray& messageImages,
+                                            QHash<QString, QJsonObject>& storedImages) {
     const QString sessionId = session.stored.id;
     const qint64 generation = session.stored.generation;
     // The provider only sees temporary copies of the message's images, removed once the turn
@@ -3062,6 +3018,7 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
         QJsonObject stored = mediaStore_.storeImage(bytes, mimeType, sessionId);
         if (stored.isEmpty())
             continue;
+        storedImages.insert(providerInput.last().toObject().value("path").toString(), stored);
         stored.insert("name", QFileInfo(path).fileName().left(255));
         messageImages.append(stored);
     }
@@ -3149,6 +3106,8 @@ QJsonObject SessionHost::attachMessageMedia(Session& session, const QJsonObject&
         file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         file.close();
         copies.append(path);
+        if (!stored.isEmpty())
+            storedImages.insert(path, stored);
         input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("localImage")},
                                  {QStringLiteral("path"), path}});
     }
@@ -3209,8 +3168,10 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
         // An unconfirmed manual compaction may not have touched the provider's cache.
         if (session.compactionSource != "manual" || session.nativeCompactedThisTurn)
             session.lastTurnEnded = clock_();
-        if (type == QStringLiteral("turn.completed"))
+        if (type == QStringLiteral("turn.completed")) {
+            noteTurnContextTold(session, payload);
             postTurn = postTurnCompaction(session, payload);
+        }
         scheduleIdleCompaction(session);
         session.turnContextTokens = -1;
         session.nativeCompactedThisTurn = false;

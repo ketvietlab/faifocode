@@ -401,6 +401,66 @@ class DaemonWorktreeContextTest final : public QObject {
         f.provider->stop();
     }
 
+    // ADR 2026-12-21: the thread is told how to treat a new worktree once. Later turns name it
+    // in short; anything that may have lost the notice sends it whole again.
+    void anUnchangedContextIsNamedInShort() {
+        const auto oldInputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        const auto restoreInputLog = qScopeGuard([oldInputLog] {
+            oldInputLog.isNull() ? qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT")
+                                 : qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", oldInputLog);
+        });
+        Fixture f;
+        QVERIFY(f.initialize());
+        QVERIFY(f.move(f.b, 1, "move")["ok"].toBool());
+        int revision = 2;
+        int turns = 0;
+        // Runs a turn and returns what it was told about its context.
+        const auto told = [&](const QString& prompt, const QString& state = "ready") {
+            const auto started =
+                f.call("session.start_turn", QStringLiteral("turn-%1").arg(++turns),
+                       {{"prompt", prompt}, {"expected_context_revision", revision}});
+            if (!started["ok"].toBool() ||
+                !QTest::qWaitFor([&] { return f.journal->sessions().first().state == state; },
+                                 5000))
+                return QStringLiteral("no turn");
+            QString context;
+            for (const auto& line : f.output().split('\n'))
+                if (line.startsWith("input:"))
+                    for (const auto& block : QJsonDocument::fromJson(line.mid(6)).array())
+                        if (block.toObject().value("text").toString().startsWith(
+                                "FaifoCode execution context"))
+                            context = block.toObject().value("text").toString();
+            if (!context.contains(QStringLiteral("\"context_revision\":%1").arg(revision)) ||
+                !context.contains(revision == 2 ? f.b : f.a))
+                return "wrong context: " + context;
+            return context.contains("Re-read the target worktree's instructions") ? "whole"
+                   : context.endsWith("(unchanged).")                             ? "short"
+                                                                                  : context;
+        };
+        QCOMPARE(told("one"), "whole");
+        QCOMPARE(told("two"), "short");
+        QCOMPARE(told("three"), "short");
+        // The thread compacted: its notice may be gone.
+        QCOMPARE(told("post-turn 1000 native"), "short");
+        QCOMPARE(told("four"), "whole");
+        QCOMPARE(told("five"), "short");
+        // A turn that failed may never have carried it.
+        QCOMPARE(told("post-turn 1000 failed", "failed"), "short");
+        QCOMPARE(told("six"), "whole");
+        QCOMPARE(told("seven"), "short");
+        // A restart remembers nothing.
+        f.host = std::make_unique<SessionHost>(f.journal.get(), f.provider.get());
+        QCOMPARE(told("eight"), "whole");
+        QCOMPARE(told("nine"), "short");
+        // Another checkout.
+        QVERIFY(f.move(f.a, 2, "move-back")["ok"].toBool());
+        revision = 3;
+        QCOMPARE(told("ten"), "whole");
+        QCOMPARE(told("eleven"), "short");
+        f.provider->stop();
+    }
+
     void asyncAnswerAfterContextSwitch_data() {
         QTest::addColumn<bool>("completed");
         QTest::newRow("steer-running") << false;

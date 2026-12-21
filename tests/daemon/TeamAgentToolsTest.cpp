@@ -353,7 +353,24 @@ class TeamAgentToolsTest final : public QObject {
         QCOMPARE(next.value("revision"), page.value("revision"));
         QCOMPARE(next.value("tasks").toArray().first().toObject().value("id").toString(), "T-2");
         QVERIFY(!next.contains("next_offset"));
+        // ADR 2026-12-21: what a digest summed up opens again, for the leader alone.
+        const auto updates = read(team.leader, {{"updates_before", 0}, {"limit", 1}});
+        QCOMPARE(updates.value("updates").toArray().size(), 1);
+        QVERIFY(!updates.contains("tasks"));
+        const qint64 cursor = updates.value("next_updates_before").toInteger();
+        QCOMPARE(cursor,
+                 updates.value("updates").toArray().first().toObject().value("id").toInteger());
+        const auto older = read(team.leader, {{"updates_before", cursor}, {"limit", 20}});
+        QVERIFY(!older.value("updates").toArray().isEmpty());
+        QCOMPARE(fixture.agents(team.developer, "agents.team_status", {{"updates_before", 0}})
+                     .value("error_code")
+                     .toString(),
+                 "role_forbidden");
         const QString outsider = fixture.start("codex", "alone");
+        QCOMPARE(fixture.agents(outsider, "agents.team_status", {{"updates_before", 0}})
+                     .value("error_code")
+                     .toString(),
+                 "not_on_team");
         QCOMPARE(fixture.agents(outsider, "agents.team_status").value("error_code").toString(),
                  "not_on_team");
     }

@@ -673,7 +673,9 @@ TeamResult TeamCoordinator::moveTask(const qint64 teamId, const QString& taskId,
         return {.error = refusal(QStringLiteral("invalid_payload"),
                                  QStringLiteral("Unknown state %1.").arg(to))};
     }
-    applyMove(*team, *task, to, actor, reason.left(500), updates);
+    // A question goes whole: two that differ only at their end are two reasons to wake the leader.
+    applyMove(*team, *task, to, actor, to == state::blocked ? task->question : reason.left(500),
+              updates);
     if (auto failed = commit(*team, before, actor, updates))
         return {.error = failed};
     return {.teamId = teamId};

@@ -159,6 +159,15 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                                   {QStringLiteral("task"), teams::toJson(*task, false)}}
                     : QJsonObject{{QStringLiteral("ok"), true}};
     };
+    if (operation == QStringLiteral("team_status") &&
+        payload.contains(QStringLiteral("updates_before"))) {
+        // The digest is the leader's, and so is the way back to what it summed up.
+        if (role != teams::role::leader)
+            return onlyFor(teams::role::leader, QStringLiteral("updates_before"));
+        return teams_->agentUpdates(*team,
+                                    payload.value(QStringLiteral("updates_before")).toInteger(),
+                                    payload.value(QStringLiteral("limit")).toInt(15));
+    }
     if (operation == QStringLiteral("team_status"))
         return teams_->agentStatus(*team, payload.value(QStringLiteral("offset")).toInteger(),
                                    payload.value(QStringLiteral("limit")).toInt(15));

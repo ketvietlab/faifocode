@@ -24,6 +24,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/LocalJournalContexts.cpp
     src/storage/LocalJournalTurnStart.cpp
     src/runtime/SessionHostTurnStart.cpp
+    src/runtime/SessionHostTurnContext.cpp
     src/storage/LocalJournalDeletion.cpp
     src/runtime/SessionHostDeletion.cpp
     src/storage/LocalJournalTasks.cpp
@@ -275,6 +276,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamPlanDocument.cpp
     src/teams/TeamCoordinatorDependencies.cpp
     src/teams/TeamCoordinatorFlow.cpp
+    src/teams/TeamDigest.cpp
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp
     src/teams/TeamCoordinatorCleanup.cpp
