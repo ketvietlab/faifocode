@@ -279,6 +279,16 @@ answers the poll with 410 `restore_window_unavailable` (or a page with status
 `event_limit`, down to one event. An abandoned request is cancelled at the
 hosted service.
 
+A phone sends `transcript.restore_window` over its WebRTC link instead, and has
+no mailbox path for it. The host answers on that link with one sealed command
+result, `{ok, restore_response_version: 2, snapshot_cursor, response_digest,
+page}`, where `page` is the same page the fragments would carry and
+`response_digest` is its SHA-256. Over the link `byte_cap` may be up to 5 MiB
+(`CloudControlClient::peerRestoreByteCap`): the sealed result travels as one
+frame-codec transfer of at most 8 MiB. Nothing is uploaded to or cached for
+the hosted service, and a page over the cap is refused with
+`transcript_unavailable`.
+
 Any host-signed content naming a signing key version other than the pinned
 one that opened its session key fails closed (events, metadata and restore
 responses) and needs a new pairing; historical-key selection is a future

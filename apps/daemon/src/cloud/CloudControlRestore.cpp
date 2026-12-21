@@ -235,6 +235,11 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
 
 void CloudControlClient::executeRestoreWindow(const QJsonObject& command,
                                               const QJsonObject& payload) {
+    // A request over a WebRTC peer link is answered on that link with the whole page in one
+    // sealed command result, up to 5 MiB; a mailbox request is answered in sealed fragments
+    // uploaded to the relay, up to 512 KiB.
+    const bool overPeer = !command.value(QStringLiteral("_peerConnection")).toString().isEmpty();
+    const qint64 maximumByteCap = overPeer ? peerRestoreByteCap : 512 * 1024;
     const QByteArray scope = CloudCrypto::canonical(
         // Scope 3: pages are cloud-projected; never replay a raw page cached under scope 2.
         {QStringLiteral("ketplus"), 3, QStringLiteral("transcript-restore-cache"),
@@ -273,7 +278,7 @@ void CloudControlClient::executeRestoreWindow(const QJsonObject& command,
         command.value(QStringLiteral("sessionId")).toString().isEmpty() ||
         command.value(QStringLiteral("sessionGeneration")).toInteger() < 1 ||
         command.value(QStringLiteral("credentialEpoch")).toInteger() < 1 || snapshotCursor < 0 ||
-        requestedByteCap < 4096 || requestedByteCap > 512 * 1024 || !deadline.isValid() ||
+        requestedByteCap < 4096 || requestedByteCap > maximumByteCap || !deadline.isValid() ||
         deadline <= QDateTime::currentDateTimeUtc() ||
         ((!continuationSequenceValue.isUndefined() && !continuationSequenceValue.isNull()) &&
          (!continuationSequenceValue.isDouble() || continuationSequence < 0 ||
@@ -305,7 +310,7 @@ void CloudControlClient::executeRestoreWindow(const QJsonObject& command,
         return;
     }
     // A cached page of a since-deleted generation is never uploaded again (ADR 0093).
-    const QJsonObject cached = journal_->commandResult(cacheKey);
+    const QJsonObject cached = overPeer ? QJsonObject{} : journal_->commandResult(cacheKey);
     if (!cached.isEmpty()) {
         uploadRestoreResponses(command, cached.value(QStringLiteral("responses")).toArray(),
                                cached.value(QStringLiteral("summary")).toObject());
@@ -462,6 +467,24 @@ void CloudControlClient::executeRestoreWindow(const QJsonObject& command,
     const QByteArray page = QJsonDocument(localResult).toJson(QJsonDocument::Compact);
     const QString digest =
         QString::fromLatin1(QCryptographicHash::hash(page, QCryptographicHash::Sha256).toHex());
+    if (overPeer) {
+        // The command result is sealed to the session key and the link is authenticated, so
+        // the page needs no fragments of its own and no relay storage.
+        if (page.size() > requestedByteCap) {
+            acknowledgeCommand(
+                command, {{QStringLiteral("ok"), false},
+                          {QStringLiteral("error_code"), QStringLiteral("transcript_unavailable")},
+                          {QStringLiteral("error_message"),
+                           QStringLiteral("The bounded restore page is too large.")}});
+            return;
+        }
+        acknowledgeCommand(command, {{QStringLiteral("ok"), true},
+                                     {QStringLiteral("restore_response_version"), 2},
+                                     {QStringLiteral("snapshot_cursor"), snapshotCursor},
+                                     {QStringLiteral("response_digest"), digest},
+                                     {QStringLiteral("page"), localResult}});
+        return;
+    }
     constexpr qsizetype fragmentBytes = 48 * 1024;
     QJsonArray responses;
     qint64 encryptedBytes = 0;
@@ -589,15 +612,6 @@ CloudControlClient::largeEventCloudProjection(const QString& sessionId, const qi
 void CloudControlClient::uploadRestoreResponses(const QJsonObject& command,
                                                 const QJsonArray& responses,
                                                 const QJsonObject& localResult) {
-    const auto peerId = command.value("_peerConnection").toString();
-    if (!peerId.isEmpty()) {
-        if (!peers_->authorized(peerId, command))
-            return;
-        auto result = localResult;
-        result.insert("responses", responses);
-        acknowledgeCommand(command, result);
-        return;
-    }
     const QString path = QStringLiteral("/v2/restore-requests/%1/responses:append")
                              .arg(QString::fromUtf8(QUrl::toPercentEncoding(
                                  command.value(QStringLiteral("id")).toString())));

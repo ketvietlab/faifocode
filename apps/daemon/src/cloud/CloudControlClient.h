@@ -52,6 +52,10 @@ class CloudControlClient final : public QObject {
     // A peer further behind the journal head than this many events is reset instead of paged
     // (docs/remote-clients.md), so no peer needs older events.
     static constexpr qint64 peerEventWindow = 2000;
+    // The largest transcript.restore_window page a WebRTC peer may ask for. The page goes back
+    // in one sealed command result; the frame codec carries it as one transfer of at most
+    // 8 MiB, which holds 5 MiB once the ciphertext is base64url-encoded.
+    static constexpr qint64 peerRestoreByteCap = 5 * 1024 * 1024;
     // Retention is released in steps of this many events, not on every event. A step stays under
     // the 128 rows one acknowledgement cleanup pass removes, so cleanup keeps up with it.
     static constexpr qint64 forwardOnlyReleaseStep = 64;
