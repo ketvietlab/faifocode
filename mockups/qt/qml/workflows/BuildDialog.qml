@@ -23,19 +23,27 @@ FaifoDialog {
     readonly property string base: subject ? subject.base : ""
     readonly property bool hasSetup: !!setup.configs[repo] && setup.configs[repo].commands.length > 0
     readonly property bool localOffline: !!subject && !!window.flows.attention.offline[subject.source]
+    // Cleaned up since: there are no files to set up or to send.
+    readonly property bool gone: !!subject && !!builds.gone[subject.worktree]
     readonly property bool noRunner: place === "runner" && !builds.runners.some(r => r.label === label)
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
-    function ask(worktree, where) { subject = worktree; place = where || ""; approval.reset(); open() }
+    function ask(worktree, where, runnerLabel) {
+        subject = worktree
+        place = where || ""
+        if (runnerLabel) label = runnerLabel
+        approval.reset()
+        open()
+    }
     function start() {
         if (!approval.approve()) return
         if (place === "local") {
-            if (!setup.start(repo, subject.branch, base)) return
+            if (!setup.start(repo, subject.branch, base, subject)) return
             accept()
             window.dialogs.createWorktree.openRun()
         } else if (builds.start(subject, label)) {
             builds.playing = true
             accept()
-            window.navigator.openBuild()
+            window.navigator.openBuildOf(subject)
         }
     }
 
@@ -56,8 +64,16 @@ FaifoDialog {
             width: body.availableWidth
             spacing: dialog.px(12)
             FlowText { width: parent.width; visible: !dialog.hasSetup; text: "This repository has no setup commands. They come from a YAML file in its .faifocode folder." }
+            FaifoBanner {
+                objectName: "buildWorktreeGone"
+                width: parent.width
+                visible: dialog.gone
+                tone: FaifoTheme.BannerTone.Warning
+                title: "This worktree was cleaned up"
+                message: "Its files are gone from this machine; the branch stays. Create a worktree to go on."
+            }
             Repeater {
-                model: dialog.hasSetup && dialog.subject ? [
+                model: dialog.hasSetup && dialog.subject && !dialog.gone ? [
                     { place: "local", text: "On " + dialog.subject.source,
                       detail: dialog.localOffline ? "It is offline." : "Set up this folder for tools that need it. One setup at a time runs on this machine." },
                     { place: "runner", text: "On a Runner", detail: "Set up, build and test a snapshot there. This folder stays as it is." }
@@ -76,7 +92,7 @@ FaifoDialog {
                 }
             }
             FaifoFieldRow {
-                visible: dialog.place === "runner"
+                visible: dialog.place === "runner" && !dialog.gone
                 width: parent.width
                 label: "Runner label"
                 help: dialog.builds.availability(dialog.label)
@@ -91,7 +107,7 @@ FaifoDialog {
             }
             SetupApproval {
                 id: approval
-                visible: dialog.hasSetup && dialog.place !== ""
+                visible: dialog.hasSetup && dialog.place !== "" && !dialog.gone
                 width: parent.width
                 setup: dialog.setup
                 repo: dialog.repo
@@ -112,7 +128,7 @@ FaifoDialog {
             text: (approval.approved || !dialog.place ? "" : "Approve and ") + (dialog.place === "runner" ? (approval.approved ? "Send build" : "send build")
                                                                               : approval.approved || !dialog.place ? "Set up" : "set up")
             variant: FaifoTheme.ButtonVariant.Primary
-            enabled: dialog.place !== "" && approval.ready && !dialog.noRunner && !(dialog.place === "local" && dialog.localOffline)
+            enabled: dialog.place !== "" && !dialog.gone && approval.ready && !dialog.noRunner && !(dialog.place === "local" && dialog.localOffline)
             onClicked: dialog.start()
         }
     ]

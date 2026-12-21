@@ -88,8 +88,9 @@ QtObject {
     function dismiss(numbers) { for (const n of numbers) patch(n, { quiet: true, comments: 0 }) }
     function choose(number, conversation) {
         const r = of(number)
-        if (!r || !(r.tasks || []).some(t => t.owner === conversation)) return false
-        patch(number, { target: conversation })
+        const task = r ? (r.tasks || []).find(t => t.owner === conversation) : null
+        if (!task) return false
+        patch(number, { target: conversation, conversationTitle: task.conversationTitle })
         return true
     }
 }

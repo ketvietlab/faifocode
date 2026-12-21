@@ -224,8 +224,7 @@ Item {
     readonly property alias sourceControl: sourceControl
     function ensureReview() {
         if (gitView)
-            review.ensure(window.repository, conversation,
-                          Fixtures.gitChanges.concat(Fixtures.gitStaged.map(f => Object.assign({ staged: true }, f))))
+            window.flows.openReview(window.repository, conversation, window.navigator.sampleChanges())
     }
     onGitViewChanged: ensureReview()
     SourceControlScreen {
@@ -363,12 +362,26 @@ Item {
                 onCloseRequested: screen.jobOpen = false
             }
 
+            // A new worktree in its conversation, and every setup that runs or waits for the user.
             WorktreeSetupBar {
-                setup: screen.window.flows.setup
+                readonly property var setup: screen.window.flows.setup
+                created: setup.latest && setup.latest.repo === screen.window.repository
+                         && setup.latest.conversation === screen.conversation.number ? setup.latest : null
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(parent.width - screen.px(48), screen.px(760))
-                onOpened: screen.window.dialogs.createWorktree.openRun()
-                onSetupRequested: screen.window.navigator.askBuild(setup.latest)
+                onOpened: screen.window.navigator.askBuild(created)
+                onDismissed: setup.latest = null
+            }
+            Repeater {
+                model: screen.window.flows.setup.runs.length
+                WorktreeSetupBar {
+                    required property int index
+                    run: screen.window.flows.setup.runs[index] || null
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width - screen.px(48), screen.px(760))
+                    onOpened: screen.window.dialogs.createWorktree.openRun(run.id)
+                    onDismissed: screen.window.flows.setup.forget(run.id)
+                }
             }
 
             Loader {

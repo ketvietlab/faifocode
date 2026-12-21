@@ -44,7 +44,7 @@ TestCase {
         pulls.receive({ request: 431, id: "c1", kind: "comment", seq: 2 })
         pulls.receive({ request: 431, id: "c2", kind: "comment", seq: 3 })
         compare(attention.counts("").total, total)
-        attention.view("chat-3372")
+        attention.view("chat-cinder-trail/3372")
         compare(entriesOf("3372")[0].lines, ["PR #431 · CI failed"])
         steps(8)
         compare(entriesOf("3372").length, 0)
@@ -57,7 +57,7 @@ TestCase {
     }
     function test_dismissing_hides_only_until_something_new() {
         steps(5)
-        verify(attention.resolve("chat-3372"))
+        verify(attention.resolve("chat-cinder-trail/3372"))
         compare(entriesOf("3372").length, 0)
         compare(pulls.of(431).checks, "Failed")
         pulls.receive({ request: 431, id: "c1", kind: "comment", seq: 2 })
@@ -75,7 +75,7 @@ TestCase {
         const review = JSON.stringify(store.review.setOf("feat/pending-sync").review)
         steps(11)
         compare(entriesOf("8215")[0].lines, ["PR #418 · CI failed · Conflicts · Changes requested · Cinder Trail 1.4 is on it"])
-        attention.view("chat-8215")
+        attention.view("chat-cinder-trail/8215")
         compare(entriesOf("8215").length, 1)
         compare(JSON.stringify(store.review.setOf("feat/pending-sync").review), review)
         compare(Object.keys(store.review.received).length, 0)
@@ -91,6 +91,9 @@ TestCase {
         compare(attention.find("choose-424"), null)
         compare(entriesOf("8215").length, 1)
         compare(entriesOf("8215")[0].lines.length, 2)
+        // Once #418 is merged, the chosen request alone names its conversation.
+        while (pulls.step()) {}
+        compare(entriesOf("8215")[0].title, "Offline settings")
     }
     function test_one_entry_led_by_the_most_urgent_fact() {
         attention.items = attention.items.concat([

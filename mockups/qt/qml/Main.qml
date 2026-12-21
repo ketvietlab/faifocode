@@ -179,14 +179,16 @@ Basic.ApplicationWindow {
     property int startedCount: 0
     function conversationsOf(repository) {
         const fixture = Fixtures.repositories.find(r => r.name === repository)
-        return (fixture ? fixture.conversations : []).concat(started[repository] || [])
+        return flows.placed(repository, (fixture ? fixture.conversations : []).concat(started[repository] || []))
     }
+    // The fixtures' repositories, then others where a conversation was started.
+    readonly property var repositoryNames: Array.from(new Set(Fixtures.repositories.map(r => r.name).concat(Object.keys(started))))
     // Fixture numbers can repeat across repositories; name the repository to be exact.
     function findConversation(number, repositoryName) {
-        for (const r of Fixtures.repositories.filter(r => !repositoryName || r.name === repositoryName)) {
-            const match = conversationsOf(r.name).find(c => c.number === number)
+        for (const name of repositoryNames.filter(name => !repositoryName || name === repositoryName)) {
+            const match = conversationsOf(name).find(c => c.number === number)
             if (match)
-                return { repository: r.name, conversation: match }
+                return { repository: name, conversation: match }
         }
         return null
     }
@@ -870,13 +872,8 @@ Basic.ApplicationWindow {
                 return
             }
             app.showScreen(item.screen)
-            if (item.id.startsWith("chat:")) {
-                const number = item.id.slice(5)
-                for (const r of Fixtures.repositories)
-                    for (const c of r.conversations)
-                        if (c.number === number)
-                            app.openConversation(r.name, c)
-            }
+            if (item.id.startsWith("chat:"))
+                navigator.openAgent(item.id.slice(5))
         }
     }
 

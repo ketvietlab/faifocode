@@ -56,11 +56,11 @@ QtObject {
             if (chat) byChat[chat] = entry
             result.push(entry)
         }
-        // The conversation's entry, new only when it has none.
+        // The conversation's entry, new only when it has none. Numbers repeat across repositories.
         function chatEntry(repo, conversation, title, machine) {
             const chat = repo + "/" + conversation
             if (!byChat[chat]) {
-                byChat[chat] = { key: "chat-" + conversation, own: true, group: "check", repo: repo, machine: machine, conversation: conversation,
+                byChat[chat] = { key: "chat-" + chat, own: true, group: "check", repo: repo, machine: machine, conversation: conversation,
                                  title: title, detail: "", when: "Now", also: [], more: 0, requests: [], lines: [] }
                 result.push(byChat[chat])
             }
@@ -83,7 +83,7 @@ QtObject {
         }
         for (const b of builds ? builds.failed : []) {
             const entry = chatEntry(b.repo, b.conversation, b.title, b.source)
-            entry.build = true
+            entry.build = b.id
             entry.lines.push(builds.line(b))
         }
         for (const e of result) e.isNew = !seen[e.key]

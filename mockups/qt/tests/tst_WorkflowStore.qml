@@ -48,6 +48,36 @@ TestCase {
         compare(store.resources.results[0].status, "removed")
         compare(worktree("feat/pending-sync"), undefined)
     }
+    function test_a_new_worktree_takes_its_conversation() {
+        const placed = () => store.placed("cinder-trail", [{ number: "9410", worktree: "develop" }])[0]
+        store.setup.create("cinder-trail", "feat/a", "develop", "9410")
+        compare([placed().worktree, worktree("feat/a").agent], ["feat/a", "9410"])
+        compare(store.placed("cinder-trail-lab", [{ number: "9410", worktree: "main" }])[0].worktree, "main")
+        // It has no diff until something changes in it, and then cleanup keeps it.
+        const files = store.review.setOf("feat/pending-sync").files
+        store.openReview("cinder-trail", placed(), files)
+        compare(store.review.setOf("feat/a").files.length, 0)
+        compare(store.review.targetOf("feat/a").number, "9410")
+        compare(store.resources.reasonFor(worktree("feat/a")), "")
+        store.editFiles("cinder-trail", "feat/a", files)
+        compare(store.review.setOf("feat/a").files.length, files.length)
+        verify(store.resources.reasonFor(worktree("feat/a")).includes("not committed"))
+        compare(store.setup.runs.length, 0)
+    }
+    function test_a_conversation_goes_back_when_its_worktree_is_removed() {
+        const placed = () => store.placed("cinder-trail", [{ number: "9410", worktree: "develop" }])[0].worktree
+        store.setup.create("cinder-trail", "feat/a", "develop", "9410")
+        store.resources.toggle(worktree("feat/a").id)
+        store.resources.openPreview()
+        store.resources.clean()
+        compare(placed(), "develop")
+        verify(!store.setup.start("cinder-trail", "feat/a", "develop"))
+        // The same branch can get a worktree again.
+        store.setup.create("cinder-trail", "feat/a", "develop", "9410")
+        verify(store.setup.start("cinder-trail", "feat/a", "develop"))
+        store.load("", "")
+        compare(placed(), "develop")
+    }
     function test_a_running_setup_keeps_its_worktree() {
         store.setup.create("cinder-trail", "feat/a", "develop")
         store.setup.create("cinder-trail", "feat/b", "develop")

@@ -23,6 +23,8 @@ QtObject {
     property var latest: null
     // The command that fails next, or "". A retry goes through.
     property string failCommand: ""
+    // Worktrees that were removed, by idOf() (WorktreeResourceModel).
+    property var gone: ({})
     property bool autoplay: true
     property Timer clock: Timer {
         interval: 900
@@ -39,16 +41,19 @@ QtObject {
         configs = JSON.parse(JSON.stringify(Data.setups))
         for (const repo of Object.keys(configs))
             if (configs[repo].approved) approve(repo, baseOf(repo))
-        if (state === "created") create("cinder-trail", "feat/sync-badge", "develop")
-        if (["running", "queued", "failed", "done"].includes(state)) {
-            if (state === "queued") {
-                create("cinder-trail", "docs/tile-guide", "develop")
-                start("cinder-trail", "docs/tile-guide", "develop")
+        const make = branch => create("cinder-trail", branch, "develop", Data.setupOwners[branch])
+        if (state === "created" || state === "git") make("feat/sync-badge")
+        if (["running", "queued", "blocked", "failed", "done"].includes(state)) {
+            if (state === "queued" || state === "blocked") {
+                make("docs/tile-guide")
+                start("cinder-trail", "docs/tile-guide", "develop", latest)
             }
-            if (state === "failed") failCommand = configs["cinder-trail"].commands[1]
-            create("cinder-trail", "feat/sync-badge", "develop")
-            start("cinder-trail", "feat/sync-badge", "develop")
-            for (let i = 0; i < ({ failed: 2, done: 2 })[state] || 0; ++i) advance()
+            if (state === "failed" || state === "blocked") failCommand = configs["cinder-trail"].commands[1]
+            make("feat/sync-badge")
+            start("cinder-trail", "feat/sync-badge", "develop", latest)
+            // One fails while the other waits, and then the script is another one.
+            if (state === "blocked") changeScript("cinder-trail", "develop")
+            for (let i = 0; i < ({ failed: 2, blocked: 2, done: 2 })[state] || 0; ++i) advance()
         }
     }
     function baseOf(repo) { return Data.bases[repo][0] }
@@ -135,29 +140,38 @@ QtObject {
     function folderFor(repo, branch) { return "/workspace/" + repo + "-" + branch.split("/").pop() }
     function machineOf(repo) { return configs[repo] ? configs[repo].machine : Data.mac }
 
-    // Git makes the worktree. Nothing else runs and nothing waits for a setup.
-    function create(repo, branch, base) {
-        latest = { repo: repo, branch: branch, base: base, machine: machineOf(repo), path: folderFor(repo, branch) }
+    // Git makes the worktree for the conversation that asked. Nothing else runs and nothing waits
+    // for a setup.
+    function create(repo, branch, base, conversation) {
+        latest = { repo: repo, branch: branch, base: base, machine: machineOf(repo), path: folderFor(repo, branch),
+                   conversation: conversation || "" }
         created(latest)
     }
     function idOf(repo, branch) { return repo + "/" + branch }
-    function start(repo, branch, base) {
+    // `subject` is the worktree the user saw before they approved: its folder and conversation.
+    function start(repo, branch, base, subject) {
         const setup = setupFor(repo, base)
         const id = idOf(repo, branch)
-        if (!setup || !isApproved(repo, base) || !folderAllowed(setup.folder)) return false
+        if (!setup || gone[id] || !isApproved(repo, base) || !folderAllowed(setup.folder)) return false
         if (runs.some(r => r.id === id && ["running", "waiting"].includes(r.status))) return false
         const steps = setup.commands.map(c => ({ title: c, command: c, status: "waiting", output: "" }))
         runs = runs.filter(r => r.id !== id).concat([{ id: id, repo: repo, branch: branch, base: base, machine: setup.machine,
-            folder: setup.folder, path: folderFor(repo, branch), key: keyOf(setup), steps: steps, status: "waiting" }])
+            folder: setup.folder, path: (subject && subject.path) || folderFor(repo, branch), conversation: (subject && subject.conversation) || "",
+            key: keyOf(setup), steps: steps, status: "waiting" }])
         shown = id
         if (latest && idOf(latest.repo, latest.branch) === id) latest = null
         startWaiting()
         return true
     }
-    // Starts the oldest waiting setup of each machine that has room.
+    // Starts the oldest waiting setup of each machine that has room. One whose commands changed
+    // since the user approved them does not run: it stays until they read the new ones.
     function startWaiting() {
         for (const r of runs) {
             if (r.status !== "waiting" || runs.filter(o => o.machine === r.machine && o.status === "running").length >= limit) continue
+            if (currentKey(r.repo, r.base) !== r.key) {
+                patch(r.id, { status: "blocked" })
+                continue
+            }
             patch(r.id, { status: "running", steps: r.steps.map((s, i) => i === r.steps.findIndex(x => x.status !== "done")
                                                                           ? Object.assign({}, s, { status: "running", output: "" }) : s) })
         }
@@ -178,7 +192,7 @@ QtObject {
         startWaiting()
     }
     // Starts again at the command that failed; what already passed is not repeated.
-    function canRetry(r) { return !!r && r.status === "failed" && isApproved(r.repo, r.base) && currentKey(r.repo, r.base) === r.key }
+    function canRetry(r) { return !!r && ["failed", "blocked"].includes(r.status) && isApproved(r.repo, r.base) && currentKey(r.repo, r.base) === r.key }
     function retry() {
         if (!canRetry(run)) return false
         patch(run.id, { status: "waiting" })
@@ -187,7 +201,7 @@ QtObject {
     }
     // Keeps the worktree and leaves the remaining commands out.
     function skipRest() {
-        if (!run || !["failed", "waiting"].includes(run.status)) return false
+        if (!run || !["failed", "blocked", "waiting"].includes(run.status)) return false
         patch(run.id, { status: "skipped", steps: run.steps.map(s => s.status === "waiting" ? Object.assign({}, s, { status: "skipped" }) : s) })
         return true
     }

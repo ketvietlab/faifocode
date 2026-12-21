@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
+import FaifoCodeMock
 import "WorkflowData.js" as Data
 
 // Moves between the flows and the places they happen in, and opens their review states
@@ -19,10 +20,10 @@ QtObject {
         "attention", "attention/offline", "attention/reconnected", "attention/empty",
         "attention/pull-requests", "attention/pull-requests-team",
         "attention/pull-requests-choose", "attention/pull-requests-merged", "attention/build-failed",
-        "workspace/worktree", "workspace/worktree-created", "workspace/worktree-changed", "workspace/worktree-running", "workspace/worktree-queued", "workspace/worktree-failed",
+        "workspace/worktree", "workspace/worktree-created", "workspace/worktree-git", "workspace/worktree-changed", "workspace/worktree-running", "workspace/worktree-queued", "workspace/worktree-blocked", "workspace/worktree-failed",
         "workspace/worktree-done",
         "worktrees", "worktrees/selected", "worktrees/preview", "worktrees/results", "worktrees/offline",
-        "workspace/build", "workspace/build-waiting", "workspace/build-unavailable", "workspace/build-running", "workspace/build-failed",
+        "workspace/build", "workspace/build-waiting", "workspace/build-unavailable", "workspace/build-running", "workspace/build-failed", "workspace/build-labels",
         "workspace/build-reused", "workspace/build-moved",
         "workspace/rewind", "workspace/rewind-ready", "workspace/rewind-preview", "workspace/rewind-failed", "workspace/rewind-done"
     ]
@@ -32,10 +33,11 @@ QtObject {
         const step = parts.slice(1).join("-")
         store.load(({ worktree: "setup", build: "builds" })[flow] || flow, step)
         if (flow === "worktree") {
-            openAgent("9410")
+            openAgent(Data.setupOwners["feat/sync-badge"])
             if (step === "changed")
                 store.setup.edit("cinder-trail", { commands: ["cmake --preset dev", "tools/fetch-tiles.sh --all"], scripts: { "tools/fetch-tiles.sh": "77aa01b" } })
-            if (step !== "created")
+            if (step === "git") openGit()
+            else if (step !== "created")
                 Qt.callLater(() => step === "" || step === "changed" ? app.dialogs.createWorktree.openForm("feat/sync-badge", "", step === "changed")
                                                                      : app.dialogs.createWorktree.openRun())
         }
@@ -88,6 +90,8 @@ QtObject {
         }
         openAgent(entry.conversation, entry.repo)
         workspace.setViewMode("chat")
+        if (entry.build)
+            store.builds.show(entry.build)
         if (entry.report)
             workspace.openContent("report")
         else if (entry.own && entry.build)
@@ -103,16 +107,46 @@ QtObject {
         store.resources.show = ""
         app.screen = "worktrees"
     }
+    // Makes a worktree for the open conversation, or for a new one when it is in another
+    // repository: a conversation, its builds and its place in Attention stay with their repository.
+    function createWorktree(repo, branch, base) {
+        const now = app.conversation
+        const mine = repo === app.repository ? now : app.startConversation(repo, "New conversation",
+            { id: now.providerId || "claude", label: now.provider || "Claude", model: now.model || "Opus 5.5", effort: now.effort || "Medium" })
+        store.setup.create(repo, branch, base, mine.number)
+        if (mine !== now)
+            openAgent(mine.number, repo)
+        app.screen = "workspace"
+    }
+    // The open conversation follows its worktree; everything it shows comes from there.
+    property Connections follow: Connections {
+        target: nav.store
+        function onMoved(repo, number) {
+            const found = nav.app.repository === repo && nav.app.conversation.number === number ? nav.app.findConversation(number, repo) : null
+            if (found)
+                nav.app.conversation = Object.assign({}, nav.app.conversation, { worktree: found.conversation.worktree })
+        }
+    }
+    // The sample diff of a worktree without one of its own, and an edit that gives it to a new one.
+    function sampleChanges() { return Fixtures.gitChanges.concat(Fixtures.gitStaged.map(f => Object.assign({ staged: true }, f))) }
+    function editFiles(repo, branch) { store.editFiles(repo, branch, sampleChanges()) }
     // The build of the current conversation, and the question where to set up or test.
     function openBuild() {
         app.screen = "workspace"
         workspace.setViewMode("chat")
         workspace.openContent("build")
     }
+    function openGit() { app.openSourceControl() }
     function subjectOf(conversation) { return store.subjectFor(app.repository, conversation.worktree, conversation, app.teamOf(conversation.number)) }
+    // For a new worktree or a setup of one: the conversation that asked for it, wherever the user is.
     function askBuild(worktree, place) {
-        app.dialogs.build.ask(worktree ? store.subjectFor(worktree.repo, worktree.branch, app.conversation, app.teamOf(app.conversation.number))
-                                       : subjectOf(app.conversation), place)
+        const owner = app.findConversation(worktree.conversation, worktree.repo).conversation
+        app.dialogs.build.ask(store.subjectFor(worktree.repo, worktree.branch, owner, app.teamOf(owner.number)), place)
+    }
+    function openBuildOf(subject) {
+        if (app.repository !== subject.repo || app.conversation.number !== subject.conversation)
+            openAgent(subject.conversation, subject.repo)
+        openBuild()
     }
     function openHistory() {
         app.screen = "workspace"

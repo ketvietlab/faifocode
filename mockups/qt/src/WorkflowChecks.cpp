@@ -130,6 +130,13 @@ class Driver {
             .value(QStringLiteral("number"))
             .toString();
     }
+    QString worktree() const {
+        return m_window->property("conversation")
+            .toMap()
+            .value(QStringLiteral("worktree"))
+            .toString();
+    }
+    QString repository() const { return m_window->property("repository").toString(); }
 
   private:
     static QQuickItem* findButton(QQuickItem* root, const QString& text) {
@@ -327,7 +334,7 @@ void checkPullRequestStatus(Driver& d) {
                    QString::fromUtf8("PR #430 · CI failed · 2 new comments");
         },
         "the question's entry has the pull request");
-    d.click("attention-chat-3372");
+    d.click("attention-chat-cinder-trail/3372");
     d.require(d.screen() == QStringLiteral("workspace") &&
                   d.conversation() == QStringLiteral("3372"),
               "a pull request opens its conversation");
@@ -335,7 +342,7 @@ void checkPullRequestStatus(Driver& d) {
     d.require(d.text("pullRequestChecks431") == QStringLiteral("CI: Failed"), "the same state");
     events(7);
     d.click("nav-attention");
-    d.waitFor("attention-chat-8215");
+    d.waitFor("attention-chat-cinder-trail/8215");
     d.require(
         d.ask("attention", "it.entries.filter(e => e.conversation === '4822').length").toInt() == 1,
         "one entry for a conversation");
@@ -380,11 +387,34 @@ void checkPullRequestStatus(Driver& d) {
 void checkWorktreeSetup(Driver& d) {
     d.ask("setup", "it.autoplay = false");
     d.click("worktreeCreate");
-    d.waitFor("worktreeSetupBar");
+    d.waitFor("worktreeReadyBar");
+    d.require(d.worktree() == QStringLiteral("feat/sync-badge"), "the conversation moves");
     d.require(
         d.ask("setup", "it.runs.length === 0 && it.latest.branch === 'feat/sync-badge'").toBool(),
         "nothing runs by itself");
-    d.click("worktreeSetupDetails");
+
+    // Reading, editing and review work at once, on the new worktree's own diff.
+    QMetaObject::invokeMethod(d.navigator(), "openGit");
+    d.waitFor("gitEmpty");
+    d.ask("builds", "it.autoplay = false");
+    QMetaObject::invokeMethod(d.navigator(), "editFiles",
+                              Q_ARG(QVariant, QStringLiteral("cinder-trail")),
+                              Q_ARG(QVariant, QStringLiteral("feat/sync-badge")));
+    d.waitFor("gitEmpty", false);
+    d.require(d.ask("review", "it.targetOf('feat/sync-badge').number").toString() ==
+                      QStringLiteral("9410") &&
+                  d.ask("setup", "it.runs.length").toInt() == 0,
+              "notes go to its conversation without a setup");
+    QMetaObject::invokeMethod(d.navigator(), "openBuild");
+    d.click("buildOpen");
+    d.waitFor("buildStart");
+    d.require(d.dialog("build")->property("subject").toMap().value(QStringLiteral("path")) ==
+                  QStringLiteral("/workspace/cinder-trail-sync-badge"),
+              "a build takes the new worktree");
+    d.key(Qt::Key_Escape);
+    d.waitFor("buildStart", false);
+
+    d.click("worktreeReadySetUp");
     d.waitFor("buildStart");
     d.require(!d.enabled("buildStart"), "the user picks where");
     d.click("buildPlace-local");
@@ -427,14 +457,14 @@ void checkWorktreeSetup(Driver& d) {
     d.waitFor("setupFailed");
     d.key(Qt::Key_Escape);
     d.waitFor("setupRetry", false);
-    d.click("worktreeSetupDetails");
+    d.click("setupShow-feat/tile-badge");
     d.click("setupRetry");
     d.require(d.ask("setup", "it.run.steps.map(s => s.status).join()").toString() ==
                   QStringLiteral("done,done,running"),
               "a retry repeats nothing");
     d.ask("setup", "it.advance()");
     d.click("setupClose");
-    d.waitFor("worktreeSetupBar", false);
+    d.waitFor("setupBar-feat/tile-badge", false);
 
     // A command that changed after a failure is read and approved again, then starts over.
     QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
@@ -455,6 +485,66 @@ void checkWorktreeSetup(Driver& d) {
     d.waitUntil(
         [&] { return d.ask("setup", "it.run.status").toString() == QStringLiteral("running"); },
         "the new commands run");
+    d.click("setupClose");
+
+    // A second setup starts while that one fails. The first keeps its own way back.
+    QMetaObject::invokeMethod(d.dialog("createWorktree"), "openForm",
+                              Q_ARG(QVariant, QStringLiteral("feat/second")),
+                              Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+    d.click("worktreeCreate");
+    d.waitFor("setupWaiting");
+    d.ask("setup", "it.failCommand = 'cmake --preset release'");
+    d.ask("setup", "it.advance()");
+    d.click("setupClose");
+    d.click("setupShow-feat/tile-cache");
+    d.waitFor("setupFailed");
+    d.click("setupRetry");
+    // The commands change while it waits, so it does not start with the old approval.
+    d.waitFor("setupWaiting");
+    d.ask("setup", "it.edit('cinder-trail', { commands: ['cmake --preset asan'] })");
+    d.ask("setup", "it.advance()");
+    d.waitFor("setupRetryBlocked");
+    d.require(!d.enabled("setupRetry"), "an old approval starts nothing");
+    d.click("setupSkipRest");
+    d.click("setupClose");
+    d.click("setupDismiss-feat/second");
+    d.waitFor("setupBar-feat/second", false);
+
+    // In another repository a new conversation takes the worktree, and its build shows there.
+    QMetaObject::invokeMethod(
+        d.dialog("createWorktree"), "openForm", Q_ARG(QVariant, QStringLiteral("feat/lab-badge")),
+        Q_ARG(QVariant, QStringLiteral("cinder-trail-lab")), Q_ARG(QVariant, false));
+    d.click("worktreeCreate");
+    d.waitFor("worktreeReadyBar");
+    d.require(d.repository() == QStringLiteral("cinder-trail-lab") &&
+                  d.conversation() != QStringLiteral("9410") &&
+                  d.worktree() == QStringLiteral("feat/lab-badge"),
+              "a new conversation in the other repository");
+    const QString number = d.conversation();
+    d.click("worktreeReadySetUp");
+    d.click("buildPlace-runner");
+    d.click("setupRead");
+    d.click("buildStart");
+    d.waitFor("buildWaiting");
+    d.ask("builds", "it.failNext = ''");
+    for (int i = 0; i < 4; ++i)
+        d.ask("builds", "it.advance()");
+    d.ask("builds", "it.failNext = 'setup'");
+    for (int i = 0; i < 4; ++i)
+        d.ask("builds", "it.advance()");
+    d.waitFor("buildFailed");
+    d.click("nav-attention");
+    d.click(qPrintable(QStringLiteral("attention-chat-cinder-trail-lab/") + number));
+    d.require(d.conversation() == number, "Attention opens that conversation");
+    d.waitFor("buildFailed");
+
+    // A repository without a conversation joins the sidebar with its first one.
+    QMetaObject::invokeMethod(
+        d.dialog("createWorktree"), "openForm", Q_ARG(QVariant, QStringLiteral("feat/first")),
+        Q_ARG(QVariant, QStringLiteral("cinder-trail-mobile")), Q_ARG(QVariant, false));
+    d.click("worktreeCreate");
+    d.waitFor("repository-cinder-trail-mobile");
+    d.require(d.worktree() == QStringLiteral("feat/first"), "the first conversation there");
 }
 
 // One build on the shared Runners: it waits for another team, fails in its setup, shows on the
@@ -491,7 +581,7 @@ void checkBuild(Driver& d) {
                   QStringLiteral("skipped"),
               "the build did not run");
     d.click("nav-attention");
-    d.click("attention-chat-8215");
+    d.click("attention-chat-cinder-trail/8215");
     d.require(d.conversation() == QStringLiteral("8215"), "the build's conversation");
     d.click("buildAgain");
     play(5);

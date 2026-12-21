@@ -3,21 +3,24 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
 
-// A conversation's last build on a Runner, step by step, and the Runners that every team shares.
+// One build of a conversation, step by step, its other builds, and the Runners that every team shares.
 Basic.ScrollView {
     id: pane
     required property var window
     required property var conversation
     readonly property var builds: window.flows.builds
     readonly property var subject: window.navigator.subjectOf(conversation)
-    readonly property var build: builds.latestFor(window.repository, conversation.number)
+    readonly property var build: builds.shownFor(window.repository, conversation.number, conversation.worktree)
+    readonly property var others: builds.othersFor(window.repository, conversation.number, build ? build.id : "")
+    readonly property bool gone: !!build && !!builds.gone[build.worktree]
     readonly property bool ended: !!build && !builds.active(build)
     readonly property bool failed: !!build && ["failed", "lost"].includes(build.status)
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
+    function statusText(b) { return ({ waiting: "Waiting", running: "Running", done: "Passed", failed: "Failed", lost: "Interrupted", stopped: "Stopped" })[b.status] }
     // Commands that changed since need a new approval first.
     function again(same) {
         if (builds.again(build.id, same)) builds.playing = true
-        else window.dialogs.build.ask(subject, "runner")
+        else window.dialogs.build.ask(build, "runner", build.label)
     }
     objectName: "buildPane"
     clip: true
@@ -52,7 +55,7 @@ Basic.ScrollView {
                         { text: "Next setup fails", run: () => pane.builds.failNext = "setup" },
                         flip("runner-linux-1"), flip("runner-linux-2"),
                         { text: "runner-linux-1 clears old files", run: () => pane.builds.clearCaches("runner-linux-1") },
-                        { text: "The files change", run: () => pane.builds.touch(pane.subject.worktree) }
+                        { text: "The files change", run: () => pane.window.navigator.editFiles(pane.subject.repo, pane.subject.branch) }
                     ]
                 }
             }
@@ -67,15 +70,16 @@ Basic.ScrollView {
                 FaifoBadge {
                     id: status
                     objectName: "buildStatus"
-                    text: pane.build ? ({ waiting: "Waiting", running: "Running", done: "Passed", failed: "Failed", lost: "Interrupted", stopped: "Stopped" })[pane.build.status] : ""
+                    text: pane.build ? pane.statusText(pane.build) : ""
                     tone: pane.failed ? FaifoTheme.BadgeTone.Danger : pane.build && pane.build.status === "done" ? FaifoTheme.BadgeTone.Success : FaifoTheme.BadgeTone.Neutral
                 }
                 FlowText {
                     objectName: "buildRunner"
+                    width: Math.min(implicitWidth, parent.width)
                     height: Math.max(implicitHeight, status.height)
                     verticalAlignment: Text.AlignVCenter
                     color: FaifoTheme.t.textMain
-                    text: pane.build ? [pane.build.runner || "No Runner yet", pane.build.label, pane.build.snapshot].filter(t => t).join(" · ") : ""
+                    text: pane.build ? [pane.build.runner || "No Runner yet", pane.build.label, pane.build.branch, pane.build.snapshot].filter(t => t).join(" · ") : ""
                 }
             }
             FaifoBanner {
@@ -102,18 +106,49 @@ Basic.ScrollView {
                 title: "The files changed since"
                 message: pane.build ? "This result is about " + pane.build.snapshot + " only." : ""
             }
+            FlowText {
+                objectName: "buildFilesGone"
+                visible: pane.ended && pane.gone
+                width: parent.width
+                text: "The worktree was cleaned up, so there are no current files to build." + (pane.build && pane.build.snapshot ? " Its snapshot can run again." : "")
+            }
             SetupProgress { width: parent.width; stepName: "buildStep"; skippedText: "did not run"; run: pane.build }
             Flow {
                 width: parent.width
                 spacing: pane.px(8)
                 FaifoButton { objectName: "buildStop"; visible: !!pane.build && !pane.ended; text: "Stop"; iconName: "stop"; onClicked: pane.builds.stop(pane.build.id) }
-                FaifoButton { objectName: "buildAgain"; visible: pane.ended; text: "Run with the current files"; onClicked: pane.again(false) }
+                FaifoButton { objectName: "buildAgain"; visible: pane.ended; enabled: !pane.gone; text: "Run with the current files"; onClicked: pane.again(false) }
                 FaifoButton {
                     objectName: "buildSame"
                     visible: pane.ended && pane.build.snapshot !== ""
                     text: "Run " + (pane.build ? pane.build.snapshot : "") + " again"
                     variant: FaifoTheme.ButtonVariant.Ghost
                     onClicked: pane.again(true)
+                }
+            }
+        }
+        Rectangle { visible: pane.others.length > 0; width: parent.width; height: 1; color: FaifoTheme.t.panelBorder }
+        FlowText { visible: pane.others.length > 0; size: 15; font.weight: Font.Medium; color: FaifoTheme.t.textMain; text: "Other builds here" }
+        Repeater {
+            model: pane.others
+            Item {
+                id: other
+                required property var modelData
+                width: column.width
+                implicitHeight: Math.max(name.implicitHeight, show.implicitHeight)
+                FlowText {
+                    id: name
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: show.x - pane.px(8)
+                    text: [other.modelData.branch, other.modelData.label, pane.statusText(other.modelData)].join(" · ")
+                }
+                FaifoButton {
+                    id: show
+                    objectName: "buildShow-" + other.modelData.id
+                    anchors.right: parent.right
+                    text: "Show"
+                    controlSize: FaifoTheme.ControlSize.Small
+                    onClicked: pane.builds.show(other.modelData.id)
                 }
             }
         }

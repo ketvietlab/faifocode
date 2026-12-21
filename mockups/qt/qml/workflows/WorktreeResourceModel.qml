@@ -17,6 +17,8 @@ QtObject {
     property var offline: ({})
     // Why a folder is needed by something that runs, by branchKey() (WorkflowStore).
     property var inUse: ({})
+    // Removed worktrees, by id and by branchKey(): nothing can take files from them any more.
+    property var gone: ({})
     property int serial: 0
     signal removed(var worktree)
     property var preview: null
@@ -35,7 +37,7 @@ QtObject {
 
     function load(state) {
         worktrees = Data.worktrees.map(w => Object.assign({}, w))
-        selected = ({}); repo = ""; machine = ""; show = ""; preview = null; results = []; serial = 0
+        selected = ({}); repo = ""; machine = ""; show = ""; preview = null; results = []; serial = 0; gone = ({})
         changedSince = Object.assign({}, Data.changedSincePreview)
         failures = Object.assign({}, Data.cleanupFailures)
         if (["selected", "preview", "results"].includes(state)) selectAll()
@@ -44,6 +46,7 @@ QtObject {
     }
     function total(list) { return Math.round(list.reduce((sum, w) => sum + w.gb, 0) * 10) / 10 }
     function branchKey(repo, branch) { return repo + "/" + branch }
+    function find(repo, branch) { return worktrees.find(w => w.repo === repo && w.branch === branch) || null }
     // Why a worktree stays, or "" when it can go. The first reason that holds is the one to fix.
     function reasonFor(w) {
         if (offline[w.machine]) return w.machine + " is offline. Its state is from " + offline[w.machine] + "."
@@ -77,9 +80,13 @@ QtObject {
     function patch(id, values) { worktrees = worktrees.map(w => w.id === id ? Object.assign({}, w, values) : w) }
     // An id is never used twice: what belonged to a removed worktree must not find the next one.
     function add(entry) {
-        if (worktrees.some(w => w.repo === entry.repo && w.branch === entry.branch)) return
+        if (find(entry.repo, entry.branch)) return
+        const left = Object.assign({}, gone)
+        delete left[branchKey(entry.repo, entry.branch)]
+        gone = left
+        // `fresh` holds until something changes in it: until then it has no diff.
         worktrees = worktrees.concat([Object.assign({ id: "w-new-" + (++serial), gb: 1.6, days: 0, active: "Now",
-                                                      agent: "", unpushed: 0, fresh: true }, entry)])
+                                                      agent: entry.conversation || "", unpushed: 0, fresh: true }, entry)])
     }
     // A merge says nothing about the agent: a worktree with a running turn still stays.
     function setRequest(number, state) { worktrees = worktrees.map(w => w.request === number ? Object.assign({}, w, { requestState: state }) : w) }
@@ -110,6 +117,7 @@ QtObject {
             return { status: "failed", text: text }
         }
         worktrees = worktrees.filter(x => x.id !== id)
+        gone = Object.assign({}, gone, { [id]: true, [branchKey(w.repo, w.branch)]: true })
         removed(w)
         return { status: "removed", text: "Removed. The branch stays." }
     }

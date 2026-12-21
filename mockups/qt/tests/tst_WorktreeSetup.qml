@@ -100,6 +100,37 @@ TestCase {
         verify(setup.skipRest())
         compare(steps(), ["failed", "skipped"])
     }
+    function test_a_change_in_the_queue_is_not_run() {
+        setup.start(repo, "feat/a", "develop")
+        setup.start(repo, "feat/b", "develop")
+        setup.start(repo, "feat/c", "develop")
+        setup.changeScript(repo, "develop")
+        setup.advance(); setup.advance()
+        compare(setup.runs.map(r => r.status), ["done", "blocked", "blocked"])
+        verify(!setup.canRetry(setup.runs[1]))
+        verify(setup.runs[1].steps.every(s => s.status === "waiting"))
+        // New approval, new run. The other one stays stopped until the user says so.
+        verify(setup.approve(repo, "develop"))
+        verify(setup.start(repo, "feat/b", "develop"))
+        compare(setup.run.status, "running")
+        compare(setup.runs.find(r => r.branch === "feat/c").status, "blocked")
+    }
+    function test_a_setup_runs_in_the_folder_that_was_shown() {
+        setup.approve("cinder-trail-lab", "main")
+        const seen = { path: "/srv/work/cinder-trail-lab-journal", conversation: "6188" }
+        verify(setup.start("cinder-trail-lab", "feat/journal-storage", "main", seen))
+        compare([setup.run.path, setup.run.conversation], [seen.path, "6188"])
+    }
+    function test_each_setup_can_be_opened_again() {
+        setup.failCommand = "cmake --preset dev"
+        setup.start(repo, "feat/a", "develop")
+        setup.start(repo, "feat/b", "develop")
+        setup.advance()
+        compare(setup.run.branch, "feat/b")
+        setup.shown = setup.idOf(repo, "feat/a")
+        verify(setup.retry())
+        compare(setup.run.status, "waiting")
+    }
     function test_branch_names() {
         compare(setup.branchError("feat/ok", []), "")
         verify(setup.branchError("", []) !== "")

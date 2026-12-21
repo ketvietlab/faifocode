@@ -24,6 +24,7 @@ Item {
     readonly property var changedFiles: reviewSet ? reviewSet.files.filter(file => !file.staged) : Fixtures.gitChanges
     readonly property var stagedFiles: reviewSet ? reviewSet.files.filter(file => file.staged) : Fixtures.gitStaged
     readonly property var allFiles: changedFiles.concat(stagedFiles)
+    readonly property bool unchanged: !!reviewSet && allFiles.length === 0
     property string selected: Fixtures.gitChanges[0].name
     readonly property var selectedFile: allFiles.find(file => file.name === selected)
     // Another worktree, or a file that left the diff: show the first change instead.
@@ -187,7 +188,7 @@ Item {
 
             FaifoSelect {
                 objectName: "changedFileSelect"
-                visible: !screen.listShown
+                visible: !screen.listShown && !screen.unchanged
                 Layout.fillWidth: true
                 Layout.margins: screen.px(10)
                 Accessible.name: "Changed file"
@@ -197,6 +198,7 @@ Item {
             }
 
             RowLayout {
+                visible: !screen.unchanged
                 Layout.fillWidth: true
                 spacing: 0
                 FaifoTabBar {
@@ -214,6 +216,7 @@ Item {
             }
 
             FaifoBreadcrumb {
+                visible: !screen.unchanged
                 Layout.fillWidth: true
                 path: screen.selectedFile ? screen.selectedFile.path.split("/") : []
                 FaifoSegmentedControl {
@@ -223,9 +226,27 @@ Item {
                 }
             }
 
+            // A new worktree has nothing to show until someone edits in it.
+            FaifoEmptyState {
+                objectName: "gitEmpty"
+                visible: screen.unchanged
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                iconName: "compare"
+                title: "No changes yet"
+                message: "Edits in " + screen.branch + " show up here, ready to review. They do not wait for a setup."
+                FixtureMenu {
+                    objectName: "gitMockEvents"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: screen.px(16)
+                    events: [{ text: "Files are edited", run: () => screen.window.navigator.editFiles(screen.window.repository, screen.branch) }]
+                }
+            }
+
             Loader {
                 id: reviewLoader
-                active: !!screen.reviewSet
+                active: !!screen.reviewSet && !screen.unchanged
                 visible: active
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -241,7 +262,7 @@ Item {
 
             Basic.ScrollView {
                 id: scroll
-                visible: !reviewLoader.active
+                visible: !reviewLoader.active && !screen.unchanged
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true

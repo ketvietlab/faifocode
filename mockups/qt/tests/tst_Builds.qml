@@ -129,12 +129,76 @@ TestCase {
         for (let i = 0; i < 3; ++i) builds.advance()
         compare(store.resources.reasonFor(w()), "")
     }
+    function test_another_label_does_not_hide_a_failure() {
+        builds.failNext = "setup"
+        run()
+        const failure = mine().id
+        store.setup.approve("cinder-trail", subject.base, "windows-x64")
+        builds.start(subject, "windows-x64")
+        compare(mine().status, "waiting")
+        compare(builds.failed.map(b => b.id), [failure])
+        compare(store.attention.find("chat-cinder-trail/8215").build, failure)
+        // The conversation shows the new build and can go back to the failed one.
+        const shown = () => builds.shownFor("cinder-trail", "8215", "feat/pending-sync")
+        compare(shown().id, mine().id)
+        compare(builds.othersFor("cinder-trail", "8215", mine().id).map(b => b.id), [failure])
+        builds.show(failure)
+        compare(shown().id, failure)
+        // Trying the same label again takes the failure's place.
+        builds.start(subject, label)
+        compare(builds.failed.length, 0)
+        compare(shown().id, mine().id)
+    }
+    function test_dismissing_covers_every_failure_of_the_conversation() {
+        builds.failNext = "setup"
+        run()
+        builds.setOnline("runner-windows-1", true)
+        store.setup.approve("cinder-trail", subject.base, "windows-x64")
+        builds.failNext = "build"
+        builds.start(subject, "windows-x64")
+        finish()
+        compare(store.attention.find("chat-cinder-trail/8215").lines.length, 2)
+        verify(store.attention.resolve("chat-cinder-trail/8215"))
+        compare(store.attention.find("chat-cinder-trail/8215"), null)
+    }
+    function test_a_removed_worktree_has_no_current_files() {
+        run()
+        const first = mine()
+        store.resources.patch("w-pending-sync", { busy: false, request: 0 })
+        verify(store.resources.toggle("w-pending-sync"))
+        store.resources.openPreview()
+        store.resources.clean()
+        compare(store.resources.results[0].status, "removed")
+        compare(builds.again(first.id, false), "")
+        // Its conversation cannot send it either, but the snapshot is still there.
+        const now = store.subjectFor("cinder-trail", "feat/pending-sync", { number: "8215", title: "Offline settings" }, null)
+        store.setup.approve("cinder-trail", now.base, label)
+        compare(builds.start(now, label), "")
+        store.setup.approve("cinder-trail", subject.base, label)
+        verify(builds.again(first.id, true) !== "")
+        finish()
+        compare([mine().status, mine().snapshot], ["done", first.snapshot])
+    }
+    function test_numbers_repeat_across_repositories() {
+        for (const [repo, base] of [["cinder-trail", "develop"], ["cinder-trail-lab", "main"]]) {
+            store.attention.items = store.attention.items.filter(i => i.conversation !== "6120")
+            store.setup.approve(repo, base, label)
+            builds.start(store.subjectFor(repo, base, { number: "6120", title: repo }, null), label)
+            while (builds.latestFor(repo, "6120").status === "waiting") builds.advance()
+            builds.failNext = "setup"
+            while (builds.active(builds.latestFor(repo, "6120"))) builds.advance()
+        }
+        const entries = store.attention.entries.filter(e => e.conversation === "6120")
+        compare(entries.map(e => e.key), ["chat-cinder-trail/6120", "chat-cinder-trail-lab/6120"])
+        compare(store.attention.view(entries[1].key).repo, "cinder-trail-lab")
+        verify(store.attention.find(entries[0].key).isNew)
+    }
     function test_a_failure_updates_the_entry_that_is_there() {
         store.load("attention", "pull-requests-team")
         const attention = store.attention
         const mineIn = () => attention.entries.filter(e => e.conversation === "8215" && !e.team)
         const total = attention.counts("").total
-        attention.view("chat-8215")
+        attention.view("chat-cinder-trail/8215")
         store.setup.approve("cinder-trail", subject.base, label)
         builds.failNext = "setup"
         builds.start(subject, label)
@@ -150,7 +214,7 @@ TestCase {
         compare(attention.counts("").total, total)
         // Looking at it starts nothing; a build that passes takes the line away.
         const count = builds.builds.length
-        attention.view("chat-8215")
+        attention.view("chat-cinder-trail/8215")
         compare(builds.builds.length, count)
         verify(store.rewind.busy)
         run()
@@ -172,7 +236,7 @@ TestCase {
         compare(store.attention.find("Q-4822").lines.filter(l => l.includes("Setup failed")).length, 1)
         send("9410", "Profile cold start")
         compare(store.attention.counts("").total, total + 1)
-        verify(store.attention.resolve("chat-9410"))
+        verify(store.attention.resolve("chat-cinder-trail/9410"))
         compare(store.attention.counts("").total, total)
     }
 }

@@ -41,13 +41,18 @@ FaifoDialog {
         showingRun = false
         open()
     }
-    function openRun() { showingRun = true; open() }
+    // A setup by its id, or the one that started last.
+    function openRun(id) {
+        if (id) setup.shown = id
+        showingRun = true
+        open()
+    }
     function create() {
         tried = true
         const branch = name.text.trim()
         if (branchProblem || (setUp && !approval.approve())) return
-        setup.create(repo, branch, base)
-        if (setUp && setup.start(repo, branch, base)) showingRun = true
+        window.navigator.createWorktree(repo, branch, base)
+        if (setUp && setup.start(repo, branch, base, setup.latest)) showingRun = true
         else accept()
     }
 
@@ -119,7 +124,9 @@ FaifoDialog {
                     base: dialog.base
                     path: name.text.trim() ? dialog.setup.folderFor(dialog.repo, name.text.trim()) : ""
                 }
-                FlowText { width: parent.width; text: "This conversation moves to the new worktree from its next turn." }
+                FlowText { width: parent.width; text: dialog.repo === dialog.window.repository
+                    ? "@agent/" + dialog.window.conversation.number + " moves to the new worktree. A turn that is running ends where it started."
+                    : "A new conversation starts in the new worktree. @agent/" + dialog.window.conversation.number + " stays in " + dialog.window.repository + "." }
             }
 
             Column {
@@ -138,10 +145,10 @@ FaifoDialog {
                 FaifoBanner {
                     objectName: "setupRetryBlocked"
                     width: parent.width
-                    visible: !!dialog.run && dialog.run.status === "failed" && !dialog.canRetry
+                    visible: dialog.stopped && !dialog.canRetry
                     tone: FaifoTheme.BannerTone.Warning
-                    title: "The setup changed after this run started"
-                    message: "Leave the rest out here. The new commands need your approval first."
+                    title: dialog.blocked ? "The setup changed while this one waited" : "The setup changed after this run started"
+                    message: (dialog.blocked ? "Nothing ran after the change. " : "") + "The new commands need your approval first, or leave the rest out."
                     actionText: "Read the new commands"
                     onActionTriggered: { dialog.close(); dialog.window.navigator.askBuild(dialog.run, "local") }
                 }
@@ -163,6 +170,9 @@ FaifoDialog {
         }
     }
     readonly property bool canRetry: setup.canRetry(run)
+    // Its commands changed before its turn came.
+    readonly property bool blocked: !!run && run.status === "blocked"
+    readonly property bool stopped: !!run && ["failed", "blocked"].includes(run.status)
     readonly property var holder: run ? setup.holderOf(run) : null
 
     actions: [
@@ -189,13 +199,13 @@ FaifoDialog {
         },
         FaifoButton {
             objectName: "setupSkipRest"
-            visible: dialog.showingRun && !!dialog.run && ["failed", "waiting"].includes(dialog.run.status)
-            text: dialog.run && dialog.run.status === "waiting" ? "Leave out the setup" : "Leave out the rest"
+            visible: dialog.showingRun && !!dialog.run && (dialog.stopped || dialog.run.status === "waiting")
+            text: dialog.run && dialog.run.status !== "failed" ? "Leave out the setup" : "Leave out the rest"
             onClicked: dialog.setup.skipRest()
         },
         FaifoButton {
             objectName: "setupRetry"
-            visible: dialog.showingRun && !!dialog.run && dialog.run.status === "failed"
+            visible: dialog.showingRun && dialog.stopped
             enabled: dialog.canRetry
             text: "Try again"
             iconName: "refresh"
@@ -204,7 +214,7 @@ FaifoDialog {
         },
         FaifoButton {
             objectName: "setupClose"
-            visible: dialog.showingRun && !!dialog.run && dialog.run.status !== "failed"
+            visible: dialog.showingRun && !!dialog.run && !dialog.stopped
             text: dialog.run && ["running", "waiting"].includes(dialog.run.status) ? "Continue in the background" : "Done"
             onClicked: { if (!["running", "waiting"].includes(dialog.run.status)) dialog.setup.reset(); dialog.accept() }
         }

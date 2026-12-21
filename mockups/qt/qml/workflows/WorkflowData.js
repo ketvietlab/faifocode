@@ -186,8 +186,8 @@ var linkedRequests = [
       tasks: [{ task: "T-5", owner: "8213", title: "Verify queued uploads" }] },
     { number: 424, title: "Share the offline banner", repo: "cinder-trail", machine: mac, head: "0f3d6aa", checks: "Running",
       team: "release", teamTitle: teamTitle,
-      tasks: [{ task: "T-5", owner: "8213", title: "Verify queued uploads" },
-              { task: "T-6", owner: storyAgent, title: "Show pending sync in settings" }] },
+      tasks: [{ task: "T-5", owner: "8213", title: "Verify queued uploads", conversationTitle: "Verify trail picker" },
+              { task: "T-6", owner: storyAgent, title: "Show pending sync in settings", conversationTitle: "Offline settings" }] },
     { number: 430, title: "Hotfix 1.4.1", repo: "cinder-trail", machine: mac, head: "a91c04d", checks: "Running",
       conversation: "4822", conversationTitle: "Prepare the hotfix" },
     { number: 431, title: "Check atlas links before export", repo: "cinder-trail", machine: mac, head: "5e2b7f0", checks: "Running",
@@ -241,6 +241,8 @@ var setupOutput = {
     "tools/fetch-tiles.sh --full": "Fetched 9,812 tiles",
     "tools/seed-notes.sh": "Added 12 sample notes"
 }
+// The conversations that asked for the sample worktrees.
+var setupOwners = { "feat/sync-badge": "9410", "docs/tile-guide": "5904" }
 var setupFailure = "error: tiles.cinder.example did not answer\nFetched 0 of 214 tiles\nexit code 7"
 
 // Builds on Runners -------------------------------------------------------------------------

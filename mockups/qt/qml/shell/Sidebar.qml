@@ -343,13 +343,12 @@ Rectangle {
                 width: parent.width
 
                 Repeater {
-                    model: sidebar.window.machine === "This Mac" ? Fixtures.repositories
-                                                                 : Fixtures.repositories.slice(0, 1)
+                    model: sidebar.window.machine === "This Mac" ? sidebar.window.repositoryNames.length : 1
 
                     Column {
                         id: repo
-                        required property var modelData
                         required property int index
+                        readonly property var modelData: ({ name: sidebar.window.repositoryNames[index] })
                         readonly property bool open: sidebar.expanded[modelData.name]
                             ?? (index === 0 || sidebar.window.repository === modelData.name)
                         readonly property bool all: !!sidebar.showAll[modelData.name]

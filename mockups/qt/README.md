@@ -242,8 +242,8 @@ no file. "Mock events" in a flow plays the events and failures that a user canno
 | Diff review to an agent | Git view of a conversation | `workspace`: `review`, `review-drafts`, `review-changed`, `review-failed`, `review-unconfirmed`, `review-sent` |
 | Attention | Sidebar, a repository's badge, View menu | `attention`: none, `offline`, `reconnected`, `empty` |
 | Pull requests in Attention | The same list | `attention`: `pull-requests`, `pull-requests-team`, `pull-requests-choose`, `pull-requests-merged`, `build-failed` |
-| Worktree setup | Create worktree, a repository's menu | `workspace`: `worktree`, `worktree-created`, `worktree-changed`, `worktree-queued`, `worktree-running`, `worktree-failed`, `worktree-done` |
-| Builds on Runners | Open content → Build and test, "Set up or test…" on a new worktree | `workspace`: `build`, `build-waiting`, `build-unavailable`, `build-running`, `build-failed`, `build-reused`, `build-moved` |
+| Worktree setup | Create worktree, a repository's menu | `workspace`: `worktree`, `worktree-created`, `worktree-git`, `worktree-changed`, `worktree-queued`, `worktree-blocked`, `worktree-running`, `worktree-failed`, `worktree-done` |
+| Builds on Runners | Open content → Build and test, "Set up or test…" on a new worktree | `workspace`: `build`, `build-waiting`, `build-unavailable`, `build-running`, `build-failed`, `build-labels`, `build-reused`, `build-moved` |
 | Worktrees | View menu, a repository's menu, Settings → Storage | `worktrees`: none, `selected`, `preview`, `results`, `offline` |
 | Turn history (rewind) | Open content, a conversation's menu | `workspace`: `rewind`, `rewind-ready`, `rewind-preview`, `rewind-failed`, `rewind-done` |
 
@@ -261,17 +261,22 @@ Quick search (⌘K) opens all but the diff review. Rules the models keep, each w
   results for an older commit change nothing. Attention only tells and opens: it starts no agent turn,
   writes nothing to GitHub and does not change what a team does. A request that serves two tasks
   (#424) asks on the team's page which conversation it is for.
-- **Worktree setup**: a new worktree can be read, edited and reviewed at once. Setup is off
+- **Worktree setup**: a new worktree can be read, edited and reviewed at once. Its conversation moves
+  there, so Git, builds and Attention follow it. In another repository a new conversation takes the
+  worktree. When it is cleaned up, the conversation goes back to where it was. Setup is off
   until the user asks for it, and one setup at a time runs on a machine; the others wait. The
   commands come from a YAML file in the repository's `.faifocode` folder, as the base branch has
   it, so Settings has no page for them. The file's name and keys are not decided yet. An
   approval covers exactly the commands, script content, folder and machine or Runner label it was
-  given for. A retry starts at the command that failed.
+  given for. A setup whose commands change while it waits does not run until the user approves the
+  new ones. Every setup can be opened again, and a retry starts at the command that failed.
 - **Builds on Runners**: a proposal, with made-up Runners. The user picks this machine or a
   Runner label. All teams share the Runners. A build waits for a free one, learns its machine
   only then, and never moves to the user's machine by itself; the mock promises no order between
   teams. One build takes a snapshot, checks for files from an earlier run, sets up if they do not
   fit, builds and tests. Those files fit only on the same Runner, for the same worktree and setup.
+  A build of a worktree that was cleaned up can only run its snapshot again. A failure stays in
+  Attention until the same worktree and label are built again, or the user dismisses it.
   A failed setup stops the later steps and adds a line to the conversation's entry in
   Attention, with no change to what the team does.
 - **Worktrees**: work in progress, uncommitted files, unpushed commits, an open pull request or an offline machine

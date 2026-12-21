@@ -18,6 +18,10 @@ QtObject {
     // How often the files of a worktree changed, by worktree id.
     property var revisions: ({})
     property var dismissed: ({})
+    // The build a conversation shows instead of its last one, by chatKey().
+    property var shown: ({})
+    // Worktrees that were removed, by id (WorktreeResourceModel).
+    property var gone: ({})
     // The step that fails next: "", setup, build or test.
     property string failNext: ""
     property int serial: 0
@@ -34,15 +38,15 @@ QtObject {
     signal failedNow(var build)
 
     readonly property var waiting: builds.filter(b => b.status === "waiting")
-    // Failures the user may have to look at: the last build of each conversation.
-    readonly property var failed: builds.filter(b => ["failed", "lost"].includes(b.status) && !dismissed[b.id]
-                                                     && latestFor(b.repo, b.conversation).id === b.id)
+    // Failures the user may have to look at. A newer build of the same worktree for the same label
+    // takes a failure's place; one for another label says nothing about it.
+    readonly property var failed: builds.filter(b => ["failed", "lost"].includes(b.status) && !dismissed[b.id] && isLast(b))
 
     Component.onCompleted: load("")
 
     function load(state) {
         runners = Data.runners.map(r => Object.assign({}, r))
-        builds = []; caches = ({}); revisions = ({}); dismissed = ({}); failNext = ""; serial = 0; snapshots = 0; playing = false
+        builds = []; caches = ({}); revisions = ({}); dismissed = ({}); shown = ({}); failNext = ""; serial = 0; snapshots = 0; playing = false
         if (!setup) return
         if (!setup.configs["cinder-trail"]) setup.load("")
         // Another team's build, which its own user approved, holds the only free Runner.
@@ -55,9 +59,14 @@ QtObject {
         if (["waiting", "unavailable"].includes(state)) return
         finish()
         if (state === "running") { while (stepOf(latestStory(), "setup").status !== "running") advance(); return }
-        if (state === "failed") failNext = "setup"
+        if (state === "failed" || state === "labels") failNext = "setup"
         finish(true)
         if (state === "failed") return
+        if (state === "labels") {
+            setup.approve(Data.storyBuild.repo, Data.storyBuild.base, "windows-x64")
+            start(Data.storyBuild, "windows-x64")
+            return
+        }
         if (state === "moved") { setOnline("runner-linux-1", false); setOnline("runner-linux-2", true) }
         start(Data.storyBuild, label)
         finish(true)
@@ -73,6 +82,24 @@ QtObject {
         const mine = builds.filter(b => b.repo === repo && b.conversation === conversation)
         return mine.length ? mine[mine.length - 1] : null
     }
+    function isLast(build) {
+        return !builds.slice(builds.indexOf(build) + 1).some(b => chatKey(b) === chatKey(build) && b.branch === build.branch && b.label === build.label)
+    }
+    function chatKey(build) { return build.repo + "/" + build.conversation }
+    // Opens a build in its conversation, until the conversation starts another one.
+    function show(id) {
+        const b = of(id)
+        if (b) shown = Object.assign({}, shown, { [chatKey(b)]: id })
+    }
+    // What a conversation shows: the build it opened, or the last one of the worktree it is in.
+    function shownFor(repo, conversation, branch) {
+        const mine = builds.filter(b => b.repo === repo && b.conversation === conversation)
+        return mine.find(b => b.id === shown[repo + "/" + conversation]) || mine.filter(b => b.branch === branch).pop() || null
+    }
+    // Its other builds, the last one for each worktree and label.
+    function othersFor(repo, conversation, id) {
+        return builds.filter(b => b.repo === repo && b.conversation === conversation && b.id !== id && isLast(b))
+    }
     function stepOf(build, id) { return build.steps.find(s => s.id === id) }
     function active(build) { return ["waiting", "running"].includes(build.status) }
     function patch(id, values) { builds = builds.map(b => b.id === id ? Object.assign({}, b, values) : b) }
@@ -80,9 +107,10 @@ QtObject {
     function cacheKey(runner, worktree) { return runner + "/" + worktree }
 
     // `subject` is { worktree, repo, branch, base, conversation, title, team, teamTitle, source }. The same
-    // snapshot again gives `snapshot`; without it the build takes the files as they are at its turn.
+    // snapshot again gives `snapshot`; without it the build takes the files as they are at its turn,
+    // which a removed worktree has none of.
     function start(subject, label, snapshot) {
-        if (!setup.isApproved(subject.repo, subject.base, label)) return ""
+        if (!setup.isApproved(subject.repo, subject.base, label) || (!snapshot && gone[subject.worktree])) return ""
         if (builds.some(b => active(b) && b.worktree === subject.worktree && b.label === label)) return ""
         return add(subject, label, snapshot)
     }
@@ -97,6 +125,7 @@ QtObject {
             steps: [Object.assign(step("wait", "Wait for a Runner with " + label), { status: "running" }), step("snapshot", "Snapshot"), step("cache", "Files from an earlier run"),
                     step("setup", "Set up: " + (own.join(", ") || "nothing")), step("build", "Build: " + plan.commands[own.length]),
                     step("test", "Test: " + plan.commands[own.length + 1])] })])
+        shown = Object.assign({}, shown, { [chatKey(subject)]: "" })
         assign()
         return id
     }
@@ -223,7 +252,8 @@ QtObject {
             .concat(build.team ? [build.teamTitle + " is on it"] : []).join(" · ")
     }
     function dismiss(repo, conversation) {
-        const b = latestFor(repo, conversation)
-        if (b) dismissed = Object.assign({}, dismissed, { [b.id]: true })
+        const next = Object.assign({}, dismissed)
+        for (const b of failed) if (b.repo === repo && b.conversation === conversation) next[b.id] = true
+        dismissed = next
     }
 }
