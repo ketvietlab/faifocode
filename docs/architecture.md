@@ -415,7 +415,8 @@ maps each version range to a dialect with a baseline capability list; adapters
 narrow it when ACP `initialize` reports a capability as `false` or a call is
 answered with `-32601`. The daemon refuses steering without `turnSteer`, Cursor
 skips `session/load` without `threadResume`, and Desktop's
-`ProviderRuntimeStatus` hides `/compact` without `threadCompact` and disables
+`ProviderRuntimeStatus` hides `/compact` without `threadCompact` (or, for an ACP agent, its
+compact command in the open conversation) and disables
 Fork this conversation without `threadFork`.
 Unknown Codex input is handled safely (ADR 0015 §5). `SessionHost` counts
 notifications it does not act on per method and reports the counts as

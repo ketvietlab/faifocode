@@ -80,6 +80,14 @@ and sets the daemon's on-by-default choice with a revision fence; control v2 ref
 Scheduled compactions are not journaled, so a restarted daemon schedules again at each
 conversation's next turn end.
 
+Local IPC `session.compact` ([2026-12-21](decisions/2026-12-21-manual-compaction.md), feature
+`session.compact/1`) runs the same turn for the user, with `compaction: "manual"` and a boolean
+`compacted` on its `turn.completed`: whether the provider's native marker arrived. It is refused
+with a reason when the conversation is busy, has no history, has something waiting or its
+provider does not offer the command. Copilot and Antigravity offer it per ACP session through
+`available_commands_update`; `session.list` rows then carry `compact_supported`, and the
+unjournaled notice `session.compact_support` reports a change. Control v2 refuses the operation.
+
 An opt-in local worktree-context protocol keeps conversation identity stable when
 switching between idle Codex turns. Context history and switch events are durable;
 legacy remote resource access stays gated after switching until its provenance

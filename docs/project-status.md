@@ -827,6 +827,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   release archives by SHA-256; font files stay in compiled resources and their
   licence ships with application notices.
 
+- `/compact` works through FaifoEngine (ADR 2026-12-21): Codex and Claude, and Copilot and
+  Antigravity while their ACP session offers the command. Cursor and control v2 clients do not
+  have it. Verified with fake providers only.
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
   ongoing compaction preserves it. Canonical item identity prevents duplicate rows, and

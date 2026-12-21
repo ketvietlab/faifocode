@@ -159,10 +159,16 @@ refreshing a window reconciles current-turn compactions, including completions r
 while another conversation was selected. Later reasoning cannot revive a completed
 compaction status, and refreshing a still-running compaction preserves its status.
 
-`/compact` calls `thread/compact/start` for an existing, idle Codex conversation.
-It is a client command, not a model prompt. Arguments/attachments and use during
-an active turn are rejected. The RPC acknowledgement alone does not indicate
-completion. Older servers return a visible error; there is no prompt fallback.
+`/compact`, typed alone or picked from the slash menu, compacts an existing, idle
+conversation through the engine's `session.compact`
+([2026-12-21](decisions/2026-12-21-manual-compaction.md)): Codex and Claude always, Copilot and
+Antigravity while their agent offers the command in that conversation. The direct Codex transport
+calls `thread/compact/start`. It is a client command, not a model prompt. Arguments/attachments
+and use during an active turn are rejected. The RPC acknowledgement alone does not indicate
+completion. Older engines and servers return a visible error; there is no prompt fallback.
+A refusal leaves the conversation Ready. The turn's end says "Context compacted" only with the
+provider's own marker, and otherwise that the command finished without confirming a compaction.
+It keeps the reply the conversation waits for.
 Saved compaction items are also shown when conversation history is restored.
 
 The daemon also compacts a resting conversation, or a team's leader, shortly before its
@@ -895,8 +901,9 @@ either: its setup guide opens from How to install. A turn on
 an outdated Codex or Cursor CLI fails with that command. A newer-than-tested or
 unreadable version shows a muted "Provider version" notice once per session.
 `/compact` and the usage popover's compact button appear only when the daemon
-reports the selected provider's `threadCompact` capability; no provider offers
-it through the daemon yet.
+reports the selected provider's `threadCompact` capability, which Codex and Claude
+have. `/compact` also appears for a Copilot or Antigravity conversation whose agent
+offers the command now.
 
 Unknown Codex input never disappears silently (ADR 0015 §5). A server request
 FaifoCode does not handle shows a muted "Request declined" notice. A known message

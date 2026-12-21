@@ -61,3 +61,4 @@ decision, retain the old record and link both documents.
 - [Pairing without a second approval](2026-12-15-pairing-without-a-second-approval.md)
 - [A team has up to ten developers and three reviewers](2026-12-16-larger-teams.md)
 - [Google Antigravity runs through its own ACP server](2026-12-17-google-antigravity-provider.md)
+- [`/compact` runs through FaifoEngine](2026-12-21-manual-compaction.md)
