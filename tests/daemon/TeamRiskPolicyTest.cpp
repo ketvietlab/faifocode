@@ -250,6 +250,16 @@ class TeamRiskPolicyTest final : public QObject {
         QVERIFY(error(request()).isEmpty());
         QVERIFY(teams_->updateTask(team_, task_, {{"note", "Unrelated result note"}}, "dev").ok());
         QCOMPARE(teams_->team(team_)->task(task_)->state, state::ready);
+        // A question about the team as a whole leaves the reviewed task ready to merge.
+        QVERIFY(teams_
+                    ->raiseQuestion(team_,
+                                    {{"question", "Extend the pilot to the other modules?"},
+                                     {"context", "The pilot is merged."},
+                                     {"choices", QJsonArray{"Extend", "Keep the pilot"}}},
+                                    "lead")
+                    .ok());
+        QCOMPARE(teams_->team(team_)->task(task_)->state, state::ready);
+        QVERIFY(completion::valid(*teams_->team(team_), *teams_->team(team_)->task(task_)));
         QVERIFY(
             teams_->updateTask(team_, task_, {{"description", "New material scope"}}, "lead").ok());
         const Task& task = *teams_->team(team_)->task(task_);

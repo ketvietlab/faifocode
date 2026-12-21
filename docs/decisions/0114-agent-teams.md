@@ -216,6 +216,16 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   and read as two, now reads as three.
 - `review_place` is `board` (default) or `pull_request`; anything else is refused in
   words.
+- `developer_fixes_minor` (2026-12-21, on unless set to `false`; a team stored without it
+  is on) lets the developer close a pass whose findings are all minor (p2 or nit, behavior
+  or preference): the developer fixes them on a new commit, checks again and hands the
+  task back to In review with the results in its note. The host then marks those
+  findings `fixed_by_developer` at the new head, logs `findings_resolved` with the route
+  `developer_verified_fix`, and the task becomes Ready without another pass. A handback
+  on the reviewed commit, any p0/p1 finding or a finding of unknown severity or impact
+  still goes to the reviewer. The acceptance holds only while the setting is on and the
+  head is the one the findings were closed at. Anything but true or false is refused with
+  `invalid_payload`; a change is logged in Updates.
 - A task takes both when it **enters a round** (`round_limit`, `review_place` on the
   task), so a change applies to tasks that enter review afterwards; a round in flight
   keeps what it started with. The place is `board` for a task without a pull request

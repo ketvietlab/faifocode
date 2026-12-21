@@ -73,6 +73,11 @@ std::optional<Finding> finding(const QJsonObject& j, bool persisted) {
     } else if (f.status == "accepted_at_limit") {
         if (!minor(f))
             return std::nullopt;
+    } else if (f.status == "fixed_by_developer") {
+        if (!leaderAcceptable(f) || f.actor.isEmpty() || f.actor.size() > 200 ||
+            !revision(f.resolvedRevision) || !f.receipt.isEmpty() || !f.at.endsWith('Z') ||
+            !QDateTime::fromString(f.at, Qt::ISODateWithMs).isValid())
+            return std::nullopt;
     } else if (f.status == "handed_over" || f.status == "accepted") {
         if ((!leaderAcceptable(f) && f.actor != "user") || f.actor.isEmpty() ||
             f.actor.size() > 200 || !code(f.reason) || !revision(f.resolvedRevision) ||
@@ -136,6 +141,44 @@ bool minor(const Finding& f) {
     return (f.severity == "p2" || f.severity == "nit") && !f.mandatoryRule &&
            (f.impact == "behavior" || f.impact == "preference");
 }
+std::optional<Record> developerFixes(const Record& record, const QString& head,
+                                     const QString& actor, const QString& at) {
+    if (record.legacy || record.findings.isEmpty() || !revision(head) || head == record.revision ||
+        actor.isEmpty())
+        return std::nullopt;
+    Record result = record;
+    bool fixed = false;
+    for (Finding& f : result.findings) {
+        if (!leaderAcceptable(f))
+            return std::nullopt;
+        if (!blocks(f) || f.status != "open")
+            continue;
+        f.status = QStringLiteral("fixed_by_developer");
+        f.actor = actor;
+        f.resolvedRevision = head;
+        f.receipt.clear();
+        f.at = at;
+        fixed = true;
+    }
+    if (!fixed || blocks(result))
+        return std::nullopt;
+    return fromJson(toJson(result));
+}
+bool fixedByDeveloper(const std::optional<Record>& record, const QString& head) {
+    if (!record || record->legacy || blocks(*record))
+        return false;
+    bool fixed = false;
+    for (const Finding& f : record->findings) {
+        if (!leaderAcceptable(f))
+            return false;
+        if (f.status == "fixed_by_developer") {
+            if (f.resolvedRevision != head)
+                return false;
+            fixed = true;
+        }
+    }
+    return fixed;
+}
 std::optional<Record> acceptedAtLimit(const Record& record) {
     if (record.legacy || record.findings.isEmpty())
         return std::nullopt;
@@ -161,6 +204,8 @@ bool blocks(const Finding& f) {
         return !leaderAcceptable(f);
     if (f.status == "accepted_at_limit")
         return !minor(f);
+    if (f.status == "fixed_by_developer")
+        return !leaderAcceptable(f);
     return f.status != "non_blocking" || f.severity != "nit" || f.mandatoryRule ||
            f.impact != "preference" || f.scope == "unknown";
 }

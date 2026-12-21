@@ -780,6 +780,28 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
                           {QStringLiteral("to"), place}}});
         team->reviewPlace = place;
     }
+    if (changes.contains(QStringLiteral("developer_fixes_minor"))) {
+        const QJsonValue value = changes.value(QStringLiteral("developer_fixes_minor"));
+        if (!value.isBool()) {
+            *team = before;
+            return {.error = TeamError{QStringLiteral("invalid_payload"),
+                                       QStringLiteral("developer_fixes_minor is true or false.")}};
+        }
+        if (value.toBool() != team->developerFixesMinor)
+            updates.append(
+                {.kind = QStringLiteral("developer_fixes_minor"),
+                 .text = value.toBool()
+                             ? say(team->language,
+                                   QT_TRANSLATE_NOOP("Team", "A developer fixes p2 findings and "
+                                                             "verifies them without another "
+                                                             "review pass."))
+                             : say(team->language,
+                                   QT_TRANSLATE_NOOP("Team", "Every fix of review findings goes "
+                                                             "through another review pass.")),
+                 .data = {{QStringLiteral("from"), team->developerFixesMinor},
+                          {QStringLiteral("to"), value.toBool()}}});
+        team->developerFixesMinor = value.toBool();
+    }
     if (changes.contains(QStringLiteral("turn_budget"))) {
         if (auto invalid =
                 changeTurnBudget(*team, changes.value(QStringLiteral("turn_budget")), updates)) {

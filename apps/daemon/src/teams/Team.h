@@ -494,6 +494,10 @@ struct Team final {
     QString quiescedReason;
     int maxRounds{defaultReviewRounds};
     QString reviewPlace{place::board};
+    // A developer whose task came back with only p2/nit findings fixes them on a new commit,
+    // checks again and hands back, and the task is ready without another review pass. On
+    // unless the owner turns it off; an older team document without it is on.
+    bool developerFixesMinor{true};
     int turnBudget{defaultTurnBudget};
     int automaticTurns{0};
     QString contextReset{context_reset::taskAndThreshold};

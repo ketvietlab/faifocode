@@ -3,6 +3,7 @@
 // least to do. An idle slot can take queued work from the busiest other one. A reviewer that leaves
 // hands its reviews over. With no reviewer the leader holds the one slot and reviews in its own
 // conversation, until a reviewer joins and takes it over.
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamRules.h"
 
@@ -37,6 +38,38 @@ void TeamCoordinator::queueReview(Team& team, const Task& task) {
         slot->queue.append(task.id);
     else
         team.reviewQueue.append(task.id);
+}
+
+bool TeamCoordinator::closeMinorFixes(Team& team, Task& task, const QString& actor,
+                                      QList<Update>& updates) {
+    const Member* developer = team.member(actor);
+    if (!team.developerFixesMinor || task.owner != actor || !developer ||
+        developer->role != role::developer || task.round < 1 || !task.reviewFindings)
+        return false;
+    const QString at = nowIso();
+    const auto fixed =
+        review_policy::developerFixes(*task.reviewFindings, task.headCommit, actor, at);
+    if (!fixed)
+        return false;
+    const QString reviewed = task.reviewFindings->revision;
+    task.reviewFindings = *fixed;
+    addHistory(task, actor, QStringLiteral("findings_resolved"),
+               say(team.language, QT_TRANSLATE_NOOP("Team", "P2 findings fixed by the developer "
+                                                            "and checked again; no further review "
+                                                            "pass.")),
+               {{QStringLiteral("route"), QStringLiteral("developer_verified_fix")},
+                {QStringLiteral("reviewed_revision"), reviewed},
+                {QStringLiteral("revision"), task.headCommit},
+                {QStringLiteral("resolutions"),
+                 review_policy::toJson(*fixed).value(QStringLiteral("findings"))},
+                {QStringLiteral("at"), at}});
+    applyMove(team, task, state::ready, actor,
+              say(team.language, QT_TRANSLATE_NOOP("Team", "p2 findings fixed by the developer")),
+              updates);
+    completion::seal(team, task, QStringLiteral("developer_verified_fix"), actor,
+                     host_->completionRepository(team, task));
+    offerMerges(team, updates);
+    return true;
 }
 
 void TeamCoordinator::dropReview(Team& team, const QString& taskId) {
