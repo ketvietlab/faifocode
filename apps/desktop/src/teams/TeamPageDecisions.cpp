@@ -11,9 +11,11 @@
 #include <QHBoxLayout>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QSettings>
 #include <QTextCursor>
 #include <QTextEdit>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -393,6 +395,21 @@ QWidget* TeamPage::decisionDraft(QWidget* card, const QString& id, const QString
         draftFocus_ = field->editor();
     }
     return box;
+}
+
+void TeamPage::revealDecision(const QString& decisionId) {
+    // The page is laid out at its real width on the next turn of the event loop.
+    QTimer::singleShot(0, this, [this, name = QStringLiteral("teamDecision_") + decisionId] {
+        auto* card = findChild<QWidget*>(name);
+        if (card == nullptr)
+            return;
+        scroll_->ensureWidgetVisible(card, 0, px(24));
+        for (QWidget* part : card->findChildren<QWidget*>())
+            if ((part->focusPolicy() & Qt::TabFocus) != 0 && part->isVisibleTo(card)) {
+                part->setFocus(Qt::OtherFocusReason);
+                return;
+            }
+    });
 }
 
 } // namespace faifocode

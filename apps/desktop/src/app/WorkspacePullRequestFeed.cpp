@@ -22,7 +22,9 @@ WorkspacePullRequest::Ci ciState(const QString& value) {
     return Ci::Unknown;
 }
 
-QList<WorkspacePullRequest> readRows(const QJsonArray& rows) {
+} // namespace
+
+QList<WorkspacePullRequest> readWorkspacePullRequests(const QJsonArray& rows) {
     static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
     static const QRegularExpression repository(
         QStringLiteral(R"(\A[A-Za-z0-9-]+/[A-Za-z0-9_.-]+\z)"));
@@ -38,15 +40,22 @@ QList<WorkspacePullRequest> readRows(const QJsonArray& rows) {
             (state != QStringLiteral("open") && state != QStringLiteral("merged") &&
              state != QStringLiteral("closed")))
             continue;
-        WorkspacePullRequest request{.repository = repo,
-                                     .number = number,
-                                     .head = head,
-                                     .title = row.value(QStringLiteral("title")).toString(),
-                                     .state = state == QStringLiteral("open")     ? State::Open
-                                              : state == QStringLiteral("merged") ? State::Merged
-                                                                                  : State::Closed,
-                                     .ci = ciState(row.value(QStringLiteral("ci")).toString()),
-                                     .draft = row.value(QStringLiteral("draft")).toBool()};
+        WorkspacePullRequest request{
+            .repository = repo,
+            .number = number,
+            .head = head,
+            .title = row.value(QStringLiteral("title")).toString(),
+            .state = state == QStringLiteral("open")     ? State::Open
+                     : state == QStringLiteral("merged") ? State::Merged
+                                                         : State::Closed,
+            .ci = ciState(row.value(QStringLiteral("ci")).toString()),
+            .draft = row.value(QStringLiteral("draft")).toBool(),
+            .conflict = row.value(QStringLiteral("conflict")).toBool(),
+            .changesRequested = row.value(QStringLiteral("review")).toString() ==
+                                QStringLiteral("changes_requested"),
+            .commentsKnown = row.contains(QStringLiteral("comment_times"))};
+        for (const auto& time : row.value(QStringLiteral("comment_times")).toArray())
+            request.commentTimes.append(time.toString());
         for (const auto& task : row.value(QStringLiteral("tasks")).toArray())
             if (task.isString())
                 request.tasks.append(task.toString());
@@ -56,8 +65,6 @@ QList<WorkspacePullRequest> readRows(const QJsonArray& rows) {
     }
     return result;
 }
-
-} // namespace
 
 WorkspacePullRequestFeed::WorkspacePullRequestFeed(remote::DaemonClient* daemon, QObject* parent)
     : QObject(parent), daemon_(daemon) {
@@ -128,7 +135,8 @@ void WorkspacePullRequestFeed::refresh() {
                           latest.freshness =
                               latest.rows.isEmpty() ? Freshness::Unavailable : Freshness::Stale;
                       } else {
-                          latest.rows = readRows(reply.value(QStringLiteral("rows")).toArray());
+                          latest.rows = readWorkspacePullRequests(
+                              reply.value(QStringLiteral("rows")).toArray());
                           const QString state = reply.value(QStringLiteral("freshness")).toString();
                           latest.freshness =
                               state == QStringLiteral("current")   ? Freshness::Current

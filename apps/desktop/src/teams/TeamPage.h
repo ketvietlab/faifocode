@@ -66,6 +66,8 @@ class TeamPage final : public QWidget {
     [[nodiscard]] bool pullRequestsVisible() const;
     // Opens the task dialog (description, criteria, dependencies, history, Hand over…).
     faifo::Dialog* openTask(const QString& taskId);
+    // Scrolls to a decision that waits and puts the keyboard on its first choice.
+    void revealDecision(const QString& decisionId);
 
     // T-6: the page's sections, in their order. Each is built in a box of its own, and a change
     // of the team builds again only the sections whose data changed (TeamPageRefresh.cpp).

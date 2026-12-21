@@ -36,6 +36,7 @@
 
 namespace faifocode {
 void MainWindow::hideUtilityWorkspaces() {
+    hideAttention();
     if (teamPage_ != nullptr) {
         teamPage_->hide();
         teamPage_->deleteLater();

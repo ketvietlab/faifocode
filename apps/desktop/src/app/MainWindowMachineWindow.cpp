@@ -315,6 +315,7 @@ void MainWindow::refreshMachineSidebar() {
                              .conversations = conversationsByRepository.value(root)});
     sortSidebarRepositories(repositories);
     activityBar_->setRepositories(repositories);
+    publishAttention(repositories);
 }
 
 } // namespace faifocode

@@ -11,6 +11,7 @@
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
+#include "FaifoNavItem.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoTokens.h"
 #include "FaifoUpdateCard.h"
@@ -216,6 +217,17 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
             [this](const QString& text) { repositoryList_->setFilterText(text); });
     layout->addWidget(repositoryFilter_);
     chrome_geometry::addSpacing(layout, 8);
+
+    attentionItem_ = new faifo::NavItem(tr("Attention"), QStringLiteral("view-list"), this);
+    attentionItem_->setObjectName(QStringLiteral("sidebarAttention"));
+    attentionItem_->setCheckable(true);
+    attentionItem_->setToolTip(tr("Everything that waits for you"));
+    // The page's own state decides the mark, not the click.
+    connect(attentionItem_, &QAbstractButton::clicked, this, [this](const bool checked) {
+        attentionItem_->setChecked(!checked);
+        emit attentionRequested();
+    });
+    layout->addWidget(attentionItem_);
 
     auto* contextScroll = new QScrollArea(this);
     contextScroll->setObjectName(QStringLiteral("productSidebarContext"));
@@ -602,6 +614,11 @@ void ActivityBar::showMachine(const QString& machineId) {
     machineSelect_->setCurrentIndex(index);
 }
 
+QString ActivityBar::machineName(const QString& machineId) const {
+    const int index = machineSelect_->findData(machineId);
+    return index < 0 ? machineId : machineSelect_->itemText(index);
+}
+
 void ActivityBar::setRemoteMachineSelected(const bool selected) {
     remoteMachineSelected_ = selected;
     repositoryAction_->setEnabled(!selected || addsOnMachine_);
@@ -623,6 +640,17 @@ void ActivityBar::refreshMachineNotice() {
 }
 
 void ActivityBar::focusRepositoryFilter() { repositoryFilter_->focusFilter(); }
+
+void ActivityBar::setAttention(const int total,
+                               const QHash<QString, attention::Counts>& byRepository) {
+    attentionItem_->setCount(total > 0 ? std::optional(total) : std::nullopt);
+    attentionItem_->setAccessibleDescription(total == 0   ? tr("Nothing waits for you")
+                                             : total == 1 ? tr("1 waiting for you")
+                                                          : tr("%1 waiting for you").arg(total));
+    repositoryList_->setAttention(byRepository);
+}
+
+void ActivityBar::setAttentionShown(const bool shown) { attentionItem_->setChecked(shown); }
 
 void ActivityBar::setRepositories(const QVector<SidebarRepository>& repositories) {
     repositoryList_->setRepositories(repositories);

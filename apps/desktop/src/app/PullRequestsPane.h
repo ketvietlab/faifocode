@@ -26,6 +26,12 @@ struct WorkspacePullRequest {
     State state{State::Open};
     Ci ci{Ci::Unknown};
     bool draft{false};
+    // For Attention; the pane links to GitHub, which says these itself. `commentTimes` are when
+    // other people commented, UTC, oldest first; `commentsKnown` is false when nobody read them.
+    bool conflict{false};
+    bool changesRequested{false};
+    bool commentsKnown{false};
+    QStringList commentTimes;
 
     bool operator==(const WorkspacePullRequest&) const = default;
 };

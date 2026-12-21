@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MPL-2.0
+// Attention in this window: what the window reports to the app's Attention board, the page that
+// lists the board, and opening an entry where it happened.
+#include "app/MainWindow.h"
+
+#include "DaemonClient.h"
+#include "ThisMachine.h"
+#include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
+#include "attention/AttentionBoard.h"
+#include "attention/AttentionPage.h"
+#include "git/GitChangesPanel.h"
+#include "machine/MachineCatalog.h"
+#include "machine/MachineComposition.h"
+#include "machine/MachineWorkspaceView.h"
+#include "teams/TeamDirectory.h"
+#include "teams/TeamPage.h"
+#include "terminal/TerminalPanel.h"
+#include "workspace/ActivityBar.h"
+#include "workspace/ExplorerPanel.h"
+
+#include <QSplitter>
+#include <QStatusBar>
+
+namespace faifocode {
+
+using attention::Board;
+
+void MainWindow::setupAttention() {
+    auto& board = Board::instance();
+    connect(&board, &Board::changed, this, &MainWindow::presentAttention);
+    connect(activityBar_, &ActivityBar::attentionRequested, this,
+            [this] { showAttention({}, {}, std::nullopt); });
+    connect(activityBar_->repositoryList(), &SidebarRepositoryList::attentionRequested, this,
+            [this](const QString& repository, const std::optional<attention::Group> group) {
+                showAttention(sidebarMachineId(), repository, group);
+            });
+    presentAttention();
+}
+
+// While the window is still a window: withdrawing its rows changes the board, which it follows.
+void MainWindow::leaveAttention() {
+    auto& board = Board::instance();
+    board.disconnect(this);
+    board.forget(this);
+}
+
+// Attention marks what it lists as last known while the daemon is away or reads back.
+void MainWindow::followAttentionSource() {
+    connect(agentManager_->appServer(), &CodexAppServer::readyChanged, this,
+            [this] { scheduleSidebarRefresh(); });
+    connect(agentManager_, &AgentSessionManager::restoreStateChanged, this,
+            [this] { scheduleSidebarRefresh(); });
+}
+
+QString MainWindow::sidebarMachineId() const {
+    return machine_.isRemote() ? machine_.id : selectedMachineId_;
+}
+
+void MainWindow::presentAttention() {
+    auto& board = Board::instance();
+    activityBar_->setAttention(board.total().total(), board.repositoryCounts(sidebarMachineId()));
+}
+
+// The rows of the window's own daemon: This Mac, or the Linux machine the window belongs to.
+void MainWindow::publishAttention(const QVector<SidebarRepository>& repositories) {
+    // An editor window that opened no conversations yet knows nothing to report.
+    if (agentManager_ == nullptr)
+        return;
+    auto& board = Board::instance();
+    const auto* server = agentManager_->appServer();
+    const bool teamsKnown = teams_ == nullptr || !teams_->isStale();
+    // Until every conversation is read back after a connection, the rows are not the machine's.
+    if (server == nullptr || !server->isReady() || agentManager_->isRestoring() || !teamsKnown) {
+        board.setOffline(this, machine_.id);
+        return;
+    }
+    attention::Source source{.machineId = machine_.id,
+                             .machineName =
+                                 machine_.isRemote() ? machine_.name : remote::thisMachineName(),
+                             .repositories = repositories};
+    if (teams_ != nullptr && teams_->isAvailable())
+        for (const QJsonObject& team : teams_->teams())
+            source.teams.insert(team.value(QStringLiteral("id")).toString(), team);
+    board.publish(this, source,
+                  [this](const Board::Destination& destination) { openAttention(destination); });
+    // ADR 0144: pull requests are read by This Mac's daemon only.
+    if (!machine_.isRemote())
+        board.followPullRequests(accountDaemon());
+}
+
+// The machine picked in this window's sidebar that has no window of its own.
+void MainWindow::publishPickedMachine(const QVector<SidebarRepository>& repositories) {
+    auto& board = Board::instance();
+    const bool remote = !machine_.isRemote() && selectedMachineId_ != QStringLiteral("local");
+    if (attentionMachineId_ != (remote ? selectedMachineId_ : QString{})) {
+        if (!attentionMachineId_.isEmpty())
+            board.forget(this, attentionMachineId_);
+        attentionMachineId_ = remote ? selectedMachineId_ : QString{};
+    }
+    if (!remote || machines_ == nullptr)
+        return;
+    const auto* catalog = machines_->catalog();
+    if (catalog->machineId() != selectedMachineId_ ||
+        catalog->state() != MachineCatalog::State::Connected || catalog->loading()) {
+        board.setOffline(this, selectedMachineId_);
+        return;
+    }
+    board.publish(this,
+                  {.machineId = selectedMachineId_,
+                   .machineName = activityBar_->machineName(selectedMachineId_),
+                   .repositories = repositories},
+                  [this](const Board::Destination& destination) { openAttention(destination); });
+}
+
+void MainWindow::showAttention(const QString& machineId, const QString& repository,
+                               const std::optional<attention::Group> group) {
+    if (attentionPage_ == nullptr) {
+        hideUtilityWorkspaces();
+        setRemoteWorkspaceVisible(false);
+        setAtlasWorkspaceVisible(false);
+        setAgentWorkspaceVisible(false);
+        setMachineWorkspaceVisible(false);
+        attentionPage_ = new attention::Page(Board::instance(), workspaceSplit_);
+        workspaceSplit_->addWidget(attentionPage_);
+        workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(attentionPage_), 1);
+        connect(attentionPage_, &attention::Page::openRequested, this,
+                [this](const QString& entry, const QString& fact, const QString& session) {
+                    if (!Board::instance().open(entry, fact, session, this))
+                        statusBar()->showMessage(tr("That entry is no longer listed."), 5000);
+                });
+        connect(attentionPage_, &attention::Page::connectionsRequested, this,
+                [this] { setRemoteWorkspaceVisible(true); });
+        for (QWidget* other :
+             {static_cast<QWidget*>(explorer_), static_cast<QWidget*>(gitChanges_),
+              static_cast<QWidget*>(terminal_), static_cast<QWidget*>(agentDetailPane_)})
+            if (other != nullptr)
+                other->hide();
+        editorSplit_->hide();
+        attentionPage_->show();
+        workspaceSplit_->show();
+        mainSplit_->show();
+        QList<int> sizes(workspaceSplit_->count(), 0);
+        sizes[workspaceSplit_->indexOf(attentionPage_)] = qMax(800, workspaceSplit_->width());
+        workspaceSplit_->setSizes(sizes);
+        activityBar_->setAttentionShown(true);
+    }
+    attentionPage_->setFilter({.machineId = machineId, .repository = repository, .group = group});
+    attentionPage_->setFocus();
+}
+
+void MainWindow::hideAttention() {
+    if (attentionPage_ == nullptr)
+        return;
+    attentionPage_->hide();
+    attentionPage_->deleteLater();
+    attentionPage_.clear();
+    activityBar_->setAttentionShown(false);
+}
+
+// Each kind opens the surface that already handles it. Nothing here answers, retries or writes.
+void MainWindow::openAttention(const Board::Destination& destination) {
+    if (isMinimized())
+        showNormal();
+    show();
+    raise();
+    activateWindow();
+    const attention::Entry& entry = destination.entry;
+    const QString& session = destination.sessionId;
+    if (!machine_.isRemote() && entry.machineId != selectedMachineId_) {
+        activityBar_->showMachine(entry.machineId);
+        selectMachine(entry.machineId);
+    }
+    if (entry.machineId != machine_.id) {
+        setMachineWorkspaceVisible(true);
+        if (machines_ != nullptr && machines_->shown() && !session.isEmpty())
+            machines_->existingView()->openConversation(session);
+        return;
+    }
+    if (destination.fact.kind == attention::Kind::Decision) {
+        openTeam(entry.teamId);
+        if (teamPage_ != nullptr && teamPage_->teamId() == entry.teamId)
+            teamPage_->revealDecision(destination.fact.reference);
+        return;
+    }
+    if (session.isEmpty()) {
+        openTeam(entry.teamId);
+        if (teamPage_ != nullptr && destination.fact.kind == attention::Kind::PullRequest)
+            teamPage_->openPullRequests();
+        return;
+    }
+    openTeamMember(session);
+    if (destination.fact.kind == attention::Kind::PullRequest)
+        openAgentPullRequestsTab();
+    else if (destination.fact.kind == attention::Kind::Job && agentWorkspace_ != nullptr)
+        agentWorkspace_->requestBackgroundTaskOutput(destination.fact.reference);
+}
+
+} // namespace faifocode

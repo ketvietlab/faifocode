@@ -1,0 +1,97 @@
+# Attention: one list of what waits for the user
+
+Status: accepted
+Date: 2026-12-22
+
+## Context
+
+A question, a team decision, a failed job, a pull request with conflicts and a finished answer
+each show where they happened. A user with several repositories, teams and machines has to look
+in each place. The sidebar's repository dot said that something waits, not what, and the Dock
+badge ([ADR 0112](0112-waiting-for-you-state.md)) counts only conversations that asked something.
+
+Every one of these facts already reaches the desktop. What was missing is one list of them.
+
+## Decision
+
+### An entry is a conversation
+
+Attention lists conversations, not events. An entry's key is the machine and the session, so an
+event that arrives twice, a reconnect, a second window or a second pull request changes an entry
+and never adds one. A count is a number of entries.
+
+An entry keeps every fact that waits and stands in the group of its most urgent one:
+
+| Group | Facts, most urgent first |
+| --- | --- |
+| Needs reply | a question or approval, a reply the agent asked for, a team decision |
+| Needs review | a failed turn, a pull request, a failed background job |
+| Unread results | a finished turn that was not opened |
+
+A new job or pull request therefore never moves an unanswered question out of its group.
+
+Three entries have no single conversation: a pull request that several tasks of a team name, which
+opens the team; a pull request of a checkout that several conversations share without one owning
+it, which asks which conversation to open; and a decision of a team whose leader is not listed.
+
+### It projects, it does not store
+
+`AttentionModel` is a pure function of what the sidebar rows, the team documents, the managed
+jobs and the pull request snapshots already say. Team decisions keep the daemon's IDs. There is no
+second notification source: another feature that runs its work as a managed job of the
+conversation appears here without code of its own.
+
+Only two things are remembered, in the desktop's settings: failures the user dismissed, and the
+time of the last comment read on a pull request. Both are bounded. Failures of jobs that ended
+before Attention first ran are history and are not listed.
+
+### Attention only notifies and navigates
+
+Opening an entry goes to the surface that handles it. It wakes no agent, writes nothing to GitHub
+and changes no team state. Only an unread result is read by opening, through the conversation's
+existing seen cursor. Questions, decisions and pull requests stay until their source says
+otherwise. Dismiss puts away one failure, on this computer.
+
+### Pull requests
+
+The daemon's snapshot (`pull_requests.get`) also carries `review`, `conflict` and `comment_times`,
+each only when GitHub's answer had it. An open pull request waits when its CI failed, it conflicts,
+changes were requested, or it has comments newer than the last ones read; the comments it has when
+first seen are not news.
+
+Teams that recorded a pull request and the most recent checkouts are followed, at most 12 of each.
+One request starts every 5 seconds at most; a team is read every 3 minutes, a checkout every 5, and
+`pull_requests.changed` asks again at once. An answer to an older request is dropped. When a team
+and its checkout name one pull request at different heads, the checkout's head decides. A read that
+fails keeps the last verified rows and marks them as last known.
+
+### A failed job is answered by its replacement only
+
+A failed, timed out or interrupted job stops counting when a later job of the same work ended;
+what the later one ended with then counts. The same work is a job of the same conversation, kind
+and working directory with the same title, specification, workflow run or pull request, or one
+that continues the failed job. Another job, the same job in another worktree, and a job that still
+runs or was cancelled clear nothing. The rule lives in `modules/ai` beside the job
+snapshots.
+
+### Machines
+
+The list belongs to the app. It holds This Mac, every machine that has a window, and a machine
+picked in a window's sidebar. A machine that is not connected keeps its last verified entries with
+the time they were read; its failures cannot be dismissed until it is read again. Pull requests and
+teams of other machines are not listed, as in their windows
+([ADR 0144](0144-machine-windows.md)).
+
+### In the window
+
+The sidebar has an Attention row with the total, and each repository a badge with its own count
+that opens Attention at a group. The badge replaces the kit header's waiting dot and shows on open
+and folded repositories alike. The page replaces the workspace like the team page does.
+
+## Consequences
+
+- The Dock badge and "Waiting for you" keep their meaning. Attention's total is larger, because it
+  also counts failures and unread results.
+- A dismissed failure is still listed on the user's other computers.
+- A machine that has no window and is not picked is not listed.
+- A relay machine that does not report what was read lists no unread results.

@@ -638,7 +638,8 @@ a toggle; the compact header then starts after the window buttons.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
 (`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
-files, changes or Settings show. The sidebar has no other destination rows: files and changes
+files, changes or Settings show. Its one destination row, Attention, opens the page of what waits
+for the user ([2026-12-22](decisions/2026-12-22-desktop-attention.md)); files and changes
 open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
 (`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is under
 1600 points wide, and never so narrow that the switch runs under the toggle, the FaifoCode
@@ -692,7 +693,18 @@ and head take priority in the CI badge. When those runs finish, unsuccessful
 conclusions show as failed even if the check rollup still reports a pass. The
 badge uses the rollup when GitHub reports no matching workflow run. The desktop
 marks paused updates and discards responses that arrive after the user changes scope. Work report
-is available in Open content and from its transcript card.
+is available in Open content and from its transcript card. A row also carries `review`
+(`approved`, `changes_requested` or empty), `conflict` and `comment_times` (UTC, oldest first) when
+GitHub's answer had them; a missing field means it is not known.
+
+`apps/desktop/src/attention` lists what waits for the user
+([2026-12-22](decisions/2026-12-22-desktop-attention.md)). `AttentionModel` projects one machine's
+sidebar rows, team documents, failed jobs and pull request snapshots into one entry a
+conversation. `Board`, one for the app, keeps each machine's last verified entries, whichever
+window reported them, and hands an entry to a window that shows its machine.
+`PullRequestTracker` asks the local Engine for the bounded set of teams and checkouts the model
+names. `MainWindowAttention.cpp` reports the window's rows, shows the page and opens entries through
+the window's existing navigation. Nothing in it answers, retries or writes.
 
 Worktree and Connections presentation consumes kit buttons, inputs/selects,
 status badges and palette/profile values. The execution picker retains its

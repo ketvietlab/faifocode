@@ -86,6 +86,8 @@ struct AgentSessionManager::Session final {
     // What the sidebar last heard of these jobs (backgroundJobSummary), so a change to the
     // jobs republishes the conversation list only when its row would change.
     QVariantMap backgroundJobSummary;
+    // unresolvedFailedJobs of these jobs, for Attention.
+    QVariantList failedJobs;
     QString pendingPrompt;
     // Pairs the locally shown prompt with its journaled user.message echo.
     QString pendingClientMessageId;
@@ -232,6 +234,12 @@ struct AgentSessionManager::Session final {
 // job_title, live_children}).
 QVariantMap backgroundJobSummary(const QVariantList& tasks);
 QVariantMap backgroundJobSummary(const QJsonObject& daemonSummary);
+// The jobs that ended badly and that no later job made good, oldest first: {taskId, title, kind,
+// state, endedAt, detail, exitCode when it exited}. A later job answers for an earlier one only
+// when it is the same work in the same place: the same kind and directory, and the same command,
+// GitHub run or title, or it continues that very job. What the later one ended with then counts. A
+// cancelled job is neither a failure nor an answer.
+QVariantList unresolvedFailedJobs(const QVariantList& tasks);
 
 // A daemon journal timestamp (UTC ISO 8601 with milliseconds) as ms since epoch, 0 if invalid.
 inline qint64 daemonTimestamp(const QString& value) {

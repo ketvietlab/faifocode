@@ -483,6 +483,11 @@ void MainWindow::createActions() {
 
     installConversationViewActions(viewMenu);
 
+    auto* attentionAction = viewMenu->addAction(tr("Attention"));
+    attentionAction->setObjectName(QStringLiteral("attentionAction"));
+    connect(attentionAction, &QAction::triggered, this,
+            [this] { showAttention({}, {}, std::nullopt); });
+
     remoteControlAction_ = viewMenu->addAction(QStringLiteral("Connections"));
     remoteControlAction_->setObjectName(QStringLiteral("connectionsAction"));
     remoteControlAction_->setCheckable(true);

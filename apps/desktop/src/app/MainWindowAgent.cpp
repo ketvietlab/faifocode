@@ -176,6 +176,7 @@ void MainWindow::ensureAgentWorkspace() {
     }
     connect(this, &QObject::destroyed,
             [owner = static_cast<QObject*>(this)] { WaitingBadge::instance().forget(owner); });
+    followAttentionSource();
     setupSidebarStorage();
     setupSidebarAccount();
     connect(agentManager_, &AgentSessionManager::executionContextChanged, this,

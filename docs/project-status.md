@@ -458,7 +458,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (n)" labels the rest where the repository has teams, every conversation is one line
   (the state's mark, title and #number; role, state, origin and worktree in the hint),
   guide lines run under each chevron, and folds of repositories and teams survive a
-  restart (a folded repository shows a dot while something inside waits). Also the mock's
+  restart. Also the mock's
   editable repo/conversation filter, a machine header with its chevron, and update pills.
   The filter matches names/paths or titles in place, keeps matching ancestors, temporarily
   reveals folded/previewed results, and restores the normal tree when cleared. It retains its
@@ -472,6 +472,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Storage pressure warnings consume the local daemon's existing size-status contract,
   and "Waiting for you" comes from the daemon (ADR 0112). It matches
   `workspace` and `workspace/storage-warning` at zoom 1 and 1.25 (#158).
+- Attention ([2026-12-22](decisions/2026-12-22-desktop-attention.md)): one page of the
+  conversations that wait for the user, in Needs reply, Needs review and Unread results, from the
+  sidebar's Attention row, a repository's badge or View > Attention. It filters by group,
+  repository and machine, keeps the last verified entries of an offline machine and opens the
+  question, decision, pull request, job log or result where it is handled. It covers This Mac,
+  machines with a window and the machine picked in a sidebar; pull requests and teams are This
+  Mac's only.
 
 - Lite shell implementation now connects the Qt mock activity rail to Explorer,
   Search, Source Control and Settings. First use opens a folder welcome surface;

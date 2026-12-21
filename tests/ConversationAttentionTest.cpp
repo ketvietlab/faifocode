@@ -277,7 +277,7 @@ for line in sys.stdin:
             faifo::ConversationStatus::WaitingOnTask);
         QVERIFY(icon->stateText().contains(QStringLiteral("Queued · Large library check")));
         QVERIFY(!icon->isUnread());
-        QVERIFY(!sidebar_list::waitsForUser(row(), false));
+        QCOMPARE(sidebar_list::conversationStatus(row()), faifo::ConversationStatus::WaitingOnTask);
 
         // A projection that leaves the row as it was does not republish the list.
         job("queued", 1);

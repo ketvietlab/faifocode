@@ -3,6 +3,7 @@
 #include "app/AppearanceSettings.h"
 #include "app/ConversationViewLayout.h"
 #include "app/WindowMachine.h"
+#include "attention/AttentionBoard.h"
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
@@ -26,6 +27,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 class QCloseEvent;
@@ -89,6 +91,9 @@ class SettingsDialog;
 class SettingsWorkspacePage;
 class TeamDirectory;
 class TeamPage;
+namespace attention {
+class Page;
+}
 class WorkspacePullRequestFeed;
 class ScheduleWindows;
 class ComposerSchedule;
@@ -574,6 +579,9 @@ class MainWindow final : public QMainWindow {
     ComposerSchedule* composerSchedule_{nullptr};
     void attachComposerSchedule();
     QPointer<TeamPage> teamPage_;
+    QPointer<attention::Page> attentionPage_;
+    // The picked machine this window reports to Attention; empty while This Mac is picked.
+    QString attentionMachineId_;
     WorkspacePullRequestFeed* pullRequestFeed_{nullptr};
     QStringList remoteMachineIds_;
     QString selectedMachineId_{QStringLiteral("local")};
@@ -594,6 +602,20 @@ class MainWindow final : public QMainWindow {
     QString pendingMachineRepository_;
     void refreshMachineRepositories();
     void refreshMachineSidebar();
+    // MainWindowAttention.cpp: the window reports its rows to the app's Attention board and
+    // shows the board's page as a utility workspace.
+    void setupAttention();
+    void followAttentionSource();
+    void leaveAttention();
+    void presentAttention();
+    void publishAttention(const QVector<SidebarRepository>& repositories);
+    void publishPickedMachine(const QVector<SidebarRepository>& repositories);
+    void showAttention(const QString& machineId, const QString& repository,
+                       std::optional<attention::Group> group);
+    void hideAttention();
+    void openAttention(const attention::Board::Destination& destination);
+    // The machine whose repositories the sidebar lists.
+    [[nodiscard]] QString sidebarMachineId() const;
     // Asks for a Git checkout's path on the machine and registers it with the machine's daemon
     // (workspace.register), which checks it is the root of a checkout.
     void addMachineRepository();

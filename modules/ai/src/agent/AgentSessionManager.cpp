@@ -406,6 +406,8 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
             {QStringLiteral("forkable"), isForkable(session)},
             {QStringLiteral("active"), session == active}};
         conversation.insert(session->backgroundJobSummary);
+        if (!session->failedJobs.isEmpty())
+            conversation.insert(QStringLiteral("failedJobs"), session->failedJobs);
         result.append(conversation);
     }
     return result;

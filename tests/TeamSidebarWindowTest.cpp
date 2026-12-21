@@ -8,6 +8,9 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
+#include "attention/AttentionBoard.h"
+#include "attention/AttentionPage.h"
+#include "teams/TeamPage.h"
 #include "ui/Theme.h"
 #include "workspace/SidebarRepositoryList.h"
 
@@ -49,6 +52,33 @@ class ScriptedDaemon final : public QObject {
     bool listening{false};
     QString removedRepository;
     int removals{0};
+    // The commands it was sent.
+    QStringList commands;
+    // Closes every connection and takes no more, as an engine that stopped.
+    void stop() {
+        server_.close();
+        for (auto* socket : buffers_.keys())
+            socket->disconnectFromServer();
+    }
+    // The managed jobs of a session: in the list, and as the event that announces a change.
+    void sendJobs(const QString& session, const QJsonArray& jobs) {
+        ++cursor_;
+        for (auto value : sessions) {
+            auto row = value.toObject();
+            if (row.value("session_id").toString() != session)
+                continue;
+            row.insert("background_tasks", jobs);
+            row.insert("last_event_cursor", cursor_);
+            value = row;
+        }
+        for (auto* socket : buffers_.keys())
+            write(socket, {{"message_type", "session.event"},
+                           {"session_id", session},
+                           {"session_generation", 1},
+                           {"cursor", cursor_},
+                           {"payload", QJsonObject{{"event_type", "tasks.changed"},
+                                                   {"data", QJsonObject{{"tasks", jobs}}}}}});
+    }
     // Sessions listed to the desktop, and a repository only one of them runs in.
     QJsonArray sessions;
     QString otherRepository;
@@ -66,10 +96,12 @@ class ScriptedDaemon final : public QObject {
             const QJsonObject envelope = QJsonDocument::fromJson(buffer.mid(4, size)).object();
             buffer.remove(0, qsizetype(size) + 4);
             const QString type = envelope.value("message_type").toString();
+            commands.append(type);
             QJsonObject payload{{"ok", true}};
-            if (type == "daemon.hello")
+            if (type == "daemon.hello") {
                 payload.insert("features", QJsonArray{"teams/1", "workspace.repository_remove/1"});
-            else if (type == "team.list")
+                payload.insert("capabilities", QJsonArray{"session.read"});
+            } else if (type == "team.list")
                 payload = teamList_;
             else if (type == "session.list")
                 payload.insert("sessions", sessions);
@@ -121,6 +153,7 @@ class ScriptedDaemon final : public QObject {
         socket->write(frame + body);
     }
 
+    qint64 cursor_{0};
     QJsonObject teamList_;
     QLocalServer server_;
     QHash<QLocalSocket*, QByteArray> buffers_;
@@ -138,7 +171,12 @@ QJsonObject team(const QString& repository) {
              QJsonArray{member("s-lead", "leader", "Lead"), member("s-dev1", "developer", "Dev 1"),
                         member("s-rev", "reviewer", "Review")}},
             {"revision", 1},
-            {"open_decisions", 0}};
+            {"decisions", QJsonArray{QJsonObject{{"id", "D-1"},
+                                                 {"question", "Ship the new cart?"},
+                                                 {"state", "open"},
+                                                 {"raised_at", "2026-12-20T09:00:00.000Z"},
+                                                 {"choices", QJsonArray{"Ship", "Hold"}}}}},
+            {"open_decisions", 1}};
 }
 
 } // namespace
@@ -247,6 +285,114 @@ class TeamSidebarWindowTest final : public QObject {
             QVERIFY(editor->isVisible());
             QCOMPARE(editor->width(), editorWidth);
         });
+    }
+
+    // The team's decision is counted once, listed by its question and opened on the team page.
+    // Listing and opening only read; an engine that stopped leaves the entry as last known.
+    void attentionListsAndOpensATeamsDecision() {
+        withSidebarWindow([](faifocode::MainWindow& window, ScriptedDaemon& daemon,
+                             const QString& repository) {
+            using faifocode::attention::Board;
+            auto& board = Board::instance();
+            QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
+            QCOMPARE(board.repositoryCounts("local").value(repository).total(), 1);
+            auto* item = window.findChild<QAbstractButton*>("sidebarAttention");
+            QVERIFY(item);
+            const auto facts = [&window] {
+                return window.findChildren<QAbstractButton*>("attentionFact");
+            };
+            daemon.commands.clear();
+            item->click();
+            auto* page = window.findChild<faifocode::attention::Page*>();
+            QVERIFY(page && page->isVisible());
+            QVERIFY(item->isChecked());
+            QCOMPARE(facts().size(), 1);
+            QVERIFY(facts().first()->accessibleName().contains("Ship the new cart?"));
+            if (const auto folder = qEnvironmentVariable("FAIFOCODE_ATTENTION_CAPTURE");
+                !folder.isEmpty()) {
+                QVERIFY(QDir().mkpath(folder));
+                QTest::qWait(200);
+                QVERIFY(window.grab().save(QDir(folder).filePath("window.png")));
+            }
+            facts().first()->click();
+            QTRY_VERIFY(!window.findChild<faifocode::attention::Page*>());
+            QVERIFY(!item->isChecked());
+            auto* team = window.findChild<faifocode::TeamPage*>();
+            QVERIFY(team && team->isVisible());
+            QTRY_VERIFY(team->findChild<QWidget*>("teamDecision_D-1"));
+            QTRY_VERIFY(
+                team->findChild<QWidget*>("teamDecision_D-1")->isAncestorOf(window.focusWidget()));
+            QCOMPARE(board.total().needsReply, 1);
+            for (const QString& command : std::as_const(daemon.commands))
+                QVERIFY2(!command.contains("answer") && !command.startsWith("turn.") &&
+                             !command.contains("update") && !command.contains("message"),
+                         qPrintable(command));
+
+            daemon.stop();
+            QTRY_VERIFY_WITH_TIMEOUT(!board.isOnline("local"), 10000);
+            QCOMPARE(board.total().needsReply, 1);
+        });
+        // The window that reported them is gone.
+        QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
+    }
+
+    // A failed job of a conversation that is not open: its fact opens the conversation and keeps
+    // that job's log open. Another job's later success leaves it, its own replacement clears it.
+    void attentionOpensAFailedJobsLog() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                using faifocode::attention::Board;
+                auto& board = Board::instance();
+                const auto job = [&daemon](const QString& id, const QString& title,
+                                           const QString& state, const qint64 later) {
+                    const qint64 at = QDateTime::currentMSecsSinceEpoch() + later;
+                    return QJsonObject{{"task_id", id},
+                                       {"schema_version", 1},
+                                       {"revision", 1},
+                                       {"kind", "process"},
+                                       {"title", title},
+                                       {"state", state},
+                                       {"created_at", at},
+                                       {"ended_at", at + 1},
+                                       {"exit_code", state == "failed" ? 2 : 0},
+                                       {"execution", QJsonObject{{"cwd", daemon.otherRepository}}}};
+                };
+                const auto jobs = [&board] {
+                    QStringList ids;
+                    for (const auto& entry : board.entries())
+                        for (const auto& fact : entry.facts)
+                            if (fact.kind == faifocode::attention::Kind::Job)
+                                ids.append(fact.reference);
+                    return ids;
+                };
+                const auto failed = job("job-1", "Run tests", "failed", 0);
+                QTRY_VERIFY_WITH_TIMEOUT(board.isOnline("local"), 10000);
+                daemon.sendJobs("s-dev1", {failed});
+                QTRY_COMPARE_WITH_TIMEOUT(jobs(), QStringList{"job-1"}, 10000);
+                window.findChild<QAbstractButton*>("sidebarAttention")->click();
+                QAbstractButton* fact = nullptr;
+                for (auto* button : window.findChildren<QAbstractButton*>("attentionFact"))
+                    if (button->property("factId").toString() == "job/job-1")
+                        fact = button;
+                QVERIFY(fact);
+                daemon.commands.clear();
+                fact->click();
+                auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                QTRY_VERIFY(agent && agent->isVisible());
+                QTRY_VERIFY(daemon.commands.contains("session.task.output"));
+                // The conversation finishes loading behind it.
+                QTest::qWait(500);
+                QCOMPARE(agent->property("backgroundTaskOutput").toMap().value("taskId").toString(),
+                         QStringLiteral("job-1"));
+                QVERIFY(!daemon.commands.contains("session.start_turn"));
+
+                daemon.sendJobs("s-dev1", {failed, job("job-2", "Build", "completed", 10)});
+                QTest::qWait(300);
+                QCOMPARE(jobs(), QStringList{"job-1"});
+                daemon.sendJobs("s-dev1", {failed, job("job-3", "Run tests", "completed", 20)});
+                QTRY_COMPARE(jobs(), QStringList{});
+            },
+            true);
     }
 
     // Selecting a team member whose task runs in a checkout of another repository highlights
