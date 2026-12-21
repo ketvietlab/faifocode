@@ -24,6 +24,14 @@ bool ended(const QString& state) {
 
 QJsonObject ManagedTaskBridge::agentRefusal(const BackgroundTaskOwner& owner,
                                             const QJsonObject& execution, bool continuation) const {
+    // A team developer does its task itself: work it could hand to another agent is a task the
+    // leader splits on the board, where the team sees and reviews it. Process and github jobs
+    // stay open to it.
+    if (host_->teamMembership(owner.sessionId).value("role").toString() == "developer")
+        return failure("team_role_refused",
+                       "A team developer works on its task itself and does not start or continue "
+                       "agent jobs. Do the work in this conversation, or block the task and ask "
+                       "the leader to split it into tasks.");
     const auto origin = ledger_.agentOrigin(owner.sessionId, owner.generation);
     if (!origin)
         return failure("storage_error", "The conversation's origin could not be read.");

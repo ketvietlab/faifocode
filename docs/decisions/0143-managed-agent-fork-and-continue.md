@@ -185,6 +185,10 @@ it does for `grace_v1`. Older Engines keep today's schema.
 - A fork may not start agent jobs. `process` and `github` jobs stay allowed.
 - A fresh child may start agent jobs one level down: owner, child, grandchild. A deeper start
   is refused with `agent_depth_exceeded`.
+- A developer of a team (ADR 0114) starts and continues no agent jobs, fresh or fork; the
+  start is refused with `team_role_refused` (2026-12-21). Work it would delegate is a task the
+  leader splits on the board, where the team reviews it. Its `process` and `github` jobs stay
+  allowed, and the leader and reviewers keep agent jobs.
 - Existing quotas and admission limits are unchanged.
 
 ### 5. Guidance
