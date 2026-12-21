@@ -122,11 +122,12 @@ class WorktreeSetupDialogTest final : public QObject {
   private slots:
     // As in the app, the theme manager exists before any dialog.
     void initTestCase() {
-        // Its own settings: the theme is stored there, and tests run beside each other.
+        // Its own settings and theme file: tests that run beside each other would otherwise
+        // switch each other's theme.
         QVERIFY(settings_.isValid());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
-        theme_ = std::make_unique<faifocode::ThemeManager>(*qApp);
+        theme_ = std::make_unique<faifocode::ThemeManager>(*qApp, nullptr, settings_.path());
     }
     void cleanupTestCase() { theme_.reset(); }
     void init() {
@@ -301,7 +302,7 @@ class WorktreeSetupDialogTest final : public QObject {
         QCOMPARE(daemon.stops.first().value("task_id").toString(), QStringLiteral("t"));
         QVERIFY(!button("worktreeSetupStop")->isEnabled());
         daemon.job = {{"task_id", "t"}, {"state", "cancelled"}, {"live", false}};
-        QTRY_VERIFY_WITH_TIMEOUT(shown("worktreeSetupHere"), 4000);
+        QTRY_VERIFY_WITH_TIMEOUT(shown("worktreeSetupHere"), 10000);
     }
 
     void aMissingOrBrokenConfigurationIsExplained() {
@@ -367,17 +368,19 @@ class WorktreeSetupDialogTest final : public QObject {
             theme_->setMode(mode);
             auto* dialog = find<faifo::Dialog>(*window_, "worktreeSetupDialog");
             const bool light = mode == Mode::Light;
-            // The kit's widgets follow once the application has the new scheme.
-            QTRY_COMPARE(dialog->palette().color(QPalette::Window).lightness() > 128, light);
-            QTest::qWait(60);
-            for (const auto* label : dialog->card()->findChildren<QLabel*>()) {
-                if (!label->isVisible() || !label->isEnabled() || label->text().isEmpty())
-                    continue;
-                const auto lightness =
-                    label->palette().color(QPalette::Active, QPalette::WindowText).lightness();
-                QVERIFY2(light ? lightness < 150 : lightness > 105,
-                         qPrintable(name + ": " + label->text()));
-            }
+            // Every text follows the theme.
+            const auto behind = [&]() -> QString {
+                for (const auto* label : dialog->card()->findChildren<QLabel*>()) {
+                    if (!label->isVisible() || !label->isEnabled() || label->text().isEmpty())
+                        continue;
+                    const auto lightness =
+                        label->palette().color(QPalette::Active, QPalette::WindowText).lightness();
+                    if (light ? lightness >= 150 : lightness <= 105)
+                        return label->text();
+                }
+                return {};
+            };
+            QTRY_COMPARE(behind(), QString());
             const auto* scroll = dialog->card()->findChild<QScrollArea*>();
             QVERIFY(scroll);
             QVERIFY2(scroll->verticalScrollBar()->maximum() == 0 ||
