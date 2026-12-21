@@ -5,6 +5,7 @@
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "agents/AgentMcpServer.h"
+#include "runtime/TeamGit.h"
 
 #include <QDirIterator>
 #include <QRegularExpression>
@@ -52,16 +53,29 @@ class LeaderContextBudgetTest final : public QObject {
         QString leader;
         QString developer;
 
-        bool open() {
+        // In a repository the leader has a checkout and its turns carry the planning state.
+        bool open(const bool inRepository = false, const bool planning = false) {
             if (!fixture.open(true))
                 return false;
+            QString path = fixture.directory.path();
+            if (inRepository) {
+                path = QDir(QFileInfo(path).canonicalFilePath()).filePath("repo");
+                const auto git = [&path](const QStringList& arguments) {
+                    return faifocode::daemon::team_git::output(path, arguments).has_value();
+                };
+                if (!QDir().mkpath(path) || !git({"init", "-q", "-b", "integration"}) ||
+                    !git({"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                          "-c", "commit.gpgsign=false", "commit", "-qm", "seed", "--allow-empty"}))
+                    return false;
+            }
             const auto created = fixture.host->handleCommand(
                 agent_test::request(
                     "team.create",
-                    {{"repository", fixture.directory.path()},
+                    {{"repository", path},
                      {"name", "Synthetic"},
                      {"goal", "Measure the leader's context"},
                      {"integration_branch", "integration"},
+                     {"planning", planning},
                      {"planning_mode", "pull_request"},
                      {"execution_policy", "full"},
                      {"risk_acknowledged", true},
@@ -82,6 +96,12 @@ class LeaderContextBudgetTest final : public QObject {
                    QTest::qWaitFor([this] { return fixture.count(leader, "turn.completed") > 0; },
                                    15000) &&
                    settled();
+        }
+        [[nodiscard]] qint64 revision() const {
+            for (const StoredSession& session : fixture.journal->sessions())
+                if (session.id == leader)
+                    return session.contextRevision;
+            return 0;
         }
         [[nodiscard]] bool idle(const QString& id) const {
             for (const StoredSession& session : fixture.journal->sessions())
@@ -124,19 +144,19 @@ class LeaderContextBudgetTest final : public QObject {
     }
     void cleanupTestCase() { qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT"); }
 
-    // 40 turns of a leader whose checkout moved once, 30 of them started by a developer's
-    // message: every byte that is not the message itself is the host's.
+    // 40 turns of a leader in its own checkout, 30 of them started by a developer's message:
+    // every byte that is not the message itself is the host's.
+    void repeatedInstructions_data() {
+        QTest::addColumn<bool>("planning");
+        QTest::newRow("implementation") << false;
+        QTest::newRow("planning open") << true;
+    }
     void repeatedInstructions() {
+        QFETCH(bool, planning);
         Leader run;
-        QVERIFY(run.open());
-        const QString moved = run.fixture.directory.filePath("moved");
-        QVERIFY(QDir().mkpath(moved));
-        // Revision 2: the turns now name their worktree.
-        for (StoredSession session : run.fixture.journal->sessions())
-            if (session.id == run.leader) {
-                session.contextRevision = 2;
-                QVERIFY(run.fixture.journal->upsertSession(session));
-            }
+        QVERIFY(run.open(true, planning));
+        // A conversation that left its first directory names its worktree in each turn.
+        QVERIFY2(run.revision() > 1, qPrintable(QString::number(run.revision())));
         run.fixture.restart(true);
         const qsizetype before = run.inputs().size();
         qsizetype own = 0;
@@ -147,9 +167,10 @@ class LeaderContextBudgetTest final : public QObject {
             own += body.toUtf8().size();
             if (index % 4 == 3) {
                 const auto started = run.fixture.host->handleCommand(
-                    agent_test::request("session.start_turn",
-                                        {{"prompt", body}, {"expected_context_revision", 2}},
-                                        run.leader, 1),
+                    agent_test::request(
+                        "session.start_turn",
+                        {{"prompt", body}, {"expected_context_revision", run.revision()}},
+                        run.leader, 1),
                     "desktop-test");
                 QVERIFY2(started.value("ok").toBool(), qPrintable(agent_test::text(started)));
             } else {
@@ -167,7 +188,7 @@ class LeaderContextBudgetTest final : public QObject {
         }
         qsizetype wake = 0;
         qsizetype context = 0;
-        qsizetype planning = 0;
+        qsizetype planningState = 0;
         qsizetype envelope = 0;
         qsizetype once = 0;
         const auto turns = run.inputs();
@@ -191,7 +212,7 @@ class LeaderContextBudgetTest final : public QObject {
                 else if (text.contains("Synthetic update"))
                     envelope += bytes;
                 else if (text.contains("lanning"))
-                    planning += bytes;
+                    planningState += bytes;
                 else
                     QFAIL(qPrintable("Unknown text in the leader's turn: " + text));
             }
@@ -200,15 +221,17 @@ class LeaderContextBudgetTest final : public QObject {
         report("instructions", {{"turns", 40},
                                 {"wake_bytes", wake},
                                 {"execution_context_bytes", context},
-                                {"planning_bytes", planning},
+                                {"planning_open", planning},
+                                {"planning_bytes", planningState},
                                 {"envelope_bytes", envelope},
-                                {"per_turn_total_bytes", wake + context + planning + envelope},
+                                {"per_turn_total_bytes", wake + context + planningState + envelope},
                                 {"once_per_thread_bytes", fixed + once}});
-        QVERIFY(wake > 0 && context > 0 && planning > 0 && envelope > 0);
+        QVERIFY(wake > 0 && context > 0 && planningState > 0 && envelope > 0);
         // 30 wakes, 40 contexts, 40 planning states and 30 envelopes.
         QVERIFY2(wake <= 30 * 360, qPrintable(QString::number(wake)));
         QVERIFY2(envelope <= 30 * 420, qPrintable(QString::number(envelope)));
-        QVERIFY2(planning <= 40 * 200, qPrintable(QString::number(planning)));
+        QVERIFY2(planningState <= 40 * 200, qPrintable(QString::number(planningState)));
+        QVERIFY2(context <= 40 * 240, qPrintable(QString::number(context)));
     }
 
     // 36 digests of four tasks: the notes, checks and moves of work that goes on, and one thing
