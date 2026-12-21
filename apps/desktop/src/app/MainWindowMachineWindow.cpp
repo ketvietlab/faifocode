@@ -294,6 +294,8 @@ void MainWindow::refreshMachineSidebar() {
                     clean == current && conversation.value(QStringLiteral("active")).toBool();
                 conversation.insert(QStringLiteral("path"), path);
                 conversation.insert(QStringLiteral("selected"), selected);
+                conversation.insert(QStringLiteral("viewed"),
+                                    selected && !shownConversationWorktree().isEmpty());
                 if (selected)
                     selectedRepository = repository;
                 conversationsByRepository[repository].append(conversation);
@@ -315,6 +317,7 @@ void MainWindow::refreshMachineSidebar() {
                              .conversations = conversationsByRepository.value(root)});
     sortSidebarRepositories(repositories);
     activityBar_->setRepositories(repositories);
+    publishAttention(repositories);
 }
 
 } // namespace faifocode

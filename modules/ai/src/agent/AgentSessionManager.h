@@ -101,6 +101,9 @@ class AgentSessionManager final : public QObject {
                      const QVariantList& attachments = {}, const QString& displayText = {});
     void selectConversation(const QString& worktreePath, const QString& conversationId);
     void markConversationSeen(const QString& worktreePath, const QString& conversationId);
+    // Names the worktree whose current conversation the user is looking at, empty for none. A
+    // turn that ends there is read at once. Without a source it is the active worktree.
+    void setShownWorktreeSource(std::function<QString()> source);
     void renameConversation(const QString& worktreePath, const QString& conversationId,
                             const QString& title);
     // #125 "Mark as done": the conversation no longer waits for the user (`session.mark_done`).
@@ -431,6 +434,7 @@ class AgentSessionManager final : public QObject {
     void selectSessionGeneration(const SessionPtr& session);
     bool markSeen(const SessionPtr& session);
     [[nodiscard]] bool isActiveSession(const SessionPtr& session) const;
+    [[nodiscard]] bool isShownSession(const SessionPtr& session) const;
     void applyModelOverride(QJsonObject& params, bool includeEffort) const;
     // Work report reads that failed, often because the daemon had not listed its sessions yet.
     // Each is tried once more when the daemon finishes restoring.
@@ -477,6 +481,7 @@ class AgentSessionManager final : public QObject {
     QString modelOverride_;
     QString effortOverride_;
     QString activePath_;
+    std::function<QString()> shownWorktree_;
     quint64 nextSelectionGeneration_{0};
     bool restoring_{false};
     quint64 historyUseCounter_{0};

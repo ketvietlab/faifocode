@@ -131,12 +131,15 @@ void MainWindow::refreshSidebarRepositories() {
         refreshMachineSidebar();
         return;
     }
-    if (selectedMachineId_ != QStringLiteral("local")) {
-        // ADR 0119: the selected machine's lists, never This Mac's.
-        activityBar_->setRepositories(machines_ != nullptr ? machines_->sidebarRepositories()
-                                                           : QVector<SidebarRepository>{});
-        return;
-    }
+    // ADR 0119: the selected machine's lists, never This Mac's. This Mac's are still read, for
+    // Attention.
+    const bool showsThisMac = selectedMachineId_ == QStringLiteral("local");
+    const QVector<SidebarRepository> picked = !showsThisMac && machines_ != nullptr
+                                                  ? machines_->sidebarRepositories()
+                                                  : QVector<SidebarRepository>{};
+    if (!showsThisMac)
+        activityBar_->setRepositories(picked);
+    publishPickedMachine(picked);
     const QString activeRepository = activeSidebarRepository();
     if (sidebarRepositoriesStale_) {
         // Keep path-to-repository mappings: a worktree never changes repository.
@@ -180,6 +183,7 @@ void MainWindow::refreshSidebarRepositories() {
             agentWorkspace_ != nullptr ? agentWorkspace_->activePath() : QString{};
         const QString currentWorktree =
             normalizedPath(transcriptPath.isEmpty() ? workspaceRoot_ : transcriptPath);
+        const QString shownWorktree = normalizedPath(shownConversationWorktree());
         QStringList paths = agentManager_->conversationPaths().values();
         // A stable order: moving the open worktree first would reshuffle rows on every click.
         std::sort(paths.begin(), paths.end());
@@ -217,6 +221,9 @@ void MainWindow::refreshSidebarRepositories() {
                     openConversationListed = true;
                 conversation.insert(QStringLiteral("path"), path);
                 conversation.insert(QStringLiteral("selected"), selected);
+                conversation.insert(QStringLiteral("viewed"),
+                                    path == shownWorktree &&
+                                        conversation.value(QStringLiteral("active")).toBool());
                 if (selected) {
                     selectedRepository = repository;
                     selectedGroupFound = true;
@@ -267,8 +274,12 @@ void MainWindow::refreshSidebarRepositories() {
              .teams = teamsByRepository.value(root),
              .pinnable = !root.isEmpty()});
     }
-    activityBar_->setRepositories(repositories);
-    updateTeamRoles();
+    if (showsThisMac) {
+        activityBar_->setRepositories(repositories);
+        updateTeamRoles();
+    }
+    publishAttention(repositories);
+    presentAttention();
     if (trace) {
         qsizetype conversations = 0;
         for (const SidebarRepository& repository : std::as_const(repositories))

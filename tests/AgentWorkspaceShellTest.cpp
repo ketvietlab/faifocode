@@ -625,6 +625,26 @@ class AgentWorkspaceShellTest final : public QObject {
                                .rows = {merged},
                                .freshness = Snapshot::Freshness::Current});
         QTRY_COMPARE(visibleActions().size(), 0);
+
+        // Asked for by name, a merged one is listed even so, and scrolled to.
+        Snapshot release{.scope = "conversation:b", .label = "Conversation · Previous release"};
+        release.freshness = Snapshot::Freshness::Current;
+        for (int number = 1; number <= 30; ++number) {
+            auto request = draft;
+            request.number = number;
+            release.rows.append(request);
+        }
+        release.rows.append(merged);
+        presenter.setSnapshot(release);
+        const QString repository = merged.repository.toUpper();
+        QVERIFY(!presenter.reveal("conversation:a", repository, 405));
+        QVERIFY(!presenter.reveal("conversation:b", repository, 418));
+        QTRY_COMPARE(visibleActions().size(), 30);
+        QVERIFY(presenter.reveal("conversation:b", repository, 405));
+        QTRY_COMPARE(visibleActions().size(), 31);
+        QTRY_VERIFY(!visibleActions().last()->visibleRegion().isEmpty());
+        presenter.hide();
+        QVERIFY(!presenter.reveal("conversation:b", repository, 405));
     }
 
     void pullRequestsReadTheEngineSessionOfTheSelectedConversation() {

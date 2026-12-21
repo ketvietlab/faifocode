@@ -3,11 +3,16 @@
 
 #include "app/PullRequestsPane.h"
 
+#include <QJsonArray>
+
 namespace faifocode::remote {
 class DaemonClient;
 }
 
 namespace faifocode {
+
+// The rows of a pull_requests.get reply; a row that names no pull request is left out.
+[[nodiscard]] QList<WorkspacePullRequest> readWorkspacePullRequests(const QJsonArray& rows);
 
 class WorkspacePullRequestFeed final : public QObject {
     Q_OBJECT
@@ -20,6 +25,8 @@ class WorkspacePullRequestFeed final : public QObject {
 
   signals:
     void changed();
+    // The daemon answered for the selected scope; `changed` came first if it said something new.
+    void answered();
 
   private:
     void publish(WorkspacePullRequests snapshot);

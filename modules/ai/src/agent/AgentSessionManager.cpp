@@ -406,6 +406,8 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
             {QStringLiteral("forkable"), isForkable(session)},
             {QStringLiteral("active"), session == active}};
         conversation.insert(session->backgroundJobSummary);
+        if (!session->failedJobs.isEmpty())
+            conversation.insert(QStringLiteral("failedJobs"), session->failedJobs);
         result.append(conversation);
     }
     return result;
@@ -1245,6 +1247,15 @@ void AgentSessionManager::markConversationSeen(const QString& worktreePath,
     }
     if (target && markSeen(target))
         emit conversationsChanged(path, conversations(path));
+}
+
+void AgentSessionManager::setShownWorktreeSource(std::function<QString()> source) {
+    shownWorktree_ = std::move(source);
+}
+
+bool AgentSessionManager::isShownSession(const SessionPtr& session) const {
+    return isActiveSession(session) &&
+           session->path == (shownWorktree_ ? normalizedPath(shownWorktree_()) : activePath_);
 }
 
 // Records the conversation as read up to its latest event. Returns whether that changed; the

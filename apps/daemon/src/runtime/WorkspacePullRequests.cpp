@@ -24,6 +24,15 @@ namespace {
 constexpr qsizetype maxDiscoveryOutput = 128 * 1024;
 constexpr int lookupMs = 5000;
 constexpr int readMs = 12000;
+// Marks a snapshot whose last full read did not get every review, conflict and comment: the ones it
+// has are from an earlier read.
+constexpr QLatin1String partialFacts("partial_facts");
+// Set beside `partialFacts` when every pull request's state and checks were read all the same.
+constexpr QLatin1String checksVerified("checks_verified");
+// The linked pull requests a `stale` snapshot has no row of: they are not read, not gone.
+constexpr QLatin1String unansweredLinks("unanswered");
+// The commit a conversation's checkout was at when it was read.
+constexpr QLatin1String checkoutHead("head_commit");
 
 bool validHead(const QString& head) {
     static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
@@ -36,9 +45,74 @@ QString repoFromRoute(const QString& route) {
                                                       : QString{};
 }
 
+QString rowKey(const QJsonObject& row) {
+    return row.value("repository").toString().toLower() + u'#' +
+           QString::number(row.value("number").toInteger());
+}
+
+QSet<QString> rowKeys(const QJsonArray& rows) {
+    QSet<QString> keys;
+    for (const auto& row : rows)
+        keys.insert(rowKey(row.toObject()));
+    return keys;
+}
+
+// What GitHub said of a pull request; null when it was not asked or gave no whole answer.
+const teams::PullRequestFact* answerFor(const QHash<QString, teams::PullRequestFact>& facts,
+                                        const QString& route) {
+    auto found = facts.constFind(route);
+    if (found == facts.cend())
+        found = std::find_if(facts.cbegin(), facts.cend(), [&route](const auto& fact) {
+            return TeamPullRequestStreams::route(fact.url) == route;
+        });
+    if (found == facts.cend() || route.isEmpty() || !found->error.isEmpty() ||
+        found->state.isEmpty() || !validHead(found->headCommit) ||
+        TeamPullRequestStreams::route(found->url) != route)
+        return nullptr;
+    return &*found;
+}
+
+// The review, the comments or, while it is open, the conflict was not read. GitHub works a
+// conflict out in the background and never does for a closed pull request.
+bool lacksFacts(const QJsonObject& row) {
+    return !row.contains("comment_times") ||
+           (row.value("state") == QStringLiteral("open") && !row.contains("conflict"));
+}
+
+bool anyLacksFacts(const QJsonArray& rows) {
+    return std::any_of(rows.cbegin(), rows.cend(),
+                       [](const auto& row) { return lacksFacts(row.toObject()); });
+}
+
 QString linkKey(const Link& link) {
     const QString route = TeamPullRequestStreams::route(link.url);
     return route.isEmpty() ? link.url : route;
+}
+
+// The links `unread` tells of, as the snapshot names them.
+template <typename Unread> QJsonArray namedLinks(const QList<Link>& links, Unread unread) {
+    QJsonArray named;
+    for (const auto& link : links) {
+        const QString route = TeamPullRequestStreams::route(link.url);
+        const QJsonObject entry{{"repository", repoFromRoute(route)},
+                                {"number", QUrl(route).path().section(u'/', -1).toLongLong()}};
+        if (!route.isEmpty() && unread(route, rowKey(entry)) && !named.contains(entry))
+            named.append(entry);
+    }
+    return named;
+}
+
+QString headOf(const QString& checkout) {
+    const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
+    return head && validHead(head->trimmed()) ? head->trimmed() : QString{};
+}
+
+// A checkout that could not be read is still at a commit, and rows of another one are not its own.
+QJsonObject withoutRows(const QString& freshness, const QString& head) {
+    QJsonObject snapshot{{"freshness", freshness}};
+    if (!head.isEmpty())
+        snapshot.insert(checkoutHead, head);
+    return snapshot;
 }
 
 QString ciState(const teams::PullRequestFact& fact, qint64 number) {
@@ -173,10 +247,11 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
     if (!checkout.isEmpty()) {
         const auto discovered = discover(checkout, cancelled, program);
         if (!discovered)
-            return {{"freshness", "unavailable"}};
+            return withoutRows(QStringLiteral("unavailable"), headOf(checkout));
         links = *discovered;
     }
 
+    const auto readAt = QDateTime::currentDateTimeUtc();
     QStringList urls;
     team_pull_requests::MonitoredBranches expectations;
     const auto pinned = pinLinks(links);
@@ -201,23 +276,57 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
              .batchMs =
                  checkout.isEmpty() ? int(std::max<qint64>(0, readMs - clock.elapsed())) : readMs},
             cancelled, expectations));
+    // The review, the conflict and the comments come from the batch alone. A commit pushed
+    // between the two reads is another head: its facts wait for the next read.
+    if (!checkout.isEmpty() && !facts.isEmpty()) {
+        const auto extra = team_pull_requests::askBatch(facts.keys(), program, lookupMs, cancelled);
+        for (auto it = facts.begin(); it != facts.end(); ++it) {
+            const auto known = extra.constFind(it.key());
+            if (known == extra.cend() || known->headCommit != it->headCommit)
+                continue;
+            it->review = known->review;
+            it->conflict = known->conflict;
+            it->commentTimes = known->commentTimes;
+        }
+    }
+    const QString head = checkout.isEmpty() ? QString{} : headOf(checkout);
     if (!checkout.isEmpty() && !links.isEmpty()) {
-        const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
         const auto branch =
             team_git::output(checkout, {"symbolic-ref", "--quiet", "--short", "HEAD"});
-        if (!head || !branch || head->trimmed() != links.front().pinnedHead ||
+        if (!branch || head != links.front().pinnedHead ||
             branch->trimmed() != links.front().branch)
-            return {{"freshness", "loading"}};
+            return withoutRows(QStringLiteral("loading"), head);
     }
-    const auto rows = project(pinned, facts);
+    const auto rows = project(pinned, facts, readAt);
     QSet<QString> expected;
     for (const auto& link : links)
         expected.insert(linkKey(link));
     const bool missing = rows.size() < expected.size();
-    return {{"rows", rows}, {"freshness", missing ? "stale" : "current"}};
+    // The checks were read but the review, the conflict or the comments were not: what is known
+    // of those is from an earlier read.
+    const bool partial = anyLacksFacts(rows);
+    QJsonObject snapshot{{"rows", rows}, {"freshness", missing || partial ? "stale" : "current"}};
+    if (partial)
+        snapshot.insert(partialFacts, true);
+    if (partial && !missing)
+        snapshot.insert(checksVerified, true);
+    if (!head.isEmpty())
+        snapshot.insert(checkoutHead, head);
+    // A checkout's link that was answered and has no row ended: it no longer matches. A team's
+    // is recorded on a task and stays linked.
+    if (missing) {
+        const auto read = rowKeys(rows);
+        snapshot.insert(unansweredLinks,
+                        namedLinks(links, [&](const QString& route, const QString& key) {
+                            return checkout.isEmpty() ? !read.contains(key)
+                                                      : answerFor(facts, route) == nullptr;
+                        }));
+    }
+    return snapshot;
 }
 
-QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRequestFact>& facts) {
+QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRequestFact>& facts,
+                   const QDateTime& readAt) {
     QMultiHash<QString, Link> linked;
     for (const auto& link : pinned)
         linked.insert(TeamPullRequestStreams::route(link.url), link);
@@ -225,17 +334,10 @@ QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRe
     routes.sort();
     QJsonArray rows;
     for (const auto& route : routes) {
-        auto found = facts.constFind(route);
-        if (found == facts.cend())
-            found = std::find_if(facts.cbegin(), facts.cend(), [&route](const auto& fact) {
-                return TeamPullRequestStreams::route(fact.url) == route;
-            });
-        if (found == facts.cend())
+        const auto* answer = answerFor(facts, route);
+        if (answer == nullptr)
             continue;
-        const auto& fact = *found;
-        if (route.isEmpty() || !fact.error.isEmpty() || fact.state.isEmpty() ||
-            !validHead(fact.headCommit) || TeamPullRequestStreams::route(fact.url) != route)
-            continue;
+        const auto& fact = *answer;
         QStringList matchedTasks;
         bool matches = false;
         for (const auto& link : linked.values(route)) {
@@ -254,31 +356,100 @@ QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRe
         for (const auto& task : matchedTasks)
             tasks.append(task);
         const auto number = QUrl(route).path().section(u'/', -1).toLongLong();
-        rows.append(QJsonObject{{"repository", repoFromRoute(route)},
-                                {"number", number},
-                                {"title", fact.title},
-                                {"state", fact.state},
-                                {"draft", fact.draft},
-                                {"head_commit", fact.headCommit},
-                                {"ci", ciState(fact, number)},
-                                {"tasks", tasks}});
+        QJsonObject row{{"repository", repoFromRoute(route)},
+                        {"number", number},
+                        {"title", fact.title},
+                        {"state", fact.state},
+                        {"draft", fact.draft},
+                        {"head_commit", fact.headCommit},
+                        {"ci", ciState(fact, number)},
+                        {"tasks", tasks},
+                        {"read_at", readAt.toMSecsSinceEpoch()}};
+        // A field that is missing was not read; an empty review was read and has no decision.
+        if (fact.commentTimes) {
+            row.insert("review", fact.review);
+            row.insert("comment_times", QJsonArray::fromStringList(*fact.commentTimes));
+        }
+        if (fact.conflict)
+            row.insert("conflict", *fact.conflict);
+        rows.append(row);
+    }
+    return rows;
+}
+
+QJsonArray keepKnown(const QJsonArray& previous, QJsonArray rows) {
+    QHash<QString, QJsonObject> known;
+    for (const auto& value : previous)
+        known.insert(rowKey(value.toObject()), value.toObject());
+    for (auto&& value : rows) {
+        auto row = value.toObject();
+        const auto before = known.constFind(rowKey(row));
+        if (before == known.cend())
+            continue;
+        if (before->value("read_at").toInteger() > row.value("read_at").toInteger()) {
+            value = *before;
+            continue;
+        }
+        const bool sameHead = before->value("head_commit") == row.value("head_commit");
+        for (const auto* field : {"review", "conflict", "comment_times"})
+            if (!row.contains(QLatin1String(field)) && before->contains(QLatin1String(field)) &&
+                (sameHead || field == QLatin1String("comment_times")))
+                row.insert(QLatin1String(field), before->value(QLatin1String(field)));
+        value = row;
     }
     return rows;
 }
 
 QJsonArray mergeRows(const QJsonArray& previous, const QJsonArray& updates) {
     QMap<QString, QJsonObject> combined;
-    for (const auto* rows : {&previous, &updates}) {
-        for (const auto& value : *rows) {
-            const auto row = value.toObject();
-            const QString key = row.value("repository").toString().toLower() + u'#' +
-                                QString::number(row.value("number").toInteger());
-            combined.insert(key, row);
-        }
-    }
+    const auto known = keepKnown(previous, updates);
+    for (const auto* rows : {&previous, &known})
+        for (const auto& value : *rows)
+            combined.insert(rowKey(value.toObject()), value.toObject());
     QJsonArray result;
     for (const auto& row : combined)
         result.append(row);
+    return result;
+}
+
+QJsonObject settleRead(const QJsonObject& previous, QJsonObject result) {
+    const auto before = previous.value("rows").toArray();
+    const QString head = result.value(checkoutHead).toString();
+    QJsonArray known;
+    for (const auto& row : before)
+        if (head.isEmpty() || row.toObject().value("head_commit") == head)
+            known.append(row);
+
+    if (!result.contains("rows")) {
+        if (!previous.contains("rows"))
+            return result;
+        // What the last read verified still holds, also that there was no pull request.
+        result.insert("rows", known);
+        result.insert(unansweredLinks, previous.value(unansweredLinks).toArray());
+        if (!known.isEmpty()) {
+            result.insert("freshness", "stale");
+            result.insert(partialFacts, true);
+        }
+        return result;
+    }
+
+    const auto unanswered = rowKeys(result.value(unansweredLinks).toArray());
+    QJsonArray kept;
+    for (const auto& row : std::as_const(known))
+        if (unanswered.contains(rowKey(row.toObject())))
+            kept.append(row);
+    if (!kept.isEmpty())
+        result.insert(partialFacts, true);
+    const auto rows = mergeRows(kept, keepKnown(before, result.value("rows").toArray()));
+    result.insert("rows", rows);
+    if (result.contains(unansweredLinks)) {
+        const auto shown = rowKeys(rows);
+        QJsonArray left;
+        for (const auto& link : result.value(unansweredLinks).toArray())
+            if (!shown.contains(rowKey(link.toObject())))
+                left.append(link);
+        result.insert(unansweredLinks, left);
+    }
     return result;
 }
 
@@ -295,14 +466,54 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
     if (requested.isEmpty())
         return snapshot;
 
-    if (rows.size() == requested.size() && requested == expected)
-        return {{"rows", rows}, {"freshness", "current"}};
+    // The monitor reads the checks alone. The review, the conflict and the comments are verified
+    // only when the last full read got them, and the first two only for the commit it read. An
+    // answer without a row of the pull request got none of them.
+    const auto before = snapshot.value("rows").toArray();
+    const auto merged = mergeRows(before, rows);
+    const bool unread = !snapshot.contains("rows");
+    const bool partial = anyLacksFacts(merged) ||
+                         ((unread || snapshot.value(partialFacts).toBool()) && anyLacksFacts(rows));
+    const bool answered = rows.size() == requested.size();
+    if (answered && requested == expected && !partial)
+        return {{"rows", keepKnown(before, rows)}, {"freshness", "current"}};
 
     auto result = snapshot;
-    result.insert("rows", mergeRows(snapshot.value("rows").toArray(), rows));
-    if (rows.size() < requested.size() || snapshot.isEmpty())
+    result.insert("rows", merged);
+    const auto shown = rowKeys(merged);
+    const auto left = namedLinks(
+        links, [&shown](const QString&, const QString& key) { return !shown.contains(key); });
+    if (left.isEmpty())
+        result.remove(unansweredLinks);
+    else
+        result.insert(unansweredLinks, left);
+    if (!answered || unread) {
         result.insert("freshness", "stale");
+        result.remove(checksVerified);
+    }
+    if (partial) {
+        result.insert("freshness", "stale");
+        result.insert(partialFacts, true);
+        // The checks of the ones it did not ask about were verified before it, or are not.
+        if (answered && (requested == expected || snapshot.value("freshness") == "current"))
+            result.insert(checksVerified, true);
+    }
     return result;
+}
+
+bool sameFacts(const QJsonObject& first, const QJsonObject& second) {
+    const auto undated = [](QJsonObject snapshot) {
+        auto rows = snapshot.value("rows").toArray();
+        for (auto&& value : rows) {
+            auto row = value.toObject();
+            row.remove("read_at");
+            value = row;
+        }
+        if (snapshot.contains("rows"))
+            snapshot.insert("rows", rows);
+        return snapshot;
+    };
+    return undated(first) == undated(second);
 }
 
 } // namespace faifocode::daemon::workspace_pull_requests

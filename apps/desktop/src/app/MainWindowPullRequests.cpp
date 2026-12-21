@@ -59,6 +59,8 @@ void MainWindow::syncPullRequestScope() {
             else if (auto* pane = pullRequestsPane(agentDetailTabs_))
                 pane->setSnapshot(snapshot);
         });
+        connect(pullRequestFeed_, &WorkspacePullRequestFeed::answered, this,
+                &MainWindow::settleAttentionPullRequest);
     }
     if (teamPage_) {
         const QString id = teamPage_->teamId();

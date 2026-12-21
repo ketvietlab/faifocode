@@ -41,13 +41,6 @@ QString runningAgentSender(const QVariantMap& conversation) {
                : QString();
 }
 
-bool waitsForUser(const QVariantMap& conversation, const bool seen) {
-    using Status = faifo::ConversationStatus;
-    const Status status = conversationStatus(conversation);
-    return status == Status::NeedsInput || status == Status::AwaitingReply ||
-           status == Status::Error || (status == Status::Completed && !seen);
-}
-
 } // namespace sidebar_list
 
 namespace {

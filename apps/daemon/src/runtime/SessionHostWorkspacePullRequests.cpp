@@ -39,10 +39,10 @@ void SessionHost::updateWorkspaceTeamPullRequests(const teams::Team& team, const
 
     // Only a full scope read resets checkedAt. Monitor batches may cover a subset of PRs.
     const auto result = workspace_pull_requests::mergeTeamMonitor(entry->result, links, urls, rows);
-    if (result != entry->result) {
-        entry->result = result;
+    const bool changed = !workspace_pull_requests::sameFacts(result, entry->result);
+    entry->result = result;
+    if (changed)
         emit noticeReady(QStringLiteral("pull_requests.changed"), {{"scope", "team"}, {"id", id}});
-    }
 }
 
 void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandCallback done) {
@@ -133,19 +133,10 @@ void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandC
                             return;
                         }
                     }
-                    auto snapshot = result;
-                    if (scope == QStringLiteral("team") &&
-                        snapshot.value("freshness") == QStringLiteral("stale")) {
-                        snapshot.insert("rows", workspace_pull_requests::mergeRows(
-                                                    current->result.value("rows").toArray(),
-                                                    snapshot.value("rows").toArray()));
-                    } else if (snapshot.value("freshness") != QStringLiteral("current") &&
-                               snapshot.value("rows").toArray().isEmpty() &&
-                               !current->result.value("rows").toArray().isEmpty()) {
-                        snapshot.insert("rows", current->result.value("rows"));
-                        snapshot.insert("freshness", "stale");
-                    }
-                    const bool changed = snapshot != current->result;
+                    const auto snapshot =
+                        workspace_pull_requests::settleRead(current->result, result);
+                    const bool changed =
+                        !workspace_pull_requests::sameFacts(snapshot, current->result);
                     current->result = snapshot;
                     current->checkedAt = QDateTime::currentDateTimeUtc();
                     if (changed)
