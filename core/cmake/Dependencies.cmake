@@ -39,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 06db6bc424d147c1efc41a450004cc6e454737d2 # FaifoQt: keep the command palette search icon visible (PR #78)
+    GIT_TAG d4b38d0f8e1760232153d6d412984ded11d1068d # FaifoQt: step spinners at 60 Hz, one frame per clock step (PR pending)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"
