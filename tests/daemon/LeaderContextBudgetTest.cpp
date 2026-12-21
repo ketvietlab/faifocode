@@ -166,13 +166,22 @@ class LeaderContextBudgetTest final : public QObject {
                 QStringLiteral("Synthetic update %1 of the leader's day.").arg(index);
             own += body.toUtf8().size();
             if (index % 4 == 3) {
-                const auto started = run.fixture.host->handleCommand(
-                    agent_test::request(
-                        "session.start_turn",
-                        {{"prompt", body}, {"expected_context_revision", run.revision()}},
-                        run.leader, 1),
-                    "desktop-test");
-                QVERIFY2(started.value("ok").toBool(), qPrintable(agent_test::text(started)));
+                // As a client does: the host prepares the leader's checkout, then takes the turn.
+                QJsonObject started;
+                QVERIFY2(
+                    QTest::qWaitFor(
+                        [&] {
+                            started = run.fixture.host->handleCommand(
+                                agent_test::request("session.start_turn",
+                                                    {{"prompt", body},
+                                                     {"expected_context_revision", run.revision()}},
+                                                    run.leader, 1),
+                                "desktop-test");
+                            return started.value("error_code") != "team_checkout_preparing";
+                        },
+                        15000) &&
+                        started.value("ok").toBool(),
+                    qPrintable(agent_test::text(started)));
             } else {
                 const auto sent =
                     run.fixture.agents(run.developer, "agents.send",
