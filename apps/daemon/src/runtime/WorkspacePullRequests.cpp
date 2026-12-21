@@ -36,6 +36,11 @@ QString repoFromRoute(const QString& route) {
                                                       : QString{};
 }
 
+QString rowKey(const QJsonObject& row) {
+    return row.value("repository").toString().toLower() + u'#' +
+           QString::number(row.value("number").toInteger());
+}
+
 QString linkKey(const Link& link) {
     const QString route = TeamPullRequestStreams::route(link.url);
     return route.isEmpty() ? link.url : route;
@@ -201,6 +206,19 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
              .batchMs =
                  checkout.isEmpty() ? int(std::max<qint64>(0, readMs - clock.elapsed())) : readMs},
             cancelled, expectations));
+    // The review, the conflict and the comments come from the batch alone. A commit pushed
+    // between the two reads is another head: its facts wait for the next read.
+    if (!checkout.isEmpty() && !facts.isEmpty()) {
+        const auto extra = team_pull_requests::askBatch(facts.keys(), program, lookupMs, cancelled);
+        for (auto it = facts.begin(); it != facts.end(); ++it) {
+            const auto known = extra.constFind(it.key());
+            if (known == extra.cend() || known->headCommit != it->headCommit)
+                continue;
+            it->review = known->review;
+            it->conflict = known->conflict;
+            it->commentTimes = known->commentTimes;
+        }
+    }
     if (!checkout.isEmpty() && !links.isEmpty()) {
         const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
         const auto branch =
@@ -254,28 +272,51 @@ QJsonArray project(const QList<Link>& pinned, const QHash<QString, teams::PullRe
         for (const auto& task : matchedTasks)
             tasks.append(task);
         const auto number = QUrl(route).path().section(u'/', -1).toLongLong();
-        rows.append(QJsonObject{{"repository", repoFromRoute(route)},
-                                {"number", number},
-                                {"title", fact.title},
-                                {"state", fact.state},
-                                {"draft", fact.draft},
-                                {"head_commit", fact.headCommit},
-                                {"ci", ciState(fact, number)},
-                                {"tasks", tasks}});
+        QJsonObject row{{"repository", repoFromRoute(route)},
+                        {"number", number},
+                        {"title", fact.title},
+                        {"state", fact.state},
+                        {"draft", fact.draft},
+                        {"head_commit", fact.headCommit},
+                        {"ci", ciState(fact, number)},
+                        {"tasks", tasks}};
+        // A field that is missing was not read; an empty review was read and has no decision.
+        if (fact.commentTimes) {
+            row.insert("review", fact.review);
+            row.insert("comment_times", QJsonArray::fromStringList(*fact.commentTimes));
+        }
+        if (fact.conflict)
+            row.insert("conflict", *fact.conflict);
+        rows.append(row);
+    }
+    return rows;
+}
+
+QJsonArray keepKnown(const QJsonArray& previous, QJsonArray rows) {
+    QHash<QString, QJsonObject> known;
+    for (const auto& value : previous)
+        known.insert(rowKey(value.toObject()), value.toObject());
+    for (auto&& value : rows) {
+        auto row = value.toObject();
+        const auto before = known.constFind(rowKey(row));
+        if (before == known.cend())
+            continue;
+        const bool sameHead = before->value("head_commit") == row.value("head_commit");
+        for (const auto* field : {"review", "conflict", "comment_times"})
+            if (!row.contains(QLatin1String(field)) && before->contains(QLatin1String(field)) &&
+                (sameHead || field == QLatin1String("comment_times")))
+                row.insert(QLatin1String(field), before->value(QLatin1String(field)));
+        value = row;
     }
     return rows;
 }
 
 QJsonArray mergeRows(const QJsonArray& previous, const QJsonArray& updates) {
     QMap<QString, QJsonObject> combined;
-    for (const auto* rows : {&previous, &updates}) {
-        for (const auto& value : *rows) {
-            const auto row = value.toObject();
-            const QString key = row.value("repository").toString().toLower() + u'#' +
-                                QString::number(row.value("number").toInteger());
-            combined.insert(key, row);
-        }
-    }
+    const auto known = keepKnown(previous, updates);
+    for (const auto* rows : {&previous, &known})
+        for (const auto& value : *rows)
+            combined.insert(rowKey(value.toObject()), value.toObject());
     QJsonArray result;
     for (const auto& row : combined)
         result.append(row);
@@ -296,7 +337,8 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
         return snapshot;
 
     if (rows.size() == requested.size() && requested == expected)
-        return {{"rows", rows}, {"freshness", "current"}};
+        return {{"rows", keepKnown(snapshot.value("rows").toArray(), rows)},
+                {"freshness", "current"}};
 
     auto result = snapshot;
     result.insert("rows", mergeRows(snapshot.value("rows").toArray(), rows));

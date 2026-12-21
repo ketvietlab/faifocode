@@ -134,6 +134,10 @@ void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandC
                         }
                     }
                     auto snapshot = result;
+                    if (snapshot.contains("rows"))
+                        snapshot.insert("rows", workspace_pull_requests::keepKnown(
+                                                    current->result.value("rows").toArray(),
+                                                    snapshot.value("rows").toArray()));
                     if (scope == QStringLiteral("team") &&
                         snapshot.value("freshness") == QStringLiteral("stale")) {
                         snapshot.insert("rows", workspace_pull_requests::mergeRows(
