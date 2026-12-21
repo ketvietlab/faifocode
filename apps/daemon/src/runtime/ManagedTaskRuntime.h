@@ -46,6 +46,10 @@ class ManagedTaskRuntime final : public QObject {
     // request a read and has no event stream, so it is read more often than a pull request.
     [[nodiscard]] static qint64 gitHubPollingMs(const QJsonObject& execution);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
+    // Why an approved job may no longer launch, asked when it leaves the queue, here or for a
+    // runner; empty when it may.
+    using LaunchCheck = std::function<QString(const QJsonObject& task)>;
+    void setLaunchCheck(LaunchCheck check) { launchCheck_ = std::move(check); }
     void start(const BackgroundTaskIntent& intent, const QJsonObject& execution, Done done);
     QJsonObject stop(const QString& taskId, const BackgroundTaskOwner& owner,
                      bool localAdministration = false);
@@ -119,6 +123,7 @@ class ManagedTaskRuntime final : public QObject {
     Permission permission_;
     ChildStart childStart_;
     ChildStop childStop_;
+    LaunchCheck launchCheck_;
     bool pumping_{false};
     qint64 cleanupWindowMs_{30000};
     runner::entry::RemoteJobPort* remoteJobs_{nullptr};

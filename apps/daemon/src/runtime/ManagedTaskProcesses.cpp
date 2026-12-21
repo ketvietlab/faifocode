@@ -22,6 +22,11 @@ void ManagedTaskRuntime::startProcess(const QString& id) {
         failed.neverLaunched = true;
         apply(id, failed);
     };
+    if (const auto problem = launchCheck_ ? launchCheck_(live->record) : QString();
+        !problem.isEmpty()) {
+        failBeforeLaunch(problem);
+        return;
+    }
     if (!QDir().mkdir(path) ||
         !QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) {
         failBeforeLaunch("spawn_failed");

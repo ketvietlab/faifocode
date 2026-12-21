@@ -92,9 +92,9 @@ QJsonObject BackgroundTaskLedger::changeImpl(const QString& id, qint64 expectedR
             (previous == "running" ||
              (previous == "stopping" && record.value("terminal_target").toString() == "completed"));
     else if (change.state == "failed") {
-        const bool prelaunchFailure = change.reason == "permission_denied" ||
-                                      change.reason == "spawn_failed" ||
-                                      change.reason == "handshake_failed";
+        const bool prelaunchFailure =
+            change.reason == "permission_denied" || change.reason == "spawn_failed" ||
+            change.reason == "setup_changed" || change.reason == "handshake_failed";
         allowed =
             (previous == "running" && change.cleanupConfirmed) ||
             ((previous == "queued" || previous == "starting") && prelaunchFailure &&

@@ -91,7 +91,10 @@ void ManagedTaskRuntime::setRemoteJobs(runner::entry::RemoteJobPort* port) {
         if (changed_)
             changed_(task);
     };
-    remoteJobs_->setPorts({failReserved, remoteChanged});
+    const auto launchCheck = [this](const QString& id) {
+        return launchCheck_ ? launchCheck_(ledger_.runtimeTask(id)) : QString();
+    };
+    remoteJobs_->setPorts({failReserved, remoteChanged, launchCheck});
     runner::entry::readStartedAgain(live_, ledger_.database(), remoteChanged);
 }
 

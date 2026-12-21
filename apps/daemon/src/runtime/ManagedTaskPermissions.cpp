@@ -39,7 +39,9 @@ void ManagedTaskBridge::requestPermission(const QJsonObject& task, const QJsonOb
         runtime_->permissionResolved(id, false);
         return;
     }
-    if (policy == "full") {
+    // A setup exists only because a person approved its digest, which is checked again when it
+    // leaves the queue; asking again would approve the same thing twice.
+    if (policy == "full" || recorded.value("worktree_setup").isObject()) {
         // The existing owner policy authorizes execution; this is not a grant
         // inherited from some earlier individual approval dialog.
         runtime_->permissionResolved(id, true);

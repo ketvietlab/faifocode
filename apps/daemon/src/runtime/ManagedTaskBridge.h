@@ -4,9 +4,11 @@
 
 #include "runtime/ManagedTaskRuntime.h"
 #include "runtime/ManagedTaskSpec.h"
+#include "setup/SetupDriver.h"
 
 #include <QDeadlineTimer>
 #include <QTemporaryDir>
+#include <QThreadPool>
 
 namespace faifocode::daemon {
 class SessionHost;
@@ -25,6 +27,9 @@ class ManagedTaskBridge final : public QObject {
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void command(const QJsonObject& request, const QString& clientId, Done done, bool agentCaller,
                  std::optional<AgentMutationGrant> origin = std::nullopt);
+    // On-demand worktree setup (ManagedTaskSetup.cpp), for the local client only.
+    [[nodiscard]] static bool isSetupCommand(const QString& type);
+    void setupCommand(const QJsonObject& request, Done done);
     bool permission(const QJsonValue& requestId, const QJsonObject& result);
     void hold(const BackgroundTaskOwner& owner, const QString& reason);
     void releaseStartReplies(const BackgroundTaskOwner& owner);
@@ -63,6 +68,14 @@ class ManagedTaskBridge final : public QObject {
         Done done;
     };
     QHash<QString, StartReply> startReplies_;
+    void startSetup(const setup::SetupPlan& plan, const BackgroundTaskOwner& owner,
+                    const QJsonObject& payload, Done done);
+    [[nodiscard]] QJsonObject setupPreview(const setup::SetupPlan& plan,
+                                           const setup::SetupState& state, const QString& policy,
+                                           qint64 contextRevision) const;
+    [[nodiscard]] QJsonObject latestSetup(const QString& worktree) const;
+    [[nodiscard]] QJsonObject setupJob(const QString& worktree) const;
+    [[nodiscard]] QString setupLaunchProblem(const QJsonObject& task) const;
     void requestPermission(const QJsonObject& task, const QJsonObject& execution);
     void changed(const QJsonObject& task);
     void createChild(const QJsonObject& task, const QJsonObject& execution);
@@ -145,5 +158,13 @@ class ManagedTaskBridge final : public QObject {
     QHash<QString, CheckoutRetry> checkoutRetries_;
     QHash<QString, QList<QByteArray>> streamedItems_;
     bool deliveryPending_{false};
+    QThreadPool setupReads_;
+    // How far each worktree's newest setup log was read, by worktree.
+    struct SetupLog {
+        QString taskId;
+        QString cursor;
+        setup::ProgressReader reader;
+    };
+    mutable QHash<QString, SetupLog> setupLogs_;
 };
 } // namespace faifocode::daemon

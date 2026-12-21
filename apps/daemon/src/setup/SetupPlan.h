@@ -1,0 +1,96 @@
+#pragma once
+
+#include "setup/SetupConfig.h"
+#include "setup/SetupGit.h"
+
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+// What a setup would run, read from the worktree as it is now. The digest names every fact a
+// person approves: change one and it is another plan. Building a plan runs none of its commands.
+namespace faifocode::daemon::setup {
+
+struct SetupRequest final {
+    QString worktree;
+    // The full ref the configuration is read from; empty picks the first candidate.
+    QString baseRef;
+    // Runner labels, sorted and unique; nullopt runs on this machine.
+    std::optional<QStringList> labels;
+    bool build{false};
+    bool test{false};
+};
+
+// A file whose content is part of the approval: listed in setup.files or named by a command.
+struct PlanFile final {
+    enum class State {
+        Present, // approved with this content
+        Absent,  // approved as not being there yet
+        Ignored, // Git ignores it and it does not go to a Runner: named, never vouched for
+    };
+    QString path; // below the worktree's root
+    State state{State::Absent};
+    QString sha256;
+    QList<int> steps;  // steps whose command names it
+    bool input{false}; // listed in setup.files
+    // Made by the setup: ignored by Git or below an output, and no listed input. It is approved
+    // as it is before the run, and a step of the run may change it.
+    bool product{false};
+    bool operator==(const PlanFile&) const = default;
+};
+
+struct SetupPlan final {
+    WorktreeFacts worktree;
+    QList<BaseRef> candidates;
+    std::optional<BaseRef> base;
+    ConfigFile::State configState{ConfigFile::State::Missing};
+    QString configBlob;
+    SetupConfig config;
+
+    // The steps in the order they run: setup, then build, then test when asked for.
+    QList<SetupStep> steps;
+    // The canonical directory of each step, below the root; "." is the root.
+    QStringList directories;
+    QList<PlanFile> files;
+    std::optional<QStringList> labels;
+    bool build{false};
+    bool test{false};
+
+    // Why nothing can run, for a person; empty for a plan that can be approved.
+    QString errorCode;
+    QString error;
+    int errorLine{0};
+
+    QString digest;
+    // What finished setup steps stay valid for, on the machine that ran them.
+    QString setupKey;
+
+    [[nodiscard]] bool ok() const { return errorCode.isEmpty(); }
+    [[nodiscard]] int setupSteps() const { return static_cast<int>(config.setup.size()); }
+    [[nodiscard]] bool remote() const { return labels.has_value(); }
+};
+
+[[nodiscard]] SetupPlan buildPlan(const SetupRequest& request);
+// The preview a client shows before anything is approved.
+[[nodiscard]] QJsonObject planJson(const SetupPlan& plan);
+
+// Where the setup's progress is kept: this file in the worktree's own git directory here, and
+// this one in the workspace on a Runner, which has no git directory.
+[[nodiscard]] QString localStatePath(const WorktreeFacts& worktree);
+inline constexpr char remoteStatePath[] = ".faifocode/.setup-state";
+
+struct SetupState final {
+    int completed{0};
+    int total{0};
+    [[nodiscard]] bool complete() const { return total > 0 && completed == total; }
+};
+// The setup steps that finished on this machine and still count for `plan`.
+[[nodiscard]] SetupState localState(const SetupPlan& plan);
+
+// The words of a shell command that can name a file: no options, URLs or expansions.
+[[nodiscard]] QStringList commandWords(const QString& command);
+
+} // namespace faifocode::daemon::setup

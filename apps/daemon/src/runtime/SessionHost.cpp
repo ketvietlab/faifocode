@@ -2215,6 +2215,13 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         sessionWorktreesDeferred(request, clientId, std::move(done));
         return;
     }
+    if (type.startsWith("session.setup.")) {
+        if (localClient(clientId) && ManagedTaskBridge::isSetupCommand(type))
+            setupCommand(request, std::move(done));
+        else
+            done(error("forbidden", "A worktree is set up from the local Desktop UI."));
+        return;
+    }
     if (isManagedTaskCommand(request.value("message_type").toString())) {
         managedTaskCommand(request, clientId, std::move(done));
         return;

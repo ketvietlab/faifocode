@@ -179,6 +179,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void managedTaskCommand(const QJsonObject& request, const QString& clientId,
                             CommandCallback done, bool agentCaller = false,
                             std::optional<AgentMutationGrant> origin = std::nullopt);
+    void setupCommand(const QJsonObject& request, CommandCallback done);
     bool managedTaskPermission(const QJsonValue& requestId, const QJsonObject& result);
     void holdManagedTaskWake(const QString& sessionId, qint64 generation, const QString& reason);
     void resumeManagedTaskWake(const QString& sessionId, qint64 generation);
