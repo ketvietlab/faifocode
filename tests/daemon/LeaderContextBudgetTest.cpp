@@ -220,7 +220,7 @@ class LeaderContextBudgetTest final : public QObject {
                     context += bytes;
                 else if (text.contains("Synthetic update"))
                     envelope += bytes;
-                else if (text.contains("lanning"))
+                else if (text.contains("lanning") || text.contains("plans are merged"))
                     planningState += bytes;
                 else
                     QFAIL(qPrintable("Unknown text in the leader's turn: " + text));
