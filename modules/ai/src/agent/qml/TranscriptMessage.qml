@@ -434,7 +434,7 @@ Item {
                 title: complete ? "" : changes.length + "+ files changed"
                 // As in the mock, while Source Control shows any of the files uncommitted.
                 note: host.workingChangesRevision >= 0 && changes.length > 0 && host.hasUncommittedChange(changes.map(file => String(file.destination || file.path))) ? "Not committed" : ""
-                onFileActivated: index => host.requestFileDiff(String(changes[index].destination || changes[index].path))
+                onFileActivated: index => host.requestFileDiff(String(changes[index].destination || changes[index].path), changes[index].resourceEventCursor || 0)
                 footer: Kit.FaifoButton {
                     objectName: "transcriptReviewChanges"
                     text: "Review changes"

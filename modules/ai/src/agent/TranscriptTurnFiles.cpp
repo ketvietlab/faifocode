@@ -26,7 +26,9 @@ QVariantList turnChangedFiles(const QList<QVariantMap>& rows, const qsizetype en
     }
     QVariantList files;
     QHash<QString, qsizetype> byPath;
-    const auto add = [&](const QVariantMap& change) {
+    // The newest completed event that changed the file: a context-switched conversation opens
+    // it from the checkout that event ran in.
+    const auto add = [&](const QVariantMap& change, const qint64 cursor) {
         const QString path = change.value(QStringLiteral("path")).toString();
         if (path.isEmpty())
             return;
@@ -39,7 +41,8 @@ QVariantList turnChangedFiles(const QList<QVariantMap>& rows, const qsizetype en
                 {QStringLiteral("operation"), change.value(QStringLiteral("operation"))},
                 {QStringLiteral("added"), change.value(QStringLiteral("added")).toInt()},
                 {QStringLiteral("removed"), change.value(QStringLiteral("removed")).toInt()},
-                {QStringLiteral("known"), change.value(QStringLiteral("known")).toBool()}});
+                {QStringLiteral("known"), change.value(QStringLiteral("known")).toBool()},
+                {QStringLiteral("resourceEventCursor"), cursor}});
             return;
         }
         QVariantMap file = files.at(*found).toMap();
@@ -51,6 +54,8 @@ QVariantList turnChangedFiles(const QList<QVariantMap>& rows, const qsizetype en
                                                  change.value(QStringLiteral("known")).toBool());
         if (!change.value(QStringLiteral("destination")).toString().isEmpty())
             file.insert(QStringLiteral("destination"), change.value(QStringLiteral("destination")));
+        if (cursor > 0)
+            file.insert(QStringLiteral("resourceEventCursor"), cursor);
         files[*found] = file;
     };
     for (qsizetype row = first; row < end; ++row) {
@@ -59,12 +64,13 @@ QVariantList turnChangedFiles(const QList<QVariantMap>& rows, const qsizetype en
         if (subtype == QStringLiteral("fileChange")) {
             if (item.value(QStringLiteral("status")) == QStringLiteral("failed"))
                 continue;
+            const qint64 cursor = item.value(QStringLiteral("resourceEventCursor")).toLongLong();
             for (const QVariant& change : item.value(QStringLiteral("fileChanges")).toList())
-                add(change.toMap());
+                add(change.toMap(), cursor);
         } else if (subtype == QStringLiteral("daemonGroup")) {
             const QVariantList listed = item.value(QStringLiteral("groupFiles")).toList();
             for (const QVariant& change : listed)
-                add(change.toMap());
+                add(change.toMap(), 0);
             if (complete && item.value(QStringLiteral("groupFilesTotal"), listed.size()).toInt() >
                                 listed.size())
                 *complete = false;
