@@ -46,8 +46,8 @@ test:
 | --- | --- |
 | `version` | Required. `1` is the only version. |
 | `timeout_minutes` | The whole run, waiting included. 1 to 1440; 120 when left out. |
-| `setup.files` | Files that decide whether a finished setup still counts, such as a lock file. A change asks for approval again and sets up again. |
-| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, or is a link that leads out of the worktree, and runs again when that is so later. List a file here when a step makes it, a command names it and Git does not ignore it: otherwise its appearance counts as a change and setup starts over. |
+| `setup.files` | Files setup reads, such as a lock file. Needed only for one that Git ignores: its content is then part of the approval, also for a Runner, which does not get it. |
+| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, or is a link that leads out of the worktree, and runs again when that is so later. What is below an output may change without setting up again, so list what setup makes and Git does not ignore, and what a build or a tool keeps writing to, such as a cache folder. |
 | `setup.steps`, `build.steps`, `test.steps` | Commands in order. Build and test are optional and run only when chosen. |
 | `run` | Required. One command, or several lines with <code>&#124;</code>. It runs with `/bin/sh -e`. |
 | `name` | Shown while it runs; the command's first line when left out. |
@@ -130,13 +130,36 @@ One setup runs at a time on a machine, whichever conversation asked for it. Othe
 so. Its state, output and **Stop** are in the background tasks of the conversation that started
 it, and opening **Set up or test…** in any conversation of that worktree shows it too.
 
-A step that fails stops the rest. Trying again goes on at that step while the configuration, the
-files, the outputs and the scripts of the finished steps are the same, whether or not Git ignores
-them; choose **Run every setup step again** to start over. A setup that makes a link and changes
-to it runs once more the next time, since the link gives the folder a second name. Build
-and test always run again.
+A step that fails stops the rest. Trying again goes on at that step when nothing else changed, as
+the next section says. Build and test always run again.
 
 Local setups need macOS or Linux: background commands are not available on Windows yet.
+
+## When a finished setup counts
+
+A step can read any file, so finished setup steps are skipped only when all of this is as they left
+it, in the same worktree and on the same machine or Runner:
+
+- the commands, the outputs and the commit that is checked out;
+- every file Git does not ignore, whether or not a command names it;
+- every other file in the worktree that is not below an output, such as an ignored `.env.local`:
+  its size, its identity and the time the system last changed it, so one that was written again
+  with the same content counts as changed.
+
+Files that a build or a test adds do not count against setup. When one of them changes or removes a
+file that setup left, setup runs again the next time; list that file or its folder in
+`setup.outputs` when it should not. Fixing a script, staging a file or making a commit sets up
+again too.
+
+Where FaifoCode cannot tell, it sets up again: a link that leads out of the worktree or nowhere, a
+folder that cannot be read or a file name with a line break outside the outputs, a file system that
+does not say when a file changed to the nanosecond, or a run that was killed. A Python environment
+has such links, so list `.venv` in `setup.outputs`. A setup that makes a link and changes to it runs
+once more the next time, since the link gives the folder a second name.
+
+FaifoCode does not see a changed tool or cache outside the worktree, another environment, a package
+the network now answers differently, what changed below an output, or an ignored file you edit while
+setup itself runs. Choose **Run every setup step again** then.
 
 ## On a Runner
 

@@ -209,12 +209,14 @@ class WorktreeSetupHostTest final : public QObject {
         };
         const auto second = tree("second");
         const auto third = tree("third");
+        const auto fourth = tree("fourth");
         l.stop();
         l.start();
         QVERIFY(l.approve().value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("running"), 10000);
         QVERIFY(l.approve({}, "second").value("ok").toBool());
         QVERIFY(l.approve({}, "third").value("ok").toBool());
+        QVERIFY(l.approve({}, "fourth").value("ok").toBool());
         QTest::qWait(300);
         QCOMPARE(l.state("second"), QStringLiteral("queued"));
         QCOMPARE(l.state("third"), QStringLiteral("queued"));
@@ -222,6 +224,8 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(l.approve().value("error_code").toString(), QStringLiteral("setup_running"));
         // Changed while it waited: it needs another approval, and the next one gets its turn.
         QVERIFY(write(second + "/scripts/prepare.sh", "echo swapped >> runs.txt\n"));
+        // So does a file that no command names.
+        QVERIFY(write(fourth + "/src/module.txt", "new\n"));
         // A folder: a file that a command names would be a change of its own.
         QVERIFY(QDir(third).mkdir("go"));
         QVERIFY(QDir(l.f.worktree).mkdir("go"));
@@ -230,16 +234,24 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(l.job("second").value("reason").toString(), QStringLiteral("setup_changed"));
         QVERIFY(!QFile::exists(second + "/runs.txt"));
         QTRY_COMPARE_WITH_TIMEOUT(l.state("third"), QStringLiteral("completed"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("failed"), 15000);
+        QCOMPARE(l.job("fourth").value("reason").toString(), QStringLiteral("setup_changed"));
+        QVERIFY(!QFile::exists(fourth + "/runs.txt"));
+        // Approved again as it is now, it runs.
+        QVERIFY(l.approve({}, "fourth").value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("running"), 15000);
+        QVERIFY(QDir(fourth).mkdir("go"));
+        QTRY_COMPARE_WITH_TIMEOUT(l.state("fourth"), QStringLiteral("completed"), 15000);
     }
 
     void aFailedSetupIsRetriedFromItsStep() {
-        Local l(QByteArray(configuration).replace("mkdir -p made", "[ -e go ] && mkdir made"));
+        Local l(QByteArray(configuration).replace("mkdir -p made", "[ -e made/go ]"));
         QVERIFY(l.approve({{"build", true}}).value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("failed"), 15000);
         QCOMPARE(progressOf(l.job(), "name"), QStringLiteral("Install"));
         QCOMPARE(l.f.runs(), (QStringList{"prepare", "install"}));
         QCOMPARE(l.preview().value("finished").toObject().value("completed").toInt(), 1);
-        QVERIFY(write(l.f.worktree + "/go", ""));
+        QVERIFY(write(l.f.worktree + "/made/go", ""));
         QVERIFY(l.approve({{"build", true}}).value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
         QCOMPARE(l.f.runs().mid(2), (QStringList{"install", "build"}));
@@ -346,12 +358,18 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(j.deliveries(id), 0); // the agent is not started for it
     }
 
+    void aSetupThatChangedWhileItWaitedIsNotSentToTheRunner_data() {
+        QTest::addColumn<QString>("path");
+        QTest::newRow("a script of a step") << "scripts/prepare.sh";
+        QTest::newRow("a file no command names") << "src/module.txt";
+    }
     void aSetupThatChangedWhileItWaitedIsNotSentToTheRunner() {
+        QFETCH(QString, path);
         managed_remote_test::Joined j;
         prepare(j);
         const auto id = queuedSetup(j, {});
         QVERIFY(!id.isEmpty());
-        QVERIFY(write(j.e->repo + "/scripts/prepare.sh", "echo swapped\n"));
+        QVERIFY(write(j.e->repo + '/' + path, "echo swapped\n"));
         j.e->assign();
         auto end = j.e->connect(1);
         QVERIFY(j.until([&] { return j.state(id) == "failed"; }));

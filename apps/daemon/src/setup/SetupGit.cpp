@@ -215,7 +215,7 @@ std::optional<bool> hasOwnFiles(const WorktreeFacts& worktree, const QString& pa
     return !answer->output.isEmpty();
 }
 
-WorktreeContent worktreeContent(const WorktreeFacts& worktree) {
+WorktreeContent worktreeContent(const WorktreeFacts& worktree, const QStringList& outputs) {
     constexpr qsizetype maximumListing = 64 * 1024 * 1024;
     constexpr int maximumChanged = 4096;
     constexpr qint64 maximumBytes = 256 * 1024 * 1024;
@@ -229,10 +229,27 @@ WorktreeContent worktreeContent(const WorktreeFacts& worktree) {
                      QStringLiteral("-z"), QStringLiteral("--untracked-files=all"),
                      QStringLiteral("--no-renames"), QStringLiteral("--ignore-submodules=none")},
                     maximumListing);
+    const QString head =
+        line(runSetupGit(worktree.root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                                         QStringLiteral("--quiet"), QStringLiteral("HEAD")}));
     if (!index || !status)
-        return {{}, QStringLiteral("Git could not list this worktree's files.")};
+        return {{}, {}, QStringLiteral("Git could not list this worktree's files.")};
+    QList<QByteArray> made;
+    for (const QString& output : outputs)
+        made.append(output.toUtf8());
+    const auto isMade = [&](const QByteArray& path) {
+        return std::any_of(made.cbegin(), made.cend(), [&](const QByteArray& output) {
+            return path == output || path.startsWith(output + '/');
+        });
+    };
     QCryptographicHash all(QCryptographicHash::Sha256);
+    QCryptographicHash inputs(QCryptographicHash::Sha256);
     all.addData(*index);
+    inputs.addData(head.toUtf8());
+    // <mode> SP <object> SP <stage> TAB <path>
+    for (const QByteArray& entry : index->split('\0'))
+        if (!isMade(entry.sliced(entry.indexOf('\t') + 1)))
+            inputs.addData(entry + '\0');
     int changed = 0;
     qint64 bytes = 0;
     const QDir root(worktree.root);
@@ -243,37 +260,44 @@ WorktreeContent worktreeContent(const WorktreeFacts& worktree) {
         const QByteArray name = entry.sliced(3);
         if (++changed > maximumChanged)
             return {{},
+                    {},
                     QStringLiteral("More than %1 files of this worktree are not committed. Commit "
                                    "them, or let Git ignore what a build makes.")
                         .arg(maximumChanged)};
         const QFileInfo file(root.filePath(QString::fromUtf8(name)));
-        all.addData(QByteArrayView("\0path\0"));
-        all.addData(name);
+        QByteArray found;
         if (file.isSymLink()) {
-            all.addData(QByteArrayView("\0link\0"));
-            all.addData(file.symLinkTarget().toUtf8());
+            found = "link " + file.symLinkTarget().toUtf8();
         } else if (file.isFile()) {
             bytes += file.size();
             QFile content(file.filePath());
             QCryptographicHash hash(QCryptographicHash::Sha256);
             if (bytes > maximumBytes)
                 return {{},
+                        {},
                         QStringLiteral("The files of this worktree that are not committed are "
                                        "too large to check before every run.")};
             if (!content.open(QIODevice::ReadOnly) || !hash.addData(&content))
-                return {{}, QStringLiteral("%1 could not be read.").arg(file.filePath())};
-            all.addData(QByteArrayView("\0file\0"));
-            all.addData(hash.result());
+                return {{}, {}, QStringLiteral("%1 could not be read.").arg(file.filePath())};
+            found = "file " + hash.result();
         } else if (!file.exists()) {
-            all.addData(QByteArrayView("\0absent\0"));
+            found = "absent";
         } else {
             return {{},
+                    {},
                     QStringLiteral("%1 has changes that Git does not list file by file, such as a "
                                    "submodule or another repository. Commit them, or remove it.")
                         .arg(QString::fromUtf8(name))};
         }
+        const QByteArray fact = QByteArray::number(name.size()) + ' ' + name + '\0' +
+                                QByteArray::number(found.size()) + ' ' + found;
+        all.addData(fact);
+        if (!isMade(name))
+            inputs.addData(fact);
     }
-    return {QString::fromLatin1(all.result().toHex()), {}};
+    return {QString::fromLatin1(all.result().toHex()),
+            QString::fromLatin1(inputs.result().toHex()),
+            {}};
 }
 
 } // namespace faifocode::daemon::setup

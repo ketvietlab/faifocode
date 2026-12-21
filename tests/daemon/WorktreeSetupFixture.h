@@ -40,7 +40,8 @@ inline QByteArray read(const QString& path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
-// Two setup steps that leave a line each in runs.txt, a build and a test.
+// Two setup steps that leave a line each in runs.txt, a build and a test. As every step writes
+// to it, runs.txt is an output: any other file that changes means setting up again.
 inline constexpr char configuration[] = R"(version: 1
 timeout_minutes: 5
 setup:
@@ -48,6 +49,7 @@ setup:
     - lock.txt
   outputs:
     - made
+    - runs.txt
   steps:
     - name: Prepare
       run: sh scripts/prepare.sh

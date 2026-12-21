@@ -97,6 +97,8 @@ struct SetupPlan final {
 
     // Every file of the worktree that Git does not ignore, as it is now: see worktreeContent.
     QString content;
+    // As above without the outputs: a step can read any of them, so finished setup is for these.
+    QString inputs;
     QString digest;
     // What finished setup steps stay valid for, on the machine that ran them.
     QString setupKey;

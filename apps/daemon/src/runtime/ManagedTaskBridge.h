@@ -68,8 +68,8 @@ class ManagedTaskBridge final : public QObject {
         Done done;
     };
     QHash<QString, StartReply> startReplies_;
-    void startSetup(const setup::SetupPlan& plan, const BackgroundTaskOwner& owner,
-                    const QJsonObject& payload, Done done);
+    void startSetup(const setup::SetupPlan& plan, const setup::SetupState& state,
+                    const BackgroundTaskOwner& owner, const QJsonObject& payload, Done done);
     [[nodiscard]] QJsonObject setupPreview(const setup::SetupPlan& plan,
                                            const setup::SetupState& state, const QString& policy,
                                            qint64 contextRevision) const;

@@ -64,8 +64,11 @@ struct ConfigFile final {
 // says why it could not be read; the digest is empty then.
 struct WorktreeContent final {
     QString digest;
+    // The same without what is at or below an output, and with the commit that is checked out.
+    QString inputs;
     QString error;
 };
-[[nodiscard]] WorktreeContent worktreeContent(const WorktreeFacts& worktree);
+[[nodiscard]] WorktreeContent worktreeContent(const WorktreeFacts& worktree,
+                                              const QStringList& outputs);
 
 } // namespace faifocode::daemon::setup

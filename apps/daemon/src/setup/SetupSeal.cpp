@@ -57,7 +57,8 @@ void sealPlan(SetupPlan& plan) {
             setupLinks.append(facts);
     }
     const QJsonArray outputs = QJsonArray::fromStringList(plan.config.outputs);
-    plan.setupKey = digestOf({{QStringLiteral("format"), 2},
+    plan.setupKey = digestOf({{QStringLiteral("format"), 3},
+                              {QStringLiteral("inputs"), plan.inputs},
                               {QStringLiteral("identity"), plan.worktree.identity},
                               {QStringLiteral("steps"), setupSteps},
                               {QStringLiteral("files"), setupFiles},

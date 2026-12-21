@@ -6,6 +6,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QtTest>
 
@@ -36,6 +37,35 @@ QString copyOf(const Fixture& f, const QString& name) {
     QFile::remove(target + "/.git");
     return target;
 }
+
+// As installers do, `leave NAME TEXT` adds a line to NAME.local, a file no command names, and
+// `note TEXT` one to a log that is not in the worktree.
+class Tools final {
+  public:
+    explicit Tools(const Fixture& f) : log(f.root + "/log.txt"), path_(qgetenv("PATH")) {
+        const auto folder = f.root + "/tools";
+        for (const auto& [name, script] :
+             {std::pair{"leave", "#!/bin/sh\necho \"$2\" >> \"$1.local\"\n"},
+              std::pair{"note", "#!/bin/sh\necho \"$1\" >> \"$NOTES\"\n"}}) {
+            const auto file = folder + '/' + name;
+            if (!write(file, script) ||
+                !QFile::setPermissions(file,
+                                       QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
+                qFatal("tools");
+        }
+        qputenv("PATH", folder.toUtf8() + ':' + path_);
+        qputenv("NOTES", log.toUtf8());
+    }
+    ~Tools() {
+        qputenv("PATH", path_);
+        qunsetenv("NOTES");
+    }
+    Q_DISABLE_COPY_MOVE(Tools)
+    const QString log;
+
+  private:
+    const QByteArray path_;
+};
 
 struct Ran {
     int code{-1};
@@ -97,7 +127,7 @@ class WorktreeSetupPlanTest final : public QObject {
         QCOMPARE(read.config.build.size(), 1);
         QCOMPARE(read.config.test.size(), 1);
         QCOMPARE(read.config.files, QStringList{"lock.txt"});
-        QCOMPARE(read.config.outputs, QStringList{"made"});
+        QCOMPARE(read.config.outputs, (QStringList{"made", "runs.txt"}));
     }
     void configurationRefusesBadValues_data() {
         QTest::addColumn<QByteArray>("text");
@@ -348,18 +378,21 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     // The approval holds every file Git does not ignore, also one that no command names, such as a
-    // module a script imports. Whether setup has to run again still follows what the steps name.
+    // module a script imports. A step can read any of them, so setup has to run again as well.
     void everyFileOfTheWorktreeIsApproved() {
         const Fixture f("version: 1\nsetup:\n  steps:\n    - run: sh scripts/prepare.sh\n");
         const auto unchanged = buildPlan(local(f));
         QVERIFY2(unchanged.ok(), qPrintable(unchanged.error));
         QCOMPARE(buildPlan(local(f)).digest, unchanged.digest);
+        QCOMPARE(buildPlan(local(f)).setupKey, unchanged.setupKey);
         QStringList digests{unchanged.digest};
+        QStringList keys{unchanged.setupKey};
         const auto changed = [&] {
             const auto plan = buildPlan(local(f));
-            if (!plan.ok() || digests.contains(plan.digest) || plan.setupKey != unchanged.setupKey)
+            if (!plan.ok() || digests.contains(plan.digest) || keys.contains(plan.setupKey))
                 return false;
             digests.append(plan.digest);
+            keys.append(plan.setupKey);
             return true;
         };
         QVERIFY(write(f.worktree + "/lib/helper.js", "one\n"));
@@ -380,6 +413,21 @@ class WorktreeSetupPlanTest final : public QObject {
         // What Git ignores is not in it.
         QVERIFY(write(f.worktree + "/runs.txt", "x\n"));
         QCOMPARE(buildPlan(local(f)).digest, digests.last());
+        QCOMPARE(buildPlan(local(f)).setupKey, keys.last());
+    }
+    // What setup makes is approved like any other file, but does not start setup again.
+    void anOutputIsApprovedButNoInputOfSetup() {
+        const Fixture f(
+            "version: 1\nsetup:\n  outputs:\n    - out\n  steps:\n    - run: mkdir out\n");
+        const auto before = buildPlan(local(f));
+        QVERIFY2(before.ok(), qPrintable(before.error));
+        QVERIFY(write(f.worktree + "/out/a.txt", "one\n"));
+        const auto after = buildPlan(local(f));
+        QVERIFY(after.digest != before.digest);
+        QCOMPARE(after.setupKey, before.setupKey);
+        // Only below the output itself, not what merely starts like it.
+        QVERIFY(write(f.worktree + "/output.txt", "one\n"));
+        QVERIFY(buildPlan(local(f)).setupKey != before.setupKey);
     }
     // What cannot be read file by file is not approved blindly.
     void aWorktreeThatCannotBeReadIsRefused() {
@@ -697,22 +745,23 @@ class WorktreeSetupPlanTest final : public QObject {
     }
     void whatSetupMadeOnARunnerCountsWhileItIsTheSame() {
         const Fixture f("version: 1\nsetup:\n  outputs:\n    - made\n  steps:\n"
-                        "    - run: |\n        echo setup >> runs.txt\n"
+                        "    - run: |\n        note setup\n"
                         "        mkdir -p made\n"
-                        "        [ -e made/tool ] || echo 'echo tool >> runs.txt' > made/tool\n"
+                        "        [ -e made/tool ] || echo 'note tool' > made/tool\n"
                         "    - run: sh made/tool\n"
-                        "build:\n  steps:\n    - run: |\n        echo build >> runs.txt\n"
+                        "build:\n  steps:\n    - run: |\n        note build\n"
                         "        sh made/tool\n"
-                        "        echo 'echo app >> runs.txt' >> go\n        sh go\n");
+                        "        echo 'note app' >> go\n        sh go\n");
+        const Tools tools(f);
         const auto plan = buildPlan(remote(f, true));
         QVERIFY2(plan.ok(), qPrintable(plan.error));
         QCOMPARE(plan.unsentOutputs, QStringList{"made"});
         const auto workspace = copyOf(f, "one");
         // A tool that was there before is not taken for the setup's own.
-        QVERIFY(write(workspace + "/made/tool", "echo planted >> runs.txt\n"));
+        QVERIFY(write(workspace + "/made/tool", "note planted\n"));
         const auto runsOf = [&] {
-            const auto all = QString::fromUtf8(read(workspace + "/runs.txt"));
-            QFile::remove(workspace + "/runs.txt");
+            const auto all = QString::fromUtf8(read(tools.log));
+            QFile::remove(tools.log);
             return all.split('\n', Qt::SkipEmptyParts);
         };
         const QStringList everything{"setup", "tool", "build", "tool", "app"};
@@ -725,7 +774,7 @@ class WorktreeSetupPlanTest final : public QObject {
         QCOMPARE(ran.progress.reused, 2);
         QCOMPARE(runsOf(), (QStringList{"build", "tool", "app"}));
         // Another tool since then means setting up again, from nothing.
-        QVERIFY(write(workspace + "/made/tool", "echo planted >> runs.txt\n"));
+        QVERIFY(write(workspace + "/made/tool", "note planted\n"));
         ran = run(plan, false, workspace);
         QCOMPARE(ran.progress.reused, 0);
         QCOMPARE(runsOf(), everything);
@@ -806,7 +855,7 @@ class WorktreeSetupPlanTest final : public QObject {
     // A link that finished setup made counts while it leads to the same place in the workspace.
     void aLinkTheSetupMadeOnARunnerCounts() {
         const Fixture f("version: 1\nsetup:\n  steps:\n"
-                        "    - run: echo link >> runs.txt; ln -sfn scripts made\n"
+                        "    - run: ln -sfn scripts made\n"
                         "    - run: cd made && sh ../made/prepare.sh\n"
                         "build:\n  steps:\n    - run: cd made && echo build >> ../runs.txt\n");
         const auto plan = buildPlan(remote(f, true));
@@ -979,7 +1028,7 @@ class WorktreeSetupPlanTest final : public QObject {
         QCOMPARE(QDir(state.path())
                      .entryList({".setup-state*"}, QDir::AllEntries | QDir::Hidden | QDir::System)
                      .size(),
-                 3);
+                 4);
     }
 
     void aConfigurationWithOnlyABuildCanBeBuilt() {
@@ -996,7 +1045,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void aFailedStepStopsTheRestAndIsWhereRetryStarts() {
-        Fixture f(QByteArray(configuration).replace("mkdir -p made", "[ -e go ] && mkdir made"));
+        Fixture f(QByteArray(configuration).replace("mkdir -p made", "[ -e made/go ]"));
         auto ran = run(buildPlan(local(f, true)));
         QCOMPARE(ran.code, 1);
         QCOMPARE(ran.progress.outcome, QStringLiteral("failed"));
@@ -1004,11 +1053,166 @@ class WorktreeSetupPlanTest final : public QObject {
         QCOMPARE(ran.progress.name, QStringLiteral("Install"));
         QCOMPARE(f.runs(), (QStringList{"prepare", "install"})); // no build
         QCOMPARE(localState(buildPlan(local(f))).completed, 1);
-        QVERIFY(write(f.worktree + "/go", ""));
+        QVERIFY(write(f.worktree + "/made/go", ""));
         ran = run(buildPlan(local(f, true)));
         QVERIFY2(ran.code == 0, ran.output);
         QCOMPARE(ran.progress.reused, 1);
         QCOMPARE(f.runs().mid(2), (QStringList{"install", "build"}));
+    }
+
+    // A step can read any file, so finished setup counts only while all of them are as it left
+    // them, whether or not a command names them or Git ignores them.
+    void aFileNoCommandNamesIsAnInput_data() {
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<QByteArray>("content"); // null removes it
+        QTest::newRow("tracked, changed") << "src/module.txt" << QByteArray("two\n");
+        QTest::newRow("tracked, removed") << "src/module.txt" << QByteArray();
+        QTest::newRow("new") << "src/other.txt" << QByteArray("new\n");
+        QTest::newRow("ignored, changed") << "kept.local" << QByteArray("two\n");
+        QTest::newRow("ignored, same content") << "kept.local" << QByteArray("one\n");
+        QTest::newRow("ignored, removed") << "kept.local" << QByteArray();
+        QTest::newRow("ignored, new") << "src/new.local" << QByteArray("new\n");
+        QTest::newRow("left by setup") << "left.local" << QByteArray("two\n");
+    }
+    void aFileNoCommandNamesIsAnInput() {
+        QFETCH(QString, path);
+        QFETCH(QByteArray, content);
+        const Fixture f(
+            QByteArray(configuration).replace("mkdir -p made", "mkdir -p made; leave left one"));
+        const Tools tools(f);
+        QVERIFY(write(f.repository + "/.git/info/exclude", "*.local\n"));
+        QVERIFY(write(f.worktree + "/src/module.txt", "one\n"));
+        QVERIFY(git(f.worktree, {"add", "src"}) && git(f.worktree, {"commit", "-qm", "module"}));
+        QVERIFY(write(f.worktree + "/kept.local", "one\n"));
+        const auto change = [&](const QString& root) {
+            const auto file = root + '/' + path;
+            return content.isNull() ? QFile::remove(file) : write(file, content);
+        };
+        const auto there = buildPlan(remote(f));
+        QVERIFY2(there.ok(), qPrintable(there.error));
+        const auto workspace = copyOf(f, "one");
+        QCOMPARE(run(buildPlan(local(f))).code, 0);
+        QVERIFY(localState(buildPlan(local(f))).complete());
+        QCOMPARE(run(buildPlan(local(f))).progress.reused, 2);
+        QVERIFY(change(f.worktree));
+        const auto plan = buildPlan(local(f));
+        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        QCOMPARE(localState(plan).completed, 0);
+        auto ran = run(plan);
+        QVERIFY2(ran.code == 0, ran.output);
+        QCOMPARE(ran.progress.reused, 0);
+        QCOMPARE(run(buildPlan(local(f))).progress.reused, 2);
+        // The same in a Runner's workspace.
+        QCOMPARE(run(there, false, workspace).code, 0);
+        QCOMPARE(run(there, false, workspace).progress.reused, 2);
+        QVERIFY(change(workspace));
+        ran = run(there, false, workspace);
+        QVERIFY2(ran.code == 0, ran.output);
+        QCOMPARE(ran.progress.reused, 0);
+    }
+    // Another commit with the same files is another input: a step can ask Git for it.
+    void anotherCommitSetsUpAgain() {
+        const Fixture f;
+        QCOMPARE(run(buildPlan(local(f))).code, 0);
+        QVERIFY(localState(buildPlan(local(f))).complete());
+        QVERIFY(git(f.worktree, {"commit", "-q", "--allow-empty", "-m", "next"}));
+        QCOMPARE(localState(buildPlan(local(f))).completed, 0);
+        QCOMPARE(run(buildPlan(local(f))).progress.reused, 0);
+    }
+    // What a build adds is its own. When it changes a file that setup left, setup runs again.
+    void aBuildMayAddFilesButNotChangeThoseOfSetup_data() {
+        QTest::addColumn<QByteArray>("build");
+        QTest::addColumn<bool>("counts");
+        QTest::newRow("adds") << QByteArray("leave app x") << true;
+        QTest::newRow("adds and fails") << QByteArray("leave app x; exit 3") << true;
+        QTest::newRow("changes") << QByteArray("leave left x") << false;
+        QTest::newRow("changes and fails") << QByteArray("leave left x; exit 3") << false;
+    }
+    void aBuildMayAddFilesButNotChangeThoseOfSetup() {
+        QFETCH(QByteArray, build);
+        QFETCH(bool, counts);
+        const Fixture f("version: 1\nsetup:\n  steps:\n"
+                        "    - run: leave left one\n"
+                        "build:\n  steps:\n    - run: |\n        " +
+                        build + '\n');
+        const Tools tools(f);
+        QVERIFY2(buildPlan(local(f, true)).ok(), qPrintable(buildPlan(local(f, true)).error));
+        QVERIFY(write(f.repository + "/.git/info/exclude", "*.local\n"));
+        const auto workspace = copyOf(f, "one");
+        for (int i = 0; i < 3; ++i) {
+            const int reused = i > 0 && counts ? 1 : 0;
+            QCOMPARE(localState(buildPlan(local(f))).completed, reused);
+            auto ran = run(buildPlan(local(f, true)));
+            QVERIFY2(ran.progress.step == 2, ran.output);
+            QCOMPARE(ran.progress.reused, reused);
+            ran = run(buildPlan(remote(f, true)), false, workspace);
+            QVERIFY2(ran.progress.step == 2, ran.output);
+            QCOMPARE(ran.progress.reused, reused);
+        }
+    }
+    // Where the files cannot all be told apart or followed, setup runs every time.
+    void whatCannotBeCheckedIsSetUpAgain_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::newRow("a link out of the worktree") << "link";
+        QTest::newRow("a name of two lines") << "lines";
+        QTest::newRow("a folder that cannot be read") << "folder";
+    }
+    void whatCannotBeCheckedIsSetUpAgain() {
+        QFETCH(QString, kind);
+        const Fixture f;
+        QVERIFY(write(f.repository + "/.git/info/exclude", "*.local\n"));
+        const auto workspace = copyOf(f, "one");
+        QStringList closed;
+        const auto open = qScopeGuard([&] {
+            for (const auto& path : closed)
+                QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        });
+        for (const auto& root : {f.worktree, workspace}) {
+            if (kind == "link") {
+                QVERIFY(QFile::link(f.root, root + "/out.local"));
+            } else if (kind == "lines") {
+                QVERIFY(write(root + "/a\nb.local", "x\n"));
+            } else {
+                QVERIFY(write(root + "/closed.local/a", "x\n"));
+                closed.append(root + "/closed.local");
+                QVERIFY(QFile::setPermissions(closed.constLast(), QFile::Permissions()));
+                if (QDir(closed.constLast()).isReadable())
+                    QSKIP("This account reads every folder.");
+            }
+        }
+        const auto here = buildPlan(local(f));
+        QVERIFY2(here.ok(), qPrintable(here.error));
+        for (int i = 0; i < 2; ++i) {
+            auto ran = run(here);
+            QVERIFY2(ran.code == 0, ran.output);
+            QCOMPARE(ran.progress.reused, 0);
+            QCOMPARE(localState(buildPlan(local(f))).completed, 0);
+            ran = run(buildPlan(remote(f)), false, workspace);
+            QVERIFY2(ran.code == 0, ran.output);
+            QCOMPARE(ran.progress.reused, 0);
+        }
+    }
+    // The list of files is what says that nothing changed: without the one setup left, nothing
+    // does.
+    void theListOfFilesIsPartOfTheProgress() {
+        const Fixture f;
+        QVERIFY(write(f.repository + "/.git/info/exclude", "*.local\n"));
+        const auto plan = buildPlan(local(f));
+        const auto list = localStatePath(plan.worktree) + ".files";
+        QCOMPARE(run(plan).code, 0);
+        QVERIFY(localState(plan).complete());
+        const auto kept = read(list);
+        QVERIFY(!kept.isEmpty());
+        QVERIFY(write(f.worktree + "/a.local", "x\n"));
+        for (const QByteArray& other : {QByteArray(), kept + "b 1 1 1.000000000 ./b.local\n"}) {
+            QVERIFY(write(list, other));
+            QCOMPARE(localState(plan).completed, 0);
+            QCOMPARE(run(plan).progress.reused, 0);
+        }
+        QVERIFY(QFile::remove(list));
+        QCOMPARE(localState(plan).completed, 0);
+        QCOMPARE(run(plan).progress.reused, 0);
+        QCOMPARE(run(plan).progress.reused, 2);
     }
 
     void anOutputTheSetupDidNotMakeFailsIt() {

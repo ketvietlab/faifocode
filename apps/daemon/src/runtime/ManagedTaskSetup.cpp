@@ -234,7 +234,7 @@ void ManagedTaskBridge::setupCommand(const QJsonObject& request, Done done) {
                     return;
                 }
                 if (type == "session.setup.start") {
-                    guard->startSetup(*plan, owner, payload, done);
+                    guard->startSetup(*plan, state, owner, payload, done);
                     return;
                 }
                 done(guard->setupPreview(*plan, state, current->stored.executionPolicy, context));
@@ -263,8 +263,9 @@ QJsonObject ManagedTaskBridge::setupPreview(const setup::SetupPlan& plan,
     return reply;
 }
 
-void ManagedTaskBridge::startSetup(const setup::SetupPlan& plan, const BackgroundTaskOwner& owner,
-                                   const QJsonObject& payload, Done done) {
+void ManagedTaskBridge::startSetup(const setup::SetupPlan& plan, const setup::SetupState& state,
+                                   const BackgroundTaskOwner& owner, const QJsonObject& payload,
+                                   Done done) {
     const auto& stored = host_->sessions_.constFind(owner.sessionId)->stored;
     const auto policy = stored.executionPolicy;
     if (policy != "ask" && policy != "full") {
@@ -272,8 +273,7 @@ void ManagedTaskBridge::startSetup(const setup::SetupPlan& plan, const Backgroun
         return;
     }
     const auto previewed = [&](QJsonObject refused) {
-        refused.insert("preview",
-                       setupPreview(plan, setup::localState(plan), policy, stored.contextRevision));
+        refused.insert("preview", setupPreview(plan, state, policy, stored.contextRevision));
         return refused;
     };
     if (!plan.ok()) {

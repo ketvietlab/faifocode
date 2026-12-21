@@ -213,10 +213,11 @@ class Planner final {
     // Every file Git does not ignore, whoever names it: what a tool finds by itself is approved
     // too.
     bool readContent() {
-        const WorktreeContent content = worktreeContent(plan_.worktree);
+        const WorktreeContent content = worktreeContent(plan_.worktree, plan_.config.outputs);
         if (!content.error.isEmpty())
             return refused(QStringLiteral("worktree_unconfirmed"), content.error);
         plan_.content = content.digest;
+        plan_.inputs = content.inputs;
         return true;
     }
     bool tooManyFiles() {

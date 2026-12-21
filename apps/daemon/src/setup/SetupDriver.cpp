@@ -8,6 +8,17 @@ QString quoted(QString text) {
     return u'\'' + text.replace(u'\'', QStringLiteral("'\\''")) + u'\'';
 }
 
+// `path` for find's -path, which reads a pattern.
+QString literal(const QString& path) {
+    QString text;
+    for (const QChar c : path) {
+        if (QStringLiteral("*?[]\\").contains(c))
+            text += u'\\';
+        text += c;
+    }
+    return text;
+}
+
 // POSIX sh. A marker starts on its own line whatever a command printed before it. Exit code 90
 // is the script's own refusal; its marker says why.
 constexpr char prelude[] = R"sh(
@@ -17,7 +28,9 @@ completed=0
 say() { printf '\n[faifocode setup %s] %s\n' "$tag" "$*"; }
 refuse() { say "$*"; exit 90; }
 draft=
+armed=
 trap '[ -z "$draft" ] || rm -f "$draft"; say "cancelled step=$step"; exit 143' TERM INT HUP
+trap settle EXIT
 sha() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi 2>/dev/null | cut -c1-64
 }
@@ -135,24 +148,78 @@ remove() {
   straight "$1" || refuse "directory $1"
   rm -rf "$root/$1" || refuse "changed $1"
 }
+# A step can read files that no command names, so finished setup counts only while all of them are
+# as it left them. `listing` has a line for every file that is no output, whether or not Git
+# ignores it: its number, size and time of change, which a program cannot set back. A `?` says that
+# they could not all be read, and never counts.
+nl='
+'
+case "$(stat -c %.9Z . 2>/dev/null)" in
+  *.?????????) flag=-c form='%i %s %.9Z %n' ;;
+  *) case "$(stat -f %Fc . 2>/dev/null)" in *.?????????) flag=-f form='%i %z %Fc %N' ;; *) flag= ;; esac ;;
+esac
+listing() {
+  { [ -n "$flag" ] && [ -z "$(walk -name "*$nl*" -print)" ] && walk -type d -print &&
+    walk ! -type d -exec stat "$flag" "$form" {} + || echo '?'; } 2>/dev/null | LC_ALL=C sort
+}
+# "$state.files" has them as setup left them (b), and those that steps of a later run added (m).
+base() { listing | LC_ALL=C sed 's/^/b /'; }
+since() {
+  { LC_ALL=C sed -n '/^b /p' "$state.files"; listing | LC_ALL=C sed 's/^/n /'; } | LC_ALL=C awk '
+    { line = substr($0, 3) }
+    /^b / { left[line] = 1; print; next }
+    (line in left) { delete left[line]; next }
+    { print "m " line }
+    END { for (line in left) exit 1 }'
+}
+proof() {
+  if [ ! -f "$state.files" ] || [ -L "$state.files" ] || LC_ALL=C grep -q '^[bm] ?$' "$state.files"; then
+    echo -
+  else
+    sum "$state.files"
+  fi
+}
+# What a link out of the root leads to is not listed, so with one nothing says it is the same.
+unchanged() {
+  [ -n "$files" ] && [ "$files" != - ] && [ "$files" = "$(proof)" ] &&
+    [ "$(LC_ALL=C sed 's/^..//' "$state.files" | LC_ALL=C sort | sha)" = "$(listing | sha)" ] &&
+    walk -type l -print | { while IFS= read -r path; do holds "${path#./}" || exit 1; done; }
+}
 # The draft is a new file of its own: nothing that was there before, such as a link, is written to.
-save() {
-  { [ ! -L "${state%/*}" ] && [ ! -d "$state" ] && draft=$(mktemp "$state.XXXXXXXX" 2>/dev/null); } || { draft=; say "unsaved"; return 0; }
-  { printf 'v4\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$(seen "$1")"
-    outputs | while IFS= read -r path; do
-      if holds "$path"; then printf 'output %s\n' "$path"; fi
-    done
-    unsent unsent_record
-    crossed crossed_record
-  } >"$draft" 2>/dev/null && mv -f "$draft" "$state" 2>/dev/null || { rm -f "$draft"; say "unsaved"; }
+store() {
+  into=$1
+  shift
+  { [ ! -L "${state%/*}" ] && [ ! -d "$into" ] && draft=$(mktemp "$state.XXXXXXXX" 2>/dev/null); } || { draft=; return 1; }
+  "$@" >"$draft" 2>/dev/null && mv -f "$draft" "$into" 2>/dev/null || { rm -f "$draft"; draft=; return 1; }
   draft=
 }
+progress() {
+  printf 'v5\n%s\n%s\n%s\n%s\n%s\n' "$key" "$host" "$1" "$(seen "$1")" "$(proof)"
+  outputs | while IFS= read -r path; do
+    if holds "$path"; then printf 'output %s\n' "$path"; fi
+  done
+  unsent unsent_record
+  crossed crossed_record
+}
+save() {
+  armed=
+  if store "$state.files" base && store "$state" progress "$1"; then armed=1; else say "unsaved"; fi
+}
+# However the run ends, what its other steps added does not undo setup. When they changed or removed
+# a file that setup left, the record stays as it was and no longer fits: setup runs again.
+settle() {
+  [ -n "$armed" ] || return 0
+  armed=
+  store "$state.files" since && store "$state" settled
+}
+settled() { LC_ALL=C sed "6s/.*/$(proof)/" "$state"; }
 finished() {
   completed=0
   evidence=
   [ -f "$state" ] && [ ! -L "$state" ] || return 0
   { IFS= read -r version; IFS= read -r saved; IFS= read -r machine; IFS= read -r count; IFS= read -r evidence
-    if [ "$version" = v4 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
+    IFS= read -r files
+    if [ "$version" = v5 ] && [ "$saved" = "$key" ] && [ "$machine" = "$host" ]; then
       case "$count" in ''|*[!0-9]*) ;; *) completed=$count ;; esac
       while IFS= read -r line; do
         case "$line" in "output "*) holds "${line#output }" || completed=0 ;; esac
@@ -160,6 +227,7 @@ finished() {
     fi
   } <"$state"
   [ "$completed" -le "$setups" ] && [ "$(seen "$completed")" = "$evidence" ] || completed=0
+  [ "$completed" = 0 ] || unchanged || completed=0
 }
 )sh";
 } // namespace
@@ -183,6 +251,15 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
     for (const QString& path : plan.config.outputs)
         outputs += QStringLiteral("; printf '%s\\n' ") + quoted(path);
     lines << outputs + QStringLiteral("; }");
+    // Below the root, all but Git's own files, the outputs and the progress.
+    QString walk = QStringLiteral("walk() { find . -path ./.git -prune -o ");
+    for (const QString& path : plan.config.outputs)
+        walk +=
+            QStringLiteral("-path %1 -prune -o ").arg(quoted(QStringLiteral("./") + literal(path)));
+    if (plan.remote())
+        walk +=
+            QStringLiteral("-path './%1*' -prune -o ").arg(QString::fromLatin1(remoteStatePath));
+    lines << walk + QStringLiteral("\"$@\"; }");
     lines << QStringLiteral("unsent() { :");
     for (const QString& path : plan.unsent) {
         QString approved = QStringLiteral("-");
@@ -226,11 +303,12 @@ QString driverScript(const SetupPlan& plan, const DriverOptions& options) {
             lines << QStringLiteral("[ ! -L \"$root/.faifocode\" ] && mkdir -p "
                                     "\"$root/.faifocode\" || refuse \"directory .faifocode\"");
         if (options.fresh)
-            lines << QStringLiteral("rm -f \"$state\"");
+            lines << QStringLiteral("rm -f \"$state\" \"$state.files\"");
         lines << QStringLiteral("finished") << QStringLiteral("crossed crossed_compare")
               << QStringLiteral("unsent unsent_compare")
               << QStringLiteral("say \"reused $completed/$setups\"")
-              << QStringLiteral("[ \"$completed\" != 0 ] || rm -f \"$state\"");
+              << QStringLiteral("if [ \"$completed\" != 0 ]; then armed=1; else rm -f \"$state\" "
+                                "\"$state.files\"; fi");
     }
     if (plan.remote()) {
         // Links first, parents before what is below them: the rest is then where its name says.

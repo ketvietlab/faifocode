@@ -62,14 +62,25 @@ Runner.
    `on_completion: notify`: a person asked for it, and no agent turn starts.
 
 6. **Finished setup steps are evidence for one place.** The script records the number of finished
-   steps under a key of the setup's commands, files, outputs and worktree identity, with the
+   steps under a key of the setup's commands, files, outputs and worktree identity, the commit and
+   the content of every file Git does not ignore, without what is below an output. With it go the
    machine, the outputs that were there, and a digest of every path the finished steps' commands
-   can name. The key leaves out what setup may make itself; the digest is taken after a step, so
-   an ignored script that changes later is not taken for done. The record is drafted in a new
+   can name.
+
+   A step can also read a file that no command names and Git ignores. So beside the record is a
+   list of every other file below the root, outputs left out: inode, size, change time to the
+   nanosecond and path. The change time is used since a program cannot set it back. The list is
+   taken after a step and compared before finished steps are skipped. At the end of a run, files
+   that later steps added join it; when a later step changed or removed a file that setup left, the
+   list stays as it was, no longer fits, and setup runs again. What cannot be listed, or a link that
+   leads out of the root, never counts: without evidence setup runs again. Hashing every ignored
+   file was rejected, since build output can be many gigabytes.
+
+   The record and the list are each drafted in a new
    file with an unpredictable name and moved into place, so a link in a snapshot is never written
-   through. Here that is a file in the worktree's git directory, which goes with the worktree; on
-   a Runner it is a file in the workspace that Runner keeps for the worktree. Another key, machine
-   or digest, or a missing output starts over, and an output counts only when it is really below
+   through. Here they are in the worktree's git directory, which goes with the worktree; on a
+   Runner they are in the workspace that Runner keeps for the worktree. Another key, machine, digest
+   or list, or a missing output starts over, and an output counts only when it is really below
    the root. Build and test are never skipped.
 
    A Runner's workspace also keeps files of earlier runs that no snapshot replaces. The script
@@ -99,11 +110,17 @@ Runner.
   link takes out of it. The job's script resolves a path that is not there yet through the nearest
   place on its way that is.
   Approved commands have the access of the account that runs them; on this machine this is not a
-  sandbox. Whether local setup should run in an operating-system sandbox that only lets it write
-  to the worktree, the temporary folder and named tool caches is left open: it would stop setups
-  that write to caches such as `~/.npm` unless those are listed.
-- Whether setup must run again still follows the files the steps name, not the whole worktree, so
-  a change elsewhere asks for approval again without discarding finished setup.
+  sandbox. On macOS nothing this repository ships can enforce it: Seatbelt (`sandbox-exec`) is
+  deprecated, and App Sandbox helpers, a virtual machine and Endpoint Security need entitlements or
+  another package, as [ADR 0127](0127-daemon-background-tasks.md) found for managed jobs. Whether
+  to take one of those up is a product decision left open. An enforced local setup would also stop
+  setups that write to caches such as `~/.npm` unless those are listed.
+- Any change to the worktree outside the outputs both asks for approval again and discards finished
+  setup. That sets up more often than some repositories need, and never skips setup on files it was
+  not run on. Declaring outputs is how a repository narrows it.
+- Finished setup says nothing about what is outside the worktree: installed tools, caches in the
+  home folder, the environment and the network. Nor does it see an ignored file that somebody edits
+  while setup runs, or what changed below an output. Run every setup step again is for those.
 - Trying a job again names that job, and the daemon uses the worktree recorded with it. Only the
   conversation that started it may, and only while the same worktree exists.
 - A conversation has no daemon session before its first message, so it cannot run a setup until
