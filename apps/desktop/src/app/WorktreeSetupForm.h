@@ -36,7 +36,7 @@ class WorktreeSetupScroll final : public QScrollArea {
                                                      : layout->sizeHint().height();
         return {wide, tall};
     }
-    [[nodiscard]] QSize minimumSizeHint() const override { return {280, 120}; }
+    [[nodiscard]] QSize minimumSizeHint() const override { return {280, 64}; }
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override {

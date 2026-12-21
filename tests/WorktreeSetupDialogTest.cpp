@@ -1,4 +1,5 @@
 #include "app/WorktreeSetupDialog.h"
+#include "FaifoAppearance.h"
 #include "FaifoBanner.h"
 #include "FaifoDialog.h"
 #include "FaifoTextArea.h"
@@ -9,6 +10,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QLabel>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QtTest>
@@ -170,6 +172,36 @@ class WorktreeSetupDialogTest final : public QObject {
         QVERIFY(!sent.value("client_request_id").toString().isEmpty());
         QCOMPARE(started_, 1);
         QTRY_VERIFY(!window_->findChild<faifo::Dialog*>("worktreeSetupDialog"));
+    }
+
+    // A larger interface in the same window scrolls: the buttons stay in the card and the
+    // approval can be reached.
+    void everyZoomStepKeepsTheApprovalReachable() {
+        auto& appearance = faifo::Appearance::instance();
+        const auto restore =
+            qScopeGuard([&appearance, zoom = appearance.zoom()] { appearance.setZoom(zoom); });
+        Daemon daemon;
+        open(daemon);
+        button("worktreeSetupHere")->click();
+        auto* dialog = find<faifo::Dialog>(*window_, "worktreeSetupDialog");
+        auto* scroll = dialog->card()->findChild<QScrollArea*>();
+        QVERIFY(scroll);
+        for (const qreal zoom : {0.8, 1.0, 1.25, 1.5}) {
+            appearance.setZoom(zoom);
+            QTest::qWait(80);
+            const auto card = dialog->card()->rect();
+            for (const auto* name : {"worktreeSetupStart", "worktreeSetupCancel"}) {
+                auto* footer = button(name);
+                QVERIFY2(
+                    card.contains(QRect(footer->mapTo(dialog->card(), QPoint()), footer->size())),
+                    qPrintable(QStringLiteral("%1 at %2").arg(name).arg(zoom)));
+            }
+            auto* read = button("worktreeSetupRead");
+            scroll->ensureWidgetVisible(read);
+            const QRect seen(read->mapTo(scroll->viewport(), QPoint()), read->size());
+            QVERIFY2(scroll->viewport()->rect().contains(seen), qPrintable(QString::number(zoom)));
+            QVERIFY(scroll->horizontalScrollBar()->maximum() == 0);
+        }
     }
 
     void aRunnerIsChosenByItsLabelAndABusyPoolWaits() {
