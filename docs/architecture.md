@@ -698,8 +698,10 @@ is available in Open content and from its transcript card. A row also carries `r
 GitHub's answer had them; a missing field means it is not known. `read_at` is when GitHub was asked,
 in ms. A snapshot whose last read lacks those facts for any row is `stale`; an open pull request
 whose conflict GitHub has not worked out yet is one. `checks_verified` then says that every state
-and check was read, and the list shows no pause. A checkout's pull request that one read could not
-get keeps its row while GitHub lists it for the checkout's commit.
+and check was read, and the list shows no pause. A pull request that one read could not
+get keeps its row while it is still linked. `unanswered` names the linked ones (`repository`,
+`number`) that a `stale` snapshot has no row of, and `head_commit` is the commit a conversation's
+checkout is at; a row that is neither shown nor named, or is of another commit, is gone.
 
 `apps/desktop/src/attention` lists what waits for the user
 ([2026-12-22](decisions/2026-12-22-desktop-attention.md)). `AttentionModel` projects one machine's

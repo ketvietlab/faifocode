@@ -208,6 +208,11 @@ foreach(attention_test IN ITEMS model board page)
         attention/Attention${attention_initial}${attention_rest}Test.cpp)
     target_link_libraries(${attention_target} PRIVATE Qt6::Test faifocode_desktop_shell)
 endforeach()
+# The Engine's GitHub reads together with the desktop that follows them.
+faifocode_add_gui_test(faifocode_attention_pull_request_reads_tests
+    attention/AttentionPullRequestReadsTest.cpp)
+target_link_libraries(faifocode_attention_pull_request_reads_tests PRIVATE
+    Qt6::Test faifocode_desktop_shell faifocode_daemon_core)
 faifocode_add_gui_test(faifocode_failed_jobs_tests attention/FailedJobsTest.cpp)
 target_link_libraries(faifocode_failed_jobs_tests PRIVATE Qt6::Test faifocode_ai)
 

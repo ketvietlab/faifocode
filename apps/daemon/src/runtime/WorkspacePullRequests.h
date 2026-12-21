@@ -45,9 +45,10 @@ struct Link final {
 // the one in `previous` changes nothing.
 [[nodiscard]] QJsonArray keepKnown(const QJsonArray& previous, QJsonArray rows);
 [[nodiscard]] QJsonArray mergeRows(const QJsonArray& previous, const QJsonArray& updates);
-// The snapshot after a read, given the one before it. A read that could not start keeps every
-// row, as stale. One that could not read some of a checkout's pull requests keeps the rows of
-// those alone, while the checkout is at the commit they were read at.
+// The snapshot after a read, given the one before it. A read that could not start keeps the rows,
+// as stale. One that could not read some pull requests keeps the rows of those alone. Neither
+// keeps a row of a commit that the checkout has left. `unanswered` then names the linked pull
+// requests without a row, so that a reader can tell one that was not read from one that is gone.
 [[nodiscard]] QJsonObject settleRead(const QJsonObject& previous, QJsonObject result);
 [[nodiscard]] QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& links,
                                            const QStringList& queried, const QJsonArray& rows);

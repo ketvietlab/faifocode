@@ -79,8 +79,12 @@ read that got the checks but not the review, the conflict or the comments: its s
 and the team monitor, which reads checks alone, does not turn it `current`. GitHub works a conflict
 out in the background, so an open pull request with an unknown one is such a read. `checks_verified`
 says that the state and checks were read all the same, which is all the pull request list shows.
-When only some of a checkout's pull requests could be read, the others keep their last row, as
-stale, while GitHub still lists them for the checkout's commit.
+A pull request that a read could not get keeps its last row, as stale, while it is still linked: a
+checkout's while GitHub lists it for the checkout's commit, a team's while a task records it. A
+`stale` snapshot names the linked ones it has no row of as `unanswered`, and a checkout's snapshot
+says which commit it is at (`head_commit`), also when GitHub could not be asked. So an empty answer
+that was verified is not taken for one that read nothing: the page drops what is no longer linked
+and every row of a commit the checkout has left, also after the Engine started again.
 
 ### A failed job is answered by its replacement only
 

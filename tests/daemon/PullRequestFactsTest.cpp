@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "PullRequestCheckout.h"
 #include "runtime/TeamPullRequestBatch.h"
 #include "runtime/WorkspacePullRequests.h"
 #include "teams/TeamCoordinator.h"
@@ -6,23 +7,16 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
-#include <QTemporaryDir>
 #include <QTimeZone>
 #include <QtTest>
 
 using namespace faifocode::daemon;
+using namespace faifocode::daemon::fixtures;
 
 namespace {
 
 const QString url = QStringLiteral("https://github.com/octo/widgets/pull/4");
 const QDateTime readAt = QDateTime::fromMSecsSinceEpoch(2000, QTimeZone::UTC);
-
-QJsonObject comment(const QString& at, const bool own = false) {
-    return {{"createdAt", at}, {"viewerDidAuthor", own}};
-}
-
-QJsonObject nodes(const QJsonArray& values) { return {{"nodes", values}}; }
 
 teams::PullRequestFact parsed(QJsonObject node) {
     node.insert("url", url);
@@ -42,109 +36,6 @@ QJsonObject row(const QString& head, const QJsonObject& more = {}) {
         result.insert(it.key(), it.value());
     return result;
 }
-
-#ifndef Q_OS_WIN
-// A checkout of branch `work` and a `gh` that answers from files: the pull requests of the
-// branch, each one's state and checks, and the batch with reviews, conflicts and comments. A file
-// that is missing is a request that failed.
-class Checkout final {
-  public:
-    Checkout() {
-        git({"init", "-q", "-b", "work"});
-        git({"remote", "add", "origin", "https://github.com/octo/widgets.git"});
-        commit();
-        QFile gh(directory_.filePath("gh"));
-        if (!gh.open(QIODevice::WriteOnly))
-            return;
-        gh.write(R"sh(#!/bin/sh
-dir="$(dirname "$0")"
-case "$1 $2" in
-  'pr list') cat "$dir/list.json" ;;
-  'pr view') cat "$dir/view-${3##*/}.json" ;;
-  'api graphql') cat "$dir/graphql.json" ;;
-  *) echo '{"workflow_runs":[]}' ;;
-esac
-)sh");
-        gh.close();
-        gh.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
-    }
-
-    void commit() {
-        git({"commit", "-q", "--allow-empty", "-m", "Work"});
-        head = git({"rev-parse", "HEAD"}).trimmed();
-    }
-
-    // The branch's pull requests at its present commit; `failing` ones cannot be read.
-    void list(const QList<int>& numbers, const QList<int>& failing = {}) {
-        QJsonArray found;
-        for (const int number : numbers) {
-            auto info = facts(number, head);
-            info.insert("isCrossRepository", false);
-            found.append(info);
-            auto view = facts(number, head);
-            view.insert("statusCheckRollup", QJsonArray{QJsonObject{{"status", "COMPLETED"},
-                                                                    {"conclusion", "SUCCESS"}}});
-            const QString file = QStringLiteral("view-%1.json").arg(number);
-            if (failing.contains(number))
-                QFile::remove(directory_.filePath(file));
-            else
-                write(file, QJsonDocument(view));
-        }
-        write("list.json", QJsonDocument(found));
-    }
-
-    // What the batch says of #4 at a commit.
-    void review(const QString& commit, const QString& mergeable) {
-        auto node = facts(4, commit);
-        node.insert("reviewDecision", "CHANGES_REQUESTED");
-        node.insert("mergeable", mergeable);
-        node.insert("comments", nodes({comment("2026-12-20T10:00:00Z")}));
-        write("graphql.json",
-              QJsonDocument(
-                  QJsonObject{{"data", QJsonObject{{"repository", QJsonObject{{"p0", node}}}}}}));
-    }
-
-    [[nodiscard]] QJsonObject read() const {
-        return workspace_pull_requests::read(directory_.path(), {}, nullptr,
-                                             directory_.filePath("gh"));
-    }
-
-    QString head;
-
-  private:
-    static QJsonObject facts(const int number, const QString& commit) {
-        return {{"url", QStringLiteral("https://github.com/octo/widgets/pull/%1").arg(number)},
-                {"state", "OPEN"},
-                {"title", "Work"},
-                {"isDraft", false},
-                {"headRefName", "work"},
-                {"headRefOid", commit},
-                {"baseRefName", "main"}};
-    }
-    void write(const QString& name, const QJsonDocument& document) const {
-        QFile file(directory_.filePath(name));
-        if (file.open(QIODevice::WriteOnly))
-            file.write(document.toJson());
-    }
-    QString git(const QStringList& arguments) const {
-        QProcess process;
-        process.start("git", QStringList{"-C", directory_.path(), "-c", "user.name=Test", "-c",
-                                         "user.email=test@example.com"} +
-                                 arguments);
-        process.waitForFinished();
-        return QString::fromUtf8(process.readAllStandardOutput());
-    }
-
-    QTemporaryDir directory_;
-};
-
-QList<int> numbersOf(const QJsonObject& snapshot) {
-    QList<int> numbers;
-    for (const auto& row : snapshot.value("rows").toArray())
-        numbers.append(row.toObject().value("number").toInt());
-    return numbers;
-}
-#endif
 
 } // namespace
 
@@ -300,7 +191,7 @@ class PullRequestFactsTest final : public QObject {
         checkout.review(checkout.head, "CONFLICTING");
         const auto known = settleRead({}, checkout.read());
         QCOMPARE(known.value("freshness").toString(), QStringLiteral("current"));
-        QVERIFY(!known.contains("unread"));
+        QVERIFY(!known.contains("unanswered"));
 
         checkout.review(checkout.head, "UNKNOWN");
         const auto pending = settleRead(known, checkout.read());
@@ -351,7 +242,8 @@ class PullRequestFactsTest final : public QObject {
             QCOMPARE(numbersOf(kept), (QList<int>{4, 5}));
             QCOMPARE(kept.value("freshness").toString(), QStringLiteral("stale"));
             QVERIFY(!kept.contains("checks_verified"));
-            QVERIFY(!kept.contains("unread"));
+            // Every linked pull request has a row, so none is named as not read.
+            QCOMPARE(kept.value("unanswered"), QJsonValue(QJsonArray{}));
             const auto index = failing - 4;
             QCOMPARE(kept.value("rows").toArray().at(index),
                      both.value("rows").toArray().at(index));

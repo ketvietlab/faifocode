@@ -28,8 +28,10 @@ constexpr int readMs = 12000;
 constexpr QLatin1String partialFacts("partial_facts");
 // Set beside `partialFacts` when every pull request's state and checks were read all the same.
 constexpr QLatin1String checksVerified("checks_verified");
-// The checkout's pull requests that GitHub gave no answer about; settleRead takes it out.
-constexpr QLatin1String unreadLinks("unread");
+// The linked pull requests a `stale` snapshot has no row of: they are not read, not gone.
+constexpr QLatin1String unansweredLinks("unanswered");
+// The commit a conversation's checkout was at when it was read.
+constexpr QLatin1String checkoutHead("head_commit");
 
 bool validHead(const QString& head) {
     static const QRegularExpression sha(QStringLiteral(R"(\A[0-9a-f]{40}\z)"));
@@ -45,6 +47,13 @@ QString repoFromRoute(const QString& route) {
 QString rowKey(const QJsonObject& row) {
     return row.value("repository").toString().toLower() + u'#' +
            QString::number(row.value("number").toInteger());
+}
+
+QSet<QString> rowKeys(const QJsonArray& rows) {
+    QSet<QString> keys;
+    for (const auto& row : rows)
+        keys.insert(rowKey(row.toObject()));
+    return keys;
 }
 
 // What GitHub said of a pull request; null when it was not asked or gave no whole answer.
@@ -77,6 +86,32 @@ bool anyLacksFacts(const QJsonArray& rows) {
 QString linkKey(const Link& link) {
     const QString route = TeamPullRequestStreams::route(link.url);
     return route.isEmpty() ? link.url : route;
+}
+
+// The links `unread` tells of, as the snapshot names them.
+template <typename Unread> QJsonArray namedLinks(const QList<Link>& links, Unread unread) {
+    QJsonArray named;
+    for (const auto& link : links) {
+        const QString route = TeamPullRequestStreams::route(link.url);
+        const QJsonObject entry{{"repository", repoFromRoute(route)},
+                                {"number", QUrl(route).path().section(u'/', -1).toLongLong()}};
+        if (!route.isEmpty() && unread(route, rowKey(entry)) && !named.contains(entry))
+            named.append(entry);
+    }
+    return named;
+}
+
+QString headOf(const QString& checkout) {
+    const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
+    return head && validHead(head->trimmed()) ? head->trimmed() : QString{};
+}
+
+// A checkout that could not be read is still at a commit, and rows of another one are not its own.
+QJsonObject withoutRows(const QString& freshness, const QString& head) {
+    QJsonObject snapshot{{"freshness", freshness}};
+    if (!head.isEmpty())
+        snapshot.insert(checkoutHead, head);
+    return snapshot;
 }
 
 QString ciState(const teams::PullRequestFact& fact, qint64 number) {
@@ -211,7 +246,7 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
     if (!checkout.isEmpty()) {
         const auto discovered = discover(checkout, cancelled, program);
         if (!discovered)
-            return {{"freshness", "unavailable"}};
+            return withoutRows(QStringLiteral("unavailable"), headOf(checkout));
         links = *discovered;
     }
 
@@ -253,13 +288,13 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
             it->commentTimes = known->commentTimes;
         }
     }
+    const QString head = checkout.isEmpty() ? QString{} : headOf(checkout);
     if (!checkout.isEmpty() && !links.isEmpty()) {
-        const auto head = team_git::output(checkout, {"rev-parse", "--verify", "HEAD"});
         const auto branch =
             team_git::output(checkout, {"symbolic-ref", "--quiet", "--short", "HEAD"});
-        if (!head || !branch || head->trimmed() != links.front().pinnedHead ||
+        if (!branch || head != links.front().pinnedHead ||
             branch->trimmed() != links.front().branch)
-            return {{"freshness", "loading"}};
+            return withoutRows(QStringLiteral("loading"), head);
     }
     const auto rows = project(pinned, facts, readAt);
     QSet<QString> expected;
@@ -274,16 +309,17 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
         snapshot.insert(partialFacts, true);
     if (partial && !missing)
         snapshot.insert(checksVerified, true);
-    // The checkout still has these; an answer that no longer matches it ended the link instead.
-    if (!checkout.isEmpty()) {
-        QJsonArray unread;
-        for (const auto& link : std::as_const(links))
-            if (answerFor(facts, link.url) == nullptr)
-                unread.append(
-                    QJsonObject{{"repository", repoFromRoute(link.url)},
-                                {"number", QUrl(link.url).path().section(u'/', -1).toLongLong()},
-                                {"head_commit", link.pinnedHead}});
-        snapshot.insert(unreadLinks, unread);
+    if (!head.isEmpty())
+        snapshot.insert(checkoutHead, head);
+    // A checkout's link that was answered and has no row ended: it no longer matches. A team's
+    // is recorded on a task and stays linked.
+    if (missing) {
+        const auto read = rowKeys(rows);
+        snapshot.insert(unansweredLinks,
+                        namedLinks(links, [&](const QString& route, const QString& key) {
+                            return checkout.isEmpty() ? !read.contains(key)
+                                                      : answerFor(facts, route) == nullptr;
+                        }));
     }
     return snapshot;
 }
@@ -376,30 +412,39 @@ QJsonArray mergeRows(const QJsonArray& previous, const QJsonArray& updates) {
 }
 
 QJsonObject settleRead(const QJsonObject& previous, QJsonObject result) {
-    const auto known = previous.value("rows").toArray();
+    const auto before = previous.value("rows").toArray();
+    const QString head = result.value(checkoutHead).toString();
+    QJsonArray known;
+    for (const auto& row : before)
+        if (head.isEmpty() || row.toObject().value("head_commit") == head)
+            known.append(row);
+
     if (!result.contains("rows")) {
+        if (!previous.contains("rows"))
+            return result;
+        // What the last read verified still holds, also that there was no pull request.
+        result.insert("rows", known);
+        result.insert(unansweredLinks, previous.value(unansweredLinks).toArray());
         if (!known.isEmpty())
-            result = {{"rows", known}, {"freshness", "stale"}};
+            result.insert("freshness", "stale");
         return result;
     }
-    const auto unread = result.take(unreadLinks);
-    auto rows = keepKnown(known, result.value("rows").toArray());
-    if (unread.isArray()) {
-        QHash<QString, QJsonValue> heads;
-        for (const auto& link : unread.toArray())
-            heads.insert(rowKey(link.toObject()), link.toObject().value("head_commit"));
-        QJsonArray kept;
-        for (const auto& value : known) {
-            const auto row = value.toObject();
-            const auto head = heads.constFind(rowKey(row));
-            if (head != heads.cend() && *head == row.value("head_commit"))
-                kept.append(row);
-        }
-        rows = mergeRows(kept, rows);
-    } else if (result.value("freshness") == QStringLiteral("stale")) {
-        rows = mergeRows(known, rows);
-    }
+
+    const auto unanswered = rowKeys(result.value(unansweredLinks).toArray());
+    QJsonArray kept;
+    for (const auto& row : std::as_const(known))
+        if (unanswered.contains(rowKey(row.toObject())))
+            kept.append(row);
+    const auto rows = mergeRows(kept, keepKnown(before, result.value("rows").toArray()));
     result.insert("rows", rows);
+    if (result.contains(unansweredLinks)) {
+        const auto shown = rowKeys(rows);
+        QJsonArray left;
+        for (const auto& link : result.value(unansweredLinks).toArray())
+            if (!shown.contains(rowKey(link.toObject())))
+                left.append(link);
+        result.insert(unansweredLinks, left);
+    }
     return result;
 }
 
@@ -423,7 +468,15 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
                 {"freshness", "current"}};
 
     auto result = snapshot;
-    result.insert("rows", mergeRows(snapshot.value("rows").toArray(), rows));
+    const auto merged = mergeRows(snapshot.value("rows").toArray(), rows);
+    result.insert("rows", merged);
+    const auto shown = rowKeys(merged);
+    const auto left = namedLinks(
+        links, [&shown](const QString&, const QString& key) { return !shown.contains(key); });
+    if (left.isEmpty())
+        result.remove(unansweredLinks);
+    else
+        result.insert(unansweredLinks, left);
     if (rows.size() < requested.size() || snapshot.isEmpty()) {
         result.insert("freshness", "stale");
         result.remove(checksVerified);

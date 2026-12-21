@@ -10,6 +10,46 @@
 
 namespace faifocode::attention {
 
+namespace {
+
+// The rows after an answer. A snapshot has `rows`, also when it has none to show: what it leaves
+// out is gone, unless it names it as `unanswered`. The Engine may have started after `before` was
+// read and then knows less. Rows of a commit the checkout has left are dropped in any case.
+QList<WorkspacePullRequest> settled(const QList<WorkspacePullRequest>& before,
+                                    const QJsonObject& reply, const bool current) {
+    const auto rows = readWorkspacePullRequests(reply.value(QStringLiteral("rows")).toArray());
+    if (current)
+        return rows;
+    const auto names = [](const QString& repository, const qint64 number) {
+        return [&repository, number](const WorkspacePullRequest& row) {
+            return row.number == number &&
+                   row.repository.compare(repository, Qt::CaseInsensitive) == 0;
+        };
+    };
+    const QString head = reply.value(QStringLiteral("head_commit")).toString();
+    const auto unanswered = reply.value(QStringLiteral("unanswered"));
+    // An older Engine names nothing: its empty stale answer may be one that read nothing.
+    const bool keepsAll =
+        !reply.contains(QStringLiteral("rows")) || (!unanswered.isArray() && rows.isEmpty());
+    const auto links = unanswered.toArray();
+    auto result = rows;
+    for (const auto& row : before) {
+        if ((!head.isEmpty() && row.head != head) ||
+            std::ranges::any_of(rows, names(row.repository, row.number)))
+            continue;
+        const bool unread = std::any_of(links.cbegin(), links.cend(), [&](const auto& value) {
+            const auto link = value.toObject();
+            const QString repository = link.value(QStringLiteral("repository")).toString();
+            return names(repository, link.value(QStringLiteral("number")).toInteger())(row);
+        });
+        if (keepsAll || unread)
+            result.append(row);
+    }
+    return result;
+}
+
+} // namespace
+
 PullRequestTracker::PullRequestTracker(QObject* parent)
     : QObject(parent), timer_(new QTimer(this)) {
     clock_.start();
@@ -134,16 +174,14 @@ void PullRequestTracker::accept(const QString& key, const quint64 request, const
         return;
     followed->pending = false;
     const QString freshness = reply.value(QStringLiteral("freshness")).toString();
-    const auto rows = readWorkspacePullRequests(reply.value(QStringLiteral("rows")).toArray());
     const QList<WorkspacePullRequest> before = followed->rows;
     const bool wasStale = followed->stale;
     const bool loading = error.isEmpty() && freshness == QStringLiteral("loading");
-    if (error.isEmpty() && (freshness == QStringLiteral("current") || !rows.isEmpty())) {
-        followed->rows = rows;
-        followed->stale = freshness != QStringLiteral("current") && !loading;
-    } else if (!loading) {
-        followed->stale = true;
-    }
+    const bool current = error.isEmpty() && freshness == QStringLiteral("current");
+    if (error.isEmpty())
+        followed->rows = settled(before, reply, current);
+    if (!loading)
+        followed->stale = !current;
     followed->due = now() + (loading                                          ? kLoadingMs
                              : followed->scope.kind == QStringLiteral("team") ? kTeamMs
                                                                               : kCheckoutMs);
