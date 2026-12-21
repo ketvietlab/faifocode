@@ -117,7 +117,7 @@ void capture(QWidget& window, const QString& name) {
     for (const auto mode :
          {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
         const bool light = mode == faifocode::ThemeManager::Mode::Light;
-        faifocode::ThemeManager theme;
+        faifocode::ThemeManager theme(*qApp);
         theme.setMode(mode);
         QTest::qWait(120);
         window.grab().save(QStringLiteral("%1/%2-%3.png").arg(dir, name, light ? "light" : "dark"));

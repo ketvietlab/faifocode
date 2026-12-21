@@ -79,7 +79,7 @@ struct Fixture {
         bool ok = git(repository, {"init", "-q"}) &&
                   write(repository + "/scripts/prepare.sh", "echo prepare >> runs.txt\n") &&
                   write(repository + "/lock.txt", "one\n") &&
-                  write(repository + "/.gitignore", "made\nruns.txt\n");
+                  write(repository + "/.gitignore", "made\nruns.txt\ngo\n");
         if (!config.isEmpty())
             ok = ok && write(repository + "/.faifocode/worktree.yaml", config);
         ok = ok && git(repository, {"add", "-A"}) && git(repository, {"commit", "-qm", "base"}) &&

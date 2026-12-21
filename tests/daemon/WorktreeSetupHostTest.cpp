@@ -220,8 +220,9 @@ class WorktreeSetupHostTest final : public QObject {
         QCOMPARE(l.approve().value("error_code").toString(), QStringLiteral("setup_running"));
         // Changed while it waited: it needs another approval, and the next one gets its turn.
         QVERIFY(write(second + "/scripts/prepare.sh", "echo swapped >> runs.txt\n"));
-        QVERIFY(write(third + "/go", ""));
-        QVERIFY(write(l.f.worktree + "/go", ""));
+        // A folder: a file that a command names would be a change of its own.
+        QVERIFY(QDir(third).mkdir("go"));
+        QVERIFY(QDir(l.f.worktree).mkdir("go"));
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 15000);
         QTRY_COMPARE_WITH_TIMEOUT(l.state("second"), QStringLiteral("failed"), 15000);
         QCOMPARE(l.job("second").value("reason").toString(), QStringLiteral("setup_changed"));

@@ -1,4 +1,4 @@
-// ADR 2026-12-22 on-demand worktree setup: preview, start and status of a worktree's setup, and
+// ADR 2026-12-22 (worktree setup on demand): preview, start and status of a worktree's setup, and
 // the check of the approved facts at the moment a job gets its slot or its Runner.
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QSysInfo>
 
@@ -54,11 +55,15 @@ bool ManagedTaskBridge::isSetupCommand(const QString& type) {
 // for seven days, and only a person opening the setup asks.
 QJsonObject ManagedTaskBridge::latestSetup(const QString& worktree) const {
     QSqlQuery query(ledger_.database());
-    query.prepare("SELECT task_id FROM managed_jobs WHERE kind='process' AND "
+    query.prepare("SELECT task_id FROM managed_jobs WHERE "
                   "json_extract(record,'$.execution.worktree_setup.worktree')=? "
                   "ORDER BY sequence DESC LIMIT 1");
     query.addBindValue(worktree);
-    if (!query.exec() || !query.next())
+    if (!query.exec()) {
+        qWarning("The setup jobs could not be read: %s", qPrintable(query.lastError().text()));
+        return {};
+    }
+    if (!query.next())
         return {};
     const auto id = query.value(0).toString();
     query.finish();

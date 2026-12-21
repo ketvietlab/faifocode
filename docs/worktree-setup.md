@@ -45,7 +45,7 @@ test:
 | `version` | Required. `1` is the only version. |
 | `timeout_minutes` | The whole run, waiting included. 1 to 1440; 120 when left out. |
 | `setup.files` | Files that decide whether a finished setup still counts, such as a lock file. A change asks for approval again and sets up again. |
-| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, and runs again when one is gone later. |
+| `setup.outputs` | What setup makes. Setup fails when one is missing at its end, and runs again when one is gone later. List a file here when a step makes it, a command names it and Git does not ignore it: otherwise its appearance counts as a change and setup starts over. |
 | `setup.steps`, `build.steps`, `test.steps` | Commands in order. Build and test are optional and run only when chosen. |
 | `run` | Required. One command, or several lines with <code>&#124;</code>. It runs with `/bin/sh -e`. |
 | `name` | Shown while it runs; the command's first line when left out. |
