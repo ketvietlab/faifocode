@@ -37,6 +37,8 @@ preparation. When the checkout settles, waiting messages get the first opportuni
 Compaction then rechecks the original turn, thread and context, and drops the request if any
 of them changed. Each eligible candidate that is skipped logs one
 `post_turn_compaction_skipped` reason without conversation data.
+The usage popover of a team leader's Codex or Claude conversation names this compaction
+("Compacts after a turn that ends above 150K tokens") instead of leaving it to the provider.
 
 Provider-native auto-compaction and its configured limits (ADR 0021) continue to apply.
 The `idle_compaction` setting controls only the timer based on prompt cache lifetime.

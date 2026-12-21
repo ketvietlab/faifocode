@@ -219,6 +219,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void hiddenConversationReferenceTakesNoKeyFocus();
     void agentMentionsCompleteConversations();
     void teamMemberHeaderHasNoRole();
+    void leaderUsageNamesPostTurnCompaction();
     void composerNamesTheTeamsProviderSwitch();
     void headerKeepsTitleAndBranchOnly_data();
     void headerKeepsTitleAndBranchOnly();

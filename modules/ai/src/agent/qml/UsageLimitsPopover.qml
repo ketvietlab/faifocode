@@ -16,6 +16,21 @@ Popup {
     // Account-scoped rows: [{ id, label, usedPercent, resetsAt, available }].
     property var limitRows: []
     property bool claude: false
+    // FaifoCode compacts this conversation after a turn that ends above
+    // postTurnCompactionTokens (a team leader's, ADR 0139); the daemon holds the same number.
+    property bool compactsAfterLargeTurns: false
+    readonly property int postTurnCompactionTokens: 150000
+    readonly property string compactionText: {
+        const percent = Number(contextUsage.autoCompactPercent)
+        const afterTurn = Math.round(postTurnCompactionTokens / 1000) + "K tokens"
+        if (percent > 0 && compactsAfterLargeTurns)
+            return "Compacts automatically at " + Math.round(percent) + "% and after a turn above " + afterTurn
+        if (percent > 0)
+            return "Compacts automatically at " + Math.round(percent) + "%"
+        if (compactsAfterLargeTurns)
+            return "Compacts after a turn that ends above " + afterTurn
+        return "Context compaction is managed by the provider"
+    }
     property var sessionUsage: ({})
     property var accountUsage: ({})
     signal accountRefreshRequested()
@@ -178,10 +193,9 @@ Popup {
                         spacing: FaifoTheme.px(8, FaifoTheme.zoom)
                         Text {
                             Layout.fillWidth: true
-                            text: Number(root.contextUsage.autoCompactPercent) > 0
-                                  ? "Compacts automatically at "
-                                    + Math.round(Number(root.contextUsage.autoCompactPercent)) + "%"
-                                  : "Context compaction is managed by the provider"
+                            objectName: "contextCompactionText"
+                            text: root.compactionText
+                            wrapMode: Text.WordWrap
                             color: root.mutedColor
                             font.family: FaifoTheme.fontFamily
                             font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
