@@ -253,11 +253,15 @@ class MachineRichTranscriptTest final : public QObject {
     // know the worktree, and says why. The same file on this disk is never the one shown.
     void imagesAreReadFromTheMachine_data() {
         QTest::addColumn<bool>("overRelay");
-        QTest::newRow("ssh") << false;
-        QTest::newRow("relay") << true;
+        QTest::addColumn<bool>("moved");
+        QTest::newRow("ssh") << false << false;
+        QTest::newRow("relay") << true << false;
+        QTest::newRow("ssh, after a move") << false << true;
+        QTest::newRow("relay, after a move") << true << true;
     }
     void imagesAreReadFromTheMachine() {
         QFETCH(bool, overRelay);
+        QFETCH(bool, moved);
         QTemporaryDir disk;
         const QString local = disk.filePath("shot.png");
         QImage picture(8, 6, QImage::Format_RGB32);
@@ -273,8 +277,8 @@ class MachineRichTranscriptTest final : public QObject {
         bool verified = true;
         const auto base = overRelay ? relayHost(&verified) : sshHost();
         FakeMachineBackend machine("fp-1", overRelay ? Route::Relay : Route::Ssh);
-        machine.answer = [base, local, data](const FakeMachineBackend::Call& call,
-                                             QJsonObject* result, QString* error) {
+        machine.answer = [base, local, data, moved](const FakeMachineBackend::Call& call,
+                                                    QJsonObject* result, QString* error) {
             base(call, result, error);
             const auto image = [&](qint64 cursor, const QString& path) {
                 return completed(call.sessionId, cursor,
@@ -282,12 +286,15 @@ class MachineRichTranscriptTest final : public QObject {
                                   {"id", QString("view-%1").arg(cursor)},
                                   {"path", path}});
             };
-            if (call.operation == "transcriptWindow")
-                *result = {{"events", QJsonArray{turnEvent(call.sessionId, 1, "user.message",
-                                                           {{"text", "Look"}}),
-                                                 image(2, "shots/a.png"), image(3, local),
-                                                 image(4, "shots/large.png")}},
-                           {"snapshot_cursor", 4}};
+            if (call.operation == "transcriptWindow") {
+                QJsonArray events{turnEvent(call.sessionId, 1, "user.message", {{"text", "Look"}}),
+                                  image(2, "shots/a.png"), image(3, local),
+                                  image(4, "shots/large.png")};
+                if (moved)
+                    events.append(turnEvent(call.sessionId, 5, "conversation.context_changed",
+                                            {{"context_revision", 2}}));
+                *result = {{"events", events}, {"snapshot_cursor", events.size()}};
+            }
             if (call.operation == "readMedia" &&
                 call.request.value("path").toString() == "shots/a.png")
                 *result = {{"ok", true}, {"mime", "image/jpeg"}, {"data", data}};
@@ -309,6 +316,15 @@ class MachineRichTranscriptTest final : public QObject {
         const auto shown = [&](const QString& path) {
             return renderer->machineImage(mcp_media::machineImageSource(path));
         };
+        if (moved) {
+            // The history does not say which worktree these paths meant.
+            QTRY_VERIFY(!view.transcript()->rows().isEmpty());
+            for (const char* path : {"shots/a.png", "shots/large.png"})
+                QTRY_VERIFY(
+                    shown(path).value("reason").toString().contains("moved to another worktree"));
+            QVERIFY(shown("shots/a.png").value("source").toUrl().isEmpty());
+            return;
+        }
         QTRY_VERIFY(!shown("shots/a.png").value("source").toUrl().isEmpty());
         const QColor color =
             QImage(shown("shots/a.png").value("source").toUrl().toLocalFile()).pixelColor(2, 2);

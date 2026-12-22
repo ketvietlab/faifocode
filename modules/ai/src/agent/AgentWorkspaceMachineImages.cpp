@@ -59,9 +59,36 @@ void AgentWorkspaceView::retryMachineImages() {
         machineImages_->retry();
 }
 
+void AgentWorkspaceView::setExecutionContextSwitched(const bool switched) {
+    executionContextSwitched_ = switched;
+    machineCheckoutChanged();
+}
+
+void AgentWorkspaceView::machineCheckoutChanged() {
+    if (!onOtherMachine())
+        return;
+    const bool known = transcriptOnly() || !executionPath_.isEmpty();
+    const bool learned = known && !machineCheckoutKnown_;
+    machineCheckoutKnown_ = known;
+    if (!known)
+        return;
+    // Relay names worktrees by an opaque id, so only the other route knows where the agent runs.
+    const bool moved = machineImages()->setRoot(transcriptOnly() ? QString{} : executionPath_,
+                                                executionContextSwitched_);
+    if (moved || learned) {
+        ++machineImageRevision_;
+        emit machineImagesChanged();
+    }
+}
+
 QVariantMap AgentWorkspaceView::machineImage(const QString& source) {
-    // Relay names worktrees by an opaque id, so only this route knows where the agent runs.
-    machineImages()->setRoot(transcriptOnly() ? QString{} : executionPath());
+    // A path is read in the worktree the agent runs in, which the daemon names soon after the
+    // conversation opens; the one it was created in may be another.
+    if (!transcriptOnly() && executionPath_.isEmpty() &&
+        source.startsWith(QLatin1String(mcp_media::machineImagePrefix) + QStringLiteral("path/")))
+        return {{QStringLiteral("source"), QUrl{}},
+                {QStringLiteral("reason"), QString{}},
+                {QStringLiteral("loading"), true}};
     const auto image = machineImages()->image(source);
     return {{QStringLiteral("source"), image.file},
             {QStringLiteral("reason"), image.reason},

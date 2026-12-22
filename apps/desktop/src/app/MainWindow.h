@@ -614,6 +614,8 @@ class MainWindow final : public QMainWindow {
     void selectMachineGitWorktree(const QString& path);
     [[nodiscard]] QString machineGitUnavailableReason() const;
     [[nodiscard]] QString gitPathForWindow(const QString& path) const;
+    // Whether the Agent Workspace shows this worktree, by the window's own reading of paths.
+    [[nodiscard]] bool showsWorktree(const QString& path) const;
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.

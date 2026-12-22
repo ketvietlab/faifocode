@@ -158,6 +158,8 @@ class CodexAppServer final : public QObject {
     void setReady(bool ready);
     void setupProcessTransport();
     void setupDaemonTransport(remote::DaemonClient* machineDaemon = nullptr);
+    // A session's worktree: canonical on this computer, only cleaned for another one.
+    [[nodiscard]] QString sessionPath(const QString& path) const;
     void daemonCall(const QString& method, const QJsonObject& params, ResponseCallback callback);
     void refreshDaemonSessions();
     void readDaemonSessionCatalogPage(quint64 epoch, ResponseCallback callback);
@@ -214,6 +216,7 @@ class CodexAppServer final : public QObject {
     // Set for good by setupDaemonTransport(): a shared client that went away leaves the server
     // in daemon mode with no daemon, so its calls fail instead of starting a provider process.
     bool daemonMode_{false};
+    bool otherMachine_{false};
     struct DaemonSession final {
         QString cwd;
         qint64 contextRevision{1};

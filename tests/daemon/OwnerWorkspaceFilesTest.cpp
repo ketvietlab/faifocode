@@ -14,6 +14,11 @@
 #include <QUuid>
 #include <QtTest>
 
+#if !defined(Q_OS_WIN)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 using namespace faifocode::daemon;
 
 namespace {
@@ -382,6 +387,71 @@ class OwnerWorkspaceFilesTest final : public QObject {
             call("fs.write_abort", {{"path", file}, {"upload_id", first}}).value("ok").toBool());
         QVERIFY(!begin(after, {}).isEmpty());
     }
+
+#if !defined(Q_OS_WIN)
+    // #637: opening a pipe waits for its other end, which would stop the whole daemon.
+    void aPipeInPlaceOfAFileNeverBlocks() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString root = QFileInfo(directory.path()).canonicalFilePath();
+        const QString file = root + "/notes.txt";
+        const QByteArray before = "before\n";
+        const QByteArray after = "after\n";
+        QVERIFY(writeFile(file, before));
+        QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-q"}), 0);
+        // Through the daemon's own dispatcher, which answers one command after the other.
+        QTemporaryDir state(QDir::tempPath() + "/kp-fs-XXXXXX");
+        LocalJournal journal(state.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto call = [&](const QString& type, const QJsonObject& payload) {
+            return host.handleCommand(request(type, payload), "admin");
+        };
+        const auto registered = call("workspace.register", {{"path", root}});
+        QVERIFY2(registered.value("ok").toBool(),
+                 qPrintable(registered.value("error_message").toString()));
+        const auto base64 = [](const QByteArray& bytes) {
+            return QString::fromLatin1(bytes.toBase64());
+        };
+        const QString upload = call("fs.write_begin", {{"path", file},
+                                                       {"size", after.size()},
+                                                       {"sha256", sha256(after)},
+                                                       {"expected_sha256", sha256(before)}})
+                                   .value("upload_id")
+                                   .toString();
+        QVERIFY(!upload.isEmpty());
+        QVERIFY(call("fs.write_part", {{"path", file},
+                                       {"upload_id", upload},
+                                       {"offset", 0},
+                                       {"content_base64", base64(after)}})
+                    .value("ok")
+                    .toBool());
+
+        QVERIFY(QFile::remove(file));
+        QCOMPARE(::mkfifo(QFile::encodeName(file).constData(), 0600), 0);
+        // A regression ends the run here, rather than leaving it waiting without end.
+        ::alarm(20);
+        const auto committed = call("fs.write_commit", {{"path", file}, {"upload_id", upload}});
+        QCOMPARE(committed.value("error_code").toString(), QString("not_a_file"));
+        for (const char* type : {"fs.read", "fs.read_part"})
+            QVERIFY2(!call(type, {{"path", file}}).value("ok").toBool(), type);
+        QVERIFY(call("fs.stat", {{"path", file}}).value("sha256").toString().isEmpty());
+        const auto written = call("fs.write", {{"path", file},
+                                               {"content_base64", base64(after)},
+                                               {"expected_sha256", sha256(before)}});
+        QCOMPARE(written.value("error_code").toString(), QString("not_a_file"));
+        // The same for a pipe that takes the file's place after every check of the path.
+        QFile opened;
+        QVERIFY(!OwnerWorkspaceFiles::openRegular(file, &opened));
+        ::alarm(0);
+
+        // It still answers, and the pipe was left as it was.
+        const QString other = root + "/other.txt";
+        QVERIFY(writeFile(other, before));
+        QCOMPARE(call("fs.stat", {{"path", other}}).value("sha256").toString(), sha256(before));
+        QVERIFY(QFileInfo::exists(file) && !QFileInfo(file).isFile());
+        QCOMPARE(QDir(root).entryList(QDir::Files | QDir::Hidden), QStringList{"other.txt"});
+    }
+#endif
 
     void onlyTheLocalSocketReachesThem() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");

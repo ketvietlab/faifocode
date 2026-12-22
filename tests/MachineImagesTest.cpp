@@ -237,6 +237,110 @@ class MachineImagesTest final : public QObject {
         QCOMPARE(machine.reads.size(), MachineImages::maximumReads + 1);
     }
 
+    // #637: more images than are kept, all asked for before the machine answers any.
+    void neverKeepsMoreThanItsBound() {
+        Machine machine;
+        MachineImages images;
+        images.setReader(machine.reader());
+        images.setScope("c1");
+        images.setRoot("/srv/repo");
+        const auto source = [](int index) { return pathSource(QString("%1.png").arg(index)); };
+        const int asked = MachineImages::maximumKept + 5;
+        for (int index = 0; index < asked; ++index)
+            QCOMPARE(images.image(source(index)).loading(), index < MachineImages::maximumKept);
+        QVERIFY(images.image(source(asked)).reason.contains("Too many"));
+
+        // Drain the queue; the rows on screen ask again after each answer, as they do when drawn.
+        const QJsonObject red = reply(encoded(Qt::red, "JPEG"));
+        QTRY_VERIFY(!machine.reads.isEmpty());
+        for (int answered = 0; answered < machine.reads.size(); ++answered) {
+            QVERIFY2(answered < MachineImages::maximumKept, "an image shown was read again");
+            const auto answer = machine.reads.at(answered).reply;
+            answer(red, {});
+            for (int index = 0; index < asked; ++index)
+                (void)images.image(source(index));
+            QCoreApplication::processEvents();
+        }
+        QCOMPARE(machine.reads.size(), MachineImages::maximumKept);
+        QStringList files;
+        for (int index = 0; index < asked; ++index)
+            if (const QUrl file = images.image(source(index)).file; !file.isEmpty())
+                files.append(file.toLocalFile());
+        QCOMPARE(files.size(), MachineImages::maximumKept);
+        const QDir folder = QFileInfo(files.constFirst()).dir();
+        QCOMPARE(folder.entryList(QDir::Files).size(), MachineImages::maximumKept);
+
+        // Media stays kept for the next visit, yet gives way to what the next conversation shows.
+        const auto media = [](int index) {
+            return QString(mcp_media::machineImagePrefix) + "media/" +
+                   QString("%1").arg(index, 64, 16, QLatin1Char('0'));
+        };
+        images.setScope("c2");
+        QCOMPARE(folder.entryList(QDir::Files).size(), 0);
+        for (int index = 0; index < MachineImages::maximumKept; ++index)
+            QVERIFY(images.image(media(index)).loading());
+        const int before = machine.reads.size();
+        QTRY_VERIFY(machine.reads.size() > before);
+        for (int answered = before; answered < machine.reads.size(); ++answered) {
+            const auto answer = machine.reads.at(answered).reply;
+            answer(red, {});
+        }
+        QCOMPARE(folder.entryList(QDir::Files).size(), MachineImages::maximumKept);
+        images.setScope("c3");
+        for (int index = 0; index < 5; ++index)
+            QVERIFY(images.image(source(index)).loading());
+        QCOMPARE(folder.entryList(QDir::Files).size(), MachineImages::maximumKept - 5);
+    }
+
+    // #637: the agent moved from A to B and both hold a shot.png. The history does not say which
+    // one a relative path meant, so A's row never shows B's picture.
+    void aMovedAgentShowsNoRelativeImage() {
+        Machine machine;
+        AgentWorkspaceView view;
+        view.setHostName("build-node");
+        view.setMachineImageReader(machine.reader());
+        view.setActivePath("/srv/a");
+        view.resetMessages({}, "c1");
+        const auto shown = [&view](const QString& path) {
+            return view.machineImage(pathSource(path));
+        };
+        // Nothing is read before the daemon has named the checkout the agent runs in.
+        QVERIFY(shown("shot.png").value("loading").toBool());
+        QTest::qWait(20);
+        QVERIFY(machine.reads.isEmpty());
+
+        QSignalSpy changed(&view, &AgentWorkspaceView::machineImagesChanged);
+        view.setExecutionBranch("a", "/srv/a", 1);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(shown("shot.png").value("loading").toBool());
+        QTRY_COMPARE(machine.reads.size(), 1);
+        machine.reads.at(0).reply(reply(encoded(Qt::red, "JPEG")), {});
+        QVERIFY(redAt(shown("shot.png").value("source").toUrl()));
+        QVERIFY(shown("late.png").value("loading").toBool());
+        QTRY_COMPARE(machine.reads.size(), 2);
+
+        const int revision = view.machineImageRevision();
+        view.setExecutionBranch("b", "/srv/b", 2);
+        QVERIFY(view.machineImageRevision() > revision);
+        machine.reads.at(1).reply(reply(encoded(Qt::blue, "JPEG")), {});
+        for (const char* path : {"shot.png", "late.png"}) {
+            QVERIFY(shown(path).value("source").toUrl().isEmpty());
+            QVERIFY(shown(path).value("reason").toString().contains("moved to another worktree"));
+        }
+        const QString markdown = view.renderChatMarkdown("![the shot](shot.png)", "m1");
+        QVERIFY(imagesIn(markdown).isEmpty());
+        QVERIFY2(markdown.contains("moved to another worktree"), qPrintable(markdown));
+        // A full path names its worktree: A's is refused and B's is read.
+        QVERIFY(shown("/srv/a/shot.png").value("reason").toString().contains("outside"));
+        QCOMPARE(machine.reads.size(), 2);
+        QVERIFY(shown("/srv/b/shot.png").value("loading").toBool());
+        QTRY_COMPARE(machine.reads.size(), 3);
+
+        // Back in A the history still mixes both, so the reason stays.
+        view.setExecutionBranch("a", "/srv/a", 3);
+        QVERIFY(!shown("shot.png").value("reason").toString().isEmpty());
+    }
+
     // Rows built for another machine name its files and never one of this disk.
     void rowsOfAnotherMachineNameNoLocalFile() {
         const QJsonObject view{{"type", "imageView"}, {"id", "v1"}, {"path", shot_}};
@@ -268,6 +372,7 @@ class MachineImagesTest final : public QObject {
         view.setMachineImageReader(machine.reader());
         view.setActivePath(root_);
         view.resetMessages({}, "c1");
+        view.setExecutionBranch("main", root_);
         QVERIFY(view.onOtherMachine());
         QCOMPARE(view.messageBaseUrl().scheme(), QStringLiteral("faifocode-machine"));
 
@@ -323,6 +428,7 @@ class MachineImagesTest final : public QObject {
         AgentWorkspaceView view;
         view.setHostName("build-node");
         view.setActivePath(root_);
+        view.setExecutionBranch("main", root_);
         const QString shown = view.renderChatMarkdown(source, "m1");
         QVERIFY2(imagesIn(shown).isEmpty(), qPrintable(shown));
     }

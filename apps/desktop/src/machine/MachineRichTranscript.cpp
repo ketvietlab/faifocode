@@ -5,8 +5,10 @@
 #include "agent/DaemonTranscriptProjection.h"
 #include "machine/MachineConversationSession.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode {
@@ -23,6 +25,20 @@ bool sameKeys(const QVariantList& left, qsizetype leftStart, const QVariantList&
         if (keyOf(left.at(leftStart + index)) != keyOf(right.at(rightStart + index)))
             return false;
     return true;
+}
+
+// Whether the agent has moved to another worktree since the conversation began. Each prompt and
+// each move carries the revision of its worktree, so the loaded events tell.
+bool movedWorktree(const QJsonArray& events) {
+    return std::any_of(events.cbegin(), events.cend(), [](const QJsonValue& value) {
+        const QJsonObject event = value.toObject();
+        return event.value(QLatin1String("event_type")) ==
+                   QLatin1String("conversation.context_changed") ||
+               event.value(QLatin1String("payload"))
+                       .toObject()
+                       .value(QLatin1String("context_revision"))
+                       .toInteger() > 1;
+    });
 }
 
 } // namespace
@@ -68,6 +84,7 @@ void MachineRichTranscript::show(MachineConversationSession* session) {
     if (session == nullptr) {
         sync({}, {});
     } else {
+        view_->setExecutionContextSwitched(movedWorktree(session->transcript().events()));
         const QString scope = session->machineId() + QLatin1Char('\n') + session->sessionId();
         sync(scope, agent_message::daemonWindowMessages(
                         {{QStringLiteral("events"), session->transcript().events()}},

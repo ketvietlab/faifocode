@@ -850,6 +850,61 @@ class MachineEndToEndTest final : public QObject {
                                   QFileInfo(second).canonicalFilePath(), patience);
         QCOMPARE(agent->repositoryName(), QStringLiteral("second"));
 
+        // #637: a folder of This Mac may give two of the machine's worktrees one place here. The
+        // window still tells them apart, and a turn in one adds nothing to the other. This
+        // machine shares the disk, so the alias is made once its daemon has read both.
+        const QString secondPath = QFileInfo(second).canonicalFilePath();
+        const auto startTurn = [&](const QString& path, const QString& prompt) {
+            const auto started = std::make_shared<Started>();
+            backend->startTurn(
+                {}, -1, {{"worktree_path", path}, {"prompt", prompt}},
+                [started](const QJsonObject&, const QString& error) { *started = {true, error}; });
+            return QTest::qWaitFor([started] { return started->done; }, patience) &&
+                   started->error.isEmpty();
+        };
+        const auto openRow = [&](const QString& title) {
+            return QTest::qWaitFor(
+                [&] {
+                    for (auto* candidate : remote->findChildren<faifo::SidebarRow*>()) {
+                        if (!candidate->isVisibleTo(remote) || candidate->text() != title)
+                            continue;
+                        QTest::mouseClick(candidate, Qt::LeftButton);
+                        return true;
+                    }
+                    return false;
+                },
+                patience);
+        };
+        const auto shows = [&](const QString& text) {
+            const auto* model = agent->messageModel();
+            for (int index = 0; index < model->sourceCount(); ++index)
+                if (model->source(index).value("text").toString().contains(text))
+                    return true;
+            return false;
+        };
+        QVERIFY(startTurn(secondPath, QStringLiteral("in the second")));
+        QVERIFY(openRow(QStringLiteral("in the second")));
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), secondPath, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(shows("in the second"), patience);
+        QVERIFY(QDir().rename(secondPath, secondPath + "-moved"));
+        QVERIFY(QFile::link(worktree, secondPath));
+        QCOMPARE(QFileInfo(secondPath).canonicalFilePath(), worktree);
+
+        QVERIFY(startTurn(worktree, QStringLiteral("in the first")));
+        QTRY_VERIFY_WITH_TIMEOUT(sidebarTitles(*remote).contains(QStringLiteral("in the first")),
+                                 patience);
+        QTest::qWait(500);
+        QCOMPARE(agent->activePath(), secondPath);
+        QVERIFY(shows("in the second") && !shows("in the first"));
+        QVERIFY(openRow(QStringLiteral("in the first")));
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(shows("in the first"), patience);
+        QVERIFY(!shows("in the second"));
+        QVERIFY(openRow(QStringLiteral("in the second")));
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), secondPath, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(shows("in the second"), patience);
+        QVERIFY(!shows("in the first"));
+
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));
         QCOMPARE(windows.machineWindow(machineId), remote.data());

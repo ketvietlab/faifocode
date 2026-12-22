@@ -67,6 +67,8 @@ void MachineImages::setScope(const QString& scope) {
     if (scope == scope_)
         return;
     scope_ = scope;
+    // Nothing of the conversation that was left is on screen any more, so all of it may make room.
+    announced_ = announcedBefore_ = clock_;
     // What is still queued belongs to the conversation that was left; a file may change while
     // it is away, and a failure may have passed.
     for (const auto& [waitingKey, request] : std::exchange(waiting_, {}))
@@ -79,16 +81,18 @@ void MachineImages::setScope(const QString& scope) {
     }
 }
 
-void MachineImages::setRoot(const QString& root) {
+bool MachineImages::setRoot(const QString& root, const bool moved) {
     const QString clean = root.isEmpty() ? QString{} : QDir::cleanPath(root);
-    if (clean == root_)
-        return;
+    if (clean == root_ && moved == moved_)
+        return false;
     root_ = clean;
+    moved_ = moved;
     // A relative path means another file now. A read in flight still answers for the old one.
     const auto keys = entries_.keys();
     for (const QString& entryKey : keys)
         if (entries_[entryKey].byPath)
             forget(entryKey);
+    return true;
 }
 
 MachineImages::Image MachineImages::image(const QString& source) {
@@ -125,6 +129,9 @@ MachineImages::Image MachineImages::image(const QString& source) {
             if (!path.startsWith(root_ + u'/'))
                 return refused(reasonFor(QStringLiteral("invalid_path")));
             path = path.mid(root_.size() + 1);
+        } else if (moved_) {
+            return refused(tr("The agent moved to another worktree, so it is not known which one "
+                              "this image is from."));
         } else {
             path = QDir::cleanPath(path);
         }
@@ -135,8 +142,9 @@ MachineImages::Image MachineImages::image(const QString& source) {
     } else {
         return refused(tr("Image unavailable"));
     }
+    if (!makeRoom())
+        return refused(tr("Too many images are shown at once."));
     entries_.insert(entryKey, entry);
-    trim();
     start(entryKey, request);
     return {};
 }
@@ -209,7 +217,7 @@ void MachineImages::finish(const QString& entryKey, const quint64 read, const QJ
     if (reason.isEmpty())
         reason = store(entryKey, reply, &*entry);
     entry->image.reason = reason;
-    emit changed();
+    announce();
 }
 
 QString MachineImages::store(const QString& entryKey, const QJsonObject& reply, Entry* entry) {
@@ -279,7 +287,7 @@ void MachineImages::retry() {
     }
     // The rows ask again when they draw.
     if (any)
-        emit changed();
+        announce();
 }
 
 void MachineImages::forget(const QString& entryKey) {
@@ -291,17 +299,24 @@ void MachineImages::forget(const QString& entryKey) {
     QFile::remove(path);
 }
 
-void MachineImages::trim() {
-    while (entries_.size() > maximumKept) {
+bool MachineImages::makeRoom() {
+    while (entries_.size() >= maximumKept) {
         auto oldest = entries_.cend();
+        // Dropping an image a row still shows would only have that row load it again, without end.
         for (auto it = entries_.cbegin(); it != entries_.cend(); ++it)
-            if (it->read == 0 && !it->image.loading() &&
+            if (!it->image.loading() && it->used <= announcedBefore_ &&
                 (oldest == entries_.cend() || it->used < oldest->used))
                 oldest = it;
         if (oldest == entries_.cend())
-            return;
-        forget(oldest.key());
+            return false;
+        forget(QString(oldest.key()));
     }
+    return true;
+}
+
+void MachineImages::announce() {
+    announcedBefore_ = std::exchange(announced_, clock_);
+    emit changed();
 }
 
 } // namespace faifocode

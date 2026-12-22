@@ -108,12 +108,11 @@ QJsonObject OwnerFileParts::read(const QString& path, const QJsonObject& payload
     const QFileInfo entry(path);
     if (entry.isDir())
         return failed("is_directory", "This is a folder.");
-    // A pipe or a device would block the daemon.
     if (!entry.isFile())
         return failed("not_found", "The file no longer exists.");
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return failed("unreadable", file.errorString());
+    QFile file;
+    if (!OwnerWorkspaceFiles::openRegular(path, &file))
+        return failed("unreadable", "The file could not be read.");
     if (file.size() > OwnerWorkspaceFiles::maximumFileBytes)
         return failed("too_large", tooLarge());
     const QString revision = revisionOf(file);

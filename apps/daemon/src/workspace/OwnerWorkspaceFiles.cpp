@@ -7,6 +7,12 @@
 #include <QJsonArray>
 #include <QSaveFile>
 
+#if !defined(Q_OS_WIN)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace faifocode::daemon {
 namespace {
 
@@ -50,6 +56,25 @@ OwnerWorkspaceFiles::OwnerWorkspaceFiles(const QStringList& roots) {
         if (!canonical.isEmpty() && !roots_.contains(canonical))
             roots_.append(canonical);
     }
+}
+
+bool OwnerWorkspaceFiles::openRegular(const QString& path, QFile* file) {
+#if defined(Q_OS_WIN)
+    file->setFileName(path);
+    return QFileInfo(path).isFile() && file->open(QIODevice::ReadOnly);
+#else
+    // Judged on the open file: the path may be replaced after any earlier look at it.
+    const int descriptor =
+        ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (descriptor < 0)
+        return false;
+    struct ::stat status{};
+    if (::fstat(descriptor, &status) == 0 && S_ISREG(status.st_mode) &&
+        file->open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle))
+        return true;
+    ::close(descriptor);
+    return false;
+#endif
 }
 
 bool OwnerWorkspaceFiles::handles(const QString& type) {
@@ -125,23 +150,23 @@ QJsonObject OwnerWorkspaceFiles::stat(const QString& path) const {
                        {"directory", entry.isDir()},
                        {"size", entry.isDir() ? 0 : entry.size()}};
     if (entry.isFile() && entry.size() <= maximumFileBytes) {
-        QFile file(path);
-        if (file.open(QIODevice::ReadOnly))
+        QFile file;
+        if (openRegular(path, &file))
             result.insert("sha256", sha256(file.readAll()));
     }
     return result;
 }
 
 QJsonObject OwnerWorkspaceFiles::read(const QString& path) const {
-    QFile file(path);
     if (!QFileInfo(path).isFile())
         return failed("not_found", "The file no longer exists.");
+    QFile file;
+    if (!openRegular(path, &file))
+        return failed("unreadable", "The file could not be read.");
     if (file.size() > maximumPartBytes)
         return failed("too_large", QStringLiteral("Files larger than %1 KiB open from a Linux "
                                                   "machine only in an updated FaifoCode.")
                                        .arg(maximumPartBytes / 1024));
-    if (!file.open(QIODevice::ReadOnly))
-        return failed("unreadable", file.errorString());
     const QByteArray bytes = file.read(maximumPartBytes + 1);
     if (bytes.size() > maximumPartBytes)
         return failed("too_large", "The file grew past the size limit while it was read.");
@@ -163,12 +188,14 @@ QJsonObject OwnerWorkspaceFiles::replace(const QString& path, const QByteArray& 
     const QFileInfo entry(path);
     if (entry.isDir())
         return failed("is_directory", "A folder has this name.");
+    if (entry.exists() && !entry.isFile())
+        return failed("not_a_file", "A pipe or a device has this name, so it was not saved.");
     if (request.value("create_only").toBool() && entry.exists())
         return failed("exists", "An item with this name already exists.");
     if (request.contains("expected_sha256")) {
         // Saving over what someone else wrote since the editor read the file loses their work.
-        QFile current(path);
-        const bool readable = entry.size() <= maximumFileBytes && current.open(QIODevice::ReadOnly);
+        QFile current;
+        const bool readable = openRegular(path, &current) && current.size() <= maximumFileBytes;
         if (!readable || sha256(current.readAll()) != request.value("expected_sha256").toString())
             return failed("conflict", "The file changed on the machine after it was opened.");
     }

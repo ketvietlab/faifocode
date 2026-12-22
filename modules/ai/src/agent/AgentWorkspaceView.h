@@ -262,9 +262,13 @@ class AgentWorkspaceView final : public QWidget {
             executionCheckoutChanged();
         if (!path.isEmpty())
             executionContextSwitched_ = revision > 1;
+        machineCheckoutChanged();
         emit executionBranchChanged();
         emit presentationStateChanged();
     }
+    // For a transcript whose route does not name the worktree: the agent has moved to another
+    // one, so a relative path in the history has no verified source.
+    void setExecutionContextSwitched(bool switched);
     [[nodiscard]] bool folderPresent(const QString& path) const;
     [[nodiscard]] bool executionFolderPresent() const;
     QString executionPath() const {
@@ -972,11 +976,13 @@ class AgentWorkspaceView final : public QWidget {
     // another machine's.
     [[nodiscard]] QString worktreePath(const QString& path) const;
     [[nodiscard]] MachineImages* machineImages();
+    void machineCheckoutChanged();
     [[nodiscard]] QString machineImageName(const QUrl& source) const;
     [[nodiscard]] bool machineImageFile(const QUrl& file) const;
     [[nodiscard]] QString machineMarkdown(const QString& source);
     MachineImages* machineImages_{nullptr};
     int machineImageRevision_{0};
+    bool machineCheckoutKnown_{false};
     QString hostName_;
     bool restoring_{false};
     // Keep status indicators static to avoid a continuous Qt Quick render loop.

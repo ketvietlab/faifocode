@@ -43,19 +43,22 @@ namespace {
 constexpr int legacyRestoreReplayBatchSize = 16;
 constexpr int restoreReplayBatchSize = 128;
 
-QString normalizedLocalPath(const QString& path) {
-    if (path.isEmpty()) {
+} // namespace
+
+QString CodexAppServer::sessionPath(const QString& path) const {
+    if (path.isEmpty())
         return {};
-    }
+    // ADR 0144: a path on another machine is never resolved against this disk.
+    if (otherMachine_)
+        return QDir::cleanPath(path);
     const QFileInfo info(path);
     const QString canonical = info.canonicalFilePath();
     return QDir::cleanPath(canonical.isEmpty() ? info.absoluteFilePath() : canonical);
 }
 
-} // namespace
-
 void CodexAppServer::setupDaemonTransport(remote::DaemonClient* machineDaemon) {
     daemonMode_ = true;
+    otherMachine_ = machineDaemon != nullptr;
     if (machineDaemon != nullptr) {
         // Another machine's client: its route set it up and owns it (ADR 0144).
         daemon_ = machineDaemon;
@@ -120,7 +123,7 @@ CodexAppServer::~CodexAppServer() {
 
 void CodexAppServer::prioritizeDaemonRestore(const QString& worktreePath,
                                              const QString& sessionId) {
-    daemonRestorePriorityPath_ = normalizedLocalPath(worktreePath);
+    daemonRestorePriorityPath_ = sessionPath(worktreePath);
     daemonRestorePrioritySession_ = sessionId;
     reorderDaemonRestoreQueue();
     restoreNextDaemonSession();
@@ -327,8 +330,7 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
                     fork.options = source->options;
                 fork.options.insert(QStringLiteral("provider"),
                                     result.value(QStringLiteral("adapter")));
-                fork.cwd =
-                    normalizedLocalPath(result.value(QStringLiteral("worktree_path")).toString());
+                fork.cwd = sessionPath(result.value(QStringLiteral("worktree_path")).toString());
                 fork.generation = result.value(QStringLiteral("session_generation")).toInteger(1);
                 // The copied transcript is read through the transcript window when it is shown.
                 fork.cursor = result.value(QStringLiteral("last_event_cursor")).toInteger();
@@ -661,8 +663,7 @@ void CodexAppServer::refreshDaemonSessions() {
                         ++it;
                 }
             }
-            session.cwd =
-                normalizedLocalPath(stored.value(QStringLiteral("worktree_path")).toString());
+            session.cwd = sessionPath(stored.value(QStringLiteral("worktree_path")).toString());
             session.contextRevision = stored.value("context_revision").toInteger(1);
             const auto effective = stored.value("effective").toObject();
             if (!effective.isEmpty()) {

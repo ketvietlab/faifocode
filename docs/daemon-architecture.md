@@ -800,6 +800,9 @@ paths are listed and writes are allowed.
   replaces the file atomically (`QSaveFile`) only while it still has
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
+- **Regular files only.** A file is opened without waiting and checked on the open
+  descriptor, so a pipe or a device that takes its place, even before
+  `fs.write_commit`, is refused (`not_a_file` for a save) and never stops the daemon.
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
   on Linux).
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists

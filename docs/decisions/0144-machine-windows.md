@@ -182,9 +182,16 @@ hold a different file at the same path, so nothing resolves such a path here.
   refused with the reason.
 - **Transcript images.** Rows carry a `faifocode-machine-image:` source instead
   of a file URL. `MachineImages` reads each through `session.media.read` into an
-  owner-only temporary folder: four reads at a time, 300 kept, bytes checked by
-  decoding them. While it loads, or when it cannot be shown, the slot says so.
-  Reads that failed for want of the connection start again when it returns.
+  owner-only temporary folder: four reads at a time, bytes checked by decoding
+  them. At most 300 are kept, counting those still loading; the least recently
+  shown one makes room, and when all are on screen the next slot says so. While
+  an image loads, or when it cannot be shown, the slot says why. Reads that
+  failed for want of the connection start again when it returns.
+- **Moved worktrees.** The daemon reads a relative path in the worktree the
+  agent runs in now, and the history does not say which one an older path meant.
+  Once a conversation has moved, a relative image is refused with that reason,
+  as a relative link already is. A full path inside the current worktree is
+  still read.
 - **Markdown.** Images are rewritten to those cached files before the text is
   parsed. The parsed document is then checked, and a message that still names
   another image shows links instead.

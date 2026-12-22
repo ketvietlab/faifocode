@@ -3,8 +3,6 @@
 #include "DaemonClient.h"
 #include "SessionCatalogReader.h"
 
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QTimer>
 #include <algorithm>
@@ -55,10 +53,7 @@ void CodexAppServer::discoverDaemonSessions() {
                     if (id.isEmpty() || path.isEmpty() || daemonSessions_.contains(id))
                         continue;
                     DaemonSession session;
-                    const QFileInfo info(path);
-                    session.cwd = QDir::cleanPath(info.canonicalFilePath().isEmpty()
-                                                      ? info.absoluteFilePath()
-                                                      : info.canonicalFilePath());
+                    session.cwd = sessionPath(path);
                     session.generation = stored.value("session_generation").toInteger(1);
                     session.contextRevision = stored.value("context_revision").toInteger(1);
                     const auto effective = stored.value("effective").toObject();

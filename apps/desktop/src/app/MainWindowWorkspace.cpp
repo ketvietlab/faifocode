@@ -274,6 +274,10 @@ void MainWindow::requestCurrentFileDiff() {
 
 void MainWindow::openFileDiff(const QString& filePath) { requestFileDiff(filePath); }
 
+bool MainWindow::showsWorktree(const QString& path) const {
+    return gitPathForWindow(path) == gitPathForWindow(agentWorkspace_->activePath());
+}
+
 void MainWindow::openTranscriptFile(const QString& path, bool diff) {
     pendingTranscriptDiff_.clear();
     if (machine_.isRemote()) {

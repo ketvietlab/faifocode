@@ -40,8 +40,10 @@ class MachineImages final : public QObject {
     // The conversation shown. Images read by path are read again on the next visit.
     void setScope(const QString& scope);
     // The worktree the agent runs in, which the daemon reads paths relative to. Empty when the
-    // route does not name it (Relay): only relative paths can be read then.
-    void setRoot(const QString& root);
+    // route does not name it (Relay): only relative paths can be read then. Once the agent
+    // `moved` to another worktree, a relative path in the history does not say which one it
+    // meant, so it is refused. Returns whether anything changed.
+    bool setRoot(const QString& root, bool moved = false);
 
     // `source` starts with mcp_media::machineImagePrefix. An image not asked for yet starts to
     // load, and changed() follows.
@@ -73,16 +75,23 @@ class MachineImages final : public QObject {
     void finish(const QString& key, quint64 read, const QJsonObject& reply, const QString& error);
     [[nodiscard]] QString store(const QString& key, const QJsonObject& reply, Entry* entry);
     void forget(const QString& key);
-    void trim();
+    // Makes room for one more entry. False when everything kept is loading or on screen.
+    [[nodiscard]] bool makeRoom();
+    // changed(), after which the rows on screen ask for their images again.
+    void announce();
 
     Reader reader_;
     QString scope_;
     QString root_;
+    bool moved_{false};
     QHash<QString, Entry> entries_;
     QHash<QString, QString> keyByFile_;
     QQueue<std::pair<QString, QJsonObject>> waiting_;
     std::unique_ptr<QTemporaryDir> folder_;
     quint64 clock_{0};
+    // The clock at the last two announcements: what was asked for since is on screen.
+    quint64 announced_{0};
+    quint64 announcedBefore_{0};
     quint64 reads_{0};
     int active_{0};
     bool pumping_{false};
