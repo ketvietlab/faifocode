@@ -216,13 +216,17 @@ void PullRequestsPane::rebuild() {
 
     using Freshness = WorkspacePullRequests::Freshness;
     if (snapshot_.freshness != Freshness::Current) {
-        const auto status = snapshot_.freshness == Freshness::Stale
-                                ? tr("Updates paused. Showing the last known status.")
+        const auto paused = tr("Updates paused. Showing the last known status.");
+        const auto status = !snapshot_.notice.isEmpty() ? snapshot_.freshness == Freshness::Stale
+                                                              ? snapshot_.notice + u' ' + paused
+                                                              : snapshot_.notice
+                            : snapshot_.freshness == Freshness::Stale ? paused
                             : snapshot_.freshness == Freshness::Unavailable
                                 ? tr("Pull request status is unavailable.")
                                 : tr("Loading pull requests…");
         auto* notice = new Text(status, content);
         notice->setTone(QStringLiteral("text-secondary"));
+        notice->setObjectName(QStringLiteral("pullRequestsNotice"));
         rows_->addWidget(notice);
     }
 

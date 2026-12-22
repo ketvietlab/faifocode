@@ -132,7 +132,12 @@ class ComposerSchedule final : public QObject {
     [[nodiscard]] QString localClock(const QString& iso) const;
     [[nodiscard]] QString failureSentence(const QString& name, const QString& status,
                                           const QString& reason) const;
-    [[nodiscard]] QString offsetLabel(const QTimeZone& zone) const;
+    [[nodiscard]] QString offsetLabel(const QTimeZone& zone, const QDateTime& at) const;
+    // When the chosen rule applies next, for the offset to name beside its time.
+    [[nodiscard]] QDateTime ruleMoment() const;
+    void keepDraft(const QString& prompt, const QString& error);
+    // " (GMT+7)" for the chosen zone when the machine's differs from this computer's; else empty.
+    [[nodiscard]] QString zoneSuffix() const;
     [[nodiscard]] QString nextLabel() const;
     [[nodiscard]] QJsonObject createPayload() const;
     void rememberRuns(bool announce);
