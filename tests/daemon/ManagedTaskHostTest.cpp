@@ -1,4 +1,5 @@
 #include "FakeCodex.h"
+#include "LocalJobSupport.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/BackgroundTaskSummary.h"
 #include "runtime/SessionHost.h"
@@ -107,6 +108,7 @@ class ManagedTaskHostTest final : public QObject {
     // The task projection stops at 16 rows; the summary in tasks.changed and the catalog
     // still counts every live job, and reads zero once they have ended.
     void ownerSummaryCoversJobsBeyondTheProjection() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -163,6 +165,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void ownerReceivesReadyCompletionsInOneTurnDuringFrequentEvents() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -240,6 +243,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void explicitCompletionPolicyControlsInference() {
+        REQUIRE_LOCAL_JOBS();
         QFETCH(QString, policy);
         QFETCH(int, exitCode);
         QFETCH(bool, wakes);
@@ -278,6 +282,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void ownerApprovalHoldsCompletionUntilTheDecisionIsAnswered() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -315,6 +320,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void busyOwnerEnqueuesCompletionWithoutSteeringItsCurrentTurn() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -408,6 +414,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void jobApprovalSurvivesOwnerTurnEndAndIsNotAProviderRequest() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -452,6 +459,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void processCompletionUsesDurableOwnerWakeAndNeverDuplicatesInference() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -496,6 +504,7 @@ class ManagedTaskHostTest final : public QObject {
     // ADR 0127 §7a: a job held behind its root's full slots wakes its idle owner once with a
     // notice that names why, before the job's timeout and through the durable wake path.
     void queuedJobWakesItsOwnerOnceWithANoticeBeforeItsTimeout() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -559,6 +568,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void teamFencesReportOneHeldWakeAndResumeIt() {
+        REQUIRE_LOCAL_JOBS();
         QFETCH(bool, budget);
         QFETCH(bool, restart);
         QFETCH(bool, read);
@@ -683,6 +693,7 @@ class ManagedTaskHostTest final : public QObject {
     // checkout is not ready, as after any pause of more than ten seconds, waits for it and
     // then wakes the leader; it does not end as a follow-up that could not start.
     void leaderWakeWaitsForItsIntegrationCheckout() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const auto root = QFileInfo(directory.path()).canonicalFilePath();
@@ -725,6 +736,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void stoppedOwnerKeepsProcessAndHoldsWakeUntilExplicitUserTurn() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -836,6 +848,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void providerExitDoesNotOwnTheProcessJobLifetime() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");
@@ -877,6 +890,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void successfulDescendantResumesParkedChild() {
+        REQUIRE_LOCAL_JOBS();
         QFETCH(int, fillers);
         QFETCH(bool, deferProviderStart);
         QTemporaryDir directory;
@@ -984,6 +998,7 @@ class ManagedTaskHostTest final : public QObject {
     }
 
     void failedChildCancelsDescendantsWithoutReceivingTheirWake() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         const auto log = directory.filePath("provider.log");

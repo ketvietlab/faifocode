@@ -13,6 +13,9 @@ namespace faifocode::daemon::executor {
 QString linuxJobUnit(const QString& task, const QString& lease);
 QString linuxBootId();
 QJsonObject linuxUnitProperties(const QString& unit, QString* error = nullptr);
+// What to tell the user when the containment probe failed with `diagnostic` (its stderr, or the
+// user manager's): the missing host capability, who supplies it, then the diagnostic itself.
+QString linuxContainmentReason(const QString& diagnostic, bool apparmorRestricted);
 bool linuxContainmentAvailable(const QString& helper, QString* error);
 void linuxContainmentAvailableAsync(const QString& helper, QObject* owner,
                                     std::function<void(bool, QString)> done);
