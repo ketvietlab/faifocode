@@ -1,3 +1,4 @@
+#include "FaifoCommandPalette.h"
 #include "FaifoDialog.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoTextField.h"
