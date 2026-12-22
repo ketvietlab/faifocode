@@ -1,9 +1,9 @@
 #include "workspace/OwnerWorkspaceSearch.h"
+#include "TestSymlink.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
-#include "TestSymlink.h"
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
