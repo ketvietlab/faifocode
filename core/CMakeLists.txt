@@ -553,11 +553,17 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
 
     add_library(faifocode_terminal_app_ui STATIC
+        src/terminal_app/TabLabel.cpp
+        src/terminal_app/TabLabel.h
+        src/terminal_app/TabLocations.cpp
+        src/terminal_app/TabLocations.h
         src/terminal_app/TerminalAppearance.cpp
         src/terminal_app/TerminalAppearance.h
         src/terminal_app/TerminalMenus.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
+        src/terminal_app/WorktreeMenu.cpp
+        src/terminal_app/WorktreeMenu.h
         src/terminal_app/settings/ProfileColors.cpp
         src/terminal_app/settings/ProfileColors.h
         src/terminal_app/settings/ProfileForm.cpp
@@ -572,6 +578,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     target_link_libraries(faifocode_terminal_app_ui
         PUBLIC
             Qt6::Widgets
+            FaifoCodeCM::git
             FaifoCodeCM::terminal_ui
             FaifoCodeCM::ui
     )
@@ -963,6 +970,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
             faifocode_terminal_profile_app_tests)
         set_tests_properties(faifocode_terminal_profile_app_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_tab_label_tests tests/TerminalTabLabelTest.cpp)
+        target_link_libraries(faifocode_terminal_tab_label_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_tab_label_tests)
+        faifocode_cm_add_test(faifocode_terminal_tab_label_tests
+            faifocode_terminal_tab_label_tests)
+        set_tests_properties(faifocode_terminal_tab_label_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         )
     endif()
 

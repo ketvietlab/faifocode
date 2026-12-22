@@ -1,0 +1,322 @@
+#include "git/GitLocation.h"
+#include "terminal_app/TabLabel.h"
+#include "terminal_app/TabLocations.h"
+#include "terminal_app/WorktreeMenu.h"
+
+#include <QAction>
+#include <QDir>
+#include <QFile>
+#include <QMenu>
+#include <QProcess>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <memory>
+
+namespace faifocode {
+
+class TerminalTabLabelTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void initTestCase();
+    void init();
+
+    void namesTheRepositoryAndBranch();
+    void aCustomTitleWins();
+    void showsHowTheShellEnded();
+    void outsideARepositoryShowsTheShellTitle();
+    void shortensLongNames();
+    void namesCannotHideOrInject();
+
+    void followsTheFolderAndCommands();
+    void staysUsableWhileGitHangs();
+    void forgetsAClosedTab();
+    void listsWorktreesInTheMenu();
+
+  private:
+    bool git(const QString& directory, const QStringList& arguments) const;
+    [[nodiscard]] QString scriptedGit() const;
+    [[nodiscard]] qsizetype callCount() const;
+
+    QString git_;
+    std::unique_ptr<QTemporaryDir> temporary_;
+    QString base_;
+    QString root_;
+    QString linked_;
+};
+
+void TerminalTabLabelTest::initTestCase() {
+    git_ = QStandardPaths::findExecutable(QStringLiteral("git"));
+    if (git_.isEmpty())
+        QSKIP("Git is not installed.");
+    qputenv("GIT_CONFIG_GLOBAL", QProcess::nullDevice().toUtf8());
+    qputenv("GIT_CONFIG_NOSYSTEM", "1");
+}
+
+bool TerminalTabLabelTest::git(const QString& directory, const QStringList& arguments) const {
+    QProcess process;
+    process.setWorkingDirectory(directory);
+    process.start(git_, QStringList{QStringLiteral("-c"), QStringLiteral("user.name=Test"),
+                                    QStringLiteral("-c"),
+                                    QStringLiteral("user.email=test@example.invalid")} +
+                            arguments);
+    return process.waitForFinished(20000) && process.exitCode() == 0;
+}
+
+void TerminalTabLabelTest::init() {
+    temporary_ = std::make_unique<QTemporaryDir>();
+    base_ = QFileInfo(temporary_->path()).canonicalFilePath();
+    root_ = base_ + QStringLiteral("/harbor");
+    linked_ = base_ + QStringLiteral("/harbor-login");
+    QVERIFY(QDir().mkpath(root_));
+    QVERIFY(git(root_, {QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("-b"),
+                        QStringLiteral("main")}));
+    QVERIFY(
+        git(root_, {QStringLiteral("commit"), QStringLiteral("-q"), QStringLiteral("--allow-empty"),
+                    QStringLiteral("-m"), QStringLiteral("first")}));
+    QVERIFY(git(root_, {QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-q"),
+                        QStringLiteral("-b"), QStringLiteral("feature/login"), linked_}));
+}
+
+// Counts its calls and hangs for a folder named "slow".
+QString TerminalTabLabelTest::scriptedGit() const {
+    QFile script(base_ + QStringLiteral("/git.sh"));
+    if (!script.open(QIODevice::WriteOnly))
+        return {};
+    script.write("#!/bin/sh\necho call >> '" + base_.toUtf8() +
+                 "/calls.log'\ncase \"$*\" in */slow*) exec sleep 30;; esac\nexec '" +
+                 git_.toUtf8() + "' \"$@\"\n");
+    script.close();
+    script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    return script.fileName();
+}
+
+qsizetype TerminalTabLabelTest::callCount() const {
+    QFile log(base_ + QStringLiteral("/calls.log"));
+    return log.open(QIODevice::ReadOnly) ? log.readAll().count('\n') : 0;
+}
+
+namespace {
+
+TabFacts linkedCheckout() {
+    return {.shellTitle = QStringLiteral("zsh"),
+            .directory = QStringLiteral("/work/harbor-login/src"),
+            .location = {.path = QStringLiteral("/work/harbor-login/src"),
+                         .root = QStringLiteral("/work/harbor-login"),
+                         .repository = QStringLiteral("harbor"),
+                         .worktree = QStringLiteral("harbor-login"),
+                         .branch = QStringLiteral("feature/login"),
+                         .head = QStringLiteral("0123456789abcdef"),
+                         .dirty = true,
+                         .statusKnown = true}};
+}
+
+} // namespace
+
+void TerminalTabLabelTest::namesTheRepositoryAndBranch() {
+    TabFacts facts = linkedCheckout();
+    TabLabel label = tabLabel(facts);
+    QCOMPARE(label.text, QStringLiteral("harbor · feature/login (harbor-login)"));
+    QVERIFY(label.dirty);
+    QCOMPARE(label.accessibleName, label.title + QStringLiteral(", uncommitted changes"));
+    QVERIFY(label.toolTip.contains(QStringLiteral("/work/harbor-login/src")));
+    QVERIFY(label.toolTip.contains(QStringLiteral("Uncommitted changes")));
+
+    facts.location.worktree.clear();
+    facts.location.dirty = false;
+    label = tabLabel(facts);
+    QCOMPARE(label.text, QStringLiteral("harbor · feature/login"));
+    QVERIFY(!label.dirty);
+    QCOMPARE(label.accessibleName, label.title);
+
+    // A detached HEAD shows its commit, and a repository Git cannot read shows its name.
+    facts.location.branch.clear();
+    QCOMPARE(tabLabel(facts).text, QStringLiteral("harbor · 0123456"));
+    facts.location.head.clear();
+    facts.location.statusKnown = false;
+    QCOMPARE(tabLabel(facts).text, QStringLiteral("harbor"));
+}
+
+void TerminalTabLabelTest::aCustomTitleWins() {
+    TabFacts facts = linkedCheckout();
+    facts.customTitle = QStringLiteral("Dev server");
+    TabLabel label = tabLabel(facts);
+    QCOMPARE(label.text, QStringLiteral("Dev server"));
+    QVERIFY(!label.dirty);
+    QVERIFY(label.toolTip.contains(QStringLiteral("/work/harbor-login/src")));
+    facts.ended = true;
+    QCOMPARE(tabLabel(facts).text, QStringLiteral("Dev server"));
+}
+
+void TerminalTabLabelTest::showsHowTheShellEnded() {
+    TabFacts facts = linkedCheckout();
+    facts.shellTitle = QStringLiteral("Exited (1)");
+    facts.ended = true;
+    QCOMPARE(tabLabel(facts).text, QStringLiteral("Exited (1)"));
+    QVERIFY(!tabLabel(facts).dirty);
+}
+
+void TerminalTabLabelTest::outsideARepositoryShowsTheShellTitle() {
+    const TabFacts facts{.shellTitle = QStringLiteral("Notes"),
+                         .directory = QStringLiteral("/work/Notes")};
+    const TabLabel label = tabLabel(facts);
+    QCOMPARE(label.text, QStringLiteral("Notes"));
+    QVERIFY(label.toolTip.contains(QStringLiteral("/work/Notes")));
+}
+
+void TerminalTabLabelTest::shortensLongNames() {
+    TabFacts facts = linkedCheckout();
+    facts.location.worktree.clear();
+    facts.location.branch = QStringLiteral("fix/search-results-keep-their-order");
+    const QString text = tabLabel(facts).text;
+    const QString branch = text.mid(QStringLiteral("harbor · ").size());
+    QCOMPARE(branch.size(), 24);
+    QVERIFY(branch.startsWith(QStringLiteral("fix/search")));
+    QVERIFY(branch.endsWith(QStringLiteral("their-order")));
+    QVERIFY(tabLabel(facts).toolTip.contains(facts.location.branch));
+}
+
+void TerminalTabLabelTest::namesCannotHideOrInject() {
+    TabFacts facts = linkedCheckout();
+    facts.location.worktree.clear();
+    facts.location.repository = QStringLiteral("a&b");
+    facts.location.branch = QStringLiteral("x") + QChar(0x202E) + QStringLiteral("y");
+    facts.directory = QStringLiteral("/work/<b>bold</b>");
+    const TabLabel label = tabLabel(facts);
+    QCOMPARE(label.title, QStringLiteral("a&b · xy"));
+    QCOMPARE(label.text, QStringLiteral("a&&b · xy"));
+    QVERIFY(!label.toolTip.contains(QStringLiteral("<b>")));
+    QVERIFY(label.toolTip.contains(QStringLiteral("&lt;b&gt;bold")));
+}
+
+void TerminalTabLabelTest::followsTheFolderAndCommands() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    locations.setShellTitle(page, QStringLiteral("harbor"));
+    locations.setDirectory(page, root_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+    QVERIFY(tabs.tabIcon(0).isNull());
+
+    // A change made by a command shows when the command finishes, and not before.
+    QFile file(root_ + QStringLiteral("/new.txt"));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    const qsizetype calls = callCount();
+    QTest::qWait(1500);
+    QCOMPARE(callCount(), calls);
+    QVERIFY(tabs.tabIcon(0).isNull());
+    locations.commandFinished(page);
+    QTRY_VERIFY(!tabs.tabIcon(0).isNull());
+
+    // The same folder again asks nothing.
+    const qsizetype settled = callCount();
+    locations.setDirectory(page, root_);
+    QTest::qWait(300);
+    QCOMPARE(callCount(), settled);
+
+    locations.setDirectory(page, linked_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
+    QVERIFY(tabs.tabIcon(0).isNull());
+    QVERIFY(tabs.tabToolTip(0).contains(linked_));
+
+    locations.setCustomTitle(page, QStringLiteral("Dev server"));
+    QCOMPARE(tabs.tabText(0), QStringLiteral("Dev server"));
+    locations.commandFinished(page);
+    QTest::qWait(500);
+    QCOMPARE(tabs.tabText(0), QStringLiteral("Dev server"));
+    locations.setCustomTitle(page, {});
+    QCOMPARE(tabs.tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
+
+    // Outside a repository the shell's own title is back at once.
+    locations.setShellTitle(page, QStringLiteral("tmp"));
+    locations.setDirectory(page, base_);
+    QCOMPARE(tabs.tabText(0), QStringLiteral("tmp"));
+}
+
+void TerminalTabLabelTest::staysUsableWhileGitHangs() {
+    GitLocationReader reader(nullptr, scriptedGit(), 30000);
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+
+    // The longest pause of this thread's event loop, which also handles typing.
+    qint64 longest = 0;
+    QElapsedTimer sinceBeat;
+    QTimer beat;
+    connect(&beat, &QTimer::timeout, this, [&] { longest = qMax(longest, sinceBeat.restart()); });
+    beat.start(5);
+    sinceBeat.start();
+
+    locations.setShellTitle(page, QStringLiteral("slow"));
+    locations.setDirectory(page, base_ + QStringLiteral("/slow"));
+    for (int finished = 0; finished < 10; ++finished) {
+        locations.commandFinished(page);
+        QTest::qWait(50);
+    }
+    QCOMPARE(tabs.tabText(0), QStringLiteral("slow"));
+    QVERIFY2(longest < 250, qPrintable(QStringLiteral("%1 ms").arg(longest)));
+
+    locations.setDirectory(page, root_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+
+    // The checkout disappears while the shell is still in it.
+    QVERIFY(QDir(root_).removeRecursively());
+    locations.commandFinished(page);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("slow"));
+}
+
+void TerminalTabLabelTest::forgetsAClosedTab() {
+    GitLocationReader reader;
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    auto* other = new QWidget;
+    tabs.addTab(page, QStringLiteral("one"));
+    tabs.addTab(other, QStringLiteral("two"));
+    locations.setDirectory(page, root_);
+    locations.setDirectory(other, linked_);
+    delete page;
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
+    QCOMPARE(tabs.count(), 1);
+    QCOMPARE(locations.directory(page), QString());
+}
+
+void TerminalTabLabelTest::listsWorktreesInTheMenu() {
+    GitLocationReader reader;
+    QString directory = linked_;
+    QMenu tabMenu;
+    WorktreeMenu menu(&reader, [&directory] { return directory; }, &tabMenu);
+    emit tabMenu.aboutToShow();
+    QCOMPARE(menu.actions().size(), 1);
+    QVERIFY(!menu.actions().constFirst()->isEnabled());
+    QTRY_COMPARE(menu.actions().size(), 2);
+    QCOMPARE(menu.actions().at(0)->text(), QStringLiteral("main"));
+    QCOMPARE(menu.actions().at(1)->text(), QStringLiteral("feature/login (harbor-login)"));
+    QVERIFY(!menu.actions().at(0)->isChecked());
+    QVERIFY(menu.actions().at(1)->isChecked());
+
+    QSignalSpy chosen(&menu, &WorktreeMenu::worktreeChosen);
+    menu.actions().at(0)->trigger();
+    QCOMPARE(chosen.size(), 1);
+    QCOMPARE(chosen.constFirst().constFirst().toString(), root_);
+    QVERIFY(!menu.actions().at(0)->isChecked());
+
+    directory = base_;
+    emit tabMenu.aboutToShow();
+    QTRY_COMPARE(menu.actions().constFirst()->text(), QStringLiteral("Not in a Git repository"));
+    QVERIFY(!menu.actions().constFirst()->isEnabled());
+}
+
+} // namespace faifocode
+
+QTEST_MAIN(faifocode::TerminalTabLabelTest)
+#include "TerminalTabLabelTest.moc"
