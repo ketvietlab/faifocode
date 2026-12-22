@@ -218,12 +218,16 @@ void MainWindow::refreshMachineRepositories() {
             QSet<QString> removed;
             for (const auto& value : result.value(QStringLiteral("removed_repositories")).toArray())
                 removed.insert(QDir::cleanPath(value.toString()));
-            const bool openRemoved = !window->workspaceRoot_.isEmpty() &&
-                                     removed.contains(window->machineRepositoryByWorktree_.value(
-                                         window->workspaceRoot_, window->workspaceRoot_));
+            window->removedMachineWorktrees_.insert(window->machineRepositoryByWorktree_);
+            window->removedMachineWorktrees_.removeIf(
+                [&removed, &byWorktree](const QHash<QString, QString>::iterator& entry) {
+                    return !removed.contains(entry.value()) || byWorktree.contains(entry.key());
+                });
             window->removedSidebarRepositories_ = removed;
             window->machineRepositories_ = repositories;
             window->machineRepositoryByWorktree_ = byWorktree;
+            const bool openRemoved = window->machineFolderRemoved(window->workspaceRoot_);
+            const bool shownRemoved = window->machineFolderRemoved(window->fileContextRoot_);
             window->scheduleSidebarRefresh(true);
             // Opens the repository just added, or the first one, so a new window has a
             // conversation to show.
@@ -232,9 +236,19 @@ void MainWindow::refreshMachineRepositories() {
                 window->openWorkspaceFolder(added, true);
             else if ((window->workspaceRoot_.isEmpty() || openRemoved) && !repositories.isEmpty())
                 window->openWorkspaceFolder(repositories.constFirst(), false);
-            else if (openRemoved)
+            else if (openRemoved || (shownRemoved && window->workspaceRoot_.isEmpty()))
                 window->closeMachineRepository();
+            else if (shownRemoved)
+                window->setFileContextWorktree(window->workspaceRoot_);
         });
+}
+
+bool MainWindow::machineFolderRemoved(const QString& folder) const {
+    if (folder.isEmpty())
+        return false;
+    const QString repository =
+        machineRepositoryByWorktree_.value(folder, removedMachineWorktrees_.value(folder, folder));
+    return removedSidebarRepositories_.contains(repository);
 }
 
 // The last repository left the machine's list: the window has none open, as before the first.

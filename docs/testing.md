@@ -2738,6 +2738,17 @@ processes through the Job Object), `faifocode_windows_script_launch_tests` (`cmd
 id checks), a pipe-server user check in `faifocode_windows_platform_tests`, and `HeadlessDaemonTest::windowsPipe...` (daemon and
 `faifoctl` over the named pipe, a wrong credential refused, clean exit on `CTRL_BREAK`).
 
+`faifocode_native_job_windows_tests` covers managed `process` jobs with the built executor and a
+fixture program (workloads, an Engine that dies abruptly, a supervisor with a test-controlled lease
+clock): argv, `cmd.exe` and `.cmd` commands, exit codes, output, timeout and stop with a detached
+grandchild, nothing run before the handshake commit, handle inheritance, the access lists of the
+job directory and control pipe, breakaway refused to ordinary children while the supervisor leaves
+the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
+process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
+and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
+ledger, output and spec suites run on Windows as well; `faifocode_native_job_executor_tests` and
+`faifocode_managed_task_runtime_tests` remain POSIX.
+
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`
 copies `faifocode_script_launcher` (`ScriptLauncher.cpp`) to `<name>.exe`; the launcher starts the

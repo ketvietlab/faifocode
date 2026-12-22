@@ -6,6 +6,7 @@
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
+#include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MachineSearch.h"
@@ -1190,7 +1191,7 @@ class MachineEndToEndTest final : public QObject {
         for (auto it = saved.cbegin(); it != saved.cend(); ++it)
             QCOMPARE(after.value(it.key()), it.value());
 
-        const auto addSecond = [&] {
+        const auto addRepository = [&](const QString& repository) {
             const auto closed = [&] {
                 return remote->findChild<faifo::Dialog*>("machineRepositoryDialog") == nullptr;
             };
@@ -1200,10 +1201,12 @@ class MachineEndToEndTest final : public QObject {
             dialog = remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
             if (dialog == nullptr)
                 return false;
-            dialog->findChild<faifo::TextField*>("machineRepositoryPath")->setText(second);
+            dialog->findChild<faifo::TextField*>("machineRepositoryPath")->setText(repository);
             dialog->findChild<QAbstractButton*>("machineRepositoryAdd")->click();
-            return QTest::qWaitFor([&] { return dialog == nullptr && offered(); }, patience);
+            return QTest::qWaitFor([&] { return dialog == nullptr && removable(repository); },
+                                   patience);
         };
+        const auto addSecond = [&] { return addRepository(secondRepository); };
         QVERIFY(addSecond());
 
         // Removing the last repository leaves no folder open, so its results and its files in
@@ -1225,12 +1228,95 @@ class MachineEndToEndTest final : public QObject {
             return QTest::qWaitFor([&] { return !removable(repository); }, patience);
         };
         QVERIFY(writeHere("../second/listed.txt", "needle\n"));
+
+        // The conversation of this repository works in a worktree of the other one, and another
+        // connection removes that one from the machine's list: Files, Source Control, Search and
+        // an open Quick Open come back to the window's own repository.
+        const auto removeElsewhere = [&](const QString& repository) {
+            auto* client = remote->windowMachine().daemon.data();
+            QJsonObject request{{"path", repository}, {"keep_worktrees", true}};
+            QString failure;
+            bool answered = false;
+            const auto call = [&](const QString& type) {
+                answered = false;
+                client->call(type, request, {}, -1,
+                             [&](const QJsonObject& result, const QString& error) {
+                                 request.insert("plan", result.value("plan"));
+                                 failure = error;
+                                 answered = true;
+                             });
+                return QTest::qWaitFor([&] { return answered; }, patience) && failure.isEmpty();
+            };
+            return call("workspace.repository.preview") && call("workspace.repository.remove") &&
+                   QTest::qWaitFor([&] { return !removable(repository); }, patience);
+        };
+        const auto openQuickOpen = [&] {
+            delete quickOpen.data();
+            spotlight->trigger();
+            quickOpen = remote->findChild<SpotlightDialog*>("spotlightDialog");
+            return quickOpen != nullptr;
+        };
+        const auto quickOpenShows = [&](const QString& file) {
+            if (quickOpen == nullptr || !quickOpen->isVisible())
+                return false;
+            const auto groups = quickOpen->commandPalette()->groups();
+            for (const auto& group : groups)
+                for (const auto& item : group.items)
+                    if (item.id == "file:" + file)
+                        return true;
+            return false;
+        };
+        auto* manager = remote->findChild<AgentSessionManager*>();
+        QVERIFY(manager != nullptr);
+        const auto conversationWorksIn = [&](const QString& folder) {
+            const QString active = agent->activePath();
+            emit manager->executionContextChanged(active, manager->activeConversationId(active),
+                                                  "topic/ssh", folder, 1'000);
+        };
+        const auto shownFolder = [&] { return QFileInfo(files->rootPath()).canonicalFilePath(); };
+        conversationWorksIn(topic);
+        QCOMPARE(shownFolder(), topic);
+        QVERIFY(lookFor({.query = "needle"}));
+        QCOMPARE(search->resultPaths(), QStringList{topic + "/moved.txt"});
+        QVERIFY(openQuickOpen());
+        quickOpen->setQuery("moved");
+        QTRY_VERIFY_WITH_TIMEOUT(quickOpenShows(topic + "/moved.txt"), patience);
+        QVERIFY(removeElsewhere(worktree));
+        QTRY_COMPARE_WITH_TIMEOUT(shownFolder(), secondRepository, patience);
+        QCOMPARE(search->resultPaths(), QStringList{});
+        QVERIFY(quickOpen != nullptr && !quickOpenShows(topic + "/moved.txt"));
+        quickOpen->setQuery("listed");
+        QTRY_VERIFY_WITH_TIMEOUT(quickOpenShows(secondRepository + "/listed.txt"), patience);
+        delete quickOpen.data();
+        QTRY_COMPARE_WITH_TIMEOUT(
+            QFileInfo(gitService->snapshot().repositoryRoot).canonicalFilePath(), secondRepository,
+            patience);
+        // The conversation repeats its folder with every change of its settings.
+        conversationWorksIn(topic);
+        QCOMPARE(shownFolder(), secondRepository);
+        QVERIFY(lookFor({.query = "needle"}));
+        QCOMPARE(search->resultPaths(), QStringList{secondRepository + "/listed.txt"});
+
+        // Back in the list, its worktrees can be shown again.
+        QVERIFY(addRepository(worktree));
+        QVERIFY(addSecond());
+        QTRY_COMPARE_WITH_TIMEOUT(shownFolder(), secondRepository, patience);
+        conversationWorksIn(topic);
+        QCOMPARE(shownFolder(), topic);
+        conversationWorksIn(secondRepository);
+        QCOMPARE(shownFolder(), secondRepository);
+
         QVERIFY(lookFor({.query = "needle"}));
         QCOMPARE(search->resultPaths().size(), 1);
         QVERIFY(removeFromList(worktree));
         QCOMPARE(search->resultPaths().size(), 1);
-        QVERIFY(removeFromList(secondRepository));
+        QVERIFY(openQuickOpen());
+        quickOpen->setQuery("listed");
+        QTRY_VERIFY_WITH_TIMEOUT(quickOpenShows(secondRepository + "/listed.txt"), patience);
+        QVERIFY(removeElsewhere(secondRepository));
         QTRY_COMPARE_WITH_TIMEOUT(search->resultPaths(), QStringList{}, patience);
+        QVERIFY(quickOpen != nullptr && !quickOpenShows(secondRepository + "/listed.txt"));
+        delete quickOpen.data();
         QVERIFY(QFile::remove(second + "/listed.txt"));
         QVERIFY(addSecond());
 

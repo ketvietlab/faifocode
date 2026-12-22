@@ -20,7 +20,6 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/platform/ProcessTree.cpp
     src/providers/WindowsScriptLaunch.cpp
     src/providers/WindowsScriptLaunch.h
-    src/runtime/executor/NativeJobUnsupported.cpp
     src/runtime/SessionHostWorktrees.cpp
     src/storage/LocalJournalContexts.cpp
     src/storage/LocalJournalTurnStart.cpp
@@ -51,6 +50,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/executor/NativeJobRecovery.cpp
     src/runtime/executor/NativeProcessIdentity.cpp
     src/runtime/executor/NativeJobControlAddress.cpp
+    src/runtime/executor/NativeJobLease.cpp
+    src/runtime/executor/NativeJobWindows.cpp
+    src/runtime/executor/NativeProcessIdentityWindows.cpp
     src/runtime/ManagedTaskRuntime.cpp
     src/runtime/ManagedTaskGitHub.cpp
     src/runtime/ManagedTaskProcesses.cpp
