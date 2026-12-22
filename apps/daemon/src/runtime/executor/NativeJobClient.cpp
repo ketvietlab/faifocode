@@ -134,29 +134,18 @@ bool NativeJobClient::start(const QJsonObject& execution, qint64 remainingTimeou
         tick();
     });
 #elif defined(Q_OS_WIN)
-    QProcess supervisor;
-    supervisor.setProgram(executable_);
-    supervisor.setArguments({directory_, taskId_, lease_});
-    // Not the daemon's working directory, which a long job would otherwise keep in use.
-    supervisor.setWorkingDirectory(QDir::rootPath());
     QString launchError;
     const bool launched = launchOutsideDaemonProcessTree(
-        [&supervisor](quint32 creationFlags) {
-            supervisor.setCreateProcessArgumentsModifier(
-                [creationFlags](QProcess::CreateProcessArguments* arguments) {
-                    // A console of its own, and nothing of the daemon's: no handle is inherited.
-                    arguments->flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP |
-                                       CREATE_UNICODE_ENVIRONMENT | creationFlags;
-                    arguments->inheritHandles = false;
-                    arguments->startupInfo->dwFlags &= ~STARTF_USESTDHANDLES;
-                });
-            qint64 pid = 0;
-            return supervisor.startDetached(&pid) ? pid : qint64(0);
+        [this, &launchError](quint32 creationFlags) {
+            // Not the daemon's working directory, which a long job would otherwise keep in use.
+            return reinterpret_cast<qintptr>(
+                startDetachedProcess(executable_, {directory_, taskId_, lease_}, QDir::rootPath(),
+                                     creationFlags, &launchError));
         },
         &launchError);
     if (!launched) {
         if (error)
-            *error = launchError.isEmpty() ? supervisor.errorString() : launchError;
+            *error = launchError;
         return false;
     }
 #else

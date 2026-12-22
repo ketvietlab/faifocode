@@ -21,6 +21,23 @@ QByteArray tokenInformation(TOKEN_INFORMATION_CLASS kind) {
         return {};
     return buffer;
 }
+
+// Quoted so that CommandLineToArgvW and the C runtime read the argument back as it is.
+QString quotedArgument(const QString& argument) {
+    QString quoted(u'"');
+    qsizetype backslashes = 0;
+    for (const QChar character : argument) {
+        if (character == u'\\') {
+            ++backslashes;
+            continue;
+        }
+        // Backslashes are literal unless a quote follows them.
+        quoted += QString(character == u'"' ? 2 * backslashes + 1 : backslashes, u'\\');
+        quoted += character;
+        backslashes = 0;
+    }
+    return quoted + QString(2 * backslashes, u'\\') + u'"';
+}
 } // namespace
 
 std::unique_ptr<NativeJobObject> NativeJobObject::create(QString* error) {
@@ -160,7 +177,44 @@ NativeJobInheritance::~NativeJobInheritance() {
             reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes_.data()));
 }
 
-bool resumeProcess(qint64 pid) {
+HANDLE startDetachedProcess(const QString& program, const QStringList& arguments,
+                            const QString& workingDirectory, DWORD creationFlags, QString* error) {
+    const auto application = QDir::toNativeSeparators(program);
+    const auto directory = QDir::toNativeSeparators(workingDirectory);
+    QString command = quotedArgument(application);
+    for (const auto& argument : arguments)
+        command += u' ' + quotedArgument(argument);
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!::CreateProcessW(reinterpret_cast<LPCWSTR>(application.utf16()),
+                          reinterpret_cast<LPWSTR>(command.data()), nullptr, nullptr, FALSE,
+                          DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT |
+                              creationFlags,
+                          nullptr, reinterpret_cast<LPCWSTR>(directory.utf16()), &startup,
+                          &process)) {
+        if (error)
+            *error = QStringLiteral("Unable to start %1 (error %2).")
+                         .arg(application)
+                         .arg(::GetLastError());
+        return nullptr;
+    }
+    ::CloseHandle(process.hThread);
+    return process.hProcess;
+}
+
+bool resumeThreadOf(DWORD thread, DWORD owner) {
+    const HANDLE handle =
+        ::OpenThread(THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION, FALSE, thread);
+    if (handle == nullptr)
+        return false;
+    const auto close = qScopeGuard([handle] { ::CloseHandle(handle); });
+    // The ID may name another process's thread by now; the open handle cannot change.
+    return ::GetProcessIdOfThread(handle) == owner && ::ResumeThread(handle) != DWORD(-1);
+}
+
+bool resumeProcess(HANDLE process) {
+    const DWORD pid = ::GetProcessId(process);
     const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snapshot == INVALID_HANDLE_VALUE)
         return false;
@@ -170,14 +224,9 @@ bool resumeProcess(qint64 pid) {
     bool resumed = false;
     for (BOOL more = ::Thread32First(snapshot, &entry); more;
          more = ::Thread32Next(snapshot, &entry)) {
-        if (qint64(entry.th32OwnerProcessID) != pid)
+        if (pid == 0 || entry.th32OwnerProcessID != pid)
             continue;
-        const HANDLE thread = ::OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID);
-        if (thread == nullptr)
-            return false;
-        const DWORD previous = ::ResumeThread(thread);
-        ::CloseHandle(thread);
-        if (previous == DWORD(-1))
+        if (!resumeThreadOf(entry.th32ThreadID, pid))
             return false;
         resumed = true;
     }

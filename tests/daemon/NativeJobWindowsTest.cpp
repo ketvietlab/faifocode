@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -256,7 +257,10 @@ class NativeJobWindowsTest final : public QObject {
             QVERIFY2(job.start({{"argv", QJsonArray{"only-here", "exit", "0"}}}),
                      qPrintable(job.error));
             QVERIFY(job.waitForDone());
-            QVERIFY(job.done.value("state").toString() != "completed");
+            // A program that cannot be found is a failed spawn, not a lost job.
+            QCOMPARE(job.done.value("state").toString(), "failed");
+            QCOMPARE(job.done.value("error").toString(), "spawn_failed");
+            QCOMPARE(job.done.value("cleanup_status").toString(), "not_required");
             QVERIFY(!job.done.value("root_started").toBool());
         }
         Job job;
@@ -483,6 +487,102 @@ class NativeJobWindowsTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(supervisor.state(), QProcess::NotRunning, 10000);
     }
 
+    void breakawayThatCannotBeWithdrawnEndsTheNewProcess() {
+        const auto marker = QTemporaryDir();
+        HANDLE observed = nullptr;
+        const auto cleanup = qScopeGuard([&observed] {
+            if (observed == nullptr)
+                return;
+            ::TerminateProcess(observed, 1); // Test-owned, by its own handle.
+            ::CloseHandle(observed);
+        });
+        int launches = 0;
+        const auto launch = [&](quint32 flags) -> qintptr {
+            ++launches;
+            if (flags != CREATE_BREAKAWAY_FROM_JOB)
+                return 0;
+            // Without the flags: the test may run in a job that permits no breakaway.
+            QString error;
+            const HANDLE process = startDetachedProcess(
+                fixturePath, {"hold", marker.filePath("held.pid")}, QDir::rootPath(), 0, &error);
+            if (process != nullptr &&
+                !::DuplicateHandle(::GetCurrentProcess(), process, ::GetCurrentProcess(), &observed,
+                                   0, FALSE, DUPLICATE_SAME_ACCESS))
+                observed = nullptr;
+            return reinterpret_cast<qintptr>(process);
+        };
+        const auto grantOnly = [](bool permitted) { return permitted; };
+        bool stuck = false;
+        QString error;
+        QVERIFY(!detail::launchWithBreakaway(grantOnly, stuck, launch, &error));
+        QVERIFY(stuck);
+        QVERIFY2(error.contains("withdraw"), qPrintable(error));
+        QVERIFY(observed != nullptr);
+        QCOMPARE(::WaitForSingleObject(observed, 10000), DWORD(WAIT_OBJECT_0));
+        // Nothing more is launched while the permission stands.
+        QVERIFY(!detail::launchWithBreakaway(grantOnly, stuck, launch, &error));
+        QCOMPARE(launches, 1);
+    }
+
+    void aLaunchThatKeepsTheJobClosedLeavesTheProcessRunning() {
+        const auto marker = QTemporaryDir();
+        QVERIFY(QDir(marker.path()).mkdir("a b"));
+        // A path with a space reaches the new process as one argument.
+        const auto pidFile = marker.filePath("a b/held.pid");
+        HANDLE observed = nullptr;
+        const auto cleanup = qScopeGuard([&observed] {
+            if (observed == nullptr)
+                return;
+            ::TerminateProcess(observed, 1);
+            ::CloseHandle(observed);
+        });
+        bool stuck = false;
+        QString error;
+        QVERIFY2(detail::launchWithBreakaway(
+                     [](bool) { return true; }, stuck,
+                     [&](quint32) -> qintptr {
+                         const HANDLE process = startDetachedProcess(fixturePath, {"hold", pidFile},
+                                                                     QDir::rootPath(), 0, &error);
+                         if (process != nullptr)
+                             ::DuplicateHandle(::GetCurrentProcess(), process,
+                                               ::GetCurrentProcess(), &observed, 0, FALSE,
+                                               DUPLICATE_SAME_ACCESS);
+                         return reinterpret_cast<qintptr>(process);
+                     },
+                     &error),
+                 qPrintable(error));
+        QVERIFY(!stuck);
+        QVERIFY(observed != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(pidFile), 10000);
+        QCOMPARE(::WaitForSingleObject(observed, 0), DWORD(WAIT_TIMEOUT));
+    }
+
+    void onlyAThreadOfTheExpectedProcessIsResumed() {
+        const auto marker = QTemporaryDir();
+        auto program = QDir::toNativeSeparators(fixturePath);
+        auto command = QStringLiteral(R"("%1" hold "%2")")
+                           .arg(program, QDir::toNativeSeparators(marker.filePath("held.pid")));
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        QVERIFY(::CreateProcessW(reinterpret_cast<LPCWSTR>(program.utf16()),
+                                 reinterpret_cast<LPWSTR>(command.data()), nullptr, nullptr, FALSE,
+                                 CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr, &startup,
+                                 &process));
+        const auto cleanup = qScopeGuard([&process] {
+            ::TerminateProcess(process.hProcess, 1);
+            ::CloseHandle(process.hThread);
+            ::CloseHandle(process.hProcess);
+        });
+        // Named as another process's thread: left suspended.
+        QVERIFY(!resumeThreadOf(process.dwThreadId, ::GetCurrentProcessId()));
+        QCOMPARE(::SuspendThread(process.hThread), DWORD(1));
+        QCOMPARE(::ResumeThread(process.hThread), DWORD(2));
+        QVERIFY(resumeProcess(process.hProcess));
+        QCOMPARE(::SuspendThread(process.hThread), DWORD(0));
+        ::ResumeThread(process.hThread);
+    }
+
     void leaseClockLeavesOutSleep() {
         const auto clock = startNativeJobLeaseClock();
         ULONGLONG before = 0;
@@ -541,6 +641,13 @@ class NativeJobWindowsTest final : public QObject {
 
             const auto twoLines = start("lines", {{"shell_command", "echo one\necho two"}});
             QCOMPARE(twoLines.value("error_code").toString(), "invalid_execution");
+
+            const auto missing = start("missing", {{"argv", QJsonArray{"no-such-program"}}});
+            const auto missingId = missing.value("task").toObject().value("task_id").toString();
+            QVERIFY(!missingId.isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(record(missingId).value("state").toString(), "failed", 30000);
+            QCOMPARE(record(missingId).value("reason").toString(), "spawn_failed");
+            QTRY_VERIFY_WITH_TIMEOUT(!runtime.isLive(missingId), 10000);
 
             const auto reply = start("run", {{"argv", QJsonArray{fixturePath, "exit", "0"}}});
             QVERIFY2(reply.value("ok").toBool(),

@@ -5,6 +5,7 @@
 #if defined(Q_OS_WIN)
 #include <QProcess>
 #include <QString>
+#include <QStringList>
 #include <memory>
 #include <optional>
 #include <qt_windows.h>
@@ -56,7 +57,17 @@ class NativeJobInheritance final {
     bool restricted_{false};
 };
 
-// Resumes a process created suspended.
-[[nodiscard]] bool resumeProcess(qint64 pid);
+// Starts `program` detached, with a console of its own, `creationFlags` and none of this
+// process's handles. Returns its process handle, which the caller closes, or null.
+[[nodiscard]] HANDLE startDetachedProcess(const QString& program, const QStringList& arguments,
+                                          const QString& workingDirectory, DWORD creationFlags,
+                                          QString* error);
+
+// Resumes thread `thread` only when it belongs to process `owner`: a thread ID is reused once
+// its thread ended.
+[[nodiscard]] bool resumeThreadOf(DWORD thread, DWORD owner);
+
+// Resumes a process created suspended. The open `process` keeps its PID from being reused.
+[[nodiscard]] bool resumeProcess(HANDLE process);
 } // namespace faifocode::daemon::executor
 #endif

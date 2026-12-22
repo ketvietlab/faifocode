@@ -80,13 +80,11 @@ void NativeJobSupervisor::launch(const QJsonObject& message) {
     }
 #ifdef Q_OS_WIN
     const auto command = windowsJobCommand(argv, shell, cwd, environment);
-    if (!command) {
-        send("error", {{"reason", "invalid_execution"}});
-        return;
+    if (command) {
+        program = command->program;
+        arguments = command->arguments;
+        process_.setNativeArguments(command->nativeArguments);
     }
-    program = command->program;
-    arguments = command->arguments;
-    process_.setNativeArguments(command->nativeArguments);
 #endif
     executionHash_ = hash;
     launchAttempted_ = true;
@@ -102,6 +100,15 @@ void NativeJobSupervisor::launch(const QJsonObject& message) {
         finish();
         return;
     }
+#ifdef Q_OS_WIN
+    if (!command) {
+        // Nothing can be launched: a failed spawn, not a lost job (ADR 0127 4).
+        rootExited_ = true;
+        metadata_.insert("error", "spawn_failed");
+        finish();
+        return;
+    }
+#endif
     process_.setProgram(program);
     process_.setArguments(arguments);
     process_.setWorkingDirectory(cwd);

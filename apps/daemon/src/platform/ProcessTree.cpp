@@ -108,10 +108,9 @@ bool confineDaemonProcessTree(QString* error) {
     return true;
 }
 
-bool launchOutsideDaemonProcessTree(const std::function<qint64(quint32)>& launch, QString* error) {
-    const std::lock_guard lock(daemonJobLock);
-    if (daemonJob == nullptr) // Nothing of ours to leave.
-        return launch(0) != 0;
+namespace detail {
+bool launchWithBreakaway(const std::function<bool(bool)>& permit, bool& stuck,
+                         const std::function<qintptr(quint32)>& launch, QString* error) {
     const auto refuse = [error](const QString& reason) {
         qCritical("%s", qUtf8Printable(reason));
         if (error)
@@ -119,28 +118,43 @@ bool launchOutsideDaemonProcessTree(const std::function<qint64(quint32)>& launch
         return false;
     };
     // Withdraw a permission an earlier call could not, before granting it again.
-    static bool stuck = false;
-    if (stuck && !permitBreakaway(false))
+    if (stuck && !permit(false))
         return refuse(QStringLiteral("FaifoEngine's job still permits breakaway."));
     stuck = false;
-    if (!permitBreakaway(true))
+    if (!permit(true))
         return refuse(QStringLiteral("Unable to let a job supervisor leave FaifoEngine's job."));
-    qint64 pid = 0;
+    HANDLE process = nullptr;
+    const auto close = qScopeGuard([&process] {
+        if (process != nullptr)
+            ::CloseHandle(process);
+    });
     bool withdrawn = false;
     {
-        const auto withdraw = qScopeGuard([&withdrawn] { withdrawn = permitBreakaway(false); });
-        pid = launch(CREATE_BREAKAWAY_FROM_JOB);
+        const auto withdraw = qScopeGuard([&] { withdrawn = permit(false); });
+        process = reinterpret_cast<HANDLE>(launch(CREATE_BREAKAWAY_FROM_JOB));
     }
     if (!withdrawn) {
         stuck = true;
-        if (pid > 0)
-            if (const HANDLE process = ::OpenProcess(PROCESS_TERMINATE, FALSE, DWORD(pid))) {
-                ::TerminateProcess(process, 1);
-                ::CloseHandle(process);
-            }
+        // The handle CreateProcess returned: a PID could name another process by now.
+        if (process != nullptr)
+            ::TerminateProcess(process, 1);
         return refuse(QStringLiteral("Unable to withdraw breakaway from FaifoEngine's job."));
     }
-    return pid != 0;
+    return process != nullptr;
+}
+} // namespace detail
+
+bool launchOutsideDaemonProcessTree(const std::function<qintptr(quint32)>& launch, QString* error) {
+    const std::lock_guard lock(daemonJobLock);
+    if (daemonJob == nullptr) { // Nothing of ours to leave.
+        const auto process = reinterpret_cast<HANDLE>(launch(0));
+        if (process == nullptr)
+            return false;
+        ::CloseHandle(process);
+        return true;
+    }
+    static bool stuck = false;
+    return detail::launchWithBreakaway(permitBreakaway, stuck, launch, error);
 }
 #else
 void attachProcessTree(QProcess*) {}
@@ -152,7 +166,7 @@ void killProcessTree(QProcess* process) {
 
 bool confineDaemonProcessTree(QString*) { return true; }
 
-bool launchOutsideDaemonProcessTree(const std::function<qint64(quint32)>& launch, QString*) {
+bool launchOutsideDaemonProcessTree(const std::function<qintptr(quint32)>& launch, QString*) {
     return launch(0) != 0;
 }
 #endif
