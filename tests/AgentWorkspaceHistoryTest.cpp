@@ -1139,7 +1139,9 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
           QStringLiteral("C:/work/a.md#code=sample"),
           QStringLiteral("C:\\work\\a.md?access_token=sample"),
           QStringLiteral("C:\\work\\a.md#code=sample"),
-          QStringLiteral("x://user:sample@host/login")}) {
+          QStringLiteral("x://user:sample@host/login"),
+          QStringLiteral("x://o'neil:sample@host/login"),
+          QStringLiteral("x://user:o'sample@host/login")}) {
         const QString safe = TranscriptSanitizer::text(link);
         QVERIFY2(!safe.contains(QStringLiteral("sample")), qPrintable(safe));
         QVERIFY2(safe.contains(QStringLiteral("redacted")), qPrintable(safe));

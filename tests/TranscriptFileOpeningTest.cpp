@@ -346,6 +346,7 @@ class TranscriptFileOpeningTest final : public QObject {
         QTest::newRow("web") << "https://example.com/notes" << true;
         QTest::newRow("mail") << "mailto:someone@example.com" << false;
         QTest::newRow("data") << "data:text/plain,hi" << false;
+        QTest::newRow("one-letter-url") << "x://host/notes" << false;
     }
     void activityResourceTellsAPathFromAScheme() {
         QFETCH(QString, target);

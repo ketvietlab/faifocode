@@ -53,9 +53,9 @@ TranscriptFileLocation transcriptFileLocation(const QString& link) {
         const QUrl url(value);
         if (url.isLocalFile())
             return url.toLocalFile();
-        // A drive path, a letter, ':' and a separator, is not a URL with a scheme. Only
-        // Windows finds it absolute.
-        static const QRegularExpression drivePath(QStringLiteral(R"(\A[A-Za-z]:[\\/])"));
+        // A drive path, a letter, ':' and a separator but not "://", is not a URL with a scheme.
+        // Only Windows finds it absolute.
+        static const QRegularExpression drivePath(QStringLiteral(R"(\A[A-Za-z]:(?!//)[\\/])"));
         if (drivePath.match(value).hasMatch() && QDir::isAbsolutePath(value))
             return QUrl::fromPercentEncoding(value.toUtf8());
         return url.scheme().isEmpty() ? url.path(QUrl::FullyDecoded) : QString{};

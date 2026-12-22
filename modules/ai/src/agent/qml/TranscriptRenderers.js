@@ -53,8 +53,8 @@ function icon(row) {
 function resource(row) {
     const value = row.target || row.payload.url || row.payload.path || ""
     if (/^https?:\/\//i.test(value)) return value
-    // A drive path, a letter, ':' and a separator, is not a URL with a scheme.
-    if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-z]:[\\\/]/i.test(value)
+    // A drive path, a letter, ':' and a separator but not "://", is not a URL with a scheme.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[a-z]:(?!\/\/)[\\\/]/i.test(value)
         && !/^file:\/\//i.test(value)) return ""
     return row.subtype === "fileRead" || row.subtype === "imageView"
         || row.subtype === "imageGeneration" || row.payload.path ? value : ""

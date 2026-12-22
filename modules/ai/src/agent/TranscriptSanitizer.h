@@ -78,11 +78,11 @@ inline QString TranscriptSanitizer::text(QString value) {
     // building a history page cost tens of milliseconds.
     static const QRegularExpression whitespace(QStringLiteral("\\s"));
     if (value.contains(QLatin1Char(':')) && !value.contains(whitespace)) {
-        // A drive path, a letter, ':' and a separator, is not a URL: rewriting "C:/…"
-        // would lower its letter and percent-encode the name. One that carries a query or
-        // a fragment of assignments is still redacted as a URL.
+        // A drive path, a letter, ':' and a separator, is not a URL: rewriting "C:/…" would
+        // lower its letter and percent-encode the name. "x://" has an authority, so it is a URL.
+        // A drive path that carries a query or a fragment of assignments is redacted as one too.
         static const QRegularExpression drivePath(
-            QStringLiteral(R"(\A[A-Za-z]:[\\/][^?#]*+(?:#[^?=]*+)?\z)"));
+            QStringLiteral(R"(\A[A-Za-z]:(?!//)[\\/][^?#]*+(?:#[^?=]*+)?\z)"));
         const QUrl possibleUrl(value);
         if (possibleUrl.isValid() && !possibleUrl.scheme().isEmpty() &&
             !drivePath.match(value).hasMatch())
