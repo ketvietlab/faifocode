@@ -8,6 +8,7 @@ class QTabWidget;
 
 namespace faifocode {
 
+class SecureKeyboardEntry;
 class TerminalTab;
 
 // Applies the appearance saved under appearance/theme ("system", "light" or "dark") to
@@ -22,8 +23,10 @@ class TerminalWindow final : public QMainWindow {
     Q_OBJECT
 
   public:
+    // Without `secureEntry` (platforms that have no secure input) the window shows neither the
+    // Secure Keyboard Entry menu items nor its indicator. It must outlive the window.
     explicit TerminalWindow(const QString& workingDirectory, const QString& commandPath = {},
-                            QWidget* parent = nullptr);
+                            SecureKeyboardEntry* secureEntry = nullptr, QWidget* parent = nullptr);
 
     void addTab(const QString& workingDirectory, const QString& commandPath = {});
     [[nodiscard]] TerminalTab* currentTab() const;
@@ -36,6 +39,8 @@ class TerminalWindow final : public QMainWindow {
 
   private:
     void createMenus();
+    void createSecureEntryIndicator(QWidget* actions);
+    void showSecureEntryHelp();
     void closeTab(int index);
     void activateAdjacentTab(int delta);
     void applyTheme();
@@ -46,6 +51,7 @@ class TerminalWindow final : public QMainWindow {
     void updateWindowTitle();
 
     QTabWidget* tabs_{nullptr};
+    SecureKeyboardEntry* secureEntry_{nullptr};
     QString workingDirectory_;
     int fontSizePixels_{14};
     int lineHeightPixels_{22};

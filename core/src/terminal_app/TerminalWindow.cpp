@@ -1,4 +1,5 @@
 #include "terminal_app/TerminalWindow.h"
+#include "terminal_app/SecureKeyboardEntry.h"
 #include "ui/theme/ThemeSchemeController.h"
 
 #include "terminal/TerminalTab.h"
@@ -107,8 +108,8 @@ void restoreTerminalAppearance() {
 }
 
 TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& commandPath,
-                               QWidget* parent)
-    : QMainWindow(parent), tabs_(new QTabWidget(this)),
+                               SecureKeyboardEntry* secureEntry, QWidget* parent)
+    : QMainWindow(parent), tabs_(new QTabWidget(this)), secureEntry_(secureEntry),
       workingDirectory_(
           QDir::cleanPath(workingDirectory.isEmpty() ? QDir::homePath() : workingDirectory)) {
     setAttribute(Qt::WA_DeleteOnClose);
@@ -138,6 +139,9 @@ TerminalWindow::TerminalWindow(const QString& workingDirectory, const QString& c
     for (QWidget* button : {static_cast<QWidget*>(newTab), static_cast<QWidget*>(find),
                             static_cast<QWidget*>(clear), static_cast<QWidget*>(restart)}) {
         actionsLayout->addWidget(button);
+    }
+    if (secureEntry_ != nullptr) {
+        createSecureEntryIndicator(actions);
     }
     tabs_->setCornerWidget(actions, Qt::TopRightCorner);
     connect(newTab, &QAbstractButton::clicked, this, [this] { addTab(workingDirectory_); });
@@ -229,6 +233,17 @@ void TerminalWindow::createMenus() {
     QAction* quitAction = add(fileMenu, QStringLiteral("Quit FaifoTerm"), QKeySequence::Quit,
                               [] { QApplication::closeAllWindows(); });
     quitAction->setMenuRole(QAction::QuitRole);
+    if (secureEntry_ != nullptr) {
+        // macOS shows it in the application menu, where Terminal has it.
+        QAction* secure = fileMenu->addAction(QStringLiteral("Secure Keyboard Entry"));
+        secure->setObjectName(QStringLiteral("terminalSecureKeyboardEntry"));
+        secure->setMenuRole(QAction::ApplicationSpecificRole);
+        secure->setCheckable(true);
+        secure->setChecked(secureEntry_->isOn());
+        connect(secure, &QAction::triggered, secureEntry_, &SecureKeyboardEntry::setOn);
+        connect(secureEntry_, &SecureKeyboardEntry::changed, secure,
+                [this, secure] { secure->setChecked(secureEntry_->isOn()); });
+    }
 
     QMenu* editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
     add(editMenu, QStringLiteral("Copy"), QKeySequence::Copy, onView(&TerminalView::copySelection));
@@ -319,6 +334,13 @@ void TerminalWindow::createMenus() {
     }
 
     QMenu* helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+    if (secureEntry_ != nullptr) {
+        QAction* secureHelp = helpMenu->addAction(QStringLiteral("About Secure Keyboard Entry"));
+        secureHelp->setObjectName(QStringLiteral("terminalSecureKeyboardEntryHelp"));
+        // Without a role macOS would take "About …" for the application's own About item.
+        secureHelp->setMenuRole(QAction::NoRole);
+        connect(secureHelp, &QAction::triggered, this, &TerminalWindow::showSecureEntryHelp);
+    }
     QAction* aboutAction = helpMenu->addAction(QStringLiteral("About FaifoTerm"));
     aboutAction->setMenuRole(QAction::AboutRole);
     connect(aboutAction, &QAction::triggered, this, [this] {
@@ -328,6 +350,44 @@ void TerminalWindow::createMenus() {
                            "Icons: Porto Faifo Symbols, SIL Open Font License 1.1.")
                 .arg(QCoreApplication::applicationVersion()));
     });
+}
+
+void TerminalWindow::createSecureEntryIndicator(QWidget* actions) {
+    auto* indicator =
+        new faifo::Button(QStringLiteral("Secure"), faifo::ButtonVariant::Secondary, actions);
+    indicator->setObjectName(QStringLiteral("terminalSecureIndicator"));
+    indicator->setControlSize(faifo::ControlSize::Small);
+    indicator->setIcon(faifo::Icons::icon(QStringLiteral("lock")));
+    indicator->setAccessibleName(QStringLiteral("Secure Keyboard Entry is on"));
+    indicator->setToolTip(QStringLiteral("Secure Keyboard Entry is on. Other apps cannot read "
+                                         "what you type here or type into the terminal."));
+    // A click must not take the keyboard from the shell.
+    indicator->setFocusPolicy(Qt::TabFocus);
+    qobject_cast<QHBoxLayout*>(actions->layout())->insertWidget(0, indicator);
+    connect(indicator, &QAbstractButton::clicked, this, &TerminalWindow::showSecureEntryHelp);
+
+    const auto refresh = [this, indicator] {
+        indicator->setVisible(secureEntry_->isOn() && !secureEntry_->hasFailed());
+    };
+    refresh();
+    connect(secureEntry_, &SecureKeyboardEntry::changed, indicator, refresh);
+    connect(secureEntry_, &SecureKeyboardEntry::changed, this, [this] {
+        if (secureEntry_->hasFailed() && isActiveWindow()) {
+            showStatus(QStringLiteral("macOS could not turn on Secure Keyboard Entry."));
+        }
+    });
+}
+
+void TerminalWindow::showSecureEntryHelp() {
+    message_dialog::information(
+        this, QStringLiteral("Secure Keyboard Entry"),
+        QStringLiteral(
+            "While it is on and a FaifoTerm window is active, other apps cannot read what you "
+            "type.\n\n"
+            "Screen-control and text-expansion tools cannot type into the terminal while it is "
+            "on. Input methods that watch the keyboard, instead of being a macOS input source, "
+            "may stop working too.\n\n"
+            "Turn it on or off with Secure Keyboard Entry in the FaifoTerm menu."));
 }
 
 void TerminalWindow::addTab(const QString& workingDirectory, const QString& commandPath) {

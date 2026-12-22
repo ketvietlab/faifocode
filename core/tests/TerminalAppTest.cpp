@@ -1,3 +1,4 @@
+#include "terminal_app/SecureKeyboardEntry.h"
 #include "terminal_app/TerminalWindow.h"
 
 #include "terminal/TerminalSession.h"
@@ -47,6 +48,7 @@ class TerminalAppTest final : public QObject {
     void aboutUsesTheKitDialog();
     void drawsTheTerminalInPortoFaifoMono();
     void composingTextCoversTheCellsUnderIt();
+    void inputMethodsRewriteTheWordBeingTyped_data();
     void inputMethodsRewriteTheWordBeingTyped();
 };
 
@@ -284,12 +286,29 @@ void TerminalAppTest::composingTextCoversTheCellsUnderIt() {
     QVERIFY(overSuggestion == overBlank);
 }
 
+void TerminalAppTest::inputMethodsRewriteTheWordBeingTyped_data() {
+    QTest::addColumn<bool>("secure");
+    QTest::newRow("plain") << false;
+    // The calls are fakes: this covers the terminal's side of the contract while Secure
+    // Keyboard Entry is held, not what macOS or a real input method does in secure input.
+    QTest::newRow("secure keyboard entry") << true;
+}
+
 void TerminalAppTest::inputMethodsRewriteTheWordBeingTyped() {
     // VNInput types each letter straight into the shell (so zsh completion sees it) and later
     // rewrites the word, for example "duy" -> "dụy". The terminal reports what was typed as the
     // text before the cursor and turns a replacement into backspaces plus the new text.
+    QFETCH(bool, secure);
+    int held = 0;
+    SecureKeyboardEntry entry({[&held] { return ++held > 0; }, [&held] { return --held >= 0; }});
+    entry.setOn(secure);
+    TerminalWindow window(QDir::tempPath(), {}, &entry);
+    window.show();
+    entry.setTerminalActive(true);
+    QCOMPARE(held, secure ? 1 : 0);
+    // Not the tab's own session, whose shell would answer on its own time.
     TerminalSession session;
-    TerminalView view(session);
+    TerminalView view(session, &window);
     QByteArray sent;
     QObject::connect(&session, &TerminalSession::inputGenerated,
                      [&sent](const QByteArray& bytes) { sent += bytes; });

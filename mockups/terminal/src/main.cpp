@@ -4,6 +4,8 @@
 //   --cwd=<dir>                     the first tab's folder (default: home)
 //   --demo                          run sample output in the first tab and open a second tab
 //   --find=<text>                   open Find in terminal with <text>
+//   --secure                        show Secure Keyboard Entry as on (look only)
+//   --app-menu                      draw the application menu into the screenshot
 //   --screenshot=<file>             save the window and exit
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
@@ -19,6 +21,8 @@
 #include <QFontDatabase>
 #include <QIcon>
 #include <QLineEdit>
+#include <QMenu>
+#include <QPainter>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -61,7 +65,12 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption screenshot(QStringLiteral("screenshot"),
                                         QStringLiteral("Save the window to <file> and exit."),
                                         QStringLiteral("file"));
-    parser.addOptions({dark, light, zoom, cwd, demo, find, screenshot});
+    const QCommandLineOption secure(QStringLiteral("secure"),
+                                    QStringLiteral("Show Secure Keyboard Entry as on."));
+    const QCommandLineOption appMenu(
+        QStringLiteral("app-menu"),
+        QStringLiteral("Draw the application menu into the screenshot."));
+    parser.addOptions({dark, light, zoom, cwd, demo, find, secure, appMenu, screenshot});
     parser.process(application);
 
     // Register Porto Faifo Sans and Mono before the kit reads its font families.
@@ -95,6 +104,7 @@ int main(int argc, char* argv[]) {
     } else {
         window->addTab(first);
     }
+    window->setSecureKeyboardEntry(parser.isSet(secure));
     window->show();
 
     if (const QString text = parser.value(find); !text.isEmpty()) {
@@ -108,8 +118,16 @@ int main(int argc, char* argv[]) {
         });
     }
     if (const QString file = parser.value(screenshot); !file.isEmpty()) {
-        QTimer::singleShot(4000, window, [window, file] {
-            QApplication::exit(window->grab().save(file) ? 0 : 1);
+        const bool drawMenu = parser.isSet(appMenu);
+        QTimer::singleShot(4000, window, [window, file, drawMenu] {
+            QPixmap capture = window->grab();
+            if (drawMenu) {
+                QMenu* menu = window->applicationMenuPreview();
+                menu->ensurePolished();
+                menu->resize(menu->sizeHint());
+                QPainter(&capture).drawPixmap(QPoint(12, 44), menu->grab());
+            }
+            QApplication::exit(capture.save(file) ? 0 : 1);
         });
     }
     return QApplication::exec();
