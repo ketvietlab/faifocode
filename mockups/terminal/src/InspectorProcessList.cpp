@@ -10,7 +10,7 @@
 namespace {
 
 constexpr int pidRole = Qt::UserRole;
-constexpr int foregroundRole = Qt::UserRole + 1;
+constexpr int activeRole = Qt::UserRole + 1;
 
 class RowDelegate final : public QStyledItemDelegate {
   public:
@@ -52,7 +52,7 @@ class RowDelegate final : public QStyledItemDelegate {
         // One pid column for every row, so the marks line up.
         fromRight(QString::number(index.data(pidRole).toLongLong()), recipe.text,
                   QFontMetricsF(font).horizontalAdvance(QStringLiteral("000000")));
-        if (index.data(foregroundRole).toBool()) {
+        if (index.data(activeRole).toBool()) {
             const auto badge = faifo::badgeRecipe(faifo::BadgeTone::Accent, appearance.theme());
             const QString label = QStringLiteral("Foreground");
             QFont badgeFont = font;
@@ -109,7 +109,7 @@ void InspectorProcessList::setProcesses(const QList<MockProcess>& processes) {
     for (const MockProcess& process : processes) {
         auto* item = new QListWidgetItem(process.name, this);
         item->setData(pidRole, process.pid);
-        item->setData(foregroundRole, process.foreground);
+        item->setData(activeRole, process.foreground);
         if (process.pid == kept)
             setCurrentItem(item);
     }
@@ -119,5 +119,5 @@ MockProcess InspectorProcessList::selected() const {
     const QListWidgetItem* item = currentItem();
     if (item == nullptr)
         return {};
-    return {item->data(pidRole).toLongLong(), item->text(), item->data(foregroundRole).toBool()};
+    return {item->data(pidRole).toLongLong(), item->text(), item->data(activeRole).toBool()};
 }
