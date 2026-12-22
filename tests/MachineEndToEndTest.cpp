@@ -842,9 +842,13 @@ class MachineEndToEndTest final : public QObject {
             QFile notes(notesPath);
             return notes.open(QIODevice::ReadOnly) ? notes.readAll() : QByteArray{};
         };
+        // notes.md is listed as changed already, so each edit is waited for by its own revision.
+        const QString earlierRevision = shownRevision("notes.md");
         QVERIFY(editNotes("discard me\n"));
         gitService->refresh();
-        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty() &&
+                                     shownRevision("notes.md") != earlierRevision,
+                                 patience);
         const QString staleRevision = shownRevision("notes.md");
         QTest::qWait(20);
         QVERIFY(editNotes("newer edit\n"));
