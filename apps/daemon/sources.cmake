@@ -369,6 +369,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
+    src/workspace/ReadOnlyWorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFileAccess.h

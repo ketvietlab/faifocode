@@ -161,21 +161,6 @@ QJsonObject readTextFile(QFile& source, qint64 size, const QString& path) {
          QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
 }
 
-} // namespace workspace_file_access
-
-namespace {
-using workspace_file_access::failure;
-using workspace_file_access::isGitSegment;
-using workspace_file_access::openBeneath;
-using workspace_file_access::OpenResult;
-using workspace_file_access::readTextFile;
-using workspace_file_access::textContent;
-
-bool validOpaqueId(const QJsonValue& value) {
-    const QString id = value.toString();
-    return !id.isEmpty() && id.size() <= 128 && !id.contains(u'\n');
-}
-
 QString relativeClean(const QString& value) {
     if (value.isEmpty() || value.size() > 1024 || QDir::isAbsolutePath(value) ||
         value.contains(u'\0') || value.contains(u'\\'))
@@ -188,6 +173,22 @@ QString relativeClean(const QString& value) {
     if (std::any_of(segments.cbegin(), segments.cend(), isGitSegment))
         return {};
     return clean;
+}
+
+} // namespace workspace_file_access
+
+namespace {
+using workspace_file_access::failure;
+using workspace_file_access::isGitSegment;
+using workspace_file_access::openBeneath;
+using workspace_file_access::OpenResult;
+using workspace_file_access::readTextFile;
+using workspace_file_access::relativeClean;
+using workspace_file_access::textContent;
+
+bool validOpaqueId(const QJsonValue& value) {
+    const QString id = value.toString();
+    return !id.isEmpty() && id.size() <= 128 && !id.contains(u'\n');
 }
 
 } // namespace
@@ -359,54 +360,6 @@ bool ReadOnlyWorkspaceFiles::insideRepository() const {
         if (!directory.cdUp())
             return false;
     }
-}
-
-std::optional<QStringList>
-ReadOnlyWorkspaceFiles::ignoredPaths(const QStringList& relativePaths) const {
-    // Outside a repository nothing is ignored. Inside one, a Git failure (corrupt index, bad
-    // config, timeout) leaves the policy unknown, and callers must not share anything.
-    if (relativePaths.isEmpty() || !insideRepository())
-        return QStringList{};
-    const std::optional<QProcessEnvironment> environment = readEnvironment();
-    if (!environment)
-        return std::nullopt;
-    QProcess process;
-    process.setProgram(QStringLiteral("git"));
-    process.setArguments(hardenedGitArguments(canonicalRoot_) +
-                         QStringList{QStringLiteral("check-ignore"), QStringLiteral("-z"),
-                                     QStringLiteral("--stdin")});
-    process.setProcessEnvironment(*environment);
-    process.start();
-    if (!process.waitForStarted(2'000))
-        return std::nullopt;
-    for (const QString& path : relativePaths) {
-        process.write(path.toUtf8());
-        process.write("\0", 1);
-    }
-    process.closeWriteChannel();
-    if (!process.waitForFinished(10'000)) {
-        process.kill();
-        process.waitForFinished();
-        return std::nullopt;
-    }
-    // Exit 1 means nothing is ignored.
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() > 1)
-        return std::nullopt;
-    QStringList ignored;
-    for (const QByteArray& path : process.readAllStandardOutput().split('\0')) {
-        if (!path.isEmpty())
-            ignored.append(QString::fromUtf8(path));
-    }
-    return ignored;
-}
-
-QString ReadOnlyWorkspaceFiles::exposureError(const QString& relativePath) const {
-    if (workspace_exposure::isSecretPath(relativePath))
-        return QStringLiteral("permission_denied");
-    const std::optional<QStringList> ignored = ignoredPaths({relativePath});
-    if (!ignored)
-        return QStringLiteral("unavailable");
-    return ignored->isEmpty() ? QString{} : QStringLiteral("permission_denied");
 }
 
 QString ReadOnlyWorkspaceFiles::revision(QString* errorCode) const {
@@ -626,32 +579,32 @@ QJsonObject ReadOnlyWorkspaceFiles::tree(const QJsonObject& request) const {
                              return left.fileName() < right.fileName();
                          });
     }
-    entries.erase(
-        std::remove_if(
-            entries.begin(), entries.end(),
-            [this](const QFileInfo& info) {
-                return isGitSegment(info.fileName()) ||
-                       workspace_exposure::isSecretPath(
-                           QDir(canonicalRoot_).relativeFilePath(info.absoluteFilePath()));
-            }),
-        entries.end());
+    // Absolute path of an entry to the name the rules read, see listedName().
+    QHash<QString, QString> judged;
+    entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                 [this, &judged](const QFileInfo& info) {
+                                     const QString name = listedName(info);
+                                     judged.insert(info.absoluteFilePath(), name);
+                                     return name.isEmpty() || isGitSegment(info.fileName()) ||
+                                            workspace_exposure::isSecretPath(name);
+                                 }),
+                  entries.end());
     // Ignored entries (build output, local config, secrets) are not shared with devices.
     QStringList candidates;
     candidates.reserve(entries.size());
     for (const QFileInfo& info : std::as_const(entries))
-        candidates.append(QDir(canonicalRoot_).relativeFilePath(info.absoluteFilePath()));
+        candidates.append(judged.value(info.absoluteFilePath()));
     const std::optional<QStringList> ignoredList = ignoredPaths(candidates);
     if (!ignoredList)
         return failure(QStringLiteral("unavailable"));
     const QSet<QString> ignored(ignoredList->cbegin(), ignoredList->cend());
     if (!ignored.isEmpty())
-        entries.erase(
-            std::remove_if(entries.begin(), entries.end(),
-                           [this, &ignored](const QFileInfo& info) {
-                               return ignored.contains(
-                                   QDir(canonicalRoot_).relativeFilePath(info.absoluteFilePath()));
-                           }),
-            entries.end());
+        entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                     [&judged, &ignored](const QFileInfo& info) {
+                                         return ignored.contains(
+                                             judged.value(info.absoluteFilePath()));
+                                     }),
+                      entries.end());
     QJsonArray values;
     for (int index = offset; index < entries.size() && values.size() < limit; ++index) {
         const QFileInfo& info = entries.at(index);
@@ -700,6 +653,8 @@ QJsonObject ReadOnlyWorkspaceFiles::file(const QJsonObject& request) const {
     case OpenResult::Failed:
         return failure(QStringLiteral("permission_denied"));
     }
+    if (const QString denied = openedExposureError(source, relative); !denied.isEmpty())
+        return failure(denied);
     QJsonObject result = readTextFile(source, size, request.value("path").toString());
     if (result.contains("error_code"))
         return result;
@@ -724,6 +679,15 @@ QJsonObject ReadOnlyWorkspaceFiles::diff(const QJsonObject& request) const {
     // expansion (literal pathspec) and no directory, on disk, in the index, or only in HEAD.
     if (QFileInfo(absolute).isDir())
         return failure(QStringLiteral("invalid_path"));
+    // Git reads the worktree file itself, so ask about the file this name opens before it does.
+    {
+        QFile source;
+        qint64 size = 0;
+        if (openBeneath(canonicalRoot_, relative, &source, &size) == OpenResult::Opened) {
+            if (const QString denied = openedExposureError(source, relative); !denied.isEmpty())
+                return failure(denied);
+        }
+    }
     const QString pathspec = QStringLiteral(":(literal)") + relative;
     const QByteArray tracked =
         git({QStringLiteral("ls-files"), QStringLiteral("-z"), QStringLiteral("--"), pathspec},
@@ -815,6 +779,8 @@ QJsonObject ReadOnlyWorkspaceFiles::search(const QJsonObject& request) const {
         walk.emplace(canonicalRoot_, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
                      QDirIterator::Subdirectories);
     qsizetype nextCandidate = 0;
+    // Files with matches that the disk stores under another spelling than the listed one.
+    QHash<QString, QString> respelled;
     const auto hasNext = [&] { return walk ? walk->hasNext() : nextCandidate < candidates.size(); };
     while (hasNext() && matches.size() < limit && returnedBytes < maximumDiffBytes &&
            scannedFiles < 5'000 && deadline.elapsed() < 350) {
@@ -833,6 +799,9 @@ QJsonObject ReadOnlyWorkspaceFiles::search(const QJsonObject& request) const {
         if (openBeneath(canonicalRoot_, relativeClean(relative), &file, &size) !=
                 OpenResult::Opened ||
             size > maximumSearchFileBytes)
+            continue;
+        QString stored = relative;
+        if (opensWithheldName(file, &stored))
             continue;
         const QByteArray bytes = file.read(maximumSearchFileBytes + 1);
         if (bytes.size() > maximumSearchFileBytes || !textContent(bytes))
@@ -854,12 +823,25 @@ QJsonObject ReadOnlyWorkspaceFiles::search(const QJsonObject& request) const {
                                        {QStringLiteral("line"), line},
                                        {QStringLiteral("preview"), preview}});
             index += query.size();
+            if (stored != relative)
+                respelled.insert(relative, stored);
+        }
+    }
+    const bool truncated = matches.size() == limit || returnedBytes >= maximumDiffBytes ||
+                           (hasNext() && (scannedFiles >= 5'000 || deadline.elapsed() >= 350));
+    // Git listed these under another spelling, so its ignore rules have not seen the stored one.
+    if (!respelled.isEmpty()) {
+        const std::optional<QStringList> ignored = ignoredPaths(respelled.values());
+        if (!ignored)
+            return failure(QStringLiteral("unavailable"));
+        for (qsizetype index = matches.size() - 1; index >= 0; --index) {
+            const QString path = matches.at(index).toObject().value("path").toString();
+            if (ignored->contains(respelled.value(path)))
+                matches.removeAt(index);
         }
     }
     QJsonObject result{{QStringLiteral("matches"), matches},
-                       {QStringLiteral("truncated"),
-                        matches.size() == limit || returnedBytes >= maximumDiffBytes ||
-                            (hasNext() && (scannedFiles >= 5'000 || deadline.elapsed() >= 350))}};
+                       {QStringLiteral("truncated"), truncated}};
     (void)finishRevision(expected, &result);
     return result;
 }
@@ -884,6 +866,8 @@ QString ReadOnlyWorkspaceFiles::readImage(const QString& relativePath, QByteArra
     case OpenResult::Failed:
         return QStringLiteral("permission_denied");
     }
+    if (const QString denied = openedExposureError(source, relative); !denied.isEmpty())
+        return denied;
     if (size > maximumImageBytes)
         return QStringLiteral("oversized");
     *bytes = source.read(maximumImageBytes + 1);
