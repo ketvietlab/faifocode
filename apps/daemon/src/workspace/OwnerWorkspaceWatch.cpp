@@ -1,7 +1,7 @@
 #include "workspace/OwnerWorkspaceWatch.h"
 
+#include "core/PathLinks.h"
 #include "workspace/DirectoryWatcher.h"
-#include "workspace/OwnerWorkspaceFiles.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -102,7 +102,7 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
         return failed("watch_limit", "Too many folders or files are open to watch them all. Use "
                                      "Refresh to see changes.");
     }
-    const OwnerWorkspaceFiles access(roots);
+    access_ = OwnerWorkspaceFiles(roots);
     // An entry outside the checkouts, or one that is gone, is left out: the rest still counts.
     const auto previousShown = std::exchange(shown_, {});
     const auto previousFiles = std::exchange(files_, {});
@@ -110,13 +110,15 @@ QJsonObject OwnerWorkspaceWatch::watch(const QJsonObject& payload, const QString
     // Entries this request adds. Their folder may be watched already for something else.
     QSet<QString> fresh;
     for (const auto& value : directories)
-        if (const auto path = access.resolvedInside(value.toString()); !path.isEmpty()) {
+        if (const auto path = access_.resolvedInside(value.toString()); !path.isEmpty()) {
             shown_[path].insert(value.toString());
             if (!previousShown.value(path).contains(value.toString()))
                 fresh.insert(value.toString());
         }
     for (const auto& value : files)
-        if (const auto path = access.resolvedInside(value.toString()); !path.isEmpty()) {
+        // A file is watched through its folder, which has to be inside as well.
+        if (const auto path = access_.resolvedInside(value.toString());
+            !path.isEmpty() && !access_.resolvedInside(parentOf(path)).isEmpty()) {
             files_[path].insert(value.toString());
             fileDirectories_.insert(parentOf(path));
             if (!previousFiles.value(path).contains(value.toString()))
@@ -197,7 +199,7 @@ bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
     QSet<QString> added;
     const auto addAll = [this, &added](const QSet<QString>& directories) {
         for (const auto& directory : directories) {
-            if (watcher_->contains(directory))
+            if (watcher_->contains(directory) || !leadsInside(directory))
                 continue;
             const auto outcome = watcher_->add(directory);
             if (outcome == DirectoryWatcher::Added::Limit)
@@ -245,6 +247,11 @@ bool OwnerWorkspaceWatch::arm(const QSet<QString>& fresh) {
     if (!changedDirectories_.isEmpty() || !changedFiles_.isEmpty())
         schedule();
     return true;
+}
+
+bool OwnerWorkspaceWatch::leadsInside(const QString& directory) const {
+    return path_links::resolvedPath(directory) == directory ||
+           !access_.resolvedInside(directory).isEmpty();
 }
 
 void OwnerWorkspaceWatch::reportChangedSinceRead(const QSet<QString>& fresh) {

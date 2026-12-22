@@ -146,6 +146,7 @@ target_link_libraries(faifocode_ai
         faifocode_remote
         faifocode_tool_locations
         faifocode_typography
+        FaifoCodeCM::core
         FaifoCodeCM::git
         FaifoCodeCM::preview
         FaifoCodeCM::settings_ui

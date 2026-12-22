@@ -1,5 +1,6 @@
 #include "workspace/WorktreeDirectories.h"
 
+#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
@@ -53,6 +54,9 @@ std::optional<QByteArray> git(const QString& root, const QStringList& arguments)
 
 WorktreeDirectories worktreeDirectories(const QString& root, const int limit) {
     WorktreeDirectories result;
+    // The checkout itself may have been replaced by a link since it was added.
+    if (path_links::resolvedPath(root) != root)
+        return result;
     auto directory = git(root, {QStringLiteral("rev-parse"), QStringLiteral("--absolute-git-dir")});
     if (!directory)
         return result;
@@ -86,7 +90,7 @@ WorktreeDirectories worktreeDirectories(const QString& root, const int limit) {
         while (children.hasNext()) {
             const QString child = children.next();
             if (children.fileName() == QStringLiteral(".git") || ignored.contains(child) ||
-                QFileInfo::exists(child + QStringLiteral("/.git")))
+                path_links::isLink(child) || QFileInfo::exists(child + QStringLiteral("/.git")))
                 continue;
             pending.append(child);
         }

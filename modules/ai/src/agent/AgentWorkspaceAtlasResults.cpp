@@ -1,4 +1,5 @@
 #include "agent/AgentWorkspaceView.h"
+#include "core/PathLinks.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -22,7 +23,8 @@ QVariantMap AgentWorkspaceView::inspectAtlasResult(const QString& link) const {
         return unavailable(tr("Worktree source unavailable. Open this Atlas from the Atlas list."));
     const QString root = QFileInfo(executionPath()).canonicalFilePath();
     const QString absolute = QFileInfo(QDir(root).absoluteFilePath(path)).canonicalFilePath();
-    if (root.isEmpty() || absolute.isEmpty() || !absolute.startsWith(root + QLatin1Char('/')))
+    if (root.isEmpty() || absolute.isEmpty() || !absolute.startsWith(root + QLatin1Char('/')) ||
+        !path_links::resolvesInside(absolute, root))
         return unavailable(tr("Atlas unavailable in this worktree."));
     if (!atlasResultInspector_)
         return unavailable(tr("Atlas actions are unavailable in this view."));

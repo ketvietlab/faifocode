@@ -1,4 +1,5 @@
 #include "workspace/OwnerWorkspaceWatch.h"
+#include "TestSymlink.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
@@ -41,6 +42,28 @@ constexpr bool reportsOnlyLaterChanges = false;
 bool writeFile(const QString& path, const QByteArray& bytes) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+constexpr int longestQueue = 1'000'000;
+
+// How many events inotify holds before it drops them; 0 where there is no inotify.
+int inotifyQueueLength() {
+    QFile limit(QStringLiteral("/proc/sys/fs/inotify/max_queued_events"));
+    return limit.open(QIODevice::ReadOnly) ? limit.readAll().trimmed().toInt() : 0;
+}
+
+// No event loop runs here, so nothing takes events off the queue. Two files in turn: the kernel
+// merges equal events that follow each other.
+bool overflowQueue(const QString& watched, const int queued) {
+    QFile first(watched + "/first.txt");
+    QFile second(watched + "/second.txt");
+    if (!first.open(QIODevice::WriteOnly | QIODevice::Unbuffered) ||
+        !second.open(QIODevice::WriteOnly | QIODevice::Unbuffered))
+        return false;
+    for (int event = 0; event < queued + 100; ++event)
+        if ((event % 2 == 0 ? first : second).write("x") != 1)
+            return false;
+    return true;
 }
 
 // A committed checkout with an ignored folder.
@@ -176,6 +199,14 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QVERIFY(QDir().mkpath(checkout.root + "/empty/nested"));
         QVERIFY(QDir().mkpath(checkout.root + "/vendor/other/src"));
         QCOMPARE(QProcess::execute("git", {"init", "-q", checkout.root + "/vendor/other"}), 0);
+        // Links are left out, whether they stay in the checkout or leave it.
+        const QString outside = checkout.directory.filePath("outside");
+        QVERIFY(QDir().mkpath(outside + "/deep"));
+        QCOMPARE(faifocode::test::createFolderLink(outside, checkout.root + "/vendor/leaving"),
+                 QString());
+        QCOMPARE(faifocode::test::createFolderLink(checkout.root + "/src",
+                                                   checkout.root + "/vendor/staying"),
+                 QString());
         const auto found = worktreeDirectories(checkout.root, 100);
         QVERIFY(found.ok);
         QCOMPARE(found.gitDirectory, checkout.root + "/.git");
@@ -558,11 +589,9 @@ class OwnerWorkspaceWatchTest final : public QObject {
 #ifndef Q_OS_LINUX
         QSKIP("Only inotify has an event queue that overflows");
 #else
-        QFile limit(QStringLiteral("/proc/sys/fs/inotify/max_queued_events"));
-        QVERIFY(limit.open(QIODevice::ReadOnly));
-        const int queued = limit.readAll().trimmed().toInt();
+        const int queued = inotifyQueueLength();
         QVERIFY(queued > 0);
-        if (queued > 1'000'000)
+        if (queued > longestQueue)
             QSKIP("This machine's inotify queue is too long to fill");
         Checkout checkout;
         QVERIFY(checkout.create());
@@ -577,16 +606,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
         const int before = DirectoryWatcher::total();
 
-        // No event loop runs here, so nothing takes events off the queue. Two files in turn:
-        // the kernel merges equal events that follow each other.
-        {
-            QFile first(root + "/src/first.txt");
-            QFile second(root + "/src/second.txt");
-            QVERIFY(first.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
-            QVERIFY(second.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
-            for (int event = 0; event < queued + 100; ++event)
-                QCOMPARE((event % 2 == 0 ? first : second).write("x"), 1);
-        }
+        QVERIFY(overflowQueue(root + "/src", queued));
         QVERIFY(QFile::rename(root + "/src", checkout.directory.filePath("replaced")));
         QVERIFY(QDir().mkpath(root + "/src"));
         QVERIFY(writeFile(file, "int main() { return 1; }\n"));
@@ -620,6 +640,89 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QCOMPARE(reply.value("files").toInt(-1), 0);
         QCOMPARE(reply.value("git").toBool(true), false);
         QCOMPARE(DirectoryWatcher::total(), 0);
+    }
+
+    void linksOutOfTheCheckoutAreNotWatched() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString outside = checkout.directory.filePath("outside");
+        QVERIFY(QDir().mkpath(outside));
+        QVERIFY(writeFile(outside + "/secret.txt", "1\n"));
+        QCOMPARE(faifocode::test::createFolderLink(outside, root + "/leaving"), QString());
+        QCOMPARE(faifocode::test::createSymlink(outside + "/secret.txt", root + "/secret.txt"),
+                 QString());
+        QCOMPARE(faifocode::test::createFolderLink(root + "/src", root + "/staying"), QString());
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        // The checkout named as a file would have the folder that holds it watched.
+        auto reply =
+            watch.handle("fs.watch",
+                         shown(root, {root + "/leaving"},
+                               {root + "/leaving/secret.txt", root + "/secret.txt", root}, false),
+                         {root});
+        QVERIFY(reply.value("ok").toBool());
+        QCOMPARE(reply.value("directories").toInt(-1), 0);
+        QCOMPARE(reply.value("files").toInt(-1), 0);
+        QCOMPARE(DirectoryWatcher::total(), 0);
+
+        // One that stays in the checkout is watched, and reported by the window's own path.
+        reply = watch.handle("fs.watch", shown(root, {root + "/staying"}, {}, false), {root});
+        QCOMPARE(reply.value("directories").toInt(-1), 1);
+        QCOMPARE(DirectoryWatcher::total(), 1);
+        settle(reports);
+        QVERIFY(writeFile(root + "/src/new.txt", "\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.directories, QSet<QString>{root + "/staying"}, patience);
+    }
+
+    void aWatchedFolderReplacedByALinkIsLetGo_data() {
+        QTest::addColumn<bool>("overflow");
+        QTest::newRow("reported") << false;
+        QTest::newRow("dropped by a full queue") << true;
+    }
+
+    // The path was inside when the window asked; watching it again must not follow the link.
+    void aWatchedFolderReplacedByALinkIsLetGo() {
+        QFETCH(bool, overflow);
+        const int queued = inotifyQueueLength();
+        if (overflow && (queued <= 0 || queued > longestQueue))
+            QSKIP("There is no inotify queue here, or it is too long to fill");
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString file = root + "/src/main.cpp";
+        const QString outside = checkout.directory.filePath("outside");
+        QVERIFY(QDir().mkpath(outside));
+        QVERIFY(writeFile(outside + "/main.cpp", "1\n"));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, root + "/src"}, {file}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+
+        if (overflow)
+            QVERIFY(overflowQueue(root + "/src", queued));
+        QVERIFY(QFile::rename(root + "/src", checkout.directory.filePath("replaced")));
+        QCOMPARE(faifocode::test::createFolderLink(outside, root + "/src"), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before - 1);
+        QVERIFY(writeFile(outside + "/main.cpp", "2\n"));
+        QVERIFY(writeFile(outside + "/new.txt", "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        QVERIFY(!reports.files.contains(file));
+        QVERIFY(!reports.directories.contains(root + "/src"));
+
+        // A real folder in its place is watched again, without a new request.
+        QVERIFY(QFile::remove(root + "/src"));
+        QVERIFY(QDir().mkpath(root + "/src"));
+        QTRY_COMPARE_WITH_TIMEOUT(DirectoryWatcher::total(), before, patience);
+        settle(reports);
+        QVERIFY(writeFile(file, "int main() { return 1; }\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
     }
 
     void aConnectionOwnsItsWatch() {

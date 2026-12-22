@@ -1,4 +1,5 @@
 #include "workspace/OwnerWorkspaceSearch.h"
+#include "TestSymlink.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
@@ -194,6 +195,19 @@ class OwnerWorkspaceSearchTest final : public QObject {
         QCOMPARE(refused("repo"), QString("invalid_path"));
         QCOMPARE(refused(""), QString("invalid_path"));
         QCOMPARE(search.activeSearches(), 1);
+    }
+
+    void neitherListsNorReadsThroughAFolderLink() {
+        const auto outside = root_ + "-outside";
+        QVERIFY(writeFile(outside + "/secret.txt", "needle secret\n"));
+        QVERIFY(writeFile(root_ + "/src/inside.txt", "needle\n"));
+        // An NTFS junction on Windows: Git walks it as a folder.
+        QCOMPARE(faifocode::test::createFolderLink(outside, root_ + "/src/linked"), QString());
+        OwnerWorkspaceSearch search;
+        QCOMPARE(run(search, root_, "files").paths(), QStringList{"src/inside.txt"});
+        const auto found = run(search, root_, "text", {{"query", "needle"}});
+        QCOMPARE(found.error, QString());
+        QCOMPARE(found.paths(), QStringList{"src/inside.txt"});
     }
 
     void refusesAWorktreeReplacedByALink() {

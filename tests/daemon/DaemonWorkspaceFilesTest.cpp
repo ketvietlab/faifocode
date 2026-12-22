@@ -1,3 +1,5 @@
+#include "TestSymlink.h"
+#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDateTime>
@@ -73,6 +75,8 @@ class DaemonWorkspaceFilesTest final : public QObject {
     void failingIgnorePolicySharesNothing();
     void revisionAsyncDeliversOnContextThread();
     void publishedFenceServesTheWorktreeAsItIsNow();
+    void folderLinksAreNotFollowed();
+    void aCheckoutOpenedThroughAFolderLinkIsReadable();
 };
 
 namespace {
@@ -92,6 +96,68 @@ void initRepository(const QString& root) {
     git(root, {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("fixture")});
 }
 } // namespace
+
+void DaemonWorkspaceFilesTest::folderLinksAreNotFollowed() {
+    QTemporaryDir root;
+    QTemporaryDir outside;
+    QVERIFY(root.isValid() && outside.isValid());
+    initRepository(root.path());
+    writeFile(outside.filePath(QStringLiteral("secret.txt")), "needle outside\n");
+    QCOMPARE(
+        faifocode::test::createFolderLink(outside.path(), root.filePath(QStringLiteral("linkdir"))),
+        QString());
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()));
+    const QString revision = files.revision();
+    const auto error = [](const QJsonObject& reply) {
+        return reply.value(QStringLiteral("error_code")).toString();
+    };
+    const QString unsupported = QStringLiteral("symlink_unsupported");
+    const QString inside = QStringLiteral("linkdir/secret.txt");
+    QCOMPARE(error(files.file(request(revision, inside))), unsupported);
+    QCOMPARE(error(files.diff(request(revision, inside))), unsupported);
+    QCOMPARE(error(files.tree(request(revision, QStringLiteral("linkdir")))), unsupported);
+    QByteArray image;
+    QCOMPARE(files.readImage(inside, &image), unsupported);
+    QVERIFY(image.isEmpty());
+#ifdef Q_OS_WIN
+    // Win32 drops the trailing dot, so this names the junction too.
+    const QJsonObject dotted = files.file(request(revision, QStringLiteral("linkdir./secret.txt")));
+    QVERIFY(!dotted.value(QStringLiteral("ok")).toBool());
+    QVERIFY(!dotted.contains(QStringLiteral("content")));
+#endif
+    for (const QJsonValue& value :
+         files.tree(request(revision)).value(QStringLiteral("entries")).toArray()) {
+        const QJsonObject entry = value.toObject();
+        if (entry.value(QStringLiteral("name")).toString() != QStringLiteral("linkdir"))
+            continue;
+        QCOMPARE(entry.value(QStringLiteral("kind")).toString(), QStringLiteral("unsupported"));
+        QVERIFY(!entry.value(QStringLiteral("readable")).toBool());
+    }
+    QJsonObject search = request(revision);
+    search.insert(QStringLiteral("query"), QStringLiteral("needle"));
+    const QJsonObject found = files.search(search);
+    QVERIFY(found.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(found.value(QStringLiteral("matches")).toArray().size(), 0);
+    QVERIFY(faifocode::path_links::removeRecursively(root.filePath(QStringLiteral("linkdir"))));
+}
+
+void DaemonWorkspaceFilesTest::aCheckoutOpenedThroughAFolderLinkIsReadable() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString real = directory.filePath(QStringLiteral("real"));
+    const QString alias = directory.filePath(QStringLiteral("alias"));
+    QVERIFY(QDir().mkpath(real + QStringLiteral("/repo")));
+    initRepository(real + QStringLiteral("/repo"));
+    QCOMPARE(faifocode::test::createFolderLink(real, alias), QString());
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(alias + QStringLiteral("/repo")));
+    const QString revision = files.revision();
+    const QJsonObject readme = files.file(request(revision, QStringLiteral("README.md")));
+    QCOMPARE(readme.value(QStringLiteral("content")).toString(), QStringLiteral("Fixture\n"));
+    QVERIFY(files.tree(request(revision)).value(QStringLiteral("ok")).toBool());
+    QVERIFY(faifocode::path_links::removeRecursively(alias));
+}
 
 void DaemonWorkspaceFilesTest::revisionFingerprintsLargeDirtyFilesByMetadata() {
     QTemporaryDir root;

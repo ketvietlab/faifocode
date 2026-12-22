@@ -1,5 +1,7 @@
 #include "workspace/DirectoryWatcher.h"
 
+#include "core/PathLinks.h"
+
 #include <QFile>
 #include <QHash>
 #include <QSet>
@@ -105,8 +107,10 @@ class InotifyWatcher final : public DirectoryWatcher {
         const auto paths = std::exchange(byPath_, {}).keys();
         // A path left out here is no longer contained, so the owner adds it again or learns why
         // it cannot.
+        // That goes for a path that leads through a link now: following it is not decided here.
         for (const auto& path : paths)
-            (void)add(path);
+            if (path_links::resolvedPath(path) == path)
+                (void)add(path);
         for (auto it = previous.cbegin(); it != previous.cend(); ++it)
             if (!byWatch_.contains(it.key()))
                 inotify_rm_watch(descriptor_, it.key());
@@ -170,7 +174,8 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
                     if (!directories_.contains(directory))
                         return;
                     watchFiles(); // A replaced file drops out of the watch list.
-                    if (QFileInfo(directory).isDir()) {
+                    if (QFileInfo(directory).isDir() &&
+                        path_links::resolvedPath(directory) == directory) {
                         emit changed(directory, {}, true, false);
                         return;
                     }
@@ -222,7 +227,8 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
     void watchFiles() {
         const auto current = watcher_.files();
         for (const auto& file : std::as_const(files_))
-            if (!current.contains(file) && QFileInfo(file).isFile())
+            if (!current.contains(file) && QFileInfo(file).isFile() &&
+                path_links::resolvedPath(file) == file)
                 (void)watcher_.addPath(file);
     }
 

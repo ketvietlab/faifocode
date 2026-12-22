@@ -661,7 +661,11 @@ remain local-only and are rejected remotely.
 Read-only workspace files open each path component relative to the worktree
 root without following symlinks and require a regular file, so a component
 swapped for a link after validation cannot escape the worktree and FIFOs cannot
-block the daemon. `.git` is rejected case-insensitively.
+block the daemon. `.git` is rejected case-insensitively. On Windows, junctions and
+other reparse points that name another path count as symlinks (`core/PathLinks.h`),
+and what the system opens must also resolve inside the root, which covers Win32
+spellings of the same folder. Checking and opening are separate steps there, so
+Windows does not have the Unix guarantee against a component swapped in between.
 
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials
@@ -792,9 +796,17 @@ account's own access, not the paired-device view above: ignored and credential
 paths are listed and writes are allowed.
 
 - **Scope.** A path must be absolute and, once its nearest existing ancestor is
-  canonicalized, lie inside a registered worktree (`outside_workspace`), so `..`
-  and symlinks cannot leave it. A worktree's root cannot be renamed or removed
-  (`forbidden`).
+  resolved through every link (symlinks and, on Windows, junctions), lie inside a
+  registered worktree (`outside_workspace`), so `..` and links cannot leave it. A
+  link that leads nowhere is refused too, since a write would land at its target.
+  `fs.remove` and `fs.rename` also require the folder holding the named entry to
+  resolve inside, since an entry outside may itself be a link leading back in.
+  A worktree's root cannot be renamed or removed (`forbidden`). Git commands take
+  no path that goes through a junction or ends at one, since Git walks into it.
+  On Windows `git add` and a working-tree `git diff` of a folder are refused
+  (`outside_workspace`) when a file Git would reach there lies behind a junction.
+  A Windows `.lnk` shortcut cannot be saved (`unwritable`): saving would replace
+  the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
   frame (`too_large`). With the hello feature `fs.parts/1`, `fs.read_part` and
   `fs.write_begin`, `fs.write_part`, `fs.write_commit` and `fs.write_abort`
@@ -825,7 +837,9 @@ paths are listed and writes are allowed.
 `fs.watch` `{path, directories, files, git, reread}` reports changes made on the machine
 to the connection that asked, under the hello feature `fs.watch/1`
 (`OwnerWorkspaceWatch`). It is accepted on the local socket only; Control v2 gets
-`forbidden`. Paths follow the scope rule above, and those outside it are left out.
+`forbidden`. Paths follow the scope rule above, and those outside it are left out. They
+are checked again each time a folder is about to be watched, since a folder may have been
+replaced by a link meanwhile: one that leads out of the checkouts is not followed.
 
 - **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
   end of the connection clears it.
@@ -848,7 +862,7 @@ to the connection that asked, under the hello feature `fs.watch/1`
 - **`fs.watch.state`** `{path, state, message}` says whether the checkout's Git
   status is covered: `watching`, `limited` or `unavailable`.
 - **Git.** The Git directory and every folder Git does not ignore are watched. The
-  folders are found off the main thread; nested repositories are left out.
+  folders are found off the main thread; links and nested repositories are left out.
 - **Limits.** 2,000 shown folders, 1,000 files and 8,192 folders per checkout, and
   16,384 watches for the daemon. When the shown items do not fit, or inotify
   refuses them, the request fails with `watch_limit` and nothing stays watched.
@@ -1435,7 +1449,9 @@ temporary directories, and a `PreToolUse` hook that refuses changes to the work.
 scratch directory lives only while the team has a review in flight for that reviewer
 or a turn of it runs (`SessionHostReviewScratch.cpp`): it is removed when the round
 ends, when the reviewer leaves its team or its conversation is deleted, and at startup
-for every entry under `review-scratch` that no review in flight uses. Review requests never join a
+for every entry under `review-scratch` that no review in flight uses. Links left inside
+it, junctions included, are removed without touching their targets, as for every other
+directory the daemon removes with its contents. Review requests never join a
 user turn. The verdict line of the reply, whether it is the final answer or an
 `agents_send` reply, decides whether the working agent starts a fix turn or the
 reply is only recorded. `session.reviewer.get/set` are local IPC operations; Desktop

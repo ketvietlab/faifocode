@@ -1,4 +1,5 @@
 #include "runtime/SessionHost.h"
+#include "core/PathLinks.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
 
@@ -1950,8 +1951,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request) {
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
         sessionsByThread_.remove(threadId);
-    QDir(handoffDirectory(sessionId)).removeRecursively();
-    QDir(reviewScratchDirectory(sessionId)).removeRecursively();
+    path_links::removeRecursively(handoffDirectory(sessionId));
+    path_links::removeRecursively(reviewScratchDirectory(sessionId));
     deferredJournalBytes_ -= session->deferredJournalBytes;
     deferredJournalCount_ -= session->deferredJournal.size();
     sessions_.remove(sessionId);
