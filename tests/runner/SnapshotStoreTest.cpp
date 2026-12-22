@@ -11,7 +11,12 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <filesystem>
+#if defined(Q_OS_WIN)
+#include <qt_windows.h>
+#else
 #include <sys/time.h>
+#endif
 
 using namespace faifocode::runner::snapshot;
 
@@ -20,12 +25,20 @@ namespace {
 // Fixture git with a private HOME, so no developer configuration shapes the repositories.
 QByteArray git(const QString& home, const QString& directory, const QStringList& arguments,
                bool* ok = nullptr) {
+#if defined(Q_OS_WIN)
+    // Git for Windows needs the system's own variables to start.
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("USERPROFILE"), home);
+    const auto noConfig = QStringLiteral("NUL");
+#else
     QProcessEnvironment environment;
     environment.insert(QStringLiteral("PATH"), qEnvironmentVariable("PATH"));
+    const auto noConfig = QStringLiteral("/dev/null");
+#endif
     environment.insert(QStringLiteral("HOME"), home);
     environment.insert(QStringLiteral("XDG_CONFIG_HOME"), home + QStringLiteral("/.config"));
     environment.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
-    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QStringLiteral("/dev/null"));
+    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), noConfig);
     for (const auto* name : {"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"})
         environment.insert(QString::fromLatin1(name), QStringLiteral("Fixture"));
     for (const auto* name : {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"})
@@ -50,9 +63,25 @@ void write(const QString& path, const QByteArray& content) {
 }
 
 void setMtime(const QString& path, const QDateTime& when) {
+#if defined(Q_OS_WIN)
+    // Git's loose objects are read-only, so ask for the right to change attributes alone.
+    const HANDLE file =
+        ::CreateFileW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(path).utf16()),
+                      FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    QVERIFY(file != INVALID_HANDLE_VALUE);
+    // FILETIME counts 100 ns intervals from 1601.
+    const quint64 ticks =
+        (static_cast<quint64>(when.toSecsSinceEpoch()) + 11644473600ULL) * 10'000'000ULL;
+    const FILETIME time{static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
+    const bool set = ::SetFileTime(file, nullptr, &time, &time);
+    ::CloseHandle(file);
+    QVERIFY(set);
+#else
     const qint64 seconds = when.toSecsSinceEpoch();
     const timeval times[2] = {{static_cast<time_t>(seconds), 0}, {static_cast<time_t>(seconds), 0}};
     QCOMPARE(utimes(QFile::encodeName(path).constData(), times), 0);
+#endif
 }
 
 // Every file under `root` with its size, mtime and content digest.
@@ -276,7 +305,15 @@ class SnapshotStoreTest final : public QObject {
         const QString target = repo_ + "/.git/refs/heads/main";
         const QString moved = temp_.path() + "/moved-ref";
         QVERIFY(QFile::rename(target, moved));
-        QVERIFY(QFile::link(moved, target));
+        // Not QFile::link, which makes a shortcut file on Windows.
+        std::error_code linkError;
+        std::filesystem::create_symlink(std::filesystem::path(moved.toStdU16String()),
+                                        std::filesystem::path(target.toStdU16String()), linkError);
+#if defined(Q_OS_WIN)
+        if (linkError)
+            QSKIP("This account may not create symbolic links.");
+#endif
+        QVERIFY2(!linkError, linkError.message().c_str());
         auto layout = readRepositoryLayout(repo_);
         QVERIFY(layout.ok());
         QVERIFY(readSourceHead(layout.value()).unreadable);
