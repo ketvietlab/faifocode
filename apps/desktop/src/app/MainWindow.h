@@ -638,6 +638,9 @@ class MainWindow final : public QMainWindow {
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;
     QHash<QString, QString> machineRepositoryByWorktree_;
+    // The same for repositories taken off the machine's list, which names their worktrees no more.
+    QHash<QString, QString> removedMachineWorktrees_;
+    [[nodiscard]] bool machineFolderRemoved(const QString& folder) const;
     // The repository just added on the machine, opened once the list has it.
     QString pendingMachineRepository_;
     void refreshMachineRepositories();

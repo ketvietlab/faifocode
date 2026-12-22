@@ -168,6 +168,9 @@ used only where a window sets one, instead of wrapping the local path.
   tab's text, on a worker of the window. Another folder, a new search or a lost connection drops what
   is still arriving; a lost connection also stops the worker, even after the last page, and leaves
   the results incomplete. An older daemon is reported as needing an update.
+  When the folder shown belongs to a repository taken off the machine's list,
+  Files, Source Control and Search return to the window's own repository, and an
+  open Quick Open lists that one's files.
 - **Replace All.** A file open in a tab changes in the editor. Every other file is
   read and saved like an editor save, against the SHA-256 of what was read, so a
   file changed meanwhile, or one over the size limit, is listed with the reason

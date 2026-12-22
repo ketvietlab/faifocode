@@ -4,6 +4,7 @@
 #include "app/MachineSearch.h"
 #include "app/MachineSearchMatcher.h"
 #include "app/MainWindow.h"
+#include "app/SpotlightDialog.h"
 #include "editor/EditorWidget.h"
 #include "workspace/SearchPanel.h"
 #include <QDir>
@@ -148,6 +149,11 @@ void MainWindow::resetMachineSearch() {
         searchPanel_->setSearching(false);
         searchPanel_->clearResults();
         searchPanel_->setStatusText(tr("The folder changed. Search again."));
+    }
+    // An open Quick Open lists the new folder's files instead.
+    if (findChild<SpotlightDialog*>(QStringLiteral("spotlightDialog")) != nullptr) {
+        populateSpotlight();
+        refreshWorkspaceFileIndex(true);
     }
 }
 
