@@ -53,7 +53,7 @@ endif()
 
 FetchContent_MakeAvailable(scintilla ketplus_syntax libvterm faifoqt)
 
-# libvterm's upstream is archived, so compile copies of screen.c with four resize fixes and of
+# libvterm's upstream is archived, so compile copies of screen.c with five resize fixes and of
 # state.c with a text fix. The pinned upstream files stay untouched in the shared dependency cache.
 file(READ "${libvterm_SOURCE_DIR}/src/screen.c" libvterm_screen)
 file(READ "${libvterm_SOURCE_DIR}/src/state.c" libvterm_state)
@@ -85,6 +85,12 @@ faifocode_fix_libvterm(screen
     "VTermPos pos = { .row = new_row };"
     "VTermPos pos = { .row = new_row };
       new_lineinfo[new_row] = (VTermLineInfo){ 0 }; /* FaifoCode: a line of its own (core/cmake/Dependencies.cmake) */")
+# Copying a line whose text ends in the last column leaves the same function on the row below the
+# line, so a cursor on that row was moved to the end of the line and the next output joined it. A
+# prompt under a line as wide as the window hits it on any resize. Stay within the line's own rows.
+faifocode_fix_libvterm(screen
+    "if(old_cursor.row == old_row && old_cursor.col >= old_col) {"
+    "if(old_row <= old_row_end && old_cursor.row == old_row && old_cursor.col >= old_col) { /* FaifoCode: this line's rows (core/cmake/Dependencies.cmake) */")
 # Rows of the primary screen that a resize moves to the scrollback are read from the screen that
 # shows. Behind vim that is the alternate one, so its text replaced the shell's output. resize()
 # sets the buffer again when it is done.
