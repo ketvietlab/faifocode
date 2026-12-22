@@ -30,6 +30,14 @@ namespace {
 
 constexpr int patience = 20'000;
 
+// QFileSystemWatcher on macOS may report a folder it starts to watch for a write made seconds
+// before. That costs the window one more read, so only inotify is held to reporting nothing.
+#if defined(Q_OS_LINUX)
+constexpr bool reportsOnlyLaterChanges = true;
+#else
+constexpr bool reportsOnlyLaterChanges = false;
+#endif
+
 bool writeFile(const QString& path, const QByteArray& bytes) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
@@ -492,7 +500,9 @@ class OwnerWorkspaceWatchTest final : public QObject {
         reports.clear();
         QVERIFY(ask({root, root + "/src"}, {file}, true));
         QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
-        QVERIFY(reports.directories.isEmpty() && reports.files.isEmpty());
+        if (reportsOnlyLaterChanges)
+            QVERIFY(reports.directories.isEmpty() && reports.files.isEmpty());
+        reports.clear();
         QVERIFY(writeFile(file, "int main() { return 4; }\n"));
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
     }
@@ -536,8 +546,11 @@ class OwnerWorkspaceWatchTest final : public QObject {
                     .toBool());
         QTRY_VERIFY_WITH_TIMEOUT(!reports.files.isEmpty(), patience);
         QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
-        QCOMPARE(reports.files, QSet<QString>{changed});
-        QVERIFY(reports.directories.isEmpty());
+        QVERIFY(reports.files.contains(changed));
+        if (reportsOnlyLaterChanges) {
+            QCOMPARE(reports.files, QSet<QString>{changed});
+            QVERIFY(reports.directories.isEmpty());
+        }
     }
 
     // The queue overflows, and what it drops includes a folder replaced by another one.
@@ -660,14 +673,19 @@ class OwnerWorkspaceWatchTest final : public QObject {
             QVERIFY(window.call("fs.read", {{"path", file}}).value("ok").toBool());
             QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
             QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
-            QCOMPARE(fileNotices(), 0);
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(fileNotices(), 0);
             QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
             QVERIFY(window.call("fs.read", {{"path", file}}).value("ok").toBool());
             QVERIFY(writeFile(file, "int main() { return 1; }\n"));
             QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
-            QCOMPARE(fileNotices(), 0);
+            const int earlier = fileNotices();
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(earlier, 0);
             QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
-            QTRY_COMPARE_WITH_TIMEOUT(fileNotices(), 1, patience);
+            QTRY_VERIFY_WITH_TIMEOUT(fileNotices() > earlier, patience);
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(fileNotices(), 1);
             QCOMPARE(other.notices("fs.changed"), 0);
             window.socket.abort();
         }
