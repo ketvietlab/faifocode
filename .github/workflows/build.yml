@@ -119,7 +119,7 @@ jobs:
 
   # Each edition's suite builds once per OS on the oldest runner version, then
   # runs on every listed version of that OS (os-suite.yml). Full Linux Desktop
-  # and Windows Pro builds remain deferred; the daemon has its own Linux lane.
+  # builds remain deferred; the daemon has its own Linux lane.
   lite-linux:
     uses: ./.github/workflows/os-suite.yml
     with:
@@ -172,3 +172,22 @@ jobs:
       test-shards: 16
       # Room for the 900-second journal tests on a slow runner.
       test-timeout: 30
+
+  pro-windows:
+    uses: ./.github/workflows/os-suite.yml
+    with:
+      suite: pro
+      build-runner: windows-2022
+      test-runners: '["windows-2022", "windows-2025"]'
+      qt-version: "6.11.1"
+      qt-modules: qt5compat qtwebsockets qtwebview
+      qt-tools: tools_opensslv3_x64,qt.tools.opensslv3.win_x64
+      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
+      node: true
+      build-timeout: 120
+      # One test at a time per runner, as on macOS. faifocode_agent_tests alone
+      # takes about 15 minutes on Windows, past CTest's own limit on a slow runner.
+      test-shards: 8
+      test-timeout: 60
+      ctest-args: --timeout 1800
+      test-excludes: tests/ci-excluded-windows.txt
