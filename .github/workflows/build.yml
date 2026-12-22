@@ -1,47 +1,28 @@
 name: build
 
+# Temporary, for T-5: tests the Linux daemon with and without job containment. Never merged.
 permissions:
   contents: read
-
-# Integration authors test changes locally. The separate
-# lightweight public-tree workflow checks publication boundaries on every PR.
-# The build runs on promotion pull requests into develop, on release pull
-# requests into main and on the production main commit. The promotion pull
-# request already built the head that lands on develop.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "**/*.md"
-  pull_request:
-    branches: [develop, main]
-    paths-ignore:
-      - "**/*.md"
   workflow_dispatch:
 
-# A newer commit on the same branch or PR makes the running build obsolete.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  linux-pro-packages:
+  daemon:
+    name: daemon suite (namespaces ${{ matrix.namespaces }}, part ${{ matrix.part }} of 2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        architecture: [amd64, arm64]
-    uses: ./.github/workflows/linux-pro-packages.yml
-    with:
-      architecture: ${{ matrix.architecture }}
-
-  linux-daemon:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
+        namespaces: [allowed, denied]
+        part: [1, 2]
     env:
       SCCACHE_GHA_ENABLED: "true"
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: d2de7a39d3671185b3442bc602f3b3bd9189620b
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -51,124 +32,113 @@ jobs:
           version: "6.11.1"
           modules: qtwebsockets
           cache: true
-      - name: Guard public repository boundaries
-        run: python3 tests/hygiene/test_public_tree.py
-      - name: Restore compiler objects
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-      - name: Install headless build dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev patchelf
-      - name: Configure independent daemon
-        run: cmake -S . -B build/daemon -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON
-      # Job containment needs unprivileged user namespaces, which Ubuntu 24.04 restricts through
-      # AppArmor (EACCES); a Linux build node allows them.
-      - name: Allow unprivileged user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Build and test without a display or provider quota
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev patchelf
+      # This disposable machine is ours alone.
+      - name: Prepare a user session, namespaces ${{ matrix.namespaces }}
         run: |
-          cmake --build build/daemon --parallel 4
-          ctest --test-dir build/daemon --output-on-failure --parallel 2
-      - name: Stage complete runtime and inspect build information
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=${{ matrix.namespaces == 'allowed' && '0' || '1' }}
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+      - name: Say what is tested
         run: |
-          cmake --install build/daemon --prefix "$RUNNER_TEMP/faifoengine"
-          env -u LD_LIBRARY_PATH "$RUNNER_TEMP/faifoengine/bin/faifoengine" --check-runtime
-          "$RUNNER_TEMP/faifoengine/bin/faifoengine" --build-info
-          cpack --config build/daemon/CPackConfig.cmake -B build/packages
-      - name: Verify installed daemon and CLI in a clean Ubuntu runtime
+          git rev-parse HEAD
+          head -4 /etc/os-release
+          uname -srm
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone || true
+          cat /sys/module/apparmor/parameters/enabled
+          grep cgroup2 /proc/mounts
+          systemctl --user is-system-running || true
+          cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
+          systemd-run --user --wait --pipe --collect unshare --user --map-root-user --mount --pid --cgroup --fork true || echo "namespaces refused"
+      - name: Configure
+        run: cmake -S . -B build/x -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build/x --parallel 4
+      - name: Whole suite
+        env:
+          FAIFOCODE_RUN_LINUX_JOB_TESTS: ${{ matrix.namespaces == 'allowed' && '1' || '' }}
+          FAIFOCODE_REQUIRE_LOCAL_JOBS: ${{ matrix.namespaces == 'allowed' && '1' || '' }}
         run: |
-          docker build -f packaging/linux/Dockerfile.runtime-test -t faifoengine-runtime-test packaging/linux
-          docker run --rm -v "$RUNNER_TEMP/faifoengine:/runtime:ro" faifoengine-runtime-test
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: linux-daemon-x86_64
-          path: build/packages/*.tar.gz
+          code=0
+          ctest --test-dir build/x -I ${{ matrix.part }},,2 --output-on-failure --parallel 2 || code=$?
+          echo "== skipped tests =="
+          grep -aE '^SKIP ' -A1 build/x/Testing/Temporary/LastTest.log || true
+          if [ "$code" != 0 ]; then
+            echo "== failed ones again, alone =="
+            ctest --test-dir build/x --rerun-failed --output-on-failure || true
+          fi
+          exit $code
+      - name: The same machine as root
+        if: always() && matrix.part == 1
+        run: |
+          run() { sudo env LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" QT_QPA_PLATFORM=offscreen "$@"; }
+          host=$(find build/x -type f -name faifocode_managed_task_host_tests)
+          support=$(find build/x -type f -name faifocode_local_job_support_tests)
+          run "$host" aMachineThatCannotContainAJobSaysWhy | tee root.txt
+          grep -q '^PASS .*aMachineThatCannotContainAJobSaysWhy' root.txt
+          run "$support"
+      - name: Team tasks, repeated
+        if: always() && matrix.part == 1
+        run: ctest --test-dir build/x --output-on-failure --repeat until-fail:20 -R '^faifocode_team_task_tests$'
+      - name: Worktrees and the long terminal sequence, repeated
+        if: always() && matrix.part == 2
+        run: |
+          ctest --test-dir build/x --output-on-failure --repeat until-fail:10 -R '^faifocode_team_task_git_tests$'
+          terminal=$(find build/x -type f -name faifocode_machine_terminal_tests)
+          for round in $(seq 30); do
+            "$terminal" aSequenceLongerThanTheHistoryReachesItsClient > out.txt 2>&1 || { cat out.txt; exit 1; }
+          done
+          echo "30 rounds passed"
 
-  browser:
-    runs-on: ubuntu-latest
-    # `playwright install --with-deps` once hung in apt for the 6-hour default.
-    timeout-minutes: 15
+  sanitizer:
+    name: AddressSanitizer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      QT_QPA_PLATFORM: offscreen
+      ASAN_OPTIONS: detect_leaks=0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: d2de7a39d3671185b3442bc602f3b3bd9189620b
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: apps/browser/package-lock.json
-      - name: Install browser test dependencies
-        working-directory: apps/browser
-        timeout-minutes: 8
+          version: "6.11.1"
+          modules: qtwebsockets
+          cache: true
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev patchelf
+      - name: Configure
+        run: cmake -S . -B build/x -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build/x --parallel 4 --target faifocode_team_task_tests faifocode_session_host_reply_lifetime_tests faifocode_local_job_support_tests
+      - name: Both, repeated
+        run: ctest --test-dir build/x --output-on-failure --repeat until-fail:5 -R '^faifocode_(team_task|session_host_reply_lifetime|local_job_support)_tests$'
+      - name: The new model list test against the previous SessionHost
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
-      - name: Browser protocol and socket regression tests
-        working-directory: apps/browser
-        env:
-          FAIFOCODE_BROWSER_ENGINE: playwright
-        run: npm test
-      - name: Stage and smoke the bundled browser runtime
-        working-directory: apps/browser
-        env:
-          FAIFOCODE_BROWSER_ENGINE: playwright
+          git fetch -q --depth 1 origin 37f1adc22b11008de59d9f122c47e75877c4fbe4
+          git checkout -q FETCH_HEAD -- apps/daemon/src/runtime/SessionHost.cpp apps/daemon/src/runtime/SessionHost.h
+          cmake --build build/x --parallel 4 --target faifocode_session_host_reply_lifetime_tests
+          test=$(find build/x -type f -name faifocode_session_host_reply_lifetime_tests)
+          for row in next-provider-alive next-provider-gone; do
+            code=0
+            "$test" "modelListStopsBetweenProvidersOnceTheHostIsGone:$row" > before.txt 2>&1 || code=$?
+            grep -aE '^FAIL|ERROR: AddressSanitizer|^    #[0-3] ' before.txt | head -8
+            echo "$row: exit $code"
+            test "$code" != 0
+          done
+          grep -q heap-use-after-free before.txt
+      - name: The new cgroup type test against the previous check
         run: |
-          out="$RUNNER_TEMP/faifocode-browser-runtime"
-          node scripts/package-runtime.mjs --out "$out"
-          node scripts/smoke-runtime.mjs "$out"
-      - name: Claude browser integration without provider calls
-        run: node --test apps/daemon/providers/claude-sidecar/test/browser.test.mjs apps/daemon/providers/claude-sidecar/test/transcript.test.mjs apps/daemon/providers/claude-sidecar/test/input.test.mjs
-
-  # Each edition's suite builds once per OS on the oldest runner version, then
-  # runs on every listed version of that OS (os-suite.yml). Full Linux Desktop
-  # and Windows Pro builds remain deferred; the daemon has its own Linux lane.
-  lite-linux:
-    uses: ./.github/workflows/os-suite.yml
-    with:
-      suite: lite
-      build-runner: ubuntu-22.04
-      test-runners: '["ubuntu-22.04", "ubuntu-24.04"]'
-      qt-version: "6.10.*"
-      qt-modules: qt5compat
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
-      ctest-args: --verbose
-
-  lite-macos:
-    uses: ./.github/workflows/os-suite.yml
-    with:
-      suite: lite
-      build-runner: macos-15
-      test-runners: '["macos-15", "macos-26"]'
-      qt-version: "6.10.*"
-      qt-modules: qt5compat
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
-      ctest-args: --verbose
-
-  lite-windows:
-    uses: ./.github/workflows/os-suite.yml
-    with:
-      suite: lite
-      build-runner: windows-2022
-      test-runners: '["windows-2022", "windows-2025"]'
-      qt-version: "6.10.*"
-      qt-modules: qt5compat
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
-      ctest-args: --verbose
-
-  pro-macos:
-    uses: ./.github/workflows/os-suite.yml
-    with:
-      suite: pro
-      build-runner: macos-15
-      test-runners: '["macos-15", "macos-26"]'
-      qt-version: "6.11.1"
-      qt-modules: qt5compat qtwebsockets qtwebview
-      configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
-      node: true
-      build-timeout: 60
-      # One test at a time per runner: the desktop/daemon integration tests
-      # time out when they share its three cores. Run serially, the suite takes
-      # about 35 minutes, so it is split into cost-balanced shards on separate
-      # runners. Beyond 16 the longest single test bounds each shard, so more
-      # shards only add setup time.
-      test-shards: 16
-      # Room for the 900-second journal tests on a slow runner.
-      test-timeout: 30
+          git fetch -q --depth 1 origin b7ef60883084de7c386f664228defc89bf2a3103
+          git checkout -q FETCH_HEAD -- tests/daemon/LocalJobSupport.h
+          cmake --build build/x --parallel 4 --target faifocode_local_job_support_tests
+          test=$(find build/x -type f -name faifocode_local_job_support_tests)
+          code=0
+          "$test" onlyACgroupTypeThatWasReadCanBeMissing > before.txt 2>&1 || code=$?
+          cat before.txt
+          test "$code" = 3
