@@ -23,6 +23,9 @@ class OwnerWorkspaceFiles final {
 
     [[nodiscard]] static bool handles(const QString& type);
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload) const;
+    // The cleaned path of an existing folder inside a root, where a terminal may start;
+    // otherwise empty and `failure` says why.
+    [[nodiscard]] QString directory(const QString& supplied, QJsonObject* failure) const;
 
   private:
     [[nodiscard]] QJsonObject list(const QString& path) const;
