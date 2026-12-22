@@ -652,18 +652,53 @@ ProviderAdapter::Callback SessionHost::interruptReply(Session& session) {
             return;
         // The turn keeps running when an interrupt fails, so it takes a steer again. Another
         // interrupt may still end it, and a late answer says nothing about a later turn's Stop.
-        if (it->stopRequested && it->stopId == stop && --it->openInterrupts == 0) {
-            it->stopRequested = false;
-            it->stoppedBy.clear();
+        if (it->stopRequested && it->stopId == stop) {
+            --it->openInterrupts;
+            endRefusedStop(*it);
         }
         appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
                     {{QStringLiteral("message"), providerError}});
     });
 }
 
+void SessionHost::endRefusedStop(Session& session) {
+    // A Stop kept for turn.started has not been asked of the provider yet: it may still end it.
+    if (session.openInterrupts > 0 || session.interruptPending)
+        return;
+    session.stopRequested = false;
+    session.stoppedBy.clear();
+}
+
+void SessionHost::sendKeptStop(Session& session) {
+    if (!session.interruptPending)
+        return;
+    // Cursor emits turn.started immediately before it writes session/prompt. Queue the
+    // interrupt so ACP receives cancel after that prompt rather than before it exists.
+    QTimer::singleShot(
+        0, this,
+        [this, sessionId = session.stored.id, generation = session.stored.generation,
+         turn = session.stored.currentTurnSequence] {
+            const auto it = sessions_.find(sessionId);
+            // The end of the turn drops the Stop kept for it.
+            if (it == sessions_.end() || it->stored.generation != generation ||
+                it->stored.currentTurnSequence != turn ||
+                !std::exchange(it->interruptPending, false))
+                return;
+            const QJsonObject sent = interrupt({{QStringLiteral("session_id"), sessionId},
+                                                {QStringLiteral("session_generation"), generation},
+                                                {QStringLiteral("stopped_by"), it->stoppedBy}});
+            if (sent.value(QStringLiteral("ok")).toBool())
+                return;
+            endRefusedStop(*it);
+            appendEvent(*it, QStringLiteral("turn.interrupt_failed"),
+                        {{QStringLiteral("message"), sent.value(QStringLiteral("error_message"))}});
+        });
+}
+
 QJsonObject SessionHost::turnCompletion(Session& session, const QString& status) {
     if (managedTasks_)
         managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
+    session.interruptPending = false;
     QJsonObject completed{{QStringLiteral("status"), status}};
     // ADR 0139: the end of a compaction says so, so it raises no notification, and it leaves
     // the reply the conversation waits for, and its work report, as they were.

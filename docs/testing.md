@@ -842,7 +842,8 @@ provider log also holds a steer the provider refused.
 A provider that refuses the stop (fake Claude and fake Codex) keeps its turn: what waited and
 the next urgent message steer that turn, and a later stop still ends it.
 `faifocode_session_host_reply_lifetime_tests` covers several stops of one turn, answered in
-either order or after their turn.
+either order or after their turn. A stop kept while the turn starts holds urgent messages until
+the provider has refused that one too, keeps who asked for it, and ends with its turn.
 
 Renaming a CMake target or a CTest name runs `python3 tests/packaging/test_build_recipes.py`.
 It reads sources only and fails when a recipe under `packaging/`, a workflow, a script or a

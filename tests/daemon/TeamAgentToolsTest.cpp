@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QScopeGuard>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTest>
 
@@ -23,6 +25,39 @@ void git(const QString& directory, const QStringList& arguments) {
     process.start("git", arguments);
     QVERIFY(process.waitForFinished(15000));
     QVERIFY2(process.exitCode() == 0, process.readAllStandardError().constData());
+}
+
+bool touch(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly);
+}
+
+QString state(const Fixture& fixture, const QString& sessionId) {
+    for (const StoredSession& session : fixture.journal->sessions())
+        if (session.id == sessionId)
+            return session.state;
+    return {};
+}
+
+// Why the wakes of the conversation's background jobs are held; empty when they are not.
+QStringList heldWakes(const Fixture& fixture, const QString& sessionId) {
+    const QString name = QUuid::createUuid().toString();
+    QStringList reasons;
+    {
+        QSqlDatabase database = QSqlDatabase::addDatabase("QSQLITE", name);
+        database.setDatabaseName(fixture.directory.filePath("journal.sqlite3"));
+        if (!database.open())
+            return {"unreadable"};
+        QSqlQuery query(database);
+        query.prepare("SELECT reason FROM managed_job_owner_fences WHERE owner_session_id=?");
+        query.addBindValue(sessionId);
+        if (!query.exec())
+            return {"unreadable"};
+        while (query.next())
+            reasons << query.value(0).toString();
+    }
+    QSqlDatabase::removeDatabase(name);
+    return reasons;
 }
 
 struct Team final {
@@ -1086,6 +1121,146 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(!steered().contains("Stop for good"));
         QVERIFY(!steered().contains("urgent while stopping"));
         QCOMPARE(fixture.count(team.developer, "turn.steer_failed"), 0);
+    }
+
+    void aStopKeptWhileTheTurnStartsOutlastsTheRefusalOfAnother_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::newRow("claude") << "claude";
+        QTest::newRow("codex") << "codex";
+    }
+
+    // A Stop sent before turn.started waits for it. Until the provider has refused that one too,
+    // the turn is stopping and an urgent message waits.
+    void aStopKeptWhileTheTurnStartsOutlastsTheRefusalOfAnother() {
+        QFETCH(QString, provider);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", provider);
+        QVERIFY(!team.id.isEmpty());
+        const QString log = provider == "claude" ? fixture.claudeLog : fixture.codexLog;
+        QVERIFY(touch(log + ".refuse-interrupt"));
+        const auto stop = [&](const QString& body) {
+            return fixture
+                .agents(team.leader, "agents.team_member_interrupt",
+                        {{"member", fixture.number(team.developer)},
+                         {"text", body},
+                         {"reason", "wrong_way"}})
+                .value("interrupted")
+                .toBool();
+        };
+        const auto steered = [&] {
+            QString all;
+            for (const QJsonObject& payload : fixture.payloads(team.developer, "turn.steered"))
+                all += payload.value("text").toString() + QLatin1Char('\n');
+            return all;
+        };
+        QCOMPARE(fixture.start(provider, "held-start", team.developer,
+                               fixture.directory.filePath("shop")),
+                 team.developer);
+        // Before the provider has answered turn/start: kept.
+        QVERIFY(stop("First stop"));
+        QTRY_COMPARE_WITH_TIMEOUT(state(fixture, team.developer), QStringLiteral("running"), 5000);
+        QVERIFY(!logText(log).contains("\ninterrupt:"));
+
+        // After that answer and before turn.started: sent at once, and refused.
+        QVERIFY(stop("Second stop"));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.developer, "turn.interrupt_failed"), 1, 5000);
+        const QJsonObject urgent = fixture.agents(team.leader, "agents.send",
+                                                  {{"to", fixture.number(team.developer)},
+                                                   {"text", "urgent before the start"},
+                                                   {"urgent", true}});
+        QCOMPARE(urgent.value("delivery").toString(), QStringLiteral("urgent_waiting"));
+        QCOMPARE(urgent.value("waiting_on").toString(), QStringLiteral("its turn to stop"));
+        QCOMPARE(fixture.count(team.developer, "turn.started"), 0);
+        QCOMPARE(fixture.count(team.developer, "turn.steered"), 0);
+
+        // The kept Stop goes out once the turn has started. Refused as well, nothing is left to
+        // end the turn, and it takes what waited.
+        QVERIFY(touch(log + ".start"));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.developer, "turn.interrupt_failed"), 2, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(steered().contains("urgent before the start"), 5000);
+        QCOMPARE(steered().count("First stop"), 1);
+        QCOMPARE(steered().count("Second stop"), 1);
+        QCOMPARE(fixture.count(team.developer, "turn.steer_failed"), 0);
+        QCOMPARE(fixture.count(team.developer, "turn.started"), 1);
+        QCOMPARE(fixture.count(team.developer, "turn.completed"), 0);
+    }
+
+    void aStopKeptWhileTheTurnStartsStaysWithWhoAskedForIt_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QStringList>("stops");
+        QTest::addColumn<QString>("reason");
+        for (const char* provider : {"claude", "codex"}) {
+            QTest::addRow("%s-leader", provider)
+                << provider << QStringList{"leader"} << QStringLiteral("leader");
+            QTest::addRow("%s-leader-then-user", provider)
+                << provider << QStringList{"leader", "user"} << QStringLiteral("user");
+            QTest::addRow("%s-user-then-leader", provider)
+                << provider << QStringList{"user", "leader"} << QStringLiteral("user");
+        }
+    }
+
+    void aStopKeptWhileTheTurnStartsStaysWithWhoAskedForIt() {
+        QFETCH(QString, provider);
+        QFETCH(QStringList, stops);
+        QFETCH(QString, reason);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture, {}, "Shop", "claude", provider);
+        QVERIFY(!team.id.isEmpty());
+        QCOMPARE(fixture.start(provider, "held-start", team.developer,
+                               fixture.directory.filePath("shop")),
+                 team.developer);
+        for (const QString& by : std::as_const(stops)) {
+            const QJsonObject answer =
+                by == "user"
+                    ? fixture.host->handleCommand(
+                          request("session.interrupt", {}, team.developer, 1), "desktop-test")
+                    : fixture.agents(team.leader, "agents.team_member_interrupt",
+                                     {{"member", fixture.number(team.developer)},
+                                      {"text", "Use the new API instead"},
+                                      {"reason", "wrong_way"}});
+            QVERIFY2(answer.value("ok").toBool(), qPrintable(text(answer)));
+        }
+        const QString log = provider == "claude" ? fixture.claudeLog : fixture.codexLog;
+        QTRY_COMPARE_WITH_TIMEOUT(state(fixture, team.developer), QStringLiteral("running"), 5000);
+        QVERIFY(!logText(log).contains("\ninterrupt:"));
+        QVERIFY(touch(log + ".start"));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(team.developer, "turn.completed") >= 1, 5000);
+        const QJsonObject ended = fixture.payloads(team.developer, "turn.completed").first();
+        QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
+        QCOMPARE(ended.value("reason").toString(), reason);
+        QCOMPARE(ended.contains("stopped_by"), reason == "leader");
+        // Only the user's Stop holds the wakes of the member's background jobs.
+        QCOMPARE(heldWakes(fixture, team.developer),
+                 reason == "user" ? QStringList{"user_stopped"} : QStringList{});
+    }
+
+    // Codex can repeat the start of a turn that has ended while the next one is starting.
+    void aLateStartOfTheTurnBeforeLeavesAKeptStop() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString id = fixture.start("codex", "first");
+        QVERIFY(!id.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 1, 5000);
+        const QString before =
+            fixture.payloads(id, "turn.started").first().value("turn_id").toString();
+        QVERIFY(!before.isEmpty());
+        QString thread;
+        for (const StoredSession& session : fixture.journal->sessions())
+            if (session.id == id)
+                thread = session.threadId;
+        QCOMPARE(fixture.start("codex", "held-start", id), id);
+        QVERIFY(fixture.host->handleCommand(request("session.interrupt", {}, id, 1), "desktop-test")
+                    .value("ok")
+                    .toBool());
+        emit fixture.codex->notificationReceived(
+            "turn/started", {{"threadId", thread}, {"turn", QJsonObject{{"id", before}}}});
+        QVERIFY(touch(fixture.codexLog + ".start"));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
+        const QJsonObject ended = fixture.payloads(id, "turn.completed").last();
+        QCOMPARE(ended.value("status").toString(), QStringLiteral("interrupted"));
+        QCOMPARE(ended.value("reason").toString(), QStringLiteral("user"));
     }
 
     void leaderInterruptOfAnIdleMemberStillDeliversAndIsLimited() {

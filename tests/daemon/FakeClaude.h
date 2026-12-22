@@ -15,7 +15,7 @@ inline bool writeFakeClaude(const QString& path, const QString& logPath) {
     escapedLog.replace('\'', "\\'");
     // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
     const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
-import hashlib, json, os, sys, threading
+import hashlib, json, os, sys, threading, time
 
 log_path = '%1'
 turns = 0
@@ -198,6 +198,16 @@ for line in sys.stdin:
             emit({'method': 'event', 'params': {
                 'sessionId': session_id, 'type': 'turn.started',
                 'payload': {'turn_id': turn_id, 'thread_id': ''}}})
+        elif params.get('prompt') == 'held-start':
+            # turn.started follows once the test makes the file; the turn then runs until stopped.
+            def held_start(session_id=session_id, turn_id=turn_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                hanging[session_id] = turn_id
+                emit({'method': 'event', 'params': {
+                    'sessionId': session_id, 'type': 'turn.started',
+                    'payload': {'turn_id': turn_id, 'thread_id': ''}}})
+            threading.Thread(target=held_start, daemon=True).start()
         elif params.get('prompt') == 'tool-hang':
             hanging[session_id] = turn_id
             emit({'method': 'event', 'params': {

@@ -180,6 +180,17 @@ for line in sys.stdin:
                 finish(thread_id, turn_id)
             threading.Timer(0.6, late_start).start()
             continue
+        if text == 'held-start':
+            # turn/started follows once the test makes the file; the turn then runs until stopped.
+            emit({'id': message_id, 'result': {'turn': {'id': turn_id}}})
+            def held_start(thread_id=thread_id, turn_id=turn_id):
+                while not os.path.exists(log_path + '.start'):
+                    time.sleep(0.01)
+                held_compactions[turn_id] = thread_id
+                emit({'method': 'turn/started', 'params': {
+                    'threadId': thread_id, 'turn': {'id': turn_id}}})
+            threading.Thread(target=held_start, daemon=True).start()
+            continue
         if text == 'fail-start':
             # turn/start fails after a moment, without a turn/started notification.
             def refuse(message_id=message_id):

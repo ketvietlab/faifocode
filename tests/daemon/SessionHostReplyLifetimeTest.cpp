@@ -343,6 +343,59 @@ class SessionHostReplyLifetimeTest final : public QObject {
         QCOMPARE(ended.value("reason").toString(), stopped ? QStringLiteral("user") : QString());
     }
 
+    // The Stop kept for turn.started is sent from the event loop. A turn that ends before that
+    // takes the Stop with it, so the next turn is neither stopped nor held as stopping.
+    void aKeptStopEndsWithItsTurn() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        QVERIFY(journal.isOpen());
+        CodexAdapter codex(directory.filePath("absent-codex"));
+        HeldAdapter held("claude");
+        SessionHost host(&journal, &codex, QList<ProviderAdapter*>{&held});
+        QString id;
+        const auto send = [&](const QString& type, const QJsonObject& payload) {
+            const QJsonObject answer = host.handleCommand(
+                agent_test::request(type, payload, id, id.isEmpty() ? -1 : 1), "desktop-test");
+            if (id.isEmpty())
+                id = answer.value("session_id").toString();
+            return answer.value("ok").toBool();
+        };
+        const QJsonObject turn{
+            {"worktree_path", directory.path()},
+            {"prompt", "hold"},
+            {"options", QJsonObject{{"provider", "claude"}, {"permission", "workspace-write"}}}};
+        const auto accept = [&](const QString& turnId) {
+            (*held.take("turn/start"))(
+                {{"thread", QJsonObject{{"id", "thread"}}}, {"turn", QJsonObject{{"id", turnId}}}},
+                {});
+            emit held.canonicalEvent(id, "turn.started", {{"turn_id", turnId}});
+        };
+        const auto end = [&](const QString& turnId) {
+            emit held.canonicalEvent(id, "turn.completed",
+                                     {{"turn_id", turnId}, {"status", "interrupted"}});
+            QJsonObject last;
+            for (const QJsonValue& event : journal.eventsAfter(id, 1, 0))
+                if (event.toObject().value("event_type").toString() == "turn.completed")
+                    last = event.toObject().value("payload").toObject();
+            return last.value("reason").toString();
+        };
+
+        QVERIFY(send("session.start_turn", turn));
+        QTRY_VERIFY_WITH_TIMEOUT(held.holds("turn/start"), waitMs);
+        QVERIFY(send("session.interrupt", {}));
+        QVERIFY(!held.holds("turn/interrupt"));
+        accept("turn-1");
+        QCOMPARE(end("turn-1"), QStringLiteral("user"));
+
+        QVERIFY(send("session.start_turn", turn));
+        QTRY_VERIFY_WITH_TIMEOUT(held.holds("turn/start"), waitMs);
+        accept("turn-2");
+        QTest::qWait(50);
+        QVERIFY(!held.holds("turn/interrupt"));
+        QCOMPARE(end("turn-2"), QString());
+    }
+
     // provider.models asks Codex, then the other providers the host knows.
     void modelListAnswersAfterTheHostIsGone() {
         agent_test::Fixture fixture;

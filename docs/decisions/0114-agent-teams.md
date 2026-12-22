@@ -863,7 +863,9 @@ conversation never reaches that point.
   non-member and a paused team. A running turn of the member is stopped as the user's Stop
   does, but recorded as `turn.completed` with `reason: "leader"` and `stopped_by: "leader"`:
   the stall watcher and `cancelWait` treat it as a normal end, so the member's `team_wait`
-  stays, and its managed background jobs and their wakes are untouched. The message is
+  stays, and its managed background jobs and their wakes are untouched. That also holds for a
+  stop kept while the turn is starting and sent after `turn.started`. A turn the user stops as
+  well counts as the user's Stop, whichever came first. The message is
   stored urgent, first in the member's next batch, and starts that turn at once (one
   automatic turn). Task history of the member's open tasks and Updates get `leader
   interrupted <member>: <reason>` (`member_interrupted`); worktree and task state do not

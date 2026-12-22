@@ -203,7 +203,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString submittedExecutionDirectory;
         QHash<QString, qint64> turnContexts;
         // A Stop can arrive while an adapter is still creating its provider-native session.
-        // Keep it until that adapter has actually started the prompt.
+        // Keep it until that adapter has actually started the prompt and the Stop is sent.
         bool interruptPending{false};
         // A client's Stop is ending this turn, so its interrupted end says so.
         bool stopRequested{false};
@@ -515,6 +515,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // The answer to one turn/interrupt of the session's Stop. Once the provider refused every
     // interrupt of that Stop, the turn is running again.
     [[nodiscard]] ProviderAdapter::Callback interruptReply(Session& session);
+    void endRefusedStop(Session& session);
+    // Sends the Stop that was kept while the turn was starting, for whoever asked for it.
+    void sendKeptStop(Session& session);
     // A turn.completed payload; it takes the session's pending Stop and carries the work report
     // the turn ended with (ADR 0106).
     [[nodiscard]] QJsonObject turnCompletion(Session& session, const QString& status);
