@@ -178,6 +178,60 @@ class SessionHostReplyLifetimeTest final : public QObject {
         QCOMPARE(answers, 0);
     }
 
+    void modelListStopsBetweenProvidersOnceTheHostIsGone_data() {
+        QTest::addColumn<bool>("nextProviderGone");
+        QTest::newRow("next-provider-alive") << false;
+        QTest::newRow("next-provider-gone") << true;
+    }
+
+    // Codex has answered and Claude is asked when the host goes: Claude's late answer must not
+    // go on to the provider after it, which may be destroyed as well.
+    void modelListStopsBetweenProvidersOnceTheHostIsGone() {
+        QFETCH(bool, nextProviderGone);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        CodexAdapter codex(directory.filePath("absent-codex"));
+        HeldAdapter claude("claude");
+        auto cursor = std::make_unique<HeldAdapter>("cursor");
+        auto host = std::make_unique<SessionHost>(&journal, &codex,
+                                                  QList<ProviderAdapter*>{&claude, cursor.get()});
+        int answers = 0;
+        host->handleProviderQuery(agent_test::request("provider.models"),
+                                  [&answers](const QJsonObject&, const QString&) { ++answers; });
+        QTRY_VERIFY_WITH_TIMEOUT(claude.holds("model/list"), waitMs);
+        QVERIFY(!cursor->holds("model/list"));
+
+        host.reset();
+        if (nextProviderGone)
+            cursor.reset();
+        (*claude.take("model/list"))({{"data", QJsonArray{QJsonObject{{"id", "late"}}}}}, {});
+        QVERIFY(!cursor || !cursor->holds("model/list"));
+        QCOMPARE(answers, 0);
+    }
+
+    // The same chain with its host alive still reaches every provider, in order.
+    void modelListAsksEveryProviderInTurn() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        CodexAdapter codex(directory.filePath("absent-codex"));
+        HeldAdapter claude("claude");
+        HeldAdapter cursor("cursor");
+        SessionHost host(&journal, &codex, QList<ProviderAdapter*>{&claude, &cursor});
+        QJsonObject answer;
+        host.handleProviderQuery(
+            agent_test::request("provider.models"),
+            [&answer](const QJsonObject& result, const QString&) { answer = result; });
+        for (HeldAdapter* const provider : {&claude, &cursor}) {
+            QTRY_VERIFY_WITH_TIMEOUT(provider->holds("model/list"), waitMs);
+            (*provider->take("model/list"))(
+                {{"data", QJsonArray{QJsonObject{{"id", provider->name()}}}}}, {});
+        }
+        QCOMPARE(answer.value("data").toArray(),
+                 (QJsonArray{QJsonObject{{"id", "claude"}}, QJsonObject{{"id", "cursor"}}}));
+    }
+
     void steerAnswersAfterTheHostIsGone() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

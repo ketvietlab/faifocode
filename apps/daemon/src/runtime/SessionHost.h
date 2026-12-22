@@ -751,6 +751,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                 reply(answer...);
         };
     }
+    // Asks each provider in turn for its models and appends them to `merged`; one that fails or is
+    // gone adds nothing. Once this host is destroyed, no further provider is asked.
+    void appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
+                          std::function<void(const QJsonArray&)> done);
     [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
     bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
