@@ -341,10 +341,7 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(git.installed);
         // The team's own lookups. A new conversation's repository is also recorded for the
         // workspace list, by another git on another thread, which can end at any moment here.
-        const auto lookups = [&log] {
-            const QStringList calls = logText(log).split('\n', Qt::SkipEmptyParts);
-            return calls.filter(QStringLiteral("--no-optional-locks rev-parse")).size();
-        };
+        const auto lookups = [&log] { return logText(log).count("--no-optional-locks rev-parse"); };
         const QString inside = fixture.directory.filePath(QStringLiteral("apps"));
         QVERIFY(QDir().mkpath(inside));
         const auto list = [&] {
