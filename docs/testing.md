@@ -194,7 +194,8 @@ exceed their wait windows when it competes with the rest of the suite.
 
 macOS also runs two more tests: `faifocode_terminal_app_tests` and
 `faifocode_secure_keyboard_entry_tests` are built only on Apple platforms. The
-second counts fake secure input calls and never turns the real one on. Run it with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
+second counts fake secure input calls and never turns the real one on. Run the
+suite with `QT_QPA_PLATFORM=offscreen ctest --preset lite-dev -j4`.
 
 Two cases inside `faifocode_preview_tests` are skipped on Windows (QTest `SKIP`,
 which CTest does not list): `discoversMmdcInstalledByNvm` (the nvm layout and
