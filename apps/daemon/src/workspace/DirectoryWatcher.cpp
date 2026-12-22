@@ -91,12 +91,17 @@ class InotifyWatcher final : public DirectoryWatcher {
     }
 
     // A folder that was renamed took its subfolders along; their old paths mean nothing now.
-    void removeTree(const QString& directory) {
+    // Says whether any of them was watched.
+    bool removeTree(const QString& directory) {
         const QString below = directory + '/';
         const auto paths = byPath_.keys();
+        bool removed = false;
         for (const auto& path : paths)
-            if (path == directory || path.startsWith(below))
+            if (path == directory || path.startsWith(below)) {
                 remove(path);
+                removed = true;
+            }
+        return removed;
     }
 
     // The dropped events may say that a folder was replaced: its path would then stay tied to the
@@ -152,8 +157,10 @@ class InotifyWatcher final : public DirectoryWatcher {
         if (event.len == 0)
             return; // The directory's own attributes.
         const QString name = QFile::decodeName(event.name);
-        if ((event.mask & IN_MOVED_FROM) != 0 && (event.mask & IN_ISDIR) != 0)
-            removeTree(directory + '/' + name);
+        // The folder's own IN_MOVE_SELF comes later and finds its watch gone, so say it here.
+        if ((event.mask & IN_MOVED_FROM) != 0 && (event.mask & IN_ISDIR) != 0 &&
+            removeTree(directory + '/' + name))
+            emit lost(directory + '/' + name);
         const bool listing =
             (event.mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO)) != 0;
         emit changed(directory, name, listing, (event.mask & IN_ISDIR) != 0);
