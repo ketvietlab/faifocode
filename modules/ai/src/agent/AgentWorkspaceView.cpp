@@ -3,6 +3,7 @@
 #include "FaifoTokens.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/ConversationListModel.h"
+#include "agent/MachineImages.h"
 #include "preview/MermaidRenderer.h"
 #include "ui/theme/ColorScheme.h"
 #include <QProcess>
