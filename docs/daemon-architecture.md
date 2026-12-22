@@ -802,7 +802,17 @@ paths are listed and writes are allowed.
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
-  on Linux).
+  on Linux). When the item is on another disk whose top folder the account
+  cannot write, the daemon copies it to the trash in the account's home and then
+  removes only what it copied. That copy is limited to 5,000 entries and 64 MiB,
+  and is refused when the item changes meanwhile or holds something that cannot
+  be copied. The original is first renamed to `.faifocode-trash-<id>` in its own
+  folder, so a program that writes to the old path cannot lose text in what is
+  being removed. Each entry is compared again right before it is removed. If one
+  changed, it and the rest get their name back, and the trash keeps the complete
+  copy. If something new has that name by then, the message gives the temporary
+  one. A program that already had a file open and writes between that comparison
+  and the removal is not detected.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
 
@@ -1197,6 +1207,10 @@ changed plan requires fresh confirmation. An active team, turn, or nonterminal
 managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
 repositories' conversations and teams retain their worktrees.
+
+Both operations accept `keep_worktrees: true`, which keeps every linked worktree
+with its reason. A machine window always sends it (ADR 0144). The option is part of
+the plan, so a preview made with it cannot confirm a removal without it.
 
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git

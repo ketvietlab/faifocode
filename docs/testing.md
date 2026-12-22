@@ -887,15 +887,30 @@ to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
-View show the SSH checkout, diff the saved file, stage it and commit the index. Add
-repository registers a checkout on the machine (and keeps the dialog for a
-folder that is not a checkout's root), and which closes when Connections
-removes the machine.
+View show the SSH checkout, diff the saved file, stage it and commit the index.
+Discard refuses a file edited after it was shown, then restores it. A new
+conversation gets a worktree cut from a branch of the machine, and an existing
+conversation moves to it from the picker. Add repository registers a checkout on
+the machine (and keeps the dialog for a folder that is not a checkout's root).
+Removing it keeps its files and This Mac's saved pins and lists for the same path,
+and adding it again restores it. The window closes when Connections removes the
+machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
+`faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
+conflict after a write or after staging and unstaging, a new file named like a staged
+deletion, scope escape, option-like names, filters, unmerged files), `git.branches`,
+`git.worktree.add` and their refusal over Control v2. Its Trash cases run only on
+Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
+copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
+use for an item on another disk, and a file written while that copy's original is
+being removed.
+`GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
+`ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
+a real local repository at the machine's path and check it is unchanged.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
 refusal of `fs.write` and `git.run`.
