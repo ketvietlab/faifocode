@@ -126,7 +126,9 @@ remote::DaemonMachineBackend* AgentSessionManager::machineBackend() {
 }
 
 bool AgentSessionManager::refuseImages(const SessionPtr& session, const ImageSendPtr& send) {
-    if (!providerStatus_->refuses(send->provider, QStringLiteral("images")))
+    // While the machine is asked again its last answer decides nothing; continueImageSend waits.
+    if (providerStatus_->isChecking() ||
+        !providerStatus_->refuses(send->provider, QStringLiteral("images")))
         return false;
     failImageSend(session, draftKept(QStringLiteral("%1 on this machine does not take images. "
                                                     "Remove them or choose another provider.")
@@ -275,7 +277,7 @@ void AgentSessionManager::continueImageSend(const SessionPtr& session, const Ima
     const bool readingHistory =
         session->attaching ||
         (!session->historyLoaded && session->historyLoading && !session->historyRefreshingLatest);
-    if (providerStatus_->awaits(send->provider) || (!send->steering && readingHistory)) {
+    if (providerStatus_->isChecking() || (!send->steering && readingHistory)) {
         QTimer::singleShot(100, this, [this, session, send] { continueImageSend(session, send); });
         return;
     }

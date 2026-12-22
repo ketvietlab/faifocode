@@ -71,10 +71,6 @@ bool ProviderRuntimeStatus::refuses(const QString& provider, const QString& capa
            !providers.value(provider).toStringList().contains(capability);
 }
 
-bool ProviderRuntimeStatus::awaits(const QString& provider) const {
-    return pending_ && !state_.value(QStringLiteral("providers")).toMap().contains(provider);
-}
-
 QString ProviderRuntimeStatus::readyProvider(const QVariantMap& state, const QString& preferred) {
     const QString wanted = preferred.isEmpty() ? QStringLiteral("codex") : preferred;
     const QVariantMap providers = state.value(QStringLiteral("providers")).toMap();

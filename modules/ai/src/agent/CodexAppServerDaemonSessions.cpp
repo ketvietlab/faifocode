@@ -496,7 +496,8 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             {QStringLiteral("prompt"), prompt},
             {QStringLiteral("display_text"), params.value(QStringLiteral("displayText"))},
             {QStringLiteral("input"), input},
-            {"expected_context_revision", found->contextRevision}};
+            {"expected_context_revision", found->contextRevision},
+            {QStringLiteral("expected_turn_id"), params.value(QStringLiteral("expectedTurnId"))}};
         if (const auto staged = params.value(QStringLiteral("attachmentIds")).toArray();
             !staged.isEmpty())
             payload.insert(QStringLiteral("attachment_ids"), staged);

@@ -1114,8 +1114,11 @@ models and modes depends on the installed daemon's Copilot adapter.
   files stay inline. Meanwhile the composer keeps the draft, shows progress on each
   image, and offers Cancel; removing any attachment of the message, text files included,
   cancels too, until the message itself is on its way. Guidance goes only to the turn it
-  was written for. If the machine has not said yet what its providers take, the message
-  waits for that answer after the upload. The draft leaves the composer
+  was written for: `session.steer` names it in `expected_turn_id`, and the daemon refuses
+  with `turn_changed` when another turn runs by then. An older daemon ignores the field, so
+  there only the app's own check before sending applies. While the machine is being asked
+  what its providers take, the first time or again, the message waits for that answer after
+  the upload. The draft leaves the composer
   only when the daemon has accepted the turn or the guidance. A failed image, a lost
   connection, or a turn that ended before the images arrived sends nothing and says why
   under the images. A connection lost after the message left cannot be told apart from a

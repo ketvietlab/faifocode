@@ -11,17 +11,22 @@
 #include "ssh/SshMachineStore.h"
 
 #include <QClipboard>
+#include <QDateTime>
+#include <QDeadlineTimer>
 #include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocalSocket>
 #include <QQuickItem>
 #include <QQuickView>
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QThread>
 #include <QTimer>
+#include <QtEndian>
 
 #include <memory>
 
@@ -161,6 +166,13 @@ struct Machine {
             count += line.startsWith("turn:") ? 1 : 0;
         return count;
     }
+    // The daemon's id of the conversation on screen.
+    [[nodiscard]] QString session() const {
+        for (const QVariant& conversation : manager->conversations(worktree))
+            if (conversation.toMap().value("active").toBool())
+                return conversation.toMap().value("sessionId").toString();
+        return {};
+    }
     [[nodiscard]] int userRows() const {
         int count = 0;
         for (const QVariant& row : manager->messages(worktree))
@@ -171,6 +183,83 @@ struct Machine {
               const QVariantMap& options = {}) {
         manager->submitPrompt(worktree, prompt, options, attachments);
     }
+};
+
+// Another client of the machine's daemon. It blocks instead of running the event loop, so the
+// window under test learns nothing of what it does until it returns.
+class OtherDevice final {
+  public:
+    bool connect(const SshFixture& fixture) {
+        socket_.connectToServer(fixture.path("daemon.sock"));
+        return socket_.waitForConnected(5000) &&
+               call("daemon.hello",
+                    {{"token", QString::fromUtf8(readFile(fixture.path("local.token")).trimmed())},
+                     {"client_id", "other-device"}})
+                   .value("ok")
+                   .toBool();
+    }
+    QJsonObject call(const QString& type, const QJsonObject& payload, const QString& session = {},
+                     const qint64 generation = 0) {
+        const QString id = QStringLiteral("other-%1").arg(++calls_);
+        QJsonObject request{
+            {"protocol_version", 0},
+            {"message_id", id},
+            {"message_type", type},
+            {"sent_at", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+            {"payload", payload}};
+        if (!session.isEmpty()) {
+            request.insert("session_id", session);
+            request.insert("session_generation", generation);
+        }
+        const QByteArray body = QJsonDocument(request).toJson(QJsonDocument::Compact);
+        QByteArray size(4, Qt::Uninitialized);
+        qToBigEndian(quint32(body.size()), size.data());
+        socket_.write(size + body);
+        while (true) {
+            while (buffer_.size() < 4 ||
+                   buffer_.size() < 4 + qsizetype(qFromBigEndian<quint32>(buffer_.constData()))) {
+                if (!socket_.waitForReadyRead(10000))
+                    return {};
+                buffer_.append(socket_.readAll());
+            }
+            const auto length = qsizetype(qFromBigEndian<quint32>(buffer_.constData()));
+            const QJsonObject frame = QJsonDocument::fromJson(buffer_.mid(4, length)).object();
+            buffer_.remove(0, 4 + length);
+            if (frame.value("correlation_id").toString() == id)
+                return frame.value("payload").toObject();
+        }
+    }
+    // Stops the running turn and starts another; true once that one runs.
+    bool replaceTurn(const QString& session, const qint64 generation) {
+        const auto active = [&] {
+            const QJsonObject window =
+                call("session.transcript_window", {{"turn_limit", 1}}, session, generation);
+            return window.value("state") == "running" ? window.value("active_turn_id").toString()
+                                                      : QString{};
+        };
+        const QString first = active();
+        call("session.interrupt", {}, session, generation);
+        QDeadlineTimer deadline(patience);
+        bool started = false;
+        while (!first.isEmpty() && !deadline.hasExpired()) {
+            if (!started)
+                started = call("session.start_turn",
+                               {{"prompt", "hang"},
+                                {"client_message_id", QStringLiteral("next-%1").arg(calls_)}},
+                               session, generation)
+                              .value("ok")
+                              .toBool();
+            if (const QString now = active(); started && !now.isEmpty() && now != first)
+                return true;
+            QThread::msleep(50);
+        }
+        return false;
+    }
+
+  private:
+    QLocalSocket socket_;
+    QByteArray buffer_;
+    int calls_{0};
 };
 
 #define START(machine)                                                                             \
@@ -426,14 +515,19 @@ class MachineImageSendTest final : public QObject {
         QVERIFY(!daemon.requests.contains("session.start_turn"));
     }
 
-    // The machine answers what its provider takes only after the images arrived there.
+    // The machine answers what its provider takes only after the images arrived there: its first
+    // answer, or a new one that differs from what it said before.
     void aLateAnswerAboutTheProviderIsWaitedFor_data() {
+        QTest::addColumn<bool>("askedBefore");
         QTest::addColumn<QJsonArray>("capabilities");
         QTest::addColumn<bool>("sent");
-        QTest::newRow("refuses") << QJsonArray{} << false;
-        QTest::newRow("takes") << QJsonArray{"images"} << true;
+        QTest::newRow("refuses") << false << QJsonArray{} << false;
+        QTest::newRow("takes") << false << QJsonArray{"images"} << true;
+        QTest::newRow("no longer takes") << true << QJsonArray{} << false;
+        QTest::newRow("takes now") << true << QJsonArray{"images"} << true;
     }
     void aLateAnswerAboutTheProviderIsWaitedFor() {
+        QFETCH(bool, askedBefore);
         QFETCH(QJsonArray, capabilities);
         QFETCH(bool, sent);
         QTemporaryDir directory;
@@ -444,11 +538,16 @@ class MachineImageSendTest final : public QObject {
         daemon.capabilities = {"attachment.stage.begin", "attachment.stage.chunk",
                                "attachment.stage.commit", "attachment.stage.cancel",
                                "session.prepare/1"};
-        daemon.heldOperation = "provider.runtime_status";
-        daemon.answers["provider.runtime_status"] = {
-            {"ok", true},
-            {"providers",
-             QJsonArray{QJsonObject{{"provider", "codex"}, {"capabilities", capabilities}}}}};
+        const auto status = [](const QJsonArray& taken) {
+            return QJsonObject{{"ok", true},
+                               {"providers", QJsonArray{QJsonObject{{"provider", "codex"},
+                                                                    {"capabilities", taken}}}}};
+        };
+        // Before, it said the opposite.
+        daemon.answers["provider.runtime_status"] =
+            status(sent ? QJsonArray{} : QJsonArray{"images"});
+        if (!askedBefore)
+            daemon.heldOperation = "provider.runtime_status";
         daemon.answers["session.prepare"] = {
             {"ok", true}, {"session_id", "prepared-1"}, {"session_generation", 1}};
         daemon.answers["attachment.stage.begin"] = {{"ok", true}, {"revision", 1}};
@@ -467,7 +566,14 @@ class MachineImageSendTest final : public QObject {
         manager.activate("/home/dev/app");
         QTRY_VERIFY(manager.isAvailable());
         manager.providerStatus()->refresh();
+        if (askedBefore) {
+            QTRY_COMPARE(manager.providerStatus()->refuses("codex", "images"), sent);
+            QTRY_COMPARE(manager.providerStatus()->supports("codex", "images"), !sent);
+            daemon.heldOperation = "provider.runtime_status";
+            manager.providerStatus()->refresh();
+        }
         QTRY_VERIFY(!daemon.held.isEmpty());
+        daemon.answers["provider.runtime_status"] = status(capabilities);
         QSignalSpy changes(&manager, &AgentSessionManager::imageSendChanged);
         manager.submitPrompt("/home/dev/app", "look", {},
                              {imageAttachment(writeImage(files_.filePath("late.png"), 8))});
@@ -492,46 +598,74 @@ class MachineImageSendTest final : public QObject {
     // Guidance written for one turn never reaches the next, which another device started.
     void guidanceStaysWithItsTurn() {
         START(machine)
-        QVariantList images;
-        for (int index = 0; index < 3; ++index)
-            images.append(imageAttachment(
-                writeImage(files_.filePath(QStringLiteral("turn-%1.png").arg(index)), 2000)));
         machine.send("hang-until-stopped", {});
         QTRY_COMPARE_WITH_TIMEOUT(machine.turns(), 1, patience);
-        const QString session = [&machine] {
-            for (const QVariant& conversation : machine.manager->conversations(machine.worktree))
-                if (conversation.toMap().value("active").toBool())
-                    return conversation.toMap().value("sessionId").toString();
-            return QString{};
-        }();
+        const QString session = machine.session();
         QVERIFY(!session.isEmpty());
+        const qint64 generation =
+            machine.manager->findChild<CodexAppServer*>()->daemonSessionGeneration(session);
+        OtherDevice other;
+        QVERIFY(other.connect(machine.fixture));
+        const QVariantList images{imageAttachment(writeImage(files_.filePath("turn.png"), 600))};
+        // Until the turn has its id guidance is refused. Once it is taken the turn is replaced
+        // before the event loop runs again, so before the first byte of the image leaves.
+        bool replaced = false;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                if (replaced)
+                    return true;
+                machine.manager->steerPrompt(machine.worktree, "for the first turn", images, {});
+                if (machine.state().value("active").toBool())
+                    replaced = other.replaceTurn(session, generation);
+                return replaced;
+            }(),
+            patience);
+
+        QTRY_VERIFY_WITH_TIMEOUT(!machine.state().value("active").toBool(), patience);
+        QVERIFY2(machine.error().contains("before the images arrived and another one is running"),
+                 qPrintable(machine.error()));
+        QVERIFY(machine.error().contains("Your draft has been kept"));
+        QCOMPARE(machine.accepted->size(), 0);
+        QCOMPARE(machine.turns(), 2);
+        QVERIFY(machine.steeredImages().isEmpty());
+        QVERIFY(machine.manager->isRunning(machine.worktree));
+    }
+
+    // The turn is replaced once the window has decided to send: only the daemon can tell.
+    void guidanceOnItsWayDoesNotReachTheNextTurn() {
+        START(machine)
+        machine.send("hang-until-stopped", {});
+        QTRY_COMPARE_WITH_TIMEOUT(machine.turns(), 1, patience);
+        const QString session = machine.session();
+        QVERIFY(!session.isEmpty());
+        const qint64 generation =
+            machine.manager->findChild<CodexAppServer*>()->daemonSessionGeneration(session);
+        OtherDevice other;
+        QVERIFY(other.connect(machine.fixture));
+        bool replaced = false;
+        // Reported right before the guidance leaves; the window still knows the first turn only.
+        connect(machine.manager.get(), &AgentSessionManager::imageSendChanged,
+                machine.manager.get(),
+                [&](const QString&, const QString&, const QVariantMap& state) {
+                    if (!replaced && state.value("phase") == "submitting")
+                        replaced = other.replaceTurn(session, generation);
+                });
+        const QVariantList images{imageAttachment(writeImage(files_.filePath("transit.png"), 64))};
         // Until the turn has its id guidance is refused.
         QTRY_VERIFY_WITH_TIMEOUT(
             [&] {
-                if (!machine.state().value("active").toBool())
+                if (!machine.state().value("active").toBool() && !replaced)
                     machine.manager->steerPrompt(machine.worktree, "for the first turn", images,
                                                  {});
-                return machine.state().value("active").toBool();
+                return replaced;
             }(),
             patience);
-        machine.manager->cancel(machine.worktree);
-        QTRY_VERIFY_WITH_TIMEOUT(!machine.manager->isRunning(machine.worktree), patience);
-        QString refused;
-        machine.backend->daemonClient()->call(
-            "session.start_turn", {{"prompt", "hang"}, {"client_message_id", "other-device"}},
-            session,
-            machine.manager->findChild<CodexAppServer*>()->daemonSessionGeneration(session),
-            [&refused](const QJsonObject&, const QString& error) { refused = error; });
-        QTRY_VERIFY2_WITH_TIMEOUT(machine.turns() == 2, qPrintable(refused), patience);
-        QTRY_VERIFY_WITH_TIMEOUT(machine.manager->isRunning(machine.worktree), patience);
-        QVERIFY2(machine.state().value("active").toBool(), "the images arrived too early");
-
         QTRY_VERIFY_WITH_TIMEOUT(!machine.state().value("active").toBool(), patience);
         QVERIFY2(machine.error().contains("another one is running"), qPrintable(machine.error()));
         QVERIFY(machine.error().contains("Your draft has been kept"));
         QCOMPARE(machine.accepted->size(), 0);
+        QCOMPARE(machine.turns(), 2);
         QVERIFY(machine.steeredImages().isEmpty());
-        QVERIFY(machine.manager->isRunning(machine.worktree));
     }
 
     // The composer and the manager together: a text file taken out while the images are sent.

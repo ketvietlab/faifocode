@@ -21,8 +21,8 @@ class ProviderRuntimeStatus final : public QObject {
     [[nodiscard]] bool supports(const QString& provider, const QString& capability) const;
     // The daemon listed the provider without the capability; false while it has not answered.
     [[nodiscard]] bool refuses(const QString& provider, const QString& capability) const;
-    // The daemon was asked, has not answered yet, and nothing is known about the provider.
-    [[nodiscard]] bool awaits(const QString& provider) const;
+    // The daemon was asked and has not answered yet; what it said before may no longer hold.
+    [[nodiscard]] bool isChecking() const { return pending_; }
     [[nodiscard]] bool hasSetup(const QString& provider) const;
     // The guide for a turn the provider ended with a coded runtime.error, with the commands
     // the daemon last reported for the provider.
