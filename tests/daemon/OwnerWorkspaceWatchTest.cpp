@@ -732,6 +732,10 @@ class OwnerWorkspaceWatchTest final : public QObject {
         settle(reports);
         QVERIFY(writeFile(file, "int main() { return 1; }\n"));
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        // The file is watched again as well: this changes nothing in the folder's listing.
+        settle(reports);
+        QVERIFY(writeFile(file, "int main() { return 2; }\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
     }
 
     // The link leads to another checkout: neither its files nor its Git state are the window's.
