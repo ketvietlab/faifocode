@@ -148,6 +148,8 @@ target_link_libraries(faifocode_ai
         FaifoCodeCM::preview
         FaifoCodeCM::settings_ui
         FaifoCodeCM::ui
+    PRIVATE
+        Qt6::Concurrent
 )
 target_include_directories(faifocode_ai PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
