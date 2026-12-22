@@ -64,6 +64,12 @@ bool ProviderRuntimeStatus::supports(const QString& provider, const QString& cap
         .contains(capability);
 }
 
+bool ProviderRuntimeStatus::refuses(const QString& provider, const QString& capability) const {
+    const QVariantMap providers = state_.value(QStringLiteral("providers")).toMap();
+    return providers.contains(provider) &&
+           !providers.value(provider).toStringList().contains(capability);
+}
+
 QString ProviderRuntimeStatus::readyProvider(const QVariantMap& state, const QString& preferred) {
     const QString wanted = preferred.isEmpty() ? QStringLiteral("codex") : preferred;
     const QVariantMap providers = state.value(QStringLiteral("providers")).toMap();

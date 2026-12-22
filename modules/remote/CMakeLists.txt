@@ -14,6 +14,8 @@ add_library(faifocode_remote STATIC
     src/MachineBackend.h
     src/MachineAttachmentUpload.cpp
     src/MachineAttachmentUpload.h
+    src/MachineImageStage.cpp
+    src/MachineImageStage.h
     src/MachineBackend.cpp
     src/MachineLargeEvents.cpp
     src/MachineLargeEvents.h

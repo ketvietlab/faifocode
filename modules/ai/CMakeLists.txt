@@ -52,6 +52,8 @@ add_library(faifocode_ai STATIC
     src/agent/AgentBackgroundTasks.cpp
     src/agent/AgentSessionState.cpp
     src/agent/AgentSessionState.h
+    src/agent/AgentImageSend.h
+    src/agent/AgentSessionImageSends.cpp
     src/agent/AgentSessionTurns.cpp
     src/agent/AgentSessionWorktrees.cpp
     src/agent/AgentSessionFork.cpp
@@ -86,6 +88,7 @@ add_library(faifocode_ai STATIC
     src/agent/AgentWorkspaceMedia.cpp
     src/agent/AgentWorkspaceWorkingChanges.cpp
     src/agent/AgentWorkspaceImages.cpp
+    src/agent/AgentWorkspaceImageSends.cpp
     src/agent/AgentWorkspaceMentions.cpp
     src/agent/AgentWorkspaceRenderCache.cpp
     src/agent/AgentWorkspaceSkills.cpp

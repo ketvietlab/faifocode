@@ -394,6 +394,8 @@ void AgentSessionManager::recordSessionError(const SessionPtr& session, const QS
 
 void AgentSessionManager::failSession(const SessionPtr& session, const QString& error,
                                       const QString& code, const QString& model) {
+    if (stopImageSend(session, error))
+        return;
     recordSessionError(session, error, false, code, model);
     session->pendingPrompt.clear();
     session->turnId.clear();

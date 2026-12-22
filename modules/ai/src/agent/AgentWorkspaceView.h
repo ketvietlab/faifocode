@@ -123,6 +123,9 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(QVariantList skills READ skills NOTIFY skillsChanged)
     Q_PROPERTY(int fileMentionRevision READ fileMentionRevision NOTIFY fileMentionsChanged)
     Q_PROPERTY(QVariantList attachments READ attachments NOTIFY attachmentsChanged)
+    // The shown conversation's message whose images are on their way to a remote host, or why it
+    // was not sent (AgentSessionManager::imageSendChanged); empty otherwise.
+    Q_PROPERTY(QVariantMap imageSend READ imageSend NOTIFY imageSendChanged)
     Q_PROPERTY(bool compactMode READ compactMode WRITE setCompactMode NOTIFY compactModeChanged)
     // What the empty composer asks for in place of its own wording, for example the Atlas
     // builder's "Ask for a change to <flow>…". Empty keeps the composer's wording.
@@ -243,6 +246,11 @@ class AgentWorkspaceView final : public QWidget {
     QString modelConfigurationError() const { return modelConfigurationError_; }
     void finishSteering(const QString& path, const QString& conversationId, const QString& prompt,
                         bool accepted);
+    QVariantMap imageSend() const { return imageSends_.value(composerScope_); }
+    void setImageSendState(const QString& path, const QString& conversationId,
+                           const QVariantMap& state);
+    void acceptImageSend(const QString& path, const QString& conversationId,
+                         const QVariantList& attachments);
     QVariantList permissions() const;
     QVariantList models() const { return models_; }
     QVariantList skills() const { return skills_; }
@@ -738,6 +746,8 @@ class AgentWorkspaceView final : public QWidget {
     void backgroundTaskFailed(const QString& message);
     void weeklyLimitRequested();
     void attachmentsChanged();
+    void imageSendChanged();
+    void imageSendCancelRequested();
     void configuredPromptSubmitted(const QString& prompt, const QVariantMap& options,
                                    const QVariantList& attachments);
     void worktreesChanged();
@@ -879,6 +889,12 @@ class AgentWorkspaceView final : public QWidget {
     // False when a mention points outside the conversation worktree; the error is emitted.
     [[nodiscard]] bool referencedPathsForPrompt(const QString& prompt, QVariantList& paths);
     void setComposerScope(const QString& scope);
+    [[nodiscard]] bool imageSendActive() const;
+    // Removing an image that is being sent stops the message; removing one that failed clears
+    // its error.
+    void settleImageSendAfterRemoval(const QString& path);
+    // Takes what a message carried out of that conversation's draft; anything added since stays.
+    void dropSentAttachments(const QString& scope, const QVariantList& sent);
 
     QString composerScope_;
     QVariantMap unsentTurn_;
@@ -888,6 +904,10 @@ class AgentWorkspaceView final : public QWidget {
     QString steeringSubmittedPrompt_;
     QVariantList steeringAttachments_;
     QHash<QString, QVariantList> attachmentDrafts_;
+    // By composer scope: a message can still be on its way while another conversation is shown.
+    QHash<QString, QVariantMap> imageSends_;
+    // The composer text each scope last sent, cleared from its draft once the host accepts it.
+    QHash<QString, QString> submittedDrafts_;
     QVariantList models_;
     QVariantMap weeklyLimit_;
     QVariantMap providerRuntime_;
