@@ -41,12 +41,12 @@ QImage drawn(TerminalView& terminal) {
     return terminal.viewport()->grab().toImage().convertToFormat(QImage::Format_RGB32);
 }
 
-QImage drawnCell(const TerminalView& terminal, const QImage& image, const int row,
-                 const int column) {
+QImage drawnCell(const TerminalView& terminal, const QImage& image, const int row, const int column,
+                 const int span = 1) {
     const qreal ratio = image.devicePixelRatio();
     const QRect rect = cellRect(terminal, row, column);
     return image.copy(qRound(rect.x() * ratio), qRound(rect.y() * ratio),
-                      qRound(rect.width() * ratio), qRound(rect.height() * ratio));
+                      qRound(span * rect.width() * ratio), qRound(rect.height() * ratio));
 }
 
 bool isOneColour(const QImage& image) {
@@ -79,7 +79,8 @@ class TerminalWideCharacterTest final : public QObject {
     void doubleClickSelectsTheWordUnderThePointer_data();
     void doubleClickSelectsTheWordUnderThePointer();
     void findMarksTheColumnsOfTheMatch();
-    void drawsBothHalvesOverABackground();
+    void drawsNothingOverTheRightHalf();
+    void fillsBothCellsBehindTheCharacter();
 };
 
 void TerminalWideCharacterTest::lineKeepsItsText_data() {
@@ -231,24 +232,41 @@ void TerminalWideCharacterTest::findMarksTheColumnsOfTheMatch() {
     }
 }
 
-void TerminalWideCharacterTest::drawsBothHalvesOverABackground() {
+void TerminalWideCharacterTest::drawsNothingOverTheRightHalf() {
+    // A space printed over the right cell leaves the character itself alone in the left one, so
+    // that drawing is what the whole character has to look like.
+    const auto draw = [](const char* rest) {
+        TerminalSession session;
+        TerminalView terminal(session);
+        terminal.resize(640, 240);
+        terminal.show();
+        session.feedOutput(QByteArray("\x1b[?25l") + QStringLiteral("国").toUtf8() + rest);
+        return drawnCell(terminal, drawn(terminal), 0, 0, 2);
+    };
+    const QImage whole = draw("");
+    QVERIFY(!isOneColour(whole));
+    QCOMPARE(whole, draw("\x1b[1;2H "));
+}
+
+void TerminalWideCharacterTest::fillsBothCellsBehindTheCharacter() {
     TerminalSession session;
     TerminalView terminal(session);
     terminal.resize(640, 240);
     terminal.show();
-    if (QFontMetrics(terminal.font()).horizontalAdvance(QStringLiteral("国")) <
-        cellWidth(terminal) * 3 / 2) {
-        QSKIP("no font here draws this character wider than one cell");
-    }
-    // The cell after each character stays clear, so the right half holds only its own ink.
-    session.feedOutput(QStringLiteral("国 \x1b[41m国\x1b[0m \r\n").toUtf8());
+    session.feedOutput(QStringLiteral("\x1b[?25l\x1b[41m国\x1b[0m z").toUtf8());
 
     const QImage image = drawn(terminal);
-    QVERIFY(!isOneColour(drawnCell(terminal, image, 0, 1)));
-    QVERIFY(isOneColour(drawnCell(terminal, image, 0, 2)));
-    // The background of the right cell must not cover the half already drawn there.
-    QVERIFY(!isOneColour(drawnCell(terminal, image, 0, 4)));
-    QVERIFY(isOneColour(drawnCell(terminal, image, 0, 5)));
+    const QRgb left = drawnCell(terminal, image, 0, 0).pixel(0, 0);
+    const QImage right = drawnCell(terminal, image, 0, 1);
+    const QImage clear = drawnCell(terminal, image, 0, 2);
+    QVERIFY(isOneColour(clear));
+    QVERIFY(left != clear.pixel(0, 0));
+    QCOMPARE(right.pixel(right.width() - 1, 0), left);
+    if (QFontMetrics(terminal.font()).horizontalAdvance(QStringLiteral("国")) >=
+        cellWidth(terminal) * 3 / 2) {
+        // The fill must not cover the half of the character drawn there.
+        QVERIFY(!isOneColour(right));
+    }
 }
 
 } // namespace faifocode
