@@ -790,6 +790,10 @@ class MachineEndToEndTest final : public QObject {
                  qPrintable(messages.join(" | ")));
         QVERIFY2(refusedLink("tool.bin", "not text or an image"), qPrintable(messages.join(" | ")));
         QVERIFY2(refusedLink("gone.txt", "not found"), qPrintable(messages.join(" | ")));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::any_of(gitService->snapshot().files.cbegin(), gitService->snapshot().files.cend(),
+                        [](const auto& entry) { return entry.path == "lines.txt"; }),
+            patience);
         agent->requestFileDiff("lines.txt");
         QTRY_VERIFY_WITH_TIMEOUT(
             [&] {
@@ -799,6 +803,14 @@ class MachineEndToEndTest final : public QObject {
                 });
             }(),
             patience);
+        // Committed above, so it has no diff: the file opens, as it does for This Mac.
+        QVERIFY(std::none_of(gitService->snapshot().files.cbegin(),
+                             gitService->snapshot().files.cend(),
+                             [](const auto& entry) { return entry.path == "notes.md"; }));
+        QVERIFY(editorFor("notes.md") == nullptr || !editorFor("notes.md")->isVisible());
+        agent->requestFileDiff("notes.md");
+        QTRY_VERIFY_WITH_TIMEOUT(
+            editorFor("notes.md") != nullptr && editorFor("notes.md")->isVisible(), patience);
 
         // Transcript images come through session.media.read of the real daemon.
         const auto transcriptImage = [&](const QString& name) {

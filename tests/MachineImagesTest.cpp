@@ -56,6 +56,18 @@ bool redAt(const QUrl& file) {
     return color.red() > 200 && color.blue() < 60;
 }
 
+// What the transcript's text area loads: the images its Markdown parser finds.
+QStringList imagesIn(const QString& markdown) {
+    QTextDocument document;
+    document.setMarkdown(markdown);
+    QStringList images;
+    for (auto block = document.begin(); block.isValid(); block = block.next())
+        for (auto it = block.begin(); !it.atEnd(); ++it)
+            if (const auto format = it.fragment().charFormat(); format.isImageFormat())
+                images.append(format.toImageFormat().name());
+    return images;
+}
+
 QString pathSource(const QString& path) { return mcp_media::machineImageSource(path); }
 
 } // namespace
@@ -262,10 +274,10 @@ class MachineImagesTest final : public QObject {
         const QString source = QString("See ![the shot](shot.png) and ![net](//host/x.png)\n\n"
                                        "![ref][one]\n\n[one]: <%1>\n\n`![code](shot.png)`")
                                    .arg(shot_);
-        QString html = view.renderChatMarkdown(source, "m1");
-        QVERIFY(!html.contains("<img"));
-        QVERIFY(html.contains("shot.png"));
-        QVERIFY(!html.contains(QUrl::fromLocalFile(shot_).toString()));
+        QString rendered = view.renderChatMarkdown(source, "m1");
+        QVERIFY(imagesIn(rendered).isEmpty());
+        QVERIFY(rendered.contains("shot.png"));
+        QVERIFY(!rendered.contains(QUrl::fromLocalFile(shot_).toString()));
         QTRY_COMPARE(machine.reads.size(), 2);
         QSignalSpy changed(&view, &AgentWorkspaceView::machineImagesChanged);
         const int before = view.machineImageRevision();
@@ -273,10 +285,11 @@ class MachineImagesTest final : public QObject {
         machine.reads.at(1).reply(refusal("missing"), "missing");
         QCOMPARE(changed.size(), 2);
         QVERIFY(view.machineImageRevision() > before);
-        html = view.renderChatMarkdown(source, "m1");
-        QCOMPARE(html.count("<img"), 1);
-        QVERIFY(html.contains("no longer exists"));
-        QVERIFY(!html.contains(QUrl::fromLocalFile(shot_).toString()));
+        rendered = view.renderChatMarkdown(source, "m1");
+        QCOMPARE(imagesIn(rendered).size(), 1);
+        QVERIFY(redAt(QUrl(imagesIn(rendered).constFirst())));
+        QVERIFY(rendered.contains("no longer exists"));
+        QVERIFY(!rendered.contains(QUrl::fromLocalFile(shot_).toString()));
 
         // The viewer gets the machine's bytes, and nothing before they are here.
         const QUrl shown = view.shownImage(QUrl(pathSource("shot.png")));
@@ -310,12 +323,8 @@ class MachineImagesTest final : public QObject {
         AgentWorkspaceView view;
         view.setHostName("build-node");
         view.setActivePath(root_);
-        const QString html = view.renderChatMarkdown(source, "m1");
-        QTextDocument document;
-        document.setHtml(html);
-        for (auto block = document.begin(); block.isValid(); block = block.next())
-            for (auto it = block.begin(); !it.atEnd(); ++it)
-                QVERIFY2(!it.fragment().charFormat().isImageFormat(), qPrintable(html));
+        const QString shown = view.renderChatMarkdown(source, "m1");
+        QVERIFY2(imagesIn(shown).isEmpty(), qPrintable(shown));
     }
 
     void aLinkIsPlacedByItsTextAlone() {

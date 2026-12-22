@@ -405,6 +405,10 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
                 } else if (diff.isEmpty() && fromAgent && !machine_.isRemote() &&
                            QFileInfo(path).isFile()) {
                     openFile(path);
+                } else if (diff.isEmpty() && fromAgent && machine_.isRemote()) {
+                    // The same for a machine's file, once this answer is handled: opening asks
+                    // the machine and waits.
+                    QTimer::singleShot(0, this, [this, path] { openMachineFile(path, 0, true); });
                 } else if (diff.isEmpty()) {
                     statusBar()->showMessage(QStringLiteral("No changes for this file."), 3000);
                 } else {
