@@ -49,7 +49,7 @@ InspectorWindow::InspectorWindow(TerminalMockWindow* window)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(scroll_);
     build();
-    resize(scaled(340), scaled(720));
+    resize(scaled(340), scaled(760));
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             qOverload<>(&QWidget::update));
     auto* close = new QShortcut(QKeySequence::Close, this);

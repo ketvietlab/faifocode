@@ -88,7 +88,7 @@ TerminalInspector::TerminalInspector(TerminalWindow* window, TerminalProcessSyst
         readProcesses();
     });
     build();
-    resize(QSize(scaled(340), scaled(720)).boundedTo(screen()->availableSize()));
+    resize(QSize(scaled(340), scaled(760)).boundedTo(screen()->availableSize()));
 
     connect(window_, &TerminalWindow::currentTabChanged, this, &TerminalInspector::showTab);
     connect(&TerminalProfileStore::shared(), &TerminalProfileStore::changed, this,
