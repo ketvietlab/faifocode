@@ -690,7 +690,8 @@ Its bare-origin fixtures verify creation and polling fast-forwards, an untracked
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
-Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
+Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
+to where the daemon runs `git worktree add`.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load

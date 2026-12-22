@@ -691,6 +691,10 @@ after rehashing stat-dirty files even with optional locks off. As a result, Git 
 Remote worktree creation uses the same environment with fsmonitor off. Its
 checkout still runs the repository's hooks and filters, just as
 `git worktree add` does on this machine.
+The daemon adds one worktree to a repository at a time (`WorktreeAddition`), whether for a
+phone, a team's task or leader, or an agent job: an add reads every registered worktree, and
+git fails on an entry another add has half written. A git started outside the daemon can still
+meet one.
 A redelivered `session.create` (its acknowledgement was lost) answers with the
 result the first attempt journaled instead of running git again, so the phone
 never sees `branch_exists` for a conversation that started. Paired devices can
