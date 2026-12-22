@@ -39,7 +39,13 @@ QByteArray git(const QString& home, const QString& directory, const QStringList&
     environment.insert(QStringLiteral("USERPROFILE"), home);
     environment.insert(QStringLiteral("XDG_CONFIG_HOME"), home + QStringLiteral("/.config"));
     environment.insert(QStringLiteral("GIT_CONFIG_NOSYSTEM"), QStringLiteral("1"));
-    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), QProcess::nullDevice());
+#if defined(Q_OS_WIN)
+    // Not QProcess::nullDevice(): git does not open its "\\.\NUL" spelling.
+    const auto noConfig = QStringLiteral("NUL");
+#else
+    const auto noConfig = QStringLiteral("/dev/null");
+#endif
+    environment.insert(QStringLiteral("GIT_CONFIG_GLOBAL"), noConfig);
     for (const auto* name : {"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"})
         environment.insert(QString::fromLatin1(name), QStringLiteral("Fixture"));
     for (const auto* name : {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"})
