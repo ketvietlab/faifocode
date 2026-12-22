@@ -878,6 +878,10 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
   refuses them, the request fails with `watch_limit` and nothing stays watched.
   Otherwise the state is `limited`: the checkout's other folders give way first, then
   its Git directory.
+- **Replaced checkout.** On Linux a checkout whose root is moved away or replaced by a
+  link is let go at once and its state becomes `unavailable`. Without inotify (a daemon
+  on macOS) nothing reports that, so the state stays `watching` until the next request;
+  changes made where the link leads are not reported on either.
 - **Overflow.** When inotify drops events, every watched path is registered again, since
   its folder may have been replaced, and everything in the set is reported.
 - **Elsewhere.** Off Linux the daemon uses `QFileSystemWatcher`, which does not
