@@ -73,7 +73,7 @@ class Rig final {
 
     // "read" is a status, "change" a commit.
     void send(const QString& name, const QString& kind, const QString& path = "/a",
-              const quint64 connection = thisWindow, const qint64 timeoutMs = 30'000) {
+              const quint64 connection = thisWindow, const QJsonValue& timeoutMs = 30'000) {
         sent_.append(name);
         const bool change = kind == "change";
         auto request =
@@ -462,6 +462,9 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         // An app from before `timeout_ms` listens for 20 seconds.
         QCOMPARE(wait({}), 4'000);
         QCOMPARE(wait({{"timeout_ms", "30000"}}), 4'000);
+        QCOMPARE(wait({{"timeout_ms", QJsonValue::Null}}), 4'000);
+        QCOMPARE(wait({{"timeout_ms", 17'500.5}}), 1'500);
+        QCOMPARE(wait({{"timeout_ms", 1e300}}), 15'000);
     }
 
     void aCommandThatWaitedTooLongIsRefusedAndNeverRuns() {
@@ -488,17 +491,20 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
 
     // The client has given up, or will before an answer reaches it, so a free slot does not matter.
     void aCommandThatArrivesTooLateNeverRuns_data() {
-        QTest::addColumn<qint64>("timeoutMs");
-        QTest::newRow("none left") << qint64(0);
-        QTest::newRow("overdue") << qint64(-5);
-        QTest::newRow("only enough for the answer") << qint64(1'000);
+        QTest::addColumn<QJsonValue>("timeoutMs");
+        QTest::newRow("none left") << QJsonValue(0);
+        QTest::newRow("overdue") << QJsonValue(-5);
+        QTest::newRow("only enough for the answer") << QJsonValue(1'000);
+        QTest::newRow("a fraction") << QJsonValue(999.5);
+        QTest::newRow("beyond any whole number") << QJsonValue(-1e300);
         // Taking the answer's second from these would overflow.
-        QTest::newRow("smallest number") << std::numeric_limits<qint64>::min();
-        QTest::newRow("near the smallest number") << std::numeric_limits<qint64>::min() + 999;
+        QTest::newRow("smallest number") << QJsonValue(std::numeric_limits<qint64>::min());
+        QTest::newRow("near the smallest number")
+            << QJsonValue(std::numeric_limits<qint64>::min() + 999);
     }
 
     void aCommandThatArrivesTooLateNeverRuns() {
-        QFETCH(qint64, timeoutMs);
+        QFETCH(QJsonValue, timeoutMs);
         Rig rig;
         rig.send("too-late", "change", "/a", thisWindow, timeoutMs);
         QCOMPARE(rig.answers.value("too-late"), QString("git_expired"));

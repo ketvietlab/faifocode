@@ -28,10 +28,11 @@ QJsonObject busy() {
                                "Try again in a moment.");
 }
 
-// The request can hold any number, so it is bounded before anything is subtracted from it.
+// The request can hold any number, whole or not, so it is bounded before it is used. Anything that
+// is not a number counts as unstated.
 int clientTimeout(const QJsonObject& request) {
-    return int(std::clamp<qint64>(request.value("timeout_ms").toInteger(unstatedClientTimeoutMs), 0,
-                                  maximumClientTimeoutMs));
+    const double stated = request.value("timeout_ms").toDouble(unstatedClientTimeoutMs);
+    return int(std::clamp<double>(stated, 0, maximumClientTimeoutMs));
 }
 
 } // namespace
