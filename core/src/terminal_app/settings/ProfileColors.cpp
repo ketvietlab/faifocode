@@ -73,7 +73,11 @@ ProfileColors::ProfileColors(QWidget* parent) : QWidget(parent) {
           std::pair{QStringLiteral("cursor"), QStringLiteral("Cursor")},
           std::pair{QStringLiteral("selection"), QStringLiteral("Selection")}}) {
         roles->addWidget(addSwatch(role, label));
-        roles->addWidget(new QLabel(label, this));
+        auto* text = new QLabel(label, this);
+        QFont font = text->font();
+        font.setPixelSize(qRound(appearance.scaled(faifo::Tokens::px(u"text-sm"))));
+        text->setFont(font);
+        roles->addWidget(text);
         roles->addSpacing(qRound(appearance.scaled(8)));
     }
     roles->addStretch(1);

@@ -20,6 +20,8 @@
 #include <QComboBox>
 #include <QMenu>
 #include <QPointer>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTabWidget>
@@ -332,6 +334,27 @@ class TerminalProfileAppTest final : public QObject {
         QCOMPARE(store().indexOf(copy), -1);
         QCOMPARE(store().profiles().size(), 2);
         QCOMPARE(list->currentId(), store().profiles().constFirst().id);
+    }
+
+    void settingsFitTheFormAtEachZoom() {
+        ProfilesWindow settings;
+        settings.resize(1, 1);
+        settings.show();
+        for (const qreal zoom : {0.75, 1.0, 1.25}) {
+            faifo::Appearance::instance().setZoom(zoom);
+            QCoreApplication::processEvents();
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            const auto* scroll =
+                settings.findChild<QScrollArea*>(QStringLiteral("profileFormScroll"));
+            const int needed = scroll->widget()->minimumSizeHint().width();
+            if (settings.minimumWidth() == settings.screen()->availableSize().width())
+                continue; // The screen is narrower than the form, which then scrolls.
+            QTRY_VERIFY2(scroll->viewport()->width() >= needed,
+                         qPrintable(QStringLiteral("zoom %1: %2 of %3")
+                                        .arg(zoom)
+                                        .arg(scroll->viewport()->width())
+                                        .arg(needed)));
+        }
     }
 
     void settingsApplyAsTheyAreMade() {

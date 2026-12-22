@@ -15,7 +15,9 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPointer>
+#include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QVBoxLayout>
 
@@ -65,7 +67,6 @@ void ProfilesWindow::build() {
         content_->hide();
         content_->deleteLater();
     }
-    setMinimumSize(scaled(680), scaled(420));
     content_ = new QWidget(this);
     side_ = new QWidget(content_);
     list_ = new ProfileListView(side_);
@@ -106,7 +107,6 @@ void ProfilesWindow::build() {
     scroll->setObjectName(QStringLiteral("profileFormScroll"));
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidget(form_);
 
     auto* columns = new QHBoxLayout(content_);
@@ -131,6 +131,11 @@ void ProfilesWindow::build() {
         updateActions(id);
     });
     select(id);
+    // Wide enough for the whole form at this zoom; a screen that is narrower scrolls it.
+    const QSize available = screen()->availableSize();
+    const int width = side_->width() + form_->minimumSizeHint().width() +
+                      scroll->verticalScrollBar()->sizeHint().width();
+    setMinimumSize(qMin(width, available.width()), qMin(scaled(420), available.height()));
 }
 
 void ProfilesWindow::select(const QString& id) {
