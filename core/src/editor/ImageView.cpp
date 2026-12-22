@@ -215,8 +215,13 @@ bool ImageView::load(const QString& filePath, QString* error) {
     QByteArray format;
     qint64 bytes = 0;
     QString reason;
-    if (!(onMachine_ ? readMachine(filePath, &image, &format, &bytes, &reason)
-                     : readLocal(filePath, &image, &format, &bytes, &reason))) {
+    // Reading from a machine runs an event loop, in which the tab may close.
+    const QPointer<ImageView> self(this);
+    const bool read = onMachine_ ? readMachine(filePath, &image, &format, &bytes, &reason)
+                                 : readLocal(filePath, &image, &format, &bytes, &reason);
+    if (!self)
+        return false;
+    if (!read) {
         if (error)
             *error = reason;
         return false;

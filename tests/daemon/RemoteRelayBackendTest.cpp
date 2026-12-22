@@ -43,6 +43,13 @@ class RemoteRelayBackendTest final : public QObject {
         backend.connectToRelay();
         QTRY_COMPARE(backend.connectionState(), ConnectionState::Connected);
     }
+    // A stopped backend starts no new request, but the read of a command that it had begun still
+    // goes on (session keys, host key, then the command). The synthetic host runs a queued command
+    // when it is read (a real host does not wait for that), so such a read lands before the host
+    // is back.
+    static void letBegunReadsLand(const FixtureTransport& network) {
+        QTRY_VERIFY(network.findChildren<QNetworkReply*>().isEmpty());
+    }
     static QJsonObject worktreeNamed(const QJsonObject& repositories, const QString& id) {
         for (const auto& group : repositories.value("repositories").toArray())
             for (const auto& item : group.toObject().value("worktrees").toArray())
@@ -2009,6 +2016,7 @@ class RemoteRelayBackendTest final : public QObject {
             QVERIFY(disk.load());
             QVERIFY(disk.isPending(id)); // the file alone would send it again
         }
+        letBegunReadsLand(network);
         relay.hostPaused = false;
         const auto recorded = [&] {
             CommandOutbox disk(path);
@@ -2060,6 +2068,7 @@ class RemoteRelayBackendTest final : public QObject {
         QVERIFY(turn.done);
         QVERIFY(!turn.error.isEmpty());
         QVERIFY(backend.pendingCommands().isEmpty());
+        letBegunReadsLand(network);
         relay.hostPaused = false;
         connectAndWait(backend);
         QTest::qWait(100);

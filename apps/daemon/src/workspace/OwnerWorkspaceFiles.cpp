@@ -1,4 +1,5 @@
 #include "workspace/OwnerWorkspaceFiles.h"
+#include "workspace/OwnerTrash.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -6,6 +7,8 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QSaveFile>
+
+#include <algorithm>
 
 #if !defined(Q_OS_WIN)
 #include <fcntl.h>
@@ -110,14 +113,21 @@ QString OwnerWorkspaceFiles::checked(const QString& supplied, QJsonObject* failu
         *failure = failed("invalid_path", "Enter an absolute path on this machine.");
         return {};
     }
-    const QString path = QDir::cleanPath(supplied);
-    const QString target = resolved(path);
-    for (const auto& root : roots_)
-        if (!target.isEmpty() && inside(target, root))
-            return path;
+    if (!resolvedInside(supplied).isEmpty())
+        return QDir::cleanPath(supplied);
     *failure =
         failed("outside_workspace", "The path is not in a repository added on this machine.");
     return {};
+}
+
+QString OwnerWorkspaceFiles::resolvedInside(const QString& supplied) const {
+    if (!QDir::isAbsolutePath(supplied) || supplied.contains(QChar(0)))
+        return {};
+    const QString target = resolved(QDir::cleanPath(supplied));
+    const bool contained = std::any_of(roots_.cbegin(), roots_.cend(), [&target](const auto& root) {
+        return !target.isEmpty() && inside(target, root);
+    });
+    return contained ? target : QString{};
 }
 
 QString OwnerWorkspaceFiles::directory(const QString& supplied, QJsonObject* failure) const {
@@ -231,8 +241,8 @@ QJsonObject OwnerWorkspaceFiles::remove(const QString& path) const {
     if (!QFileInfo::exists(path))
         return failed("not_found", "The item no longer exists.");
     // The account's Trash (XDG on Linux), as Move to Trash does on This Mac.
-    if (!QFile::moveToTrash(path))
-        return failed("unwritable", "The item could not be moved to the Trash.");
+    if (const QString problem = moveItemToTrash(path); !problem.isEmpty())
+        return failed("unwritable", problem);
     return {{"ok", true}};
 }
 

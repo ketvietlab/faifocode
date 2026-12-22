@@ -405,8 +405,21 @@ target_link_libraries(faifocode_machine_images_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# The window's side of fs.watch against a fake daemon that does not answer, or gets too much.
+faifocode_add_gui_test(faifocode_machine_watch_client_tests MachineWatchTest.cpp)
+target_link_libraries(faifocode_machine_watch_client_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 faifocode_add_gui_test(faifocode_machine_file_system_tests MachineFileSystemTest.cpp)
 target_link_libraries(faifocode_machine_file_system_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
+faifocode_add_gui_test(faifocode_machine_search_matcher_tests MachineSearchMatcherTest.cpp)
+target_link_libraries(faifocode_machine_search_matcher_tests PRIVATE
     Qt6::Test
     faifocode_desktop_shell
 )

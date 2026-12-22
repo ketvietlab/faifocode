@@ -90,7 +90,11 @@ Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_te
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
 test binary run directly needs it exported. This override does not cover Lite tests in
-`core/`. The Pro desktop build and Release
+`core/`. On Windows the same function also sets `QT_QPA_FONTDIR` to the system font
+directory: Qt's offscreen platform has no fonts there, so text and layouts would measure
+nothing like the app. A test binary run directly on Windows needs both variables, and
+its own organization name before it uses `QSettings` (`tests/daemon/TestSettings.h`):
+without one, Windows drops every write. The Pro desktop build and Release
 characterization run on macOS. Linux Pro desktop packaging is restored on native
 Ubuntu 24.04 amd64/arm64 through the shared package recipe. The headless daemon,
 browser regression and design evidence checks still run on Ubuntu. Pro Windows
@@ -367,8 +371,10 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Transcript safety | `faifocode_transcript_safety_tests` | model rich text (inline/reference images, raw `<img>`, `<style>`, `<link>`) makes no network connection, every word stays visible, links re-colour on theme change, a 4000×3000 inline image is kept at thumbnail size, the layout trace records no message text |
 | Chat Mermaid | `faifocode_chat_mermaid_tests` | Markdown and Mermaid integration |
 | Long-lived provider stderr | `faifocode_provider_stderr_flood_tests` | Codex/Claude/Cursor fake processes each emit two 32-MiB floods with eight mandatory stdout round trips per flood; drain and 1-MiB newest-tail bounds are observed directly, then a normal call succeeds on the same process |
-| Machine files (ADR 0144 phase 3) | `faifocode_machine_files_tests` (Lite) | `Document` reads a machine's file through a `WorkspaceFileSystem`, saves against the SHA-256 it read, refuses a file changed there until Overwrite, and reports a removed file; the Explorer lists the machine's folder (folders first, hidden on request), opens files, creates without replacing, renames inline keeping the folder expanded, and shows changes after Refresh |
+| Machine files (ADR 0144 phase 3) | `faifocode_machine_files_tests` (Lite) | `Document` reads a machine's file through a `WorkspaceFileSystem`, saves against the SHA-256 it read, refuses a file changed there until Overwrite, and reports a removed file; the Explorer lists the machine's folder (folders first, hidden on request), opens files, creates without replacing, renames inline keeping the folder expanded, and shows changes after Refresh; reported changes keep the selection, expansion and scroll position, and one that arrives during a listing is not lost |
 | Machine images and links (ADR 0144, #637) | `faifocode_machine_images_tests`, `faifocode_machine_rich_transcript_tests`, `faifocode_machine_file_system_tests`, `faifocode_machine_end_to_end_tests`, `faifocode_image_view_tests` (Lite) | With a different file at the same path on this computer: a path image shows the machine's bytes; damaged, oversized, missing and refused images say why; a lost connection retries on return; a worktree the machine cannot name says so and is asked for again, also after a move; no Markdown image form loads a local file; the SSH and hosted-service transcripts read images the same way; a relative image of a conversation that moved to another worktree is refused with the reason; at most 300 images are kept while many load at once; two worktrees that this computer resolves to one folder stay two conversations; large files read and save in parts and a lost connection keeps the old file; links open the file at its line or are refused with a reason |
+| Machine watch, window side (ADR 0144) | `faifocode_machine_watch_client_tests` | against a fake daemon: an unanswered `fs.watch` is sent again on the same connection and the full read still follows it once; a set larger than a frame falls back to Refresh and keeps the connection, and a smaller set is watched again |
+| Machine watch (ADR 0144) | `faifocode_owner_workspace_watch_tests` | a real watcher over a temporary checkout: edits, replacements, renames, commits, branch switches and folders made again are reported; a 3,000-file branch switch takes a few notices; ignored folders, `git status` and an idle checkout report nothing; an exhausted limit gives `watch_limit` or `limited`, and a single watch goes to the shown folder; a change made between reading an entry and watching it is reported, also seconds later, and an unchanged entry is not, unless the window reads everything anyway; a folder replaced while the inotify queue overflows is watched again (Linux only); only the asking connection gets notices, and its watches end with it; a client that stopped reading gets one notice when it reads again; Control v2 is refused. Writes to files that are not open are checked on Linux only |
 | Workspace boundary | `faifocode_workspace_tests` | Pro shell with CM explorer behavior; the Lite `ExplorerPanelTest` and `GitChangesPanelTest` paint the rows and check, at zoom 1, 1.25 and 1.5, that a file and a folder share the icon and name columns and that a changed file's icon sits under its group's title; `faifocode_lite_window_tests` checks that Explorer and Source Control open at one width and keep the width either was dragged to |
 | Team worktree cleanup (T-23, ADR 0114 §10) | `faifocode_team_storage_tests`, `faifocode_team_storage_page_tests` | daemon: `team.worktree.cleanup` answers at once and removes one after another through the single removal's checks (kept with a reason, refused as a whole, queued once, replaced by the next run, none after a restart); a 20,000-file ignored build tree is removed on its own thread while a timer on the main thread keeps firing, with git's refusal of dirty worktrees and no `--force`. Desktop: the dialog closes when the daemon took the request, rows lock ("Queued", "Removing…") and Remove all… cannot run twice, the summary names removed, freed and kept with reasons until dismissed, and a page opened again reads the same. Real git in a temporary repository with a bare remote; no provider |
 | Team worktree through review (ADR 0140) | `faifocode_team_storage_tests` | daemon: an open pull request under review keeps its task's worktree and points the reviewer at it; a merged pull request removes it as actor `daemon` through the cleanup run, after a turn running in it ends; a pull request closed without merging and a task the leader closes keep it; a worktree an open task shares is refused. Fake runtime over real folders; no provider |
@@ -614,9 +620,10 @@ go out: a change of another team, another task or a member's activity builds
 nothing in the dialog, a burst of changes builds each section once, and a section
 is built again only for its own data. It also checks the scroll position, focus,
 current task and an open task dialog across changes, the theme and every zoom step,
-that building makes no top-level window, and that the directory form of a team
-already read changes nothing. Run it with `faifocode_team_page_tests` after changing
-`apps/desktop/src/teams`.
+that building makes no top-level window, that a task going through every state
+moves neither a column of the task table nor a choice of its filter, and that the
+directory form of a team already read changes nothing. Run it with
+`faifocode_team_page_tests` after changing `apps/desktop/src/teams`.
 
 ## Minimum verification
 
@@ -699,7 +706,8 @@ Its bare-origin fixtures verify creation and polling fast-forwards, an untracked
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
-Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
+Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
+to where the daemon runs `git worktree add`.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
@@ -844,7 +852,11 @@ write against an expected SHA-256 and without replacing, rename and folders in a
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused;
 larger files in parts, with a changed file, a wrong digest and an abandoned upload leaving
 the old file; a pipe in place of a file refused at once while the daemon keeps answering;
-the hosted route refused and `fs/1` and `fs.parts/1` advertised), `faifocode_terminal_history_tests` (every
+the hosted route refused and `fs/1` and `fs.parts/1` advertised), `faifocode_owner_workspace_search_tests`
+(`search.*`: ignore rules, globs and match options, a repeated page or start, every
+limit, cancelling, a forgotten search, 60,000 files, links and unregistered folders
+refused, a worktree, folder or file replaced by a link before or during a search, the hosted
+route refused), `faifocode_terminal_history_tests` (every
 platform: kept output, cuts between characters and escape sequences, the modes a replay
 restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
 `pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
@@ -872,6 +884,11 @@ in light/dark and checks all four connection states remain readable before the
 trailing route/name is elided in the closed label; the popup stays name-first. `faifocode_remote_workspace_tests` checks that the
 signed-out Linux section shares the introduction's 24 px column at wide/narrow widths.
 
+`faifocode_machine_search_matcher_tests` checks how a machine window turns search pages into
+results: their order, a tab past the match limit reported as incomplete, and an expression that
+is slow on an open tab leaving the window's thread and Cancel free. A lost connection, between pages
+or after the last one, ends the search at once with what was listed, as incomplete results.
+
 `faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set
 through `useLinuxMachines()` as `main()` does, with SSH and hosted service backends over
@@ -889,18 +906,40 @@ to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
-View show the SSH checkout, diff the saved file, stage it and commit the index. Add
-repository registers a checkout on the machine (and keeps the dialog for a
-folder that is not a checkout's root), and which closes when Connections
-removes the machine.
+View show the SSH checkout, diff the saved file, stage it and commit the index. Files
+edited, renamed, removed and committed by a shell, and a branch switch, appear
+without Refresh, unsaved text is kept, and a restarted daemon is read once and
+watched again.
+Discard refuses a file edited after it was shown, then restores it. Search
+finds saved files and a tab's unsaved text with each option and opens a match at its
+line, Replace All saves on the machine and names a file it could not save, Quick Open
+opens a listed file, and another folder, a stopped daemon or removing the last
+repository drops the results. A new
+conversation gets a worktree cut from a branch of the machine, and an existing
+conversation moves to it from the picker. Add repository registers a checkout on
+the machine (and keeps the dialog for a folder that is not a checkout's root).
+Removing it keeps its files and This Mac's saved pins and lists for the same path,
+and adding it again restores it. The window closes when Connections removes the
+machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
+`faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
+conflict after a write or after staging and unstaging, a new file named like a staged
+deletion, scope escape, option-like names, filters, unmerged files), `git.branches`,
+`git.worktree.add` and their refusal over Control v2. Its Trash cases run only on
+Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
+copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
+use for an item on another disk, and a file written while that copy's original is
+being removed.
+`GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
+`ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
+a real local repository at the machine's path and check it is unchanged.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
-refusal of `fs.write` and `git.run`.
+refusal of `fs.write`, `git.run` and `search.start`.
 
 `faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's
@@ -1846,6 +1885,15 @@ capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
 
+A test that starts a process job begins with `REQUIRE_LOCAL_JOBS()` (`LocalJobSupport.h`). It
+asks the kernel and the user manager directly, not the daemon's probe: a transient user service
+creates and kills a cgroup domain below its own, and a child enters the namespaces. It skips
+only on a machine that lacks a capability, names that capability in the skip, and still fails
+where the machine is capable and the daemon's probe is not. A check that itself breaks (no
+fork, a killed child, an unexpected error) fails the test, since it says nothing about the
+machine; `faifocode_local_job_support_tests` covers both. Set `FAIFOCODE_REQUIRE_LOCAL_JOBS=1`
+on a machine that is set up for these jobs to turn such a skip into a failure.
+
 Namespace setup errors keep `containment_unavailable` and exit status 125, and add
 bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
 map open or write, the combined mount/PID/cgroup unshare, mount propagation, the job
@@ -2697,6 +2745,17 @@ processes through the Job Object), `faifocode_windows_script_launch_tests` (`cmd
 `nativeArguments`, npm shim to `node`), `faifocode_cursor_invocation_tests` (Cursor launch and model
 id checks), a pipe-server user check in `faifocode_windows_platform_tests`, and `HeadlessDaemonTest::windowsPipe...` (daemon and
 `faifoctl` over the named pipe, a wrong credential refused, clean exit on `CTRL_BREAK`).
+
+`faifocode_native_job_windows_tests` covers managed `process` jobs with the built executor and a
+fixture program (workloads, an Engine that dies abruptly, a supervisor with a test-controlled lease
+clock): argv, `cmd.exe` and `.cmd` commands, exit codes, output, timeout and stop with a detached
+grandchild, nothing run before the handshake commit, handle inheritance, the access lists of the
+job directory and control pipe, breakaway refused to ordinary children while the supervisor leaves
+the Engine's job, a breakaway permission that cannot be withdrawn, a thread named for another
+process, a program that cannot be found, re-adoption after the Engine died, a killed supervisor,
+and a lease that follows its own clock rather than real time. It never puts the machine to sleep. The `background-output`
+ledger, output and spec suites run on Windows as well; `faifocode_native_job_executor_tests` and
+`faifocode_managed_task_runtime_tests` remain POSIX.
 
 Provider fixtures are Python scripts written as `<name>.py`. On macOS and Linux the script
 itself is the executable (`#!/usr/bin/env python3`). On Windows `tests/daemon/ScriptFixture.h`

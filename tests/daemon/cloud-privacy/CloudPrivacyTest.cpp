@@ -454,6 +454,11 @@ class CloudPrivacyTest final : public QObject {
                      QString("unknown_operation"));
         QCOMPARE(call("phone-git", "git.run", {{"path", root}}).value("error_code").toString(),
                  QString("unknown_operation"));
+        QCOMPARE(call("phone-text-search", "search.start",
+                      {{"path", root}, {"search_id", "phone"}, {"kind", "files"}})
+                     .value("error_code")
+                     .toString(),
+                 QString("unknown_operation"));
     }
 
     void mobileForkReachesProviderInsteadOfGenericUnknownOperation() {

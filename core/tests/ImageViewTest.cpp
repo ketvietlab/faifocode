@@ -6,6 +6,7 @@
 #include "FaifoAppearance.h"
 
 #include <QBuffer>
+#include <QDateTime>
 #include <QFile>
 #include <QImage>
 #include <QLabel>
@@ -139,6 +140,13 @@ class ImageViewTest final : public QObject {
     void reloadsWhenTheFileChanges() {
         QTemporaryDir folder;
         const QString path = writeImage(folder, "icon.png", {8, 8});
+        // The watcher on Windows tells a rewrite by its modification time alone, and two writes in
+        // one clock tick share it, so the first version is made older than the second.
+        QFile first(path);
+        QVERIFY(first.open(QIODevice::ReadWrite));
+        QVERIFY(first.setFileTime(QDateTime::currentDateTime().addSecs(-60),
+                                  QFileDevice::FileModificationTime));
+        first.close();
         faifocode::ImageView view;
         QVERIFY(view.load(path));
         QSignalSpy reloaded(&view, &faifocode::ImageView::reloaded);

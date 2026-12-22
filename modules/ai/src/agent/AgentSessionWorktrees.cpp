@@ -251,7 +251,9 @@ AgentSessionManager::conversationOwnedWorktreePaths(const QString& worktreePath,
 void AgentSessionManager::claimConversationWorktree(const QString& worktreePath,
                                                     const QString& conversationId,
                                                     const QString& ownedPath) {
-    if (!worktreeStore_ || conversationId.isEmpty() || ownedPath.isEmpty() ||
+    // The record lets deleting the conversation remove the worktree from this computer, so a path
+    // on a machine never gets one.
+    if (remoteHost_ || !worktreeStore_ || conversationId.isEmpty() || ownedPath.isEmpty() ||
         worktreeStore_->containsPath(ownedPath, conversationId))
         return;
     worktreeStore_->save(conversationId, ownedPath,

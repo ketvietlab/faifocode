@@ -36,6 +36,14 @@ class FakeDaemon final : public QObject {
         listening = server.listen(path);
     }
 
+    static void send(QLocalSocket* socket, const QJsonObject& envelope) {
+        const QByteArray body = QJsonDocument(envelope).toJson(QJsonDocument::Compact);
+        QByteArray frame(4, Qt::Uninitialized);
+        qToBigEndian<quint32>(static_cast<quint32>(body.size()), frame.data());
+        frame.append(body);
+        socket->write(frame);
+    }
+
     QLocalServer server;
     QPointer<QLocalSocket> current;
     bool listening{false};
@@ -57,15 +65,9 @@ class FakeDaemon final : public QObject {
                 payload.insert(QStringLiteral("protocol_minor"), 1);
                 payload.insert(QStringLiteral("features"), QJsonArray{});
             }
-            const QByteArray body =
-                QJsonDocument(QJsonObject{{QStringLiteral("correlation_id"),
-                                           request.value(QStringLiteral("message_id"))},
-                                          {QStringLiteral("payload"), payload}})
-                    .toJson(QJsonDocument::Compact);
-            QByteArray frame(4, Qt::Uninitialized);
-            qToBigEndian<quint32>(static_cast<quint32>(body.size()), frame.data());
-            frame.append(body);
-            socket->write(frame);
+            send(socket,
+                 {{QStringLiteral("correlation_id"), request.value(QStringLiteral("message_id"))},
+                  {QStringLiteral("payload"), payload}});
         }
     }
 };
@@ -166,6 +168,33 @@ class DaemonClientReconnectTest final : public QObject {
 
     // Every client of the app finds the engine gone at once. One engine is started for all of
     // them, and another only when that one had time to answer and did not.
+    // What the daemon pushes without being asked reaches the window by its type.
+    void noticesReachTheClient() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-notices-XXXXXX");
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+        faifocode::remote::DaemonClient client;
+        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
+        QVERIFY(callAnswered(client));
+        QStringList received;
+        connect(&client, &faifocode::remote::DaemonClient::noticeReceived, this,
+                [&received](const QString& type, const QJsonObject& payload) {
+                    received.append(type + ' ' + payload.value("path").toString());
+                });
+        QStringList expected;
+        for (const auto* type :
+             {"tags.changed", "runner.pairing.changed", "workspace.repository.changed",
+              "workspace.git.changed", "pull_requests.changed", "session.compact_support",
+              "fs.changed", "fs.watch.state"}) {
+            FakeDaemon::send(daemon.current, {{"message_type", type},
+                                              {"payload", QJsonObject{{"path", "/srv/repo"}}}});
+            expected.append(QString::fromLatin1(type) + " /srv/repo");
+        }
+        QTRY_COMPARE(received, expected);
+    }
+
     void severalClientsStartOneEngineAndTryAgainLater() {
 #ifdef Q_OS_WIN
         QSKIP("The fake engine is a shell script.");

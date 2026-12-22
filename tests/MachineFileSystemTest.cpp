@@ -113,8 +113,11 @@ class MachineFileSystemTest final : public QObject {
         machine.files.insert("/srv/repo/large.txt", before);
         const auto files = machine.fileSystem();
         QCOMPARE(files->maximumFileBytes(), MachineFileSystem::partsLimitBytes);
+        // The window watches a file once it was read, however many parts that took.
+        QSignalSpy used(files.get(), &MachineFileSystem::fileUsed);
         const auto read = files->read("/srv/repo/large.txt");
         QVERIFY2(read.ok, qPrintable(read.error));
+        QCOMPARE(used.size(), 1);
         QCOMPARE(read.bytes, before);
         QCOMPARE(read.sha256, sha256(before));
         QCOMPARE(machine.calls.count("fs.read_part"), 3);

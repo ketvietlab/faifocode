@@ -1,0 +1,720 @@
+#include "workspace/OwnerWorkspaceWatch.h"
+#include "ipc/LocalIpcServer.h"
+#include "protocol/DaemonProtocol.h"
+#include "providers/CodexAdapter.h"
+#include "runtime/SessionHost.h"
+#include "storage/LocalJournal.h"
+#include "workspace/DirectoryWatcher.h"
+#include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/WorktreeDirectories.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocalSocket>
+#include <QProcess>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QtEndian>
+#include <QtTest>
+
+#include <ctime>
+
+using namespace faifocode::daemon;
+
+namespace {
+
+constexpr int patience = 20'000;
+
+// QFileSystemWatcher on macOS may report a folder it starts to watch for a write made seconds
+// before. That costs the window one more read, so only inotify is held to reporting nothing.
+#if defined(Q_OS_LINUX)
+constexpr bool reportsOnlyLaterChanges = true;
+#else
+constexpr bool reportsOnlyLaterChanges = false;
+#endif
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+// A committed checkout with an ignored folder.
+class Checkout final {
+  public:
+    QTemporaryDir directory{QDir::tempPath() + "/kp-watch-XXXXXX"};
+    QString root;
+
+    [[nodiscard]] bool create() {
+        root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        return QDir().mkpath(root + "/src") && QDir().mkpath(root + "/build/deep") &&
+               git({"init", "-q", "-b", "main"}) && git({"config", "user.name", "Test Author"}) &&
+               git({"config", "user.email", "test@example.invalid"}) &&
+               writeFile(root + "/.gitignore", "build/\n") &&
+               writeFile(root + "/src/main.cpp", "int main() {}\n") &&
+               writeFile(root + "/build/deep/out.o", "o") && git({"add", "."}) &&
+               git({"commit", "-qm", "Initial state"});
+    }
+    [[nodiscard]] bool git(const QStringList& arguments) const {
+        return QProcess::execute("git", QStringList{"-C", root} + arguments) == 0;
+    }
+};
+
+// Everything the watch reported, merged, and how many notices it took.
+class Reports final : public QObject {
+  public:
+    explicit Reports(OwnerWorkspaceWatch* watch) {
+        connect(watch, &OwnerWorkspaceWatch::notice, this,
+                [this](const QString& type, const QJsonObject& payload) {
+                    if (type == "fs.watch.state") {
+                        states.append(payload.value("state").toString());
+                        messages.append(payload.value("message").toString());
+                        return;
+                    }
+                    ++count;
+                    git = git || payload.value("git").toBool();
+                    for (const auto& value : payload.value("directories").toArray())
+                        directories.insert(value.toString());
+                    for (const auto& value : payload.value("files").toArray())
+                        files.insert(value.toString());
+                });
+    }
+    void clear() {
+        count = 0;
+        git = false;
+        directories.clear();
+        files.clear();
+    }
+    int count{0};
+    bool git{false};
+    QSet<QString> directories;
+    QSet<QString> files;
+    QStringList states;
+    QStringList messages;
+};
+
+QJsonObject shown(const QString& root, const QStringList& directories, const QStringList& files,
+                  const bool git = true) {
+    return {{"path", root},
+            {"directories", QJsonArray::fromStringList(directories)},
+            {"files", QJsonArray::fromStringList(files)},
+            {"git", git}};
+}
+
+// Waits until nothing is on its way any more.
+void settle(Reports& reports) {
+    for (int before = -1; before != reports.count;) {
+        before = reports.count;
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+    }
+    reports.clear();
+}
+
+class Client final {
+  public:
+    explicit Client(const QString& server) {
+        socket.connectToServer(server);
+        QObject::connect(&socket, &QLocalSocket::readyRead, &socket, [this] {
+            buffer.append(socket.readAll());
+            while (buffer.size() >= 4) {
+                const auto length = qsizetype(qFromBigEndian<quint32>(buffer.constData()));
+                if (buffer.size() - 4 < length)
+                    break;
+                frames.append(QJsonDocument::fromJson(buffer.mid(4, length)).object());
+                buffer.remove(0, 4 + length);
+            }
+        });
+    }
+    QJsonObject call(const QString& type, const QJsonObject& payload) {
+        const auto id = QUuid::createUuid().toString(QUuid::Id128);
+        socket.write(protocol::encodeFrame({{"protocol_version", protocol::currentVersion},
+                                            {"message_id", id},
+                                            {"message_type", type},
+                                            {"sent_at", protocol::timestamp()},
+                                            {"payload", payload}}));
+        QJsonObject reply;
+        (void)QTest::qWaitFor(
+            [&] {
+                for (const auto& frame : frames)
+                    if (frame.value("correlation_id").toString() == id)
+                        reply = frame.value("payload").toObject();
+                return !reply.isEmpty();
+            },
+            patience);
+        return reply;
+    }
+    [[nodiscard]] int notices(const QString& type) const {
+        int count = 0;
+        for (const auto& frame : frames)
+            count += frame.value("message_type") == type && !frame.contains("correlation_id");
+        return count;
+    }
+    QLocalSocket socket;
+    QByteArray buffer;
+    QList<QJsonObject> frames;
+};
+
+} // namespace
+
+// ADR 0144: what a machine window shows, watched on the machine.
+class OwnerWorkspaceWatchTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void cleanup() {
+        DirectoryWatcher::setBudgetForTest(0);
+        QCOMPARE(DirectoryWatcher::total(), 0);
+    }
+
+    void theScanLeavesOutWhatGitIgnores() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        QVERIFY(QDir().mkpath(checkout.root + "/empty/nested"));
+        QVERIFY(QDir().mkpath(checkout.root + "/vendor/other/src"));
+        QCOMPARE(QProcess::execute("git", {"init", "-q", checkout.root + "/vendor/other"}), 0);
+        const auto found = worktreeDirectories(checkout.root, 100);
+        QVERIFY(found.ok);
+        QCOMPARE(found.gitDirectory, checkout.root + "/.git");
+        auto directories = found.directories;
+        directories.sort();
+        QCOMPARE(directories, (QStringList{checkout.root, checkout.root + "/empty",
+                                           checkout.root + "/empty/nested", checkout.root + "/src",
+                                           checkout.root + "/vendor"}));
+        const auto limited = worktreeDirectories(checkout.root, 2);
+        QVERIFY(limited.ok && limited.tooMany && limited.directories.isEmpty());
+        QVERIFY(!worktreeDirectories(checkout.directory.path(), 100).ok);
+    }
+
+    void shellChangesReachTheWindow() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString file = root + "/src/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, root + "/src"}, {file}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        QVERIFY(writeFile(root + "/src/new.h", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+
+        // An edit in place, then one that replaces the file, as editors save.
+        QVERIFY(writeFile(file, "int main() { return 1; }\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/src/.tmp", "int main() { return 2; }\n"));
+        QCOMPARE(QProcess::execute("mv", {root + "/src/.tmp", file}), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        settle(reports);
+
+        QVERIFY(QFile::rename(root + "/src/new.h", root + "/src/renamed.h"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        settle(reports);
+
+        QVERIFY(checkout.git({"add", "."}));
+        QVERIFY(checkout.git({"commit", "-qm", "From a shell"}));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+        // A branch that leaves the files alone changes only HEAD.
+        QVERIFY(checkout.git({"switch", "-qc", "topic"}));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+
+        // A folder removed and made again under the same name is watched again.
+        QVERIFY(checkout.git({"rm", "-rqf", "src"}));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root), patience);
+        QVERIFY(checkout.git({"reset", "-q", "--hard"}));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/src/again.h", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+    }
+
+    // Source Control shows files no editor or folder shows.
+    void filesThatAreNotShownChangeTheGitStatus() {
+#if !defined(Q_OS_LINUX)
+        QSKIP("Only the inotify watcher sees writes to files that are not open.");
+#endif
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        QVERIFY(writeFile(root + "/src/main.cpp", "changed\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        QVERIFY(reports.directories.isEmpty());
+        settle(reports);
+
+        // New folders join the watch, at any depth.
+        QVERIFY(QDir().mkpath(root + "/a/b/c"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/a/b/c/file.txt", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+
+        // A renamed folder is followed under its new name only.
+        QVERIFY(QDir().rename(root + "/a", root + "/z"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+        QVERIFY(writeFile(root + "/z/b/c/file.txt", "two\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        settle(reports);
+
+        // A build in an ignored folder says nothing.
+        QVERIFY(writeFile(root + "/build/deep/out.o", "again"));
+        QVERIFY(writeFile(root + "/build/deep/more.o", "more"));
+        QTest::qWait(2'000);
+        QCOMPARE(reports.count, 0);
+    }
+
+    void aBurstIsReportedAFewTimes() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        for (int folder = 0; folder < 60; ++folder) {
+            const auto path = QStringLiteral("%1/pkg%2").arg(root).arg(folder);
+            QVERIFY(QDir().mkpath(path));
+            for (int file = 0; file < 50; ++file)
+                QVERIFY(writeFile(QStringLiteral("%1/f%2.txt").arg(path).arg(file), "x\n"));
+        }
+        QVERIFY(checkout.git({"switch", "-qc", "large"}));
+        QVERIFY(checkout.git({"add", "."}));
+        QVERIFY(checkout.git({"commit", "-qm", "Many files"}));
+        QVERIFY(checkout.git({"switch", "-q", "main"}));
+
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+        const int before = watch.watchedDirectories();
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QVERIFY(checkout.git({"switch", "-q", "large"}));
+        QTRY_VERIFY_WITH_TIMEOUT(watch.watchedDirectories() >= before + 60, patience);
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        QVERIFY(reports.git);
+        QCOMPARE(reports.directories, QSet<QString>{root});
+        QVERIFY2(reports.count <= 3 + elapsed.elapsed() / OwnerWorkspaceWatch::quietMs / 2,
+                 qPrintable(QString::number(reports.count)));
+        settle(reports);
+        QVERIFY(checkout.git({"switch", "-q", "main"}));
+        QTRY_VERIFY_WITH_TIMEOUT(watch.watchedDirectories() == before, patience);
+        QCOMPARE(reports.states, QStringList{"watching"});
+    }
+
+    // The window's own status and diff must not make it read again.
+    // Terminal output and answers share the connection's queue with these notices.
+    void aClientThatStoppedReadingGetsOneNotice() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        OwnerWorkspaceWatch watch;
+        bool ready = true;
+        watch.setReady([&ready] { return ready; });
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, root + "/src"}, {}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        ready = false;
+        for (int index = 0; index < 5; ++index) {
+            QVERIFY(writeFile(root + QStringLiteral("/new%1.txt").arg(index), "\n"));
+            QTest::qWait(OwnerWorkspaceWatch::quietMs * 2);
+        }
+        QVERIFY(writeFile(root + "/src/late.cpp", "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        QCOMPARE(reports.count, 0);
+
+        ready = true;
+        QTRY_COMPARE_WITH_TIMEOUT(reports.count, 1, patience);
+        QCOMPARE(reports.directories, (QSet<QString>{root, root + "/src"}));
+        QVERIFY(reports.git);
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs + 500);
+        QCOMPARE(reports.count, 1);
+    }
+
+    void readingTheCheckoutReportsNothing() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        QVERIFY(writeFile(root + "/src/main.cpp", "changed\n"));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch
+                    .handle("fs.watch",
+                            shown(root, {root, root + "/src"}, {root + "/src/main.cpp"}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+        const auto run = [&root](const QStringList& arguments) {
+            const auto pin =
+                QStringList{"--git-dir", root + "/.git", "--work-tree", root} + arguments;
+            return runOwnerWorkspaceGit(
+                       {root}, {{"path", root}, {"arguments", QJsonArray::fromStringList(pin)}})
+                .value("exit_code")
+                .toInt(-1);
+        };
+        QCOMPARE(run({"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"}), 0);
+        QCOMPARE(run({"worktree", "list", "--porcelain", "-z"}), 0);
+        const std::clock_t cpu = std::clock();
+        QTest::qWait(3'000);
+        QCOMPARE(reports.count, 0);
+        // Nothing polls: an idle watch costs next to no processor time.
+        const double used = double(std::clock() - cpu) / CLOCKS_PER_SEC;
+        QVERIFY2(used < 0.1, qPrintable(QString::number(used)));
+        // Its own commit is one change.
+        QCOMPARE(run({"add", "--", ":(literal)src/main.cpp"}), 0);
+        QCOMPARE(run({"commit", "-m", "From the window"}), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+        QTest::qWait(2'000);
+        QVERIFY2(reports.count <= 2, qPrintable(QString::number(reports.count)));
+    }
+
+    void anExhaustedLimitIsSaid() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        for (int folder = 0; folder < 20; ++folder)
+            QVERIFY(QDir().mkpath(QStringLiteral("%1/pkg%2").arg(root).arg(folder)));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        DirectoryWatcher::setBudgetForTest(1);
+        const auto refused =
+            watch.handle("fs.watch", shown(root, {root, root + "/src"}, {}), {root});
+        QCOMPARE(refused.value("error_code").toString(), QString("watch_limit"));
+        QVERIFY(refused.value("error_message").toString().contains("Refresh"));
+        QCOMPARE(DirectoryWatcher::total(), 0);
+
+        // What the window shows stays watched when only the checkout's other folders do not fit.
+        DirectoryWatcher::setBudgetForTest(8);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, root + "/src"}, {}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"limited"}, patience);
+        QVERIFY(reports.messages.first().contains("Refresh"));
+        QVERIFY(DirectoryWatcher::total() <= 4);
+        settle(reports);
+        QVERIFY(writeFile(root + "/src/new.h", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        QVERIFY(checkout.git({"add", "."}));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.git, patience);
+
+        QVERIFY(watch.handle("fs.unwatch", {}, {root}).value("ok").toBool());
+        QCOMPARE(DirectoryWatcher::total(), 0);
+    }
+
+    // The one watch there is goes to the folder on screen, not to the Git directory.
+    void theShownFolderComesBeforeTheGitDirectory() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        DirectoryWatcher::setBudgetForTest(1);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"limited"}, patience);
+        QCOMPARE(watch.watchedDirectories(), 1);
+        settle(reports);
+        QVERIFY(writeFile(root + "/new.txt", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root), patience);
+        QCOMPARE(reports.states, QStringList{"limited"});
+    }
+
+    // The window read an entry, a shell changed it, then the window asked to watch it. Its folder
+    // was watched all along, for Git and the Explorer.
+    void aChangeJustBeforeAnEntryIsAddedIsReported() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString file = root + "/src/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        const auto ask = [&](const QStringList& directories, const QStringList& files,
+                             const bool reread = false) {
+            auto request = shown(root, directories, files);
+            if (reread)
+                request.insert("reread", true);
+            return watch.handle("fs.watch", request, {root}).value("ok").toBool();
+        };
+        QVERIFY(ask({root}, {}));
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+
+        QVERIFY(writeFile(file, "int main() { return 1; }\n"));
+        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        QVERIFY(reports.files.isEmpty() && reports.directories.isEmpty());
+        QVERIFY(ask({root, root + "/src"}, {}));
+        QVERIFY(ask({root, root + "/src"}, {file}));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        settle(reports);
+
+        // A file moved into place keeps its old modification time.
+        QVERIFY(ask({root}, {}));
+        const QString prepared = root + "/build/prepared.cpp";
+        QVERIFY(writeFile(prepared, "int main() { return 2; }\n"));
+        {
+            QFile old(prepared);
+            QVERIFY(old.open(QIODevice::ReadWrite));
+            QVERIFY(old.setFileTime(QDateTime::currentDateTime().addDays(-1),
+                                    QFileDevice::FileModificationTime));
+        }
+        QCOMPARE(QProcess::execute("mv", {prepared, file}), 0);
+        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        reports.clear();
+        QVERIFY(ask({root, root + "/src"}, {file}));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        QVERIFY(reports.directories.contains(root + "/src"));
+        // Asking for the same set again adds nothing.
+        settle(reports);
+        QVERIFY(writeFile(root + "/src/other.h", "\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        reports.clear();
+        QVERIFY(ask({root, root + "/src"}, {file}));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
+        QVERIFY(reports.directories.isEmpty() && reports.files.isEmpty());
+
+        // A window that reads everything after the reply is not told to read it twice.
+        QVERIFY(watch.handle("fs.unwatch", {}, {root}).value("ok").toBool());
+        QVERIFY(writeFile(file, "int main() { return 3; }\n"));
+        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        reports.clear();
+        QVERIFY(ask({root, root + "/src"}, {file}, true));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+        if (reportsOnlyLaterChanges)
+            QVERIFY(reports.directories.isEmpty() && reports.files.isEmpty());
+        reports.clear();
+        QVERIFY(writeFile(file, "int main() { return 4; }\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+    }
+
+    // The request to watch may arrive long after the read: over a slow connection, or behind
+    // other requests.
+    void aChangeLongBeforeAnEntryIsWatchedIsReported() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString folder = root + "/src";
+        const QString changed = folder + "/main.cpp";
+        const QString kept = folder + "/kept.cpp";
+        QVERIFY(writeFile(kept, "// kept\n"));
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        // Older than the coarsest file time, so what was read can be told from what came later.
+        QTest::qWait(2'500);
+        for (const auto& path : {folder, changed, kept})
+            watch.rememberRead(path, OwnerWorkspaceWatch::entryState(path));
+        QVERIFY(writeFile(changed, "int main() { return 1; }\n"));
+        QTest::qWait(6'000);
+        reports.clear();
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, folder}, {changed, kept}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(changed), patience);
+        settle(reports);
+
+        // Only what changed is read again: neither the other file nor the folder.
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        for (const auto& path : {folder, changed, kept})
+            watch.rememberRead(path, OwnerWorkspaceWatch::entryState(path));
+        QVERIFY(writeFile(changed, "int main() { return 2; }\n"));
+        QTest::qWait(OwnerWorkspaceWatch::quietMs * 3);
+        reports.clear();
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, folder}, {changed, kept}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!reports.files.isEmpty(), patience);
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
+        QVERIFY(reports.files.contains(changed));
+        if (reportsOnlyLaterChanges) {
+            QCOMPARE(reports.files, QSet<QString>{changed});
+            QVERIFY(reports.directories.isEmpty());
+        }
+    }
+
+    // The queue overflows, and what it drops includes a folder replaced by another one.
+    void aFolderReplacedDuringAnOverflowIsWatchedAgain() {
+#ifndef Q_OS_LINUX
+        QSKIP("Only inotify has an event queue that overflows");
+#else
+        QFile limit(QStringLiteral("/proc/sys/fs/inotify/max_queued_events"));
+        QVERIFY(limit.open(QIODevice::ReadOnly));
+        const int queued = limit.readAll().trimmed().toInt();
+        QVERIFY(queued > 0);
+        if (queued > 1'000'000)
+            QSKIP("This machine's inotify queue is too long to fill");
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString file = root + "/src/main.cpp";
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root, root + "/src"}, {file}), {root})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+        const int before = DirectoryWatcher::total();
+
+        // No event loop runs here, so nothing takes events off the queue. Two files in turn:
+        // the kernel merges equal events that follow each other.
+        {
+            QFile first(root + "/src/first.txt");
+            QFile second(root + "/src/second.txt");
+            QVERIFY(first.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
+            QVERIFY(second.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
+            for (int event = 0; event < queued + 100; ++event)
+                QCOMPARE((event % 2 == 0 ? first : second).write("x"), 1);
+        }
+        QVERIFY(QFile::rename(root + "/src", checkout.directory.filePath("replaced")));
+        QVERIFY(QDir().mkpath(root + "/src"));
+        QVERIFY(writeFile(file, "int main() { return 1; }\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.directories.contains(root + "/src"), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        settle(reports);
+        QCOMPARE(DirectoryWatcher::total(), before);
+
+        QVERIFY(writeFile(file, "int main() { return 2; }\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        settle(reports);
+        // The folder that was moved away is no longer watched.
+        QVERIFY(writeFile(checkout.directory.filePath("replaced/later.txt"), "\n"));
+        QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
+        QCOMPARE(reports.count, 0);
+#endif
+    }
+
+    void onlyRegisteredCheckoutsAreWatched() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        QTemporaryDir outside;
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        const auto reply = watch.handle(
+            "fs.watch",
+            shown(outside.path(), {outside.path(), checkout.root + "/../"}, {"/etc/hosts", "src"}),
+            {checkout.root});
+        QVERIFY(reply.value("ok").toBool());
+        QCOMPARE(reply.value("directories").toInt(-1), 0);
+        QCOMPARE(reply.value("files").toInt(-1), 0);
+        QCOMPARE(reply.value("git").toBool(true), false);
+        QCOMPARE(DirectoryWatcher::total(), 0);
+    }
+
+    void aConnectionOwnsItsWatch() {
+        QVERIFY(protocol::features(protocol::currentMinor).contains(QStringLiteral("fs.watch/1")));
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        LocalJournal journal(checkout.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto command = [&root](const QString& type) {
+            return QJsonObject{{"protocol_version", protocol::currentVersion},
+                               {"message_id", QUuid::createUuid().toString()},
+                               {"message_type", type},
+                               {"payload", QJsonObject{{"path", root}}}};
+        };
+        QVERIFY(host.handleCommand(command("workspace.register"), "admin").value("ok").toBool());
+        // Control v2 reaches the host with its own client id and is refused there.
+        for (const auto* type : {"fs.watch", "fs.unwatch"})
+            QCOMPARE(host.handleCommand(command(type), "cloud-control-v2")
+                         .value("error_code")
+                         .toString(),
+                     QString("forbidden"));
+
+        LocalIpcServer server(&host, checkout.directory.filePath("ipc"), "fixture-token");
+        QVERIFY(server.listen());
+        const QJsonObject hello{{"token", "fixture-token"}, {"protocol_minor", 1}};
+        Client other(server.fullServerName());
+        QVERIFY(other.call("daemon.hello", hello).value("ok").toBool());
+        {
+            Client window(server.fullServerName());
+            const auto greeting = window.call("daemon.hello", hello);
+            QVERIFY(greeting.value("features").toArray().contains("fs.watch/1"));
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(window.notices("fs.watch.state"), 1, patience);
+            QVERIFY(DirectoryWatcher::total() > 0);
+            int before = window.notices("fs.changed");
+            QVERIFY(writeFile(root + "/new.txt", "\n"));
+            QTRY_VERIFY_WITH_TIMEOUT(window.notices("fs.changed") > before, patience);
+
+            // The connection's own reads are what a new entry is compared with.
+            const QString file = root + "/src/main.cpp";
+            const auto fileNotices = [&window, &file] {
+                int count = 0;
+                for (const auto& frame : std::as_const(window.frames))
+                    count +=
+                        frame.value("payload").toObject().value("files").toArray().contains(file);
+                return count;
+            };
+            QTest::qWait(2'500);
+            QVERIFY(window.call("fs.read", {{"path", file}}).value("ok").toBool());
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(fileNotices(), 0);
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+            QVERIFY(window.call("fs.read", {{"path", file}}).value("ok").toBool());
+            QVERIFY(writeFile(file, "int main() { return 1; }\n"));
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs);
+            const int earlier = fileNotices();
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(earlier, 0);
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(fileNotices() > earlier, patience);
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(fileNotices(), 1);
+            // The same for a file read in parts. A sample of it afterwards, which tells the
+            // file's type, does not stand for what the tab holds.
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+            QTest::qWait(2'500);
+            QVERIFY(
+                window.call("fs.read_part", {{"path", file}, {"offset", 0}}).value("eof").toBool());
+            QVERIFY(writeFile(file, "int main() { return 2; }\n"));
+            QTest::qWait(2'500);
+            QVERIFY(window.call("fs.read_part", {{"path", file}, {"offset", 0}, {"length", 8}})
+                        .value("ok")
+                        .toBool());
+            const int beforeParts = fileNotices();
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(fileNotices() > beforeParts, patience);
+            // A part with the current content leaves nothing to report.
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {})).value("ok").toBool());
+            QVERIFY(
+                window.call("fs.read_part", {{"path", file}, {"offset", 0}}).value("eof").toBool());
+            const int current = fileNotices();
+            QVERIFY(window.call("fs.watch", shown(root, {root}, {file})).value("ok").toBool());
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            if (reportsOnlyLaterChanges)
+                QCOMPARE(fileNotices(), current);
+            QCOMPARE(other.notices("fs.changed"), 0);
+            window.socket.abort();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(DirectoryWatcher::total(), 0, patience);
+    }
+};
+
+QTEST_GUILESS_MAIN(OwnerWorkspaceWatchTest)
+#include "OwnerWorkspaceWatchTest.moc"

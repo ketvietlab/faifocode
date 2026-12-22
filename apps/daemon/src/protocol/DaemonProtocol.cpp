@@ -121,7 +121,13 @@ QJsonArray features(const int minor) {
             // fs.mkdir for the owner's machine window.
             QStringLiteral("fs/1"), QStringLiteral("git/1"),
             // Files past one frame: fs.read_part and fs.write_begin/_part/_commit/_abort.
-            QStringLiteral("fs.parts/1"), QStringLiteral("transport.oversized/1")};
+            QStringLiteral("fs.parts/1"),
+            // fs.watch and fs.unwatch, with the fs.changed and fs.watch.state notices.
+            QStringLiteral("fs.watch/1"),
+            // git.branches and git.worktree.add; git.discard and the revisions it checks.
+            QStringLiteral("git.worktrees/1"), QStringLiteral("git.discard/1"),
+            // search.start, search.next and search.cancel for that window's Search and Quick Open.
+            QStringLiteral("search/1"), QStringLiteral("transport.oversized/1")};
 }
 
 QString timestamp() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs); }

@@ -41,6 +41,9 @@ class OwnerWorkspaceFiles final {
     // otherwise empty and `failure` says why.
     [[nodiscard]] QString directory(const QString& supplied, QJsonObject* failure) const;
 
+    // Where `supplied` leads once links are followed, when that is inside a root; else empty.
+    [[nodiscard]] QString resolvedInside(const QString& supplied) const;
+
   private:
     [[nodiscard]] QJsonObject list(const QString& path) const;
     [[nodiscard]] QJsonObject stat(const QString& path) const;

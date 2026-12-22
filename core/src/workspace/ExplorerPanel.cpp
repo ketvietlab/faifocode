@@ -156,6 +156,16 @@ void ExplorerPanel::setRootPath(const QString& path) {
 
     if (entryRow_)
         entryRow_->hide();
+    if (path.isEmpty()) {
+        // The machine's window has no folder open any more; nothing of the last one stays.
+        rootPath_.clear();
+        pendingReveal_.clear();
+        rootPending_ = false;
+        machineModel_->setRootPath({});
+        rootRow_->hide();
+        pages_->setCurrentWidget(emptyPage_);
+        return;
+    }
     rootPath_ = absolutePath(path);
     const QFileInfo root(rootPath_);
     pendingReveal_.clear();

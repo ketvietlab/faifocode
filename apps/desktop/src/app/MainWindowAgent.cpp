@@ -183,6 +183,7 @@ void MainWindow::ensureAgentWorkspace() {
             updateRepositoryName);
     updateRepositoryName();
     agentWorktreeCreator_ = new AgentWorktreeCreator(this);
+    setupMachineWorktrees();
     if (machine_.isRemote()) {
         // ADR 0144: the conversations of the machine's daemon, over the client its SSH backend
         // shares. The server never starts or upgrades a daemon there.
@@ -216,9 +217,14 @@ void MainWindow::ensureAgentWorkspace() {
                                             QDir::cleanPath(executionPath), executionPath)
                                       : sidebarRepositoryForPath(executionPath))
                             .fileName());
-                    if (gitPathForWindow(executionPath) !=
-                        gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
-                                                                    : fileContextRoot_))
+                    // A repository taken off the machine's list is not shown again until it is
+                    // back.
+                    const bool removed =
+                        machine_.isRemote() && machineFolderRemoved(QDir::cleanPath(executionPath));
+                    if (!removed &&
+                        gitPathForWindow(executionPath) !=
+                            gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_
+                                                                        : fileContextRoot_))
                         setFileContextWorktree(executionPath);
                     scheduleSidebarRefresh(true);
                     agentWorkspace_->setSessionState(agentManager_->title(path),
@@ -248,11 +254,17 @@ void MainWindow::ensureAgentWorkspace() {
             agentWorkspace_->teamRoles().value(conversationSessionId(path, conversation)).toMap();
         if (!role.value(QStringLiteral("integration_branch")).toString().isEmpty())
             return;
-        if (refuseOnMachine(tr("Choosing a worktree")))
+        const bool onMachine = machine_.isRemote();
+        const auto unavailable = machineWorktreesUnavailableReason();
+        if (!unavailable.isEmpty() && refuseOnMachine(tr("Choosing a worktree"), unavailable))
             return;
-        QStringList roots = RepositoryRouter::cachedRecentRepositories();
-        const auto currentRepository = sidebarRepositoryForPath(agentWorkspace_->executionPath());
-        if (!roots.contains(currentRepository))
+        // ADR 0144: a machine window offers the machine's repositories, never This Mac's.
+        QStringList roots =
+            onMachine ? machineRepositories_ : RepositoryRouter::cachedRecentRepositories();
+        const auto currentRepository =
+            onMachine ? machineRepositoryOf(agentWorkspace_->executionPath())
+                      : sidebarRepositoryForPath(agentWorkspace_->executionPath());
+        if (!currentRepository.isEmpty() && !roots.contains(currentRepository))
             roots.prepend(currentRepository);
         showExecutionWorktreeDialog(
             this,
@@ -269,14 +281,24 @@ void MainWindow::ensureAgentWorkspace() {
                 if (agentWorkspace_->activePath() != path ||
                     agentManager_->activeConversationId(path) != conversation)
                     return;
-                setFileContextWorktree(selectedPath);
+                if (machine_.isRemote()) {
+                    selectMachineGitWorktree(selectedPath);
+                    refreshMachineRepositories();
+                } else {
+                    setFileContextWorktree(selectedPath);
+                }
                 scheduleSidebarRefresh(true);
             },
             agentWorkspace_->executionPath(), roots, currentRepository,
             // Worktrees are made here, for the conversation; there is no Worktrees screen.
             [this](const QString& repository, qint64 revision) {
                 createConversationWorktree(repository, revision);
-            });
+            },
+            onMachine ? std::function<QString(const QString&)>(
+                            [window = QPointer(this)](const QString& worktree) {
+                                return window ? window->machineRepositoryOf(worktree) : QString{};
+                            })
+                      : std::function<QString(const QString&)>{});
     });
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this,
             [this] { agentWorkspace_->setExecutionBranch({}); });
@@ -513,7 +535,9 @@ void MainWindow::ensureAgentWorkspace() {
             [this](const QString& path, const QString& branchName) {
                 statusBar()->showMessage(QStringLiteral("Created worktree for %1").arg(branchName),
                                          3000);
-                promotedWorktreePath_ = normalizedPath(path);
+                promotedWorktreePath_ = gitPathForWindow(path);
+                if (machine_.isRemote())
+                    refreshMachineRepositories();
                 if (!pickerWorktreeAgentPath_.isEmpty()) {
                     moveConversationToCreatedWorktree(path, branchName);
                     git_->scheduleRefresh(0);
@@ -777,8 +801,13 @@ void MainWindow::createAgentWorktree() {
     // A shortcut can ask again while the card is open.
     if (agentDialogOpen(this, QStringLiteral("agentWorktreeDialogCard")))
         return;
+    const auto unavailable = machineWorktreesUnavailableReason();
+    if (!unavailable.isEmpty() && refuseOnMachine(tr("Creating a worktree"), unavailable))
+        return;
     const QString repositoryPath = workspaceRoot_;
-    auto* form = new AgentWorktreeDialog(repositoryPath);
+    auto* form = new AgentWorktreeDialog(
+        repositoryPath, nullptr, AgentWorktreeDialog::Purpose::Worktree,
+        machine_.isRemote() ? primaryWorktreePath() : QString{}, {}, machineBranchSource());
     connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
         // The folder can change while the card is open.
         if (workspaceRoot_ != repositoryPath)
@@ -803,8 +832,13 @@ void MainWindow::startNewAgentConversation() {
     if (agentManager_ == nullptr || agentWorkspace_ == nullptr)
         return;
     const QString activePath = agentWorkspace_->activePath();
-    if (workspaceRoot_.isEmpty() ||
-        !QFileInfo(QDir(workspaceRoot_).filePath(QStringLiteral(".git"))).exists()) {
+    // On a machine its daemon says what a repository is; an older one only starts conversations.
+    const bool onMachine = machine_.isRemote();
+    const bool repositoryOpen =
+        onMachine ? machineWorktreesUnavailableReason().isEmpty() &&
+                        machineRepositories_.contains(machineRepositoryOf(workspaceRoot_))
+                  : QFileInfo(QDir(workspaceRoot_).filePath(QStringLiteral(".git"))).exists();
+    if (workspaceRoot_.isEmpty() || !repositoryOpen) {
         agentManager_->newSession(activePath);
         return;
     }
@@ -815,18 +849,19 @@ void MainWindow::startNewAgentConversation() {
     // The sidebar selects by the conversation on screen, which can sit in another
     // worktree of this repository than the open folder; the dialog opens on the
     // same one, so it never starts somewhere the reader is not.
-    const QString anchorPath =
-        !activePath.isEmpty() && QFileInfo(activePath).isDir() ? activePath : repositoryPath;
+    const QString anchorPath = !activePath.isEmpty() && (onMachine || QFileInfo(activePath).isDir())
+                                   ? activePath
+                                   : repositoryPath;
     QVector<GitWorktree> choices;
     for (const GitWorktree& worktree : std::as_const(worktrees_)) {
         if (worktree.bare || worktree.prunable || worktree.path.isEmpty() ||
-            !QFileInfo(worktree.path).isDir())
+            (!onMachine && !QFileInfo(worktree.path).isDir()))
             continue;
         choices.append(worktree);
     }
     auto* form =
         new AgentWorktreeDialog(anchorPath, nullptr, AgentWorktreeDialog::Purpose::Conversation,
-                                primaryWorktreePath(), choices);
+                                primaryWorktreePath(), choices, machineBranchSource());
     // Worktrees made outside FaifoCode (another agent, a terminal) change nothing the
     // repository watcher sees, so the cached list can miss them: list them again and
     // update the form in place rather than delay it.
@@ -837,6 +872,14 @@ void MainWindow::startNewAgentConversation() {
             return;
         if (!form->createWorktree()) {
             const QString selected = form->selectedWorktreePath();
+            if (machine_.isRemote() && !selected.isEmpty()) {
+                withMachineWorktree(selected, machineRepositoryOf(repositoryPath),
+                                    [this](const QString& path) {
+                                        switchToWorktree(path);
+                                        agentManager_->newSession(path);
+                                    });
+                return;
+            }
             if (!selected.isEmpty())
                 switchToWorktree(selected);
             agentManager_->newSession(selected.isEmpty() ? agentWorkspace_->activePath()

@@ -21,6 +21,16 @@ bool isNonTextFormat(const QMimeType& type) {
            !type.inherits("text/plain");
 }
 
+// "/C:/…", the path of a file URL, names drive C on Windows, not a folder of the current drive.
+QString fromRootedDrive(QString path) {
+#ifdef Q_OS_WIN
+    if (path.size() > 3 && path.at(0) == u'/' && path.at(1).isLetter() && path.at(2) == u':' &&
+        path.at(3) == u'/')
+        path.remove(0, 1);
+#endif
+    return path;
+}
+
 } // namespace
 
 bool isTranscriptTextFile(const QString& path) {
@@ -64,16 +74,19 @@ TranscriptFileLocation transcriptFileLocation(const QString& link) {
         const QUrl url(value);
         if (url.isLocalFile())
             return url.toLocalFile();
-        if (QDir::isAbsolutePath(value) && !url.scheme().isEmpty())
-            return QUrl::fromPercentEncoding(value.toUtf8()); // A drive letter is not a scheme.
+        // A drive path, a letter, ':' and a separator but not "://", is not a URL with a scheme.
+        // Only Windows finds it absolute.
+        static const QRegularExpression drivePath(QStringLiteral(R"(\A[A-Za-z]:(?!//)[\\/])"));
+        if (drivePath.match(value).hasMatch() && QDir::isAbsolutePath(value))
+            return QUrl::fromPercentEncoding(value.toUtf8());
         return url.scheme().isEmpty() ? url.path(QUrl::FullyDecoded) : QString{};
     };
     if (match.hasMatch()) {
-        const auto path = decode(match.captured(1));
+        const auto path = fromRootedDrive(decode(match.captured(1)));
         if (!path.isEmpty())
             return {path, match.captured(2).toInt()};
     }
-    return {decode(link), 0};
+    return {fromRootedDrive(decode(link)), 0};
 }
 
 TranscriptFileAction transcriptFileAction(const QString& path) {

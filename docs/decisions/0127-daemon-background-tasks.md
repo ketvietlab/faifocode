@@ -245,6 +245,14 @@ receipt (for example the first launch of a newly installed bundle while the syst
 it) is reported the same way; it launched nothing and exits once its lease expires, so the
 `handshake_failed` result does not mean the executor or handshake is broken.
 
+#### Windows process jobs
+
+The macOS amendment above does not carry over to Windows by itself. Windows process jobs also
+record `containment_mode=native_best_effort`, but their tree is a kill-on-close job object: an
+empty one is reported as `cleanup_status=verified` with `cleanup_verification=job_object_empty`,
+never as `fullScopeVerified`. Launch, identity, access and limits are in
+[Managed process jobs on Windows](2026-12-22-windows-managed-process-jobs.md).
+
 ### 4a. Daemon-owned cleanup
 
 Amendment, 2026-11-25. The user asked that cleanup stop being a concept they meet at all:

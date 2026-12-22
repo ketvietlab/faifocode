@@ -691,6 +691,10 @@ after rehashing stat-dirty files even with optional locks off. As a result, Git 
 Remote worktree creation uses the same environment with fsmonitor off. Its
 checkout still runs the repository's hooks and filters, just as
 `git worktree add` does on this machine.
+The daemon adds one worktree to a repository at a time (`WorktreeAddition`), whether for a
+phone, a team's task or leader, or an agent job: an add reads every registered worktree, and
+git fails on an entry another add has half written. A git started outside the daemon can still
+meet one.
 A redelivered `session.create` (its acknowledgement was lost) answers with the
 result the first attempt journaled instead of running git again, so the phone
 never sees `branch_exists` for a conversation that started. Paired devices can
@@ -804,9 +808,80 @@ paths are listed and writes are allowed.
   descriptor, so a pipe or a device that takes its place, even before
   `fs.write_commit`, is refused (`not_a_file` for a save) and never stops the daemon.
 - **Removal.** `fs.remove` moves the item to the account's trash (the XDG trash
-  on Linux).
-- **No watch.** Nothing reports changes made on the machine; the Explorer lists
-  again after the window's own operations and on Refresh.
+  on Linux). When the item is on another disk whose top folder the account
+  cannot write, the daemon copies it to the trash in the account's home and then
+  removes only what it copied. That copy is limited to 5,000 entries and 64 MiB,
+  and is refused when the item changes meanwhile or holds something that cannot
+  be copied. The original is first renamed to `.faifocode-trash-<id>` in its own
+  folder, so a program that writes to the old path cannot lose text in what is
+  being removed. Each entry is compared again right before it is removed. If one
+  changed, it and the rest get their name back, and the trash keeps the complete
+  copy. If something new has that name by then, the message gives the temporary
+  one. A program that already had a file open and writes between that comparison
+  and the removal is not detected.
+
+### Owner file watch (ADR 0144)
+
+`fs.watch` `{path, directories, files, git, reread}` reports changes made on the machine
+to the connection that asked, under the hello feature `fs.watch/1`
+(`OwnerWorkspaceWatch`). It is accepted on the local socket only; Control v2 gets
+`forbidden`. Paths follow the scope rule above, and those outside it are left out.
+
+- **Set.** Each request replaces the connection's whole set. `fs.unwatch` or the
+  end of the connection clears it.
+- **Added entries.** The window reads an entry before it asks to watch it. The daemon
+  remembers the size and times each entry had when this connection read it with
+  `fs.read`, `fs.list` or `fs.read_part` without a `length` (a part with one is a sample
+  of the file's type). An entry the request adds is reported once when they differ,
+  however late the request arrives and also when its folder was watched already. So is
+  one that was not read on this connection, or was written within two seconds of being
+  read, since file times can be that coarse. `reread` leaves that out: the window
+  reads everything after the reply, as it does on a new connection.
+- **No answer.** The window sends a request again five seconds after it went unanswered
+  on a live connection. One that does not fit a frame is not sent, since that would end
+  the connection: the window sends `fs.unwatch` and falls back to Refresh.
+- **`fs.changed`** `{path, directories, files, git}` names what to read again. It
+  carries no content. Changes are gathered until they pause for 200 ms, for one
+  second at most. They stay gathered while the connection has more queued than the mark
+  at which the daemon stops reading its requests, so a client that stopped reading gets
+  one notice later instead of a full queue.
+- **`fs.watch.state`** `{path, state, message}` says whether the checkout's Git
+  status is covered: `watching`, `limited` or `unavailable`.
+- **Git.** The Git directory and every folder Git does not ignore are watched. The
+  folders are found off the main thread; nested repositories are left out.
+- **Limits.** 2,000 shown folders, 1,000 files and 8,192 folders per checkout, and
+  16,384 watches for the daemon. When the shown items do not fit, or inotify
+  refuses them, the request fails with `watch_limit` and nothing stays watched.
+  Otherwise the state is `limited`: the checkout's other folders give way first, then
+  its Git directory.
+- **Overflow.** When inotify drops events, every watched path is registered again, since
+  its folder may have been replaced, and everything in the set is reported.
+- **Elsewhere.** Off Linux the daemon uses `QFileSystemWatcher`, which does not
+  see writes to files that are not open in the window.
+
+### Owner search operations (ADR 0144 phase 3)
+
+A machine window's Search and Quick Open use `search.start`, `search.next` and
+`search.cancel`, advertised as `search/1` (`OwnerWorkspaceSearch`,
+apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
+
+- **Start.** `search_id` is chosen by the client, so a request replayed after a
+  reconnect finds the search it began. `path` must be a registered worktree
+  (`outside_workspace`), and `kind` is `files` or `text`. A text search takes
+  `query`, `match_case`, `whole_word`, `regex`, `include` (globs, `!` excludes)
+  and `open_files`, the relative paths the client searches itself.
+- **Pages.** `search.next` takes a `cursor` and returns `items`, the next
+  `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
+  1 second when nothing is ready. The last page can be asked for again.
+- **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
+  match as `[line, column, length, preview]` and `more` when the file goes on in
+  the next item, or `{path, open}` for a file named in `open_files`.
+- **Scope.** The listing and matching are core's, on worker threads: what Git
+  ignores and anything behind a symlink is left out, and so are files over 5 MiB.
+- **Limits.** 50,000 files unless the client asks for more, up to 200,000;
+  10,000 matches; 32 MiB of results; 64 MiB of Git listing; 8 searches
+  (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
+  dropped (`search_expired`).
 
 ### Terminals of a Linux machine
 
@@ -962,9 +1037,37 @@ differs from macOS/Linux:
   `nativeArguments`, and a path or argument containing quotes, percent signs or newlines is
   refused, not run. Cursor model ids, which reach that command line, must also match
   `[A-Za-z0-9][A-Za-z0-9._:/@+-]*`; the launch check reports a refusal as the provider error.
-- **Not available.** Managed background process jobs (`faifocode_job_executor`, cgroup/process
-  group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
-  `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
+- **Managed background process jobs.** `faifocode_job_executor` runs beside the daemon, outside
+  its job: the daemon permits breakaway only around the `CreateProcess` call that starts it
+  (`launchOutsideDaemonProcessTree`). The supervisor holds a kill-on-close job of its own and one
+  per workload, creates the workload suspended and resumes it once its identity is journaled, and
+  talks to the daemon over `\\.\pipe\faifocode-job-<hash>`. The client, supervisor, receipt and
+  protocol are those of macOS and Linux; the `*Windows.cpp` files under `runtime/executor` supply
+  identity, the launch gate, tracking and command resolution. Contract and limits:
+  [Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md).
+
+## Background commands on Linux
+
+A managed `process` task needs capabilities the Linux machine's administrator supplies
+(ADR 0127). FaifoEngine checks them before it accepts each task and never lowers host policy
+or falls back to a weaker boundary:
+
+- FaifoEngine runs as an ordinary account, not root.
+- That account has a running systemd user manager. On a machine nobody stays signed in to,
+  `loginctl enable-linger <account>` keeps one running.
+- cgroup v2 is mounted with `nsdelegate`, offers `cgroup.kill`, and is delegated to the
+  account's user services.
+- The kernel lets FaifoEngine create user, mount, PID and cgroup namespaces. Ubuntu 23.10 and
+  later can restrict this through AppArmor while
+  `kernel.apparmor_restrict_unprivileged_userns` is 1. An AppArmor profile that grants
+  `userns` to `faifocode_job_executor` alone is narrower than turning the restriction off for
+  every program; the runner package installs one for its own copy
+  (`packaging/linux/runner/faifocode-job-executor.apparmor`).
+
+Otherwise the start is refused with `containment_unavailable`, no task is created, and `error`
+says which of these is missing, followed by the probe's diagnostic if the probe ran
+(`linuxAccountRefusal`, `linuxContainmentReason`). Agent and GitHub tasks do not need any of this, and a `process`
+task with `runs_on` needs it on the runner instead.
 
 ## Background job cleanup
 
@@ -1176,6 +1279,10 @@ changed plan requires fresh confirmation. An active team, turn, or nonterminal
 managed job in scope blocks both operations. Preview and apply use the sidebar
 origin as ownership, including the removed teams' conversations. Other
 repositories' conversations and teams retain their worktrees.
+
+Both operations accept `keep_worktrees: true`, which keeps every linked worktree
+with its reason. A machine window always sends it (ADR 0144). The option is part of
+the plan, so a preview made with it cannot confirm a removal without it.
 
 A repository whose folder is gone, or is on a disk that is not connected, can still
 be removed: its conversations and teams are deleted as for any other, and since Git

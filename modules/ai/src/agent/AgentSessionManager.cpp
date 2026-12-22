@@ -1177,9 +1177,11 @@ void AgentSessionManager::markActiveConversationOwnsWorktree(const QString& work
     if (!session) {
         return;
     }
-    session->ownsWorktree = true;
+    // A machine's worktree is listed but not recorded as owned: the record lets deleting the
+    // conversation remove that path from this computer.
+    session->ownsWorktree = !remoteHost_;
     session->listed = true;
-    if (worktreeStore_)
+    if (worktreeStore_ && !remoteHost_)
         worktreeStore_->save(session->id, session->path,
                              QString::fromLatin1(ConversationWorktreeStore::kRolePrimary));
     persistWorkspace(session->path);
