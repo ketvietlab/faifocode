@@ -1,6 +1,6 @@
 # A Linux machine's Atlas is shown from a private copy on this computer
 
-Status: proposed
+Status: accepted
 Date: 2026-12-22
 
 Settles how Atlas works in a machine window ([ADR 0144](0144-machine-windows.md)) for the SSH route.
@@ -80,7 +80,13 @@ which entries are symlinks. The hello feature `fs.bundles/1` adds three requests
   excluded folders and the 4 MiB manifest limit are those of a local window.
 - `fs.read_bundle` exists because of round trips. Read one by one, four at a time, over a link with
   a 50 ms round trip, 1,076 files take about 13 seconds before any transfer time (calculated).
-- A file above 512 KiB is read with `fs.read_part`.
+- A file above 512 KiB is read with `fs.read_part`. That request checks its parts against its own
+  revision, not against the listing. The window therefore compares the SHA-256 of the joined file
+  with the listing before the file goes into the copy.
+- `fs.list_bundle` applies the limits of section 4 itself. It first walks the folder and adds up the
+  sizes, and stops with `too_large` at the first entry that passes a limit. Hashing starts only for
+  a bundle within the limits, and stops the same way if the files grow meanwhile. The walk also
+  stops after 20,000 entries, counting those it leaves out.
 - Scanning and hashing run off the daemon's main thread.
 
 On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on this machine."
@@ -96,17 +102,24 @@ On a daemon without the feature, Atlas is disabled with "Update FaifoEngine on t
 - Only regular files are listed. Symlinks, devices, pipes, dotfiles and names that are not valid
   UTF-8 are left out and counted, so the window can say so. A symlink is left out even if it stays
   inside the bundle.
-- Every read names the SHA-256 from the listing. A file replaced in between, also by a symlink,
-  fails with `conflict`, and the window lists again.
+- Listing, hashing and `fs.read_bundle` open files with the daemon's existing `openBeneath`. It goes
+  down from the worktree's resolved root one descriptor at a time and follows no symlink in any part
+  of the path. It opens without blocking, so a pipe cannot hang the daemon, and checks the file type
+  on the open descriptor. Folders are walked under the same rules.
+- `fs.read_bundle` names the SHA-256 from the listing. A file replaced in between, also by a symlink,
+  fails with `conflict`. For a large file, `changed` from `fs.read_part` or a different SHA-256 of
+  the joined file means the same. The window then lists again, within the bound in section 4.
 - Nothing is written, started or installed.
 
 **On this computer**
 
 - The copy lives in a new folder with owner-only access, below the app's temporary folder. The app
   chooses that folder's name; no machine path is used for it.
-- Names are checked again before writing: relative, no `..`, no empty part, no leading dot. When two
-  names are the same file on this computer's disk, such as `Home.html` and `home.html`, the bundle
-  does not open and the message names both.
+- Names are checked again before writing: relative, no `..`, no empty part, no leading dot.
+- Names that this computer's disk could take for one file do not open, and the message names both.
+  That covers names that differ only in case (`Home.html`, `home.html`) or only in Unicode form (`é`
+  as one character, NFC, or as `e` and an accent, NFD), and a file named like a folder in this way.
+  Names are compared after normalization and case folding, on every platform, without asking the disk.
 - KetAtlas gets the copy as its only root, with `--read-only`.
 - **A renderer never runs.** `atlas.renderer.json` names a command from the machine, and
   `ManagedAtlasViewers` would run it here. For a machine's bundle it neither offers "Run once" nor
@@ -131,16 +144,22 @@ the viewer's loopback port, as today.
 
 1. **Open.** The window lists the bundle, copies it and starts `AtlasProcess` on the copy. The tab
    shows the progress as files copied of the total.
-2. **Change.** On a notice, the window lists the bundle again and copies only files whose SHA-256
-   changed. Each file is replaced atomically. New and changed files come first, the manifest next and
-   removals last, so the viewer never reads a manifest that names a missing file. The preview then
-   reloads as it does for a local change.
-3. **Connection lost.** The preview stays usable and says that it is a copy and from when. Nothing is
-   read until the machine is back. The window then lists once and copies the differences.
-4. **Worktree switched.** The list is read again for the new worktree. An open tab stays bound to its
+2. **Change.** On a notice, the window lists the bundle again and fetches only files whose SHA-256
+   changed. They wait beside the copy until all have arrived and match the listing. Then each file is
+   replaced atomically: new and changed files first, the manifest next and removals last, so the
+   viewer never reads a manifest that names a missing file. The preview then reloads as it does for a
+   local change.
+3. **Bundle written all the time.** One update runs at a time, and notices during it count as one.
+   After a `conflict` the window lists again at most three times, with a growing pause. Then it gives
+   up: the old copy stays as it was, and the tab says that the bundle keeps changing and from when
+   the copy is. The next try starts once no notice has come for two seconds, or with Refresh. On the
+   first view there is no old copy, so the tab shows the message with Refresh.
+4. **Connection lost.** The preview stays usable and says that it is a copy and from when. Nothing is
+   read until the machine is back. The window then lists again and copies the differences.
+5. **Worktree switched.** The list is read again for the new worktree. An open tab stays bound to its
    worktree and bundle, as in a local window.
-5. **Bundle or worktree gone.** The tab says so and keeps the last copy until it is closed.
-6. **Close.** Closing the tab stops the viewer and deletes the copy. An external browser view holds
+6. **Bundle or worktree gone.** The tab says so and keeps the last copy until it is closed.
+7. **Close.** Closing the tab stops the viewer and deletes the copy. An external browser view holds
    the copy until its viewer ends. Copies left by a crash are deleted at the next start, only inside
    the app's own folder and only when no running app holds them.
 
@@ -151,7 +170,9 @@ Several tabs and the browser view of one bundle share one copy.
 | Files in a bundle | 4,000 |
 | Size of a bundle | 64 MiB |
 | Size of a file | 16 MiB, from `fs.parts/1` |
+| Entries visited in a bundle's folder | 20,000, including those left out |
 | Bundle requests in flight | 4 of the 16 that `DaemonClient` allows |
+| New listings after a `conflict` | 3 for each update |
 
 Above a limit the bundle does not open, and the message names the limit. It is never shown with
 files missing without saying so.
@@ -162,7 +183,7 @@ files missing without saying so.
   existing owner of that set therefore adds the folders of open bundles to those of the Explorer and
   the editor. Atlas does not send `fs.watch` itself. The set's `git` notices cover the list of
   bundles. When the state is `limited`, or the daemon has no watch, a Refresh button does the same.
-- **`fs.parts/1`.** Files above 512 KiB, with its revision check.
+- **`fs.parts/1`.** Files above 512 KiB, with its revision check, then the SHA-256 of the whole file.
 - **Machine images.** The same approach to private temporary files. The code is shared only if a
   common part becomes clear.
 - **`AtlasProcess`, `AtlasTab` and the Builder's preview.** They work on the copy. The Builder's own
@@ -177,15 +198,20 @@ files missing without saying so.
   `ManagedAtlasViewers` keys its running viewers by path in the same way.
 - Paths given to an agent, shown to the user or opened in the editor are the machine's. Only the
   viewer sees the folder of the copy.
+- Wherever the app opens a file of a bundle, it opens the file on the machine. Links from a screen to
+  its source code do not exist for local bundles either, and are not part of this decision.
 - Result cards in the transcript read the manifest from the machine.
 - Cards in the Atlas list show no thumbnail until the bundle has been opened.
 
 ## How it is checked
 
-- **Daemon.** Scope, refusal for Control v2, symlinks, pipes, dotfiles, a file replaced between list
-  and read, limits, and a checkout that did not change on disk.
-- **Desktop.** Hostile names, names that collide, a different bundle at the same path on this
-  computer, a renderer file that must not run, order of replacement, leftover copies.
+- **Daemon.** Scope, refusal for Control v2, symlinks in the last and in a middle part of the path, a
+  pipe that must not hang it, dotfiles, a file replaced between list and read, limits that stop
+  before hashing, and a checkout that did not change on disk.
+- **Desktop.** Hostile names, names that collide by case and by Unicode form (NFC and NFD), a large
+  file whose joined content does not match the listing, a bundle that never stops changing and keeps
+  its old copy, a different bundle at the same path on this computer, a renderer file that must not
+  run, order of replacement, leftover copies.
 - **Window over a loopback SSH server.** List, open, follow an edit, lose and regain the connection,
   switch the worktree.
 - **On a real Linux host.** The same, with the largest bundle at hand, and the time to its first view.
