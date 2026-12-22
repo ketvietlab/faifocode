@@ -1155,11 +1155,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Windows daemon/desktop CI once required Qt WebView packages are available. The daemon is
   ported in source (named-pipe IPC with per-user access, DACL-protected state, DPAPI credentials,
   Job Object process trees; see [daemon architecture](daemon-architecture.md)) built with
-  MSVC and covered by the Windows tests listed in [testing](testing.md). Known limits: managed
-  background `process` tasks are unavailable on Windows (`ManagedTaskRuntime` answers
-  `containment_unavailable`; the POSIX job executor is not built), provider script fixtures and
-  the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper without a resolvable
-  `codex.js` refuses arguments containing quotes or percent signs.
+  MSVC and covered by the Windows tests listed in [testing](testing.md). Managed background
+  `process` tasks run through the job executor in Job Objects
+  ([Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md)); they are not a
+  sandbox, and `explicit_shell_command` there is one line of `cmd.exe`. Known limits: provider
+  script fixtures and the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper
+  without a resolvable `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
   `FaifoCodePro.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts

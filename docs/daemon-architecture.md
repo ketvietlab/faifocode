@@ -994,9 +994,14 @@ differs from macOS/Linux:
   `nativeArguments`, and a path or argument containing quotes, percent signs or newlines is
   refused, not run. Cursor model ids, which reach that command line, must also match
   `[A-Za-z0-9][A-Za-z0-9._:/@+-]*`; the launch check reports a refusal as the provider error.
-- **Not available.** Managed background process jobs (`faifocode_job_executor`, cgroup/process
-  group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
-  `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
+- **Managed background process jobs.** `faifocode_job_executor` runs beside the daemon, outside
+  its job: the daemon permits breakaway only around the `CreateProcess` call that starts it
+  (`launchOutsideDaemonProcessTree`). The supervisor holds a kill-on-close job of its own and one
+  per workload, creates the workload suspended and resumes it once its identity is journaled, and
+  talks to the daemon over `\\.\pipe\faifocode-job-<hash>`. The client, supervisor, receipt and
+  protocol are those of macOS and Linux; the `*Windows.cpp` files under `runtime/executor` supply
+  identity, the launch gate, tracking and command resolution. Contract and limits:
+  [Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md).
 
 ## Background commands on Linux
 
