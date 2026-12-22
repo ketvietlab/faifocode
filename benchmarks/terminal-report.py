@@ -32,8 +32,7 @@ def load(path):
             metric: statistics.median(float(run[metric]) for run in runs) for metric in METRICS
         }
         cpu = [float(run["cpu_ms"]) for run in runs]
-        middle = medians[workload]["cpu_ms"]
-        medians[workload]["spread"] = (max(cpu) - min(cpu)) / middle * 100 if middle else 0.0
+        medians[workload]["spread"] = change(max(cpu), min(cpu))
         medians[workload]["runs"] = len(runs)
     return setup, samples, medians
 
@@ -114,15 +113,32 @@ def print_comparison(new, old):
         print(f"No measured workload is over the gate ({GATE_PERCENT:.0f}%).")
 
 
+def spread_exceeds(medians, limit):
+    wide = [f"{workload} {values['spread']:.1f}%" for workload, values in medians.items()
+            if values["spread"] > limit]
+    print()
+    if wide:
+        print(f"RUNS TOO FAR APART (over {limit:g}% CPU): {', '.join(wide)}. The gate cannot tell "
+              "a change of that size from noise; do not use this as a baseline.")
+    else:
+        print(f"The runs of every workload are within {limit:g}% CPU of each other.")
+    return bool(wide)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("result")
     parser.add_argument("--compare", metavar="BASELINE")
+    parser.add_argument("--max-spread", metavar="PERCENT", type=float,
+                        help="exit with 3 when the slowest run of a workload used this much more "
+                             "CPU time than its fastest")
     arguments = parser.parse_args()
     result = load(arguments.result)
     print_result(result[0], result[2])
     if arguments.compare:
         print_comparison(result, load(arguments.compare))
+    if arguments.max_spread is not None and spread_exceeds(result[2], arguments.max_spread):
+        sys.exit(3)
 
 
 if __name__ == "__main__":

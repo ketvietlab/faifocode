@@ -316,7 +316,7 @@ not included, so check it separately when a change makes the shell do more. Wake
 interrupt wakeups on macOS and voluntary context switches elsewhere. M instr. is retired
 instructions (macOS only, 0 elsewhere). It moves much less than CPU time with clock speed
 and load: when CPU time rises and instructions do not, suspect the machine and run again.
-CPU spread is the range of the runs over their median. Wall time of `find-full` includes the
+CPU spread is how much more CPU time the slowest run used than the fastest. Wall time of `find-full` includes the
 find bar's 80 ms typing delay. Idle shells start with an empty home directory, so personal
 start-up files do not count.
 
@@ -330,6 +330,32 @@ python3 -I benchmarks/terminal-report.py after.txt --compare before.txt
 # A quick look at one workload
 ./benchmarks/run-terminal.sh --runs 1 --workloads "throughput-ansi find-full"
 ```
+
+On a machine that other work shares, `measure-terminal.sh` collects the runs one at a time
+(macOS only). It takes a build tree whose benchmark is already built, so nothing compiles
+between runs:
+
+```sh
+./benchmarks/measure-terminal.sh --build-dir build/benchmark --output after.txt \
+    --compare benchmarks/results/raw-TERMINAL-BASELINE.txt
+```
+
+- Before each run it waits for a load below 2.5 with no build or test, for a whole minute.
+- During a run it looks every 3 seconds. One sample with a build, a test, or two or more cores of
+  other work drops the run, and it is measured again.
+- It keeps the first three clean runs, not the best three, and takes their medians. They need
+  not follow each other. The raw file has the binary's SHA-256, the time and load of each run
+  and the number of dropped runs.
+- It exits with 3 when the clean runs of a workload differ by more than 7% CPU: a 15% gate
+  cannot tell a real change from noise that wide.
+- Clean runs wait in `after.txt.runs`. Started again with the same arguments, it continues from
+  them; it refuses runs of another binary.
+- `--queue-lock FILE` names the `lockf` file of a build queue whose jobs wait while a process
+  called `run-terminal.sh` exists. The queue is held, for ten minutes at most, once no other
+  build runs.
+
+The recorded commit is the one checked out in the source tree of the binary, so build first and
+leave that tree alone until the runs are done.
 
 The comparison prints the change of every workload, marks each with 15% or more CPU time
 over the baseline, and each idle workload with 15% or more wakeups. It warns when hardware,

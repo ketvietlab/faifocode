@@ -1103,7 +1103,9 @@ else running:
 
 It runs offscreen without a provider, takes about eight minutes and prints the change in CPU
 time, wall time and wakeups of each workload: throughput, full scrollback, resizing, Find, and
-one and ten idle shells. Post the table on the sub-issue. If any workload is marked (15% or
+one and ten idle shells. On a machine that other work shares, use
+`benchmarks/measure-terminal.sh`, which waits for quiet before each run and drops disturbed
+ones; the baseline was recorded with it. Post the table on the sub-issue. If any workload is marked (15% or
 more CPU time), or an idle terminal shows any sustained CPU above the baseline, stop and ask
 the owner; do not merge or start dependent work. Workloads, columns and options are in
 `benchmarks/README.md`.
