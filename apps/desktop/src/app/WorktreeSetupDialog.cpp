@@ -64,7 +64,7 @@ class SetupDialog final : public QObject {
         auto* form = new WorktreeSetupForm;
         auto* layout = new QVBoxLayout(form);
         layout->setContentsMargins(0, 0, 0, 0);
-        layout->setSpacing(12);
+        layout->setSpacing(8);
 
         intro_ = text::make(tr("Reading this worktree’s setup…"), text::Role::Help, form);
         intro_->setObjectName("worktreeSetupIntro");
@@ -454,8 +454,7 @@ class SetupDialog final : public QObject {
         QStringList inputs;
         for (const auto value : preview_.value("files").toArray())
             inputs.append(value.toString());
-        files_->setText(tr("Finished setup is used again until the commands or one of these files "
-                           "change: %1.")
+        files_->setText(tr("Setup is reused until the commands or these files change: %1.")
                             .arg(inputs.join(QStringLiteral(", "))));
         files_->setVisible(!inputs.isEmpty());
 

@@ -284,9 +284,13 @@ class WorktreeSetupDialogTest final : public QObject {
                     qPrintable(QStringLiteral("%1 at %2").arg(name).arg(zoom)));
             }
             auto* read = button("worktreeSetupRead");
-            scroll->ensureWidgetVisible(read);
-            const QRect seen(read->mapTo(scroll->viewport(), QPoint()), read->size());
-            QVERIFY2(scroll->viewport()->rect().contains(seen), qPrintable(QString::number(zoom)));
+            // The card takes its new size over a few turns of the event loop.
+            const bool reached = QTest::qWaitFor([&] {
+                scroll->ensureWidgetVisible(read);
+                const QRect seen(read->mapTo(scroll->viewport(), QPoint()), read->size());
+                return scroll->viewport()->rect().contains(seen);
+            });
+            QVERIFY2(reached, qPrintable(QString::number(zoom)));
             QVERIFY(scroll->horizontalScrollBar()->maximum() == 0);
         }
     }
