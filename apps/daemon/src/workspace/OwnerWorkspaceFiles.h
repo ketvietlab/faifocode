@@ -41,6 +41,10 @@ class OwnerWorkspaceFiles final {
     // The cleaned path when it lies inside a root; otherwise empty and `failure` says why.
     [[nodiscard]] QString checked(const QString& supplied, QJsonObject* failure) const;
     [[nodiscard]] bool isRoot(const QString& path) const;
+    // Whether the resolved path `target` is a root or lies below one.
+    [[nodiscard]] bool holds(const QString& target) const;
+    // Whether the folder of `path` lies inside a root: where removing or renaming it acts.
+    [[nodiscard]] bool holdsEntry(const QString& path) const;
 
     QStringList roots_;
 };

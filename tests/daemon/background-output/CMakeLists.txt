@@ -121,9 +121,11 @@ if(APPLE)
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskAgentLinks.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskQuota.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskList.cpp"
-        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskOutput.cpp")
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/storage/BackgroundTaskOutput.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/core/src/core/PathLinks.cpp")
     target_include_directories(faifocode_managed_task_runtime_tests PRIVATE
-        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src")
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/core/src")
     target_link_libraries(faifocode_managed_task_runtime_tests PRIVATE Qt6::Core Qt6::Network Qt6::Sql Qt6::Test proc)
     target_compile_definitions(faifocode_managed_task_runtime_tests PRIVATE
         FAIFOCODE_JOB_EXECUTOR_PATH="$<TARGET_FILE:faifocode_job_executor>")
@@ -147,9 +149,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET faifocode_linux_job_executo
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobControlAddress.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeJobLease.cpp"
         "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/NativeProcessIdentity.cpp"
-        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/LinuxJobContainment.cpp")
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src/runtime/executor/LinuxJobContainment.cpp"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/core/src/core/PathLinks.cpp")
     target_include_directories(faifocode_linux_job_executor_tests PRIVATE
-        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src")
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/apps/daemon/src"
+        "${FAIFOCODE_BACKGROUND_OUTPUT_ROOT}/core/src")
     target_link_libraries(faifocode_linux_job_executor_tests PRIVATE
         Qt6::Core Qt6::Network Qt6::Sql Qt6::Test)
     target_compile_definitions(faifocode_linux_job_executor_tests PRIVATE
