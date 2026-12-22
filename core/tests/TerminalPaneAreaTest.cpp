@@ -70,6 +70,7 @@ class TerminalPaneAreaTest final : public QObject {
     void closingFocusesTheNeighbour();
     void hiddenPanesDoNotRepaint();
     void zoomKeepsTheSizeOfHiddenSessions();
+    void sessionsStartingBehindAZoomedPaneKeepTheZoom();
     void rebuildsASavedLayout();
 };
 
@@ -217,6 +218,19 @@ void TerminalPaneAreaTest::zoomKeepsTheSizeOfHiddenSessions() {
     QVERIFY(!area->isZoomed());
     QCOMPARE(area->focusedPane(), hidden);
     QVERIFY(hidden->isVisible());
+}
+
+void TerminalPaneAreaTest::sessionsStartingBehindAZoomedPaneKeepTheZoom() {
+    const auto area = shownArea();
+    QVERIFY(QTest::qWaitForWindowActive(area.get()));
+    TerminalTab* hidden = area->split(Qt::Horizontal);
+    TerminalTab* zoomed = area->split(Qt::Vertical);
+    // None of the shells runs yet, and each takes the focus when it starts.
+    area->setZoomed(true);
+    QTRY_VERIFY(hidden->isRunning() && zoomed->isRunning());
+    QVERIFY(area->isZoomed());
+    QCOMPARE(area->focusedPane(), zoomed);
+    QVERIFY(zoomed->view()->hasFocus());
 }
 
 void TerminalPaneAreaTest::rebuildsASavedLayout() {

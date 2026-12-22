@@ -574,7 +574,7 @@ The desktop composes the native credential form in Settings → Providers.
 
 Explorer and Source Control render Két row recipes through Qt item delegates, retaining lazy filesystem loading, stable selection and inline rename. Explorer creates entries through an inline Két field and only writes after confirmation. Git mutations live in `GitService`: paths use the same canonical-entry normalization as diff requests, use literal Git pathspecs, serialize operations and suppress stale completion notifications after a workspace switch. Commit acts on the existing index only; it never stages files implicitly.
 
-`terminal/TerminalTab` now owns the shared session/view lifecycle for the FaifoTerm window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
+`terminal/TerminalTab` now owns the shared session/view lifecycle for the FaifoTerm window and the embedded multi-tab `TerminalPanel`. Closing a tab stops only that session; hiding the panel preserves sessions. A FaifoTerm tab can be split into panes, each with a `TerminalTab` of its own; the embedded panel has no panes (`core/docs/architecture.md`). The shared terminal target exports the tab implementation, so Pro does not depend on the standalone app target.
 
 ### Pro sidebar presentation
 

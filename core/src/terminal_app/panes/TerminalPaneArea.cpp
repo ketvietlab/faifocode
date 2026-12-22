@@ -79,16 +79,25 @@ TerminalPaneArea::TerminalPaneArea(Hooks hooks, TerminalPaneTree layout, QWidget
     // Focus also arrives by a click or from a pane's own search field.
     connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, const QWidget* now) {
         for (auto pane = panes_.cbegin(); now != nullptr && pane != panes_.cend(); ++pane) {
-            if (pane.value()->isAncestorOf(now)) {
+            if (!pane.value()->isAncestorOf(now))
+                continue;
+            // A session takes the focus when it starts, also behind a zoomed pane.
+            if (pane.value()->isHidden())
+                takeFocus();
+            else
                 changeFocusedPane(pane.key());
-                return;
-            }
+            return;
         }
     });
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             qOverload<>(&QWidget::update));
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &TerminalPaneArea::arrange);
+}
+
+TerminalPaneArea::~TerminalPaneArea() {
+    // Deleting the focused pane moves the focus, and the panes outlive this object's members.
+    disconnect(qApp, nullptr, this, nullptr);
 }
 
 void TerminalPaneArea::start() {

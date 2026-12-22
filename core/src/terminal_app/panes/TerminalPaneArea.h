@@ -30,6 +30,7 @@ class TerminalPaneArea final : public QWidget {
     TerminalPaneArea(Hooks hooks, const TerminalPaneSpec& spec, QWidget* parent = nullptr);
     // The panes of a saved layout, all of them new sessions.
     TerminalPaneArea(Hooks hooks, TerminalPaneTree layout, QWidget* parent = nullptr);
+    ~TerminalPaneArea() override;
 
     // Starts every pane, the focused one last, since a starting terminal takes the focus.
     void start();
