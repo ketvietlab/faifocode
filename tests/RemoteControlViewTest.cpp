@@ -1009,7 +1009,10 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     captureWindow(view, QStringLiteral("pairing"));
     QVERIFY(!qr->pixmap().isNull());
     // The white surface has whole corners: a border under a rounded radius left notches.
-    const QImage surface = qr->grab().toImage();
+    // Grabbed from the window, so that what is behind the label shows through them.
+    const QImage surface =
+        qr->window()->grab(QRect(qr->mapTo(qr->window(), QPoint()), qr->size())).toImage();
+    QVERIFY(surface.pixelColor(0, 0) != QColor(Qt::white));
     const int inset = qRound(2 * surface.devicePixelRatio());
     for (const QPoint corner : {QPoint(inset, inset), QPoint(surface.width() - 1 - inset, inset),
                                 QPoint(inset, surface.height() - 1 - inset),
