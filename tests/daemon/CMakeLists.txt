@@ -62,7 +62,41 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_relay_attachment_host_tests
     faifocode_session_preparation_host_tests
     faifocode_relay_preparation_host_tests
-    faifocode_codex_session_isolation_tests)
+    faifocode_codex_session_isolation_tests
+    faifocode_headless_daemon_tests
+    faifocode_managed_task_host_tests
+    faifocode_managed_task_continue_tests
+    faifocode_managed_task_fork_tests
+    faifocode_managed_task_ipc_tests
+    faifocode_managed_task_origin_host_tests
+    faifocode_managed_task_remote_host_tests
+    faifocode_managed_task_remote_jobs_tests
+    faifocode_browser_provider_integration_tests
+    faifocode_daemon_copilot_adapter_tests
+    faifocode_daemon_antigravity_adapter_tests
+    faifocode_daemon_copilot_tools_tests
+    faifocode_codex_executable_update_tests
+    faifocode_team_protocol_tests
+    faifocode_team_leader_checkout_tests
+    faifocode_team_provider_switch_tests
+    faifocode_team_agent_tasks_tests
+    faifocode_team_review_place_tests
+    faifocode_team_decision_tests
+    faifocode_team_context_reset_tests
+    faifocode_manual_compaction_tests
+    faifocode_team_language_tests
+    faifocode_team_repository_tests
+    faifocode_team_branch_name_tests
+    faifocode_team_attribution_tests
+    faifocode_team_remote_tests
+    faifocode_team_remote_cloud_tests
+    faifocode_tag_catalog_tests
+    faifocode_desktop_daemon_client_tests
+    faifocode_desktop_transcript_window_tests
+    faifocode_conversation_attention_daemon_tests
+    faifocode_desktop_session_discovery_tests
+    faifocode_provider_transcript_tests
+    faifocode_team_transcript_contract_tests)
 
 function(faifocode_add_daemon_test target source)
     qt_add_executable(${target} ${source})
@@ -127,6 +161,13 @@ endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+# The stored-name rules cover macOS; the fixtures here create names byte for byte with POSIX.
+if(NOT WIN32)
+    faifocode_add_daemon_test(faifocode_daemon_workspace_file_names_tests
+        DaemonWorkspaceFileNamesTest.cpp)
+    target_include_directories(faifocode_daemon_workspace_file_names_tests
+        PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+endif()
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
@@ -208,6 +249,7 @@ endif()
 faifocode_add_daemon_test(faifocode_schedule_rule_tests ScheduleRuleTest.cpp)
 faifocode_add_daemon_test(faifocode_schedule_protocol_tests ScheduleProtocolTest.cpp)
 faifocode_add_daemon_test(faifocode_schedule_runner_tests ScheduleRunnerTest.cpp)
+faifocode_add_daemon_test(faifocode_schedule_wake_tests ScheduleWakeTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTest.cpp)
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
@@ -694,6 +736,11 @@ qt_add_executable(faifocode_relay_probe_tests RelayProbeTest.cpp)
 faifocode_enable_warnings(faifocode_relay_probe_tests)
 target_link_libraries(faifocode_relay_probe_tests PRIVATE
     Qt6::Test faifocode_relay_probe OpenSSL::Crypto)
+if(APPLE)
+    # Its HTTP/2 server speaks TLS with OpenSSL: Secure Transport cannot select h2 as a server.
+    find_package(OpenSSL 3.0 REQUIRED COMPONENTS SSL)
+    target_link_libraries(faifocode_relay_probe_tests PRIVATE OpenSSL::SSL)
+endif()
 add_test(NAME faifocode_relay_probe_tests COMMAND faifocode_relay_probe_tests)
 set_tests_properties(faifocode_relay_probe_tests PROPERTIES TIMEOUT 120)
 

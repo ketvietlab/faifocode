@@ -424,6 +424,20 @@ target_compile_definitions(faifocode_machine_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_end_to_end_tests faifocode_fixture_daemon)
 
+# Images from the composer to the same loopback daemon, and to a fake older one.
+faifocode_add_gui_test(faifocode_machine_image_send_tests MachineImageSendTest.cpp
+    FakeMachineBackend.h)
+target_include_directories(faifocode_machine_image_send_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_machine_image_send_tests PRIVATE
+    Qt6::Test
+    faifocode_ai
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_machine_image_send_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_machine_image_send_tests faifocode_fixture_daemon)
+
 # ADR 0144: Schedules and Pull requests of a machine window, over the same loopback sshd.
 faifocode_add_gui_test(faifocode_machine_services_end_to_end_tests MachineServicesEndToEndTest.cpp)
 target_include_directories(faifocode_machine_services_end_to_end_tests PRIVATE
@@ -472,6 +486,23 @@ faifocode_add_gui_test(faifocode_schedule_window_tests ScheduleWindowTest.cpp)
 target_link_libraries(faifocode_schedule_window_tests PRIVATE Qt6::Test faifocode_desktop_support)
 
 add_subdirectory(daemon)
+
+# The GUI tests above that write script fixtures need the launcher too when only they are built.
+if(TARGET faifocode_script_launcher)
+    foreach(target IN ITEMS
+            faifocode_agent_shell_tests
+            faifocode_agent_tests
+            faifocode_conversation_attention_tests
+            faifocode_machine_end_to_end_tests
+            faifocode_managed_background_e2e_tests
+            faifocode_rate_limits_tests
+            faifocode_transcript_file_opening_tests
+            faifocode_working_line_tests)
+        if(TARGET ${target})
+            add_dependencies(${target} faifocode_script_launcher)
+        endif()
+    endforeach()
+endif()
 
 if(APPLE)
     add_test(
