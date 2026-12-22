@@ -77,7 +77,7 @@ void MainWindow::setupRepositoryRemoval() {
         setupMachineRepositoryRemoval();
         return;
     }
-    const auto cached = QSettings().value(removedKey).toStringList();
+    const auto cached = followJunctions(QSettings().value(removedKey).toStringList());
     removedSidebarRepositories_ = QSet<QString>(cached.cbegin(), cached.cend());
     auto* daemon = accountDaemon();
     auto* list = activityBar_->repositoryList();
@@ -92,7 +92,7 @@ void MainWindow::setupRepositoryRemoval() {
                 return;
             QSet<QString> removed;
             for (const auto value : result.value("removed_repositories").toArray())
-                removed.insert(value.toString());
+                removed.insert(followJunctions(value.toString()));
             window->removedSidebarRepositories_ = std::move(removed);
             QSettings().setValue(removedKey, window->removedSidebarRepositories_.values());
             window->scheduleSidebarRefresh();
@@ -106,7 +106,7 @@ void MainWindow::setupRepositoryRemoval() {
             [this](const QString& type, const QJsonObject& payload) {
                 if (type != "workspace.repository.changed")
                     return;
-                const auto path = payload.value("path").toString();
+                const auto path = followJunctions(payload.value("path").toString());
                 if (payload.value("removed").toBool()) {
                     removedSidebarRepositories_.insert(path);
                     activityBar_->repositoryList()->setRepositoryPinned(path, false);

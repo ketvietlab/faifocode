@@ -1,5 +1,7 @@
 #include "SidebarRepository.h"
 
+#include "core/PathLinks.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -18,6 +20,25 @@
 
 namespace faifocode {
 namespace {
+
+#ifdef Q_OS_WIN
+// A path on a drive of this computer, not a network share or a mapped drive: reading it never
+// waits for a server.
+bool onLocalDrive(const QString& path) {
+    if (path.size() < 3 || !path[0].isLetter() || path[1] != u':' || path[2] != u'/')
+        return false;
+    const wchar_t root[] = {wchar_t(path[0].unicode()), L':', L'\\', L'\0'};
+    const UINT type = GetDriveTypeW(root);
+    return type == DRIVE_FIXED || type == DRIVE_REMOVABLE || type == DRIVE_RAMDISK;
+}
+
+DWORD entryAttributes(const QString& path) {
+    QString native = QDir::toNativeSeparators(path);
+    if (native.size() >= MAX_PATH)
+        native.prepend(QLatin1String("\\\\?\\"));
+    return GetFileAttributesW(reinterpret_cast<const wchar_t*>(native.utf16()));
+}
+#endif
 
 QString canonicalRepositoryDirectory(const QString& path) {
 #ifdef Q_OS_MACOS
@@ -60,6 +81,74 @@ QString canonicalRepositoryDirectory(const QString& path) {
 
 } // namespace
 
+QString followJunctions(const QString& path) {
+#ifdef Q_OS_WIN
+    if (!onLocalDrive(path))
+        return path;
+    // One component at a time, so the system never follows a link that has not been read here:
+    // it could lead to a server and wait for it.
+    QString current = path;
+    qsizetype end = 3;
+    qsizetype targetEnd = 0; // Up to here `current` comes from a junction and must exist.
+    qsizetype missing = 0;   // Characters at the end of `current` that name nothing.
+    int followed = 0;
+    while (end < current.size()) {
+        qsizetype slash = current.indexOf(u'/', end);
+        if (slash < 0)
+            slash = current.size();
+        const QString prefix = current.left(slash);
+        const DWORD attributes = entryAttributes(prefix);
+        if (attributes == INVALID_FILE_ATTRIBUTES) {
+            if (slash <= targetEnd)
+                return path; // The junction leads nowhere.
+            missing = current.size() - end;
+            break;
+        }
+        if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+            const QFileInfo entry(prefix);
+            if (entry.isJunction()) {
+                const QString target = QDir::cleanPath(entry.junctionTarget());
+                // The limit ends a junction that leads back to itself.
+                if (++followed > 32 || !onLocalDrive(target))
+                    return path;
+                targetEnd = target.size() + qMax<qsizetype>(0, targetEnd - slash);
+                current = target + current.mid(slash);
+                end = 3;
+                continue;
+            }
+            // A symbolic link or volume mount point is left as written. Other reparse points,
+            // such as cloud placeholders, are the folders themselves.
+            if (path_links::isLink(prefix))
+                return path;
+        }
+        end = slash + 1;
+    }
+    if (followed == 0)
+        return path;
+    // The result must name the directory the caller's path does.
+    const auto identity = [](const QString& existing) {
+        const QString directory = existing.size() < 3 ? existing + u'/' : existing;
+        return path_links::resolvedPath(directory);
+    };
+    const QString written = identity(path.left(path.size() - missing));
+    if (written.isEmpty() ||
+        written.compare(identity(current.left(current.size() - missing)), Qt::CaseInsensitive) != 0)
+        return path;
+    return current;
+#else
+    return path;
+#endif
+}
+
+QStringList followJunctions(const QStringList& paths) {
+    QStringList result;
+    result.reserve(paths.size());
+    for (const auto& path : paths)
+        result.append(followJunctions(path));
+    result.removeDuplicates();
+    return result;
+}
+
 std::optional<QString> discoverSidebarRepository(const QString& path) {
     const QFileInfo origin(path);
     if (!origin.isDir() || !origin.isReadable())
@@ -67,7 +156,7 @@ std::optional<QString> discoverSidebarRepository(const QString& path) {
     const auto canonicalOrigin = origin.canonicalFilePath();
     if (canonicalOrigin.isEmpty())
         return std::nullopt;
-    QDir directory(canonicalOrigin);
+    QDir directory(followJunctions(canonicalOrigin));
     // No Git process on the session-create path. A linked checkout's commondir is durable
     // evidence of its repository, while the absence of .git through the ancestors is no-repo.
     do {
@@ -95,7 +184,7 @@ std::optional<QString> discoverSidebarRepository(const QString& path) {
                 const QFileInfo root(gitDirectory.absoluteFilePath(commonPath));
                 if (!root.isDir())
                     return std::nullopt;
-                const auto canonical = root.canonicalFilePath();
+                const auto canonical = followJunctions(root.canonicalFilePath());
                 if (canonical.isEmpty())
                     return std::nullopt;
                 return canonicalRepositoryDirectory(QFileInfo(canonical).fileName() ==
@@ -120,7 +209,8 @@ QString sidebarRepositoryKey(const QString& path) {
         return *repository;
     const QFileInfo file(path);
     const auto canonical = file.canonicalFilePath();
-    return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
+    return followJunctions(
+        QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical));
 }
 
 } // namespace faifocode

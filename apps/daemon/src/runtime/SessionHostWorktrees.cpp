@@ -116,7 +116,9 @@ QString commonDirectory(const QString& directory) {
     auto output = git(directory, {"rev-parse", "--path-format=absolute", "--git-common-dir"});
     if (output.endsWith('\n'))
         output.chop(1);
-    return output.isEmpty() ? QString{} : QFileInfo(QString::fromUtf8(output)).canonicalFilePath();
+    return output.isEmpty()
+               ? QString{}
+               : followJunctions(QFileInfo(QString::fromUtf8(output)).canonicalFilePath());
 }
 
 QJsonArray worktrees(const QString& root) {
@@ -364,7 +366,7 @@ QJsonObject SessionHost::resolveResource(const QJsonObject& request) {
 // replacements; never silently change where a user's next turn executes.
 QString SessionHost::worktreeCatalogRoot(const Session& session) const {
     const auto path = session.stored.worktreePath;
-    const auto recorded = journal_->worktreeRepositories().value(path);
+    const auto recorded = followJunctions(journal_->worktreeRepositories().value(path));
     const auto common = QFileInfo(path).isDir() ? commonDirectory(path) : QString{};
     if (!common.isEmpty() &&
         (recorded.isEmpty() || common == QDir(recorded).filePath(QStringLiteral(".git")))) {
@@ -443,7 +445,7 @@ QJsonObject SessionHost::sessionWorktrees(const QJsonObject& request) {
         return rejected;
     const auto payload = request.value("payload").toObject();
     const auto worktree = session->stored.worktreePath;
-    const auto recorded = journal_->worktreeRepositories().value(worktree);
+    const auto recorded = followJunctions(journal_->worktreeRepositories().value(worktree));
     const auto requested = payload.value("repository_path").toString();
     // A listing read before the conversation moved describes another checkout.
     const auto* prefetched = prefetchedWorktreeListing_;
@@ -461,7 +463,7 @@ void SessionHost::sessionWorktreesDeferred(const QJsonObject& request, const QSt
         return;
     }
     const auto worktree = session->stored.worktreePath;
-    const auto recorded = journal_->worktreeRepositories().value(worktree);
+    const auto recorded = followJunctions(journal_->worktreeRepositories().value(worktree));
     const auto requested = request.value("payload").toObject().value("repository_path").toString();
     // Git lists the worktrees on the pool; handleCommand then answers with every check it
     // makes for any other command, using that listing when the conversation has not moved.
@@ -478,7 +480,8 @@ void SessionHost::sessionWorktreesDeferred(const QJsonObject& request, const QSt
                     guard->sessions_.constFind(request.value("session_id").toString());
                 if (current != guard->sessions_.cend()) {
                     const auto now = current->stored.worktreePath;
-                    const auto recordedNow = guard->journal_->worktreeRepositories().value(now);
+                    const auto recordedNow =
+                        followJunctions(guard->journal_->worktreeRepositories().value(now));
                     if (now != listing.sessionWorktree || recordedNow != listing.recordedRoot) {
                         guard->sessionWorktreesDeferred(request, clientId, std::move(done));
                         return;
@@ -544,7 +547,7 @@ QJsonObject SessionHost::worktreePage(Session& current, const QJsonObject& paylo
         entry.insert("model_touched", touched.contains(path));
         // The repository's main worktree, marked "Main" in the picker.
         entry.insert("main", !repositoryRoot.isEmpty() &&
-                                 path == QFileInfo(repositoryRoot).canonicalFilePath());
+                                 followJunctions(path) == followJunctions(repositoryRoot));
         if (listing.sessionExists &&
             path == QFileInfo(session->stored.worktreePath).canonicalFilePath())
             currentBranch = entry.value("branch").toString();
@@ -562,7 +565,8 @@ QJsonObject SessionHost::worktreePage(Session& current, const QJsonObject& paylo
     // Trusted local clients may browse every repository already enrolled with this daemon.
     // The cloud projection removes these host paths; phones use their granted catalog.
     QStringList repositories;
-    for (const auto& root : journal_->worktreeRepositories()) {
+    for (const auto& stored : journal_->worktreeRepositories()) {
+        const auto root = followJunctions(stored);
         if (!root.isEmpty() && QFileInfo(root).isDir() && !repositories.contains(root))
             repositories.append(root);
     }
@@ -784,7 +788,7 @@ QJsonObject SessionHost::moveSessionWorktree(Session& session, const QString& ta
 
 QString SessionHost::executionDirectory(const Session& session) const {
     const auto checkout = session.stored.worktreePath;
-    const auto recorded = journal_->worktreeRepositories().value(checkout);
+    const auto recorded = followJunctions(journal_->worktreeRepositories().value(checkout));
     if (QFileInfo(checkout).isDir() &&
         (recorded.isEmpty() || sidebarRepositoryAtCreation(checkout) == recorded))
         return checkout;
