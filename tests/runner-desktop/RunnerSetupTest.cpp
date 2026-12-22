@@ -1,0 +1,234 @@
+#include "RunnerDesktopRig.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QTest>
+
+using namespace runner_desktop_test;
+namespace state = faifocode::daemon::runner::jobs::state;
+namespace placement = faifocode::daemon::runner::jobs::placement;
+namespace cleanup = faifocode::daemon::runner::jobs::cleanup;
+
+namespace {
+constexpr char configuration[] = R"(version: 1
+timeout_minutes: 3
+setup:
+  outputs:
+    - made
+  steps:
+    - name: Prepare
+      run: sh scripts/prepare.sh
+    - name: Install
+      run: sh scripts/install.sh
+build:
+  steps:
+    - name: Compile
+      run: cat made/tool src/module.txt
+)";
+constexpr char install[] = "echo ran-install\necho tool-made > made/tool\n";
+
+QMap<QString, QByteArray> files(const QByteArray& installScript = install) {
+    return {{".faifocode/worktree.yaml", configuration},
+            {".gitignore", "made\n"},
+            {"scripts/prepare.sh", "echo ran-committed\nmkdir -p made\n"},
+            {"scripts/install.sh", installScript},
+            {"src/module.txt", "module-one\n"}};
+}
+
+bool write(const QString& path, const QByteArray& bytes) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+           file.write(bytes) == bytes.size();
+}
+
+QJsonObject jobOf(Rig& rig) {
+    return rig.desktop->setup(QStringLiteral("status")).value("job").toObject();
+}
+QString outcomeOf(Rig& rig) {
+    return jobOf(rig).value("progress").toObject().value("outcome").toString();
+}
+
+// Previews the setup for the paired runner, approves exactly that and starts it: the task id, or
+// empty with the answer in the log.
+QString begin(Rig& rig) {
+    static int requests = 0;
+    QJsonObject payload{{"runs_on", QJsonArray::fromStringList(Rig::defaultRunsOn())},
+                        {"build", true}};
+    const QJsonObject preview = rig.desktop->setup(QStringLiteral("preview"), payload);
+    payload.insert("digest", preview.value("digest"));
+    payload.insert("client_request_id", QStringLiteral("setup-%1").arg(++requests));
+    const QJsonObject started = rig.desktop->setup(QStringLiteral("start"), payload);
+    const QString task = started.value("job").toObject().value("task_id").toString();
+    if (task.isEmpty())
+        qWarning() << "setup refused" << preview << started;
+    return task;
+}
+} // namespace
+
+// On-demand worktree setup on the real faifocode-runner: the session host's own setup commands,
+// the snapshot, the containment and the workspace the runner keeps between jobs. The same rig and
+// conditions as RunnerDesktopTest.
+class RunnerSetupTest final : public QObject {
+    Q_OBJECT
+
+  private:
+    QStringList m_unitsBefore;
+
+    static void verifyClean(Rig& rig, const QList<QByteArray>& markers, const QStringList& units) {
+        const QString problem =
+            rig.leftovers(markers, units, {"ran-install", "tool-made", "module-one"});
+        QVERIFY2(problem.isEmpty(), qPrintable(problem));
+    }
+
+  private slots:
+    void initTestCase() {
+        QCoreApplication::setApplicationVersion(QStringLiteral(FAIFOCODE_PRODUCT_VERSION));
+        if (const QString reason = skipReason(); !reason.isEmpty())
+            QSKIP(qPrintable(reason));
+        QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_RUNNER_PATH)).isExecutable());
+        QVERIFY(QFileInfo(QStringLiteral(FAIFOCODE_JOB_EXECUTOR_PATH)).isExecutable());
+        m_unitsBefore = jobUnits();
+    }
+
+    // 180 s: setup and build run on the runner with the worktree as it is, not here. The next job
+    // finds the finished setup in the kept workspace; a file no command names undoes that.
+    void setsUpOnTheRunnerAndReusesIt() {
+        const Limit limit(180'000);
+        Rig rig(QStringLiteral("repo-1"));
+        QVERIFY(rig.ready());
+        const QString runnerId = rig.pairAndRun();
+        QVERIFY(!runnerId.isEmpty());
+        const QString repo =
+            rig.repository(files(), {{"scripts/prepare.sh", "echo ran-modified\nmkdir -p made\n"}});
+        QVERIFY(!repo.isEmpty());
+
+        const QString first = begin(rig);
+        QVERIFY(!first.isEmpty());
+        auto record = rig.waitTerminal(first, 90'000);
+        QVERIFY(record);
+        QByteArray output = rig.desktop->output(first);
+        QVERIFY2(record->state == state::completed, output.constData());
+        QCOMPARE(record->cleanupStatus, cleanup::verified);
+        QCOMPARE(record->runner ? record->runner->runnerId : QString(), runnerId);
+        QVERIFY2(output.contains("reused 0/2"), output.constData());
+        QVERIFY(output.contains("ran-modified\n") && !output.contains("ran-committed"));
+        QVERIFY(output.contains("ran-install\n"));
+        QVERIFY(output.contains("tool-made\nmodule-one\n"));
+        QCOMPARE(outcomeOf(rig), QStringLiteral("done"));
+        QVERIFY(!QFileInfo::exists(repo + "/made"));
+
+        const QString second = begin(rig);
+        QVERIFY(!second.isEmpty());
+        record = rig.waitTerminal(second, 60'000);
+        QVERIFY(record);
+        output = rig.desktop->output(second);
+        QVERIFY2(record->state == state::completed, output.constData());
+        QVERIFY2(output.contains("reused 2/2"), output.constData());
+        QVERIFY(!output.contains("ran-"));
+        QVERIFY(output.contains("tool-made\nmodule-one\n"));
+
+        QVERIFY(write(repo + "/src/module.txt", "module-two\n"));
+        const QString third = begin(rig);
+        QVERIFY(!third.isEmpty());
+        record = rig.waitTerminal(third, 60'000);
+        QVERIFY(record);
+        output = rig.desktop->output(third);
+        QVERIFY2(record->state == state::completed, output.constData());
+        QVERIFY2(output.contains("reused 0/2"), output.constData());
+        QVERIFY(output.contains("ran-modified\n") && output.contains("ran-install\n"));
+        QVERIFY(output.contains("tool-made\nmodule-two\n"));
+        verifyClean(rig, {}, m_unitsBefore);
+        QVERIFY(limit.within());
+    }
+
+    // 120 s: a failed step ends the job before the build, and trying again goes on at that step.
+    void goesOnAtTheStepThatFailed() {
+        const Limit limit(120'000);
+        Rig rig(QStringLiteral("repo-1"));
+        QVERIFY(rig.ready());
+        QVERIFY(!rig.pairAndRun().isEmpty());
+        // It fails once and leaves that in an output: the approved files stay the same.
+        QVERIFY(!rig.repository(files(QByteArray("[ -e made/tried ] || { : > made/tried; "
+                                                 "echo ran-broken; exit 7; }\n") +
+                                      install))
+                     .isEmpty());
+        const QString first = begin(rig);
+        QVERIFY(!first.isEmpty());
+        auto record = rig.waitTerminal(first, 90'000);
+        QVERIFY(record);
+        QByteArray output = rig.desktop->output(first);
+        QVERIFY2(record->state == state::failed, output.constData());
+        QCOMPARE(record->reason, QStringLiteral("exit_code"));
+        QCOMPARE(record->exitCode, std::optional<qint64>(7));
+        QVERIFY(output.contains("ran-broken\n") && !output.contains("module-one"));
+        QCOMPARE(outcomeOf(rig), QStringLiteral("failed"));
+
+        const QString second = begin(rig);
+        QVERIFY(!second.isEmpty());
+        record = rig.waitTerminal(second, 60'000);
+        QVERIFY(record);
+        output = rig.desktop->output(second);
+        QVERIFY2(record->state == state::completed, output.constData());
+        QVERIFY2(output.contains("reused 1/2"), output.constData());
+        QVERIFY(!output.contains("ran-committed") && output.contains("ran-install\n"));
+        QVERIFY(output.contains("tool-made\nmodule-one\n"));
+        verifyClean(rig, {}, m_unitsBefore);
+        QVERIFY(limit.within());
+    }
+
+    // 90 s: stopping the setup ends its processes on the runner.
+    void stopsOnTheRunner() {
+        const Limit limit(90'000);
+        Rig rig(QStringLiteral("repo-1"));
+        QVERIFY(rig.ready());
+        QVERIFY(!rig.pairAndRun().isEmpty());
+        const QByteArray marker = sleepMarker();
+        QVERIFY(!rig.repository(files("echo ran-install\nexec sleep " + marker + '\n')).isEmpty());
+        const QString task = begin(rig);
+        QVERIFY(!task.isEmpty());
+        QVERIFY(rig.waitOutput(task, "ran-install\n", 60'000));
+        QVERIFY(QTest::qWaitFor([&] { return processesWith(marker) == 1; }, 10'000));
+        QVERIFY(
+            rig.desktop->setup(QStringLiteral("stop"), {{"task_id", task}}).value("ok").toBool());
+        const auto record = rig.waitTerminal(task, 30'000);
+        QVERIFY(record);
+        QCOMPARE(record->state, state::cancelled);
+        QCOMPARE(record->cleanupStatus, cleanup::verified);
+        QVERIFY(!rig.desktop->output(task).contains("module-one"));
+        verifyClean(rig, {marker}, m_unitsBefore);
+        QVERIFY(limit.within());
+    }
+
+    // 90 s: a worktree that changed while its setup waited for the runner is not set up there.
+    void asksAgainWhenTheWorktreeChangedInTheQueue() {
+        const Limit limit(90'000);
+        Rig rig(QStringLiteral("repo-1"));
+        QVERIFY(rig.ready());
+        QVERIFY(!rig.pairAndRun().isEmpty());
+        const QString repo = rig.repository(files());
+        QVERIFY(!repo.isEmpty());
+        QVERIFY(rig.runner->stop(10'000));
+        const QString task = begin(rig);
+        QVERIFY(!task.isEmpty());
+        QVERIFY(QTest::qWaitFor(
+            [&] {
+                const auto waiting = rig.desktop->record(task);
+                return waiting && waiting->placement == placement::relayQueued;
+            },
+            20'000));
+        QVERIFY(write(repo + "/src/module.txt", "module-two\n"));
+        QVERIFY(rig.runner->startRun());
+        const auto record = rig.waitTerminal(task, 60'000);
+        QVERIFY(record);
+        QCOMPARE(record->state, state::failed);
+        QCOMPARE(record->reason, QStringLiteral("setup_changed"));
+        QCOMPARE(rig.desktop->output(task), QByteArray());
+        verifyClean(rig, {}, m_unitsBefore);
+        QVERIFY(limit.within());
+    }
+};
+
+QTEST_GUILESS_MAIN(RunnerSetupTest)
+#include "RunnerSetupTest.moc"
