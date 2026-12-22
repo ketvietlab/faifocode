@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { pathContains } from "./path-contains.mjs";
 import { sourceDigest } from "./source-digest.mjs";
 import { smokeRuntime } from "./runtime-smoke.mjs";
 
@@ -201,8 +202,8 @@ function checkedOut(value) {
   const repoRoot = path.resolve(appDir, "..", "..");
   const forbidden = new Set([path.parse(out).root, os.homedir(), repoRoot, appDir, os.tmpdir()].flatMap((dir) => [path.resolve(dir), real(dir)]));
   if (forbidden.has(out) || forbidden.has(real(out))) throw new Error(`Refusing to replace --out ${out}`);
-  if (path.relative(out, repoRoot) === "" || !path.relative(out, repoRoot).startsWith("..")) throw new Error(`--out ${out} contains the repository`);
-  if (path.relative(out, os.homedir()) === "" || !path.relative(out, os.homedir()).startsWith("..")) throw new Error(`--out ${out} contains the home directory`);
+  if (pathContains(out, repoRoot)) throw new Error(`--out ${out} contains the repository`);
+  if (pathContains(out, os.homedir())) throw new Error(`--out ${out} contains the home directory`);
   return out;
 }
 
