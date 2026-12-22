@@ -151,7 +151,9 @@ class InstallerTransactionTests(unittest.TestCase):
             (self.home / 'busy').write_text(f'{count} {noun} open on this machine. /home/secret')
             result, rows = self.call(self.request(b'', action='uninstall'), b'commit\n')
             self.assertNotEqual(result.returncode, 0, rows)
-            self.assertIn(words, rows[-1]['error'])
+            errors = [row['error'] for row in rows if 'error' in row]
+            self.assertEqual(len(errors), 1, rows)
+            self.assertIn(words, errors[0])
             self.assertNotIn('secret', json.dumps(rows))
         self.assertEqual((self.root / 'ssh-install.json').read_bytes(), before)
         self.assertTrue((self.home / 'daemon.sock').exists())
