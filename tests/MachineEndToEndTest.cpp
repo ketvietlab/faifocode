@@ -815,8 +815,10 @@ class MachineEndToEndTest final : public QObject {
             if (box == nullptr)
                 return;
             dialogs.append(box->text());
-            box->done(box->standardButtons().testFlag(QMessageBox::Yes) ? QMessageBox::Yes
-                                                                        : QMessageBox::Ok);
+            // QMessageBox::question reads the clicked button, not the result code.
+            box->button(box->standardButtons().testFlag(QMessageBox::Yes) ? QMessageBox::Yes
+                                                                          : QMessageBox::Ok)
+                ->click();
         });
         answers.start(50);
         emit search->replaceAllRequested();
