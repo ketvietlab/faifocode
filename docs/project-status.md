@@ -1313,7 +1313,9 @@ backend over SSH and the encrypted hosted service outbox. Uploads advance only a
 begin/chunk/commit result is confirmed; hosted service `queued` receipts wait for
 `commandCompleted`. Ready attachment IDs accompany start/steer, and failures remain
 visible in the draft. Per-file limits match the local workspace; daemon draft quotas
-remain authoritative. Attachments require an existing conversation/session. See ADR
+remain authoritative. A first message prepares its
+conversation before staging (ADR 0122). The Agent Workspace of a machine window
+(ADR 0144) stages a message's images when it is sent; see `docs/agent-workspace.md`. See ADR
 0119 for lifecycle and protocol details and ADR 0007 for staging limits.
 
 ## Team routing and host evidence (pending review)
