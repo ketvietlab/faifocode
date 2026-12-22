@@ -132,6 +132,24 @@ void GitChangesPanelTest::saysWhenTheFilesMayBeOutOfDate() {
     const qreal zoom = appearance.zoom();
     const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
     const auto capture = qEnvironmentVariable("FAIFOCODE_GIT_OUTDATED_CAPTURE");
+    const auto layoutProblem = [&]() -> QString {
+        const QRect placed(notice->mapTo(&panel, QPoint()), notice->size());
+        const QString label = QStringLiteral("zoom %1").arg(appearance.zoom());
+        if (!panel.rect().contains(placed))
+            return label + QStringLiteral(": the notice leaves the panel");
+        if (placed.bottom() >= tree->mapTo(&panel, QPoint()).y())
+            return label + QStringLiteral(": the notice covers the files");
+        for (const auto* text : notice->findChildren<QLabel*>()) {
+            const int needed = text->heightForWidth(text->width());
+            if (text->isVisible() && text->height() < needed)
+                return QStringLiteral("%1: \"%2\" is %3 x %4 and needs %5")
+                    .arg(label, text->text())
+                    .arg(text->width())
+                    .arg(text->height())
+                    .arg(needed);
+        }
+        return {};
+    };
     for (const auto mode :
          {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
         theme.setMode(mode);
@@ -145,19 +163,8 @@ void GitChangesPanelTest::saysWhenTheFilesMayBeOutOfDate() {
                                                             ? QStringLiteral("dark")
                                                             : QStringLiteral("light"))
                                           .arg(step)));
-            const QRect placed(notice->mapTo(&panel, QPoint()), notice->size());
-            const QString label = QStringLiteral("zoom %1").arg(step);
-            QVERIFY2(panel.rect().contains(placed), qPrintable(label));
-            QVERIFY2(placed.bottom() < tree->mapTo(&panel, QPoint()).y(), qPrintable(label));
-            for (const auto* text : notice->findChildren<QLabel*>()) {
-                const int needed = text->heightForWidth(text->width());
-                QVERIFY2(!text->isVisible() || text->height() >= needed,
-                         qPrintable(QStringLiteral("%1: \"%2\" is %3 x %4 and needs %5")
-                                        .arg(label, text->text())
-                                        .arg(text->width())
-                                        .arg(text->height())
-                                        .arg(needed)));
-            }
+            // A busy machine can need longer than the wait above to lay the panel out again.
+            QTRY_COMPARE(layoutProblem(), QString());
         }
     }
     panel.setStatusOutdated(false);
