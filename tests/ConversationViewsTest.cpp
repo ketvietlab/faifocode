@@ -411,6 +411,15 @@ class ConversationViewsTest final : public QObject {
         QTRY_VERIFY(changes->isVisible());
         QTRY_COMPARE(view->width(), chat);
         QCOMPARE(changes->width(), list);
+
+        auto* outdated = changes->findChild<QWidget*>(QStringLiteral("gitStatusOutdated"));
+        auto* service = window.findChild<GitService*>();
+        QVERIFY(outdated && service);
+        QVERIFY(!outdated->isVisible());
+        emit service->statusOutdatedChanged(true);
+        QVERIFY(outdated->isVisible());
+        emit service->statusOutdatedChanged(false);
+        QVERIFY(!outdated->isVisible());
     }
 
     void eachConversationKeepsItsView() {

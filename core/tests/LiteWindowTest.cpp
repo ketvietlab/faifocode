@@ -464,6 +464,15 @@ class LiteWindowTest final : public QObject {
         QVERIFY(changes != nullptr);
         QTRY_COMPARE(changes->width(), standard);
 
+        auto* outdated = changes->findChild<QWidget*>(QStringLiteral("gitStatusOutdated"));
+        auto* service = window.findChild<faifocode::GitService*>();
+        QVERIFY(outdated != nullptr && service != nullptr);
+        QVERIFY(!outdated->isVisible());
+        emit service->statusOutdatedChanged(true);
+        QVERIFY(outdated->isVisible());
+        emit service->statusOutdatedChanged(false);
+        QVERIFY(!outdated->isVisible());
+
         // Dragging Source Control's edge sets the width the Explorer opens at, too.
         auto* split = qobject_cast<QSplitter*>(changes->parentWidget());
         QVERIFY(split != nullptr);

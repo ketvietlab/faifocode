@@ -3,6 +3,43 @@
 #include <QFile>
 #include <algorithm>
 namespace faifocode {
+namespace {
+// Tries after 1, 2 and 4 seconds, and none once a minute has passed since the change: a machine
+// may take half a minute to answer that it cannot.
+constexpr int maximumChangeStatusRetries = 3;
+constexpr int firstChangeStatusRetryMs = 1000;
+constexpr int changeStatusBudgetMs = 60'000;
+} // namespace
+
+void GitService::refreshAfterChange() {
+    changeStatusPending_ = true;
+    changeStatusRetries_ = 0;
+    changeStatusDeadline_.setRemainingTime(changeStatusBudgetMs);
+    refresh();
+}
+void GitService::changeStatusFailed() {
+    if (!changeStatusPending_)
+        return;
+    if (changeStatusRetries_ < maximumChangeStatusRetries && !changeStatusDeadline_.hasExpired()) {
+        const int delay = firstChangeStatusRetryMs << changeStatusRetries_;
+        ++changeStatusRetries_;
+        // A refresh that is already due sooner is the next try.
+        if (!refreshTimer_->isActive() || refreshTimer_->remainingTime() > delay)
+            refreshTimer_->start(delay);
+        return;
+    }
+    if (!statusOutdated_) {
+        statusOutdated_ = true;
+        emit statusOutdatedChanged(true);
+    }
+}
+void GitService::changeStatusSettled() {
+    changeStatusPending_ = false;
+    if (statusOutdated_) {
+        statusOutdated_ = false;
+        emit statusOutdatedChanged(false);
+    }
+}
 void GitService::stageFile(const QString& path) { mutateFile(path, true); }
 void GitService::unstageFile(const QString& path) { mutateFile(path, false); }
 void GitService::mutateFile(const QString& path, bool stage) {
@@ -54,7 +91,7 @@ void GitService::discardFile(const QString& path) {
         const bool ok = QFile::moveToTrash(absolutePath);
         emit mutationFinished(operation, ok,
                               ok ? QString{} : tr("Unable to move this file to the Trash."));
-        refresh();
+        refreshAfterChange();
         return;
     }
     runMutation(operation, {QStringLiteral("restore"), QStringLiteral("--worktree"),
@@ -96,7 +133,7 @@ void GitService::runMutation(const QString& operation, const QStringList& argume
                 ok                ? QString{}
                 : error.isEmpty() ? tr("Git did not complete the action. Refresh and try again.")
                                   : QString::fromUtf8(error).trimmed());
-            refresh();
+            refreshAfterChange();
         },
         120000);
 }

@@ -49,6 +49,11 @@ class GitParserTest final : public QObject {
     void machineRunnerKeepsTheSamePathLocalRepositoryUntouched();
     void machineDiscoveryCanRetryAfterBusy_data();
     void machineDiscoveryCanRetryAfterBusy();
+    void theListCatchesUpWhenTheStatusAfterAStageFails_data();
+    void theListCatchesUpWhenTheStatusAfterAStageFails();
+    void theStatusAfterAStageIsNotRetriedForever_data();
+    void theStatusAfterAStageIsNotRetriedForever();
+    void aFailedRefreshWithoutAChangeIsNotRetried();
     void stagesLiteralPathsAndCommitsOnlyTheIndex();
     void parsesWorktreeList();
     void discoversWorktreesAndProducesDiffs();
@@ -777,6 +782,152 @@ void GitParserTest::machineDiscoveryCanRetryAfterBusy() {
         service.refresh();
     QTRY_COMPARE(service.snapshot().branch, QString("recovered"));
     QCOMPARE(service.worktrees().value(0).path, root);
+}
+
+namespace {
+// A machine whose status command can fail: notes.md is changed, and staged once `git add` ran.
+struct FailingStatusMachine {
+    explicit FailingStatusMachine(const QString& root) : root_(root) {
+        service.setRunner([this](const QStringList& args, const QString&,
+                                 faifocode::GitService::CommandCallback done) {
+            const QByteArray rootLine = root_.toUtf8() + '\n';
+            if (args.first() == "rev-parse") {
+                done(0, args.size() == 2 ? rootLine : rootLine + root_.toUtf8() + "/.git\n", {},
+                     true);
+            } else if (args.at(4) == "worktree") {
+                done(0, nulSeparated({"worktree " + root_.toUtf8()}), {}, true);
+            } else if (args.at(4) == "add") {
+                staged = true;
+                done(0, {}, {}, true);
+            } else if (args.at(4) == "status") {
+                ++statusCalls;
+                if (failures > 0) {
+                    --failures;
+                    done(-1, {}, error, false);
+                    return;
+                }
+                const QByteArray codes = staged ? "M." : ".M";
+                done(0,
+                     nulSeparated({"# branch.head work", "1 " + codes +
+                                                             " N... 100644 100644 100644 " +
+                                                             QByteArray(40, 'a') + ' ' +
+                                                             QByteArray(40, 'b') + " notes.md"}),
+                     {}, true);
+            }
+        });
+        service.setWorkspacePath(root_);
+    }
+
+    [[nodiscard]] bool showsStaged() const {
+        const auto& files = service.snapshot().files;
+        return files.size() == 1 && files.first().hasStagedChange();
+    }
+
+    QString root_;
+    bool staged{false};
+    int failures{0};
+    int statusCalls{0};
+    QByteArray error{"Git is busy on this machine. Refresh and try again."};
+    faifocode::GitService service;
+};
+} // namespace
+
+void GitParserTest::theListCatchesUpWhenTheStatusAfterAStageFails_data() {
+    QTest::addColumn<QByteArray>("error");
+    QTest::addColumn<int>("failures");
+    QTest::addColumn<bool>("changeNotice");
+    const QByteArray busy = "Git is busy on this machine. Refresh and try again.";
+    const QByteArray late = "Git did not answer in time. Refresh before retrying.";
+    // The daemon announces each change to every window, which then refreshes once more.
+    QTest::newRow("busy once") << busy << 1 << false;
+    QTest::newRow("no answer once") << late << 1 << false;
+    QTest::newRow("busy once, change announced") << busy << 1 << true;
+    QTest::newRow("no answer once, change announced") << late << 1 << true;
+    QTest::newRow("busy twice, change announced") << busy << 2 << true;
+}
+
+void GitParserTest::theListCatchesUpWhenTheStatusAfterAStageFails() {
+    QFETCH(QByteArray, error);
+    QFETCH(int, failures);
+    QFETCH(bool, changeNotice);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    QCOMPARE(machine.service.snapshot().files.size(), 1);
+    QVERIFY(!machine.showsStaged());
+
+    QSignalSpy mutations(&machine.service, &faifocode::GitService::mutationFinished);
+    machine.error = error;
+    machine.failures = failures;
+    machine.service.stageFile(directory.filePath("notes.md"));
+    if (changeNotice)
+        machine.service.scheduleRefresh();
+    QCOMPARE(mutations.size(), 1);
+    QVERIFY(mutations.first().at(1).toBool());
+    QVERIFY(!machine.showsStaged());
+
+    QTRY_VERIFY_WITH_TIMEOUT(machine.showsStaged(), 5000);
+    // One status per failure and the one that worked: nothing goes on refreshing.
+    const int calls = machine.statusCalls;
+    QCOMPARE(calls, 1 + failures + 1);
+    QTest::qWait(1500);
+    QCOMPARE(machine.statusCalls, calls);
+}
+
+void GitParserTest::theStatusAfterAStageIsNotRetriedForever_data() {
+    QTest::addColumn<bool>("leaves");
+    QTest::newRow("until a refresh works") << false;
+    QTest::newRow("until the checkout is left") << true;
+}
+
+void GitParserTest::theStatusAfterAStageIsNotRetriedForever() {
+    QFETCH(bool, leaves);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    QSignalSpy outdated(&machine.service, &faifocode::GitService::statusOutdatedChanged);
+    const int before = machine.statusCalls;
+    machine.failures = 1000;
+    machine.service.stageFile(directory.filePath("notes.md"));
+    QVERIFY(!machine.service.statusOutdated());
+
+    // The refresh after the change and three more tries, then the list says it may be old.
+    QTRY_COMPARE_WITH_TIMEOUT(outdated.size(), 1, 12'000);
+    QVERIFY(machine.service.statusOutdated());
+    QCOMPARE(machine.statusCalls - before, 4);
+    QTest::qWait(1500);
+    QCOMPARE(machine.statusCalls - before, 4);
+
+    if (leaves) {
+        machine.service.setWorkspacePath({});
+        QVERIFY(!machine.service.statusOutdated());
+        QCOMPARE(outdated.size(), 2);
+        return;
+    }
+    // A refresh that fails later is a single try, and one that works clears the notice.
+    machine.service.refresh();
+    QCOMPARE(machine.statusCalls - before, 5);
+    QTest::qWait(1500);
+    QCOMPARE(machine.statusCalls - before, 5);
+    QCOMPARE(outdated.size(), 1);
+    machine.failures = 0;
+    machine.service.refresh();
+    QVERIFY(machine.showsStaged());
+    QVERIFY(!machine.service.statusOutdated());
+    QCOMPARE(outdated.size(), 2);
+}
+
+void GitParserTest::aFailedRefreshWithoutAChangeIsNotRetried() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FailingStatusMachine machine(directory.path());
+    QSignalSpy outdated(&machine.service, &faifocode::GitService::statusOutdatedChanged);
+    const int before = machine.statusCalls;
+    machine.failures = 1;
+    machine.service.refresh();
+    QTest::qWait(1500);
+    QCOMPARE(machine.statusCalls - before, 1);
+    QVERIFY(outdated.isEmpty());
 }
 
 void GitParserTest::readsTheStagedCopyForChangeMarkers() {

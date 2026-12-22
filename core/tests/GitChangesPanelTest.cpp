@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTreeWidget>
@@ -23,6 +24,7 @@ class GitChangesPanelTest final : public QObject {
     void foldersTakeTheExplorersColumns();
     void aClosedFolderStaysClosedAcrossRefreshes();
     void contextMenuKeepsItsTargetAcrossRefresh();
+    void saysWhenTheFilesMayBeOutOfDate();
 };
 
 void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
@@ -100,6 +102,61 @@ void GitChangesPanelTest::rendersRepositoryAndGroupedFiles() {
     QCOMPARE(diffRequested.count(), 1);
     QCOMPARE(diffRequested.constFirst().at(1).value<faifocode::GitDiffMode>(),
              faifocode::GitDiffMode::Unstaged);
+}
+
+void GitChangesPanelTest::saysWhenTheFilesMayBeOutOfDate() {
+    faifocode::ThemeManager theme(*qApp);
+    faifocode::GitSnapshot snapshot;
+    snapshot.repositoryRoot = QStringLiteral("/tmp/faifocode-outdated");
+    snapshot.branch = QStringLiteral("develop");
+    snapshot.files = {{QStringLiteral("src/notes.cpp"), {}, QLatin1Char('.'), QLatin1Char('M')}};
+    faifocode::GitChangesPanel panel;
+    panel.setSnapshot(snapshot);
+    panel.resize(panel.minimumWidth(), 560);
+    panel.show();
+    QTest::qWait(50);
+    auto* notice = panel.findChild<QWidget*>(QStringLiteral("gitStatusOutdated"));
+    auto* tree = panel.findChild<QTreeWidget*>(QStringLiteral("sourceControlFiles"));
+    QVERIFY(notice);
+    QVERIFY(tree);
+    QVERIFY(!notice->isVisible());
+
+    // It stays while the next action runs and ends; only a status that was read removes it.
+    panel.setStatusOutdated(true);
+    panel.setMutationRunning(true);
+    panel.setMutationRunning(false);
+    panel.mutationFinished(QStringLiteral("stage"), true, {});
+    QVERIFY(notice->isVisible());
+
+    auto& appearance = faifo::Appearance::instance();
+    const qreal zoom = appearance.zoom();
+    const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
+    const auto capture = qEnvironmentVariable("FAIFOCODE_GIT_OUTDATED_CAPTURE");
+    for (const auto mode :
+         {faifocode::ThemeManager::Mode::Light, faifocode::ThemeManager::Mode::Dark}) {
+        theme.setMode(mode);
+        for (const qreal step : {1.0, 1.5}) {
+            appearance.setZoom(step);
+            QTest::qWait(50);
+            const QRect placed(notice->mapTo(&panel, QPoint()), notice->size());
+            const QString label = QStringLiteral("zoom %1").arg(step);
+            QVERIFY2(panel.rect().contains(placed), qPrintable(label));
+            QVERIFY2(placed.bottom() < tree->mapTo(&panel, QPoint()).y(), qPrintable(label));
+            for (const auto* text : notice->findChildren<QLabel*>())
+                QVERIFY2(!text->isVisible() ||
+                             text->height() >= text->heightForWidth(text->width()),
+                         qPrintable(label));
+            if (!capture.isEmpty())
+                QVERIFY(
+                    panel.grab().save(QStringLiteral("%1/%2-%3.png")
+                                          .arg(capture, mode == faifocode::ThemeManager::Mode::Dark
+                                                            ? QStringLiteral("dark")
+                                                            : QStringLiteral("light"))
+                                          .arg(step)));
+        }
+    }
+    panel.setStatusOutdated(false);
+    QVERIFY(!notice->isVisible());
 }
 
 void GitChangesPanelTest::keepsSelectionAcrossRefreshes() {

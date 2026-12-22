@@ -138,6 +138,7 @@ void GitService::setWorkspacePath(const QString& path) {
     const quint64 generation = ++workspaceGeneration_;
     ++diffGeneration_;
     ++refreshGeneration_;
+    changeStatusSettled();
     emit snapshotChanged(snapshot_);
     if (generation != workspaceGeneration_) {
         return;
@@ -238,9 +239,11 @@ void GitService::refresh() {
                    return;
                }
                if (!completedNormally || exitCode != 0) {
+                   changeStatusFailed();
                    emit errorOccurred(QString::fromUtf8(error).trimmed());
                    return;
                }
+               changeStatusSettled();
                snapshot_ = git_parser::parseStatus(output, root, !runner_);
                emit snapshotChanged(snapshot_);
            });

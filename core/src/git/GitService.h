@@ -2,6 +2,7 @@
 
 #include "git/GitTypes.h"
 
+#include <QDeadlineTimer>
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QStringList>
@@ -40,6 +41,8 @@ class GitService final : public QObject {
     void discardFile(const QString& filePath);
     void commitStaged(const QString& message);
     [[nodiscard]] bool mutationRunning() const { return mutationRunning_; }
+    // The status after a change could not be read, so the snapshot may still show the old state.
+    [[nodiscard]] bool statusOutdated() const { return statusOutdated_; }
     void requestDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     // The staged copy of a file, which the editor's change bars compare with. Answers with
     // baseContentReady: a new file Git does not track yet has an empty base, and a file outside
@@ -54,6 +57,7 @@ class GitService final : public QObject {
     void baseContentReady(const QString& filePath, bool hasBase, const QByteArray& content);
     void mutationRunningChanged(bool running);
     void mutationFinished(const QString& operation, bool ok, const QString& error);
+    void statusOutdatedChanged(bool outdated);
     void errorOccurred(const QString& message);
 
   private:
@@ -67,7 +71,16 @@ class GitService final : public QObject {
     void watchGitState();
     void mutateFile(const QString& filePath, bool stage);
     void runMutation(const QString& operation, const QStringList& arguments);
+    // Reads the status a change leaves behind. A failed read is tried again a few times, then
+    // statusOutdated() stays set until a refresh succeeds.
+    void refreshAfterChange();
+    void changeStatusFailed();
+    void changeStatusSettled();
     bool mutationRunning_{false};
+    bool changeStatusPending_{false};
+    int changeStatusRetries_{0};
+    QDeadlineTimer changeStatusDeadline_;
+    bool statusOutdated_{false};
 
     Runner runner_;
     QString gitExecutable_;

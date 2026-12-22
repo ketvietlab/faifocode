@@ -21,6 +21,12 @@ void GitChangesPanel::createCommitControls(QVBoxLayout* layout) {
         new faifo::Banner(faifo::BannerTone::Danger, tr("Git action failed"), {}, controls);
     mutationNotice_->hide();
     column->addWidget(mutationNotice_);
+    outdatedNotice_ =
+        new faifo::Banner(faifo::BannerTone::Warning, tr("Files may be out of date"),
+                          tr("Git status could not be read. Refresh to try again."), controls);
+    outdatedNotice_->setObjectName(QStringLiteral("gitStatusOutdated"));
+    outdatedNotice_->hide();
+    column->addWidget(outdatedNotice_);
     layout->addWidget(controls);
     connect(commitMessage_, &QLineEdit::textChanged, this, &GitChangesPanel::updateCommitEnabled);
     connect(commitButton_, &QAbstractButton::clicked, this,
@@ -49,4 +55,5 @@ void GitChangesPanel::mutationFinished(const QString& operation, bool ok, const 
         faifo::Toast::showMessage(this, tr("Staged changes committed"));
     }
 }
+void GitChangesPanel::setStatusOutdated(bool outdated) { outdatedNotice_->setVisible(outdated); }
 } // namespace faifocode

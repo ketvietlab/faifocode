@@ -204,6 +204,9 @@ GitChangesPanel* MainWindow::ensureGitChanges() {
             &GitChangesPanel::setMutationRunning);
     connect(git_, &GitService::mutationFinished, gitChanges_, &GitChangesPanel::mutationFinished);
     gitChanges_->setMutationRunning(git_->mutationRunning());
+    connect(git_, &GitService::statusOutdatedChanged, gitChanges_,
+            &GitChangesPanel::setStatusOutdated);
+    gitChanges_->setStatusOutdated(git_->statusOutdated());
     connect(gitChanges_, &GitChangesPanel::hideRequested, this, [this] {
         if (conversationView() == conversation_view::View::Git)
             showConversationView(conversation_view::View::Chat);

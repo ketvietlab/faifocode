@@ -897,6 +897,10 @@ binary index content and staging and committing in a temporary repository.
 while the refreshes of two windows hold every slot (real Git behind a script that
 delays reads), a connection that closes with a commit waiting, order around a change,
 the four-command limit, the wait against the client's time, a full queue and shutdown.
+`GitParserTest` fails the status after a successful stage (busy and unanswered, with
+and without the machine's change notice) and checks that the list catches up, that the
+tries end and that the panel's notice is then set; `GitChangesPanelTest` renders the
+notice (`FAIFOCODE_GIT_OUTDATED_CAPTURE=<folder>` saves it).
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
 The paired Control v2 fixture sends authenticated file requests after an owner
