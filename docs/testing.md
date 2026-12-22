@@ -827,7 +827,10 @@ tests and requires no provider account or display. The new focused targets are
 `faifocode_owner_workspace_files_tests` (ADR 0144 phase 3 `fs.*`: list, stat, read,
 write against an expected SHA-256 and without replacing, rename and folders in a registered
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused; the
-hosted route refused and `fs/1` advertised), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
+hosted route refused and `fs/1` advertised), `faifocode_owner_workspace_search_tests`
+(`search.*`: ignore rules, globs and match options, a repeated page or start, every
+limit, cancelling, a forgotten search, 60,000 files, links and unregistered folders
+refused, the hosted route refused), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
 credential admission/preservation/repair at daemon startup and client hello,
 isolated real daemon/CLI, SIGTERM), `faifocode_device_authorization_tests` (PKCE, polling,
 cancellation and expiry) and `faifocode_remote_control_client_tests` (host/client
@@ -867,7 +870,10 @@ to `MachineWindows`: picking the machine in a This Mac window opens the
 machine's own window, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
-View show the SSH checkout, diff the saved file, stage it and commit the index. Add
+View show the SSH checkout, diff the saved file, stage it and commit the index. Search
+finds saved files and a tab's unsaved text with each option and opens a match at its
+line, Replace All saves on the machine and names a file it could not save, Quick Open
+opens a listed file, and another folder or a stopped daemon drops the results. Add
 repository registers a checkout on the machine (and keeps the dialog for a
 folder that is not a checkout's root), and which closes when Connections
 removes the machine.
@@ -878,7 +884,7 @@ binary index content and staging and committing in a temporary repository.
 two machines the same pathname and checks the actual local file and index.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
-refusal of `fs.write` and `git.run`.
+refusal of `fs.write`, `git.run` and `search.start`.
 
 `faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's

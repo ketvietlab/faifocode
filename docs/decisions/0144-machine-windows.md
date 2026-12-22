@@ -140,7 +140,22 @@ used only where a window sets one, instead of wrapping the local path.
   20 seconds) with user input held, so the save and close prompts keep their
   synchronous shape.
 - **Limits.** Files up to 512 KiB open and save, inside the 1 MiB frame.
-- **Deferred.** Watch, Search, Quick Open, the image view and a file's Git
+- **Search and Quick Open.** The Search panel and Spotlight take their files and
+  matches from the machine's daemon (`search/1`). The daemon runs core's own
+  listing and matching, so ignore rules, globs, case, whole word and regular
+  expressions give the results they give on This Mac. These are operations of
+  their own rather than part of `WorkspaceFileSystem`: one search answers in
+  pages, stops at limits and can be cancelled. A file open in a tab is searched
+  in the tab's text. Another folder, a new search or a lost connection drops what
+  is still arriving. An older daemon is reported as needing an update.
+- **Replace All.** A file open in a tab changes in the editor. Every other file is
+  read and saved like an editor save, against the SHA-256 of what was read, so a
+  file changed meanwhile, or one over the size limit, is listed with the reason
+  and left alone. Incomplete results keep the button off.
+- **Go to Definition.** It looks a name up in the open file, then through the
+  machine's search. The language server, the symbol index and file references
+  read This Mac's disk and are not used.
+- **Deferred.** Watch, the image view and a file's Git
   status stay for a later slice. Until watch exists, the Explorer lists again
   after the window's own operations and on Refresh, and a file changed on the
   machine is noticed when the editor checks it on focus or save.

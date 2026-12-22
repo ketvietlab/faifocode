@@ -306,7 +306,7 @@ class OwnerWorkspaceSearchTest final : public QObject {
     }
 
     void listsALargeRepository() {
-        // Paths come from the index, so a hundred thousand of them need few files on disk.
+        // More files than a search lists unless asked for all of them.
         constexpr int count = 60'000;
         QDir folder(root_);
         for (int part = 0; part < count / 1000; ++part) {
