@@ -817,7 +817,8 @@ class TurnAcceptanceTest final : public QObject {
             QCOMPARE(journal.attachment(seed.id, 1, attachmentId).status, QString("ready"));
             QFile log(providerLog);
             QVERIFY(log.open(QIODevice::ReadOnly));
-            for (const auto& line : log.readAll().split('\n'))
+            // The fake writes text mode, so its lines end in CRLF on Windows.
+            for (const auto& line : log.readAll().replace("\r\n", "\n").split('\n'))
                 if (line.startsWith("image:"))
                     imagePath = QString::fromUtf8(line.mid(6));
             QFile image(imagePath);

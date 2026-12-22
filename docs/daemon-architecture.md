@@ -691,6 +691,10 @@ after rehashing stat-dirty files even with optional locks off. As a result, Git 
 Remote worktree creation uses the same environment with fsmonitor off. Its
 checkout still runs the repository's hooks and filters, just as
 `git worktree add` does on this machine.
+The daemon adds one worktree to a repository at a time (`WorktreeAddition`), whether for a
+phone, a team's task or leader, or an agent job: an add reads every registered worktree, and
+git fails on an entry another add has half written. A git started outside the daemon can still
+meet one.
 A redelivered `session.create` (its acknowledgement was lost) answers with the
 result the first attempt journaled instead of running git again, so the phone
 never sees `branch_exists` for a conversation that started. Paired devices can
@@ -802,6 +806,54 @@ paths are listed and writes are allowed.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
 
+### Terminals of a Linux machine
+
+The daemon of a Linux host runs shells for a machine window
+([decision](decisions/2026-12-22-linux-machine-terminal.md)). `TerminalHost`
+(apps/daemon/src/terminal) owns the sessions, `HostShell` the PTY and the
+processes in it, and `TerminalHistory` the output that is kept. Hello offers
+`pty/1` on Linux only, and no window uses it yet. The operations are accepted
+only on the local socket, like `fs.*`: Control v2 gets `forbidden`, and a daemon
+on another system answers `unsupported`.
+
+| Request | Payload | Reply |
+| --- | --- | --- |
+| `pty.open` | `path`, `rows`, `columns` | The attach reply and `shell_integration` (`none`) |
+| `pty.attach` | `terminal_id`; optional `offset`, `rows` with `columns`, `previous_attachment_id`, `take_over` | `attachment_id`, `reset`, `offset`, `live_offset`, `input_offset`, `paste_open`, `rows`, `columns`, `path`, `shell`, `no_new_privileges` |
+| `pty.write` | `terminal_id`, `attachment_id`, `offset`, `data` (base64) | `input_offset`, also when refused |
+| `pty.ack` | `terminal_id`, `attachment_id`, `offset` | |
+| `pty.resize` | `terminal_id`, `attachment_id`, `rows`, `columns` | |
+| `pty.detach` | `terminal_id`, `attachment_id` | |
+| `pty.close` | `terminal_id` | Sent when the shell and its processes have ended |
+| `pty.list` | | `terminals`: `terminal_id`, `path`, `shell`, `started_at`, `attached`, `rows`, `columns`, `state`, `program` or `exit_code` and `signal` |
+
+| Event, to the attached client only | Payload besides `terminal_id` and `attachment_id` |
+| --- | --- |
+| `pty.output` | `offset`, `rows`, `columns`, `data` (base64); a full replay starts with `reset`, `prologue` and `live_offset` |
+| `pty.exited` | `offset` where the output ends, `exit_code`, `signal` |
+| `pty.detached` | `reason`: `taken_over` or `closed` |
+
+- **Scope.** `path` must resolve inside a registered worktree. It is where the
+  shell starts, not a sandbox.
+- **Errors.** `not_found`, `not_attached`, `attached_elsewhere`, `session_limit`,
+  `start_failed`, `terminal_exited`, `input_gap`, `input_full`, `input_too_large`,
+  `invalid_grid`, `invalid_request`, and those of `fs.*` for `path`.
+- **Reconnecting.** A client sends the `offset` it has consumed and its previous
+  attachment id. It gets the missing bytes, or a full replay when they are no
+  longer kept.
+- **Limits.** 16 sessions, 1 MiB of output kept for each. Unacknowledged output
+  stops at 256 KiB for a session and 512 KiB for a connection. The sessions of a
+  connection send in turn, one event of at most 48 KiB at a time, and the one
+  that sent longest ago goes first.
+- **Ending.** Closing sends SIGHUP to the terminal's processes and SIGKILL two
+  seconds later, except to those that ignore SIGHUP (`nohup`) or left the
+  session (`setsid`, tmux). A detached terminal with no program running closes
+  after 24 hours.
+- **Updates.** `daemon.prepare_upgrade` and `daemon.stop_if_idle` answer
+  `daemon_busy` with `open_terminals` while a shell runs.
+- **Privacy.** The shell's environment is built from an allowlist. Input, output
+  and environment are never logged or written to disk.
+
 ## Target structure
 
 ```text
@@ -911,6 +963,29 @@ differs from macOS/Linux:
 - **Not available.** Managed background process jobs (`faifocode_job_executor`, cgroup/process
   group supervision) are POSIX-only. On Windows `ManagedTaskRuntime` refuses a `process` task with
   `containment_unavailable`; `NativeJobUnsupported.cpp` only lets the daemon link.
+
+## Background commands on Linux
+
+A managed `process` task needs capabilities the Linux machine's administrator supplies
+(ADR 0127). FaifoEngine checks them before it accepts each task and never lowers host policy
+or falls back to a weaker boundary:
+
+- FaifoEngine runs as an ordinary account, not root.
+- That account has a running systemd user manager. On a machine nobody stays signed in to,
+  `loginctl enable-linger <account>` keeps one running.
+- cgroup v2 is mounted with `nsdelegate`, offers `cgroup.kill`, and is delegated to the
+  account's user services.
+- The kernel lets FaifoEngine create user, mount, PID and cgroup namespaces. Ubuntu 23.10 and
+  later can restrict this through AppArmor while
+  `kernel.apparmor_restrict_unprivileged_userns` is 1. An AppArmor profile that grants
+  `userns` to `faifocode_job_executor` alone is narrower than turning the restriction off for
+  every program; the runner package installs one for its own copy
+  (`packaging/linux/runner/faifocode-job-executor.apparmor`).
+
+Otherwise the start is refused with `containment_unavailable`, no task is created, and `error`
+says which of these is missing, followed by the probe's diagnostic if the probe ran
+(`linuxAccountRefusal`, `linuxContainmentReason`). Agent and GitHub tasks do not need any of this, and a `process`
+task with `runs_on` needs it on the runner instead.
 
 ## Background job cleanup
 
@@ -1382,7 +1457,9 @@ a fake future version or kills an existing daemon as an uninstall fallback.
 
 The daemon owns schedules that send a prompt at a time or on a recurrence, including
 while the desktop window is closed. `daemon.hello` minor 1 advertises `schedules/1`
-now that the handlers below are registered.
+now that the handlers below are registered. The same response carries `time_zone`, the
+daemon host's IANA zone id, for a client on another computer (ADR 0144); a rule always
+names its own zone in `time_zone` and never falls back to the host's.
 The shared documents are `faifocode::schedule::Schedule` and `Run` in
 `modules/remote/src/Schedule.h`, which the desktop includes through `faifocode_remote`.
 Wire names are snake_case. A schedule keeps its last 50 runs.

@@ -1,4 +1,5 @@
 #include "agent/ConversationChangesPane.h"
+#include "agent/QmlViewLoader.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoTokens.h"
@@ -30,7 +31,7 @@ ConversationChangesPane::ConversationChangesPane(QWidget* parent)
     applyTheme();
     view_->rootContext()->setContextProperty(QStringLiteral("changesHost"), this);
     static_cast<void>(InterfaceUiFont::resolvedFamily());
-    view_->setSource(QUrl(QStringLiteral("qrc:/agent/ConversationChangesPane.qml")));
+    loadQmlView(view_, QUrl(QStringLiteral("qrc:/agent/ConversationChangesPane.qml")));
 }
 
 // The scene goes before this host, so no binding reads a destroyed changesHost.

@@ -1,4 +1,5 @@
 #include "FakeCodex.h"
+#include "LocalJobSupport.h"
 #include "providers/CodexAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runtime/ManagedTaskRuntime.h"
@@ -260,6 +261,7 @@ class ManagedTaskRemoteHostTest final : public QObject {
 
     // A task without runs_on never meets the port, and its replies have no remote fields.
     void aLocalTaskDoesNotTouchThePort() {
+        REQUIRE_LOCAL_JOBS();
         Host h;
         h.attach();
         const auto started = h.run("session.task.start", process(h.cwd));
@@ -558,6 +560,7 @@ class ManagedTaskRemoteHostTest final : public QObject {
 
     // get and list show containment_mode remote for a remote task; a local one keeps its own.
     void containmentModeIsRemoteOnlyForARemoteTask() {
+        REQUIRE_LOCAL_JOBS();
 #ifdef Q_OS_LINUX
         const QString local = "cgroup_v2";
 #else

@@ -3,6 +3,7 @@
 #include "FakeCursor.h"
 #include "LocalOwnerRequest.h"
 #include "TestPaths.h"
+#include "TestSymlink.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
@@ -1764,7 +1765,8 @@ class DaemonWorktreeContextTest final : public QObject {
         // The checkout moves to another volume and a link takes its old place.
         const auto after = f.directory.filePath("after-move");
         QVERIFY(QDir().rename(before, after));
-        QVERIFY(QFile::link(after, before));
+        const auto linked = faifocode::test::createSymlink(after, before, true);
+        QVERIFY2(linked.isEmpty(), qPrintable(linked));
         const auto resolved = QFileInfo(after).canonicalFilePath();
         QVERIFY(resolved != recorded);
         for (const auto& path : {resolved, recorded}) {

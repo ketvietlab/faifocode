@@ -2,6 +2,7 @@
 
 #include "FaifoCodeProductVersion.h"
 #include "control/ControlV2Client.h"
+#include "control/RelayAccess.h"
 #include "remote/AccountEntitlements.h"
 #include "remote/LinuxMachinesSection.h"
 #include "ssh/SshMachineBackend.h"
@@ -46,8 +47,22 @@ LinuxMachines::LinuxMachines(QObject* parent)
         syncEntitlement();
         emit changed();
     });
+    // The relay refused the account, or a rotated session names other entitlements: the Relay
+    // stops with the upgrade hint, or runs again.
+    connect(client_, &remote::ControlV2Client::entitlementsChanged, this, [this] {
+        const bool before = model_->relayEntitled();
+        syncEntitlement();
+        const bool now = model_->relayEntitled();
+        if (before != now)
+            emit notice(now ? tr("Relay access is back.") : remote::relayAccessHint(), !now);
+        emit changed();
+        if (now && !before)
+            refreshMachines();
+    });
     presence_->setInterval(60 * 1000);
     connect(presence_, &QTimer::timeout, this, [this] {
+        if (shown())
+            refreshAccess(5 * 60 * 1000);
         if (shown() && relay_ && relay_->enabled())
             refreshMachines();
         else if (shown())
@@ -75,8 +90,22 @@ void LinuxMachines::syncEntitlement() {
     // The Relay is Pro: entitled only when the signed-in session names it (D-4: fail closed).
     const bool entitled = client_->signedIn() && relayEntitled(client_->entitlements());
     model_->setRelayEntitled(entitled);
-    if (relay_)
+    if (!relay_)
+        return;
+    // A session that names its entitlements without the Relay has no access: what was still
+    // waiting ends. Signed out, it waits for the next sign-in.
+    if (!entitled && client_->signedIn() && client_->entitlements())
+        relay_->endAccess();
+    else
         relay_->setEnabled(entitled);
+}
+
+void LinuxMachines::refreshAccess(const qint64 minimumMilliseconds) {
+    if (!relay_ || loading_ || !client_->signedIn() || model_->relayEntitled() ||
+        (accessRefreshed_.isValid() && !accessRefreshed_.hasExpired(minimumMilliseconds)))
+        return;
+    accessRefreshed_.start();
+    client_->refreshEntitlements();
 }
 
 void LinuxMachines::attachRelayBackend(LinuxRelayMachines::LinkFactory links) {
@@ -122,6 +151,7 @@ void LinuxMachines::start() {
     // A refreshed session may have gained or lost the Relay entitlement.
     syncEntitlement();
     emit changed();
+    refreshAccess(10 * 1000);
     if (client_->signedIn())
         refreshMachines();
 }
@@ -166,7 +196,7 @@ void LinuxMachines::refreshMachines() {
             return;
         if (!error.isEmpty()) {
             loading_ = false;
-            emit notice(error, true);
+            emit notice(remote::relayErrorText(error), true);
             emit changed();
             return;
         }
