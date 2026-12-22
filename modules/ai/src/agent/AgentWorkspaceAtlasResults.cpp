@@ -1,19 +1,20 @@
 #include "agent/AgentWorkspaceView.h"
+#include "agent/TranscriptAtlasLinks.h"
+#include "agent/TranscriptNetworkPolicy.h"
 
 #include <QDir>
 #include <QFileInfo>
-#include <QUrl>
 
 namespace faifocode {
 QVariantMap AgentWorkspaceView::inspectAtlasResult(const QString& link) const {
-    const QUrl url(link);
     const auto unavailable = [](const QString& reason) {
         return QVariantMap{{"available", false}, {"error", reason}};
     };
-    if (!url.isValid() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment() ||
-        (!url.scheme().isEmpty() && !url.isLocalFile()))
+    const auto local = localLinkPath(link);
+    // A path on another machine is opened only when the conversation works on that share.
+    if (!local || !transcriptMayOpen(*local, executionPath()))
         return unavailable(tr("This is not a local Atlas manifest."));
-    const QString path = url.isLocalFile() ? url.toLocalFile() : url.path();
+    const QString path = *local;
     if (!path.endsWith(".ketatlas/atlas.json"))
         return unavailable(tr("This is not an Atlas manifest."));
     if (executionContextSwitched_ && QDir::isRelativePath(path))

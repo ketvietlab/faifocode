@@ -45,6 +45,15 @@ bool namesAnotherMachine(const QUrl& url) {
     return url.isLocalFile() && (!url.host().isEmpty() || namesAnotherMachine(url.toLocalFile()));
 }
 
+bool isDrivePath(QStringView path) {
+    if (path.size() < 3 || path.at(1) != u':')
+        return false;
+    const char16_t letter = path.at(0).toLower().unicode();
+    const char16_t separator = path.at(2).unicode();
+    return letter >= u'a' && letter <= u'z' && (separator == u'/' || separator == u'\\') &&
+           !path.sliced(2).startsWith(QLatin1String("//"));
+}
+
 bool transcriptMayOpen(const QString& path, const QString& worktree) {
     if (!namesAnotherMachine(path))
         return true;
