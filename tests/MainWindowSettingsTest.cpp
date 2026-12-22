@@ -826,7 +826,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     // is missing and the ones after it move up by one; macOS and Linux keep it.
     const bool hasComputerUse = faifocode::computer_tools::isSupportedOnThisPlatform();
     const int afterComputer = hasComputerUse ? 0 : -1;
-    QCOMPARE(settingsNavigation->count(), 10 + afterComputer);
+    QCOMPARE(settingsNavigation->count(), 11 + afterComputer);
     for (int row = 0; row < settingsNavigation->count(); ++row) {
         const auto* item = settingsNavigation->item(row);
         QVERIFY(item->data(Qt::UserRole).toString() != QStringLiteral("agent-models"));
@@ -835,7 +835,7 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     }
     QVERIFY(settingsPage->findChild<faifocode::SettingsRunnersPage*>() == nullptr);
     QVERIFY(actionWithText(window, QStringLiteral("Runners")) == nullptr);
-    QCOMPARE(settingsNavigation->item(8 + afterComputer)->data(Qt::UserRole).toString(),
+    QCOMPARE(settingsNavigation->item(9 + afterComputer)->data(Qt::UserRole).toString(),
              QStringLiteral("storage"));
     auto* storageShortcut =
         activity->findChild<QAbstractButton*>(QStringLiteral("sidebarStorageSettings"));
@@ -843,13 +843,13 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     storageShortcut->click();
     QTRY_VERIFY(
         settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceStorage"))->isVisible());
-    QCOMPARE(settingsNavigation->item(9 + afterComputer)->data(Qt::UserRole).toString(),
+    QCOMPARE(settingsNavigation->item(10 + afterComputer)->data(Qt::UserRole).toString(),
              QStringLiteral("updates"));
     // Teams follows Account & devices.
-    QCOMPARE(settingsNavigation->item(3)->data(Qt::UserRole).toString(), QStringLiteral("teams"));
-    QCOMPARE(settingsNavigation->item(3)->text(), QStringLiteral("Teams"));
-    QCOMPARE(settingsNavigation->item(4)->data(Qt::UserRole).toString(), QStringLiteral("browser"));
-    QCOMPARE(settingsNavigation->item(4)->text(), QStringLiteral("Browser"));
+    QCOMPARE(settingsNavigation->item(4)->data(Qt::UserRole).toString(), QStringLiteral("teams"));
+    QCOMPARE(settingsNavigation->item(4)->text(), QStringLiteral("Teams"));
+    QCOMPARE(settingsNavigation->item(5)->data(Qt::UserRole).toString(), QStringLiteral("browser"));
+    QCOMPARE(settingsNavigation->item(5)->text(), QStringLiteral("Browser"));
     settingsPage->showSection(QStringLiteral("teams"));
     QTRY_VERIFY(
         settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceTeams"))->isVisible());
@@ -861,18 +861,18 @@ void MainWindowSettingsTest::settingsUsesWorkspacePage() {
     auto* computerPage =
         settingsPage->findChild<QWidget*>(QStringLiteral("settingsWorkspaceComputer"));
     if (hasComputerUse) {
-        QCOMPARE(settingsNavigation->item(5)->data(Qt::UserRole).toString(),
+        QCOMPARE(settingsNavigation->item(6)->data(Qt::UserRole).toString(),
                  QStringLiteral("computer"));
-        QCOMPARE(settingsNavigation->item(5)->text(), QStringLiteral("Computer use"));
+        QCOMPARE(settingsNavigation->item(6)->text(), QStringLiteral("Computer use"));
         QVERIFY(computerPage != nullptr);
     } else {
         QVERIFY(computerPage == nullptr);
     }
-    const int providersRow = 6 + afterComputer;
+    const int providersRow = 7 + afterComputer;
     QCOMPARE(settingsNavigation->item(providersRow)->data(Qt::UserRole).toString(),
              QStringLiteral("providers"));
     if (hasComputerUse) {
-        settingsNavigation->setCurrentRow(5);
+        settingsNavigation->setCurrentRow(6);
         QTRY_VERIFY(computerPage->isVisible());
     }
     auto* providersPage =

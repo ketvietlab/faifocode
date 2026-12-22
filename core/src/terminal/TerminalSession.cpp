@@ -1,5 +1,7 @@
 #include "terminal/TerminalSession.h"
 
+#include "terminal/PasteGuard.h"
+
 #include <QDir>
 #include <QTimer>
 
@@ -160,12 +162,22 @@ void TerminalSession::sendBytes(const QByteArray& bytes) {
 }
 
 void TerminalSession::sendPaste(const QString& text) {
-    if (text.isEmpty()) {
+    const QString safe = paste_guard::withoutControlCharacters(text);
+    if (safe.isEmpty()) {
         return;
     }
     vterm_keyboard_start_paste(terminal_);
-    sendBytes(text.toUtf8());
+    sendBytes(safe.toUtf8());
     vterm_keyboard_end_paste(terminal_);
+}
+
+bool TerminalSession::bracketedPasteEnabled() {
+    // libvterm keeps the mode to itself, but opens a paste with a marker only when it is on.
+    QByteArray marker;
+    capturedOutput_ = &marker;
+    vterm_keyboard_start_paste(terminal_);
+    capturedOutput_ = nullptr;
+    return !marker.isEmpty();
 }
 
 void TerminalSession::sendMouseMove(const int row, const int column,
@@ -273,6 +285,10 @@ void TerminalSession::convertColorToRgb(VTermColor& color) const {
 
 void TerminalSession::outputCallback(const char* bytes, const size_t length, void* user) {
     auto* session = static_cast<TerminalSession*>(user);
+    if (session->capturedOutput_ != nullptr) {
+        session->capturedOutput_->append(bytes, static_cast<qsizetype>(length));
+        return;
+    }
     const QByteArray output(bytes, static_cast<qsizetype>(length));
     emit session->inputGenerated(output);
     session->process_.send(output);
