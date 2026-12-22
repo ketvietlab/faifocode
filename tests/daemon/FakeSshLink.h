@@ -70,6 +70,11 @@ class FakeDaemon final : public QObject {
                        {{"ok", true},
                         {"workspaces",
                          QJsonArray{QJsonObject{{"path", "/home/dev/app"}, {"available", true}}}}});
+            else if (unknownOperations.contains(type))
+                answer(socket, request,
+                       {{"ok", false},
+                        {"error_code", "unknown_operation"},
+                        {"error_message", "Unknown operation."}});
             else
                 answer(socket, request, {{"ok", true}});
         }
@@ -96,6 +101,8 @@ class FakeDaemon final : public QObject {
     QString fingerprint{"daemon-key-A"};
     QStringList features{"daemon.host_identity/1"};
     QStringList capabilities;
+    // What an older daemon does not know.
+    QStringList unknownOperations;
     QStringList requests;
     QList<QJsonObject> payloads;
     int hellos{0};

@@ -37,6 +37,10 @@ class Checkout final {
             return;
         gh.write(R"sh(#!/bin/sh
 dir="$(dirname "$0")"
+if [ -f "$dir/refusal" ]; then
+  cat "$dir/refusal" >&2
+  exit "$(cat "$dir/refusal-code")"
+fi
 case "$1 $2" in
   'pr list') cat "$dir/list.json" ;;
   'pr view') cat "$dir/view-${3##*/}.json" ;;
@@ -74,6 +78,19 @@ esac
 
     // GitHub does not say which pull requests the branch has.
     void unlist() { QFile::remove(directory_.filePath("list.json")); }
+
+    // gh answers nothing and exits with `code`, saying `text`; 0 lets it answer again.
+    void refuse(const int code, const QByteArray& text = {}) {
+        QFile::remove(directory_.filePath("refusal"));
+        if (code == 0)
+            return;
+        for (const auto& [name, bytes] :
+             {std::pair{"refusal-code", QByteArray::number(code)}, std::pair{"refusal", text}}) {
+            QFile file(directory_.filePath(name));
+            if (file.open(QIODevice::WriteOnly))
+                file.write(bytes);
+        }
+    }
 
     // What the batch says of #4 at a commit.
     void review(const QString& commit, const QString& mergeable,

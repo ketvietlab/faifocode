@@ -244,6 +244,40 @@ class PullRequestFactsTest final : public QObject {
 #endif
     }
 
+    // The window can say what to do on this machine only when gh itself is the reason. Its own
+    // words never leave the daemon.
+    void aSignedOutGhIsNamed() {
+#ifdef Q_OS_WIN
+        QSKIP("The GitHub fixture is a POSIX shell script.");
+#else
+        using namespace workspace_pull_requests;
+        Checkout checkout;
+        checkout.list({4});
+        checkout.review(checkout.head, "MERGEABLE");
+        const auto known = settleRead({}, checkout.read());
+        QVERIFY(!known.contains("reason"));
+
+        checkout.refuse(4, "To get started with GitHub CLI, please run:  gh auth login\n");
+        const auto signedOut = checkout.read();
+        QCOMPARE(signedOut.value("freshness").toString(), QStringLiteral("unavailable"));
+        QCOMPARE(signedOut.value("reason").toString(), QStringLiteral("gh_signed_out"));
+        // The rows read before stay, with the reason.
+        const auto kept = settleRead(known, signedOut);
+        QCOMPARE(numbersOf(kept), QList<int>{4});
+        QCOMPARE(kept.value("freshness").toString(), QStringLiteral("stale"));
+        QCOMPARE(kept.value("reason").toString(), QStringLiteral("gh_signed_out"));
+        QVERIFY(!sameFacts(known, kept));
+
+        checkout.refuse(1, "HTTP 401: Bad credentials (https://api.github.com/graphql)\n");
+        QCOMPARE(checkout.read().value("reason").toString(), QStringLiteral("gh_signed_out"));
+        checkout.refuse(1, "error connecting to api.github.com\n");
+        QVERIFY(!checkout.read().contains("reason"));
+
+        checkout.refuse(0);
+        QVERIFY(!settleRead(kept, checkout.read()).contains("reason"));
+#endif
+    }
+
     // The branch has two pull requests and one could not be read: its verified row stays, as
     // stale, until GitHub says that the checkout no longer has it.
     void aCheckoutKeepsThePullRequestItCouldNotRead() {

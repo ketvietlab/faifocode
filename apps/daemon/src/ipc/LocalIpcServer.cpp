@@ -19,6 +19,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QStandardPaths>
+#include <QTimeZone>
 #include <QTimer>
 #include <QUuid>
 #include <QVersionNumber>
@@ -337,6 +338,10 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame)
                  QStringLiteral("media.local_store")}}};
         if (!hostKeyFingerprint.isEmpty())
             hello.insert(QStringLiteral("host_key_fingerprint"), hostKeyFingerprint);
+        // ADR 0144: a machine window compares it with its own computer's zone.
+        if (minor >= 1)
+            hello.insert(QStringLiteral("time_zone"),
+                         QString::fromUtf8(QTimeZone::systemTimeZoneId()));
         send(socket, protocol::response(request, hello));
         return;
     }

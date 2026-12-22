@@ -32,6 +32,19 @@ class ScheduleClient final : public QObject {
     void setTransport(Transport transport);
     void setAvailable(bool available);
     [[nodiscard]] bool isAvailable() const noexcept { return available_; }
+    // Not available, and why. `keepList` leaves the last list readable while the connection is
+    // away (ADR 0119 "Connection states"); nothing in it can be changed until it is back.
+    void setUnavailable(const QString& reason, bool keepList);
+    [[nodiscard]] QString unavailableReason() const;
+
+    // The Linux machine whose schedules these are (ADR 0144) and its IANA time zone, empty when
+    // its daemon does not say. Unset, they are this computer's.
+    void setMachine(const QString& name, const QString& timeZone);
+    [[nodiscard]] QString machineName() const { return machineName_; }
+    [[nodiscard]] QString machineTimeZone() const { return machineTimeZone_; }
+    // Whether a time needs its zone beside it: the machine's zone is not known to be this
+    // computer's.
+    [[nodiscard]] bool namesTimeZones() const;
 
     void refresh();
     void applyEvent(const QString& type, const QJsonObject& payload);
@@ -67,6 +80,9 @@ class ScheduleClient final : public QObject {
 
     Transport transport_;
     bool available_{false};
+    QString unavailableReason_;
+    QString machineName_;
+    QString machineTimeZone_;
     int listRequest_{0};
     QString listError_;
     QHash<QString, schedule::Schedule> schedules_;

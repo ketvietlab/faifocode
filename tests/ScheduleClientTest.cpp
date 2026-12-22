@@ -2,6 +2,7 @@
 #include "schedules/ScheduleRules.h"
 
 #include <QJsonArray>
+#include <QTimeZone>
 #include <QtTest>
 
 using namespace faifocode;
@@ -79,6 +80,8 @@ class ScheduleClientTest final : public QObject {
     void teamStartUpdateKeepsTheTargetAndClearsThePrompt();
     void leavesAnUnknownRuleUntouched();
     void readsTheOldZoneKeyAndWritesTheDaemons();
+    void namesTheZoneOfAMachineInAnotherOne();
+    void aLostMachineKeepsItsListReadOnly();
     void eventsUpdateTheCacheWithoutAnotherList();
     void pagesRunsAndIgnoresADuplicateEvent();
     void notImplementedLeavesTheScheduleInPlace();
@@ -175,6 +178,57 @@ void ScheduleClientTest::readsTheOldZoneKeyAndWritesTheDaemons() {
                  .value(QStringLiteral("rule"))
                  .toString(),
              written);
+}
+
+void ScheduleClientTest::namesTheZoneOfAMachineInAnotherOne() {
+    const QString here = QString::fromUtf8(QTimeZone::systemTimeZoneId());
+    ScheduleClient client;
+    QVERIFY(!client.namesTimeZones());
+    client.setMachine(QStringLiteral("build"), here);
+    QVERIFY(!client.namesTimeZones());
+    client.setMachine(QStringLiteral("build"), here == QStringLiteral("Asia/Tokyo")
+                                                   ? QStringLiteral("Europe/Paris")
+                                                   : QStringLiteral("Asia/Tokyo"));
+    QVERIFY(client.namesTimeZones());
+    // An older daemon does not say its zone, so each time says its own.
+    client.setMachine(QStringLiteral("build"), {});
+    QVERIFY(client.namesTimeZones());
+
+    const QString iso = QStringLiteral("2026-11-14T23:30:00Z");
+    QCOMPARE(scheduleWhenLabel(iso, QStringLiteral("Asia/Tokyo")), QStringLiteral("15/11 08:30"));
+    QCOMPARE(scheduleWhenLabel(iso, QStringLiteral("Asia/Tokyo"), true),
+             QStringLiteral("15/11 08:30 (GMT+9)"));
+    // The offset is the one in force at that time, not today's.
+    QCOMPARE(scheduleWhenLabel(QStringLiteral("2026-07-14T06:00:00Z"),
+                               QStringLiteral("Europe/Paris"), true),
+             QStringLiteral("14/07 08:00 (GMT+2)"));
+}
+
+void ScheduleClientTest::aLostMachineKeepsItsListReadOnly() {
+    ScheduleClient client;
+    int requests = 0;
+    client.setTransport([&](const QString&, const QJsonObject&, ScheduleClient::Reply reply) {
+        ++requests;
+        reply({{QStringLiteral("ok"), true},
+               {QStringLiteral("schedules"), QJsonArray{conversationSchedule()}}},
+              {});
+    });
+    client.setAvailable(true);
+    QCOMPARE(client.schedules().size(), 1);
+
+    client.setUnavailable(QStringLiteral("build is not connected."), true);
+    QCOMPARE(client.schedules().size(), 1);
+    const int before = requests;
+    QString refused;
+    client.request(QStringLiteral("schedule.delete"), {},
+                   [&](const QJsonObject&, const QString& error) { refused = error; });
+    QCOMPARE(refused, QStringLiteral("build is not connected."));
+    QCOMPARE(requests, before);
+
+    client.setAvailable(true);
+    QVERIFY(requests > before);
+    client.setUnavailable(QStringLiteral("Update FaifoEngine on this machine."), false);
+    QVERIFY(client.schedules().isEmpty());
 }
 
 void ScheduleClientTest::eventsUpdateTheCacheWithoutAnotherList() {

@@ -54,9 +54,15 @@ struct EditIssue final {
 // `createdBy` is "user" or a conversation id. A conversation target then reads
 // "#8116" or "#8116 · agent-created", matching the schedules mock.
 [[nodiscard]] QString scheduleTargetLabel(const QJsonObject& target, const QString& createdBy = {});
-[[nodiscard]] QString scheduleWhenLabel(const QString& iso, const QString& timezone);
-[[nodiscard]] QString scheduleRunLabel(const QJsonObject& run);
-[[nodiscard]] QString scheduleLastLabel(const QJsonObject& schedule, const QJsonObject& latestRun);
+// "Asia/Ho_Chi_Minh (GMT+7)".
+[[nodiscard]] QString scheduleZoneLabel(const QString& timezone);
+// The time in `timezone`. `nameZone` adds that zone's offset: "14/11 08:00 (GMT+7)".
+[[nodiscard]] QString scheduleWhenLabel(const QString& iso, const QString& timezone,
+                                        bool nameZone = false);
+[[nodiscard]] QString scheduleRunLabel(const QJsonObject& run, const QString& timezone = {},
+                                       bool nameZone = false);
+[[nodiscard]] QString scheduleLastLabel(const QJsonObject& schedule, const QJsonObject& latestRun,
+                                        bool nameZone = false);
 [[nodiscard]] QString scheduleCreatedByLabel(const QString& createdBy);
 [[nodiscard]] QString scheduleBusyLabel(const QString& policy);
 [[nodiscard]] QString scheduleMissedLabel(const QString& policy);

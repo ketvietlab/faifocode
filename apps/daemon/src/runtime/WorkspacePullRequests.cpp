@@ -22,6 +22,7 @@ namespace faifocode::daemon::workspace_pull_requests {
 namespace {
 
 constexpr qsizetype maxDiscoveryOutput = 128 * 1024;
+constexpr qsizetype maxDiscoveryErrors = 4 * 1024;
 constexpr int lookupMs = 5000;
 constexpr int readMs = 12000;
 // Marks a snapshot whose last full read did not get every review, conflict and comment: the ones it
@@ -31,6 +32,10 @@ constexpr QLatin1String partialFacts("partial_facts");
 constexpr QLatin1String checksVerified("checks_verified");
 // The linked pull requests a `stale` snapshot has no row of: they are not read, not gone.
 constexpr QLatin1String unansweredLinks("unanswered");
+// Why GitHub could not be asked, when the user can fix it on this machine.
+constexpr QLatin1String unavailableReason("reason");
+const auto ghMissing = QStringLiteral("gh_missing");
+const auto ghSignedOut = QStringLiteral("gh_signed_out");
 // The commit a conversation's checkout was at when it was read.
 constexpr QLatin1String checkoutHead("head_commit");
 
@@ -138,8 +143,13 @@ QString ciState(const teams::PullRequestFact& fact, qint64 number) {
     return QStringLiteral("unknown");
 }
 
+// gh exits with 4 when nobody is signed in; a token GitHub refuses is an ordinary error (401).
+bool saysSignedOut(const int exitCode, const QByteArray& errors) {
+    return exitCode == 4 || errors.contains("HTTP 401") || errors.contains("gh auth login");
+}
+
 std::optional<QList<Link>> discover(const QString& checkout, const std::atomic_bool* cancelled,
-                                    const QString& program) {
+                                    const QString& program, QString* reason) {
     const auto origin = team_pull_requests::pinnedRepository(checkout);
     const QString repo = origin.value("repository").toString();
     if (origin.value("host").toString() != QStringLiteral("github.com") || repo.isEmpty())
@@ -149,22 +159,28 @@ std::optional<QList<Link>> discover(const QString& checkout, const std::atomic_b
     if (!branch || !head || !validHead(head->trimmed()))
         return std::nullopt;
     const QString tool = program.isEmpty() ? team_pull_requests::findGh() : program;
+    if (tool.isEmpty())
+        *reason = ghMissing;
     if (tool.isEmpty() || (cancelled && cancelled->load()))
         return std::nullopt;
     QProcess process;
     process.setWorkingDirectory(checkout);
     process.setProcessEnvironment(team_pull_requests::ghEnvironment());
-    process.setStandardErrorFile(QProcess::nullDevice());
     process.start(tool, {"pr", "list", "--repo", QStringLiteral("github.com/") + repo, "--head",
                          branch->trimmed(), "--state", "all", "--limit", "25", "--json",
                          "url,headRefName,headRefOid,baseRefName,isCrossRepository"});
     QElapsedTimer clock;
     clock.start();
     QByteArray output;
+    QByteArray errors;
+    const auto readErrors = [&process, &errors] {
+        errors += process.readAllStandardError().left(maxDiscoveryErrors - errors.size());
+    };
     while (process.state() != QProcess::NotRunning && clock.elapsed() < lookupMs &&
            !(cancelled && cancelled->load())) {
         process.waitForFinished(100);
         output += process.readAllStandardOutput();
+        readErrors();
         if (output.size() > maxDiscoveryOutput)
             break;
     }
@@ -174,6 +190,10 @@ std::optional<QList<Link>> discover(const QString& checkout, const std::atomic_b
         return std::nullopt;
     }
     output += process.readAllStandardOutput();
+    readErrors();
+    if (process.exitStatus() == QProcess::NormalExit && process.exitCode() != 0 &&
+        saysSignedOut(process.exitCode(), errors))
+        *reason = ghSignedOut;
     if (output.size() > maxDiscoveryOutput || process.exitStatus() != QProcess::NormalExit ||
         process.exitCode() != 0)
         return std::nullopt;
@@ -245,9 +265,14 @@ QList<Link> pinLinks(const QList<Link>& links) {
 QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_bool* cancelled,
                  const QString& program) {
     if (!checkout.isEmpty()) {
-        const auto discovered = discover(checkout, cancelled, program);
-        if (!discovered)
-            return withoutRows(QStringLiteral("unavailable"), headOf(checkout));
+        QString reason;
+        const auto discovered = discover(checkout, cancelled, program, &reason);
+        if (!discovered) {
+            auto snapshot = withoutRows(QStringLiteral("unavailable"), headOf(checkout));
+            if (!reason.isEmpty())
+                snapshot.insert(unavailableReason, reason);
+            return snapshot;
+        }
         links = *discovered;
     }
 
@@ -312,6 +337,8 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
         snapshot.insert(checksVerified, true);
     if (!head.isEmpty())
         snapshot.insert(checkoutHead, head);
+    if (missing && program.isEmpty() && team_pull_requests::findGh().isEmpty())
+        snapshot.insert(unavailableReason, ghMissing);
     // A checkout's link that was answered and has no row ended: it no longer matches. A team's
     // is recorded on a task and stays linked.
     if (missing) {
@@ -480,6 +507,8 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
 
     auto result = snapshot;
     result.insert("rows", merged);
+    if (!rows.isEmpty()) // GitHub answered, so gh works again.
+        result.remove(unavailableReason);
     const auto shown = rowKeys(merged);
     const auto left = namedLinks(
         links, [&shown](const QString&, const QString& key) { return !shown.contains(key); });
