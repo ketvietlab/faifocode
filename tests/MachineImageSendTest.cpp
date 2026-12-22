@@ -13,6 +13,7 @@
 #include <QClipboard>
 #include <QDateTime>
 #include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
@@ -96,7 +97,11 @@ struct Machine {
         daemon.start(FAIFOCODE_TEST_DAEMON,
                      {"--socket", fixture.path("daemon.sock"), "--state",
                       fixture.path("data/daemon/journal.sqlite3"), "--token-file",
-                      fixture.path("local.token"), "--codex", fixture.path("fake-codex")});
+                      fixture.path("local.token"), "--codex", fixture.path("fake-codex"),
+                      // Nothing there, so no CLI or sidecar this computer has is ever run.
+                      "--claude", fixture.path("no-claude"), "--cursor", fixture.path("no-cursor"),
+                      "--copilot", fixture.path("no-copilot"), "--antigravity",
+                      fixture.path("no-antigravity")});
         if (!daemon.waitForStarted(5000) ||
             !QTest::qWaitFor(
                 [this] {
@@ -666,6 +671,92 @@ class MachineImageSendTest final : public QObject {
         QCOMPARE(machine.accepted->size(), 0);
         QCOMPARE(machine.turns(), 2);
         QVERIFY(machine.steeredImages().isEmpty());
+    }
+
+    // Guidance without images names its turn too. Refused, it stays in the composer with the
+    // reason shown, and the next Send guides the turn that runs now.
+    void textGuidanceForAReplacedTurnKeepsTheDraft() {
+        START(machine)
+        AgentSessionManager* manager = machine.manager.get();
+        AgentWorkspaceView view;
+        view.setActivePath(machine.worktree);
+        view.setAgentAvailable(true);
+        connect(
+            manager, &AgentSessionManager::conversationsChanged, &view,
+            [&view](const QString&, const QVariantList& items) { view.setConversations(items); });
+        connect(manager, &AgentSessionManager::sessionStateChanged, &view,
+                [&view](const QString&, const QString& title, const QString& status,
+                        const bool running) { view.setSessionState(title, status, running); });
+        connect(manager, &AgentSessionManager::steeringFinished, &view,
+                &AgentWorkspaceView::finishSteering);
+        connect(&view, &AgentWorkspaceView::steeringPromptSubmitted, manager,
+                [&](const QString& prompt, const QVariantList& attachments,
+                    const QString& displayText) {
+                    manager->steerPrompt(machine.worktree, prompt, attachments, displayText);
+                });
+        view.setConversations(manager->conversations(machine.worktree));
+        view.resize(1000, 700);
+        view.show();
+        QTRY_VERIFY(view.quickView()->rootObject());
+        auto* root = view.quickView()->rootObject();
+        auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
+        QVERIFY(prompt);
+        const auto typed = [&] { return prompt->property("text").toString(); };
+        const auto guided = [&](const QByteArray& words) {
+            for (const QByteArray& line :
+                 readFile(machine.fixture.path("provider.log")).split('\n'))
+                if (line.startsWith("steer-input:") && line.contains(words))
+                    return true;
+            return false;
+        };
+        machine.send("hang-until-stopped", {});
+        QTRY_COMPARE_WITH_TIMEOUT(machine.turns(), 1, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(view.sessionRunning(), patience);
+
+        // The turn it names is running: it arrives and the composer empties. Until the turn has
+        // its id guidance is refused, so this is sent again.
+        prompt->setProperty("text", "guide the first turn");
+        QElapsedTimer waited;
+        waited.start();
+        while (!typed().isEmpty() && waited.elapsed() < patience) {
+            QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+            QTRY_VERIFY_WITH_TIMEOUT(!view.steeringPending(), patience);
+            QTest::qWait(50);
+        }
+        QVERIFY(typed().isEmpty());
+        QVERIFY(guided("guide the first turn"));
+
+        // Another device replaces the turn, and Send follows before the window hears of it.
+        const QString session = machine.session();
+        QVERIFY(!session.isEmpty());
+        OtherDevice other;
+        QVERIFY(other.connect(machine.fixture));
+        machine.errors->clear();
+        prompt->setProperty("text", "only for the first turn");
+        QVERIFY(other.replaceTurn(
+            session, manager->findChild<CodexAppServer*>()->daemonSessionGeneration(session)));
+        QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+        QVERIFY(view.steeringPending());
+        QTRY_VERIFY_WITH_TIMEOUT(!view.steeringPending(), patience);
+        QCOMPARE(machine.errors->size(), 1);
+        const QString reason = machine.errors->first().first().toString();
+        QVERIFY2(reason.contains("another one is running"), qPrintable(reason));
+        QVERIFY2(reason.contains("Your draft has been kept"), qPrintable(reason));
+        QCOMPARE(typed(), QStringLiteral("only for the first turn"));
+        QVERIFY(!guided("only for the first turn"));
+        for (const QVariant& row : manager->messages(machine.worktree))
+            QVERIFY(row.toMap().value("body").toString() != "only for the first turn");
+
+        // Once the window knows the new turn, the same draft goes to it.
+        waited.start();
+        while (!typed().isEmpty() && waited.elapsed() < patience) {
+            QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+            QTRY_VERIFY_WITH_TIMEOUT(!view.steeringPending(), patience);
+            QTest::qWait(50);
+        }
+        QVERIFY(typed().isEmpty());
+        QVERIFY(guided("only for the first turn"));
+        QCOMPARE(machine.turns(), 2);
     }
 
     // The composer and the manager together: a text file taken out while the images are sent.
