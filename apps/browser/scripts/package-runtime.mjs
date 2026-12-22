@@ -21,7 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { pathContains } from "./path-contains.mjs";
+import { outputRefusal } from "./output-guard.mjs";
 import { sourceDigest } from "./source-digest.mjs";
 import { smokeRuntime } from "./runtime-smoke.mjs";
 
@@ -198,12 +198,12 @@ function writeNotices(stage, nodeLicense) {
 function checkedOut(value) {
   if (!value || !value.trim()) throw new Error("--out must not be empty");
   const out = path.resolve(value);
-  const real = (file) => { try { return fs.realpathSync(file); } catch { return path.resolve(file); } };
-  const repoRoot = path.resolve(appDir, "..", "..");
-  const forbidden = new Set([path.parse(out).root, os.homedir(), repoRoot, appDir, os.tmpdir()].flatMap((dir) => [path.resolve(dir), real(dir)]));
-  if (forbidden.has(out) || forbidden.has(real(out))) throw new Error(`Refusing to replace --out ${out}`);
-  if (pathContains(out, repoRoot)) throw new Error(`--out ${out} contains the repository`);
-  if (pathContains(out, os.homedir())) throw new Error(`--out ${out} contains the home directory`);
+  const refusal = outputRefusal(out, {
+    repository: path.resolve(appDir, "..", ".."),
+    home: os.homedir(),
+    others: [appDir, os.tmpdir()],
+  });
+  if (refusal) throw new Error(refusal);
   return out;
 }
 
