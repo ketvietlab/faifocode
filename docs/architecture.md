@@ -129,7 +129,8 @@ Qt application shell
   glob with a leading `!` leaves the files it matches out.
 - `modules/ai/src` owns the GPU-rendered Agent Workspace shell. QML consumes semantic
   `FaifoTheme.t` tokens and kit recipes under the shared `faifo::Appearance`; it does not own file persistence,
-  terminal processes, or editor state. `AgentSessionManager` owns the transcript
+  terminal processes, or editor state. Its Quick views load through `loadQmlView`, never
+  a first `QQuickView::setSource`, which can deadlock with Qt's QML loader thread. `AgentSessionManager` owns the transcript
   and per-worktree lifecycle. Its `CodexAppServer` compatibility facade maps the
   existing UI lifecycle to the authenticated `DaemonClient`; only the daemon
   owns Codex JSONL transport and provider processes. Switching worktrees or
@@ -694,7 +695,9 @@ out one PR at a time, starting with the PRs the current snapshot lacks so a read
 cut short by its time budget does not starve the same ones. Team rows read this
 way take CI from the check rollup only. For a
 conversation the Engine performs a bounded lookup of its checkout's
-GitHub origin, branch and exact head. The snapshot identifies a PR by its
+GitHub origin, branch and exact head. When the host's GitHub CLI is why nothing could be
+read, the snapshot's `reason` is `gh_missing` or `gh_signed_out` (sign-in is told
+apart for a conversation only); the CLI's own output is not sent. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI
 states. Active workflow runs verified for that repository, pull request number
 and head take priority in the CI badge. When those runs finish, unsuccessful

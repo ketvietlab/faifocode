@@ -1,4 +1,5 @@
 #include "AgentTestFixture.h"
+#include "TestPaths.h"
 #include "WorktreeSetupFixture.h"
 #include "storage/BackgroundTaskLedger.h"
 
@@ -215,6 +216,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // One approval, given in another worktree, sets up every new task's worktree: one at a time,
     // while the members already have their assignments.
     void oneApprovalSetsUpTheWorktreeOfEveryTask() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Rig r({}, "ask", 3);
         QVERIFY(r.approve());
         QStringList trees;
@@ -252,6 +254,7 @@ class WorktreeSetupTeamTest final : public QObject {
 
     // Without an approval the task goes on and the user is told once for each content.
     void anUnapprovedSetupIsLeftOutAndSaidOnce() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Rig r({}, "ask", 4);
         const auto notices = [&] {
             QStringList all;
@@ -280,6 +283,24 @@ class WorktreeSetupTeamTest final : public QObject {
         QVERIFY(!r.assignment(r.developer.at(3), fourth.value("id").toString()).isEmpty());
         QCOMPARE(notices(), (QStringList{"not_approved", "not_approved", "invalid"}));
     }
+    // Windows cannot run it, which is said once; the tasks go on.
+    void windowsLeavesTheSetupOutAndSaysItOnce() {
+#ifndef Q_OS_WIN
+        QSKIP("this machine has /bin/sh");
+#endif
+        Rig r({}, "ask", 2);
+        QStringList notices;
+        for (const auto& member : r.developer) {
+            const auto task = r.assign(member);
+            const auto text = r.assignment(member, task.value("id").toString());
+            QVERIFY(!text.isEmpty() && !text.contains(brief));
+            QVERIFY(QFileInfo(task.value("worktree").toString()).isDir());
+            QVERIFY(r.jobs(task.value("worktree").toString()).isEmpty());
+            notices += r.notices(member);
+        }
+        QCOMPARE(notices, QStringList{"unsupported"});
+    }
+
     void aRepositoryWithoutSetupStepsSaysNothing_data() {
         QTest::addColumn<QByteArray>("config");
         QTest::newRow("only a build")
@@ -301,6 +322,7 @@ class WorktreeSetupTeamTest final : public QObject {
 
     // The configuration is the one of the commit the task started at.
     void theBaseBranchMayMoveOn() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Rig r;
         QVERIFY(r.approve(false)); // holds the machine's turn
         const auto task = r.assign(r.developer.first());
@@ -327,6 +349,7 @@ class WorktreeSetupTeamTest final : public QObject {
         QTest::newRow("read-only, new file") << "read-only" << "file" << "" << "failed";
     }
     void aChangedWorktreeNeedsTheMembersPermission() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         QFETCH(QString, policy);
         QFETCH(QString, change);
         QFETCH(QString, decision);
@@ -367,6 +390,7 @@ class WorktreeSetupTeamTest final : public QObject {
     }
 
     void aFailedSetupWakesTheMemberWithItsLog() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Rig r(
             "version: 1\nsetup:\n  steps:\n    - name: Install\n"
             "      run: if [ -e .git ] && [ ! -e fine ]; then echo no-such-package; exit 7; fi\n");
@@ -388,6 +412,7 @@ class WorktreeSetupTeamTest final : public QObject {
     }
 
     void aStoppedSetupWakesNobody() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Rig r;
         const auto member = r.developer.first();
         QVERIFY(r.approve());
@@ -409,6 +434,7 @@ class WorktreeSetupTeamTest final : public QObject {
             QTest::newRow(at) << QString(at);
     }
     void aRemovedWorktreeEndsItsSetup() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         QFETCH(QString, at);
         Rig r;
         const auto member = r.developer.first();
@@ -448,6 +474,7 @@ class WorktreeSetupTeamTest final : public QObject {
     // A setup that waited when the daemon stopped does not run by itself afterwards: the member
     // is told, and the user's approval is still there.
     void aRestartEndsAWaitingSetup() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Rig r;
         const auto member = r.developer.first();
         QVERIFY(r.approve(false)); // holds the machine's turn
@@ -466,6 +493,7 @@ class WorktreeSetupTeamTest final : public QObject {
 
     // The new owner's job takes the place of the previous one's, which wakes nobody.
     void aHandoverGivesTheSetupToTheNewOwner() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Rig r({}, "ask", 2);
         QVERIFY(r.approve(false)); // holds the machine's turn
         const auto task = r.assign(r.developer.at(0));

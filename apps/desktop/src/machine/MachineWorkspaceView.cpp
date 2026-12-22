@@ -75,6 +75,7 @@ MachineWorkspaceView::MachineWorkspaceView(MachineCatalog* catalog, QWidget* par
     composer_->setMaximumHeight(120);
     composerReason_ = new QLabel(this);
     composerReason_->setObjectName(QStringLiteral("machineComposerReason"));
+    composerReason_->setWordWrap(true);
     attach_ = new QPushButton(tr("Attach"), this);
     attach_->setObjectName(QStringLiteral("machineAttach"));
     send_ = new QPushButton(tr("Send"), this);
@@ -345,9 +346,12 @@ void MachineWorkspaceView::render() {
                      : tr("Sent. Waiting for the machine to start the conversation…");
     else if (session_ != nullptr && !session_->writeStatus().isEmpty())
         reason = session_->writeStatus();
-    else if (!connected)
-        reason = status;
-    else if (!newConversation && !session_->hostStatus().isEmpty())
+    else if (!connected) {
+        // The banner says why the route is offline; a request that ended with it says more here
+        // (it may already have run).
+        const QString ended = newConversation ? createError_ : session_->lastError();
+        reason = catalog_->state() == State::Offline && !ended.isEmpty() ? ended : status;
+    } else if (!newConversation && !session_->hostStatus().isEmpty())
         reason = session_->hostStatus();
     else if (newConversation && !worktrees_->currentData().isValid())
         reason = tr("Choose a worktree on this machine.");

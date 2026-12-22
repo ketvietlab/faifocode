@@ -42,8 +42,8 @@ class Planner final {
             return plan_;
         }
         plan_.worktree = *worktree;
-        if (readConfig() && collectSteps())
-            (void)checkPlaces();
+        if (readConfig() && collectSteps() && checkPlaces())
+            (void)checkPlatform();
         return plan_;
     }
 
@@ -163,6 +163,19 @@ class Planner final {
                                          "setup's progress there.")
                               .arg(folderTaken ? QStringLiteral(".faifocode")
                                                : QString::fromLatin1(remoteStatePath)));
+        return true;
+    }
+
+    // The commands and the script around them are for /bin/sh. Windows has none, and its managed
+    // jobs take one line for cmd.exe, so nothing is offered for approval that could not run.
+    bool checkPlatform() {
+#ifdef Q_OS_WIN
+        if (!plan_.remote())
+            return refuse(QStringLiteral("unsupported_platform"),
+                          QStringLiteral("These commands run with /bin/sh, which Windows does not "
+                                         "have. Setup on this machine needs macOS or Linux; a "
+                                         "Runner can run it."));
+#endif
         return true;
     }
 

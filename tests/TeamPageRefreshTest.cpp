@@ -5,14 +5,19 @@
 #include "FaifoAppearance.h"
 #include "FaifoBanner.h"
 #include "FaifoDialog.h"
+#include "FaifoSegmentedControl.h"
+#include "FaifoSelect.h"
 #include "FaifoStyle.h"
 #include "app/PullRequestsPane.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamTaskDialog.h"
+#include "ui/InterfaceFont.h"
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
 #include <QPointer>
@@ -564,6 +569,95 @@ class TeamPageRefreshTest final : public QObject {
         dialog->reject();
     }
 
+    void aTaskInEveryStateMovesNothing_data() {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<bool>("segments");
+        QTest::addColumn<qreal>("zoom");
+        QTest::newRow("segments") << 1300 << true << 1.0;
+        QTest::newRow("segments, zoomed") << 1800 << true << 1.25;
+        QTest::newRow("select") << 700 << false << 1.0;
+        QTest::newRow("select, zoomed") << 800 << false << 1.25;
+        QTest::newRow("compact") << 480 << false << 1.0;
+    }
+
+    // The table and its filter stay where they are while a task goes through every state, whichever
+    // tasks the filter shows: the columns keep their places and so does each choice of the filter.
+    void aTaskInEveryStateMovesNothing() {
+        QFETCH(int, width);
+        QFETCH(bool, segments);
+        QFETCH(qreal, zoom);
+        auto& appearance = faifo::Appearance::instance();
+        const auto restore =
+            qScopeGuard([&appearance, old = appearance.zoom(), font = qApp->font()] {
+                appearance.setZoom(old);
+                qApp->setFont(font);
+            });
+        appearance.setZoom(zoom);
+        // The app's own font: its figures are proportional.
+        InterfaceUiFont::apply(*qApp, qRound(appearance.scaled(14)));
+        start();
+        QWidget window;
+        window.resize(width, 900);
+        TeamPage page(teams_.get(), "7", "/work/shop", &window);
+        page.resize(window.size());
+        window.show();
+        settle();
+
+        const auto columns = [&page] {
+            QStringList places;
+            const auto* table = page.findChild<QTableWidget*>("teamTasksTable");
+            const QHeaderView* header = table->horizontalHeader();
+            for (int column = 0; column < header->count(); ++column)
+                places.append(header->isSectionHidden(column)
+                                  ? QStringLiteral("hidden")
+                                  : QStringLiteral("%1+%2")
+                                        .arg(header->sectionViewportPosition(column))
+                                        .arg(header->sectionSize(column)));
+            return places.join(u' ');
+        };
+        const auto place = [&page](const QWidget* widget) {
+            QString text;
+            QDebug(&text) << QRect(widget->mapTo(&page, QPoint()), widget->size());
+            return text;
+        };
+        const auto filter = [&page, &place] {
+            const auto* control = page.findChild<QWidget*>("teamTaskFilter");
+            QString text = place(control);
+            if (const auto* choices = qobject_cast<const faifo::SegmentedControl*>(control))
+                for (int index = 0; index < choices->options().size(); ++index)
+                    QDebug(&text) << choices->segmentRect(index);
+            return text;
+        };
+        const auto table = [&page, &place] {
+            return place(page.findChild<QWidget*>("teamTasksPanel"));
+        };
+        QCOMPARE(page.findChild<faifo::SegmentedControl*>("teamTaskFilter") != nullptr, segments);
+        QCOMPARE(page.findChild<faifo::Select*>("teamTaskFilter") != nullptr, !segments);
+
+        const QString columnsBefore = columns();
+        const QString filterBefore = filter();
+        const QString tableBefore = table();
+        for (const QString& state : team_states::all()) {
+            send(withTask(fixture(), "T-1",
+                          [&state](QJsonObject& task) { task.insert("state", state); }));
+            settle();
+            QCOMPARE(page.findChild<QTableWidget*>("teamTasksTable")->item(0, 5)->text(),
+                     team_states::label(state));
+            QCOMPARE(columns(), columnsBefore);
+            QCOMPARE(filter(), filterBefore);
+            QCOMPARE(table(), tableBefore);
+            // The badge has the room it asks for.
+            const auto* shown = page.findChild<QTableWidget*>("teamTasksTable");
+            QVERIFY(shown->cellWidget(0, 5)->sizeHint().width() <= shown->columnWidth(5));
+            for (const QString& only : team_states::all()) {
+                page.setTaskFilter(only);
+                QCOMPARE(columns(), columnsBefore);
+                QCOMPARE(filter(), filterBefore);
+            }
+            page.setTaskFilter({});
+        }
+    }
+
     // Finding A3: building the page or the dialog makes no window. Before it shows, no widget of
     // it is created; shown, a rebuild shows nothing as a window and leaves no top-level widget.
     void buildingMakesNoWindow() {
@@ -585,7 +679,9 @@ class TeamPageRefreshTest final : public QObject {
         send(fixture()); // no banner from here on
         settle();
         QWidget window;
-        window.resize(1100, 800);
+        // Wide enough for the filter's segments at both zooms: a select makes its popup, which
+        // is a hidden window, when it is built.
+        window.resize(1200, 800);
         TeamPage page(teams_.get(), "7", "/work/shop", &window);
         page.resize(window.size());
         window.show();

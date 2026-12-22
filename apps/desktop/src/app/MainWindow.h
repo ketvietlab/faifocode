@@ -320,6 +320,9 @@ class MainWindow final : public QMainWindow {
     // Names the signed-in account on the sidebar identity button (ADR 0109).
     void setupSidebarAccount();
     [[nodiscard]] remote::DaemonClient* accountDaemon();
+    // The daemon of the machine this window belongs to (ADR 0144): This Mac's, or the Linux
+    // machine's. Null when that machine's connection is gone; never This Mac's instead.
+    [[nodiscard]] remote::DaemonClient* windowDaemon();
     // ADR 0114 (#464): teams in the sidebar while the daemon advertises teams/1.
     void setupTeams();
     void setupSchedules();
@@ -439,6 +442,10 @@ class MainWindow final : public QMainWindow {
     void scheduleSidebarRefresh(bool repositoriesChanged = false);
     void refreshSidebarRepositories();
     void setupRepositoryRemoval();
+    void setupMachineRepositoryRemoval();
+    // The daemon whose repositories the sidebar lists: the machine's in a machine window. Null
+    // when that machine is gone.
+    [[nodiscard]] remote::DaemonClient* repositoryDaemon();
     void removeSidebarRepository(const QString& path);
     void restoreSidebarRepository(const QString& path);
     void openWorkspaceFolder(const QString& folderPath, bool explicitlyOpened);
@@ -603,6 +610,16 @@ class MainWindow final : public QMainWindow {
     // In a machine window, says that `surface` is not available there yet and returns true;
     // returns false in a This Mac window.
     void selectMachineGitWorktree(const QString& path);
+    // MainWindowMachineWorktrees.cpp: branches and new worktrees of the machine's repositories,
+    // all answered by its daemon (`git.worktrees/1`).
+    void setupMachineWorktrees();
+    [[nodiscard]] QString machineWorktreesUnavailableReason() const;
+    [[nodiscard]] std::function<void(const QString& root,
+                                     std::function<void(const QByteArray&, bool)>)>
+    machineBranchSource();
+    [[nodiscard]] QString machineRepositoryOf(const QString& worktree) const;
+    void withMachineWorktree(const QString& path, const QString& repository,
+                             std::function<void(const QString& path)> then);
     [[nodiscard]] QString machineGitUnavailableReason() const;
     [[nodiscard]] QString gitPathForWindow(const QString& path) const;
     bool refuseOnMachine(const QString& surface, const QString& reason = {});
@@ -613,6 +630,7 @@ class MainWindow final : public QMainWindow {
     // The repository just added on the machine, opened once the list has it.
     QString pendingMachineRepository_;
     void refreshMachineRepositories();
+    void closeMachineRepository();
     void refreshMachineSidebar();
     // MainWindowAttention.cpp: the window reports its rows to the app's Attention board and
     // shows the board's page as a utility workspace.

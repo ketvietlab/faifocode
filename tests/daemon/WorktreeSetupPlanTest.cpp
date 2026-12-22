@@ -1,3 +1,4 @@
+#include "TestPaths.h"
 #include "WorktreeSetupFixture.h"
 #include "cloud/WorktreeBranches.h"
 #include "runtime/TeamGit.h"
@@ -30,6 +31,15 @@ SetupRequest remote(const Fixture& f, const bool build = false) {
     auto request = local(f, build);
     request.labels = QStringList{"os:linux"};
     return request;
+}
+// What this machine can run is a plan that may run. Windows reads all of it and then says that it
+// cannot run it here.
+bool usable(const SetupPlan& plan) {
+#ifdef Q_OS_WIN
+    if (!plan.remote())
+        return plan.errorCode == u"unsupported_platform";
+#endif
+    return plan.ok();
 }
 // The snapshot a Runner gets: the files without a git directory.
 QString copyOf(const Fixture& f, const QString& name) {
@@ -129,7 +139,7 @@ class WorktreeSetupPlanTest final : public QObject {
         // What the worktree itself says does not count until it is on the base branch.
         QVERIFY(write(f.worktree + "/.faifocode/worktree.yaml", "version: 1\n"));
         auto plan = buildPlan(local(f));
-        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        QVERIFY2(usable(plan), qPrintable(plan.error));
         QCOMPARE(plan.base->ref, QStringLiteral("refs/heads/main"));
         QCOMPARE(plan.steps.size(), 2);
         // The base recorded when the worktree was made comes first.
@@ -190,7 +200,7 @@ class WorktreeSetupPlanTest final : public QObject {
             request.worktree = made.worktree->worktree;
         }
         const auto plan = buildPlan(request);
-        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        QVERIFY2(usable(plan), qPrintable(plan.error));
         QCOMPARE(plan.base->ref, base);
         QCOMPARE(plan.base->reason, QStringLiteral("recorded"));
         QCOMPARE(plan.steps.first().run, "echo " + name);
@@ -224,7 +234,7 @@ class WorktreeSetupPlanTest final : public QObject {
     void theApprovalNamesTheRepositoryTheContentAndThePlace() {
         const Fixture f;
         const auto first = buildPlan(local(f));
-        QVERIFY2(first.ok(), qPrintable(first.error));
+        QVERIFY2(usable(first), qPrintable(first.error));
         const auto digest = first.approval.digest();
         QVERIFY(!digest.isEmpty());
         QCOMPARE(planJson(first).value("digest").toString(), digest);
@@ -242,7 +252,7 @@ class WorktreeSetupPlanTest final : public QObject {
         QStringList digests{digest};
         const auto isNew = [&](const SetupPlan& plan) {
             const auto next = plan.approval.digest();
-            const bool is = plan.ok() && !next.isEmpty() && !digests.contains(next);
+            const bool is = usable(plan) && !next.isEmpty() && !digests.contains(next);
             digests.append(next);
             return is;
         };
@@ -263,7 +273,7 @@ class WorktreeSetupPlanTest final : public QObject {
         auto request = local(f);
         request.baseCommit = before.base->commit;
         const auto plan = buildPlan(request);
-        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        QVERIFY2(usable(plan), qPrintable(plan.error));
         QCOMPARE(plan.steps.size(), 2);
         QCOMPARE(plan.base->commit, before.base->commit);
         QCOMPARE(plan.approval.digest(), before.approval.digest());
@@ -271,6 +281,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void nothingNamedLeadsOutOfTheWorktree() {
+        FAIFOCODE_SKIP_ON_WINDOWS("Windows makes shortcuts, not symbolic links");
         const auto codeOf = [](const Fixture& f) { return buildPlan(local(f)).errorCode; };
         {
             const Fixture f("version: 1\nsetup:\n  steps:\n    - run: true\n"
@@ -320,6 +331,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void theDriverRunsInOrderAndRemembersSetup() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f;
         auto plan = buildPlan(local(f, true, true));
         QCOMPARE(localState(plan).completed, 0);
@@ -352,6 +364,7 @@ class WorktreeSetupPlanTest final : public QObject {
             QTest::newRow(change) << QString(change);
     }
     void whatMakesFinishedSetupCountNoMore() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         QFETCH(QString, change);
         const Fixture f;
         QCOMPARE(run(buildPlan(local(f))).code, 0);
@@ -374,6 +387,7 @@ class WorktreeSetupPlanTest final : public QObject {
 
     // The folder of a step is checked where the step runs too: an earlier one may have changed it.
     void aStepsFolderStaysInTheWorktree() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f("version: 1\nsetup:\n  steps:\n"
                         "    - run: rm -r scripts; ln -s \"$TARGET\" scripts\n"
                         "    - run: echo x > new.txt\n      directory: scripts\n");
@@ -397,6 +411,7 @@ class WorktreeSetupPlanTest final : public QObject {
         QTest::newRow("file") << true;
     }
     void anOutputOutsideTheWorktreeIsNone() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         QFETCH(bool, file);
         const Fixture f;
         const auto target = f.root + (file ? "/kept.txt" : "/kept");
@@ -430,6 +445,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
     // A link that stays in the worktree is an output like any other.
     void anOutputMayBeALinkInTheWorktree() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f(
             QByteArray(configuration)
                 .replace("mkdir -p made", "mkdir -p store/x; ln -s store/../store/x made"));
@@ -441,6 +457,7 @@ class WorktreeSetupPlanTest final : public QObject {
 
     // A snapshot can hold links where the progress is drafted: they are never written through.
     void theProgressIsNotWrittenThroughALink() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f;
         auto request = local(f);
         request.labels = QStringList{"os:linux"};
@@ -464,6 +481,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void aConfigurationWithOnlyABuildCanBeBuilt() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f("version: 1\nbuild:\n  steps:\n    - run: echo build >> runs.txt\n");
         const auto nothing = buildPlan(local(f));
         QCOMPARE(nothing.errorCode, QStringLiteral("no_setup"));
@@ -477,6 +495,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void aFailedStepStopsTheRestAndIsWhereRetryStarts() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         Fixture f(QByteArray(configuration).replace("mkdir -p made", "[ -e made/go ]"));
         auto ran = run(buildPlan(local(f, true)));
         QCOMPARE(ran.code, 1);
@@ -493,6 +512,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void anOutputTheSetupDidNotMakeFailsIt() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f(QByteArray(configuration).replace("mkdir -p made", "true"));
         const auto ran = run(buildPlan(local(f, true)));
         QCOMPARE(ran.code, 90);
@@ -502,6 +522,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void aRunnersWorkspaceKeepsItsOwnProgress() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         Fixture f;
         auto request = local(f, true);
         request.labels = QStringList{"os:linux"};
@@ -518,6 +539,7 @@ class WorktreeSetupPlanTest final : public QObject {
     }
 
     void aStopIsSaidAndKeepsFinishedSteps() {
+        FAIFOCODE_SKIP_ON_WINDOWS("the driver runs with /bin/sh");
         const Fixture f("version: 1\nsetup:\n  steps:\n    - run: true\n    - run: sleep 5\n");
         const auto plan = buildPlan(local(f));
         QProcess process;
@@ -525,7 +547,9 @@ class WorktreeSetupPlanTest final : public QObject {
         process.start("/bin/sh", {"-c", driverScript(plan, {"tag", false})});
         QByteArray output;
         QTRY_VERIFY_WITH_TIMEOUT((output += process.readAll(), output.contains("step 2/2")), 5000);
+#ifndef Q_OS_WIN
         ::kill(static_cast<pid_t>(process.processId()), SIGTERM);
+#endif
         QVERIFY(process.waitForFinished(10000));
         output += process.readAll();
         ProgressReader reader("tag");

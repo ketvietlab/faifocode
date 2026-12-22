@@ -145,6 +145,7 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                                  const QString& fileContextPath, const QStringList& repositories,
                                  const QString& currentRepository,
                                  std::function<void(const QString&, qint64)> createWorktree,
+                                 std::function<QString(const QString&)> machineRepositoryOf,
                                  std::function<void()> setUpWorktree) {
     // The mock's Repository & worktree picker: choose a repository, then one of its worktrees,
     // and "Use this repository" moves the conversation's next turn there (ADR 0105).
@@ -244,6 +245,13 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
     state->roots = repositories;
     if (!currentRepository.isEmpty() && !state->roots.contains(currentRepository))
         state->roots.prepend(currentRepository);
+    const auto repositoryOf = [machineRepositoryOf](const QString& worktree) {
+        if (machineRepositoryOf)
+            return machineRepositoryOf(worktree);
+        return QFileInfo(QDir(worktree).filePath(".git")).exists()
+                   ? conversationRepositoryRoot(worktree)
+                   : QString{};
+    };
     auto renderRepos = [=] {
         const QSignalBlocker blocker(repos);
         repos->clear();
@@ -315,14 +323,15 @@ void showExecutionWorktreeDialog(QWidget* parent, ExecutionWorktreeRequest reque
                 if (!path.isEmpty() && !state->roots.contains(path))
                     state->roots.append(path);
             }
-            if (QFileInfo(QDir(state->current).filePath(".git")).exists())
-                state->repository = conversationRepositoryRoot(state->current);
+            if (const auto owner = repositoryOf(state->current); !owner.isEmpty())
+                state->repository = owner;
             if (state->listed.isEmpty())
                 state->listed = state->repository;
             state->revision = result.value("context_revision").toInteger();
             for (const auto& context : result.value("contexts").toArray()) {
                 const auto path = context.toObject().value("worktree_path").toString();
-                const auto owner = conversationRepositoryRoot(path);
+                const auto owner =
+                    machineRepositoryOf ? repositoryOf(path) : conversationRepositoryRoot(path);
                 if (state->roots.contains(owner))
                     state->lastWorktrees[owner] = path;
             }

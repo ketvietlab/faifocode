@@ -125,7 +125,11 @@ setup, and a read-only conversation cannot start one.
 A step that fails stops the rest, and trying again goes on at that step. Build and test always run
 again.
 
-Local setups need macOS or Linux: background commands are not available on Windows yet.
+Local setups need macOS or Linux. The commands, and the script FaifoCode puts around them, run with
+`/bin/sh`, which Windows does not have: its background jobs run a program, or one line with
+`cmd.exe`. On Windows the dialog still shows the commands and says that they cannot run on this
+machine; nothing can be approved for it, and a team's task goes on without a setup, which its
+conversation says once. A Runner can run them.
 
 ## When a finished setup counts
 

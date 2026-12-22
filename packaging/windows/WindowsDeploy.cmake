@@ -8,7 +8,7 @@
 # (docs/release-process.md).
 
 # The executables each edition builds. A target that is not part of this configuration is skipped.
-set(faifocode_windows_deployed_targets faifocode_pro faifoengine faifoctl)
+set(faifocode_windows_deployed_targets faifocode_pro faifoengine faifoctl faifocode_job_executor)
 
 foreach(faifocode_deployed_target IN LISTS faifocode_windows_deployed_targets)
     if(NOT TARGET ${faifocode_deployed_target})
@@ -16,7 +16,7 @@ foreach(faifocode_deployed_target IN LISTS faifocode_windows_deployed_targets)
     endif()
     # The headless programs draw nothing: skip the Direct3D shader compilers windeployqt adds.
     set(faifocode_deploy_options "")
-    if(faifocode_deployed_target STREQUAL "faifoengine" OR faifocode_deployed_target STREQUAL "faifoctl")
+    if(faifocode_deployed_target MATCHES "^(faifoengine|faifoctl|faifocode_job_executor)$")
         set(faifocode_deploy_options DEPLOY_TOOL_OPTIONS
             --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
     endif()

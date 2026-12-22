@@ -555,6 +555,197 @@ class RemoteControlClientTest final : public QObject {
         QTRY_VERIFY(failure != "unanswered");
         QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{}));
     }
+    void refusedRequestsReadTheEntitlementsAgainOnce() {
+        FixtureTransport network;
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
+        RemoteControlTestAccess::transport(client, network);
+        QVERIFY(client.setCredential(credential()));
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay"});
+        const auto refresh = prefix + "/v2/auth/refresh";
+        const auto worktrees = prefix + "/v2/mobile/worktrees";
+        auto rotated = credential();
+        rotated.insert("accessToken", "faifocode_access_" + QString(43, 'C'));
+        rotated.insert("refreshToken", "faifocode_refresh_" + QString(43, 'D'));
+        rotated.insert("entitlements", QJsonArray{});
+        network.replies.insert(refresh, rotated);
+        network.replies.insert(worktrees, QJsonObject{{"code", "entitlement_required"}});
+        network.statuses.insert(worktrees, 403);
+        QSignalSpy changed(&client, &ControlV2Client::entitlementsChanged);
+        QStringList failures;
+        const auto ask = [&] {
+            client.listWorktrees([&](auto, auto error) { failures.append(error); });
+        };
+        ask();
+        ask();
+        ask();
+        QTRY_COMPARE(changed.size(), 1);
+        QTRY_COMPARE(failures.size(), 3);
+        QCOMPARE(failures, QStringList(3, "entitlement_required"));
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{}));
+        ask();
+        QTRY_COMPARE(failures.size(), 4);
+        QTest::qWait(50);
+        QCOMPARE(network.paths.count(refresh), 1);
+        // Asked to, it reads them again although the access token is still fresh.
+        rotated.insert("accessToken", "faifocode_access_" + QString(43, 'E'));
+        rotated.insert("refreshToken", "faifocode_refresh_" + QString(43, 'F'));
+        rotated.insert("entitlements", QJsonArray{"ketplus.relay"});
+        network.replies.insert(refresh, rotated);
+        client.refreshEntitlements();
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(network.paths.count(refresh), 2);
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{"ketplus.relay"}));
+    }
+    // The first rotation still names the Relay; the relay refuses the account again later.
+    void aLaterRefusalReadsTheEntitlementsAgain() {
+        FixtureTransport network;
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
+        RemoteControlTestAccess::transport(client, network);
+        QVERIFY(client.setCredential(credential()));
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay"});
+        const auto refresh = prefix + "/v2/auth/refresh";
+        const auto worktrees = prefix + "/v2/mobile/worktrees";
+        const auto rotateTo = [&](const QChar letter, const QJsonArray& entitlements) {
+            auto rotated = credential();
+            rotated.insert("accessToken", "faifocode_access_" + QString(43, letter));
+            rotated.insert("refreshToken", "faifocode_refresh_" + QString(43, letter));
+            rotated.insert("entitlements", entitlements);
+            network.replies.insert(refresh, rotated);
+        };
+        network.replies.insert(worktrees, QJsonObject{{"code", "entitlement_required"}});
+        network.statuses.insert(worktrees, 403);
+        QSignalSpy changed(&client, &ControlV2Client::entitlementsChanged);
+        int refused = 0;
+        const auto askTwice = [&] {
+            for (int request = 0; request < 2; ++request)
+                client.listWorktrees([&](auto, auto error) {
+                    QCOMPARE(error, QStringLiteral("entitlement_required"));
+                    ++refused;
+                });
+        };
+        rotateTo('C', {"ketplus.relay"});
+        askTwice();
+        QTRY_COMPARE(refused, 2);
+        QTest::qWait(50);
+        QCOMPARE(network.paths.count(refresh), 1);
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{"ketplus.relay"}));
+
+        rotateTo('D', {});
+        askTwice();
+        QTRY_COMPARE(refused, 4);
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(client.entitlements(), std::optional<QStringList>(QStringList{}));
+        // The session now says what the relay says: another refusal asks nothing.
+        askTwice();
+        QTRY_COMPARE(refused, 6);
+        QTest::qWait(50);
+        QCOMPARE(network.paths.count(refresh), 2);
+    }
+    // The relay refused the account, and the rotation does not say what it holds.
+    void aRefusedEntitlementIsNotKeptByASilentRotation_data() {
+        QTest::addColumn<bool>("rotated");
+        QTest::newRow("names-no-entitlements") << true;
+        QTest::newRow("rotation-refused") << false;
+    }
+    void aRefusedEntitlementIsNotKeptByASilentRotation() {
+        QFETCH(bool, rotated);
+        FixtureTransport network;
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
+        RemoteControlTestAccess::transport(client, network);
+        QVERIFY(client.setCredential(credential()));
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay", "other"});
+        const auto refresh = prefix + "/v2/auth/refresh";
+        const auto worktrees = prefix + "/v2/mobile/worktrees";
+        auto next = credential();
+        next.insert("accessToken", "faifocode_access_" + QString(43, 'C'));
+        next.insert("refreshToken", "faifocode_refresh_" + QString(43, 'D'));
+        network.replies.insert(refresh, rotated ? next : QJsonObject{{"code", "rate_limited"}});
+        network.statuses.insert(refresh, rotated ? 200 : 429);
+        network.replies.insert(worktrees, QJsonObject{{"code", "entitlement_required"}});
+        network.statuses.insert(worktrees, 403);
+        QSignalSpy changed(&client, &ControlV2Client::entitlementsChanged);
+        QString failure;
+        client.listWorktrees([&](auto, auto error) { failure = error; });
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(failure, QStringLiteral("entitlement_required"));
+        const std::optional<QStringList> others(QStringList{"other"});
+        QCOMPARE(client.entitlements(), others);
+        QCOMPARE(network.paths.count(refresh), 1);
+        // The next start of the app knows it too.
+        ControlV2Client restarted(QUrl("https://synthetic.invalid/native/faifocode"));
+        QCOMPARE(restarted.entitlements(), others);
+        // Still unnamed, it does not come back by itself.
+        next.insert("accessToken", "faifocode_access_" + QString(43, 'E'));
+        network.replies.insert(refresh, next);
+        network.statuses.insert(refresh, 200);
+        client.refreshEntitlements();
+        QTRY_COMPARE(network.paths.count(refresh), 2);
+        QTest::qWait(50);
+        QCOMPARE(client.entitlements(), others);
+        QCOMPARE(changed.size(), 1);
+        // Named again, it does.
+        next.insert("accessToken", "faifocode_access_" + QString(43, 'F'));
+        next.insert("entitlements", QJsonArray{"ketplus.relay", "other"});
+        network.replies.insert(refresh, next);
+        client.refreshEntitlements();
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(client.entitlements(),
+                 std::optional<QStringList>(QStringList{"ketplus.relay", "other"}));
+    }
+    void aFailedEntitlementReadKeepsTheSessionWorking() {
+        FixtureTransport network;
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
+        RemoteControlTestAccess::transport(client, network);
+        QVERIFY(client.setCredential(credential()));
+        const auto refresh = prefix + "/v2/auth/refresh";
+        network.replies.insert(refresh, QJsonObject{{"code", "rate_limited"}});
+        network.statuses.insert(refresh, 429);
+        network.replies.insert(prefix + "/v2/mobile/worktrees", QJsonArray{});
+        client.refreshEntitlements();
+        QString failure = "unanswered";
+        // Held for the rotation, then sent with the token that still works.
+        client.listWorktrees([&](auto, auto error) { failure = error; });
+        QTRY_VERIFY(failure != "unanswered");
+        QCOMPARE(failure, QString{});
+        QCOMPARE(network.paths, (QList<QString>{refresh, prefix + "/v2/mobile/worktrees"}));
+        QVERIFY(client.signedIn());
+    }
+    void aRequestOvertakenByARotationIsSentAgainOnce() {
+        FixtureTransport network;
+        ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
+        RemoteControlTestAccess::transport(client, network);
+        QVERIFY(client.setCredential(credential()));
+        int asked = 0;
+        bool alwaysInvalid = false;
+        network.handler = [&](const QNetworkRequest& request,
+                              const QByteArray&) -> std::optional<std::pair<int, QJsonObject>> {
+            if (request.url().path().endsWith("/v2/auth/refresh")) {
+                auto rotated = credential();
+                rotated.insert("accessToken", "faifocode_access_" + QString(43, 'C'));
+                rotated.insert("refreshToken", "faifocode_refresh_" + QString(43, 'D'));
+                return std::pair{200, rotated};
+            }
+            ++asked;
+            if (alwaysInvalid || request.rawHeader("Authorization").endsWith('A'))
+                return std::pair{401, QJsonObject{{"code", "invalid_access"}}};
+            return std::nullopt;
+        };
+        network.replies.insert(prefix + "/v2/mobile/worktrees", QJsonArray{});
+        QString failure = "unanswered";
+        client.listWorktrees([&](auto, auto error) { failure = error; });
+        client.refreshEntitlements(); // the relay drops the old access token meanwhile
+        QTRY_VERIFY(failure != "unanswered");
+        QCOMPARE(failure, QString{});
+        QCOMPARE(asked, 2);
+        // Refused with the current token, it is not sent again.
+        alwaysInvalid = true;
+        failure = "unanswered";
+        client.listWorktrees([&](auto, auto error) { failure = error; });
+        QTRY_VERIFY(failure != "unanswered");
+        QCOMPARE(failure, QStringLiteral("invalid_access"));
+        QCOMPARE(asked, 3);
+    }
     void refreshRetriesKeepOneOperationIdentityAfterTransportLoss() {
         FixtureTransport network;
         ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));

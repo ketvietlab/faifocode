@@ -91,10 +91,10 @@ against its own discovery. Repository paths use Linux filesystem semantics.
 File arguments are single repository-relative literal pathspecs (or two for a
 rename), with a separate no-index diff form for untracked files. The supported
 forms are discovery, status, linked worktree listing, file diff, staged base
-content, stage, unstage, and commit of the existing index. Linked worktree
-lifecycle uses the machine's existing worktree operations. SSH does not expose
-Discard Changes through GitService. Machine diffs show the patch for Markdown
-files. File opens use the machine's file transport.
+content, stage, unstage, and commit of the existing index. No form restores the
+working tree: `restore --worktree` stays refused, and Discard Changes has its own
+operation below. Machine diffs show the patch for Markdown files. File opens use
+the machine's file transport.
 
 Completed Git commands return `exit_code`, `stdout_base64`, and `stderr_base64`.
 Base64 preserves porcelain NULs and staged content bytes. An untracked diff may
@@ -107,3 +107,49 @@ that exceed the IPC budget fail instead of returning a partial snapshot or patch
 The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
 Source Control refreshes after owner Git changes, saves from the machine editor,
 and agent activity. Use Refresh Status for changes made in an external shell.
+
+The operations below are for the machine's owner too. Control v2 answers
+`forbidden` to each of them. A window whose daemon lacks the feature says
+"Update FaifoEngine on this machine."
+
+### Discard Changes (`git.discard/1`)
+
+`git.discard {path, file, revision}` drops one file's working tree change after
+the same confirmation as on the Mac. A tracked file returns to its staged text.
+A new file moves to the account's Trash on the machine. When the checkout is on
+another disk whose top folder the account cannot write, the daemon copies the file
+to the Trash in the account's home and then removes the original.
+
+- **Revision.** A successful `git.run` status reply ends with one header record,
+  `# faifocode.revision <revision> <path>`, for each entry Discard accepts.
+  Porcelain v2 readers skip headers they do not know. The window sends back the
+  revision its menu was opened on. It covers the file on disk, whether Git tracks
+  it, and the staged mode and object. The daemon refuses with `conflict` when the
+  file was written, replaced, removed or restored since then, or when staging or
+  unstaging changed what Discard would do. The check runs just before the change;
+  a write or a staging in that last moment is not detected.
+- **Scope.** `file` is one path relative to the registered checkout. Absolute
+  paths, `..`, `.git` and folders reached through a link are refused, and the name
+  always reaches Git as a literal pathspec after `--`.
+- **Left to a terminal.** Unmerged entries, intent-to-add files, submodules and
+  files with a `filter` attribute (for example Git LFS) are refused, because
+  filters never run in these operations.
+
+### Branches and new worktrees (`git.worktrees/1`)
+
+`git.branches {path}` lists the local and remote branches of a registered
+repository and the branch checked out at `path`. `git.worktree.add {path, branch,
+base}` creates a worktree beside the main checkout from `HEAD` or a listed
+`refs/heads/` or `refs/remotes/` ref, and registers it. New conversation, Create
+worktree and the conversation's Repository & worktree picker use them, with the
+machine's repositories. No branch, path or folder is read on the Mac, and deleting
+a conversation never removes a worktree through the Mac's own records.
+
+### Removing a repository from the machine's list
+
+Remove repository in the sidebar uses the preview described in
+[daemon architecture](daemon-architecture.md#permanent-deletion-propagation-and-provider-cleanup)
+with `keep_worktrees`, so no repository file or worktree is deleted on the machine.
+Its conversations and teams there are deleted, as the preview says. Add repository
+with the same path restores it to the list. The Mac's own removed repositories and
+pins, which are saved by path, are neither read nor changed.

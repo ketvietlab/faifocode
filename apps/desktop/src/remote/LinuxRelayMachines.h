@@ -28,6 +28,9 @@ class LinuxRelayLink : public QObject {
     [[nodiscard]] virtual remote::MachineBackend* backend() = 0;
     virtual void connectToRelay() = 0;
     virtual void disconnectFromRelay() = 0;
+    // Stops like disconnectFromRelay(), but ends the commands still in the outbox as well: the
+    // account lost Relay access, and nothing is sent again when it returns.
+    virtual void endRelayAccess() = 0;
     // Commands in the outbox whose outcome the host has not returned yet.
     [[nodiscard]] virtual int pendingCommands() const = 0;
 
@@ -59,6 +62,9 @@ class LinuxRelayMachines final : public QObject {
     void setListed(const QList<LinuxRelayListing>& listed);
     // Signed in with the Relay entitlement: the links run. Otherwise they stop.
     void setEnabled(bool enabled);
+    // Signed in without the Relay entitlement: the links stop, and the commands they still held
+    // end. setEnabled(true) starts them again once access returns.
+    void endAccess();
     [[nodiscard]] bool enabled() const { return enabled_; }
     // The Relay backend of the machine with this ADR 0119 machine id; null for any other id.
     [[nodiscard]] remote::MachineBackend* backend(const QString& machineId) const;
@@ -77,6 +83,8 @@ class LinuxRelayMachines final : public QObject {
     // Relay ids the user disconnected: Offline without an error.
     QSet<QString> stopped_;
     bool enabled_{false};
+    // The account is signed in and has no Relay access; a link made meanwhile ends its commands.
+    bool accessEnded_{false};
 };
 
 } // namespace faifocode

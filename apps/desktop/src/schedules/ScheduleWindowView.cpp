@@ -34,7 +34,7 @@ class ScheduleRow final : public QWidget {
     faifo::Checkbox* enabled{nullptr};
 
     ScheduleRow(const QJsonObject& schedule, const QJsonObject& latest, const bool selected,
-                QWidget* parent)
+                const bool nameZone, QWidget* parent)
         : QWidget(parent), selected_(selected) {
         auto* row = new QHBoxLayout(this);
         row->setContentsMargins(scaled(12), scaled(8), scaled(12), scaled(8));
@@ -68,13 +68,13 @@ class ScheduleRow final : public QWidget {
         const QString nextAt = schedule.value(QStringLiteral("next_run_at")).toString();
         const auto parsed = scheduleRuleFromText(schedule.value(QStringLiteral("rule")).toString());
         const QString next =
-            !on ? tr("Paused")
-            : nextAt.isEmpty()
-                ? tr("Not scheduled")
-                : tr("Next: %1")
-                      .arg(scheduleWhenLabel(nextAt, parsed ? parsed->timezone : QString{}));
-        auto* times =
-            new QLabel(next + QStringLiteral(" · ") + scheduleLastLabel(schedule, latest), this);
+            !on                ? tr("Paused")
+            : nextAt.isEmpty() ? tr("Not scheduled")
+                               : tr("Next: %1")
+                                     .arg(scheduleWhenLabel(
+                                         nextAt, parsed ? parsed->timezone : QString{}, nameZone));
+        auto* times = new QLabel(
+            next + QStringLiteral(" · ") + scheduleLastLabel(schedule, latest, nameZone), this);
         times->setObjectName(QStringLiteral("scheduleRowTimes"));
         times->setWordWrap(true);
         text->addWidget(name);
@@ -134,18 +134,19 @@ bool ScheduleWindow::matches(const QJsonObject& schedule) const {
 }
 
 void ScheduleWindow::reload() {
+    refreshMachine();
     refreshBanner();
     const QList<schedule::Schedule> all = client_->schedules();
     count_->setText(QString::number(all.size()));
-    if (!client_->isAvailable() || all.isEmpty() ||
+    if (all.isEmpty() ||
         std::none_of(all.cbegin(), all.cend(), [this](const schedule::Schedule& schedule) {
             return matches(schedule::toJson(schedule));
         })) {
         list_->clear();
         const QString listError = client_->listError();
-        if (!client_->isAvailable()) {
+        if (!client_->isAvailable() && all.isEmpty()) {
             empty_->setTitle(tr("Schedules"));
-            empty_->setMessage(tr("Schedules need a FaifoEngine that supports them."));
+            empty_->setMessage(client_->unavailableReason());
             empty_->action()->hide();
         } else if (all.isEmpty()) {
             empty_->setTitle(listError.isEmpty() ? tr("No schedules yet")
@@ -193,7 +194,8 @@ void ScheduleWindow::reloadList() {
         const schedule::Run latest = client_->latestRun(id);
         auto* row = new ScheduleRow(document,
                                     latest.id.isEmpty() ? QJsonObject{} : schedule::toJson(latest),
-                                    id == selectedId_, list_);
+                                    id == selectedId_, client_->namesTimeZones(), list_);
+        row->enabled->setEnabled(client_->isAvailable());
         int width = list_->viewport()->width() - scaled(28);
         if (width < scaled(220) || width > scaled(320))
             width = scaled(300);
@@ -229,6 +231,7 @@ void ScheduleWindow::reloadDetail() {
         QSignalBlocker blocker(detailEnabled_);
         detailEnabled_->setChecked(schedule.value(QStringLiteral("enabled")).toBool());
         detailEnabled_->setVisible(has);
+        detailEnabled_->setEnabled(client_->isAvailable());
     }
     const QString rule = schedule.value(QStringLiteral("rule")).toString();
     const std::optional<ScheduleRule> parsed = scheduleRuleFromText(rule);
@@ -248,15 +251,15 @@ void ScheduleWindow::reloadDetail() {
         has ? scheduleCreatedByLabel(schedule.value(QStringLiteral("created_by")).toString())
             : QString{});
     nextRun_->setText(
-        !has ? QString{}
-        : enabled
-            ? scheduleWhenLabel(schedule.value(QStringLiteral("next_run_at")).toString(), timezone)
-            : tr("Paused — enable to resume"));
+        !has      ? QString{}
+        : enabled ? scheduleWhenLabel(schedule.value(QStringLiteral("next_run_at")).toString(),
+                                      timezone, client_->namesTimeZones())
+                  : tr("Paused — enable to resume"));
     prompt_->setText(schedule.value(QStringLiteral("prompt")).toString());
     prompt_->setVisible(has);
     pause_->setText(enabled ? tr("Pause") : tr("Resume"));
     for (faifo::Button* button : {runNowButton_, pause_, edit_, remove_})
-        button->setEnabled(has);
+        button->setEnabled(has && client_->isAvailable());
     clearLayout(history_->layout());
     if (has) {
         const QList<schedule::Run> runs = client_->runs(selectedId_);
@@ -268,7 +271,8 @@ void ScheduleWindow::reloadDetail() {
                 auto* line = new QWidget(history_);
                 auto* row = new QHBoxLayout(line);
                 row->setContentsMargins(0, 0, 0, 0);
-                auto* label = new QLabel(scheduleRunLabel(run), line);
+                auto* label =
+                    new QLabel(scheduleRunLabel(run, timezone, client_->namesTimeZones()), line);
                 label->setObjectName(QStringLiteral("scheduleRun"));
                 label->setWordWrap(true);
                 row->addWidget(label, 1);
@@ -284,7 +288,7 @@ void ScheduleWindow::reloadDetail() {
             }
         }
     }
-    showMore_->setVisible(has && client_->runsHaveMore(selectedId_));
+    showMore_->setVisible(has && client_->isAvailable() && client_->runsHaveMore(selectedId_));
     rebuilding_ = false;
 }
 

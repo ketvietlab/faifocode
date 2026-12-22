@@ -391,6 +391,9 @@ class SetupDialog final : public QObject {
             say(Tone::Info, tr("There is nothing to set up"),
                 tr("This repository only has commands to build or test. Choose what to run."),
                 false);
+        } else if (problem.value("code") == "unsupported_platform") {
+            say(Tone::Warning, tr("Commands cannot run here"), problem.value("message").toString(),
+                false);
         } else if (!problem.isEmpty()) {
             const int line = problem.value("line").toInt();
             say(Tone::Warning, tr("The setup cannot run as it is"),

@@ -426,6 +426,18 @@ class WorktreeSetupDialogTest final : public QObject {
         }
         cleanup();
         init();
+        {
+            // What a daemon on Windows answers for this machine.
+            Daemon daemon;
+            daemon.problem = {{"code", "unsupported_platform"}, {"message", "Needs /bin/sh."}};
+            open(daemon);
+            const auto* notice = find<faifo::Banner>(*window_, "worktreeSetupNotice");
+            QCOMPARE(notice->title(), QStringLiteral("Commands cannot run here"));
+            QCOMPARE(notice->message(), QStringLiteral("Needs /bin/sh."));
+            QVERIFY(!button("worktreeSetupStart")->isEnabled());
+        }
+        cleanup();
+        init();
         Daemon daemon;
         daemon.problem = {
             {"code", "config_invalid"}, {"message", "“version” must be 1."}, {"line", 4}};

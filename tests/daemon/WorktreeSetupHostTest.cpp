@@ -1,5 +1,6 @@
 #include "FakeCodex.h"
 #include "ManagedTaskRemoteJoined.h"
+#include "TestPaths.h"
 #include "WorktreeSetupFixture.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
@@ -125,7 +126,27 @@ class WorktreeSetupHostTest final : public QObject {
                  QStringLiteral("config_missing"));
     }
 
+    // Nothing is approved that cannot run; a Runner still can (aRunnerTakesTheWholeSetupAsOneJob).
+    void windowsRefusesALocalSetupBeforeItsApproval() {
+#ifndef Q_OS_WIN
+        QSKIP("this machine has /bin/sh");
+#endif
+        Local l;
+        const auto preview = l.preview();
+        QCOMPARE(preview.value("problem").toObject().value("code").toString(),
+                 QStringLiteral("unsupported_platform"));
+        QCOMPARE(preview.value("steps").toArray().size(), 4);
+        QCOMPARE(l.approve().value("error_code").toString(),
+                 QStringLiteral("unsupported_platform"));
+        QCOMPARE(l.preview().value("approved"), QJsonValue(false));
+        QVERIFY(l.job().isEmpty());
+        QVERIFY(l.f.runs().isEmpty());
+        QVERIFY(
+            l.preview({{"runs_on", QJsonArray{"os:linux"}}}).value("problem").toObject().isEmpty());
+    }
+
     void anApprovedSetupRunsOnceAndIsFoundAgain() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l;
         const auto started = l.approve({{"build", true}, {"client_request_id", "one"}});
         QVERIFY2(started.value("ok").toBool(),
@@ -151,6 +172,7 @@ class WorktreeSetupHostTest final : public QObject {
     // The first start needs the user's word for exactly what was shown; later ones find it stored,
     // in every worktree of the repository and after a restart, until it is withdrawn.
     void anApprovalIsGivenOnceAndCanBeWithdrawn() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l;
         const auto seen = l.preview();
         QCOMPARE(seen.value("approved"), QJsonValue(false));
@@ -239,6 +261,7 @@ class WorktreeSetupHostTest final : public QObject {
     }
 
     void oneSetupRunsAtATimeInItsOwnWorktree() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l(
             QByteArray(configuration)
                 .replace("mkdir -p made", "mkdir -p made; while [ ! -e go ]; do sleep 0.05; done"));
@@ -278,6 +301,7 @@ class WorktreeSetupHostTest final : public QObject {
         QVERIFY(!QFile::exists(fourth + "/runs.txt"));
     }
     void aWithdrawnApprovalStopsWhatStillWaits() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l(
             QByteArray(configuration)
                 .replace("mkdir -p made", "mkdir -p made; while [ ! -e go ]; do sleep 0.05; done"));
@@ -300,6 +324,7 @@ class WorktreeSetupHostTest final : public QObject {
     }
 
     void aFailedSetupIsRetriedFromItsStep() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l(QByteArray(configuration).replace("mkdir -p made", "[ -e made/go ]"));
         QVERIFY(l.approve({{"build", true}}).value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("failed"), 60000);
@@ -313,6 +338,7 @@ class WorktreeSetupHostTest final : public QObject {
     }
 
     void aStoppedSetupIsCancelled() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l("version: 1\nsetup:\n  steps:\n    - run: sleep 30\n");
         QVERIFY(l.approve().value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("running"), 10000);
@@ -328,6 +354,7 @@ class WorktreeSetupHostTest final : public QObject {
     }
 
     void aRemovedWorktreeLeavesNoSetupBehind() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l;
         QVERIFY(l.approve().value("ok").toBool());
         QTRY_COMPARE_WITH_TIMEOUT(l.state(), QStringLiteral("completed"), 60000);
@@ -343,6 +370,7 @@ class WorktreeSetupHostTest final : public QObject {
 
     // Trying a job again stays with that job's worktree after the conversation moved on.
     void anEarlierJobIsTriedAgainInItsOwnWorktree() {
+        FAIFOCODE_SKIP_ON_WINDOWS("a worktree is not set up on Windows");
         Local l("version: 1\nsetup:\n  steps:\n    - run: sh ./go\n");
         const auto other = l.f.root + "/other";
         QVERIFY(git(l.f.repository, {"worktree", "add", "-q", "-b", "other", other, "main"}));

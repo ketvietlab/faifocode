@@ -269,6 +269,9 @@ bool ManagedTaskBridge::queueTeamSetup(const setup::SetupPlan& plan,
         qWarning("A team task's worktree setup could not be read: %s", qPrintable(plan.error));
         return false;
     }
+    if (plan.errorCode == u"unsupported_platform")
+        return tell("unsupported",
+                    QStringLiteral("This worktree was not set up. %1").arg(plan.error));
     if (!plan.ok())
         return tell("invalid", QStringLiteral("This worktree was not set up: "
                                               ".faifocode/worktree.yaml from %1 cannot be used. %2")

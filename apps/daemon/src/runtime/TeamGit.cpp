@@ -1,6 +1,7 @@
 // ADR 0114: the questions a team asks git. Nothing here reads the session runtime.
 #include "runtime/TeamGit.h"
 
+#include "runtime/WorktreeAddition.h"
 #include "teams/TeamBranchNames.h"
 
 #include <QDateTime>
@@ -29,6 +30,11 @@ QProcessEnvironment gitEnvironment() {
 std::optional<QString> output(const QString& directory, const QStringList& arguments) {
     if (directory.isEmpty())
         return std::nullopt;
+    // Before git starts, so its time limit does not include the wait.
+    std::optional<WorktreeAddition> addition;
+    if (arguments.startsWith(QStringLiteral("worktree")) &&
+        arguments.value(1) == QStringLiteral("add"))
+        addition.emplace(directory);
     QProcess process;
     process.setWorkingDirectory(directory);
     process.setProcessEnvironment(gitEnvironment());

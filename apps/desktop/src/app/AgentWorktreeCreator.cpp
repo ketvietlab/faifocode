@@ -5,9 +5,12 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QPointer>
 #include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QtConcurrentRun>
+
+#include <utility>
 
 namespace faifocode {
 namespace {
@@ -76,6 +79,8 @@ QString AgentWorktreeCreator::worktreePath(const QString& primaryWorktreePath,
 
 bool AgentWorktreeCreator::isRunning() const noexcept { return active_; }
 
+void AgentWorktreeCreator::setMachine(MachineCreate create) { machineCreate_ = std::move(create); }
+
 void AgentWorktreeCreator::create(const QString& repositoryPath, const QString& primaryWorktreePath,
                                   const QString& branchName, const QString& baseBranch) {
     if (active_) {
@@ -91,6 +96,21 @@ void AgentWorktreeCreator::create(const QString& repositoryPath, const QString& 
     }
     if (branchName_.isEmpty()) {
         emit failed(QStringLiteral("Enter a branch name."));
+        return;
+    }
+    if (machineCreate_) {
+        active_ = true;
+        machineCreate_(repositoryPath, branchName_, base,
+                       [creator = QPointer<AgentWorktreeCreator>(this)](const QString& path,
+                                                                        const QString& error) {
+                           if (!creator)
+                               return;
+                           creator->active_ = false;
+                           if (path.isEmpty())
+                               emit creator->failed(error);
+                           else
+                               emit creator->created(path, creator->branchName_);
+                       });
         return;
     }
 
@@ -202,6 +222,10 @@ void AgentWorktreeCreator::recordBase() {
 
 void AgentWorktreeCreator::remove(const QString& repositoryPath, const QString& worktreePath,
                                   const QString& expectedIdentity) {
+    if (machineCreate_) {
+        emit failed(QStringLiteral("Worktrees on this machine are not removed from here."));
+        return;
+    }
     if (active_) {
         emit failed(QStringLiteral("A worktree operation is already running."));
         return;
@@ -223,6 +247,10 @@ void AgentWorktreeCreator::remove(const QString& repositoryPath, const QString& 
 }
 
 void AgentWorktreeCreator::prune(const QString& repositoryPath) {
+    if (machineCreate_) {
+        emit failed(QStringLiteral("Worktrees on this machine are not removed from here."));
+        return;
+    }
     if (active_) {
         emit failed(QStringLiteral("A worktree operation is already running."));
         return;

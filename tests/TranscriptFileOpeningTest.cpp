@@ -25,6 +25,7 @@
 #include <QMessageBox>
 #include <QProcess>
 #include <QQmlComponent>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickTextDocument>
 #include <QQuickView>
@@ -330,6 +331,40 @@ class TranscriptFileOpeningTest final : public QObject {
         // The former checkout's image is now outside the worktree, and still opens.
         agent->openRelativeFile(QUrl::fromLocalFile(root.filePath("ảnh #1.png")).toString());
         QCOMPARE(opened_.size(), beforeLinked + 2);
+    }
+
+    // "Open resource" takes files and web pages, not other schemes. A Windows drive letter is
+    // not a scheme.
+    void activityResourceTellsAPathFromAScheme_data() {
+        QTest::addColumn<QString>("target");
+        QTest::addColumn<bool>("opens");
+        QTest::newRow("windows-slashes") << "C:/work/100 .md" << true;
+        QTest::newRow("windows-backslashes") << R"(c:\work\notes.md)" << true;
+        QTest::newRow("posix") << "/work/notes.md" << true;
+        QTest::newRow("relative") << "docs/notes.md" << true;
+        QTest::newRow("file-url") << "file:///work/notes.md" << true;
+        QTest::newRow("web") << "https://example.com/notes" << true;
+        QTest::newRow("mail") << "mailto:someone@example.com" << false;
+        QTest::newRow("data") << "data:text/plain,hi" << false;
+        QTest::newRow("one-letter-url") << "x://host/notes" << false;
+    }
+    void activityResourceTellsAPathFromAScheme() {
+        QFETCH(QString, target);
+        QFETCH(bool, opens);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(import QtQml
+import "qrc:/agent/TranscriptRenderers.js" as Renderers
+QtObject {
+    property string target
+    readonly property string resource:
+        Renderers.resource({target: target, subtype: "fileRead", payload: ({})})
+})",
+                          QUrl());
+        const std::unique_ptr<QObject> object(
+            component.createWithInitialProperties({{"target", target}}));
+        QVERIFY2(object, qPrintable(component.errorString()));
+        QCOMPARE(object->property("resource").toString(), opens ? target : QString());
     }
 
     void outsideLinksOpenWithoutEvidence() {
@@ -940,7 +975,11 @@ class TranscriptFileOpeningTest final : public QObject {
             }
         }
 
+#if defined(Q_OS_WIN)
+        daemon.kill(); // terminate() posts WM_CLOSE, which a console process never reads.
+#else
         daemon.terminate();
+#endif
         QVERIFY(daemon.waitForFinished(5000));
         startDaemon();
         QVERIFY(daemon.waitForStarted());
@@ -960,9 +999,15 @@ class TranscriptFileOpeningTest final : public QObject {
             return;
 
         // A replacement checkout at the recorded path opens its own files.
+#if defined(Q_OS_WIN)
+        // The open windows watch the repository, and Windows does not rename a watched
+        // directory, so another history takes over the checkout in place.
+        QVERIFY(git(worktree, {"checkout", "--orphan", "replacement"}));
+#else
         QVERIFY(QDir().rename(worktree, directory.filePath("parked")));
         QVERIFY(QDir().mkpath(worktree));
         QVERIFY(git(worktree, {"init", "-b", "replacement"}));
+#endif
         for (const auto& name : resourceNames) {
             QFile file(QDir(worktree).filePath(name));
             QVERIFY(file.open(QIODevice::WriteOnly));

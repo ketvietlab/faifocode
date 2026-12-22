@@ -113,8 +113,13 @@ replaced it before it was merged, for two reasons:
 - Worktrees outside a team, and the checkouts of a Leader or of Planning, are set up only from the
   dialog. A conversation has no daemon session before its first message, so it cannot run a setup
   until then.
-- Windows has no managed local processes, so a local setup is refused there. Remote-machine windows
-  do not offer the dialog yet.
+- A local setup is refused on Windows, before anything is approved. Managed jobs run there
+  ([ADR](2026-12-22-windows-managed-process-jobs.md)), but `run` means `/bin/sh -e`, and the script
+  that keeps the order, the progress and the checks of folders and outputs is one too, while such a
+  job takes a program or one line for `cmd.exe`. Supporting it needs its own decision: which shell
+  `run` means there and where it comes from, how one file serves both kinds of machine, and that
+  script again for it.
+- Remote-machine windows do not offer the dialog yet.
 
 The dialog's states, from the offline test with invented data, in both themes:
 [choosing a place](../evidence/worktree-setup/1-choose-place-light.png),

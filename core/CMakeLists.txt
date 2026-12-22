@@ -848,7 +848,8 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     set_tests_properties(faifocode_workspace_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(faifocode_machine_files_tests tests/MachineFilesTest.cpp)
-    target_link_libraries(faifocode_machine_files_tests PRIVATE Qt6::Test faifocode_workspace)
+    target_link_libraries(faifocode_machine_files_tests
+        PRIVATE Qt6::Test faifocode_git_ui faifocode_workspace)
     faifocode_enable_warnings(faifocode_machine_files_tests)
 
     faifocode_cm_add_test(faifocode_machine_files_tests faifocode_machine_files_tests)

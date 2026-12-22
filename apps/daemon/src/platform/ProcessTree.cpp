@@ -3,6 +3,8 @@
 #include <QObject>
 
 #if defined(Q_OS_WIN)
+#include <QScopeGuard>
+#include <mutex>
 #include <qt_windows.h>
 #endif
 
@@ -24,6 +26,18 @@ HANDLE createKillOnCloseJob() {
 }
 
 constexpr auto jobName = "faifocode-process-job";
+
+// The daemon's own job; null until confineDaemonProcessTree succeeded.
+HANDLE daemonJob = nullptr;
+std::mutex daemonJobLock;
+
+bool permitBreakaway(bool permitted) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags =
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | (permitted ? DWORD(JOB_OBJECT_LIMIT_BREAKAWAY_OK) : 0);
+    return ::SetInformationJobObject(daemonJob, JobObjectExtendedLimitInformation, &limits,
+                                     sizeof(limits)) != FALSE;
+}
 
 // Child of the QProcess, so the job handle closes (killing leftovers) with it.
 class ProcessJob final : public QObject {
@@ -89,7 +103,58 @@ bool confineDaemonProcessTree(QString* error) {
             *error = QStringLiteral("Unable to place FaifoEngine in a kill-on-close job object.");
         return false;
     }
+    const std::lock_guard lock(daemonJobLock);
+    daemonJob = job;
     return true;
+}
+
+namespace detail {
+bool launchWithBreakaway(const std::function<bool(bool)>& permit, bool& stuck,
+                         const std::function<qintptr(quint32)>& launch, QString* error) {
+    const auto refuse = [error](const QString& reason) {
+        qCritical("%s", qUtf8Printable(reason));
+        if (error)
+            *error = reason;
+        return false;
+    };
+    // Withdraw a permission an earlier call could not, before granting it again.
+    if (stuck && !permit(false))
+        return refuse(QStringLiteral("FaifoEngine's job still permits breakaway."));
+    stuck = false;
+    if (!permit(true))
+        return refuse(QStringLiteral("Unable to let a job supervisor leave FaifoEngine's job."));
+    HANDLE process = nullptr;
+    const auto close = qScopeGuard([&process] {
+        if (process != nullptr)
+            ::CloseHandle(process);
+    });
+    bool withdrawn = false;
+    {
+        const auto withdraw = qScopeGuard([&] { withdrawn = permit(false); });
+        process = reinterpret_cast<HANDLE>(launch(CREATE_BREAKAWAY_FROM_JOB));
+    }
+    if (!withdrawn) {
+        stuck = true;
+        // The handle CreateProcess returned: a PID could name another process by now.
+        if (process != nullptr)
+            ::TerminateProcess(process, 1);
+        return refuse(QStringLiteral("Unable to withdraw breakaway from FaifoEngine's job."));
+    }
+    return process != nullptr;
+}
+} // namespace detail
+
+bool launchOutsideDaemonProcessTree(const std::function<qintptr(quint32)>& launch, QString* error) {
+    const std::lock_guard lock(daemonJobLock);
+    if (daemonJob == nullptr) { // Nothing of ours to leave.
+        const auto process = reinterpret_cast<HANDLE>(launch(0));
+        if (process == nullptr)
+            return false;
+        ::CloseHandle(process);
+        return true;
+    }
+    static bool stuck = false;
+    return detail::launchWithBreakaway(permitBreakaway, stuck, launch, error);
 }
 #else
 void attachProcessTree(QProcess*) {}
@@ -100,5 +165,9 @@ void killProcessTree(QProcess* process) {
 }
 
 bool confineDaemonProcessTree(QString*) { return true; }
+
+bool launchOutsideDaemonProcessTree(const std::function<qintptr(quint32)>& launch, QString*) {
+    return launch(0) != 0;
+}
 #endif
 } // namespace faifocode::daemon

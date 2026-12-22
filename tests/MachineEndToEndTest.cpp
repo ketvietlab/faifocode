@@ -1,13 +1,15 @@
 #include "FaifoDialog.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoTextField.h"
-#include "FakeCodex.h"
+#include "LoopbackDaemon.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/AgentWorktreeDialog.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
+#include "control/RelayAccess.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
@@ -15,6 +17,7 @@
 #include "machine/MachineComposition.h"
 #include "machine/MachineSelection.h"
 #include "machine/MachineWorkspaceView.h"
+#include "remote/LinuxConnectDialog.h"
 #include "remote/LinuxMachineModel.h"
 #include "remote/LinuxMachines.h"
 #include "remote/LinuxMachinesSection.h"
@@ -27,12 +30,16 @@
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
+#include "workspace/SidebarRepositoryList.h"
 #include <QScopeGuard>
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -42,6 +49,7 @@
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTreeView>
+#include <QUrlQuery>
 #include <QtTest>
 
 #include <algorithm>
@@ -69,55 +77,6 @@ QStringList sidebarTitles(const MainWindow& window) {
 }
 
 bool shown(const QWidget* widget) { return widget != nullptr && !widget->isHidden(); }
-
-QByteArray readToken(const QString& path) {
-    QFile file(path);
-    return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray{};
-}
-
-// A real faifoengine on the fixture's socket, with FakeCodex as its provider.
-class LoopbackDaemon {
-  public:
-    explicit LoopbackDaemon(const SshFixture& fixture) : fixture_(fixture) {}
-    ~LoopbackDaemon() { stop(); }
-
-    bool start() {
-        if (!QFile::exists(fixture_.path("fake-codex")) &&
-            !writeFakeCodex(fixture_.path("fake-codex"), fixture_.path("provider.log")))
-            return false;
-        const QString data = fixture_.path("data");
-        QFile::remove(fixture_.path("local.token"));
-        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-        environment.insert("FAIFOCODE_DAEMON_DATA_DIR", data);
-        process_.setProcessEnvironment(environment);
-        process_.setProcessChannelMode(QProcess::ForwardedErrorChannel);
-        process_.start(FAIFOCODE_TEST_DAEMON,
-                       {"--socket", fixture_.path("daemon.sock"), "--state",
-                        QDir(data).filePath("daemon/journal.sqlite3"), "--token-file",
-                        fixture_.path("local.token"), "--codex", fixture_.path("fake-codex")});
-        if (!process_.waitForStarted(5000))
-            return false;
-        return QTest::qWaitFor(
-            [this] {
-                return QFile::exists(fixture_.path("daemon.sock")) &&
-                       !readToken(fixture_.path("local.token")).isEmpty();
-            },
-            patience);
-    }
-
-    void stop() {
-        if (process_.state() == QProcess::NotRunning)
-            return;
-        process_.terminate();
-        if (!process_.waitForFinished(5000))
-            process_.kill();
-        process_.waitForFinished(5000);
-    }
-
-  private:
-    const SshFixture& fixture_;
-    QProcess process_;
-};
 
 QComboBox* machinePicker(ActivityBar* bar) {
     return bar->findChild<QComboBox*>("productMachineSelect");
@@ -182,6 +141,7 @@ class LoopbackRelayLink final : public LinuxRelayLink {
     remote::MachineBackend* backend() override { return backend_; }
     void connectToRelay() override { backend_->connectToRelay(); }
     void disconnectFromRelay() override { backend_->disconnectFromRelay(); }
+    void endRelayAccess() override { backend_->endRelayAccess(); }
     [[nodiscard]] int pendingCommands() const override {
         return static_cast<int>(backend_->pendingCommands().size());
     }
@@ -745,6 +705,108 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(editorFor("from-git.txt")->document().fileSystem(), machineFiles);
         QCOMPARE(editorFor("from-git.txt")->text(), QByteArray("opened from Git\n"));
 
+        // Discard Changes goes through the machine's daemon, for the version that was shown.
+        const auto shownRevision = [gitService](const QString& name) {
+            for (const auto& entry : gitService->snapshot().files)
+                if (entry.path == name && entry.hasUnstagedChange())
+                    return entry.revision;
+            return QString{};
+        };
+        const auto editNotes = [&notesPath](const QByteArray& text) {
+            QFile notes(notesPath);
+            return notes.open(QIODevice::WriteOnly) && notes.write(text) == text.size();
+        };
+        const auto readNotes = [&notesPath] {
+            QFile notes(notesPath);
+            return notes.open(QIODevice::ReadOnly) ? notes.readAll() : QByteArray{};
+        };
+        QVERIFY(editNotes("discard me\n"));
+        gitService->refresh();
+        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty(), patience);
+        const QString staleRevision = shownRevision("notes.md");
+        QTest::qWait(20);
+        QVERIFY(editNotes("newer edit\n"));
+        mutations.clear();
+        emit changes->discardRequested(notesPath, staleRevision);
+        QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 1, patience);
+        QVERIFY(!mutations.first().at(1).toBool());
+        QCOMPARE(readNotes(), QByteArray("newer edit\n"));
+        QTRY_VERIFY_WITH_TIMEOUT(!shownRevision("notes.md").isEmpty() &&
+                                     shownRevision("notes.md") != staleRevision,
+                                 patience);
+        mutations.clear();
+        emit changes->discardRequested(notesPath, shownRevision("notes.md"));
+        QTRY_COMPARE_WITH_TIMEOUT(mutations.size(), 1, patience);
+        QVERIFY2(mutations.first().at(1).toBool(), qPrintable(mutations.first().at(2).toString()));
+        QCOMPARE(readNotes(), QByteArray("two\n"));
+
+        // A new conversation in a new worktree, cut from a branch the machine lists.
+        QCOMPARE(repositoryGit({"branch", "machine-base"}), 0);
+        emit remoteBar->newConversationRequested(worktree);
+        QPointer<AgentWorktreeDialog> form;
+        QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
+                                 patience);
+        form->findChild<QAbstractButton*>("createNewWorktreeRadio")->click();
+        auto* bases = form->findChild<QComboBox*>("worktreeBaseBranch");
+        QVERIFY(bases != nullptr);
+        // The field opens once the machine has answered with its branches.
+        QTRY_VERIFY_WITH_TIMEOUT(bases->isEnabled(), patience);
+        QVERIFY(bases->findData("refs/heads/machine-base") >= 0);
+        bases->setCurrentIndex(bases->findData("refs/heads/machine-base"));
+        form->findChild<QLineEdit*>("worktreeBranchName")->setText("topic/ssh");
+        auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        QVERIFY(start != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
+        start->click();
+        const QString topic = worktree + "-topic-ssh";
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), topic, patience);
+        QVERIFY(QFileInfo(topic + "/.git").isFile());
+        QCOMPARE(QProcess::execute("git", {"-C", topic, "show-ref", "--verify", "--quiet",
+                                           "refs/heads/topic/ssh"}),
+                 0);
+
+        // An existing conversation, named by its last prompt, moves to it from the picker.
+        row = nullptr;
+        const auto conversationRow = [&] {
+            for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
+                if (candidate->isVisibleTo(remote) &&
+                    candidate->text() == QStringLiteral("from the machine window"))
+                    row = candidate;
+            return row != nullptr;
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(conversationRow(),
+                                  qPrintable("Sidebar: " + sidebarTitles(*remote).join(" | ") +
+                                             "\nStatus: " + messages.join(" | ")),
+                                  patience);
+        QTest::mouseClick(row, Qt::LeftButton);
+        QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
+        QPointer<faifo::Dialog> picker;
+        QListWidget* choices = nullptr;
+        const auto choose = [&](const QString& path) {
+            for (int index = 0; choices != nullptr && index < choices->count(); ++index)
+                if (choices->item(index)->data(Qt::UserRole).toString() == path) {
+                    choices->setCurrentItem(choices->item(index));
+                    return true;
+                }
+            return false;
+        };
+        emit agent->executionWorktreeRequested();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (picker = remote->findChild<faifo::Dialog*>("executionWorktreeDialog")) != nullptr,
+            patience);
+        choices = picker->findChild<QListWidget*>("executionWorktreeList");
+        auto* repositories = picker->findChild<QListWidget*>("executionRepositoryList");
+        QVERIFY(choices != nullptr && repositories != nullptr);
+        // The machine's repositories only: the folder open on This Mac is not offered.
+        for (int index = 0; index < repositories->count(); ++index)
+            QVERIFY(repositories->item(index)->data(Qt::UserRole).toString() != workspace_.path());
+        QTRY_VERIFY_WITH_TIMEOUT(choose(topic), patience);
+        auto* use = picker->findChild<QAbstractButton*>("useRepositoryButton");
+        QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), patience);
+        use->click();
+        QTRY_COMPARE_WITH_TIMEOUT(agent->executionPath(), topic, patience);
+        screenshot(remote, "ssh-machine-worktree");
+
         // Add repository asks for a path on the machine; its daemon registers the checkout
         // and the window opens it. A folder that is not a checkout's root keeps the dialog.
         const QString second = fixture.path("second");
@@ -772,6 +834,60 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(agent->activePath()).canonicalFilePath(),
                                   QFileInfo(second).canonicalFilePath(), patience);
         QCOMPARE(agent->repositoryName(), QStringLiteral("second"));
+
+        // Removing it changes the machine's list only. This Mac keeps its own entries for the same
+        // path, and every file stays; adding it again restores it.
+        const QString secondRepository = QFileInfo(second).canonicalFilePath();
+        QSettings settings;
+        const auto savedKeys = settings.allKeys();
+        settings.setValue("sidebar/pinnedRepositories", QStringList{secondRepository});
+        QHash<QString, QVariant> saved;
+        for (const auto& key : settings.allKeys())
+            if (key.startsWith("sidebar/"))
+                saved.insert(key, settings.value(key));
+        const auto restorePins = qScopeGuard([&savedKeys] {
+            if (!savedKeys.contains("sidebar/pinnedRepositories"))
+                QSettings().remove("sidebar/pinnedRepositories");
+        });
+        auto* repositoryList = remote->findChild<SidebarRepositoryList*>();
+        QVERIFY(repositoryList != nullptr);
+        QPointer<QMenu> menu; // The window owns it and can close first.
+        QAction* removeAction = nullptr;
+        const auto offered = [&] {
+            delete menu.data();
+            menu = repositoryList->createRepositoryMenu(secondRepository, remote);
+            removeAction =
+                menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
+            return removeAction != nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(offered(), patience);
+        QVERIFY(menu->findChild<QAction*>("productRepositoryPinAction") == nullptr);
+        removeAction->trigger();
+        QPointer<faifo::Dialog> removal;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (removal = remote->findChild<faifo::Dialog*>("repositoryRemovalDialog")) != nullptr &&
+                removal->isOpen(),
+            patience);
+        const auto details = removal->findChild<QLabel*>("repositoryRemovalDetails")->text();
+        QVERIFY2(details.contains("No file is deleted on"), qPrintable(details));
+        removal->findChild<QAbstractButton*>("repositoryRemovalConfirm")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!offered(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(agent->activePath() != secondRepository, patience);
+        QVERIFY(QFileInfo(second + "/.git").isDir());
+        QVERIFY(QFileInfo(second + "/sub").isDir());
+        QSettings after;
+        for (auto it = saved.cbegin(); it != saved.cend(); ++it)
+            QCOMPARE(after.value(it.key()), it.value());
+
+        QTRY_VERIFY_WITH_TIMEOUT(
+            remote->findChild<faifo::Dialog*>("machineRepositoryDialog") == nullptr, patience);
+        add->click();
+        dialog = remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+        QVERIFY(dialog != nullptr);
+        dialog->findChild<faifo::TextField*>("machineRepositoryPath")->setText(second);
+        dialog->findChild<QAbstractButton*>("machineRepositoryAdd")->click();
+        QTRY_VERIFY_WITH_TIMEOUT(dialog == nullptr, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(offered(), patience);
 
         // Picking the machine again raises the same window; This Mac from there goes back.
         QVERIFY(windows.openMachine(machineId));
@@ -1023,6 +1139,193 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(!shown(view));
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
         QVERIFY(window.machineComposition()->sidebarRepositories().isEmpty());
+    }
+
+    // Relay access ends while a conversation is open, and returns.
+    void aRefusedAccountSeesTheUpgradeHintUntilAccessReturns_data() {
+        QTest::addColumn<bool>("named");
+        QTest::newRow("rotation-names-entitlements") << true;
+        QTest::newRow("rotation-names-none") << false;
+    }
+    void aRefusedAccountSeesTheUpgradeHintUntilAccessReturns() {
+        QFETCH(bool, named);
+        r03::resetCredentials();
+        QTemporaryDir dir;
+        FixtureTransport network;
+        LinuxMachines machines;
+        ControlV2Client& client = *machines.client();
+        RemoteControlTestAccess::origin(client, QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RemoteControlTestAccess::restorePoll(client, 10);
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay"});
+        RestoreHost restore(fixture);
+        restore.clientSigning = relay.clientSigning;
+        restore.pages = [&restore](const QJsonObject&) {
+            return QJsonObject{
+                {"ok", true},
+                {"transcript_window_version", 1},
+                {"session_id", restore.session},
+                {"session_generation", restore.generation},
+                {"snapshot_cursor", 9},
+                {"projection_revision", 1},
+                {"before_cursor", 3},
+                {"has_more_before", false},
+                {"events", QJsonArray{restore.event(3, 1, {{"text", "relay history prompt"}},
+                                                    "user.message")}}};
+        };
+        relay.restore = &restore;
+        relay.results = [](const QString& kind, const QJsonObject&) -> QJsonObject {
+            return kind == "session.pending_approvals"
+                       ? QJsonObject{{"pending_approvals", QJsonArray{}}}
+                       : QJsonObject{};
+        };
+        machines.attachRelayBackend([&client, &dir](const QString& relayId) {
+            return std::make_unique<LoopbackRelayLink>(&client, relayId,
+                                                       dir.filePath(relayId + ".outbox.json"));
+        });
+        machines.model()->setBackendsAttached(true);
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(workspace_.path());
+        window.resize(1100, 760);
+        window.show();
+        window.useLinuxMachines(&machines);
+        auto* connections = window.findChild<LinuxMachinesSection*>();
+        QVERIFY(connections != nullptr);
+        machines.start();
+        const QString machineId = CloudCrypto::keyFingerprint(fixture.hostKeys);
+        const auto connected = [&] {
+            const auto* machine = machines.model()->machine(machineId);
+            return machine != nullptr && machine->state == LinuxMachine::State::Connected;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(connected(), patience);
+        QCOMPARE(relay.refreshes, 0);
+        QVERIFY(pick(window.findChild<ActivityBar*>(), machineId));
+        MachineWorkspaceView* view = window.machineComposition()->existingView();
+        QVERIFY(shown(view));
+        // A conversation opens once the host's list names it.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                for (const auto& repository : window.machineComposition()->sidebarRepositories())
+                    for (const auto& conversation : repository.conversations)
+                        if (conversation.toMap().value("id").toString() == "opaque-session")
+                            return true;
+                return false;
+            }(),
+            patience);
+        view->openConversation("opaque-session");
+        QTRY_VERIFY_WITH_TIMEOUT(transcriptRows(*view).join('\n').contains("relay history prompt"),
+                                 patience);
+        auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");
+        auto* send = view->findChild<QPushButton*>("machineSend");
+        auto* reason = view->findChild<QLabel*>("machineComposerReason");
+        QTRY_VERIFY(composer->isEnabled() && send->isEnabled());
+
+        // The grant ends; the session still names it until the relay refuses a message.
+        if (named)
+            relay.entitlements = QJsonArray{};
+        relay.refuseCommands = true;
+        composer->setPlainText("refused message");
+        send->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!machines.model()->relayEntitled(), patience);
+        QTRY_COMPARE(reason->text(), relayAccessHint());
+        QVERIFY(!composer->isEnabled());
+        QTRY_VERIFY(connections->findChild<QLabel*>("linuxMachineState") != nullptr);
+        QTRY_COMPARE(connections->findChild<QLabel*>("linuxMachineState")->text(),
+                     QStringLiteral("Needs Pro"));
+        auto* note = connections->findChild<QLabel*>("linuxMachinePresence");
+        QVERIFY(note != nullptr);
+        QVERIFY2(note->text().contains(relayAccessHint()), qPrintable(note->text()));
+        for (const auto* label : window.findChildren<QLabel*>())
+            QVERIFY2(!label->text().contains("entitlement_required"), qPrintable(label->text()));
+        QCOMPARE(relay.refreshes, 1);
+        screenshotConnections(&machines, "relay-access-ended-connections");
+        screenshot(&window, "relay-access-ended-window");
+        int submitted = 0;
+        for (const auto& times : std::as_const(relay.submissions))
+            submitted += times;
+
+        // Access returns: showing Connections finds it, and the machine connects by itself.
+        relay.entitlements = QJsonArray{"ketplus.relay"};
+        relay.refuseCommands = false;
+        machines.accessRefreshed_.invalidate();
+        machines.start();
+        QTRY_VERIFY_WITH_TIMEOUT(connected(), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(composer->isEnabled(), patience);
+        QTRY_VERIFY(!reason->text().contains(relayAccessHint()));
+        for (auto it = relay.commands.cbegin(); it != relay.commands.cend(); ++it)
+            QVERIFY(it.value().value("kind") != "session.start_turn");
+        QVERIFY(submitted > 0);
+    }
+
+    void pairingWithoutRelayAccessShowsTheUpgradeHint_data() {
+        QTest::addColumn<bool>("claimed");
+        QTest::newRow("on-claim") << false;
+        QTest::newRow("on-approval") << true;
+    }
+    void pairingWithoutRelayAccessShowsTheUpgradeHint() {
+        QFETCH(bool, claimed);
+        r03::resetCredentials();
+        FixtureTransport network;
+        LinuxMachines machines;
+        ControlV2Client& client = *machines.client();
+        RemoteControlTestAccess::origin(client, QUrl{origin});
+        EncryptedFixture fixture(client, network);
+        SyntheticRelay relay(network, fixture, client);
+        RemoteControlTestAccess::entitle(client, {"ketplus.relay"});
+        machines.syncEntitlement();
+        QVERIFY(machines.model()->relayEntitled());
+        // The session keeps naming the Relay, so the card itself has to say it was refused.
+        relay.entitlements = QJsonArray{"ketplus.relay"};
+        const auto own = client.identity();
+        const auto keys = own.value("keys").toObject();
+        const auto digest = QString::fromLatin1(
+            QCryptographicHash::hash(CloudCrypto::canonical({"ticket", "remote-client", 1,
+                                                             keys.value("agreementPublicKey"),
+                                                             keys.value("signingPublicKey")}),
+                                     QCryptographicHash::Sha256)
+                .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+        const auto ticketPath = prefix + "/v2/mobile/pairing/tickets/ticket";
+        network.replies.insert(
+            ticketPath + "/claim",
+            QJsonObject{
+                {"id", "ticket"},
+                {"machineId", "linux-host"},
+                {"status", "claimed"},
+                {"claimDigest", digest},
+                {"claimedDevice", QJsonObject{{"id", "remote-client"},
+                                              {"installationId", own.value("installationId")},
+                                              {"platform", hostPlatform()},
+                                              {"keyVersion", 1},
+                                              {"status", "pending"}}}});
+        relay.refuseCommands = !claimed;
+        QWidget window;
+        window.resize(900, 700);
+        window.show();
+        auto* dialog = openLinuxConnectDialog(&window, machines.model(), &client, {});
+        auto* link = dialog->findChild<faifo::TextField*>("linuxPairingLink");
+        auto* feedback = dialog->findChild<QLabel*>("linuxPairingFeedback");
+        QVERIFY(link != nullptr && feedback != nullptr);
+        QUrlQuery query;
+        query.addQueryItem("ticket", "ticket");
+        query.addQueryItem("secret", QString(64, 'A'));
+        query.addQueryItem("machine", "linux-host");
+        query.addQueryItem("kv", "1");
+        query.addQueryItem("fp", CloudCrypto::keyFingerprint(fixture.hostKeys));
+        link->setText("ketplus://pair?" + query.toString(QUrl::FullyEncoded));
+        if (claimed) {
+            QTRY_VERIFY(network.paths.contains(ticketPath + "/claim"));
+            relay.refuseCommands = true;
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(feedback->text(), relayAccessHint(), patience);
+        QTRY_COMPARE(relay.refreshes, 1);
+        // Nothing keeps asking about a pairing the relay refused.
+        const auto requests = network.paths.size();
+        QTest::qWait(2300);
+        QCOMPARE(network.paths.size(), requests);
+        QCOMPARE(relay.refreshes, 1);
+        dialog->reject();
     }
 };
 

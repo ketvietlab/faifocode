@@ -430,8 +430,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   that machine's daemon, Add repository on the machine and the Chat view.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
-  daemon over the same owner socket (`git/1`). Search, Quick Open, file watching
-  and the terminal are later phases.
+  daemon over the same owner socket (`git/1`). Discard Changes (`git.discard/1`),
+  choosing and creating worktrees (`git.worktrees/1`) and removing a repository
+  from the machine's list work there too. A Linux daemon can run terminals
+  (`pty/1`), but the window does not show them yet. Search, Quick Open, file watching
+  and the window's terminal are later phases.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
@@ -1157,11 +1160,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Windows daemon/desktop CI once required Qt WebView packages are available. The daemon is
   ported in source (named-pipe IPC with per-user access, DACL-protected state, DPAPI credentials,
   Job Object process trees; see [daemon architecture](daemon-architecture.md)) built with
-  MSVC and covered by the Windows tests listed in [testing](testing.md). Known limits: managed
-  background `process` tasks are unavailable on Windows (`ManagedTaskRuntime` answers
-  `containment_unavailable`; the POSIX job executor is not built), provider script fixtures and
-  the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper without a resolvable
-  `codex.js` refuses arguments containing quotes or percent signs.
+  MSVC and covered by the Windows tests listed in [testing](testing.md). Managed background
+  `process` tasks run through the job executor in Job Objects
+  ([Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md)); they are not a
+  sandbox, and `explicit_shell_command` there is one line of `cmd.exe`. Known limits: provider
+  script fixtures and the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper
+  without a resolvable `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
   `FaifoCodePro.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts

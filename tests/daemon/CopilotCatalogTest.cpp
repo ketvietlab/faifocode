@@ -179,10 +179,13 @@ class CopilotCatalogTest final : public QObject {
         QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
         int callbacks = 0;
         QString failure;
-        adapter.call("turn/start", turn("model-b"), [&](const QJsonObject&, const QString& error) {
-            failure = error;
-            ++callbacks;
-        });
+        QString thread;
+        adapter.call("turn/start", turn("model-b"),
+                     [&](const QJsonObject& result, const QString& error) {
+                         thread = result["thread"].toObject()["id"].toString();
+                         failure = error;
+                         ++callbacks;
+                     });
         QTRY_COMPARE(callbacks, 1);
         QCOMPARE(failure.isEmpty(), accepted);
         if (!accepted) {
@@ -199,11 +202,13 @@ class CopilotCatalogTest final : public QObject {
         QTRY_VERIFY(completed());
         events.clear();
         const QString secondModel = shape == "update" ? "model-b" : "model-a";
-        adapter.call("turn/start", turn(secondModel),
-                     [&](const QJsonObject&, const QString& error) {
-                         failure = error;
-                         ++callbacks;
-                     });
+        // The daemon continues a conversation by naming the thread of its last turn.
+        QJsonObject next = turn(secondModel);
+        next.insert("resume", thread);
+        adapter.call("turn/start", next, [&](const QJsonObject&, const QString& error) {
+            failure = error;
+            ++callbacks;
+        });
         QTRY_COMPARE(callbacks, 2);
         QVERIFY2(failure.isEmpty(), qPrintable(failure));
         QTRY_VERIFY(completed());
