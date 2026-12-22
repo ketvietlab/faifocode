@@ -37,6 +37,9 @@ class OwnerWorkspaceFiles final {
     // expected_sha256.
     [[nodiscard]] QJsonObject replace(const QString& path, const QByteArray& bytes,
                                       const QJsonObject& request) const;
+    // The cleaned path of an existing folder inside a root, where a terminal may start;
+    // otherwise empty and `failure` says why.
+    [[nodiscard]] QString directory(const QString& supplied, QJsonObject* failure) const;
 
   private:
     [[nodiscard]] QJsonObject list(const QString& path) const;

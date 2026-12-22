@@ -28,6 +28,9 @@ class SessionHost;
 namespace runner::remote {
 class RemoteJobsService;
 }
+namespace terminal {
+class TerminalHost;
+}
 
 struct DaemonConfiguration final {
     QString statePath;
@@ -72,6 +75,8 @@ class DaemonService final : public QObject {
     std::unique_ptr<AntigravityAdapter> antigravity_;
     std::unique_ptr<SessionHost> host_;
     std::unique_ptr<CloudControlClient> cloud_;
+    // Linux only; before ipc_, which sends its events.
+    std::unique_ptr<terminal::TerminalHost> terminals_;
     std::unique_ptr<LocalIpcServer> ipc_;
     // After cloud_, whose Relay socket and runner port it uses; destroyed before it.
     std::unique_ptr<runner::remote::RemoteJobsService> remoteJobs_;

@@ -426,8 +426,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
   daemon over the same owner socket (`git/1`). Files up to 16 MiB open in parts
   (`fs.parts/1`), and images, file links and diff links of the machine's
-  transcript open from the machine (#637). Search, Quick Open, file watching
-  and the terminal are later phases.
+  transcript open from the machine (#637). A Linux daemon can run terminals
+  (`pty/1`), but the window does not show them yet. Search, Quick Open, file
+  watching and the window's terminal are later phases.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores

@@ -19,6 +19,7 @@
 #include "runtime/SessionHost.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
+#include "terminal/TerminalHost.h"
 #include "storage/McpMediaStore.h"
 
 #include "ToolLocations.h"
@@ -131,6 +132,7 @@ DaemonService::~DaemonService() {
         antigravity_->stop();
     }
     ipc_.reset();
+    terminals_.reset();
     if (host_)
         host_->setRemoteJobs(nullptr);
     remoteJobs_.reset();
@@ -252,6 +254,11 @@ bool DaemonService::start() {
     ipc_ = std::make_unique<LocalIpcServer>(host_.get(), configuration_.socketName, token,
                                             cloud_.get());
     ipc_->setClaudeCredentials(claudeCredentials_.get());
+#if defined(Q_OS_LINUX)
+    terminals_ = std::make_unique<terminal::TerminalHost>(
+        [journal = journal_.get()] { return journal->worktreePaths(); });
+    ipc_->setTerminals(terminals_.get());
+#endif
     ipc_->setHostKeyFingerprint([cloud = cloud_.get()] {
         QString error;
         const QString fingerprint = cloud->hostKeyFingerprint(&error);
