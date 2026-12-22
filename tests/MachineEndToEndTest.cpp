@@ -50,6 +50,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardItemModel>
 #include <QStandardPaths>
@@ -829,9 +830,12 @@ class MachineEndToEndTest final : public QObject {
                     return entry.revision;
             return QString{};
         };
+        // Replaced in one step: the window refreshes on its own, and a status read between
+        // emptying the file and writing it would show a version that is gone a moment later.
         const auto editNotes = [&notesPath](const QByteArray& text) {
-            QFile notes(notesPath);
-            return notes.open(QIODevice::WriteOnly) && notes.write(text) == text.size();
+            QSaveFile notes(notesPath);
+            return notes.open(QIODevice::WriteOnly) && notes.write(text) == text.size() &&
+                   notes.commit();
         };
         const auto readNotes = [&notesPath] {
             QFile notes(notesPath);
