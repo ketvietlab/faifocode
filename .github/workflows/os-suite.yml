@@ -326,6 +326,13 @@ jobs:
         if: runner.os == 'macOS' && inputs.suite == 'pro'
         run: packaging/macos/ci-python3 --version
 
+      # A Windows process without a console, as on these runners, writes its QtTest report to
+      # the debugger only, so a failing test would show no output.
+      - name: Send Qt test output to the log
+        if: runner.os == 'Windows' && inputs.suite == 'pro'
+        shell: bash
+        run: echo "QT_FORCE_STDERR_LOGGING=1" >> "$GITHUB_ENV"
+
       - name: Test
         if: inputs.test-shards == 1 && inputs.test-excludes == ''
         run: ctest --test-dir build --output-on-failure ${{ inputs.ctest-args }}
