@@ -1,3 +1,4 @@
+#include "LocalJobSupport.h"
 #include "ManagedTaskRemoteJoined.h"
 
 #include <QSqlError>
@@ -26,6 +27,7 @@ class ManagedTaskRemoteJobsTest final : public QObject {
   private slots:
     // The runner's output reaches the task's output, and its result ends the task once.
     void theRunnersOutputAndResultEndTheTaskOnce() {
+        REQUIRE_LOCAL_JOBS();
         Joined j;
         const QString id = j.queued();
         QVERIFY(!id.isEmpty());
@@ -294,6 +296,7 @@ class ManagedTaskRemoteJobsTest final : public QObject {
     // A queued remote job takes one of the registry's 100 queued places, as a local task does,
     // and gives it back when it ends.
     void aRemoteJobCountsInTheRegistrysCapacity() {
+        REQUIRE_LOCAL_JOBS();
         Joined j;
         const QString id = j.queued();
         QVERIFY(!id.isEmpty());
@@ -339,6 +342,7 @@ class ManagedTaskRemoteJobsTest final : public QObject {
     // When the placement of a started remote task cannot be read, its output is unavailable
     // rather than an empty local page.
     void anUnreadablePlacementLeavesNoOutput() {
+        REQUIRE_LOCAL_JOBS();
         Joined j;
         std::unique_ptr<RunnerEnd> end;
         const QString id = j.running(end, hour);
@@ -395,6 +399,7 @@ class ManagedTaskRemoteJobsTest final : public QObject {
 
     // F7: a start without runs_on is the same with the remote jobs attached as without them.
     void aLocalStartIsUnchangedByTheRemoteJobs() {
+        REQUIRE_LOCAL_JOBS();
         Joined j;
         const auto with = j.run("session.task.start", j.process(QStringLiteral("with")));
         QVERIFY2(with.value("ok").toBool(), QJsonDocument(with).toJson());

@@ -65,6 +65,9 @@ class Client final {
             }
             QTest::qWait(10);
         }
+        qWarning("No reply to %s after %lld ms, socket state %d",
+                 qPrintable(request.value("message_type").toString()), timer.elapsed(),
+                 int(socket.state()));
         return {};
     }
 
@@ -896,7 +899,17 @@ class ManagedTaskIpcTest final : public QObject {
                              .value("error_code"),
                          "start_in_progress");
             } else {
-                const auto accepted = client.call(request("session.task.start", spec, "owner"));
+                // The short grace also covers starting the provider and reading its models, which
+                // takes longer on a busy machine: a client then retries the same key.
+                QJsonObject accepted;
+                QElapsedTimer admission;
+                admission.start();
+                do
+                    accepted = client.call(request("session.task.start", spec, "owner"));
+                while (accepted.value("error_code") == "admission_timeout" &&
+                       admission.elapsed() < 30000);
+                QVERIFY2(accepted.value("ok").toBool(),
+                         QJsonDocument(accepted).toJson().constData());
                 QCOMPARE(accepted.value("delivery"), routeBeforeRestart);
                 id = accepted.value("task").toObject().value("task_id").toString();
             }

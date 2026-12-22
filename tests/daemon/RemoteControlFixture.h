@@ -21,6 +21,7 @@ class RemoteControlTestAccess {
     static void request(ControlV2Client& client, const QString& path, ControlV2Client::Reply done) {
         client.request("POST", path, QJsonObject{}, {}, std::move(done));
     }
+    static void origin(ControlV2Client& client, const QUrl& origin) { client.origin_ = origin; }
     static void requestTimeout(ControlV2Client& client, int milliseconds) {
         client.requestTimeoutMilliseconds_ = milliseconds;
     }

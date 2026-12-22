@@ -15,6 +15,7 @@
 #include <QUuid>
 #include <algorithm>
 #include <chrono>
+#include <initializer_list>
 #include <memory>
 #include <sys/wait.h>
 #include <thread>
@@ -85,7 +86,57 @@ QJsonObject filesystemIdentity(const QString& path) {
 #endif
     return {};
 }
+#ifdef Q_OS_LINUX
+bool apparmorRestrictsNamespaces() {
+    return read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1";
+}
+#endif
+const auto refusalPrefix = QStringLiteral("Background commands cannot run on this Linux machine: ");
 } // namespace
+
+QString linuxAccountRefusal(const bool root, const bool hasBootIdentity) {
+    if (root)
+        return refusalPrefix + QStringLiteral("FaifoEngine runs as root. An administrator has to "
+                                              "run it as an ordinary account.");
+    if (!hasBootIdentity)
+        return refusalPrefix + QStringLiteral("the kernel gives no boot identity "
+                                              "(/proc/sys/kernel/random/boot_id).");
+    return {};
+}
+
+QString linuxContainmentReason(const QString& diagnostic, const bool apparmorRestricted) {
+    const auto mentions = [&diagnostic](std::initializer_list<const char*> parts) {
+        return std::any_of(parts.begin(), parts.end(), [&diagnostic](const char* part) {
+            return diagnostic.contains(QLatin1String(part), Qt::CaseInsensitive);
+        });
+    };
+    QString cause;
+    if (mentions({"stage=user_namespace", "stage=setgroups", "stage=uid_map", "stage=gid_map",
+                  "stage=mount_pid_cgroup_namespaces", "stage=lock_"})) {
+        cause = QStringLiteral("the system does not let FaifoEngine create isolated namespaces.");
+        if (apparmorRestricted)
+            cause += QStringLiteral(" AppArmor restricts them here "
+                                    "(kernel.apparmor_restrict_unprivileged_userns is 1).");
+        cause += QStringLiteral(" An administrator has to allow unprivileged user namespaces for "
+                                "FaifoEngine.");
+    } else if (mentions({"did not answer within"})) {
+        cause = QStringLiteral("the systemd user manager did not answer in time. Try again.");
+    } else if (mentions({"connect to bus", "connect to user", "XDG_RUNTIME_DIR",
+                         "DBUS_SESSION_BUS_ADDRESS", "manager could not be started"})) {
+        cause = QStringLiteral(
+            "FaifoEngine's account has no running systemd user manager. An administrator can keep "
+            "one running with \"loginctl enable-linger\" for that account.");
+    } else if (diagnostic.isEmpty() || mentions({"stage=cgroup_", "stage=boundary"})) {
+        cause = QStringLiteral("it needs cgroup v2 mounted with nsdelegate, cgroup.kill, and "
+                               "delegation to FaifoEngine's systemd user services.");
+    } else {
+        cause = QStringLiteral("the check that isolates a command failed.");
+    }
+    QString detail = diagnostic.section('\n', 0, 0).trimmed();
+    detail.remove(QStringLiteral("containment_unavailable: "));
+    const auto reason = refusalPrefix + cause;
+    return detail.isEmpty() ? reason : reason + QStringLiteral(" Details: ") + detail;
+}
 
 QString linuxBootId() { return QString::fromLatin1(read("/proc/sys/kernel/random/boot_id")); }
 
@@ -121,8 +172,9 @@ QJsonObject linuxUnitProperties(const QString& unit, QString* error) {
 
 bool linuxContainmentAvailable(const QString& helper, QString* error) {
 #ifdef Q_OS_LINUX
-    if (geteuid() == 0 || linuxBootId().isEmpty()) {
-        *error = "The Linux executor requires a non-root FaifoEngine user and a boot identity.";
+    const auto refusal = linuxAccountRefusal(geteuid() == 0, !linuxBootId().isEmpty());
+    if (!refusal.isEmpty()) {
+        *error = refusal;
         return false;
     }
     const auto task = QUuid::createUuid().toString(QUuid::Id128);
@@ -132,15 +184,12 @@ bool linuxContainmentAvailable(const QString& helper, QString* error) {
               << "--unit=" + linuxJobUnit(task, lease) << helper << "--linux-probe" << task
               << lease;
     QByteArray output;
-    if (!run("/usr/bin/systemd-run", arguments, &output, error, 6000))
-        return false;
-    const auto report = QJsonDocument::fromJson(output.trimmed()).object();
-    if (!report.value("available").toBool()) {
-        *error = "Delegated cgroup v2, nsdelegate, isolated namespaces or user-unit cleanup "
-                 "are unavailable.";
-        return false;
-    }
-    return true;
+    QString diagnostic;
+    const bool ok = run("/usr/bin/systemd-run", arguments, &output, &diagnostic, 6000);
+    if (ok && QJsonDocument::fromJson(output.trimmed()).object().value("available").toBool())
+        return true;
+    *error = linuxContainmentReason(diagnostic, apparmorRestrictsNamespaces());
+    return false;
 #else
     Q_UNUSED(helper)
     *error = "Linux cgroup containment is unavailable on this platform.";
@@ -204,8 +253,9 @@ namespace {
 void probeAsync(const QString& helper, const QStringList& extra, QObject* owner,
                 std::function<void(bool, QString)> done) {
 #ifdef Q_OS_LINUX
-    if (geteuid() == 0 || linuxBootId().isEmpty()) {
-        done(false, "The Linux executor requires a non-root FaifoEngine user and a boot identity.");
+    const auto refusal = linuxAccountRefusal(geteuid() == 0, !linuxBootId().isEmpty());
+    if (!refusal.isEmpty()) {
+        done(false, refusal);
         return;
     }
     const auto task = QUuid::createUuid().toString(QUuid::Id128);
@@ -221,10 +271,7 @@ void probeAsync(const QString& helper, const QStringList& extra, QObject* owner,
                      QJsonDocument::fromJson(output.trimmed()).object().value("available").toBool();
                  done(available,
                       available ? QString{}
-                      : error.isEmpty()
-                          ? QStringLiteral("Delegated cgroup v2, nsdelegate, isolated namespaces "
-                                           "or user-unit cleanup are unavailable.")
-                          : error);
+                                : linuxContainmentReason(error, apparmorRestrictsNamespaces()));
              });
 #else
     Q_UNUSED(helper)
@@ -275,11 +322,15 @@ QJsonObject linuxCreateBoundary(const QString& task, const QString& lease, QStri
     const auto unit = linuxJobUnit(task, lease);
     const auto service = linuxUnitProperties(unit, error);
     const auto relative = service.value("ControlGroup").toString();
+    if (!read("/proc/mounts").contains("nsdelegate")) {
+        *error = "The cgroup v2 hierarchy is not mounted with nsdelegate.";
+        return {};
+    }
     if (service.value("MainPID").toString().toLongLong() != QCoreApplication::applicationPid() ||
         service.value("Delegate") != "yes" || service.value("KillMode") != "control-group" ||
         service.value("TimeoutStopUSec") != "3s" ||
         service.value("InvocationID").toString().isEmpty() || !relative.startsWith('/') ||
-        relative.contains("..") || !read("/proc/mounts").contains("nsdelegate")) {
+        relative.contains("..")) {
         *error = "The supervisor must be the MainPID of its delegated, bounded user unit.";
         return {};
     }
