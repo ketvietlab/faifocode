@@ -122,6 +122,32 @@ replaced on PATH, plus missing-interpreter and child failure/skip behavior.
 | `lite-macos` | `macos-15` | `macos-15`, `macos-26` |
 | `lite-windows` | `windows-2022` | `windows-2022`, `windows-2025` |
 | `pro-macos` | `macos-15` | `macos-15`, `macos-26`, 16 shards each (serial CTest) |
+| `pro-windows` | `windows-2022` | `windows-2022`, `windows-2025`, 8 shards each (serial CTest) |
+
+`pro-windows` builds the whole Pro tree (app, FaifoEngine, `faifoctl` and every
+test target) with MSVC. What differs from the other jobs:
+
+- Qt 6.11 for Windows sits in a repository layout that the latest released
+  aqtinstall (3.3.0) cannot read, so the job passes `qt-aqt-source`: aqtinstall
+  from its upstream repository at a full commit SHA. Drop the input once a release
+  reads the layout.
+- OpenSSL 3 is the build Qt publishes (`qt-tools`), as in
+  `tools/windows/install-toolchain.ps1`; `OPENSSL_ROOT_DIR` and its `bin` on
+  `PATH` are set in both the build and the test jobs.
+- Python is one exact version on every runner of the set, because the script
+  fixtures start it by the path the build recorded.
+- The checkout turns line-ending conversion off (see
+  [development](development.md), Windows).
+- The test jobs set `QT_FORCE_STDERR_LOGGING=1`. Without it Qt writes a QtTest
+  report only to the debugger when the process has no console, and a failing test
+  prints nothing.
+- `tests/ci-excluded-windows.txt` names the tests the job does not run, one per
+  line with its reason. Only single tests are listed, never a label or a pattern,
+  and a name that the suite no longer has fails the job. Remove a line in the change
+  that fixes its test.
+
+`faifocode_agent_tests` takes about 15 minutes on some Windows machines, so these
+jobs run CTest with `--timeout 1800`.
 
 ### Test labels, costs and CI shards
 
