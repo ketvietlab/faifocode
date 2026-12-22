@@ -51,6 +51,8 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QSettings>
 #include <QStandardItemModel>
 #include <QStandardPaths>
@@ -572,6 +574,27 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY2_WITH_TIMEOUT(send(), qPrintable(messages.join(" | ")), patience);
         screenshot(remote, "ssh-machine-window");
 
+        // An image from the composer reaches the machine's provider and leaves the draft empty.
+        {
+            QTRY_VERIFY_WITH_TIMEOUT(!agent->sessionRunning(), patience);
+            QImage image(16, 16, QImage::Format_RGB32);
+            image.fill(Qt::red);
+            const QString path = fixture.path("composer.png");
+            QVERIFY(image.save(path));
+            agent->addAttachments({path});
+            auto* composer = agent->quickView()->rootObject();
+            auto* prompt = composer->findChild<QQuickItem*>("agentPrompt");
+            QVERIFY(prompt != nullptr);
+            prompt->setProperty("text", "match this image");
+            QVERIFY(QMetaObject::invokeMethod(composer, "submitCurrentPrompt"));
+            QTRY_COMPARE_WITH_TIMEOUT(turns(), 3, patience);
+            QTRY_VERIFY2_WITH_TIMEOUT(agent->attachments().isEmpty(),
+                                      qPrintable(agent->imageSend().value("error").toString()),
+                                      patience);
+            QCOMPARE(prompt->property("text").toString(), QString());
+            QVERIFY(agent->imageSend().isEmpty());
+        }
+
         // Files list the conversation's worktree through the machine's daemon (phase 3); a file
         // opens in an editor tab and saves back to the machine.
         {
@@ -946,7 +969,7 @@ class MachineEndToEndTest final : public QObject {
         const auto conversationRow = [&] {
             for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
                 if (candidate->isVisibleTo(remote) &&
-                    candidate->text() == QStringLiteral("from the machine window"))
+                    candidate->text() == QStringLiteral("match this image"))
                     row = candidate;
             return row != nullptr;
         };

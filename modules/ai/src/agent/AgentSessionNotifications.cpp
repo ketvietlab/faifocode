@@ -590,6 +590,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         if (itemId.isEmpty() || messageIndexForItem(session, itemId) >= 0)
             return;
         const auto clientMessageId = params.value("clientMessageId").toString();
+        acceptUnconfirmedImageSend(session, clientMessageId);
         if (!clientMessageId.isEmpty() &&
             session->unsentTurn.value("clientMessageId").toString() == clientMessageId) {
             session->unsentTurn = {};

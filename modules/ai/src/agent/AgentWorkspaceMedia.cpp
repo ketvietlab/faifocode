@@ -981,17 +981,26 @@ QSize AgentWorkspaceView::messageImageSize(const QUrl& source) const {
 
 void AgentWorkspaceView::removeAttachment(int index) {
     if (index >= 0 && index < attachments_.size()) {
+        const QString path =
+            attachments_.at(index).toMap().value(QStringLiteral("path")).toString();
+        // The message left with it; the chip goes or stays with the machine's answer.
+        if (imageSendSubmitting(path))
+            return;
         attachments_.removeAt(index);
         emit attachmentsChanged();
         saveAttachmentDraft(composerScope_);
+        settleImageSendAfterRemoval(path);
     }
 }
 
 void AgentWorkspaceView::submitConfiguredPrompt(const QString& prompt, const QVariantMap& options) {
-    if (sessionRunning_ || !agentAvailable_ || !unsentTurn_.isEmpty() ||
+    if (sessionRunning_ || !agentAvailable_ || !unsentTurn_.isEmpty() || imageSendActive() ||
         (prompt.trimmed().isEmpty() && attachments_.isEmpty()))
         return;
     QVariantMap submittedOptions = options;
+    // What the composer shows for this prompt, when a command wrote it differently.
+    const QString draft = submittedOptions.take(QStringLiteral("draft")).toString();
+    submittedDrafts_.insert(composerScope_, draft.isEmpty() ? prompt.trimmed() : draft);
     QVariantList referencedPaths;
     if (!referencedPathsForPrompt(prompt, referencedPaths))
         return;
