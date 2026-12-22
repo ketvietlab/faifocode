@@ -158,7 +158,9 @@ class SyntheticRelay {
             network.nextFailure = QNetworkReply::ConnectionRefusedError;
             return std::pair{0, QJsonObject{}};
         }
-        if (method == "POST" && path == "/v2/auth/refresh") {
+        // A test that answers the rotation itself (a revoked session) sets its own reply.
+        if (method == "POST" && path == "/v2/auth/refresh" &&
+            !network.replies.contains(prefix + path)) {
             const auto letter = QChar('a' + refreshes++ % 26);
             auto rotated = credential();
             rotated.insert("accessToken", "faifocode_access_" + QString(43, letter));

@@ -1086,6 +1086,16 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(pick(window.findChild<ActivityBar*>(), machineId));
         MachineWorkspaceView* view = window.machineComposition()->existingView();
         QVERIFY(shown(view));
+        // A conversation opens once the host's list names it.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                for (const auto& repository : window.machineComposition()->sidebarRepositories())
+                    for (const auto& conversation : repository.conversations)
+                        if (conversation.toMap().value("id").toString() == "opaque-session")
+                            return true;
+                return false;
+            }(),
+            patience);
         view->openConversation("opaque-session");
         QTRY_VERIFY_WITH_TIMEOUT(transcriptRows(*view).join('\n').contains("relay history prompt"),
                                  patience);

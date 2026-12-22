@@ -898,7 +898,12 @@ the outbox or a restart, a refusal without a code fails only its command while
 a 503 without a code keeps it for the link, event polls stop for twenty closed
 conversations (a read does not restart them) and stay bounded to the one that
 is open, and a worktree granted after a `worktree_not_granted` verdict appears
-once the verdict expires.
+once the verdict expires. An account refused with `entitlement_required`, on
+sending a command, while one runs or on a read, ends the link and its commands;
+nothing is sent again after access returns, after a restart, or while the outbox
+cannot be written. `faifocode_remote_control_client_tests` covers the single
+session rotation behind it, and `faifocode_machine_end_to_end_tests` the hint in
+Connections, the conversation window and the pairing card.
 No network, account or provider is used.
 
 The worktree-context lane is isolated: `faifocode_daemon_worktree_context_tests`
