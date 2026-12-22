@@ -43,6 +43,8 @@
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -51,6 +53,8 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardItemModel>
@@ -64,6 +68,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 // #419 end to end (ADR 0119): Connections connects a Linux machine, the picker selects it and
 // the window's sidebar, Agent Workspace, worktree picker, composer and approval cards follow its
@@ -87,6 +92,17 @@ QStringList sidebarTitles(const MainWindow& window) {
 }
 
 bool shown(const QWidget* widget) { return widget != nullptr && !widget->isHidden(); }
+
+// The daemon's answer to one request, or nothing within `timeout`. The callback owns where it
+// writes: the client keeps a request it could not send, so its answer can come after this returned.
+std::optional<QJsonObject> ask(remote::DaemonClient* client, const QString& type,
+                               const int timeout = patience) {
+    const auto answer = std::make_shared<std::optional<QJsonObject>>();
+    client->call(type, {}, {}, -1,
+                 [answer](const QJsonObject& result, const QString&) { *answer = result; });
+    (void)QTest::qWaitFor([&answer] { return answer->has_value(); }, timeout);
+    return *answer;
+}
 
 QComboBox* machinePicker(ActivityBar* bar) {
     return bar->findChild<QComboBox*>("productMachineSelect");
@@ -527,6 +543,19 @@ class MachineEndToEndTest final : public QObject {
             return count;
         };
         QTRY_COMPARE_WITH_TIMEOUT(turns(), 1, patience);
+        // The daemon refuses a second turn while this one runs, so the window sends only once the
+        // machine reports it over.
+        const auto seededState = [&] {
+            const auto answer = ask(backend->daemonClient(), QStringLiteral("session.list"));
+            return answer.value_or(QJsonObject{})
+                .value("sessions")
+                .toArray()
+                .first()
+                .toObject()
+                .value("state")
+                .toString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(seededState(), QStringLiteral("ready"), patience);
 
         // The This Mac window's picker opens the machine's window and stays on This Mac.
         QTRY_VERIFY(pick(macBar, machineId));
@@ -576,6 +605,27 @@ class MachineEndToEndTest final : public QObject {
         };
         QTRY_VERIFY2_WITH_TIMEOUT(send(), qPrintable(messages.join(" | ")), patience);
         screenshot(remote, "ssh-machine-window");
+
+        // An image from the composer reaches the machine's provider and leaves the draft empty.
+        {
+            QTRY_VERIFY_WITH_TIMEOUT(!agent->sessionRunning(), patience);
+            QImage image(16, 16, QImage::Format_RGB32);
+            image.fill(Qt::red);
+            const QString path = fixture.path("composer.png");
+            QVERIFY(image.save(path));
+            agent->addAttachments({path});
+            auto* composer = agent->quickView()->rootObject();
+            auto* prompt = composer->findChild<QQuickItem*>("agentPrompt");
+            QVERIFY(prompt != nullptr);
+            prompt->setProperty("text", "match this image");
+            QVERIFY(QMetaObject::invokeMethod(composer, "submitCurrentPrompt"));
+            QTRY_COMPARE_WITH_TIMEOUT(turns(), 3, patience);
+            QTRY_VERIFY2_WITH_TIMEOUT(agent->attachments().isEmpty(),
+                                      qPrintable(agent->imageSend().value("error").toString()),
+                                      patience);
+            QCOMPARE(prompt->property("text").toString(), QString());
+            QVERIFY(agent->imageSend().isEmpty());
+        }
 
         // Files list the conversation's worktree through the machine's daemon (phase 3); a file
         // opens in an editor tab and saves back to the machine.
@@ -1119,7 +1169,7 @@ class MachineEndToEndTest final : public QObject {
         const auto conversationRow = [&] {
             for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
                 if (candidate->isVisibleTo(remote) &&
-                    candidate->text() == QStringLiteral("from the machine window"))
+                    candidate->text() == QStringLiteral("match this image"))
                     row = candidate;
             return row != nullptr;
         };

@@ -696,6 +696,11 @@ qt_add_executable(faifocode_relay_probe_tests RelayProbeTest.cpp)
 faifocode_enable_warnings(faifocode_relay_probe_tests)
 target_link_libraries(faifocode_relay_probe_tests PRIVATE
     Qt6::Test faifocode_relay_probe OpenSSL::Crypto)
+if(APPLE)
+    # Its HTTP/2 server speaks TLS with OpenSSL: Secure Transport cannot select h2 as a server.
+    find_package(OpenSSL 3.0 REQUIRED COMPONENTS SSL)
+    target_link_libraries(faifocode_relay_probe_tests PRIVATE OpenSSL::SSL)
+endif()
 add_test(NAME faifocode_relay_probe_tests COMMAND faifocode_relay_probe_tests)
 set_tests_properties(faifocode_relay_probe_tests PROPERTIES TIMEOUT 120)
 

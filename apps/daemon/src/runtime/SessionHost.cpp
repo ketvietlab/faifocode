@@ -2018,6 +2018,13 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_not_running"),
                      QStringLiteral("The session has no active turn to steer."));
     }
+    // The turn may have been replaced while the command was on its way. Clients that name none
+    // steer whichever turn runs.
+    const QString expectedTurn = payload.value(QStringLiteral("expected_turn_id")).toString();
+    if (!expectedTurn.isEmpty() && expectedTurn != session->stored.turnId)
+        return error(QStringLiteral("turn_changed"),
+                     QStringLiteral("The turn this was written for ended and another one is "
+                                    "running"));
     // ADR 0139: the compaction is the provider's own command, which takes no other input.
     if (!session->compactionSource.isEmpty())
         return error(QStringLiteral("session_busy"),

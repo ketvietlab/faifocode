@@ -70,6 +70,12 @@ and a WebSocket server that drops a connection) and covers a successful sample, 
 reset and a refusal, connection reuse, the refusal of an interval below one second, a missing
 token, and a WebSocket drop followed by a reconnection. It contacts no real endpoint.
 
+The suites on a TLS loopback server (`faifocode_relay_probe_tests` and the two stalled-transport
+suites) run on Secure Transport on macOS, also where Qt has OpenSSL, because the app and its
+engine ship with that backend alone; each prints the backend it uses. Secure Transport trusts a
+test certificate only if it names the `serverAuth` use, and as a server it does not select an
+ALPN protocol, so the h2 cases talk to an OpenSSL server (`tests/daemon/TlsTerminator.h`).
+
 The app's pairing QR on Windows and Linux is checked module by module against the
 encoder by `faifocode_pairing_qr_code_tests`, which builds on macOS too.
 
@@ -446,6 +452,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Daemon upgrade | `faifocode_daemon_upgrade_tests` | version advertisement, idle replacement, active-turn deferral |
 | Desktop daemon attach | `faifocode_desktop_daemon_client_tests` | detached UI lifetime, discovery, normalized transcript replay, negotiated features, provider capabilities, fork through the daemon; in-flight writes failed rather than sent again after a disconnect, oversized/zero/malformed daemon frames drop the connection, one replacement request to an older daemon and keeping a daemon that refuses |
 | First-turn remote attachments (ADR 0122) | `faifocode_session_preparation_store_tests`, `faifocode_session_preparation_host_tests`, `faifocode_relay_preparation_host_tests`, `faifocode_machine_preparation_tests` | Private allocation/retry, atomic activation/cancel, restart/expiry and bounded receipts; authenticated hosted service routing and creator-key barrier before ACK; encrypted staging through the first fake-provider turn; offscreen composer retry, visible/removable pending files during preparation/refusal, text-only recovery, late cancellation after view destruction, restart-safe durable cancellation and old-hosted/old-daemon fallback. Run the existing Machine attachment/conversation and SSH/hosted service backend suites too. |
+| Images to a Linux machine from the Agent Workspace (ADR 0144) | `faifocode_machine_image_send_tests`, `faifocode_machine_end_to_end_tests` (`aLinuxMachineOverSshOpensItsOwnWindow`) | a real daemon behind a loopback sshd with FakeCodex: first message, later message and guidance read from the machine's staging store, conversion to PNG, inline text files, limits, a missing file, cancel, a connection lost while uploading and while submitting, an older daemon, a text file removed while the images are sent, guidance whose turn was replaced from another device during the upload and while the guidance was on its way, guidance without images refused the same way with its draft kept and sent again to the new turn, a provider whose capabilities arrive or change after the images, or never arrive because the connection was lost or the machine stays silent; a conversation opened again during the upload whose history never loads; the composer's progress, error, Cancel and per-conversation draft; the composed window's send. The SSH cases skip without `/usr/sbin/sshd` |
 | macOS bundle layout | `faifocode_macos_bundle_layout_tests` | embedded matching daemon, loadable Qt runtime plugins for the daemon and the job executor (`--check-runtime` on both), and absence of bundled Codex. Only the installed bundle (`cmake --install`) proves plugin loading: build-tree helpers find Qt's plugins on their own |
 | Computer use host side | `faifocode_computer_tool_launch_tests`, `faifocode_computer_provider_integration_tests` | settings, host key permissions, token vector shared with the agent, remote-turn markers, server merge, Claude/Cursor injection by settings only (fake providers) |
 | Computer use settings | `faifocode_settings_computer_page_tests` | opt-in disabled without the agent app, persisted toggle, deny list and work display, reverted toggle on save failure |
@@ -2037,7 +2044,7 @@ flag) is retired. Its guarantees are covered by:
 
 `faifocode_linux_probe_wait_tests` covers the containment probe's bounded wait for an
 emptied boundary without a cgroup: `populated 1` then `0` succeeds; still populated
-at the one-second deadline fails within the deadline plus a stated slack; an
+at the deadline fails exactly there, checked on a fake clock that records every sleep; an
 unreadable or unclear `cgroup.events` fails at once; a launcher that was not placed,
 exited nonzero or was killed fails without waiting.
 

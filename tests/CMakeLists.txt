@@ -431,6 +431,20 @@ target_compile_definitions(faifocode_machine_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_end_to_end_tests faifocode_fixture_daemon)
 
+# Images from the composer to the same loopback daemon, and to a fake older one.
+faifocode_add_gui_test(faifocode_machine_image_send_tests MachineImageSendTest.cpp
+    FakeMachineBackend.h)
+target_include_directories(faifocode_machine_image_send_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_machine_image_send_tests PRIVATE
+    Qt6::Test
+    faifocode_ai
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_machine_image_send_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_machine_image_send_tests faifocode_fixture_daemon)
+
 # ADR 0144: Schedules and Pull requests of a machine window, over the same loopback sshd.
 faifocode_add_gui_test(faifocode_machine_services_end_to_end_tests MachineServicesEndToEndTest.cpp)
 target_include_directories(faifocode_machine_services_end_to_end_tests PRIVATE
