@@ -887,7 +887,6 @@ class MachineEndToEndTest final : public QObject {
                                                                                  8)) == 8);
         }
         emit remoteBar->modeRequested(ActivityBar::Mode::Explorer);
-        refresh->click();
         QTRY_VERIFY_WITH_TIMEOUT(fileRow("shot.png").isValid(), patience);
         emit tree->clicked(fileRow("shot.png"));
         QTRY_VERIFY_WITH_TIMEOUT(remote->findChild<ImageView*>() != nullptr, patience);
