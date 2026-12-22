@@ -138,7 +138,7 @@ void GitService::setWorkspacePath(const QString& path) {
     const quint64 generation = ++workspaceGeneration_;
     ++diffGeneration_;
     ++refreshGeneration_;
-    changeStatusSettled();
+    changeStatusSettled(changeGeneration_);
     emit snapshotChanged(snapshot_);
     if (generation != workspaceGeneration_) {
         return;
@@ -226,24 +226,25 @@ void GitService::refresh() {
     const QString root = repositoryRoot_;
     const quint64 workspaceGeneration = workspaceGeneration_;
     const quint64 refreshGeneration = ++refreshGeneration_;
+    const quint64 change = changeGeneration_;
     const auto repository = repositoryArguments();
     runGit(repository + QStringList{QStringLiteral("status"), QStringLiteral("--porcelain=v2"),
                                     QStringLiteral("-z"), QStringLiteral("--branch"),
                                     QStringLiteral("--untracked-files=all")},
            root,
-           [this, root, workspaceGeneration,
-            refreshGeneration](const int exitCode, const QByteArray& output,
-                               const QByteArray& error, const bool completedNormally) {
+           [this, root, workspaceGeneration, refreshGeneration,
+            change](const int exitCode, const QByteArray& output, const QByteArray& error,
+                    const bool completedNormally) {
                if (workspaceGeneration != workspaceGeneration_ ||
                    refreshGeneration != refreshGeneration_) {
                    return;
                }
                if (!completedNormally || exitCode != 0) {
-                   changeStatusFailed();
+                   changeStatusFailed(change);
                    emit errorOccurred(QString::fromUtf8(error).trimmed());
                    return;
                }
-               changeStatusSettled();
+               changeStatusSettled(change);
                snapshot_ = git_parser::parseStatus(output, root, !runner_);
                emit snapshotChanged(snapshot_);
            });

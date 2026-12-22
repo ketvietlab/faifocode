@@ -107,9 +107,9 @@ that exceed the IPC budget fail instead of returning a partial snapshot or patch
 The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
 
 The daemon runs at most four of these commands at once, for all windows together.
-A refresh sends two (status and the linked worktree list), and a change makes
-every window on the machine refresh, so two windows can take all four. Further
-commands wait for a turn (`OwnerWorkspaceGitQueue`):
+A refresh sends two (status and the linked worktree list), so two refreshes that
+overlap, in one window or in two, take all four. Further commands wait for a turn
+(`OwnerWorkspaceGitQueue`):
 
 - **Order.** Commands start in the order they arrived. Stage, unstage and commit
   run one at a time in a checkout, and commands sent after one of them wait until

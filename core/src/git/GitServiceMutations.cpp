@@ -12,13 +12,14 @@ constexpr int changeStatusBudgetMs = 60'000;
 } // namespace
 
 void GitService::refreshAfterChange() {
+    ++changeGeneration_;
     changeStatusPending_ = true;
     changeStatusRetries_ = 0;
     changeStatusDeadline_.setRemainingTime(changeStatusBudgetMs);
     refresh();
 }
-void GitService::changeStatusFailed() {
-    if (!changeStatusPending_)
+void GitService::changeStatusFailed(const quint64 change) {
+    if (!changeStatusPending_ || change != changeGeneration_)
         return;
     if (changeStatusRetries_ < maximumChangeStatusRetries && !changeStatusDeadline_.hasExpired()) {
         const int delay = firstChangeStatusRetryMs << changeStatusRetries_;
@@ -33,7 +34,9 @@ void GitService::changeStatusFailed() {
         emit statusOutdatedChanged(true);
     }
 }
-void GitService::changeStatusSettled() {
+void GitService::changeStatusSettled(const quint64 change) {
+    if (change != changeGeneration_)
+        return;
     changeStatusPending_ = false;
     if (statusOutdated_) {
         statusOutdated_ = false;

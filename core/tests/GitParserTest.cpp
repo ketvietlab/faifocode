@@ -838,7 +838,7 @@ void GitParserTest::theListCatchesUpWhenTheStatusAfterAStageFails_data() {
     QTest::addColumn<bool>("changeNotice");
     const QByteArray busy = "Git is busy on this machine. Refresh and try again.";
     const QByteArray late = "Git did not answer in time. Refresh before retrying.";
-    // The daemon announces each change to every window, which then refreshes once more.
+    // A change notice from the machine makes the window refresh once more.
     QTest::newRow("busy once") << busy << 1 << false;
     QTest::newRow("no answer once") << late << 1 << false;
     QTest::newRow("busy once, change announced") << busy << 1 << true;

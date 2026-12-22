@@ -25,6 +25,9 @@ void GitChangesPanel::createCommitControls(QVBoxLayout* layout) {
         new faifo::Banner(faifo::BannerTone::Warning, tr("Files may be out of date"),
                           tr("Git status could not be read. Refresh to try again."), controls);
     outdatedNotice_->setObjectName(QStringLiteral("gitStatusOutdated"));
+    // The kit fixes a banner at the height its text needs at the preferred width, which cuts the
+    // text off in a narrower panel.
+    outdatedNotice_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     outdatedNotice_->hide();
     column->addWidget(outdatedNotice_);
     layout->addWidget(controls);

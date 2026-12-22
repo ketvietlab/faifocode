@@ -74,9 +74,12 @@ class GitService final : public QObject {
     // Reads the status a change leaves behind. A failed read is tried again a few times, then
     // statusOutdated() stays set until a refresh succeeds.
     void refreshAfterChange();
-    void changeStatusFailed();
-    void changeStatusSettled();
+    // `change` is changeGeneration_ when that status started: one that started before the newest
+    // change says nothing about it.
+    void changeStatusFailed(quint64 change);
+    void changeStatusSettled(quint64 change);
     bool mutationRunning_{false};
+    quint64 changeGeneration_{0};
     bool changeStatusPending_{false};
     int changeStatusRetries_{0};
     QDeadlineTimer changeStatusDeadline_;

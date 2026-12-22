@@ -138,14 +138,6 @@ void GitChangesPanelTest::saysWhenTheFilesMayBeOutOfDate() {
         for (const qreal step : {1.0, 1.5}) {
             appearance.setZoom(step);
             QTest::qWait(50);
-            const QRect placed(notice->mapTo(&panel, QPoint()), notice->size());
-            const QString label = QStringLiteral("zoom %1").arg(step);
-            QVERIFY2(panel.rect().contains(placed), qPrintable(label));
-            QVERIFY2(placed.bottom() < tree->mapTo(&panel, QPoint()).y(), qPrintable(label));
-            for (const auto* text : notice->findChildren<QLabel*>())
-                QVERIFY2(!text->isVisible() ||
-                             text->height() >= text->heightForWidth(text->width()),
-                         qPrintable(label));
             if (!capture.isEmpty())
                 QVERIFY(
                     panel.grab().save(QStringLiteral("%1/%2-%3.png")
@@ -153,6 +145,19 @@ void GitChangesPanelTest::saysWhenTheFilesMayBeOutOfDate() {
                                                             ? QStringLiteral("dark")
                                                             : QStringLiteral("light"))
                                           .arg(step)));
+            const QRect placed(notice->mapTo(&panel, QPoint()), notice->size());
+            const QString label = QStringLiteral("zoom %1").arg(step);
+            QVERIFY2(panel.rect().contains(placed), qPrintable(label));
+            QVERIFY2(placed.bottom() < tree->mapTo(&panel, QPoint()).y(), qPrintable(label));
+            for (const auto* text : notice->findChildren<QLabel*>()) {
+                const int needed = text->heightForWidth(text->width());
+                QVERIFY2(!text->isVisible() || text->height() >= needed,
+                         qPrintable(QStringLiteral("%1: \"%2\" is %3 x %4 and needs %5")
+                                        .arg(label, text->text())
+                                        .arg(text->width())
+                                        .arg(text->height())
+                                        .arg(needed)));
+            }
         }
     }
     panel.setStatusOutdated(false);

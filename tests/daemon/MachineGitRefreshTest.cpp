@@ -57,11 +57,10 @@ class MachineGitRefreshTest final : public QObject {
     void theListShowsAStagedFileAfterItsStatusFailed_data() {
         QTest::addColumn<QString>("failure");
         QTest::addColumn<int>("count");
-        // A change makes the window refresh twice, for the answer and for the machine's notice.
         QTest::newRow("one status is killed") << "kill -9 $$" << 1;
-        QTest::newRow("both statuses are killed") << "kill -9 $$" << 2;
+        QTest::newRow("two statuses are killed") << "kill -9 $$" << 2;
         // The machine stands still for longer than the daemon's 15 seconds.
-        QTest::newRow("both statuses time out") << "exec sleep 60" << 2;
+        QTest::newRow("one status times out") << "exec sleep 60" << 1;
     }
 
     void theListShowsAStagedFileAfterItsStatusFailed() {
