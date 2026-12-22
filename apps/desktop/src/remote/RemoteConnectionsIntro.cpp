@@ -104,7 +104,7 @@ QImage RemoteConnectionsIntro::desktopCapture(const bool dark, const QFont& font
         label.setWeight(QFont::Medium);
         painter.setFont(label);
         painter.setPen(faifo::Tokens::color(token, theme));
-        painter.drawText(area.adjusted(2, 0, -2, 0), alignment | Qt::AlignVCenter, value);
+        painter.drawText(area.adjusted(6, 0, -3, 0), alignment | Qt::AlignVCenter, value);
     };
     relabel(captureMachineArea, faifocode::remote::thisMachineName(), u"text-secondary", 13,
             Qt::AlignLeft);

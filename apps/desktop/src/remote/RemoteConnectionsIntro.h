@@ -29,7 +29,7 @@ class RemoteConnectionsIntro final : public QWidget {
     };
 
     // Where the desktop capture, taken on macOS, names the machine and the quick search keys.
-    static constexpr QRect captureMachineArea{12, 251, 130, 20};
+    static constexpr QRect captureMachineArea{8, 251, 134, 20};
     static constexpr QRect captureShortcutArea{120, 58, 108, 18};
     // The desktop capture with those two labels as this system has them.
     [[nodiscard]] static QImage desktopCapture(bool dark, const QFont& font);
