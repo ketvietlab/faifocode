@@ -2,6 +2,7 @@
 
 #include <QWidget>
 
+class QScrollArea;
 namespace faifo {
 class IconButton;
 } // namespace faifo
@@ -24,9 +25,12 @@ class ProfilesWindow final : public QWidget {
   protected:
     void closeEvent(QCloseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
   private:
     void build();
+    // The width beside the form: the profile list and the form's scroll bar.
+    [[nodiscard]] int widthBesideForm() const;
     void reload(const QString& id);
     void updateActions(const QString& id);
     void confirmRemoval();
@@ -35,6 +39,7 @@ class ProfilesWindow final : public QWidget {
     ProfileListView* list_{nullptr};
     ProfileForm* form_{nullptr};
     QWidget* side_{nullptr};
+    QScrollArea* scroll_{nullptr};
     faifo::IconButton* remove_{nullptr};
     faifo::IconButton* up_{nullptr};
     faifo::IconButton* down_{nullptr};

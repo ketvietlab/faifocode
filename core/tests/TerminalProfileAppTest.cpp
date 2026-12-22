@@ -9,6 +9,7 @@
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
+#include "FaifoFieldRow.h"
 #include "FaifoProfile.h"
 #include "FaifoStyle.h"
 #include "FaifoTextArea.h"
@@ -20,8 +21,8 @@
 #include <QComboBox>
 #include <QMenu>
 #include <QPointer>
-#include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTabWidget>
@@ -336,25 +337,28 @@ class TerminalProfileAppTest final : public QObject {
         QCOMPARE(list->currentId(), store().profiles().constFirst().id);
     }
 
-    void settingsFitTheFormAtEachZoom() {
+    void settingsFitTheFormAtEachWidthAndZoom() {
         ProfilesWindow settings;
-        settings.resize(1, 1);
         settings.show();
-        for (const qreal zoom : {0.75, 1.0, 1.25}) {
-            faifo::Appearance::instance().setZoom(zoom);
+        const auto stackedAndFits = [&settings]() -> std::pair<bool, bool> {
             QCoreApplication::processEvents();
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             const auto* scroll =
                 settings.findChild<QScrollArea*>(QStringLiteral("profileFormScroll"));
-            const int needed = scroll->widget()->minimumSizeHint().width();
-            if (settings.minimumWidth() == settings.screen()->availableSize().width())
-                continue; // The screen is narrower than the form, which then scrolls.
-            QTRY_VERIFY2(scroll->viewport()->width() >= needed,
-                         qPrintable(QStringLiteral("zoom %1: %2 of %3")
-                                        .arg(zoom)
-                                        .arg(scroll->viewport()->width())
-                                        .arg(needed)));
-        }
+            return {scroll->widget()->findChild<faifo::FieldRow*>()->isStacked(),
+                    scroll->horizontalScrollBar()->maximum() == 0};
+        };
+        settings.resize(1100, 600);
+        QCOMPARE(stackedAndFits(), std::pair(false, true));
+        settings.resize(settings.minimumSize());
+        QCOMPARE(stackedAndFits(), std::pair(true, true));
+        // The window's content is made again for the zoom and keeps the window's size.
+        settings.resize(1100, 600);
+        faifo::Appearance::instance().setZoom(1.5);
+        QCOMPARE(stackedAndFits(), std::pair(true, true));
+        faifo::Appearance::instance().setZoom(0.75);
+        QCOMPARE(stackedAndFits(), std::pair(false, true));
+        QCOMPARE(settings.width(), 1100);
     }
 
     void settingsApplyAsTheyAreMade() {

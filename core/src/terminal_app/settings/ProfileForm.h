@@ -26,6 +26,9 @@ class ProfileForm final : public QWidget {
   public:
     explicit ProfileForm(QWidget* parent = nullptr);
     void setProfile(const QString& id);
+    // Puts the labels above their controls when `width` is too narrow for both side by side.
+    void fitWidth(int width);
+    [[nodiscard]] int sideBySideWidth() const { return sideBySideWidth_; }
     // Saves a text field that is still being edited.
     void save();
 
@@ -38,6 +41,7 @@ class ProfileForm final : public QWidget {
 
     QString id_;
     bool showing_ = false;
+    int sideBySideWidth_{0};
     QVBoxLayout* rows_;
     ProfilePreview* preview_;
     faifo::TextField* name_;

@@ -44,10 +44,11 @@ void ProfilesWindow::showWindow(const QString& profileId) {
 ProfilesWindow::ProfilesWindow(QWidget* parent) : QWidget(parent, Qt::Window) {
     setObjectName(QStringLiteral("profilesWindow"));
     setWindowTitle(QStringLiteral("Settings"));
-    resize(scaled(860), scaled(660));
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     build();
+    const QSize wanted(widthBesideForm() + form_->sideBySideWidth(), scaled(660));
+    resize(wanted.boundedTo(screen()->availableSize()).expandedTo(minimumSize()));
 
     const auto& appearance = faifo::Appearance::instance();
     connect(&TerminalProfileStore::shared(), &TerminalProfileStore::changed, this,
@@ -103,17 +104,17 @@ void ProfilesWindow::build() {
     actions->addWidget(down_);
     sideLayout->addLayout(actions);
 
-    auto* scroll = new QScrollArea(content_);
-    scroll->setObjectName(QStringLiteral("profileFormScroll"));
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidget(form_);
+    scroll_ = new QScrollArea(content_);
+    scroll_->setObjectName(QStringLiteral("profileFormScroll"));
+    scroll_->setWidgetResizable(true);
+    scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->setWidget(form_);
 
     auto* columns = new QHBoxLayout(content_);
     columns->setContentsMargins(0, 0, 0, 0);
     columns->setSpacing(0);
     columns->addWidget(side_);
-    columns->addWidget(scroll, 1);
+    columns->addWidget(scroll_, 1);
     layout()->addWidget(content_);
 
     connect(add, &QAbstractButton::clicked, this,
@@ -131,11 +132,20 @@ void ProfilesWindow::build() {
         updateActions(id);
     });
     select(id);
-    // Wide enough for the whole form at this zoom; a screen that is narrower scrolls it.
+    form_->fitWidth(0);
     const QSize available = screen()->availableSize();
-    const int width = side_->width() + form_->minimumSizeHint().width() +
-                      scroll->verticalScrollBar()->sizeHint().width();
-    setMinimumSize(qMin(width, available.width()), qMin(scaled(420), available.height()));
+    setMinimumSize(qMin(widthBesideForm() + form_->minimumSizeHint().width(), available.width()),
+                   qMin(scaled(420), available.height()));
+    form_->fitWidth(width() - widthBesideForm());
+}
+
+int ProfilesWindow::widthBesideForm() const {
+    return side_->width() + scroll_->verticalScrollBar()->sizeHint().width();
+}
+
+void ProfilesWindow::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    form_->fitWidth(width() - widthBesideForm());
 }
 
 void ProfilesWindow::select(const QString& id) {

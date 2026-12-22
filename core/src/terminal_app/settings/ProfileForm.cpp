@@ -145,6 +145,7 @@ ProfileForm::ProfileForm(QWidget* parent)
                QStringLiteral("One variable per line, added to the shell's environment."));
     addRow(QStringLiteral("When the shell exits"), onExit_);
     rows_->addStretch(1);
+    sideBySideWidth_ = minimumSizeHint().width();
 
     for (QLineEdit* field : {static_cast<QLineEdit*>(name_), static_cast<QLineEdit*>(command_),
                              static_cast<QLineEdit*>(customFolder_)})
@@ -194,6 +195,11 @@ faifo::FieldRow* ProfileForm::addRow(const QString& label, QWidget* control, con
     auto* row = new faifo::FieldRow(label, control, help, this);
     rows_->addWidget(row);
     return row;
+}
+
+void ProfileForm::fitWidth(const int width) {
+    for (auto* row : findChildren<faifo::FieldRow*>(Qt::FindDirectChildrenOnly))
+        row->setStacked(width < sideBySideWidth_);
 }
 
 void ProfileForm::setProfile(const QString& id) {
