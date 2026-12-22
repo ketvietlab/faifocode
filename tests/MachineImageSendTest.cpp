@@ -29,6 +29,7 @@
 #include <QTimer>
 #include <QtEndian>
 
+#include <chrono>
 #include <memory>
 
 // Images from the composer to a Linux machine (ADR 0144, ADR 0007, ADR 0122): a real faifoengine
@@ -265,6 +266,79 @@ class OtherDevice final {
     QLocalSocket socket_;
     QByteArray buffer_;
     int calls_{0};
+};
+
+// A window on a fake machine that takes staged images. What it says about its provider can be held.
+struct AskedMachine {
+    QTemporaryDir directory;
+    QString name{
+        QStringLiteral("faifocode-image-asked-%1").arg(QCoreApplication::applicationPid())};
+    FakeDaemon daemon{name};
+    std::unique_ptr<SshMachineStore> store;
+    std::unique_ptr<SshMachineBackend> backend;
+    std::unique_ptr<AgentSessionManager> manager;
+    std::unique_ptr<QSignalSpy> changes;
+    std::unique_ptr<QSignalSpy> accepted;
+
+    static QJsonObject status(const QJsonArray& taken) {
+        return {
+            {"ok", true},
+            {"providers", QJsonArray{QJsonObject{{"provider", "codex"}, {"capabilities", taken}}}}};
+    }
+    AskedMachine() {
+        daemon.features.append("provider.runtime_status");
+        daemon.capabilities = {"attachment.stage.begin", "attachment.stage.chunk",
+                               "attachment.stage.commit", "attachment.stage.cancel",
+                               "session.prepare/1"};
+        daemon.answers["session.prepare"] = {
+            {"ok", true}, {"session_id", "prepared-1"}, {"session_generation", 1}};
+        daemon.answers["attachment.stage.begin"] = {{"ok", true}, {"revision", 1}};
+        daemon.answers["attachment.stage.chunk"] = {{"ok", true}, {"accepted", true}};
+        daemon.answers["attachment.stage.commit"] = {{"ok", true}, {"status", "ready"}};
+    }
+    ~AskedMachine() {
+        manager.reset();
+        backend.reset();
+    }
+    bool connect() {
+        backend->connectToHost();
+        return QTest::qWaitFor([this] { return backend->connectionState() == State::Connected; });
+    }
+    bool start() {
+        const SshTarget target{"devbox", "dev", 2222};
+        store = std::make_unique<SshMachineStore>(directory.filePath("machines.json"));
+        if (!store->add(target))
+            return false;
+        backend = std::make_unique<SshMachineBackend>(target, store.get(),
+                                                      std::make_unique<FakeLink>(name));
+        if (!connect())
+            return false;
+        auto* server = new CodexAppServer(backend->daemonClient());
+        manager = std::make_unique<AgentSessionManager>(server);
+        server->setParent(manager.get());
+        manager->setRemoteHost(true);
+        manager->activate("/home/dev/app");
+        changes =
+            std::make_unique<QSignalSpy>(manager.get(), &AgentSessionManager::imageSendChanged);
+        accepted =
+            std::make_unique<QSignalSpy>(manager.get(), &AgentSessionManager::imageSendAccepted);
+        if (!QTest::qWaitFor([this] { return manager->isAvailable(); }))
+            return false;
+        manager->providerStatus()->refresh();
+        return true;
+    }
+    // Asks again and keeps the answer back.
+    bool askAgain() {
+        daemon.heldOperation = "provider.runtime_status";
+        manager->providerStatus()->refresh();
+        return QTest::qWaitFor([this] { return !daemon.held.isEmpty(); });
+    }
+    void send(const QString& image) {
+        manager->submitPrompt("/home/dev/app", "look", {}, {imageAttachment(image)});
+    }
+    [[nodiscard]] QVariantMap state() const {
+        return changes->isEmpty() ? QVariantMap{} : changes->last().at(2).toMap();
+    }
 };
 
 #define START(machine)                                                                             \
@@ -535,56 +609,26 @@ class MachineImageSendTest final : public QObject {
         QFETCH(bool, askedBefore);
         QFETCH(QJsonArray, capabilities);
         QFETCH(bool, sent);
-        QTemporaryDir directory;
-        const QString name =
-            QStringLiteral("faifocode-image-late-%1").arg(QCoreApplication::applicationPid());
-        FakeDaemon daemon(name);
-        daemon.features.append("provider.runtime_status");
-        daemon.capabilities = {"attachment.stage.begin", "attachment.stage.chunk",
-                               "attachment.stage.commit", "attachment.stage.cancel",
-                               "session.prepare/1"};
-        const auto status = [](const QJsonArray& taken) {
-            return QJsonObject{{"ok", true},
-                               {"providers", QJsonArray{QJsonObject{{"provider", "codex"},
-                                                                    {"capabilities", taken}}}}};
-        };
+        AskedMachine machine;
+        FakeDaemon& daemon = machine.daemon;
         // Before, it said the opposite.
         daemon.answers["provider.runtime_status"] =
-            status(sent ? QJsonArray{} : QJsonArray{"images"});
+            AskedMachine::status(sent ? QJsonArray{} : QJsonArray{"images"});
         if (!askedBefore)
             daemon.heldOperation = "provider.runtime_status";
-        daemon.answers["session.prepare"] = {
-            {"ok", true}, {"session_id", "prepared-1"}, {"session_generation", 1}};
-        daemon.answers["attachment.stage.begin"] = {{"ok", true}, {"revision", 1}};
-        daemon.answers["attachment.stage.chunk"] = {{"ok", true}, {"accepted", true}};
-        daemon.answers["attachment.stage.commit"] = {{"ok", true}, {"status", "ready"}};
-        SshMachineStore store(directory.filePath("machines.json"));
-        const SshTarget target{"devbox", "dev", 2222};
-        QVERIFY(store.add(target));
-        SshMachineBackend backend(target, &store, std::make_unique<FakeLink>(name));
-        backend.connectToHost();
-        QTRY_COMPARE(backend.connectionState(), State::Connected);
-        auto* server = new CodexAppServer(backend.daemonClient());
-        AgentSessionManager manager(server);
-        server->setParent(&manager);
-        manager.setRemoteHost(true);
-        manager.activate("/home/dev/app");
-        QTRY_VERIFY(manager.isAvailable());
-        manager.providerStatus()->refresh();
+        QVERIFY(machine.start());
         if (askedBefore) {
-            QTRY_COMPARE(manager.providerStatus()->refuses("codex", "images"), sent);
-            QTRY_COMPARE(manager.providerStatus()->supports("codex", "images"), !sent);
-            daemon.heldOperation = "provider.runtime_status";
-            manager.providerStatus()->refresh();
+            auto* provider = machine.manager->providerStatus();
+            QTRY_COMPARE(provider->refuses("codex", "images"), sent);
+            QTRY_COMPARE(provider->supports("codex", "images"), !sent);
+            QVERIFY(machine.askAgain());
         }
         QTRY_VERIFY(!daemon.held.isEmpty());
-        daemon.answers["provider.runtime_status"] = status(capabilities);
-        QSignalSpy changes(&manager, &AgentSessionManager::imageSendChanged);
-        manager.submitPrompt("/home/dev/app", "look", {},
-                             {imageAttachment(writeImage(files_.filePath("late.png"), 8))});
+        daemon.answers["provider.runtime_status"] = AskedMachine::status(capabilities);
+        machine.send(writeImage(files_.filePath("late.png"), 8));
         QTRY_VERIFY(daemon.requests.contains("attachment.stage.commit"));
         QTest::qWait(300);
-        QVERIFY(changes.last().at(2).toMap().value("active").toBool());
+        QVERIFY(machine.state().value("active").toBool());
         QVERIFY(!daemon.requests.contains("session.start_turn"));
 
         daemon.release();
@@ -592,12 +636,60 @@ class MachineImageSendTest final : public QObject {
             QTRY_VERIFY(daemon.requests.contains("session.start_turn"));
             return;
         }
-        QTRY_VERIFY(!changes.last().at(2).toMap().value("active").toBool());
-        const QString error = changes.last().at(2).toMap().value("error").toString();
+        QTRY_VERIFY(!machine.state().value("active").toBool());
+        const QString error = machine.state().value("error").toString();
         QVERIFY2(error.contains("Codex on this machine does not take images"), qPrintable(error));
         QVERIFY(error.contains("Your draft has been kept."));
         QTRY_VERIFY(daemon.requests.contains("session.prepare.cancel"));
         QVERIFY(!daemon.requests.contains("session.start_turn"));
+    }
+
+    // The images arrived, but the machine never says what its provider takes now: the message ends
+    // with a reason, and an answer that comes later does not send it.
+    void anAnswerThatNeverComesEndsTheMessage_data() {
+        QTest::addColumn<bool>("lost");
+        QTest::addColumn<QString>("reason");
+        QTest::newRow("connection lost") << true << "connection to this machine was lost";
+        QTest::newRow("no answer") << false << "did not say whether Codex takes images";
+    }
+    void anAnswerThatNeverComesEndsTheMessage() {
+        QFETCH(bool, lost);
+        QFETCH(QString, reason);
+        AskedMachine machine;
+        FakeDaemon& daemon = machine.daemon;
+        daemon.answers["provider.runtime_status"] = AskedMachine::status({"images"});
+        QVERIFY(machine.start());
+        QTRY_VERIFY(machine.manager->providerStatus()->supports("codex", "images"));
+        QVERIFY(machine.askAgain());
+        if (!lost)
+            machine.manager->setImageSendWait(std::chrono::milliseconds(400));
+        const QString image = writeImage(files_.filePath("unsaid.png"), 8);
+        machine.send(image);
+        QTRY_VERIFY(daemon.requests.contains("attachment.stage.commit"));
+        if (lost) {
+            QTest::qWait(300);
+            QVERIFY(machine.state().value("active").toBool());
+            machine.backend->disconnectFromHost();
+        }
+        QTRY_VERIFY(!machine.state().value("active").toBool());
+        const QString error = machine.state().value("error").toString();
+        QVERIFY2(error.contains(reason), qPrintable(error));
+        QVERIFY(error.contains("Your draft has been kept."));
+
+        // Now it says yes, also to the question a new connection asks.
+        daemon.release();
+        if (lost) {
+            QVERIFY(machine.connect());
+            QTRY_VERIFY(machine.manager->isAvailable());
+        }
+        QTRY_VERIFY(!machine.manager->providerStatus()->isChecking());
+        QTest::qWait(500);
+        QVERIFY(!daemon.requests.contains("session.start_turn"));
+        QCOMPARE(machine.accepted->size(), 0);
+
+        machine.send(image);
+        QTRY_VERIFY(daemon.requests.contains("session.start_turn"));
+        QCOMPARE(daemon.requests.count("session.start_turn"), 1);
     }
 
     // Guidance written for one turn never reaches the next, which another device started.

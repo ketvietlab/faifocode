@@ -13,6 +13,7 @@
 #include "agent/AgentTranscriptWindowBudget.h"
 #include "agent/CallbackGuard.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 
@@ -43,6 +44,9 @@ class AgentSessionManager final : public QObject {
     // still exists is the host daemon's to say. Set before the first activation.
     void setRemoteHost(bool remote) { remoteHost_ = remote; }
     [[nodiscard]] bool isRemoteHost() const noexcept { return remoteHost_; }
+    // How long a message waits, once its images arrived, for what it still needs to know from the
+    // machine. Exposed for tests.
+    void setImageSendWait(std::chrono::milliseconds wait) { imageSendWait_ = wait; }
     // Whether a worktree folder exists where the conversations run. A remote host's folders are
     // assumed present: its daemon refuses work in one that is gone and the error is shown.
     [[nodiscard]] bool worktreeExists(const QString& path) const;
@@ -273,6 +277,7 @@ class AgentSessionManager final : public QObject {
     void publishImageSend(const SessionPtr& session);
     remote::DaemonMachineBackend* machineBackend();
     remote::DaemonMachineBackend* machineBackend_{nullptr};
+    std::chrono::milliseconds imageSendWait_{std::chrono::seconds(30)};
     [[nodiscard]] SessionPtr sessionForThread(const QString& threadId) const;
     [[nodiscard]] bool isForkable(const SessionPtr& session) const;
     void ensureThread(const SessionPtr& session);

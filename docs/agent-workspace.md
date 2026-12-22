@@ -1119,7 +1119,9 @@ models and modes depends on the installed daemon's Copilot adapter.
   too: the draft stays in the composer and the window says why. An older daemon ignores the
   field, so there only the app's own check before sending applies. While the machine is being asked
   what its providers take, the first time or again, the message waits for that answer after
-  the upload. The draft leaves the composer
+  the upload, and for the conversation's history if that is still loading: 30 seconds at
+  most. Without an answer, or when the connection is lost meanwhile, it ends with the reason
+  and the draft stays; an answer that comes later sends nothing. The draft leaves the composer
   only when the daemon has accepted the turn or the guidance. A failed image, a lost
   connection, or a turn that ended before the images arrived sends nothing and says why
   under the images. A connection lost after the message left cannot be told apart from a

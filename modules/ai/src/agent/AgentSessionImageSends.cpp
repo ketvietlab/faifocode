@@ -216,8 +216,20 @@ void AgentSessionManager::stageImages(const SessionPtr& session, const ImageSend
                 send->images[path] = {sent, total};
                 publishImageSend(session);
             });
-    connect(stage, &MachineImageStage::ready, this,
-            [this, session, send] { continueImageSend(session, send); });
+    connect(stage, &MachineImageStage::ready, this, [this, session, send, stage] {
+        if (session->imageSend != send)
+            return;
+        // The stage is done, so from here to the submission a lost connection is noticed here.
+        connect(machineBackend(), &MachineBackend::connectionStateChanged, stage,
+                [this, session, send](const MachineBackend::ConnectionState state) {
+                    if (session->imageSend == send && !send->submitting &&
+                        state != MachineBackend::ConnectionState::Connected)
+                        failImageSend(session, draftKept(QStringLiteral(
+                                                   "The connection to this machine was lost.")));
+                });
+        send->waitUntil = QDeadlineTimer(imageSendWait_);
+        continueImageSend(session, send);
+    });
     connect(stage, &MachineImageStage::failed, this,
             [this, session, send](const QString& path, const QString& error, const QString& code) {
                 if (session->imageSend != send)
@@ -277,7 +289,20 @@ void AgentSessionManager::continueImageSend(const SessionPtr& session, const Ima
     const bool readingHistory =
         session->attaching ||
         (!session->historyLoaded && session->historyLoading && !session->historyRefreshingLatest);
-    if (providerStatus_->isChecking() || (!send->steering && readingHistory)) {
+    const bool checking = providerStatus_->isChecking();
+    if (checking || (!send->steering && readingHistory)) {
+        // What the machine said earlier may no longer hold, so nothing goes on the strength of it.
+        if (send->waitUntil.hasExpired()) {
+            failImageSend(
+                session,
+                draftKept(checking
+                              ? QStringLiteral("This machine did not say whether %1 takes images. "
+                                               "Try again.")
+                                    .arg(provider_display::name(send->provider))
+                              : QStringLiteral("This machine did not finish loading the "
+                                               "conversation. Try again.")));
+            return;
+        }
         QTimer::singleShot(100, this, [this, session, send] { continueImageSend(session, send); });
         return;
     }

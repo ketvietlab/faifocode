@@ -4,6 +4,7 @@
 
 #include "MachineImageStage.h"
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QJsonArray>
 #include <QPointer>
@@ -28,6 +29,9 @@ struct AgentSessionManager::ImageSend final {
     QString effort;
     QString permission;
     QPointer<remote::MachineImageStage> stage;
+    // Set once every image arrived: how long the message may still wait for the machine to say
+    // what its provider takes, or for the conversation's history.
+    QDeadlineTimer waitUntil{QDeadlineTimer::Forever};
     // Pairs the submitted message with its journal echo.
     QString clientMessageId;
     // Every image arrived and the message itself is with the daemon; it can no longer be stopped.
