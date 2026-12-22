@@ -70,6 +70,8 @@ class DaemonWorkspaceFilesTest final : public QObject {
     void diffDoesNotSelectOtherPaths();
     void diffCoversDeletedExecutableAndLargeFiles_data();
     void diffCoversDeletedExecutableAndLargeFiles();
+    void diffFollowsTheAttributesInTheCheckout_data();
+    void diffFollowsTheAttributesInTheCheckout();
     void trackedDiffStopsReadingAtTheOutputLimit();
     void unresolvedRenameConsumesItsSourceRecord();
     void failingIgnorePolicySharesNothing();
@@ -348,6 +350,46 @@ void DaemonWorkspaceFilesTest::diffDoesNotSelectOtherPaths() {
     const QJsonObject result = files.diff(request(removed, QStringLiteral("config")));
     QVERIFY(!result.value(QStringLiteral("ok")).toBool());
     QVERIFY(!QJsonDocument(result).toJson().contains("TOKEN"));
+}
+
+void DaemonWorkspaceFilesTest::diffFollowsTheAttributesInTheCheckout_data() {
+    QTest::addColumn<QString>("attributes");
+    QTest::addColumn<QByteArray>("committed");
+    QTest::addColumn<QByteArray>("current");
+    QTest::addColumn<bool>("binary");
+    const QByteArray rule = QByteArrayLiteral("guide.txt -diff\n");
+    QTest::newRow("new at the top") << ".gitattributes" << QByteArray{} << rule << true;
+    QTest::newRow("new beside the file") << "docs/.gitattributes" << QByteArray{} << rule << true;
+    QTest::newRow("lifted in the checkout") << ".gitattributes" << rule << QByteArray{} << false;
+}
+
+// The attributes in force are the checkout's, committed or not.
+void DaemonWorkspaceFilesTest::diffFollowsTheAttributesInTheCheckout() {
+    QFETCH(QString, attributes);
+    QFETCH(QByteArray, committed);
+    QFETCH(QByteArray, current);
+    QFETCH(bool, binary);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    initRepository(root.path());
+    QVERIFY(QDir(root.path()).mkpath(QStringLiteral("docs")));
+    writeFile(root.filePath(QStringLiteral("docs/guide.txt")), "first\n");
+    if (!committed.isEmpty())
+        writeFile(root.filePath(attributes), committed);
+    git(root.path(), {QStringLiteral("add"), QStringLiteral(".")});
+    git(root.path(), {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("guide")});
+    writeFile(root.filePath(attributes), current);
+    writeFile(root.filePath(QStringLiteral("docs/guide.txt")), "changed\n");
+
+    const ReadOnlyWorkspaceFiles files(scopeFor(root.path()),
+                                       ReadOnlyWorkspaceFiles::RevisionFence::Published);
+    const QString patch =
+        files.diff(request(QStringLiteral("published-revision"), QStringLiteral("docs/guide.txt")))
+            .value(QStringLiteral("content"))
+            .toString();
+    QVERIFY2(patch.startsWith(QStringLiteral("diff --git a/docs/guide.txt")), qPrintable(patch));
+    QCOMPARE(patch.contains(QStringLiteral("Binary files")), binary);
+    QCOMPARE(patch.contains(QStringLiteral("+changed")), !binary);
 }
 
 void DaemonWorkspaceFilesTest::diffCoversDeletedExecutableAndLargeFiles_data() {
