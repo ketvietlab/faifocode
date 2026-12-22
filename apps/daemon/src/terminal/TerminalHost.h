@@ -58,6 +58,8 @@ class TerminalHost final : public QObject {
     [[nodiscard]] bool makeRoom();
     [[nodiscard]] TerminalSession* find(const QString& id) const;
     [[nodiscard]] TerminalSession::Ports ports();
+    [[nodiscard]] QList<TerminalSession*> leastSentFirst() const;
+    void shareRoom(quint64 connection);
     void tick();
     void sweep();
 

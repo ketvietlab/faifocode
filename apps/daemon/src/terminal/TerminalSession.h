@@ -73,7 +73,8 @@ class TerminalSession final : public QObject {
     QJsonObject attach(quint64 connection, std::optional<qint64> offset, std::optional<Grid> grid);
     // Tells the attached client why, unless it asked for this itself.
     void detach(const QString& reason = {});
-    // False when the offset was never sent.
+    // False when the offset was never sent. pump() must follow, for every session of the
+    // connection.
     bool acknowledge(qint64 offset);
     void setGrid(Grid grid);
     enum class Input { Accepted, Gap, Full };
@@ -91,6 +92,7 @@ class TerminalSession final : public QObject {
     void ended();
 
   private:
+    void sendWaiting();
     void readTerminal();
     void updateReading();
     [[nodiscard]] bool clientIsBehind() const;

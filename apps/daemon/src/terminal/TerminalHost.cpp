@@ -107,12 +107,16 @@ void TerminalHost::handle(const quint64 connection, const QString& type, const Q
     }
     if (type == "pty.detach") {
         session->detach();
+        shareRoom(connection);
         reply(succeeded());
     } else if (type == "pty.write") {
         reply(write(payload, session, limits_));
     } else if (type == "pty.ack") {
         const auto offset = offsetOf(payload.value("offset"));
-        reply(offset && session->acknowledge(*offset) ? succeeded() : invalidRequest());
+        const bool taken = offset && session->acknowledge(*offset);
+        if (taken)
+            shareRoom(connection);
+        reply(taken ? succeeded() : invalidRequest());
     } else {
         const auto grid = gridOf(payload);
         if (grid)
@@ -160,6 +164,7 @@ QJsonObject TerminalHost::attach(const quint64 connection, const QJsonObject& pa
     if (payload.contains("offset") && !offset)
         return invalidRequest();
     const QString current = session->attachment();
+    const quint64 previous = session->connection();
     if (!current.isEmpty()) {
         // The client itself, back on a new connection before the loss of the old one was noticed.
         const bool returning = payload.value("previous_attachment_id").toString() == current;
@@ -168,7 +173,10 @@ QJsonObject TerminalHost::attach(const quint64 connection, const QJsonObject& pa
                           QStringLiteral("This terminal is open in another window."));
         session->detach(returning ? QString{} : QStringLiteral("taken_over"));
     }
-    return succeeded(session->attach(connection, offset, grid));
+    const QJsonObject result = session->attach(connection, offset, grid);
+    if (!current.isEmpty())
+        shareRoom(previous);
+    return succeeded(result);
 }
 
 QJsonObject TerminalHost::write(const QJsonObject& payload, TerminalSession* session,
@@ -225,8 +233,10 @@ void TerminalHost::sessionEnded(TerminalSession* session) {
 
 void TerminalHost::remove(TerminalSession* session, const QString& reason) {
     sessions_.removeOne(session);
+    const quint64 connection = session->connection();
     session->detach(reason);
     session->deleteLater();
+    shareRoom(connection);
     if (sessions_.isEmpty())
         sweep_.stop();
 }
@@ -279,9 +289,27 @@ TerminalSession::Ports TerminalHost::ports() {
 
 void TerminalHost::tick() {
     budget_ = limits_.tickBytes;
-    const QList<TerminalSession*> sessions = sessions_;
+    const QList<TerminalSession*> sessions = leastSentFirst();
     for (TerminalSession* session : sessions)
         session->tick();
+}
+
+QList<TerminalSession*> TerminalHost::leastSentFirst() const {
+    QList<TerminalSession*> sessions = sessions_;
+    std::stable_sort(sessions.begin(), sessions.end(),
+                     [](const TerminalSession* one, const TerminalSession* other) {
+                         return one->unacknowledged() < other->unacknowledged();
+                     });
+    return sessions;
+}
+
+// The terminals of a connection share its room. The one with the least on its way goes first, so
+// that two busy terminals cannot keep a third from being shown.
+void TerminalHost::shareRoom(const quint64 connection) {
+    const QList<TerminalSession*> sessions = leastSentFirst();
+    for (TerminalSession* session : sessions)
+        if (session->connection() == connection)
+            session->pump();
 }
 
 void TerminalHost::sweep() {
@@ -298,12 +326,7 @@ void TerminalHost::sweep() {
     }
 }
 
-void TerminalHost::connectionDrained(const quint64 connection) {
-    const QList<TerminalSession*> sessions = sessions_;
-    for (TerminalSession* session : sessions)
-        if (session->connection() == connection)
-            session->pump();
-}
+void TerminalHost::connectionDrained(const quint64 connection) { shareRoom(connection); }
 
 void TerminalHost::connectionClosed(const quint64 connection) {
     const QList<TerminalSession*> sessions = sessions_;

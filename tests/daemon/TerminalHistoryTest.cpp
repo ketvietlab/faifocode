@@ -73,19 +73,28 @@ class TerminalHistoryTest final : public QObject {
             history.append(waiting.first(size));
             waiting.remove(0, size);
             QVERIFY(history.end() - history.start() <= 200);
-            QVERIFY2(boundaries.contains(history.start()) || history.start() == history.end(),
-                     qPrintable(QString::number(history.start())));
+            QCOMPARE(history.end() - history.start(), qMin<qint64>(history.end(), 200));
+            QVERIFY(history.replayStart() >= history.start());
+            QVERIFY2(history.canReplay() ? boundaries.contains(history.replayStart())
+                                         : history.replayStart() == history.end(),
+                     qPrintable(QString::number(history.replayStart())));
             QCOMPARE(history.read(history.start(), 200, nullptr),
                      all.mid(history.start(), history.end() - history.start()));
         }
     }
 
-    void dropsASequenceLongerThanTheHistoryWhole() {
+    void keepsASequenceLongerThanItselfButReplaysNoneOfIt() {
         TerminalHistory history(100, {24, 80});
         history.append("\x1b]52;c;" + QByteArray(500, 'A'));
-        QCOMPARE(history.start(), history.end());
+        // A client that follows the output can still read on.
+        QCOMPARE(history.start(), history.end() - 100);
+        QCOMPARE(history.read(history.start(), 100, nullptr), QByteArray(100, 'A'));
+        QVERIFY(!history.canReplay());
+        QCOMPARE(history.replayStart(), history.end());
         history.append(QByteArray(50, 'A') + "\x07prompt$ ");
-        QCOMPARE(history.read(history.start(), 100, nullptr), QByteArray("prompt$ "));
+        QCOMPARE(history.start(), history.end() - 100);
+        QVERIFY(history.canReplay());
+        QCOMPARE(history.read(history.replayStart(), 100, nullptr), QByteArray("prompt$ "));
     }
 
     void restoresTheModesInForce_data() {
@@ -156,6 +165,39 @@ class TerminalHistoryTest final : public QObject {
         history.append(QByteArray(100, 'x'));
         QCOMPARE(history.read(history.start(), 100, &grid).size(), 100);
         QCOMPARE(grid, (Grid{40, 100}));
+    }
+
+    void keepsALimitedNumberOfGrids() {
+        TerminalHistory history(64 * 1024, {24, 80});
+        QByteArray all(1'000, 'a');
+        history.append(all);
+        for (int round = 0; round < 20'000; ++round) {
+            history.setGrid({30 + round % 2, 100});
+            const QByteArray byte(1, static_cast<char>('b' + round % 20));
+            history.append(byte);
+            all += byte;
+        }
+        history.setGrid({50, 120});
+        history.append("now");
+        all += "now";
+        // Every byte is still there, in few pieces.
+        QByteArray read;
+        QList<Grid> grids;
+        while (read.size() < all.size()) {
+            Grid grid;
+            const QByteArray piece = history.read(read.size(), all.size(), &grid);
+            QVERIFY(!piece.isEmpty());
+            read += piece;
+            grids.append(grid);
+        }
+        QCOMPARE(read, all);
+        QVERIFY2(grids.size() <= 256, qPrintable(QString::number(grids.size())));
+        // The long output before the changes and the newest output keep the size they had.
+        Grid grid;
+        QCOMPARE(history.read(0, 1'000, &grid).size(), 1'000);
+        QCOMPARE(grid, (Grid{24, 80}));
+        QCOMPARE(history.read(all.size() - 3, 100, &grid), QByteArray("now"));
+        QCOMPARE(grid, (Grid{50, 120}));
     }
 };
 

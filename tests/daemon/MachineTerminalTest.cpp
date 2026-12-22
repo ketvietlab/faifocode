@@ -558,6 +558,117 @@ class MachineTerminalTest final : public QObject {
         QCOMPARE(code(client.call("pty.ack", ack)), QString("invalid_request"));
     }
 
+    void busyTerminalsDoNotKeepAnotherOfTheirConnectionSilent() {
+        TerminalLimits limits;
+        limits.historyBytes = 64 * 1024;
+        limits.sessionUnacknowledged = 16 * 1024;
+        limits.connectionUnacknowledged = 32 * 1024;
+        limits.stallMs = 1'000;
+        Daemon daemon(limits);
+        Client client(daemon.endpoint());
+        const auto received = [&client](const QString& terminal) {
+            return std::count_if(client.outputs.begin(), client.outputs.end(),
+                                 [&terminal](const QJsonObject& event) {
+                                     return event.value("terminal_id") == terminal;
+                                 });
+        };
+        client.open(daemon.root);
+        client.type("stty -echo; PS1=; printf '@ready=%s;' $((1))\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client.printed("ready"), QByteArray("1"), wait);
+        const QString third = client.terminal;
+        client.type("while [ ! -e go ]; do sleep 0.05; done; i=0; while [ $i -lt 9000 ]; do "
+                    "i=$((i+1)); echo \"row $i of many\"; done; printf '@end=%s;' $((2+2)); "
+                    "touch finished\n");
+        QTest::qWait(200);
+
+        // Two others take all the room of the connection, and never stop printing.
+        client.acknowledges = false;
+        QStringList busy;
+        for (int index = 0; index < 2; ++index) {
+            client.open(daemon.root);
+            busy.append(client.terminal);
+            const qint64 from = client.offset;
+            client.type("yes 'a line that is printed again and again'\n");
+            QTRY_COMPARE_WITH_TIMEOUT(client.offset - from, limits.sessionUnacknowledged, wait);
+        }
+        const auto before = received(third);
+        QFile go(daemon.root + "/go");
+        QVERIFY(go.open(QIODevice::WriteOnly));
+        // Without room for a single byte, its program goes on after a while and output is dropped.
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(daemon.root + "/finished"), wait);
+        QCOMPARE(received(third), before);
+
+        // It owes no answer, so the answers for the others must be enough to show it again.
+        QHash<QString, QJsonObject> latest;
+        for (const QJsonObject& event : std::as_const(client.outputs))
+            latest.insert(event.value("terminal_id").toString(), event);
+        client.acknowledges = true;
+        for (const QString& terminal : std::as_const(busy)) {
+            const QJsonObject event = latest.value(terminal);
+            const auto bytes = QByteArray::fromBase64(event.value("data").toString().toLatin1());
+            client.send("pty.ack", {{"terminal_id", terminal},
+                                    {"attachment_id", event.value("attachment_id")},
+                                    {"offset", event.value("offset").toInteger() + bytes.size()}});
+        }
+        const auto shown = [&client, &third] {
+            QByteArray text;
+            for (const QJsonObject& event : std::as_const(client.outputs)) {
+                if (event.value("terminal_id") != third)
+                    continue;
+                if (event.value("reset").toBool())
+                    text.clear();
+                text += QByteArray::fromBase64(event.value("data").toString().toLatin1());
+            }
+            return text;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(received(third) > before, wait);
+        QTRY_VERIFY2_WITH_TIMEOUT(shown().contains("row 9000 of many\r\n@end=4;"),
+                                  shown().right(60).toPercentEncoding(" ;=@"), wait);
+        const auto resets =
+            std::count_if(client.resets.begin(), client.resets.end(), [&third](const auto& event) {
+                return event.value("terminal_id") == third;
+            });
+        QCOMPARE(resets, 1);
+    }
+
+    void aSequenceLongerThanTheHistoryReachesItsClient() {
+        TerminalLimits limits;
+        limits.historyBytes = 8 * 1024;
+        limits.sessionUnacknowledged = 4 * 1024;
+        Daemon daemon(limits);
+        auto client = std::make_unique<Client>(daemon.endpoint());
+        client->open(daemon.root);
+        client->type("stty -echo; PS1=; printf '@ready=%s;' $((1))\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client->printed("ready"), QByteArray("1"), wait);
+        client->type("printf '\\033]52;c;'; head -c 300000 /dev/zero | tr '\\0' A; "
+                     "while [ ! -e go ]; do sleep 0.05; done; "
+                     "printf '\\007@after=%s;' $((3+3))\n");
+        const auto pasted = [&client] { return client->output.count('A'); };
+        QTRY_COMPARE_WITH_TIMEOUT(pasted(), 300'000, wait);
+        QVERIFY(client->inOrder);
+        QVERIFY(client->resets.isEmpty());
+
+        // A client that lost its connection there reads on, one without a parser starts after it.
+        const QString terminal = client->terminal;
+        const qint64 offset = client->offset;
+        client.reset();
+        Client again(daemon.endpoint());
+        const auto reply = again.attach({{"terminal_id", terminal}, {"offset", offset - 100}});
+        QVERIFY(!reply.value("reset").toBool(true));
+        QTRY_COMPARE_WITH_TIMEOUT(again.output, QByteArray(100, 'A'), wait);
+        Client fresh(daemon.endpoint());
+        QVERIFY(
+            fresh.attach({{"terminal_id", terminal}, {"take_over", true}}).value("reset").toBool());
+        QTest::qWait(300);
+        QVERIFY(fresh.outputs.isEmpty());
+        QFile go(daemon.root + "/go");
+        QVERIFY(go.open(QIODevice::WriteOnly));
+        QTRY_COMPARE_WITH_TIMEOUT(fresh.printed("after"), QByteArray("6"), wait);
+        QVERIFY2(fresh.output.startsWith("@after="), fresh.output.left(40));
+        QCOMPARE(fresh.resets.size(), 1);
+        QVERIFY(fresh.inOrder);
+    }
+
     void aNewClientGetsTheModesAndARepaint() {
         TerminalLimits limits;
         limits.historyBytes = 8 * 1024;

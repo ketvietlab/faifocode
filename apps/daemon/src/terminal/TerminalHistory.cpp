@@ -7,6 +7,8 @@ namespace faifocode::daemon::terminal {
 namespace {
 
 constexpr qsizetype initialBytes = 64 * 1024;
+// A program that writes a little between many size changes must not make their list grow with it.
+constexpr qsizetype maximumGrids = 256;
 
 } // namespace
 
@@ -27,25 +29,26 @@ void TerminalHistory::append(const QByteArray& bytes) {
                     static_cast<size_t>(count - first));
         size_ += count;
         taken += count;
-        // The cut fell inside a sequence that continues in the new bytes.
-        if (!dropped_.atBoundary())
-            drop(0);
+        // The last drop ended inside a sequence that continues in the new bytes.
+        moveReplayStart(start_);
     }
     for (const char byte : bytes)
         written_.consume(byte);
 }
 
-// Drops `minimum` bytes and then on to the next boundary, or everything when there is none yet.
-void TerminalHistory::drop(const qsizetype minimum) {
-    qsizetype count = 0;
+// To the first boundary from `minimum` on, or to the end when there is none yet.
+void TerminalHistory::moveReplayStart(const qint64 minimum) {
     const auto ringSize = static_cast<qsizetype>(ring_.size());
-    while (count < size_ && (count < minimum || !dropped_.atBoundary())) {
-        dropped_.consume(ring_[static_cast<size_t>((head_ + count) % ringSize)]);
-        ++count;
+    while (replayStart_ < end() && (replayStart_ < minimum || !dropped_.atBoundary())) {
+        const auto index = head_ + static_cast<qsizetype>(replayStart_ - start_);
+        dropped_.consume(ring_[static_cast<size_t>(index % ringSize)]);
+        ++replayStart_;
     }
-    if (count == 0)
-        return;
-    head_ = (head_ + count) % ringSize;
+}
+
+void TerminalHistory::drop(const qsizetype count) {
+    moveReplayStart(start_ + count); // Reads the bytes while they are here.
+    head_ = (head_ + count) % static_cast<qsizetype>(ring_.size());
     size_ -= count;
     start_ += count;
     while (grids_.size() > 1 && grids_.at(1).offset <= start_)
@@ -77,6 +80,17 @@ void TerminalHistory::setGrid(const Grid grid) {
         grids_.last().grid = grid;
     else
         grids_.append({end(), grid});
+    if (grids_.size() <= maximumGrids)
+        return;
+    // The shortest piece of output joins the one before it. The newest size always stays exact.
+    qsizetype shortest = 1;
+    const auto length = [this](const qsizetype index) {
+        return grids_.at(index + 1).offset - grids_.at(index).offset;
+    };
+    for (qsizetype index = 2; index + 1 < grids_.size(); ++index)
+        if (length(index) < length(shortest))
+            shortest = index;
+    grids_.removeAt(shortest);
 }
 
 QByteArray TerminalHistory::read(const qint64 offset, const qsizetype maximum, Grid* grid) const {

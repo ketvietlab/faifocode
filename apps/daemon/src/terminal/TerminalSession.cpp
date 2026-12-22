@@ -125,7 +125,7 @@ QJsonObject TerminalSession::attach(const quint64 connection, const std::optiona
         setGrid(*grid);
     liveOffset_ = history_.end();
     replay_ = !offset || *offset < history_.start() || *offset > history_.end();
-    sent_ = acknowledged_ = replay_ ? history_.start() : *offset;
+    sent_ = acknowledged_ = replay_ ? history_.replayStart() : *offset;
     if (replay_)
         repaint();
     ready_ = false;
@@ -134,7 +134,6 @@ QJsonObject TerminalSession::attach(const quint64 connection, const std::optiona
             return;
         ready_ = true;
         pump();
-        updateReading();
     });
     return {{"terminal_id", id_},         {"attachment_id", attachment_},
             {"reset", replay_},           {"offset", sent_},
@@ -168,8 +167,6 @@ bool TerminalSession::acknowledge(const qint64 offset) {
     acknowledged_ = offset;
     stalled_ = false;
     stall_.stop();
-    pump();
-    updateReading();
     return true;
 }
 
@@ -262,25 +259,39 @@ void TerminalSession::tick() {
     budgetSpent_ = false;
     sentThisTick_ = false;
     pump();
-    updateReading();
 }
 
 void TerminalSession::beginReplay() {
     replay_ = true;
-    sent_ = acknowledged_ = history_.start();
+    stalled_ = false;
+    stall_.stop();
     liveOffset_ = history_.end();
     repaint();
 }
 
 void TerminalSession::pump() {
+    sendWaiting();
+    updateReading();
+}
+
+void TerminalSession::sendWaiting() {
     const QString attachment = attachment_;
     while (!attachment.isEmpty() && attachment == attachment_ && ready_) {
-        if (sent_ < history_.start()) {
+        if (!replay_ && sent_ < history_.start()) {
             // The client was behind for so long that output it never got is gone. It starts over
-            // once it answers: until then its connection may be dead.
-            if (stalled_)
+            // once it answers: until then its connection may be dead. One that owes no answer
+            // here only waits for the room that other terminals of its connection take.
+            if (stalled_ && unacknowledged() > 0)
+                return;
+            if (ports_.room(connection_) + unacknowledged() <= 0)
                 return;
             beginReplay();
+        }
+        if (replay_) {
+            // None of it has been sent yet, and the history may have moved on meanwhile.
+            sent_ = acknowledged_ = history_.replayStart();
+            if (!history_.canReplay() && state_ != State::Exited)
+                return;
         }
         const qint64 waiting = history_.end() - sent_;
         if (waiting <= 0 && !replay_)
@@ -318,7 +329,7 @@ void TerminalSession::sendOutput(const qint64 allowed) {
     if (std::exchange(replay_, false)) {
         event.insert("reset", true);
         event.insert("prologue", base64(history_.prologue()));
-        event.insert("live_offset", liveOffset_);
+        event.insert("live_offset", std::max(liveOffset_, sent_));
     }
     sent_ += bytes.size();
     sentThisTick_ = true;

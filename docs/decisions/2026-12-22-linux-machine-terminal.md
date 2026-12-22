@@ -100,6 +100,10 @@ of each session in a ring buffer and sends from it; there is no second copy per 
 - **Stalled.** After 10 seconds with a full window and no acknowledgement, the daemon reads again
   and the ring drops its oldest bytes. A dead connection cannot hold up a build. If the client
   comes back on the same attachment and has missed dropped bytes, it gets a full replay (section 6).
+- **Shared room.** When a client acknowledges output, the room goes first to the session of that
+  connection with the least on its way, so two busy terminals cannot keep a third silent. A session
+  that lost output only because the others held all the room gets its replay as soon as there is
+  room again.
 - **Behind other traffic.** Output waits while the connection still has much unsent data, such as a
   transcript page, so that a terminal never makes the daemon drop its client.
 - **Detached.** The daemon always reads, and the ring keeps the newest 1 MiB.
@@ -131,7 +135,9 @@ nothing else.
 **Otherwise** (the app restarted, or the ring moved on), it gets a full replay: a
 `pty.output` event with `reset: true`, then the ring from its start. A byte stream cannot normally start in the middle, so:
 
-- The ring drops bytes only up to a boundary between characters and escape sequences.
+- The replay begins at the first boundary between characters and escape sequences in the ring. If a
+  single sequence, such as a large OSC 52 copy, fills the whole ring, the replay waits for its end.
+  A client that still has its parser reads on inside the sequence.
 - A small state machine reads the dropped bytes and records what was in force: alternate screen,
   cursor keys, keypad, autowrap, cursor visibility and style, mouse, focus, bracketed paste, the
   title, and the last working directory (OSC 7). The replay begins with a short prologue that sets
@@ -219,6 +225,7 @@ offers a new one. It never opens a shell on This Mac instead.
 | --- | --- |
 | Sessions | 16 for each daemon; when full, the oldest exited one makes room, otherwise `session_limit` |
 | Output kept | 1 MiB for each session |
+| Size changes kept with the output | 256 for each session; the shortest piece of output between two joins the one before it |
 | Output in one event | 48 KiB before base64 |
 | Output not acknowledged | 256 KiB for each session, 512 KiB for each connection |
 | Input in one request | 64 KiB |
@@ -226,7 +233,8 @@ offers a new one. It never opens a shell on This Mac instead.
 | Grid | 2 to 1,000 rows, 2 to 2,000 columns |
 | Detached, with no program running | 24 hours |
 
-Buffers take at most 20 MiB for all sessions together.
+Output and input buffers take at most 20 MiB for all sessions together. Size changes, the title and
+the directory add less than 20 KiB for each session.
 
 ### 9. What the machine window will need
 
@@ -265,8 +273,8 @@ can also move terminals to a second forwarded connection later without a protoco
 
 ### 10. How it is checked
 
-- **Daemon tests.** Scope, refusal for Control v2 and agents, limits, flow control, stall, input
-  offsets, a paste cut short, take-over, replay across a dropped escape sequence, clean-up of
+- **Daemon tests.** Scope, refusal for Control v2 and agents, limits, flow control, stall, three
+  terminals that share one connection's room, a sequence longer than the ring, input offsets, a paste cut short, take-over, replay across a dropped escape sequence, clean-up of
   background processes, and the update refusal. Also that the local token, provider keys and the
   daemon's own variables are not in the shell's environment, and that input and output are not in
   the log or on disk.
