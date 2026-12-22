@@ -18,6 +18,9 @@ What the mock owns:
   on `page-bg`, `accent` cursor, `accent-muted` selection, `warning` matches);
 - type: Porto Faifo Mono at 14 px on a 22 px line (the app's actual size),
   Porto Faifo Sans for the chrome; status messages are Két toasts.
+- split panes (#611): View > Split Right, Split Down, Select Pane and Zoom Pane, and File > Close
+  Pane. The panes themselves are the app's (`core/src/terminal_app/panes`): an accent frame marks the
+  focused one, and while a pane is zoomed the tab strip offers **Show all panes**;
 - the app icon: `assets/faifoterm.svg` (Copyright 2026 Két Việt, SIL OFL 1.1,
   licence alongside), the window and About icon. The same icon is meant for Lampion OS.
 
@@ -50,6 +53,7 @@ Porto Faifo archives.
 FaifoTermMock --demo --dark --screenshot=dark.png         # sample output, two tabs
 FaifoTermMock --demo --light --find=Passed --screenshot=find.png
 FaifoTermMock --cwd=<folder> --zoom=1.25
+FaifoTermMock --demo --panes=3 --dark --screenshot=panes.png       # add --zoomed for one pane
 ```
 
 `--demo` runs `demo/demo.sh` (ANSI colours, a Git summary and a test run) in
