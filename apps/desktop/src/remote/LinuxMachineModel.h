@@ -52,6 +52,8 @@ struct LinuxMachine final {
     // While the Relay stands in for SSH (ADR 0119 fallback): why SSH could not reach the host.
     // The row says it and offers Use SSH.
     QString sshFailure;
+    // While SSH cannot reach a host the Relay also lists: why the Relay does not stand in.
+    QString relayFailure;
     // A key mismatch whose old key FaifoCode accepted itself: Details offers to forget it.
     bool canForgetHostKey{false};
     // Relay: when the Linux host last reached the Relay. Connected means the Relay answers;

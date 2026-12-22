@@ -1,5 +1,6 @@
 #include "remote/LinuxMachineModel.h"
 
+#include "control/RelayAccess.h"
 #include "ssh/SshMachineStore.h"
 
 #include <QCoreApplication>
@@ -144,6 +145,9 @@ void LinuxMachineModel::merge() {
             next.append(fallback);
             continue;
         }
+        if (relay && sshDown)
+            machine.relayFailure =
+                relay->connectable ? errorMessage(*relay) : remote::relayAccessHint();
         next.append(machine);
     }
     for (const auto& relay : std::as_const(relay_))

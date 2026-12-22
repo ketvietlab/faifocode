@@ -8,6 +8,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/RepositoryRouter.h"
+#include "workspace/SidebarRepositoryNames.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -274,6 +275,8 @@ void MainWindow::refreshSidebarRepositories() {
              .teams = teamsByRepository.value(root),
              .pinnable = !root.isEmpty()});
     }
+    distinguishSidebarRepositoryNames(repositories);
+    markMissingSidebarRepositories(repositories);
     if (showsThisMac) {
         activityBar_->setRepositories(repositories);
         updateTeamRoles();
