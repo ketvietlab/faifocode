@@ -3039,8 +3039,9 @@ and `faifocode_claude_sidecar_posix_tests` is disabled.
 Fixed for Windows: a path containment check compared a canonical path with `QDir::separator()`
 (a backslash) instead of `/`; `~CodexAppServer` called pending replies back into an
 `AgentSessionManager` that was already destroyed (covered by
-`WorkingLineTest::serverOutlivingTheManagerDropsPendingReplies`); an image name with a drive path
-(`C:/dir/a.png`) was read by `QUrl` as scheme `c`, so it is now turned into a file URL first.
+`WorkingLineTest::serverOutlivingTheManagerDropsPendingReplies`); a drive path (`C:/dir/a.png`) was
+read by `QUrl` as scheme `c`, so inline images, screenshot thumbnails and Atlas manifest links now
+turn it into a local path first.
 
 Skipped on Windows (the `QSKIP` or comment in the test gives the reason; the assertion-level
 ones are not visible in the test output): computer use (macOS app bundle only), symbolic-link
@@ -3048,8 +3049,8 @@ fixtures (`QFile::link` makes a `.lnk`; also the escape.txt checks of
 `AgentWorkspaceInteractionTest`), the nvm install layout, file-mode assertions, the Unix-shell CLI
 fixtures of the Atlas tests, `AgentWorkspaceMissingWorktreeTest::missingWorktreeKeepsHistoryAndCanStop`
 (a running provider's working directory cannot be removed), `AgentWorkspaceViewTest::
-streamingResponseStaysAnchoredAboveRunStatus` and `inlineImageIsResolvedAndPainted` (offscreen:
-`messageImageAt()` is empty and the inline image paints nothing, cause not found, follow-up task),
+streamingResponseStaysAnchoredAboveRunStatus` (the scrollable distance depends on text metrics, not
+diagnosed),
 the `"/C:/…"` file-link expectation in `linksFileReferencesInInlineCode`, the accessible-name
 check of `SettingsStoragePageTest`, and layout checks that depend on text metrics
 (`SettingsStoragePageTest` narrow width, `SidebarTeamsTest` list width at 180 px,

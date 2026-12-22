@@ -520,9 +520,7 @@ namespace {
 // An image name is a URL, a "~/" path or a plain path. QUrl reads "C:/dir/a.png" as scheme "c",
 // so a drive path is turned into a file URL first.
 QUrl imageNameUrl(const QString& name) {
-    const bool drivePath = name.size() >= 3 && name.at(0).isLetter() && name.at(1) == u':' &&
-                           (name.at(2) == u'/' || name.at(2) == u'\\');
-    return drivePath ? QUrl::fromLocalFile(name) : QUrl(name);
+    return isDrivePath(name) ? QUrl::fromLocalFile(name) : QUrl(name);
 }
 } // namespace
 
@@ -628,7 +626,7 @@ void AgentWorkspaceView::formatMessageDocument(QObject* document, qreal fontPixe
             containsImage = true;
             auto imageFormat = fragment.charFormat().toImageFormat();
             const QUrl source(imageFormat.name());
-            QUrl resolved = messageBaseUrl().resolved(source);
+            QUrl resolved = messageBaseUrl().resolved(imageNameUrl(imageFormat.name()));
             // A diagram, or what stands in for one, is drawn inside its own frame.
             const qreal diagramWidth = qMax(1.0, availableWidth - 2 * codePadding - 2);
             if (source.toString() == QStringLiteral("qrc:/agent/mermaid-placeholder.svg") ||
