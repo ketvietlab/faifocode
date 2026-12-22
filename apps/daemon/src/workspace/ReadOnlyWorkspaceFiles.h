@@ -9,6 +9,8 @@
 #include <functional>
 #include <optional>
 
+class QFile;
+class QFileInfo;
 class QObject;
 
 namespace faifocode::daemon {
@@ -32,6 +34,7 @@ class ReadOnlyWorkspaceFiles final {
     static constexpr int maximumSearchResults = 100;
     static constexpr qsizetype maximumFileBytes = 512 * 1024;
     static constexpr qsizetype maximumDiffBytes = 512 * 1024;
+    static constexpr qint64 maximumDiffSourceBytes = 32 * 1024 * 1024;
     static constexpr qsizetype maximumSearchFileBytes = 512 * 1024;
     // Dirty files larger than this are fingerprinted by metadata (size, mtime, ctime, inode)
     // instead of content, and content hashing stops once the per-revision budget is spent.
@@ -95,13 +98,23 @@ class ReadOnlyWorkspaceFiles final {
     [[nodiscard]] QString openedExposureError(const QFile& source,
                                               const QString& relativePath) const;
     // The name rules alone (.git and secrets) on the stored names, without asking Git.
-    [[nodiscard]] bool opensWithheldName(const QFile& source) const;
+    // Otherwise `storedName` gets the stored relative path where the system gives one.
+    [[nodiscard]] bool opensWithheldName(const QFile& source, QString* storedName) const;
+    // The relative path the rules read for a listed entry: the stored one for an entry on
+    // disk, whatever spelling Qt or Git reports. Empty when the entry may not be listed.
+    [[nodiscard]] QString listedName(const QFileInfo& info) const;
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     // `systemPath`, as the system spells an entry below the root, relative to the root; empty
     // when it is not below it.
     [[nodiscard]] QString storedRelativePath(const QString& systemPath) const;
+#endif
     // The paths Git ignores, from one `check-ignore` run. Empty outside a repository; nullopt
     // when Git cannot evaluate the policy.
     [[nodiscard]] std::optional<QStringList> ignoredPaths(const QStringList& relativePaths) const;
+    // The diff of one path between HEAD and the checked, open file, or its deletion when
+    // `checked` is null. Git never reads the path in the worktree for it.
+    [[nodiscard]] QByteArray patchAgainstHead(const QString& relativePath, QFile* checked,
+                                              QString* errorCode) const;
     [[nodiscard]] QString startRevision(const QString& expected) const;
     [[nodiscard]] bool finishRevision(const QString& expected, QJsonObject* result) const;
 

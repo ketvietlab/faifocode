@@ -5,11 +5,6 @@
 #include <QFile>
 #include <QFileInfo>
 
-#ifdef Q_OS_DARWIN
-#include <fcntl.h>
-#include <sys/param.h>
-#endif
-
 #ifdef Q_OS_WIN
 #include <algorithm>
 #include <array>
@@ -62,14 +57,17 @@ class Handle final {
     HANDLE handle_;
 };
 
-// The path of what `handle` has open. Empty when the system cannot name it.
-QString handlePath(const HANDLE handle) {
+// The path of what `handle` has open. Empty when the system cannot name it. With `storedOnly` the
+// names are the ones on disk, never the spellings that were used to open it.
+QString handlePath(const HANDLE handle, const bool storedOnly = false) {
     std::array<wchar_t, 32'768> buffer{};
     const auto capacity = static_cast<DWORD>(buffer.size());
     // Some volumes and servers cannot name a file every way; take the first that works.
     for (const DWORD form :
          {FILE_NAME_NORMALIZED | VOLUME_NAME_DOS, FILE_NAME_OPENED | VOLUME_NAME_DOS,
           FILE_NAME_NORMALIZED | VOLUME_NAME_GUID}) {
+        if (storedOnly && (form & FILE_NAME_OPENED) != 0)
+            continue;
         const DWORD length = GetFinalPathNameByHandleW(handle, buffer.data(), capacity, form);
         if (length == 0 || length >= capacity)
             continue;
@@ -217,16 +215,21 @@ bool openForReading(QFile& file, const QString& path) {
 }
 
 QString openedPath(const QFile& file) {
-#if defined(Q_OS_WIN)
+#ifdef Q_OS_WIN
     const intptr_t handle = file.handle() < 0 ? -1 : _get_osfhandle(file.handle());
-    return handle == -1 ? QString{} : handlePath(reinterpret_cast<HANDLE>(handle));
-#elif defined(Q_OS_DARWIN)
-    char path[MAXPATHLEN] = {};
-    if (file.handle() < 0 || fcntl(file.handle(), F_GETPATH, path) < 0)
-        return {};
-    return QFile::decodeName(path);
+    return handle == -1 ? QString{} : handlePath(reinterpret_cast<HANDLE>(handle), true);
 #else
     Q_UNUSED(file);
+    return {};
+#endif
+}
+
+QString entryPath(const QString& path) {
+#ifdef Q_OS_WIN
+    const Handle handle(nativeEntry(path), 0, OPEN_EXISTING, entryItself);
+    return handle.valid() ? handlePath(handle.get(), true) : QString{};
+#else
+    Q_UNUSED(path);
     return {};
 #endif
 }

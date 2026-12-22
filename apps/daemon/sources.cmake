@@ -373,6 +373,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/PinnedWorktree.cpp
     src/workspace/PinnedWorktree.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
+    src/workspace/ReadOnlyWorkspaceDiff.cpp
     src/workspace/ReadOnlyWorkspaceExposure.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp

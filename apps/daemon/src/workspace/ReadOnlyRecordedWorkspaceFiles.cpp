@@ -1,4 +1,3 @@
-#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFileAccess.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 #include "workspace/WorkspaceExposure.h"
@@ -101,6 +100,9 @@ QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path) {
     if (openBeneath(QStringLiteral("/"), path.mid(1), &source, &size) != OpenResult::Opened)
         return failure(QStringLiteral("permission_denied"));
 #elif defined(Q_OS_WIN)
+    // Past the drive, the same segment rule as for a workspace path.
+    if (workspace_file_access::namesSomethingElse(path.split(u'/', Qt::SkipEmptyParts).mid(1)))
+        return failure(QStringLiteral("permission_denied"));
     const QString native = QDir::toNativeSeparators(path);
     const HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), GENERIC_READ,
                                       FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
@@ -134,7 +136,7 @@ QJsonObject ReadOnlyWorkspaceFiles::readRecordedFile(const QString& path) {
 #endif
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     // Again on the stored names of the file that is open (see ReadOnlyWorkspaceExposure.cpp).
-    const QString stored = path_links::openedPath(source);
+    const QString stored = workspace_file_access::openedPath(source);
     if (stored.isEmpty())
         return failure(QStringLiteral("permission_denied"));
     if (stored != path) {

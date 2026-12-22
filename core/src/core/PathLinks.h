@@ -28,8 +28,12 @@ namespace faifocode::path_links {
 
 // The path the system has for an open file, with every name spelled as the file system stores
 // it, which may differ from the spelling that opened it. Empty where the system cannot say;
-// only macOS and Windows answer.
+// only Windows answers.
 [[nodiscard]] QString openedPath(const QFile& file);
+
+// The same for an existing entry that is not opened for reading: a link names itself, not what
+// it leads to. Only Windows answers.
+[[nodiscard]] QString entryPath(const QString& path);
 
 // Removes a file, or a folder with its contents, without following links: a link, at `path` or
 // anywhere below it, is removed itself and what it leads to is left alone. True when nothing
