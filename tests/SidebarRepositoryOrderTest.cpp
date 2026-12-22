@@ -318,6 +318,17 @@ class SidebarRepositoryOrderTest final : public QObject {
         pin->trigger();
         QCOMPARE(shownOrder(list), (QStringList{other, "/remote/repo", shop}));
 
+        // A machine's repository can leave the list, and still has nothing to pin.
+        list.setRepositories({{.path = "/remote/repo", .name = "remote", .removable = true}});
+        list.setRepositoryRemovalAvailable(false);
+        QVERIFY(list.createRepositoryMenu("/remote/repo", &list) == nullptr);
+        list.setRepositoryRemovalAvailable(true);
+        menu.reset(list.createRepositoryMenu("/remote/repo", &list));
+        QVERIFY(menu);
+        QVERIFY(menu->findChild<QAction*>("productRepositoryRemoveAction"));
+        QVERIFY(!menu->findChild<QAction*>("productRepositoryPinAction"));
+        QVERIFY(!menu->findChild<QAction*>("productRepositoryAttentionAction"));
+
         // A pin by path does not reach a repository that cannot be pinned.
         const QString remote = folder("remote");
         QSettings().setValue("sidebar/pinnedRepositories", QStringList{remote});

@@ -156,8 +156,27 @@ used only where a window sets one, instead of wrapping the local path.
   20 seconds) with user input held, so the save and close prompts keep their
   synchronous shape.
 - **Limits.** Files up to 512 KiB open and save, inside the 1 MiB frame.
-- **Deferred.** Search, Quick Open, the image view and a file's Git status stay
-  for a later slice.
+- **Search and Quick Open.** The Search panel and Spotlight take their files and
+  matches from the machine's daemon (`search/1`). The daemon runs core's own
+  listing and matching, so ignore rules, globs, case, whole word and regular
+  expressions give the results they give on This Mac. These are operations of
+  their own rather than part of `WorkspaceFileSystem`: one search answers in
+  pages, stops at limits and can be cancelled. The daemon compares the worktree
+  with its registered path, holds that folder open for the search and opens each
+  file beneath it without following a symbolic link, so a worktree, folder or file
+  replaced by a link is not searched. A file open in a tab is searched in the
+  tab's text, on a worker of the window. Another folder, a new search or a lost connection drops what
+  is still arriving; a lost connection also stops the worker, even after the last page, and leaves
+  the results incomplete. An older daemon is reported as needing an update.
+- **Replace All.** A file open in a tab changes in the editor. Every other file is
+  read and saved like an editor save, against the SHA-256 of what was read, so a
+  file changed meanwhile, or one over the size limit, is listed with the reason
+  and left alone. Incomplete results, from a limit, an error or Cancel, keep the
+  button off.
+- **Go to Definition.** It looks a name up in the open file, then through the
+  machine's search. The language server, the symbol index and file references
+  read This Mac's disk and are not used.
+- **Deferred.** The image view and a file's Git status stay for a later slice.
 
 **Watch, as implemented.** The window tells the daemon what it shows: the folders
 the Explorer has listed, the files its tabs hold and the checkout its Source
@@ -189,9 +208,26 @@ again, never the content.
   disabled. One Git refresh runs at a time, and any number of changes during it
   lead to one more.
 
+**Phase 2, owner actions as implemented.** Three actions that worked only on This
+Mac use the machine's daemon:
+
+- **Discard Changes.** `git.discard` is an operation of its own instead of a wider
+  `git.run` allowlist. It takes one file and the revision the owner was shown, so
+  the daemon can refuse a file that changed since. `git.run` still refuses
+  `restore --worktree`. A new file goes to the machine's Trash.
+- **Worktrees.** `git.branches` and `git.worktree.add` feed the existing dialogs.
+  The paired-device commands for the same job are sealed for Control v2 and are
+  not reachable from the local socket. The Mac's record of worktrees owned by
+  conversations is keyed by path, so a machine window does not write to it.
+- **Removing a repository.** A machine window asks for `keep_worktrees`. On This
+  Mac, removal also deletes clean linked worktrees; on a machine it changes only
+  the list and FaifoCode's own conversations and teams. An older daemon ignores
+  the option, so the window refuses when a preview still lists worktrees to
+  delete. Pins stay a This Mac feature, because they are saved by path.
+
 ### The new operations are for the owner only
 
-`git.run`, `fs.*` and the watch events are accepted only on the daemon's local
+`git.*`, `fs.*` and the watch events are accepted only on the daemon's local
 socket. That includes the socket the user forwards over their own SSH access.
 Control v2 rejects them, and the hosted service's explicit list of remote
 operations does not change.

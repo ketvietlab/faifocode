@@ -255,7 +255,7 @@ void SessionHost::noteProviderRuntime(const QString& sessionId, const qint64 gen
     const auto it = sessions_.constFind(sessionId);
     if (it == sessions_.cend() || it->stored.generation != generation)
         return;
-    const auto record = [this, sessionId, generation](const compat::Runtime& runtime) {
+    const auto record = whileAlive([this, sessionId, generation](const compat::Runtime& runtime) {
         auto current = sessions_.find(sessionId);
         if (current == sessions_.end() || current->stored.generation != generation)
             return;
@@ -270,7 +270,7 @@ void SessionHost::noteProviderRuntime(const QString& sessionId, const qint64 gen
             return;
         current->noticedRuntime = key;
         appendEvent(*current, QStringLiteral("provider.runtime"), runtime.toJson());
-    };
+    });
     // The bundled Claude sidecar reports no runtime notice.
     if (it->stored.adapter == QStringLiteral("claude"))
         return;

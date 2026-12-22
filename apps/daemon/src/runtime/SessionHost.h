@@ -22,6 +22,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 #include <QTemporaryDir>
@@ -44,6 +45,7 @@ class CodexAdapter;
 class CursorAdapter;
 class ProviderAdapter;
 class ManagedTaskBridge;
+class OwnerWorkspaceSearch;
 namespace team_git {
 struct Checkout;
 }
@@ -326,6 +328,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QJsonObject workspaceCatalog(const QString& type, const QJsonObject& payload);
     void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
                                     CommandCallback done);
+    // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
+    void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
+    void ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
+                              CommandCallback done);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
                                                const QString& confirmedPlan,
                                                QList<team_git::Checkout>& checkouts);
@@ -744,6 +750,20 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         ProviderAdapter::DispatchGuard check;
     };
     using RetryScope = std::shared_ptr<const RetryTurnScope>;
+    // Wraps a reply that uses this host. An adapter keeps it until the provider answers, which can
+    // be after this host is destroyed; the reply is then dropped. Every callback given to an
+    // adapter that captures `this` goes through here.
+    template <typename Reply> [[nodiscard]] auto whileAlive(Reply reply) {
+        return [host = QPointer<SessionHost>(this),
+                reply = std::move(reply)](const auto&... answer) mutable {
+            if (host)
+                reply(answer...);
+        };
+    }
+    // Asks each provider in turn for its models and appends them to `merged`; one that fails or is
+    // gone adds nothing. Once this host is destroyed, no further provider is asked.
+    void appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
+                          std::function<void(const QJsonArray&)> done);
     [[nodiscard]] RetryScope pinRetryTurnScope(const Session& session, const QString& directory);
     bool checkRetryScopeAfterSetup(Session& session, const RetryScope& retry);
     void prepareTurn(const QString& sessionId, qint64 generation, const QJsonArray& input,
@@ -1062,6 +1082,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Scan worktrees for repository removal without holding the session host or team Git queues.
     QThreadPool workspaceRepositoryGit_;
     QThreadPool ownerWorkspaceGit_;
+    // A child, made for the first search of a machine window.
+    OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};
     std::shared_ptr<std::atomic_bool> teamRemoteStopping_{
         std::make_shared<std::atomic_bool>(false)};
 };

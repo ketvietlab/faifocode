@@ -322,7 +322,8 @@ class Transaction:
             try:
                 status = (Path('/proc') / str(self.old_pid) / 'stat').read_text()
                 exited = status.rpartition(') ')[2].split()[0] == 'Z'
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
+                # The second one: it was reaped between opening the file and reading it.
                 exited = True
             if not self.socket.exists() and exited:
                 return

@@ -13,6 +13,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
+    src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
     src/service/WindowsShutdown.cpp
@@ -319,6 +320,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostLeaderCheckout.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
+    src/runtime/WorktreeAddition.cpp
     src/runtime/TeamGitPlanning.cpp
     src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h
@@ -362,12 +364,18 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/DirectoryWatcher.h
     src/workspace/OwnerWorkspaceFiles.cpp
     src/workspace/OwnerWorkspaceFiles.h
+    src/workspace/OwnerTrash.cpp
+    src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
     src/workspace/OwnerWorkspaceWatch.cpp
     src/workspace/OwnerWorkspaceWatch.h
     src/workspace/WorktreeDirectories.cpp
     src/workspace/WorktreeDirectories.h
+    src/workspace/OwnerWorkspaceSearch.cpp
+    src/workspace/OwnerWorkspaceSearch.h
+    src/workspace/PinnedWorktree.cpp
+    src/workspace/PinnedWorktree.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp

@@ -326,19 +326,23 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
     const auto found = std::find_if(
         repositories_.cbegin(), repositories_.cend(),
         [&path](const SidebarRepository& repository) { return repository.path == path; });
-    if (found == repositories_.cend() || !found->pinnable)
+    if (found == repositories_.cend() ||
+        (!found->pinnable && !(found->removable && repositoryRemovalAvailable_)))
         return nullptr;
     auto* menu = new QMenu(parent);
     menu->setObjectName(QStringLiteral("productRepositoryMenu"));
-    const bool pinned = pins_.isPinned(path);
-    QAction* pin = menu->addAction(pinned ? tr("Unpin") : tr("Pin to top"));
-    pin->setObjectName(QStringLiteral("productRepositoryPinAction"));
-    connect(pin, &QAction::triggered, this,
-            [this, path, pinned] { setRepositoryPinned(path, !pinned); });
-    QAction* waiting = menu->addAction(faifo::Icons::icon(u"view-list"), tr("Show in Attention"));
-    waiting->setObjectName(QStringLiteral("productRepositoryAttentionAction"));
-    connect(waiting, &QAction::triggered, this,
-            [this, path] { emit attentionRequested(path, std::nullopt); });
+    if (found->pinnable) {
+        const bool pinned = pins_.isPinned(path);
+        QAction* pin = menu->addAction(pinned ? tr("Unpin") : tr("Pin to top"));
+        pin->setObjectName(QStringLiteral("productRepositoryPinAction"));
+        connect(pin, &QAction::triggered, this,
+                [this, path, pinned] { setRepositoryPinned(path, !pinned); });
+        QAction* waiting =
+            menu->addAction(faifo::Icons::icon(u"view-list"), tr("Show in Attention"));
+        waiting->setObjectName(QStringLiteral("productRepositoryAttentionAction"));
+        connect(waiting, &QAction::triggered, this,
+                [this, path] { emit attentionRequested(path, std::nullopt); });
+    }
     if (repositoryRemovalAvailable_) {
         menu->addSeparator();
         auto* remove = menu->addAction(faifo::Icons::icon(u"trash"), tr("Remove from workspace…"));

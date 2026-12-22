@@ -700,7 +700,8 @@ Its bare-origin fixtures verify creation and polling fast-forwards, an untracked
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
-Run `faifocode_team_task_git_tests` for the assignment and review Git paths.
+Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
+to where the daemon runs `git worktree add`.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
@@ -843,7 +844,11 @@ tests and requires no provider account or display. The new focused targets are
 `faifocode_owner_workspace_files_tests` (ADR 0144 phase 3 `fs.*`: list, stat, read,
 write against an expected SHA-256 and without replacing, rename and folders in a registered
 checkout; `..`, relative, sibling and symlinked paths and files over 512 KiB refused; the
-hosted route refused and `fs/1` advertised), `faifocode_terminal_history_tests` (every
+hosted route refused and `fs/1` advertised), `faifocode_owner_workspace_search_tests`
+(`search.*`: ignore rules, globs and match options, a repeated page or start, every
+limit, cancelling, a forgotten search, 60,000 files, links and unregistered folders
+refused, a worktree, folder or file replaced by a link before or during a search, the hosted
+route refused), `faifocode_terminal_history_tests` (every
 platform: kept output, cuts between characters and escape sequences, the modes a replay
 restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
 `pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
@@ -871,6 +876,11 @@ in light/dark and checks all four connection states remain readable before the
 trailing route/name is elided in the closed label; the popup stays name-first. `faifocode_remote_workspace_tests` checks that the
 signed-out Linux section shares the introduction's 24 px column at wide/narrow widths.
 
+`faifocode_machine_search_matcher_tests` checks how a machine window turns search pages into
+results: their order, a tab past the match limit reported as incomplete, and an expression that
+is slow on an open tab leaving the window's thread and Cancel free. A lost connection, between pages
+or after the last one, ends the search at once with what was listed, as incomplete results.
+
 `faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set
 through `useLinuxMachines()` as `main()` does, with SSH and hosted service backends over
@@ -891,17 +901,37 @@ the daemon and open a file that saves back to the machine. Source Control and Gi
 View show the SSH checkout, diff the saved file, stage it and commit the index. Files
 edited, renamed, removed and committed by a shell, and a branch switch, appear
 without Refresh, unsaved text is kept, and a restarted daemon is read once and
-watched again. Add repository registers a checkout on the machine (and keeps the dialog for a
-folder that is not a checkout's root), and which closes when Connections
-removes the machine.
+watched again.
+Discard refuses a file edited after it was shown, then restores it. Search
+finds saved files and a tab's unsaved text with each option and opens a match at its
+line, Replace All saves on the machine and names a file it could not save, Quick Open
+opens a listed file, and another folder, a stopped daemon or removing the last
+repository drops the results. A new
+conversation gets a worktree cut from a branch of the machine, and an existing
+conversation moves to it from the picker. Add repository registers a checkout on
+the machine (and keeps the dialog for a folder that is not a checkout's root).
+Removing it keeps its files and This Mac's saved pins and lists for the same path,
+and adding it again restores it. The window closes when Connections removes the
+machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
+`faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
+conflict after a write or after staging and unstaging, a new file named like a staged
+deletion, scope escape, option-like names, filters, unmerged files), `git.branches`,
+`git.worktree.add` and their refusal over Control v2. Its Trash cases run only on
+Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
+copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
+use for an item on another disk, and a file written while that copy's original is
+being removed.
+`GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
+`ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
+a real local repository at the machine's path and check it is unchanged.
 The paired Control v2 fixture sends authenticated file requests after an owner
 save and checks paging, search, file, diff, stale revision, ignored data and
-refusal of `fs.write` and `git.run`.
+refusal of `fs.write`, `git.run` and `search.start`.
 
 `faifocode_remote_relay_backend_tests` drives ADR 0119's `RelayMachineBackend`
 against a loopback hosted service whose replies are shaped like the deployed hosted service's
@@ -1846,6 +1876,15 @@ and permission to create isolated user/mount/PID/cgroup namespaces. Missing
 capabilities reject start with `containment_unavailable`; do not lower host
 policy to make the suite pass. A read-only cgroup mount alone, PGID cleanup or
 same-UID delegation is not migration-containment evidence.
+
+A test that starts a process job begins with `REQUIRE_LOCAL_JOBS()` (`LocalJobSupport.h`). It
+asks the kernel and the user manager directly, not the daemon's probe: a transient user service
+creates and kills a cgroup domain below its own, and a child enters the namespaces. It skips
+only on a machine that lacks a capability, names that capability in the skip, and still fails
+where the machine is capable and the daemon's probe is not. A check that itself breaks (no
+fork, a killed child, an unexpected error) fails the test, since it says nothing about the
+machine; `faifocode_local_job_support_tests` covers both. Set `FAIFOCODE_REQUIRE_LOCAL_JOBS=1`
+on a machine that is set up for these jobs to turn such a skip into a failure.
 
 Namespace setup errors keep `containment_unavailable` and exit status 125, and add
 bounded `stage`/`op` fields: non-root admission, user-namespace unshare, setgroups/UID/GID
