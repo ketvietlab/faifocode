@@ -1,0 +1,250 @@
+# A Linux machine's terminal runs in its daemon
+
+Status: proposed
+Date: 2026-12-22
+
+Settles "Terminal (later)" of [ADR 0144](0144-machine-windows.md) for the SSH route. It covers the
+daemon and its protocol. The machine window's terminal is a separate change; section 9 lists what
+it needs from `core/src/terminal`. The limits below are design choices, not measurements.
+
+## Context
+
+A machine window has Chat, Git and Editor on the Linux host. Its terminal is disabled, because the
+app's terminal starts a shell on This Mac.
+
+What the code does today:
+
+- **The app's terminal is local.** `PtyBackend` starts a shell with `forkpty` or ConPTY, and
+  `TerminalSession` parses its bytes with libvterm.
+- **The route is one connection.** The window speaks the daemon's local protocol over one forwarded
+  socket (`docs/ssh-transport.md`): JSON frames of at most 1 MiB. The daemon drops a client with
+  more than 2 MiB queued, and stops reading its requests above about 1 MiB.
+- **The route breaks and comes back.** The tunnel reconnects by itself. A shell tied to the
+  connection would die with every network change.
+- **The daemon may exit when idle.** `daemon.prepare_upgrade` and `daemon.stop_if_idle` look only
+  at active turns and background jobs.
+
+## Decision
+
+### 1. The host's daemon owns the PTY
+
+FaifoEngine on the Linux host opens the PTY, starts the shell and keeps both while no client is
+connected. The operations are named `pty.*` and advertised as the hello feature `pty/1`, by Linux
+daemons only. A window on a daemon without it keeps the terminal disabled with "Update FaifoEngine
+on this machine."
+
+Terminals on This Mac do not change: the app owns them, with no daemon in between.
+
+**This is not `terminal.watch/1`.** The phone design
+([#1064](https://github.com/ketvietlab/faifocode/pull/1064)) is a separate protocol:
+
+| | `terminal.watch/1` | `pty/1` |
+| --- | --- | --- |
+| Client | A paired phone | The owner's desktop, over SSH |
+| Terminal | A tab of the app on the Mac | A shell on the Linux host |
+| PTY owner | The app | The daemon |
+| Content | Parsed screen, one way; frames may be skipped | Bytes, both ways; every byte in order |
+| Input | None | Yes |
+| Daemon buffer | None | Bounded, in memory, for reconnecting |
+| Route | Peer connection, by grant | Local socket only |
+
+Neither one turns the other on. Showing a host's terminal on a phone would need its own decision.
+
+### 2. Only the owner's local socket
+
+- `pty.*` is accepted only from a connection to the local socket that authenticated with the local
+  token, including one forwarded over the user's SSH access. Control v2, peer connections and agent
+  connections get `forbidden`.
+- The SSH user already has a shell on that account. The daemon gives the same access, no more.
+- `pty.open` names a folder that must resolve inside a registered worktree, with the same check as
+  `fs.*`. **This is where the shell starts, not a sandbox**: the shell can go anywhere the account
+  can.
+- Input, output and environment are never logged, journaled or written to disk. The log has the
+  session id, and when it opened and ended.
+
+### 3. Operations
+
+| Request | Does |
+| --- | --- |
+| `pty.open` | Starts a shell in `path` with `rows` and `columns`, and attaches the caller |
+| `pty.attach` | Attaches to a session, from `offset` or from the start of the buffer |
+| `pty.detach` | Leaves it running |
+| `pty.write` | Sends input, as base64, with its `offset` in the input |
+| `pty.ack` | Says up to which output offset the client has consumed |
+| `pty.resize` | Sets the grid |
+| `pty.close` | Ends the session and its processes |
+| `pty.list` | Lists sessions: id, path, shell, start time, attached or not, foreground program, exit code |
+
+The daemon sends `pty.output`, `pty.exited` and `pty.detached` only to the attached connection.
+They are never broadcast.
+
+**One client is attached at a time.** Attaching returns an attachment id, and `write`, `ack`,
+`resize` and `detach` must carry it, so a stale connection cannot type or resize.
+
+- A client that returns after a lost connection names its previous attachment and replaces it, even
+  if the daemon has not noticed the loss yet.
+- Any other client gets `attached_elsewhere`, unless the user chose to take over. The previous
+  client is then told with `pty.detached`.
+
+### 4. Output: numbered bytes with flow control
+
+Every output byte has an offset that starts at 0 and only grows. The daemon keeps the newest 1 MiB
+of each session in a ring buffer and sends from it; there is no second copy per client.
+
+- **Attached.** The daemon sends up to 256 KiB that the client has not acknowledged, and 512 KiB
+  over all sessions of one connection. The second limit keeps the connection below the thresholds
+  above, so Ctrl-C is always read. When the client falls behind, the daemon stops reading the PTY
+  and the program waits, as it does over plain SSH.
+- **Stalled.** After 10 seconds with a full window and no acknowledgement, the daemon reads again
+  and the ring drops its oldest bytes. A dead connection cannot hold up a build.
+- **Detached.** The daemon always reads, and the ring keeps the newest 1 MiB.
+- **Fairness.** The first output after a pause is sent at once. Sustained output is read at most
+  128 KiB every 10 ms over all sessions, so `yes` cannot starve agent turns.
+
+### 5. Input: in order, never repeated
+
+`pty.write` carries the offset of its first byte. The daemon accepts only the next expected offset
+and otherwise answers `input_gap` with the expected one. A refused piece in the middle of a paste
+therefore cannot be skipped.
+
+After a reconnect, `pty.attach` returns the expected offset. **The client drops input that the
+daemon did not take and never sends it again by itself**: an Enter must not run a command a minute
+later. The window takes no input while disconnected.
+
+### 6. Reconnecting
+
+**The client still has its parser, and its offset is in the ring.** It gets the bytes it missed and
+nothing else.
+
+**Otherwise** (the app restarted, or the ring moved on), it gets a full replay: `reset: true`, then
+the ring from its start. A byte stream cannot normally start in the middle, so:
+
+- The ring drops bytes only up to a boundary between characters and escape sequences.
+- A small state machine reads the dropped bytes and records the terminal modes in force: alternate
+  screen, cursor keys and visibility, mouse, focus and bracketed paste. The replay begins with a
+  short prologue that sets them.
+- The ring also records size changes, and output events carry the grid that their bytes were
+  written for.
+- If bytes were dropped or the alternate screen is on, the daemon changes the PTY's height by one
+  row and back, so that programs such as vim repaint.
+
+What can remain wrong is colour or text at the top of the oldest history. The repaint covers the
+current screen of a full-screen program that handles a resize.
+
+**Replies are muted for old output.** Output can contain queries, such as the cursor position, that
+a parser answers by typing into the shell. The attach reply gives `live_offset`, and the client
+discards its parser's replies for bytes before it.
+
+### 7. The shell and its environment
+
+- **Shell.** The account's login shell from the password database, started as a login shell, with
+  `/bin/sh` as the fallback.
+- **Environment.** Built from an allowlist, not inherited: `HOME`, `USER`, `LOGNAME`, `SHELL`, a
+  default `PATH`, locale, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `TERM=xterm-256color`,
+  `COLORTERM` and `TERM_PROGRAM`. The daemon's own settings and any provider key in `daemon.env` do
+  not reach the shell through its environment. The user's profile sets the rest.
+- **Process state.** Default signal handlers and mask, umask `022` (the daemon sets `077` for
+  itself), and no inherited descriptors.
+- **sudo.** `faifoengine.service` allows it. The unit in the Pro package sets
+  `NoNewPrivileges=true`, under which sudo cannot work. `pty.open` reports this as
+  `no_new_privileges`, so the window can say why. This decision does not change that unit.
+- **Shell integration ([#602](https://github.com/ketvietlab/faifocode/issues/602)).** The app loads
+  its scripts from its own disk, which the host cannot read. The daemon will carry the same script
+  files, from one source in this repository, and load them on the host without editing the user's
+  files. `pty.open` takes `shell_integration` and replies with what was loaded. Until #602 lands,
+  that is always none. The marks are ordinary output, so the protocol does not change.
+
+### 8. Lifetime and limits
+
+A session ends when the shell exits, on `pty.close`, when it has been detached for 24 hours, or
+when the daemon stops. Losing the connection never ends it.
+
+**Ending cleans up.** The daemon sends SIGHUP to every process in the terminal's session, and
+SIGKILL to those left after 2 seconds. It finds them by session id and reaps the shell last, so the
+id cannot be reused meanwhile. This includes background jobs and `nohup`. A program that moved to a
+session of its own (a tmux server, `setsid`) has left the terminal and is not ended, as when an SSH
+login closes.
+
+**After the shell exits,** the output and exit code stay available until `pty.close` or the same
+24 hours.
+
+**Updates.** While a shell runs, `daemon.prepare_upgrade` and `daemon.stop_if_idle` answer
+`daemon_busy` and name the open terminal as the reason. An update never ends a shell silently. A
+crash or a restart of the service does: the window then gets `not_found`, says that the session
+ended, and offers a new one. It never opens a shell on This Mac instead.
+
+| What | Limit |
+| --- | --- |
+| Sessions | 16 for each daemon; when full, the oldest exited one makes room, otherwise `session_limit` |
+| Output kept | 1 MiB for each session |
+| Output in one event | 48 KiB before base64 |
+| Output not acknowledged | 256 KiB for each session, 512 KiB for each connection |
+| Input in one request | 64 KiB |
+| Input waiting for the program | 256 KiB for each session, then `input_full` |
+| Grid | 2 to 1,000 rows, 2 to 2,000 columns |
+| Detached | 24 hours |
+
+Buffers take at most 20 MiB for all sessions together.
+
+### 9. What the machine window will need
+
+This is for the desktop change, agreed with the terminal's owners first. Nothing in
+`core/src/terminal` changes here.
+
+1. **Choosing the backend.** `PtyProcess` always calls `PtyBackend::create()`. A session needs to
+   be given a backend, with today's as the default.
+2. **A start that finishes later.** `start()` returns success at once, and `PtyProcess` then emits
+   `started`. Over the network, `start()` can only mean "asked". The backend needs `started()` and
+   `failed(message)` signals; the local backends emit `started()` before `start()` returns, so
+   their behaviour stays the same.
+3. **Connection state.** Running, reconnecting, or ended with a reason. The tab keeps its last
+   screen and takes no input while reconnecting.
+4. **Replay.** A way to reset the parser, set its grid and mute its replies up to `live_offset`.
+5. **Consumed output.** The remote backend acknowledges bytes after the parser took them.
+6. **Close or detach.** `stop()` is the only way out today. Closing a tab should close the session.
+   Closing the window or quitting should detach, and the next window should offer the sessions from
+   `pty.list`.
+7. **Host paths.** Paths and links printed by the shell belong to the host and must not open on
+   This Mac.
+
+`DaemonClient` allows 16 requests in flight. Terminal input must not wait behind slow Git requests,
+so `pty.*` needs to be outside that limit. A session is not tied to a connection, so the desktop
+can also move terminals to a second forwarded connection later without a protocol change.
+
+### 10. How it is checked
+
+- **Daemon tests.** Scope, refusal for Control v2 and agents, limits, flow control, stall, input
+  offsets, take-over, replay across a dropped escape sequence, clean-up of background processes,
+  and the update refusal.
+- **On a real Linux host.** vim before and after a reconnect, a large output, a connection cut
+  during output, and echo latency while another session prints continuously.
+
+## Consequences
+
+- A build or an editor on the host survives network changes and an app restart.
+- The daemon gains the ability to start and write to shells, on the owner's socket only. Any
+  program that can read the local token can use it. That token already allows file writes and
+  starting agents.
+- Shells share the daemon's service. A service restart ends them, and with systemd's default
+  `OOMPolicy`, a program killed for lack of memory stops the service too. Agent jobs outside their
+  own control group already have this risk.
+- Terminal output shares one SSH connection with Chat. A large transcript page can delay an echoed
+  key on a slow link.
+- `docs/daemon-architecture.md` and `docs/ssh-transport.md` gain the protocol when it is built.
+
+## Alternatives considered
+
+- **Run `ssh -t` in the app's local PTY.** No daemon work. The shell dies with the connection
+  unless the host has tmux, every tab signs in again, and the tunnel's host key checks would have
+  to be repeated for it.
+- **A helper process for each terminal.** Shells could survive a daemon crash or update. The
+  service stops its whole control group, so helpers would also need their own systemd scope, which
+  hosts without a user systemd do not have. The protocol does not say who holds the PTY, so this
+  can be added later.
+- **Parse the screen in the daemon and send its state.** Reconnecting would be exact. It adds a
+  second parser that reads every byte of untrusted output in the daemon, and the desktop would need
+  another source of history, search and selection. It is the next step if the prologue and repaint
+  prove insufficient.
+- **Extend `terminal.watch/1`.** It has no input and may skip frames, both on purpose.
+- **No flow control, only the ring.** Simpler, but a fast program on a slow link would keep
+  outrunning the ring, and the screen would keep resetting.
