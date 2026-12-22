@@ -205,6 +205,8 @@ again, never the content.
 - **Reconnect.** The window sends its set again, then reads everything it shows
   once, since notices sent meanwhile are lost. Watching first leaves no gap between
   the two. A request that gets no answer is sent again, and the read still follows it.
+  macOS also reports changes made shortly before a folder was watched; a daemon there
+  leaves those out, so they do not cause a second read.
 - **Read, then watched.** A tab or folder opened later is read first. The daemon keeps
   what the entry looked like at that read and compares it when the watch arrives, so
   no delay between the two hides a change.

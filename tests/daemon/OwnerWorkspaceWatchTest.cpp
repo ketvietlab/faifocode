@@ -33,12 +33,17 @@ namespace {
 
 constexpr int patience = 20'000;
 
-// QFileSystemWatcher on macOS may report a folder it starts to watch for a write made seconds
-// before. That costs the window one more read, so only inotify is held to reporting nothing.
-#if defined(Q_OS_LINUX)
+// Windows may update a folder's times late, which reads as a change. That costs the window one more
+// read, so only the others are held to reporting nothing.
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
 constexpr bool reportsOnlyLaterChanges = true;
 #else
 constexpr bool reportsOnlyLaterChanges = false;
+#endif
+#if defined(Q_OS_LINUX)
+constexpr bool usesInotify = true;
+#else
+constexpr bool usesInotify = false;
 #endif
 
 bool writeFile(const QString& path, const QByteArray& bytes) {
@@ -545,6 +550,55 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
     }
 
+    // A window that connects again reads everything after the reply. What changed just before that
+    // is read then, and only what changes from there on is news.
+    void aChangeJustBeforeAReconnectIsNotNews() {
+        if (!reportsOnlyLaterChanges)
+            QSKIP("Windows may update a folder's times late");
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        const QString file = root + "/src/main.cpp";
+        for (int round = 0; round < 5; ++round) {
+            OwnerWorkspaceWatch watch;
+            Reports reports(&watch);
+            QVERIFY(writeFile(file, QByteArray::number(round)));
+            QVERIFY(writeFile(root + QStringLiteral("/src/new-%1.txt").arg(round), "\n"));
+            QTest::qWait(50);
+            auto request = shown(root, {root, root + "/src"}, {file}, false);
+            request.insert("reread", true);
+            QVERIFY(watch.handle("fs.watch", request, {root}).value("ok").toBool());
+            QTest::qWait(OwnerWorkspaceWatch::longestDelayMs * 2);
+            QVERIFY2(reports.directories.isEmpty() && reports.files.isEmpty(),
+                     qPrintable(QStringLiteral("round %1").arg(round)));
+
+            // The first change after that is reported, also one that only writes into a file.
+            QVERIFY(writeFile(file, "int main() { return 1; }\n"));
+            QTRY_VERIFY_WITH_TIMEOUT(reports.files.contains(file), patience);
+        }
+    }
+
+    // A checkout or a branch switch goes on making folders while the daemon looks for them.
+    void foldersMadeWhileTheCheckoutIsScannedAreWatched() {
+        Checkout checkout;
+        QVERIFY(checkout.create());
+        const QString root = checkout.root;
+        OwnerWorkspaceWatch watch;
+        Reports reports(&watch);
+        QVERIFY(watch.handle("fs.watch", shown(root, {root}, {}), {root}).value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(reports.states, QStringList{"watching"}, patience);
+        settle(reports);
+        QString folder = root;
+        for (int depth = 0; depth < 40; ++depth) {
+            folder += QStringLiteral("/d%1").arg(depth);
+            QVERIFY(QDir().mkdir(folder));
+            QTest::qWait(25);
+        }
+        settle(reports);
+        // The checkout's root, src, 40 new folders, .git and its logs.
+        QCOMPARE(DirectoryWatcher::total(), 44);
+    }
+
     // The request to watch may arrive long after the read: over a slow connection, or behind
     // other requests.
     void aChangeLongBeforeAnEntryIsWatchedIsReported() {
@@ -784,7 +838,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
         QCOMPARE(faifocode::test::createFolderLink(other.root, root), QString());
         // The window is told that this checkout is no longer covered. Without inotify nothing
         // says so: only the folder above the checkout changed, and that one is not watched.
-        if (reportsOnlyLaterChanges) {
+        if (usesInotify) {
             QTRY_COMPARE_WITH_TIMEOUT(reports.states, (QStringList{"watching", "unavailable"}),
                                       patience);
             QCOMPARE(DirectoryWatcher::total(), 0);
@@ -802,7 +856,7 @@ class OwnerWorkspaceWatchTest final : public QObject {
 
     // inotify has one watch for a folder, however many names lead to it.
     void aFolderWatchedUnderTwoNamesIsReportedUnderBoth() {
-        if (!reportsOnlyLaterChanges)
+        if (!usesInotify)
             QSKIP("Only inotify reports a folder under each of its names");
         Checkout checkout;
         QVERIFY(checkout.create());

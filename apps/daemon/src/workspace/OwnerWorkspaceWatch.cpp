@@ -340,6 +340,8 @@ void OwnerWorkspaceWatch::scanned(const WorktreeDirectories& result) {
         gitChanged_ = true;
         schedule();
     }
+    // So may folders inside them. The scan that finds none ends this.
+    rescan_ = rescan_ || (grew && gitState_ == GitState::Watching);
     if (rescan_)
         schedule();
 }

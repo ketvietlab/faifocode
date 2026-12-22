@@ -22,6 +22,14 @@
 #include <QFileSystemWatcher>
 #endif
 
+#if defined(Q_OS_MACOS)
+#include <QDateTime>
+#include <QDirIterator>
+#include <QElapsedTimer>
+
+#include <sys/stat.h>
+#endif
+
 namespace faifocode::daemon {
 namespace {
 
@@ -208,6 +216,35 @@ class InotifyWatcher final : public DirectoryWatcher {
 
 #else
 
+#if defined(Q_OS_MACOS)
+// macOS also delivers changes made shortly before a folder was watched. They come within moments,
+// later on a busy machine.
+constexpr qint64 earlierChangesMs = 10'000;
+// Looking at more entries than this costs more than the refresh it may save.
+constexpr int maximumComparedEntries = 4'096;
+
+// Says whether the folder and all its entries last changed before `sinceMs`.
+bool unchangedSince(const QString& directory, const qint64 sinceMs) {
+    const auto before = [sinceMs](const QString& path) {
+        struct stat status{};
+        if (::lstat(QFile::encodeName(path).constData(), &status) != 0)
+            return false;
+        const auto& changed = status.st_ctimespec;
+        // A file system that keeps whole seconds, or every other one, rounds down.
+        const qint64 rounded = changed.tv_nsec == 0 ? 2'000 : 0;
+        return qint64{changed.tv_sec} * 1'000 + changed.tv_nsec / 1'000'000 + rounded < sinceMs;
+    };
+    if (!before(directory))
+        return false;
+    QDirIterator entries(directory,
+                         QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    for (int count = 0; entries.hasNext(); ++count)
+        if (count == maximumComparedEntries || !before(entries.next()))
+            return false;
+    return true;
+}
+#endif
+
 class QtDirectoryWatcher final : public DirectoryWatcher {
   public:
     QtDirectoryWatcher() {
@@ -219,7 +256,8 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
                     dropReplaced(directory);
                     if (QFileInfo(directory).isDir() &&
                         path_links::resolvedPath(directory) == directory) {
-                        emit changed(directory, {}, true, false);
+                        if (!isEarlierChange(directory))
+                            emit changed(directory, {}, true, false);
                         return;
                     }
                     removeTree(directory);
@@ -244,7 +282,15 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
         if (watcher_.directories().contains(directory))
             watcher_.removePath(directory);
         removeFilesBelow(directory);
+#if defined(Q_OS_MACOS)
+        Start start{QDateTime::currentMSecsSinceEpoch(), {}};
+        start.elapsed.start();
+        started_.insert(directory, start);
+#endif
         if (!watcher_.addPath(directory)) {
+#if defined(Q_OS_MACOS)
+            started_.remove(directory);
+#endif
             returnBudget(1);
             return Added::Limit;
         }
@@ -255,6 +301,9 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
     void remove(const QString& directory) override {
         if (!directories_.remove(directory))
             return;
+#if defined(Q_OS_MACOS)
+        started_.remove(directory);
+#endif
         watcher_.removePath(directory);
         returnBudget(1);
     }
@@ -272,6 +321,29 @@ class QtDirectoryWatcher final : public DirectoryWatcher {
     }
 
   private:
+#if defined(Q_OS_MACOS)
+    struct Start {
+        qint64 at{0};
+        QElapsedTimer elapsed;
+    };
+
+    // Whoever watches a folder reads it afterwards, so a change from before is no news. Once
+    // something did change since, every event counts and nothing is compared any more.
+    bool isEarlierChange(const QString& directory) {
+        const auto start = started_.constFind(directory);
+        if (start == started_.cend())
+            return false;
+        if (!start->elapsed.hasExpired(earlierChangesMs) && unchangedSince(directory, start->at))
+            return true;
+        started_.erase(start);
+        return false;
+    }
+
+    QHash<QString, Start> started_;
+#else
+    bool isEarlierChange(const QString&) { return false; }
+#endif
+
     // What was below a folder that is gone or was replaced is not at those paths any more.
     void removeTree(const QString& directory) {
         const auto paths = directories_.values();
