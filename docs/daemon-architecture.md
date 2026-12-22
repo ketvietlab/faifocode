@@ -677,6 +677,12 @@ A diff is made against a private copy of the bytes read from that checked handle
 not open the worktree path again; files over 32 MiB are reported as oversized. Search asks the
 ignore rules before a file's matches count toward the limit.
 
+Windows applies the same two passes. A request segment that holds `:` or ends in a dot or a space
+is refused, because Win32 would open something else than it says. The stored name then comes
+from the handle that reads (`GetFinalPathNameByHandle`, on-disk names only, never the spelling
+used to open it), which expands 8.3 names and restores the on-disk case even when Git is set to
+compare case. Tree entries are judged the same way and a junction names itself.
+
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials
 (`.env` and `.env.*` except `.example`/`.sample`/`.template`, `*.pem`, `*.key`,
@@ -691,6 +697,12 @@ search requests fail as `unavailable`. Only a folder outside any repository is
 walked without the ignore check. A diff covers exactly the requested file: the
 pathspec is literal, and the request fails as `invalid_path` when the path is a
 directory on disk, in the index or in `HEAD`.
+
+A workspace may be a folder below the top of its repository. A device then reads
+that folder alone and every path is relative to it: the modified list asks Git
+for that folder only, so a rename across its edge reads as an addition or a
+deletion, and patch headers omit the folders above it. The revision still follows
+the status of the whole repository, and hashes content below the folder only.
 
 Every git command on the read path runs with the hardened arguments and
 environment: no optional locks, fsmonitor and the untracked cache off, no pager,

@@ -165,13 +165,6 @@ endif()
 faifocode_add_daemon_test(faifocode_device_authorization_tests DeviceAuthorizationTest.cpp)
 faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFilesTest.cpp)
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
-# The stored-name rules cover macOS; the fixtures here create names byte for byte with POSIX.
-if(NOT WIN32)
-    faifocode_add_daemon_test(faifocode_daemon_workspace_file_names_tests
-        DaemonWorkspaceFileNamesTest.cpp)
-    target_include_directories(faifocode_daemon_workspace_file_names_tests
-        PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
-endif()
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
@@ -377,6 +370,9 @@ faifocode_add_daemon_test(faifocode_daemon_activity_groups_tests DaemonActivityG
 faifocode_add_daemon_test(faifocode_daemon_transcript_window_tests DaemonTranscriptWindowTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_workspace_files_tests DaemonWorkspaceFilesTest.cpp)
 target_include_directories(faifocode_daemon_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_daemon_workspace_file_names_tests DaemonWorkspaceFileNamesTest.cpp)
+target_include_directories(faifocode_daemon_workspace_file_names_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_daemon_workspace_subfolder_tests DaemonWorkspaceSubfolderTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_lifecycle_tests DaemonLifecycleTest.cpp)
 faifocode_add_daemon_test(faifocode_turn_acceptance_tests TurnAcceptanceTest.cpp)
 faifocode_add_daemon_test(faifocode_session_host_reply_lifetime_tests SessionHostReplyLifetimeTest.cpp)
