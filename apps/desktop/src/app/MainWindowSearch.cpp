@@ -1,3 +1,5 @@
+#include "app/MachineFileSystem.h"
+#include "app/MachineSearch.h"
 #include "app/MainWindow.h"
 
 #include "editor/EditorWidget.h"
@@ -12,6 +14,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
@@ -23,13 +26,17 @@ namespace {
 
 constexpr int searchPanelWidth = 320;
 
-QString comparablePath(const QString& path) {
+} // namespace
+
+// Two spellings of one file compare equal. A machine's path is only cleaned, never resolved on
+// This Mac (ADR 0144).
+QString MainWindow::comparablePath(const QString& path) const {
+    if (machine_.isRemote())
+        return QDir::cleanPath(path);
     const QFileInfo file(path);
     const QString canonical = file.canonicalFilePath();
     return QDir::cleanPath(canonical.isEmpty() ? file.absoluteFilePath() : canonical);
 }
-
-} // namespace
 
 SearchPanel* MainWindow::ensureSearchPanel() {
     if (searchPanel_ != nullptr) {
@@ -55,7 +62,8 @@ SearchPanel* MainWindow::ensureSearchPanel() {
 }
 
 void MainWindow::setSearchPanelVisible(const bool visible) {
-    if (visible && refuseOnMachine(tr("Search")))
+    if (const auto reason = visible ? machineSearchUnavailableReason() : QString{};
+        !reason.isEmpty() && refuseOnMachine(tr("Search"), reason))
         return;
     if (visible) {
         setRemoteWorkspaceVisible(false);
@@ -135,6 +143,14 @@ void MainWindow::startWorkspaceSearch(const WorkspaceSearchOptions& options,
         }
         return;
     }
+    if (const auto reason = machineSearchUnavailableReason(); !reason.isEmpty()) {
+        if (panel != nullptr) {
+            panel->setStatusText(reason);
+        } else {
+            statusBar()->showMessage(reason, 6000);
+        }
+        return;
+    }
 
     cancelWorkspaceSearch();
     definitionSearch_ = definitionSearch;
@@ -164,6 +180,10 @@ void MainWindow::startWorkspaceSearch(const WorkspaceSearchOptions& options,
 
     const QString root = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
     const quint64 generation = ++searchGeneration_;
+    if (machine_.isRemote()) {
+        startMachineSearch(root, options, expression, openBuffers);
+        return;
+    }
     const auto cancelled = std::make_shared<std::atomic_bool>(false);
     searchCancelled_ = cancelled;
     // The worker reports each file as it is found. cancelWorkspaceSearch() and the
@@ -218,6 +238,9 @@ void MainWindow::cancelWorkspaceSearch() {
     }
     if (searchThread_ != nullptr) {
         searchThread_->wait();
+    }
+    if (machineTextSearch_ != nullptr) {
+        machineTextSearch_->cancel();
     }
     ++searchGeneration_;
 }
@@ -283,6 +306,10 @@ void MainWindow::replaceInWorkspace() {
                                  .arg(panel->resultMatchCount()));
         return;
     }
+    if (const auto reason = machineSearchUnavailableReason(); !reason.isEmpty()) {
+        panel->setStatusText(reason);
+        return;
+    }
     QString error;
     const QRegularExpression expression = buildSearchExpression(options, &error);
     if (!error.isEmpty()) {
@@ -295,10 +322,10 @@ void MainWindow::replaceInWorkspace() {
         this, QStringLiteral("Replace in files"),
         QStringLiteral("Replace %L1 matches in %L2 files with “%3”?\n\n"
                        "Open files change in the editor and can be undone. Other files are "
-                       "saved to disk immediately and cannot be undone.")
+                       "saved to %4 immediately and cannot be undone.")
             .arg(panel->resultMatchCount())
             .arg(paths.size())
-            .arg(replacement),
+            .arg(replacement, machine_.isRemote() ? machine_.name : QStringLiteral("disk")),
         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
     if (answer != QMessageBox::Yes) {
         return;
@@ -307,7 +334,14 @@ void MainWindow::replaceInWorkspace() {
     int totalReplacements = 0;
     int changedFiles = 0;
     QStringList failures;
+    // On a machine each file waits for its daemon, and the window may close meanwhile.
+    const QPointer<MainWindow> window(this);
     for (const QString& path : paths) {
+        if (const auto reason = machineSearchUnavailableReason(); !reason.isEmpty()) {
+            failures.append(
+                QStringLiteral("%1: %2").arg(QDir(workspaceRoot_).relativeFilePath(path), reason));
+            continue;
+        }
         int replacements = 0;
         auto* editor = openEditorForPath(path);
         if (editor != nullptr && !editor->isHibernated()) {
@@ -318,18 +352,32 @@ void MainWindow::replaceInWorkspace() {
             }
         } else {
             // Document keeps the file's encoding and byte order mark when writing back.
+            // On a machine, a save names the content just read and fails when the file changed
+            // since, so nothing written there meanwhile is lost.
             Document document;
+            document.setFileSystem(machineFiles_);
             const auto loaded = document.load(path);
+            if (!window)
+                return;
             const bool utf8 = document.textEncoding() == TextEncoding::Utf8 ||
                               document.textEncoding() == TextEncoding::Utf8Bom;
             if (!loaded.ok || !utf8) {
-                failures.append(QDir(workspaceRoot_).relativeFilePath(path));
+                const QString name = QDir(workspaceRoot_).relativeFilePath(path);
+                failures.append(machine_.isRemote() && !loaded.ok
+                                    ? QStringLiteral("%1: %2").arg(name, loaded.error)
+                                    : name);
                 continue;
             }
             const QString replaced = replaceInText(QString::fromUtf8(loaded.content), expression,
                                                    replacement, options.regex, &replacements);
-            if (replacements > 0 && !document.save(replaced.toUtf8()).ok) {
-                failures.append(QDir(workspaceRoot_).relativeFilePath(path));
+            const auto saved =
+                replacements > 0 ? document.save(replaced.toUtf8()) : Document::Result{true, {}};
+            if (!window)
+                return;
+            if (!saved.ok) {
+                const QString name = QDir(workspaceRoot_).relativeFilePath(path);
+                failures.append(
+                    machine_.isRemote() ? QStringLiteral("%1: %2").arg(name, saved.error) : name);
                 continue;
             }
         }

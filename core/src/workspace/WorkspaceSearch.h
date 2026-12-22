@@ -51,9 +51,12 @@ inline constexpr int maximumSearchPreviewLength = 300;
 [[nodiscard]] QRegularExpression buildSearchExpression(const WorkspaceSearchOptions& options,
                                                        QString* error);
 [[nodiscard]] bool matchesIncludePatterns(const QString& relativePath, const QString& patterns);
-// Matches line by line, so patterns never span line breaks.
-[[nodiscard]] QList<WorkspaceSearchMatch>
-searchText(const QString& text, const QRegularExpression& expression, int maximumMatches);
+// Matches line by line, so patterns never span line breaks. Stops between lines once `cancelled`
+// becomes true, and returns what it has.
+[[nodiscard]] QList<WorkspaceSearchMatch> searchText(const QString& text,
+                                                     const QRegularExpression& expression,
+                                                     int maximumMatches,
+                                                     const std::atomic_bool* cancelled = nullptr);
 // Reads a file for searching, decoded as the editor would (UTF-8, UTF-16 with a byte order
 // mark, or Latin-1). Returns false for missing, oversized or binary files.
 [[nodiscard]] bool readSearchableFile(const QString& path, QString* text);

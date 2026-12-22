@@ -577,6 +577,7 @@ void MainWindow::setFileContextWorktree(const QString& path) {
         if (target == (fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_))
             return;
         fileContextRoot_ = target;
+        resetMachineSearch();
         if (explorer_ != nullptr)
             explorer_->setRootPath(target);
         git_->setWorkspacePath(target);

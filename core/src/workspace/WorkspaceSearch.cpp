@@ -167,11 +167,12 @@ bool matchesIncludePatterns(const QString& relativePath, const QString& patterns
 }
 
 QList<WorkspaceSearchMatch> searchText(const QString& text, const QRegularExpression& expression,
-                                       const int maximumMatches) {
+                                       const int maximumMatches,
+                                       const std::atomic_bool* cancelled) {
     QList<WorkspaceSearchMatch> matches;
     qsizetype lineStart = 0;
     int lineNumber = 0;
-    while (matches.size() < maximumMatches) {
+    while (matches.size() < maximumMatches && (cancelled == nullptr || !cancelled->load())) {
         ++lineNumber;
         const auto [breakAt, breakLength] = nextLineBreak(text, lineStart);
         // Views avoid copying every line; only lines with matches allocate a preview.
@@ -271,7 +272,8 @@ searchWorkspaceFiles(const QString& rootPath, const WorkspaceFileList& files,
             continue;
         }
 
-        const auto matches = searchText(text, expression, maximumMatches - summary.matchCount);
+        const auto matches =
+            searchText(text, expression, maximumMatches - summary.matchCount, cancelled);
         if (matches.isEmpty()) {
             continue;
         }

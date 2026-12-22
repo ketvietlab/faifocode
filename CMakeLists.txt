@@ -141,6 +141,13 @@ if(NOT FAIFOCODE_BUILD_DESKTOP)
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/core/src>")
     target_link_libraries(faifocode_product_data PUBLIC Qt6::Core)
     add_library(FaifoCodeCM::core ALIAS faifocode_product_data)
+    # Search for a machine window (ADR 0144) is core's own, Qt Core only.
+    add_library(faifocode_headless_workspace_search STATIC
+        core/src/core/Document.cpp core/src/core/Document.h core/src/core/WorkspaceFileSystem.h
+        core/src/workspace/WorkspaceFileIndex.cpp core/src/workspace/WorkspaceFileIndex.h
+        core/src/workspace/WorkspaceSearch.cpp core/src/workspace/WorkspaceSearch.h)
+    target_link_libraries(faifocode_headless_workspace_search PUBLIC faifocode_product_data)
+    add_library(FaifoCodeCM::workspace_search ALIAS faifocode_headless_workspace_search)
 endif()
 
 add_subdirectory(modules/tools)

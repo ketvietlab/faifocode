@@ -30,6 +30,7 @@ target_link_libraries(faifocode_daemon_core PUBLIC
     faifocode_browser_tools
     faifocode_computer_tools
     faifocode_product_version
+    FaifoCodeCM::workspace_search
     LibDataChannel::LibDataChannelStatic
     faifocode_peer_link
     faifocode_daemon_runner_peer

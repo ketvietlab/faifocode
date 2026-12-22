@@ -5,6 +5,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineFileSystem.h"
+#include "app/MachineSearch.h"
 #include "git/GitService.h"
 #include "workspace/ActivityBar.h"
 
@@ -40,6 +41,11 @@ void MainWindow::setupMachineWindow() {
     // Nothing on the machine is opened from This Mac's file dialogs or recent folders. Files are
     // read and saved through the machine's daemon (phase 3).
     machineFiles_ = new MachineFileSystem(machine_.daemon.data(), machine_.name, this);
+    machineTextSearch_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
+    machineFileList_ = new MachineSearch(machine_.daemon.data(), machine_.name, this);
+    // What the window itself creates, renames or removes shows the next time Quick Open opens.
+    connect(machineFiles_, &MachineFileSystem::directoryChanged, this,
+            [this] { workspaceFilesIndexedAt_ = 0; });
     git_->setRunner([this](const QStringList& args, const QString& root,
                            GitService::CommandCallback done) {
         const auto reason = machineGitUnavailableReason();
@@ -136,7 +142,8 @@ QString MainWindow::machineGitUnavailableReason() const {
 bool MainWindow::refuseOnMachine(const QString& surface, const QString& reason) {
     if (!machine_.isRemote())
         return false;
-    for (QAction* action : {explorerAction_, sourceControlAction_, terminalAction_}) {
+    for (QAction* action :
+         {explorerAction_, sourceControlAction_, searchPanelAction_, terminalAction_}) {
         if (action == nullptr || !action->isChecked())
             continue;
         const QSignalBlocker blocker(action);

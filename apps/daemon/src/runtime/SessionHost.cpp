@@ -1,6 +1,7 @@
 #include "runtime/SessionHost.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceGit.h"
+#include "workspace/OwnerWorkspaceSearch.h"
 
 #include "agents/AgentInstructions.h"
 #include "runtime/CodexItems.h"
@@ -587,6 +588,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Git requires deferred dispatch.")
                    : error("forbidden", "Git requires the machine's local socket.");
+    if (OwnerWorkspaceSearch::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Search requires deferred dispatch.")
+                   : error("forbidden", "Search requires the machine's local socket.");
     if (type == "session.prepare")
         return prepareSession(request);
     if (type == "session.prepare.cancel")
@@ -2176,6 +2181,18 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         });
         if (!started)
             done(error("git_busy", "Git is busy on this machine. Refresh and try again."));
+        return;
+    }
+    if (OwnerWorkspaceSearch::handles(type)) {
+        if (!localClient(clientId)) {
+            done(error("forbidden", "Search requires the machine's local socket."));
+            return;
+        }
+        if (ownerWorkspaceSearch_ == nullptr)
+            ownerWorkspaceSearch_ = new OwnerWorkspaceSearch(this);
+        ownerWorkspaceSearch_->handle(
+            type, request.value("payload").toObject(),
+            type == "search.start" ? journal_->worktreePaths() : QStringList{}, std::move(done));
         return;
     }
     if (type == QStringLiteral("pull_requests.get")) {
