@@ -30,6 +30,7 @@ target_link_libraries(faifocode_daemon_core PUBLIC
     faifocode_browser_tools
     faifocode_computer_tools
     faifocode_product_version
+    FaifoCodeCM::workspace_search
     LibDataChannel::LibDataChannelStatic
     faifocode_peer_link
     faifocode_daemon_runner_peer
@@ -124,7 +125,8 @@ target_sources(faifocode_daemon_core PRIVATE
     src/runner/entry/RemoteSpec.cpp src/runner/entry/RemoteSpec.h
     src/runner/entry/RunsOnRequest.cpp src/runner/entry/RunsOnRequest.h)
 target_link_libraries(faifocode_daemon_core PUBLIC
-    faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output)
+    faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output
+    FaifoCodeCM::core)
 # Supported provider CLI versions (ADR 0015).
 set_source_files_properties(src/providers/compat/provider-compatibility.json
     PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")

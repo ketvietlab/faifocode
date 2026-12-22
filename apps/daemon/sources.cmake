@@ -368,6 +368,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceSearch.cpp
+    src/workspace/OwnerWorkspaceSearch.h
+    src/workspace/PinnedWorktree.cpp
+    src/workspace/PinnedWorktree.h
     src/workspace/ReadOnlyRecordedWorkspaceFiles.cpp
     src/workspace/ReadOnlyWorkspaceFiles.cpp
     src/workspace/WorkspaceExposure.cpp

@@ -1,6 +1,7 @@
 #include "workspace/OwnerWorkspaceGit.h"
 #include "workspace/OwnerTrash.h"
 
+#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDateTime>
@@ -38,7 +39,8 @@ struct Result {
 };
 
 Result run(const QString& executable, const QStringList& arguments,
-           const QProcessEnvironment& environment, QElapsedTimer& deadline) {
+           const QProcessEnvironment& environment, QElapsedTimer& deadline,
+           const qsizetype limit = maximumOutput) {
     if (deadline.elapsed() >= timeoutMilliseconds)
         return {.output = {},
                 .error = {},
@@ -56,7 +58,7 @@ Result run(const QString& executable, const QStringList& arguments,
     for (;;) {
         result.output += process.readAllStandardOutput();
         result.error += process.readAllStandardError();
-        if (result.output.size() + result.error.size() > maximumOutput) {
+        if (result.output.size() + result.error.size() > limit) {
             result.failure = failure("git_oversized", "Git output exceeded the machine limit.");
             break;
         }
@@ -117,6 +119,11 @@ bool checkoutMetadataMatches(const QFileInfo& marker, const QString& gitDirector
                marker.absoluteFilePath();
 }
 
+// A link Git does not know as one: it walks into a junction as into a folder.
+bool isJunction(const QString& path) {
+    return path_links::isLink(path) && !QFileInfo(path).isSymLink();
+}
+
 bool validPath(const QString& root, const QString& relative) {
     if (relative.isEmpty() || QDir::isAbsolutePath(relative) ||
         relative != QDir::cleanPath(relative))
@@ -127,11 +134,14 @@ bool validPath(const QString& root, const QString& relative) {
     }
     const QString path = QDir(root).filePath(relative);
     // Keep the final symlink as a Git entry, but require its parents to be actual directories
-    // inside the checkout. A deleted entry may also have deleted parents.
+    // inside the checkout. A deleted entry may also have deleted parents. A junction is no
+    // symlink to Git, which would walk into it, so it is refused at the end of the path too.
+    if (isJunction(path))
+        return false;
     QString parent = QFileInfo(path).path();
     while (parent != root) {
         const QFileInfo info(parent);
-        if (info.isSymLink() || (info.exists() && !info.isDir()))
+        if (path_links::isLink(parent) || (info.exists() && !info.isDir()))
             return false;
         const QString next = info.path();
         if (next == parent)
@@ -184,6 +194,26 @@ bool allowed(const QString& root, const QStringList& args) {
             options == trackedDiff + QStringList{"HEAD"}) &&
            literalPaths(root, paths);
 }
+
+#ifdef Q_OS_WIN
+// A listing read here and never sent: every new file below a folder, far more than a reply holds.
+constexpr qsizetype maximumListing = 32 * 1024 * 1024;
+
+// Whether a junction stands between the checkout and any of the files in `listed`, as
+// `ls-files -z` wrote them.
+bool anyBehindJunction(const QString& root, const QByteArray& listed) {
+    QSet<QString> seen;
+    for (const auto& raw : listed.split('\0')) {
+        for (QString path = QString::fromUtf8(raw); !path.isEmpty() && !seen.contains(path);
+             path.truncate(qMax(qsizetype{0}, path.lastIndexOf(u'/')))) {
+            if (isJunction(QDir(root).filePath(path)))
+                return true;
+            seen.insert(path);
+        }
+    }
+    return false;
+}
+#endif
 
 void disableFilters(QProcessEnvironment& environment, const QByteArray& keys, const bool staging) {
     QSet<QString> drivers;
@@ -398,9 +428,10 @@ QJsonObject openCheckout(const QStringList& registered, const QString& supplied,
     return {};
 }
 
-Result runIn(Checkout& checkout, const QStringList& arguments) {
+Result runIn(Checkout& checkout, const QStringList& arguments,
+             const qsizetype limit = maximumOutput) {
     return run(checkout.executable, checkout.prefix + checkout.pin + arguments,
-               checkout.environment, checkout.deadline);
+               checkout.environment, checkout.deadline, limit);
 }
 
 // The filter keys the checkout's configuration sets, as `git config -z --name-only` prints them.
@@ -460,6 +491,25 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
         return refused;
     const auto command = arguments.first();
     disableFilters(checkout.environment, filters, command == "add");
+#ifdef Q_OS_WIN
+    // Naming a folder above a junction would stage, or show, files from outside the checkout.
+    // Ask Git which working files the command would reach and look at the way to each.
+    if (command == "add" || (command == "diff" && !arguments.contains("--no-index") &&
+                             !arguments.contains("--cached"))) {
+        QStringList listing{"ls-files", "-z", "--full-name", "--modified"};
+        // A comparison reads tracked files only. Staging takes new ones too, except ignored ones.
+        if (command == "add")
+            listing += QStringList{"--others", "--exclude-standard"};
+        const auto listed =
+            runIn(checkout, listing + arguments.mid(arguments.indexOf("--")), maximumListing);
+        if (!listed.failure.isEmpty() || listed.exitCode != 0)
+            return response(listed);
+        if (anyBehindJunction(checkout.root, listed.output))
+            return failure("outside_workspace",
+                           "A junction below this folder would lead Git out of it. Choose the "
+                           "files one by one.");
+    }
+#endif
     if (command == "diff" || command == "show")
         arguments.insert(1, QStringLiteral("--no-textconv"));
     if (command == "show")

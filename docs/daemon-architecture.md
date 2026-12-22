@@ -661,7 +661,11 @@ remain local-only and are rejected remotely.
 Read-only workspace files open each path component relative to the worktree
 root without following symlinks and require a regular file, so a component
 swapped for a link after validation cannot escape the worktree and FIFOs cannot
-block the daemon. `.git` is rejected case-insensitively.
+block the daemon. `.git` is rejected case-insensitively. On Windows, junctions and
+other reparse points that name another path count as symlinks (`core/PathLinks.h`),
+and what the system opens must also resolve inside the root, which covers Win32
+spellings of the same folder. Checking and opening are separate steps there, so
+Windows does not have the Unix guarantee against a component swapped in between.
 
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials
@@ -792,9 +796,17 @@ account's own access, not the paired-device view above: ignored and credential
 paths are listed and writes are allowed.
 
 - **Scope.** A path must be absolute and, once its nearest existing ancestor is
-  canonicalized, lie inside a registered worktree (`outside_workspace`), so `..`
-  and symlinks cannot leave it. A worktree's root cannot be renamed or removed
-  (`forbidden`).
+  resolved through every link (symlinks and, on Windows, junctions), lie inside a
+  registered worktree (`outside_workspace`), so `..` and links cannot leave it. A
+  link that leads nowhere is refused too, since a write would land at its target.
+  `fs.remove` and `fs.rename` also require the folder holding the named entry to
+  resolve inside, since an entry outside may itself be a link leading back in.
+  A worktree's root cannot be renamed or removed (`forbidden`). Git commands take
+  no path that goes through a junction or ends at one, since Git walks into it.
+  On Windows `git add` and a working-tree `git diff` of a folder are refused
+  (`outside_workspace`) when a file Git would reach there lies behind a junction.
+  A Windows `.lnk` shortcut cannot be saved (`unwritable`): saving would replace
+  the file the shortcut names.
 - **Size.** `fs.read` and `fs.write` take files up to 512 KiB, base64 in the
   frame (`too_large`); `fs.list` returns at most 5,000 entries with `truncated`.
 - **Revisions.** `fs.read` and `fs.stat` return the file's SHA-256. `fs.write`
@@ -815,6 +827,30 @@ paths are listed and writes are allowed.
   and the removal is not detected.
 - **No watch.** Nothing reports changes made on the machine; the Explorer lists
   again after the window's own operations and on Refresh.
+
+### Owner search operations (ADR 0144 phase 3)
+
+A machine window's Search and Quick Open use `search.start`, `search.next` and
+`search.cancel`, advertised as `search/1` (`OwnerWorkspaceSearch`,
+apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
+
+- **Start.** `search_id` is chosen by the client, so a request replayed after a
+  reconnect finds the search it began. `path` must be a registered worktree
+  (`outside_workspace`), and `kind` is `files` or `text`. A text search takes
+  `query`, `match_case`, `whole_word`, `regex`, `include` (globs, `!` excludes)
+  and `open_files`, the relative paths the client searches itself.
+- **Pages.** `search.next` takes a `cursor` and returns `items`, the next
+  `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
+  1 second when nothing is ready. The last page can be asked for again.
+- **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
+  match as `[line, column, length, preview]` and `more` when the file goes on in
+  the next item, or `{path, open}` for a file named in `open_files`.
+- **Scope.** The listing and matching are core's, on worker threads: what Git
+  ignores and anything behind a symlink is left out, and so are files over 5 MiB.
+- **Limits.** 50,000 files unless the client asks for more, up to 200,000;
+  10,000 matches; 32 MiB of results; 64 MiB of Git listing; 8 searches
+  (`search_busy`); 60 seconds. A search nobody asks about for 30 seconds is
+  dropped (`search_expired`).
 
 ### Terminals of a Linux machine
 
@@ -1368,7 +1404,9 @@ temporary directories, and a `PreToolUse` hook that refuses changes to the work.
 scratch directory lives only while the team has a review in flight for that reviewer
 or a turn of it runs (`SessionHostReviewScratch.cpp`): it is removed when the round
 ends, when the reviewer leaves its team or its conversation is deleted, and at startup
-for every entry under `review-scratch` that no review in flight uses. Review requests never join a
+for every entry under `review-scratch` that no review in flight uses. Links left inside
+it, junctions included, are removed without touching their targets, as for every other
+directory the daemon removes with its contents. Review requests never join a
 user turn. The verdict line of the reply, whether it is the final answer or an
 `agents_send` reply, decides whether the working agent starts a fix turn or the
 reply is only recorded. `session.reviewer.get/set` are local IPC operations; Desktop

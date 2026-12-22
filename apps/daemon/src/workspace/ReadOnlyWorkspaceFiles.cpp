@@ -1,4 +1,5 @@
 #include "workspace/ReadOnlyWorkspaceFiles.h"
+#include "core/PathLinks.h"
 #include "workspace/ReadOnlyWorkspaceFileAccess.h"
 #include "workspace/WorkspaceExposure.h"
 
@@ -36,19 +37,17 @@ bool isGitSegment(const QString& segment) {
     return segment.compare(QStringLiteral(".git"), Qt::CaseInsensitive) == 0;
 }
 
-// Opens a regular file beneath root without following a symlink at any component. Checking
+#if defined(Q_OS_UNIX)
+// Opens a regular file beneath a folder without following a symlink at any component. Checking
 // paths first and opening them later let a component be swapped for a link that escapes the
 // worktree in between; descriptor-relative opens close that window. Non-blocking open keeps a
 // FIFO from stalling the daemon before fstat rejects it.
-OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, qint64* size,
-                       QByteArray* stamp) {
-    const QStringList segments = clean.split(u'/', Qt::SkipEmptyParts);
-    if (root.isEmpty() || segments.isEmpty())
+OpenResult openBeneathDirectory(int directory, const QStringList& segments, QFile* file,
+                                qint64* size, QByteArray* stamp) {
+    if (segments.isEmpty()) {
+        ::close(directory);
         return OpenResult::Missing;
-#if defined(Q_OS_UNIX)
-    int directory = ::open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (directory < 0)
-        return OpenResult::Failed;
+    }
     for (qsizetype index = 0; index < segments.size(); ++index) {
         const bool last = index + 1 == segments.size();
         const QByteArray name = QFile::encodeName(segments.at(index));
@@ -103,16 +102,34 @@ OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, q
                      .toLatin1();
     }
     return OpenResult::Opened;
+}
+#endif
+
+OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, qint64* size,
+                       QByteArray* stamp) {
+    const QStringList segments = clean.split(u'/', Qt::SkipEmptyParts);
+    if (root.isEmpty() || segments.isEmpty())
+        return OpenResult::Missing;
+#if defined(Q_OS_UNIX)
+    const int directory =
+        ::open(QFile::encodeName(root).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (directory < 0)
+        return OpenResult::Failed;
+    return openBeneathDirectory(directory, segments, file, size, stamp);
 #else
     QString current = root;
     for (const QString& segment : segments) {
         current = QDir(current).filePath(segment);
-        if (QFileInfo(current).isSymLink())
+        if (path_links::isLink(current))
             return OpenResult::Symlink;
     }
     const QFileInfo info(current);
     if (!info.exists())
         return OpenResult::Missing;
+    // Win32 also reaches a folder by names such as "folder::$INDEX_ALLOCATION", which are not
+    // the entries checked above; what the system opens has to be inside the root itself.
+    if (!path_links::resolvesInside(current, root))
+        return OpenResult::Symlink;
     if (!info.isFile())
         return OpenResult::NotRegular;
     file->setFileName(current);
@@ -505,7 +522,7 @@ QString ReadOnlyWorkspaceFiles::resolved(const QString& relativePath, QString* e
     QString current = canonicalRoot_;
     for (const QString& segment : clean.split(u'/', Qt::SkipEmptyParts)) {
         const QFileInfo candidate(QDir(current).filePath(segment));
-        if (candidate.isSymLink()) {
+        if (path_links::isLink(candidate.absoluteFilePath())) {
             *errorCode = QStringLiteral("symlink_unsupported");
             return {};
         }
@@ -516,6 +533,13 @@ QString ReadOnlyWorkspaceFiles::resolved(const QString& relativePath, QString* e
         *errorCode = QStringLiteral("invalid_path");
         return {};
     }
+#ifdef Q_OS_WIN
+    // As in openBeneath: a Win32 spelling may reach a folder the segments above did not name.
+    if (QFileInfo::exists(normalized) && !path_links::resolvesInside(normalized, canonicalRoot_)) {
+        *errorCode = QStringLiteral("symlink_unsupported");
+        return {};
+    }
+#endif
     return normalized;
 }
 
@@ -656,13 +680,14 @@ QJsonObject ReadOnlyWorkspaceFiles::tree(const QJsonObject& request) const {
     for (int index = offset; index < entries.size() && values.size() < limit; ++index) {
         const QFileInfo& info = entries.at(index);
         const QString path = QDir(canonicalRoot_).relativeFilePath(info.absoluteFilePath());
+        const bool link = path_links::isLink(info.absoluteFilePath());
         QJsonObject value{{QStringLiteral("path"), path},
                           {QStringLiteral("name"), info.fileName()},
-                          {QStringLiteral("kind"), info.isSymLink() ? QStringLiteral("unsupported")
-                                                   : info.isDir()   ? QStringLiteral("directory")
-                                                                    : QStringLiteral("file")},
+                          {QStringLiteral("kind"), link           ? QStringLiteral("unsupported")
+                                                   : info.isDir() ? QStringLiteral("directory")
+                                                                  : QStringLiteral("file")},
                           {QStringLiteral("size"), info.isFile() ? info.size() : 0},
-                          {QStringLiteral("readable"), info.isReadable() && !info.isSymLink()}};
+                          {QStringLiteral("readable"), info.isReadable() && !link}};
         if (modifiedOnly)
             value.insert(QStringLiteral("change_kind"), changeKinds.value(info.absoluteFilePath()));
         values.append(value);
@@ -825,7 +850,7 @@ QJsonObject ReadOnlyWorkspaceFiles::search(const QJsonObject& request) const {
         const QString relative = QDir(canonicalRoot_).relativeFilePath(absolute);
         const QStringList parts = relative.split(u'/', Qt::SkipEmptyParts);
         if (std::any_of(parts.cbegin(), parts.cend(), isGitSegment) ||
-            workspace_exposure::isSecretPath(relative) || info.isSymLink() ||
+            workspace_exposure::isSecretPath(relative) || path_links::isLink(absolute) ||
             info.size() > maximumSearchFileBytes || !info.isReadable())
             continue;
         QFile file;

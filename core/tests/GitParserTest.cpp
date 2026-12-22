@@ -647,6 +647,8 @@ void GitParserTest::discardsWorkingTreeChangesOfATrackedFile() {
     QVERIFY(temp.isValid());
     const QDir root(QFileInfo(temp.path()).canonicalFilePath());
     QVERIFY(runGit(git, root.path(), {"init", "-q"}));
+    // Git for Windows converts line endings by default, and the bytes are compared below.
+    QVERIFY(runGit(git, root.path(), {"config", "core.autocrlf", "false"}));
     QVERIFY(writeGitFixture(root.filePath("tracked.txt"), "committed\n"));
     QVERIFY(runGit(git, root.path(), {"add", "tracked.txt"}));
     QVERIFY(commitGitFixture(git, root));

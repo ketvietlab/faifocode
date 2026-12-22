@@ -8,6 +8,7 @@
 #include "cloud/RemoteAudit.h"
 #include "cloud/WorktreeBranches.h"
 #include "cloud/WorktreeRepositories.h"
+#include "core/PathLinks.h"
 #include <QRandomGenerator>
 #include <QUrlQuery>
 #include <openssl/evp.h>
@@ -545,7 +546,8 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                                         QFileInfo(atlas.path).canonicalFilePath();
                                     const auto root =
                                         QFileInfo(source.worktreePath).canonicalFilePath();
-                                    if (root.isEmpty() || !canonical.startsWith(root + '/'))
+                                    if (root.isEmpty() || !canonical.startsWith(root + '/') ||
+                                        !path_links::resolvesInside(canonical, root))
                                         continue;
                                     const auto id =
                                         opaquePathId("atlas", canonical, guard->ensurePathIdSalt());
