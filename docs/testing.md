@@ -3038,9 +3038,9 @@ check of `SettingsStoragePageTest`, and layout checks that depend on text metric
 layout checks need a look on a real Windows desktop.
 `DesktopSessionDiscoveryTest::discoversAnotherClientThroughRealDaemon` was also listed here: the
 daemon journaled `session.renamed` just before it handled the read marker, which then stayed one
-event short. The daemon now covers that order (`faifocode_read_marker_tests`); the test has not
-been run again on Windows since. `faifocode_team_translation_catalog_tests` is registered wherever
-a Python 3 interpreter is found.
+event short. The daemon now covers that order (`faifocode_read_marker_tests`, which also passes on
+Windows); the test itself still skips there and has not been run on Windows with the fix.
+`faifocode_team_translation_catalog_tests` is registered wherever a Python 3 interpreter is found.
 
 ## English chrome and multilingual team content (T30)
 
