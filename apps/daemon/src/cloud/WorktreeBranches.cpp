@@ -1,6 +1,7 @@
 #include "cloud/WorktreeBranches.h"
 
 #include "cloud/WorktreeRepositories.h"
+#include "runtime/WorktreeAddition.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QDir>
@@ -164,6 +165,7 @@ AddedWorktree cutWorktree(const QString& repository, const QString& checkout, co
         added.message = QStringLiteral("A folder for this worktree already exists.");
         return added;
     }
+    const WorktreeAddition addition(checkout);
     const GitRun run = runGit(checkout,
                               {QStringLiteral("worktree"), QStringLiteral("add"),
                                QStringLiteral("-b"), branch, QStringLiteral("--"), target, baseRef},
