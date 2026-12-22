@@ -83,10 +83,8 @@ TerminalInspector::TerminalInspector(TerminalWindow* window, TerminalProcessSyst
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(scroll_);
     timer_.setSingleShot(true);
-    connect(&timer_, &QTimer::timeout, this, [this] {
-        showInformation();
-        readProcesses();
-    });
+    // Not a read by itself: Qt may fire a timer early, and the limit is on the time between reads.
+    connect(&timer_, &QTimer::timeout, this, &TerminalInspector::updateWatching);
     build();
     resize(QSize(scaled(340), scaled(760)).boundedTo(screen()->availableSize()));
 

@@ -222,7 +222,8 @@ class TerminalInspectorTest final : public QObject {
         inspector.show();
         QTRY_COMPARE_WITH_TIMEOUT(system.reads.size(), 3, 5000);
         for (qsizetype index = 1; index < system.sinceStart.size(); ++index)
-            QVERIFY(system.sinceStart.at(index) - system.sinceStart.at(index - 1) >= 990);
+            QVERIFY(system.sinceStart.at(index) - system.sinceStart.at(index - 1) >=
+                    999); // Both are rounded down.
         QCOMPARE(system.reads.constFirst(), window.currentTab()->session().terminalDevice());
         QCOMPARE(named<ProcessListView>(inspector, "inspectorProcesses")->count(), 2);
 
