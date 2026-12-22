@@ -1042,6 +1042,7 @@ void AgentWorkspaceView::setComposerScope(const QString& scope) {
     attachmentDrafts_.insert(scope, attachments_);
     emit attachmentsChanged();
     emit composerScopeChanged();
+    emit imageSendChanged();
 }
 
 void AgentWorkspaceView::saveAttachmentDraft(const QString& scope) const {

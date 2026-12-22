@@ -156,6 +156,7 @@ class DaemonWorkspaceFileNamesTest final : public QObject {
     void withheldMatchesLeaveTheirPlacesToOthers();
     void diffReadsOnlyTheCheckedFile();
     void diffRefusesAFileItCannotOpen();
+    void diffReadsACheckoutWithALineBreakInItsName();
     void ordinaryFilesKeepReading_data();
     void ordinaryFilesKeepReading();
     void recordedFilesFollowTheStoredName();
@@ -372,6 +373,20 @@ void DaemonWorkspaceFileNamesTest::diffRefusesAFileItCannotOpen() {
     QVERIFY(QFile::setPermissions(readme, QFile::ReadOwner | QFile::WriteOwner));
     QCOMPARE(reply.value(QStringLiteral("error_code")).toString(),
              QStringLiteral("permission_denied"));
+}
+
+void DaemonWorkspaceFileNamesTest::diffReadsACheckoutWithALineBreakInItsName() {
+    QTemporaryDir parent;
+    QVERIFY(parent.isValid());
+    const QString checkout = parent.filePath(QStringLiteral("line\nbreak"));
+    QCOMPARE(::mkdir(checkout.toUtf8().constData(), 0700), 0);
+    initRepository(checkout);
+    writeFile(checkout, QStringLiteral("README.md"), "Edited\n");
+    const ReadOnlyWorkspaceFiles files(scopeFor(checkout),
+                                       ReadOnlyWorkspaceFiles::RevisionFence::Published);
+    const QJsonObject reply = files.diff(request(QStringLiteral("published"), "README.md"));
+    QVERIFY2(reply.value(QStringLiteral("content")).toString().contains(QStringLiteral("+Edited")),
+             QJsonDocument(reply).toJson().constData());
 }
 
 void DaemonWorkspaceFileNamesTest::ordinaryFilesKeepReading_data() {

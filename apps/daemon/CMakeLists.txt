@@ -13,6 +13,9 @@ target_sources(faifocode_daemon_core PRIVATE
 if(APPLE)
     target_sources(faifocode_daemon_core PRIVATE src/service/DaemonApplicationMac.mm)
     target_link_libraries(faifocode_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework IOKit" proc)
+elseif(WIN32)
+    # Suspend and resume notifications for scheduled runs.
+    target_link_libraries(faifocode_daemon_core PRIVATE powrprof)
 endif()
 target_link_libraries(faifocode_daemon_core PUBLIC
     Qt6::Concurrent
@@ -125,7 +128,8 @@ target_sources(faifocode_daemon_core PRIVATE
     src/runner/entry/RemoteSpec.cpp src/runner/entry/RemoteSpec.h
     src/runner/entry/RunsOnRequest.cpp src/runner/entry/RunsOnRequest.h)
 target_link_libraries(faifocode_daemon_core PUBLIC
-    faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output)
+    faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output
+    FaifoCodeCM::core)
 # Supported provider CLI versions (ADR 0015).
 set_source_files_properties(src/providers/compat/provider-compatibility.json
     PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")

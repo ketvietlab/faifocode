@@ -125,6 +125,12 @@ Qt application shell
   Dragging an entry onto a folder moves it (Option or Ctrl copies), files dropped from
   another application are copied in, and Copy, Cut and Paste use the system clipboard's
   file URLs (`workspace/FileTransfer`); a moved entry retargets its tabs as a rename does.
+- A link is a symlink or, on Windows, an NTFS junction or any other reparse point that
+  names another path (`core/src/core/PathLinks`); cloud placeholders and `.lnk` files are
+  not links. Removing a tree never follows one: the link goes and its target stays.
+  Copying or moving a folder recreates the links inside it, and fails, keeping the
+  original, when the system refuses to create one. Workspace listings, Search and
+  Replace do not go through links.
   Search decodes files as the editor does. Replace All is off when results reached
   the match limit. Its file globs match a name anywhere when they have no slash, and a
   glob with a leading `!` leaves the files it matches out.
