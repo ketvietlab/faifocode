@@ -195,6 +195,15 @@ Before the upload:
 3. Run the Windows App Certification Kit on it (it installs the package, so sign a copy with a
    throwaway test certificate on a disposable machine; upload the unsigned original).
 
+The kit reports an overall PASS for the 0.3.16 x64 package, with one optional item failing:
+**Blocked executables**. Microsoft states that the optional Desktop Bridge tests are
+[informational and not used in Store onboarding](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests).
+The item looks for process-launch calls and for names such as `cmd`, `powershell`, `bash` and
+`reg` in binaries and text files, ours and bundled third-party ones alike. It is not fixed:
+starting shells, Git and agent CLIs is what the terminal and the agents do. The consequence is
+that those features are not expected to work on Windows in S mode, which blocks such programs.
+A failure of any other item needs its own review before an upload.
+
 In Partner Center:
 
 1. Open the FaifoCode product and start a new submission.
