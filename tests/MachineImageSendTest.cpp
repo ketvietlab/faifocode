@@ -777,7 +777,7 @@ class MachineImageSendTest final : public QObject {
             {"transcript_window_version", 1},
             {"sessions", QJsonArray{QJsonObject{{"session_id", "stored-1"},
                                                 {"worktree_path", "/home/dev/app"},
-                                                {"session_generation", 1},
+                                                {"session_generation", 2},
                                                 {"state", "ready"},
                                                 {"last_event_cursor", 1}}}}};
         daemon.answers["session.start_turn"] = {{"ok", true}, {"accepted", true}};
@@ -785,7 +785,8 @@ class MachineImageSendTest final : public QObject {
         QVERIFY(machine.start());
         auto* server = machine.manager->findChild<CodexAppServer*>();
         QVERIFY(server);
-        QTRY_COMPARE(server->daemonSessionGeneration("stored-1"), 1);
+        // An unknown conversation has generation 1, so this waits for the list.
+        QTRY_COMPARE(server->daemonSessionGeneration("stored-1"), 2);
         bool told = false;
         server->call("turn/start",
                      {{"threadId", "stored-1"},
