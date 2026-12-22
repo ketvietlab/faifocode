@@ -197,13 +197,19 @@ class CopilotCatalogTest final : public QObject {
             return false;
         };
         QTRY_VERIFY(completed());
+        // The host resumes the provider session it recorded; without `resume` a turn starts a
+        // fresh one, on the provider's default model.
+        QJsonObject next = turn(shape == "update" ? "model-b" : "model-a");
+        const QString secondModel = next.value("model").toString();
+        for (const auto& event : events)
+            if (event[1].toString() == "turn.completed")
+                next.insert("resume", event[2].toJsonObject().value("thread_id"));
+        QVERIFY(!next.value("resume").toString().isEmpty());
         events.clear();
-        const QString secondModel = shape == "update" ? "model-b" : "model-a";
-        adapter.call("turn/start", turn(secondModel),
-                     [&](const QJsonObject&, const QString& error) {
-                         failure = error;
-                         ++callbacks;
-                     });
+        adapter.call("turn/start", next, [&](const QJsonObject&, const QString& error) {
+            failure = error;
+            ++callbacks;
+        });
         QTRY_COMPARE(callbacks, 2);
         QVERIFY2(failure.isEmpty(), qPrintable(failure));
         QTRY_VERIFY(completed());
@@ -216,8 +222,8 @@ class CopilotCatalogTest final : public QObject {
             QCOMPARE(count(records(log), "session/set_config_option"), 2);
         if (shape == "legacy")
             QCOMPARE(count(records(log), "session/set_model"), 2);
-        if (shape == "no-load")
-            QCOMPARE(count(records(log), "session/new"), 2);
+        QCOMPARE(count(records(log), "session/new"), shape == "no-load" ? 2 : 1);
+        QCOMPARE(count(records(log), "session/load"), shape == "no-load" ? 0 : 1);
     }
     void catalogsReachProviderFacade() {
         qputenv("FAIFOCODE_TEST_COPILOT_MODEL_SHAPE", "config");

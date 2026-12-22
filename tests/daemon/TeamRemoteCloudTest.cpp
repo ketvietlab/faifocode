@@ -113,6 +113,12 @@ struct Relay final {
         const QString id = command.value("id").toString();
         Access::teamCommand(*client, command, payload, phoneAgreementKey());
         [&] { QTRY_VERIFY_WITH_TIMEOUT(!acknowledgement(id).isEmpty(), 10000); }();
+        return opened(command);
+    }
+
+    // The command's result as the phone opens it; empty when it is not sealed to the phone.
+    QJsonObject opened(const QJsonObject& command) {
+        const QString id = command.value("id").toString();
         const QJsonObject ack = acknowledgement(id);
         const QJsonObject sealed = ack.value("encryptedResult").toObject();
         const QJsonObject shell{{"keyId", sealed.value("keyId")},
@@ -363,7 +369,11 @@ class TeamRemoteCloudTest final : public QObject {
             return audit && !audit->isEmpty() &&
                    audit->first().resultCode == QStringLiteral("sender_key_unavailable");
         }());
-        QVERIFY(relay.acknowledgement("unpaired-1").value("encryptedResult").toObject().isEmpty());
+        // The relay learns the outcome; the result is sealed to a key nobody holds.
+        const QJsonObject refusal = relay.acknowledgement("unpaired-1");
+        QCOMPARE(refusal.value("status").toString(), QStringLiteral("rejected"));
+        QCOMPARE(refusal.value("resultCode").toString(), QStringLiteral("sender_key_unavailable"));
+        QVERIFY(relay.opened(unpaired).isEmpty());
         unchanged();
     }
 
