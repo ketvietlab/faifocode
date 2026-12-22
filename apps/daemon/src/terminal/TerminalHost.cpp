@@ -257,7 +257,7 @@ TerminalSession* TerminalHost::find(const QString& id) const {
 
 TerminalSession::Ports TerminalHost::ports() {
     return {[this](const quint64 connection, const QString& type, const QJsonObject& payload) {
-                emit event(connection, type, payload);
+                emit outgoing(connection, type, payload);
             },
             [this](const quint64 connection) {
                 qint64 room = limits_.connectionUnacknowledged;

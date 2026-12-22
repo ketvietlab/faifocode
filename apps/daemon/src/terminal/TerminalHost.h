@@ -43,7 +43,7 @@ class TerminalHost final : public QObject {
 
   signals:
     // For this connection only.
-    void event(quint64 connection, const QString& type, const QJsonObject& payload);
+    void outgoing(quint64 connection, const QString& type, const QJsonObject& payload);
 
   private:
     [[nodiscard]] QJsonObject open(quint64 connection, const QJsonObject& payload);

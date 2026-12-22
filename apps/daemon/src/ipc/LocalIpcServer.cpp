@@ -639,7 +639,8 @@ void LocalIpcServer::broadcastNotice(const QString& type, const QJsonObject& pay
 
 void LocalIpcServer::setTerminals(terminal::TerminalHost* terminals) {
     terminals_ = terminals;
-    connect(terminals_, &terminal::TerminalHost::event, this, &LocalIpcServer::sendTerminalEvent);
+    connect(terminals_, &terminal::TerminalHost::outgoing, this,
+            &LocalIpcServer::sendTerminalEvent);
     terminals_->setConnectionRoom([this](const quint64 connection) -> qint64 {
         const QLocalSocket* socket = socketOf(connection);
         if (socket == nullptr)
