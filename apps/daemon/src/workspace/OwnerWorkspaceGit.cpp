@@ -39,7 +39,8 @@ struct Result {
 };
 
 Result run(const QString& executable, const QStringList& arguments,
-           const QProcessEnvironment& environment, QElapsedTimer& deadline) {
+           const QProcessEnvironment& environment, QElapsedTimer& deadline,
+           const qsizetype limit = maximumOutput) {
     if (deadline.elapsed() >= timeoutMilliseconds)
         return {.output = {},
                 .error = {},
@@ -57,7 +58,7 @@ Result run(const QString& executable, const QStringList& arguments,
     for (;;) {
         result.output += process.readAllStandardOutput();
         result.error += process.readAllStandardError();
-        if (result.output.size() + result.error.size() > maximumOutput) {
+        if (result.output.size() + result.error.size() > limit) {
             result.failure = failure("git_oversized", "Git output exceeded the machine limit.");
             break;
         }
@@ -195,6 +196,9 @@ bool allowed(const QString& root, const QStringList& args) {
 }
 
 #ifdef Q_OS_WIN
+// A listing read here and never sent: every new file below a folder, far more than a reply holds.
+constexpr qsizetype maximumListing = 32 * 1024 * 1024;
+
 // Whether a junction stands between the checkout and any of the files in `listed`, as
 // `ls-files -z` wrote them.
 bool anyBehindJunction(const QString& root, const QByteArray& listed) {
@@ -424,9 +428,10 @@ QJsonObject openCheckout(const QStringList& registered, const QString& supplied,
     return {};
 }
 
-Result runIn(Checkout& checkout, const QStringList& arguments) {
+Result runIn(Checkout& checkout, const QStringList& arguments,
+             const qsizetype limit = maximumOutput) {
     return run(checkout.executable, checkout.prefix + checkout.pin + arguments,
-               checkout.environment, checkout.deadline);
+               checkout.environment, checkout.deadline, limit);
 }
 
 // The filter keys the checkout's configuration sets, as `git config -z --name-only` prints them.
@@ -491,9 +496,12 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
     // Ask Git which working files the command would reach and look at the way to each.
     if (command == "add" || (command == "diff" && !arguments.contains("--no-index") &&
                              !arguments.contains("--cached"))) {
-        const auto listed = runIn(checkout, QStringList{"ls-files", "-z", "--full-name", "--others",
-                                                        "--modified", "--exclude-standard"} +
-                                                arguments.mid(arguments.indexOf("--")));
+        QStringList listing{"ls-files", "-z", "--full-name", "--modified"};
+        // A comparison reads tracked files only. Staging takes new ones too, except ignored ones.
+        if (command == "add")
+            listing += QStringList{"--others", "--exclude-standard"};
+        const auto listed =
+            runIn(checkout, listing + arguments.mid(arguments.indexOf("--")), maximumListing);
         if (!listed.failure.isEmpty() || listed.exitCode != 0)
             return response(listed);
         if (anyBehindJunction(checkout.root, listed.output))

@@ -446,12 +446,32 @@ class OwnerWorkspaceFilesTest final : public QObject {
         index.start("git", {"-C", root, "ls-files"});
         QVERIFY(index.waitForFinished(10'000));
         QCOMPARE(index.readAllStandardOutput().trimmed(), QByteArray("lib/tracked/fixture.txt"));
+        // A comparison reads no new file, so a new junction does not stop it.
+        QVERIFY(run(diff + QStringList{"--", ":(literal)src"}).value("ok").toBool());
 
         // Junctions below folders Git ignores, as pnpm makes them, do not stand in the way.
         QVERIFY(run({"add", "--", ":(literal)app"}).value("changed").toBool());
         QVERIFY(run(diff + QStringList{"--cached", "--", ":(literal)lib"}).value("ok").toBool());
         QCOMPARE(contents(outside + "/fixture.txt"), QByteArray("private content"));
         QVERIFY(faifocode::path_links::removeRecursively(root));
+    }
+
+    // The files a folder would stage are listed to look for junctions. Their number must not
+    // stop the staging: this listing is longer than any reply may be.
+    void gitStagesAFolderOfManyNewFiles() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        QVERIFY(QDir().mkpath(root + "/src"));
+        const QString name(150, u'a');
+        for (int index = 0; index < 3600; ++index)
+            QVERIFY(writeFile(root + "/src/" + name + QString::number(index), "x"));
+        QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-q"}), 0);
+
+        const QStringList command{"--git-dir", root + "/.git", "--work-tree",  root,
+                                  "add",       "--",           ":(literal)src"};
+        const auto reply = runOwnerWorkspaceGit(
+            {root}, {{"path", root}, {"arguments", QJsonArray::fromStringList(command)}});
+        QVERIFY2(reply.value("changed").toBool(), qPrintable(reply.value("error_code").toString()));
     }
 #endif
 
