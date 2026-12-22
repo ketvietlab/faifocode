@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QProcess>
+#include <functional>
 
 namespace faifocode::daemon {
 // Provider CLIs start helpers of their own (shell wrappers, MCP servers, node workers).
@@ -21,4 +22,26 @@ void killProcessTree(QProcess* process);
 // Makes the daemon itself a member of a kill-on-close job, so every child it ever started is
 // ended when the daemon dies, including when it is killed. No-op off Windows.
 bool confineDaemonProcessTree(QString* error = nullptr);
+
+// Runs `launch` so that the process it creates is not a member of the daemon's kill-on-close job
+// and survives a daemon restart. `launch` adds `creationFlags` to the one CreateProcess call it
+// makes and returns the new process's handle, or 0 when it failed; the handle becomes this
+// function's, which closes it. The job permits breakaway only for the duration of this call.
+// False when the launch failed, or when breakaway could not be withdrawn again, in which case the
+// new process is ended and later calls are refused until it can be. Off Windows, and when the
+// daemon is not in a job of its own, `launch` runs with no flags; off Windows its result only
+// says whether it succeeded.
+bool launchOutsideDaemonProcessTree(const std::function<qintptr(quint32 creationFlags)>& launch,
+                                    QString* error);
+
+#if defined(Q_OS_WIN)
+namespace detail {
+// The breakaway window of launchOutsideDaemonProcessTree with the job's limit passed in, so
+// that a permission that cannot be withdrawn can be tested. `permit` sets whether the job
+// permits breakaway; `stuck` remembers a failed withdrawal between calls.
+bool launchWithBreakaway(const std::function<bool(bool permitted)>& permit, bool& stuck,
+                         const std::function<qintptr(quint32 creationFlags)>& launch,
+                         QString* error);
+} // namespace detail
+#endif
 } // namespace faifocode::daemon

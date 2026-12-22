@@ -424,9 +424,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   that machine's daemon, Add repository on the machine and the Chat view.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
-  daemon over the same owner socket (`git/1`). A Linux daemon can run terminals
-  (`pty/1`), but the window does not show them yet. Search, Quick Open, file watching
-  and the window's terminal are later phases.
+  daemon over the same owner socket (`git/1`). Discard Changes (`git.discard/1`),
+  choosing and creating worktrees (`git.worktrees/1`) and removing a repository
+  from the machine's list work there too. Search, Replace All and Quick Open
+  run on the machine through its daemon (`search/1`). A Linux daemon can run
+  terminals (`pty/1`), but the window does not show them yet. File watching and
+  the window's terminal are later phases.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
@@ -1149,14 +1152,17 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Codex (per-conversation MCP binding), before/after thumbnails in the
   transcript, minimized windows and other Spaces, shortcuts
   that need a key window in background apps, and Windows.
-- Windows daemon/desktop CI once required Qt WebView packages are available. The daemon is
+- Windows Pro CI: the `pro-windows` job of the build workflow builds and tests the Pro tree
+  on pull requests into `develop` and `main`, like the other native jobs, leaving out the tests
+  named in `tests/ci-excluded-windows.txt`, none at present (see [testing](testing.md)). The daemon is
   ported in source (named-pipe IPC with per-user access, DACL-protected state, DPAPI credentials,
   Job Object process trees; see [daemon architecture](daemon-architecture.md)) built with
-  MSVC and covered by the Windows tests listed in [testing](testing.md). Known limits: managed
-  background `process` tasks are unavailable on Windows (`ManagedTaskRuntime` answers
-  `containment_unavailable`; the POSIX job executor is not built), provider script fixtures and
-  the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper without a resolvable
-  `codex.js` refuses arguments containing quotes or percent signs.
+  MSVC and covered by the Windows tests listed in [testing](testing.md). Managed background
+  `process` tasks run through the job executor in Job Objects
+  ([Windows process jobs](decisions/2026-12-22-windows-managed-process-jobs.md)); they are not a
+  sandbox, and `explicit_shell_command` there is one line of `cmd.exe`. Known limits: provider
+  script fixtures and the Claude sidecar tests are disabled there, and a Codex `.cmd` wrapper
+  without a resolvable `codex.js` refuses arguments containing quotes or percent signs.
 - Windows Pro desktop (MSVC 2022, Qt 6.11, Ninja): `cmake --preset dev` configures and builds
   `FaifoCodePro.exe`, `faifoengine.exe`, `faifoctl.exe` and the Pro test executables.
   Started headless over ssh (`QT_QPA_PLATFORM=offscreen`), `FaifoCodePro.exe` stays up, auto-starts
@@ -1165,9 +1171,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   DPAPI. MSVC links with `/INCREMENTAL:NO` to keep build trees small.
   Not verified: the desktop shell with a visible window (workspace, Agent Workspace, terminal,
   Atlas WebView, computer use hidden in the UI); this is a separate check that needs an interactive
-  Windows session. Not passing yet: about 28 Pro tests on Windows (fake shell-script provider
-  fixtures, macOS bundle layouts, POSIX path assumptions), tracked as a separate follow-up; the Codex browser
-  tools and chat Mermaid suites already pass there.
+  Windows session. The `pro-windows` job runs the Pro tests that CMake registers on Windows,
+  which are fewer than on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
   CPU/frame-time/RSS evidence for the bounded transcript renderer. Giant bodies
   already use block rows and the active presentation window is capped at 300
@@ -1314,7 +1319,9 @@ backend over SSH and the encrypted hosted service outbox. Uploads advance only a
 begin/chunk/commit result is confirmed; hosted service `queued` receipts wait for
 `commandCompleted`. Ready attachment IDs accompany start/steer, and failures remain
 visible in the draft. Per-file limits match the local workspace; daemon draft quotas
-remain authoritative. Attachments require an existing conversation/session. See ADR
+remain authoritative. A first message prepares its
+conversation before staging (ADR 0122). The Agent Workspace of a machine window
+(ADR 0144) stages a message's images when it is sent; see `docs/agent-workspace.md`. See ADR
 0119 for lifecycle and protocol details and ADR 0007 for staging limits.
 
 ## Team routing and host evidence (pending review)

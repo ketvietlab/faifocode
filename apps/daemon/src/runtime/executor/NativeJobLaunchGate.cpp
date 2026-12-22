@@ -19,6 +19,8 @@ void NativeJobSupervisor::closeLaunchGate() {
             }
 }
 
+bool NativeJobSupervisor::completeLaunchGate() { return true; }
+
 bool NativeJobSupervisor::prepareLaunchGate(QString* error) {
     if (pipe(launchIdentityPipe_) != 0 || pipe(launchGate_) != 0) {
         closeLaunchGate();

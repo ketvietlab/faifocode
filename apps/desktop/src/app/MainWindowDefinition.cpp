@@ -38,15 +38,16 @@ WorkspaceFileList MainWindow::cachedWorkspaceFiles(const QString& root) const {
 
 int MainWindow::workspaceFileLimit(const QString& root) const {
     const QSettings settings;
-    return settings.value(fullScanRootsKey).toStringList().contains(root)
-               ? maximumWorkspaceFileLimit
+    return settings.value(fullScanRootsKey).toStringList().contains(fullScanKey(root))
+               ? fullWorkspaceFileLimit()
                : defaultWorkspaceFileLimit;
 }
 
 void MainWindow::askAboutFullWorkspaceScan(const QString& root) {
     // Asked once per folder per session; the answer to scan it all is remembered for good.
-    if (workspaceFileLimit(root) == maximumWorkspaceFileLimit ||
-        declinedFullScanRoots_.contains(root)) {
+    const QString key = fullScanKey(root);
+    if (workspaceFileLimit(root) == fullWorkspaceFileLimit() ||
+        declinedFullScanRoots_.contains(key)) {
         return;
     }
 
@@ -59,14 +60,14 @@ void MainWindow::askAboutFullWorkspaceScan(const QString& root) {
             .arg(defaultWorkspaceFileLimit),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (answer != QMessageBox::Yes) {
-        declinedFullScanRoots_.append(root);
+        declinedFullScanRoots_.append(key);
         return;
     }
 
     QSettings settings;
     QStringList roots = settings.value(fullScanRootsKey).toStringList();
-    roots.removeAll(root);
-    roots.append(root);
+    roots.removeAll(key);
+    roots.append(key);
     settings.setValue(fullScanRootsKey, roots);
     refreshWorkspaceFileIndex(true);
 }
@@ -105,7 +106,9 @@ void MainWindow::resolveDefinition(EditorWidget* editor, const QString& symbol,
     if (openFileReference(editor, fileToken)) {
         return;
     }
-    if (editor->syntaxName() == QStringLiteral("c-cpp") && !symbol.isEmpty()) {
+    // The language server would read This Mac's disk; a machine's symbols are found by name.
+    if (editor->syntaxName() == QStringLiteral("c-cpp") && !symbol.isEmpty() &&
+        !machine_.isRemote()) {
         if (lspDefinitions_ == nullptr) {
             lspDefinitions_ = new LspDefinitionClient(this);
         }
@@ -200,7 +203,8 @@ void MainWindow::resolveDefinitionByName(EditorWidget* editor, const QString& sy
 }
 
 QString MainWindow::resolveFileReference(EditorWidget* editor, const QString& token) const {
-    if (token.isEmpty() || !looksLikeFileReference(token)) {
+    // Whether a file named in a machine's source exists cannot be asked of This Mac.
+    if (machine_.isRemote() || token.isEmpty() || !looksLikeFileReference(token)) {
         return {};
     }
     QStringList bases;
@@ -319,7 +323,7 @@ void MainWindow::openDefinitionLocation(const QString& path, const int line, con
     restoringNavigation_ = false;
     if (auto* opened = currentEditor();
         opened != nullptr && !opened->isHibernated() &&
-        QFileInfo(opened->document().filePath()) == QFileInfo(path)) {
+        gitPathForWindow(opened->document().filePath()) == gitPathForWindow(path)) {
         if (column < 0) {
             opened->goToLine(line);
         } else {
@@ -358,7 +362,8 @@ void MainWindow::finishDefinitionSearch() {
 }
 
 void MainWindow::startSymbolIndex(const QString& root) {
-    if (root.isEmpty() || symbolIndexThread_ != nullptr) {
+    // The index reads every file from This Mac's disk; a machine window searches instead.
+    if (root.isEmpty() || symbolIndexThread_ != nullptr || machine_.isRemote()) {
         return;
     }
     if (symbolIndex_ == nullptr) {

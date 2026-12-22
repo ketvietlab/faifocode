@@ -53,6 +53,32 @@ class RegexTest(unittest.TestCase):
             shard_tests.name_regex(["a|b"])
 
 
+class ExcludeTest(unittest.TestCase):
+    def read(self, text):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "excluded.txt")
+            path.write_text(text)
+            return shard_tests.read_excludes(str(path))
+
+    def test_drops_only_the_listed_tests(self):
+        excluded = self.read("# comment\n\nb_tests  fails on this system\n")
+        self.assertEqual(excluded, {"b_tests": "fails on this system"})
+        tests = [("a_tests", 1.0), ("b_tests", 2.0)]
+        self.assertEqual(shard_tests.without_excluded(tests, excluded), [("a_tests", 1.0)])
+
+    def test_every_name_needs_a_reason_and_must_exist(self):
+        with self.assertRaises(ValueError):
+            self.read("b_tests\n")
+        with self.assertRaises(ValueError):
+            self.read("b_tests one\nb_tests two\n")
+        with self.assertRaises(ValueError):
+            shard_tests.without_excluded([("a_tests", 1.0)], {"gone_tests": "stale"})
+
+    def test_checked_in_lists_parse(self):
+        for path in (ROOT / "tests").glob("ci-excluded-*.txt"):
+            shard_tests.read_excludes(str(path))
+
+
 class CostFileTest(unittest.TestCase):
     def test_keeps_the_largest_cost_and_drops_short_and_failed(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -20,6 +20,8 @@ namespace faifocode::daemon::terminal {
 
 struct TerminalLimits final {
     int sessions{16};
+    // At least sessionUnacknowledged and one read (8 KiB): less, and a read can drop output that a
+    // client keeping up has not been sent yet.
     qsizetype historyBytes{1024 * 1024};
     qsizetype eventBytes{48 * 1024};
     qint64 sessionUnacknowledged{256 * 1024};

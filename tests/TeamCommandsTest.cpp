@@ -9,6 +9,7 @@
 #include "FaifoDialog.h"
 #include "FaifoStyle.h"
 #include "FaifoTextField.h"
+#include "daemon/TestSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamTurnBudget.h"
@@ -132,6 +133,7 @@ class TeamCommandsTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        isolateTestSettings("TeamCommandsTest");
         faifo::Style::install(*qApp);
     }
 

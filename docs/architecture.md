@@ -90,7 +90,8 @@ Qt application shell
   database, with the source file's own Git worktree as the language-server root.
   It sends the source buffer and modified C/C++ buffers in that root over stdio,
   uses UTF-16 positions, and discards cancelled responses and replies to changed
-  source buffers. The existing declaration index and text lookup remain available
+  source buffers. Starting the server has 30 seconds and each lookup 8. The
+  existing declaration index and text lookup remain available
   when the language server is unavailable ([ADR 0135](decisions/0135-local-clangd-definition-navigation.md)).
 - Editor hover (`core/src/editor/EditorHover`) answers from the file itself: for
   TypeScript and JavaScript the lexer keeps a tree-sitter tree of the buffer (FaifoCode
@@ -124,6 +125,12 @@ Qt application shell
   Dragging an entry onto a folder moves it (Option or Ctrl copies), files dropped from
   another application are copied in, and Copy, Cut and Paste use the system clipboard's
   file URLs (`workspace/FileTransfer`); a moved entry retargets its tabs as a rename does.
+- A link is a symlink or, on Windows, an NTFS junction or any other reparse point that
+  names another path (`core/src/core/PathLinks`); cloud placeholders and `.lnk` files are
+  not links. Removing a tree never follows one: the link goes and its target stays.
+  Copying or moving a folder recreates the links inside it, and fails, keeping the
+  original, when the system refuses to create one. Workspace listings, Search and
+  Replace do not go through links.
   Search decodes files as the editor does. Replace All is off when results reached
   the match limit. Its file globs match a name anywhere when they have no slash, and a
   glob with a leading `!` leaves the files it matches out.
