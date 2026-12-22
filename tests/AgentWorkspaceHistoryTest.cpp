@@ -1148,22 +1148,32 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
     }
 
     // A single quote inside an embedded URL does not end it before its credentials.
-    for (const QString& line : {QStringLiteral("Ran: curl https://user:sam'ple@host/a now"),
-                                QStringLiteral("Ran: curl https://sam'ple:x@host/a now"),
-                                QStringLiteral("Ran: curl \"https://user:sam'ple@host/a\" -v"),
-                                QStringLiteral("Ran: curl 'https://user:sam'ple@host/a' -v"),
-                                QStringLiteral("Ran: curl https://user:sam'@host/a now"),
-                                QStringLiteral("Ran: curl https://host/a?access_token=sam'ple now"),
-                                QStringLiteral("see https://host/a#code=sam'ple now"),
-                                QStringLiteral("Ran: curl https://sam':ple@host/a now"),
-                                QStringLiteral("Ran: curl https://user:sam',ple@host/a now"),
-                                QStringLiteral("Ran: curl https://user:sam','ple@host/a now"),
-                                QStringLiteral("see https://host/a?access_token=sam'.ple now"),
-                                QStringLiteral("see https://host/a?access_token=sam'+ple now"),
-                                QStringLiteral("see https://host/a#code=sam'.ple now"),
-                                QStringLiteral("see https://host/a#code=sam'+ple now"),
-                                QStringLiteral("see 'https://a.test/x',https://u:sample@host now"),
-                                QStringLiteral("x 'https://user:sample@host'.format(y) now")}) {
+    for (const QString& line :
+         {QStringLiteral("Ran: curl https://user:sam'ple@host/a now"),
+          QStringLiteral("Ran: curl https://sam'ple:x@host/a now"),
+          QStringLiteral("Ran: curl \"https://user:sam'ple@host/a\" -v"),
+          QStringLiteral("Ran: curl 'https://user:sam'ple@host/a' -v"),
+          QStringLiteral("Ran: curl https://user:sam'@host/a now"),
+          QStringLiteral("Ran: curl https://host/a?access_token=sam'ple now"),
+          QStringLiteral("see https://host/a#code=sam'ple now"),
+          QStringLiteral("Ran: curl https://sam':ple@host/a now"),
+          QStringLiteral("Ran: curl https://user:sam',ple@host/a now"),
+          QStringLiteral("Ran: curl https://user:sam','ple@host/a now"),
+          QStringLiteral("see https://host/a?access_token=sam'.ple now"),
+          QStringLiteral("see https://host/a?access_token=sam'+ple now"),
+          QStringLiteral("see https://host/a#code=sam'.ple now"),
+          QStringLiteral("see https://host/a#code=sam'+ple now"),
+          QStringLiteral("see 'https://a.test/x',https://u:sample@host now"),
+          QStringLiteral("x 'https://user:sample@host'.format(y) now"),
+          QStringLiteral("see 'https://user:sam','ple@host/a' now"),
+          QStringLiteral("see 'https://user:123','sample@host/a' now"),
+          QStringLiteral("see 'https://host/a?access_token=sam','ple' now"),
+          QStringLiteral("see 'https://host/a#code=sam','ple' now"),
+          QStringLiteral("see 'https://host/a?p=x','y&access_token=sample'"),
+          QStringLiteral("see https://a.test/x,'https://u:sample@host/a' now"),
+          QStringLiteral("see https://a.test/x'https://u:sample@host/a now"),
+          QStringLiteral("see https://a.test/x'a!https://u:sample@host/a"),
+          QStringLiteral("see https://a.test,'b','https://u:sample@host'")}) {
         const QString safe = TranscriptSanitizer::text(line);
         QVERIFY2(!safe.contains(QStringLiteral("sam")) && !safe.contains(QStringLiteral("ple")),
                  qPrintable(safe));
@@ -1178,6 +1188,10 @@ void AgentWorkspaceViewTest::sanitizesTranscriptPayloads() {
           QStringLiteral("don't use http://localhost:8080/' here"),
           QStringLiteral("{'url':'https://example.test','mail':'me@example.test'}"),
           QStringLiteral("['https://example.test/a','b']"),
+          QStringLiteral("['https://example.test/a?page=2','b']"),
+          QStringLiteral("['https://example.test:8080','b']"),
+          QStringLiteral("{'url':'http://localhost:8080','mail':'me@example.test'}"),
+          QStringLiteral("{'url':'http://[::1]','mail':'me@example.test'}"),
           QStringLiteral("[{'u':'https://example.test/a'},{'u':'https://example.test/b'}] ok")})
         QCOMPARE(TranscriptSanitizer::text(line), line);
     // The quote that closes a quoted URL is not part of it.

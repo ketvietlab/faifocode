@@ -16,6 +16,10 @@ class TranscriptSanitizer final {
     [[nodiscard]] static QString text(QString value);
     [[nodiscard]] static QString url(const QString& value);
     [[nodiscard]] static QJsonValue json(const QJsonValue& value, const QString& key = {});
+
+  private:
+    [[nodiscard]] static QRegularExpression embeddedUrlPattern(bool endsAtQuotedList);
+    [[nodiscard]] static bool secretBeyondQuote(const QString& cut, const QString& whole);
 };
 
 inline bool TranscriptSanitizer::isSensitiveKey(const QString& key) {
@@ -71,6 +75,71 @@ inline QString TranscriptSanitizer::url(const QString& value) {
     return parsed.toString(QUrl::FullyEncoded);
 }
 
+inline QRegularExpression TranscriptSanitizer::embeddedUrlPattern(bool endsAtQuotedList) {
+    // The scheme starts at the first letter of the scheme-character run before "://". Matching
+    // starts only at such a run and never backtracks into it, so long output without "://"
+    // stays linear when PCRE2 runs without JIT.
+    // A single quote may belong to the URL or close the quoting around it, and guessing wrong
+    // leaves the rest of a credential or of a sensitive value as written. So it belongs to the
+    // URL unless the next URL follows it, directly or after punctuation; or punctuation leads
+    // from it to the next quoted string when a quote also opened this URL (group 1, only if
+    // endsAtQuotedList); or, after the authority, only punctuation follows it up to the end of
+    // the word. A host has no quote, so one there ends the URL.
+    QString quote =
+        QStringLiteral(R"re('(?![,;:|+(){}\[\]]*+[A-Za-z][A-Za-z0-9+.-]*+://<quotedList>))re");
+    quote.replace(QLatin1StringView("<quotedList>"),
+                  endsAtQuotedList ? QStringLiteral(R"re(|[,;:|+(){}\[\]]++(?(1)'|(?!)))re")
+                                   : QString());
+    QString pattern = QStringLiteral(
+        R"re((')?+(?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://(?=[^\s"<>]))re"
+        // user information
+        R"re((?:(?:[^\s"'<>/?#@]++|<quote>)*+@)*+)re"
+        // host and port
+        R"re([^\s"'<>/?#]*+)re"
+        // path, query and fragment
+        R"re((?:[/?#](?:[^\s"'<>]++|<quote>(?![,;:.!?|&(){}\[\]]*+(?:[\s"<>]|$)))*+)?+))re");
+    pattern.replace(QLatin1StringView("<quote>"), quote);
+    return QRegularExpression(pattern);
+}
+
+inline bool TranscriptSanitizer::secretBeyondQuote(const QString& cut, const QString& whole) {
+    static const QRegularExpression delimiter(QStringLiteral("[/?#]"));
+    const qsizetype authority = cut.indexOf(QLatin1StringView("://")) + 3;
+    if (cut.indexOf(delimiter, authority) >= 0) {
+        const QUrl parsed(whole);
+        const auto query = QUrlQuery(parsed).queryItems(QUrl::FullyDecoded);
+        const auto fragment =
+            QUrlQuery(parsed.fragment(QUrl::FullyDecoded)).queryItems(QUrl::FullyDecoded);
+        for (const auto& items : {query, fragment}) {
+            for (const auto& item : items) {
+                if (isSensitiveKey(item.first))
+                    return true;
+            }
+        }
+        return false;
+    }
+    // Cut inside the authority. Only "name:start-of-password" with an "@" still to come reads
+    // as user information; a lone host followed by quoted mail addresses is ordinary text.
+    QStringView host = QStringView(cut).mid(authority);
+    host = host.mid(host.lastIndexOf(QLatin1Char('@')) + 1);
+    if (host.startsWith(QLatin1Char('[')))
+        host = host.mid(host.indexOf(QLatin1Char(']')) + 1);
+    const qsizetype colon = host.indexOf(QLatin1Char(':'));
+    if (colon < 0)
+        return false;
+    const qsizetype end = whole.indexOf(delimiter, cut.size());
+    const QStringView rest = QStringView(whole).mid(cut.size(), end < 0 ? -1 : end - cut.size());
+    const qsizetype at = rest.indexOf(QLatin1Char('@'));
+    if (at < 0)
+        return false;
+    for (const QChar character : host.mid(colon + 1)) {
+        if (!character.isDigit())
+            return true;
+    }
+    // "host:8080','key':'name@host" has more quoting before the "@" than one split password.
+    return rest.left(at).count(QLatin1Char('\'')) == 2;
+}
+
 inline QString TranscriptSanitizer::text(QString value) {
     // Every string of every restored item comes through here, command output
     // included, so each pattern first needs the text it cannot match without.
@@ -104,25 +173,15 @@ inline QString TranscriptSanitizer::text(QString value) {
         return value;
     // A label such as "Ran: curl ..." is prose, not a URL with a "ran" scheme.
     // Sanitize embedded URLs separately without percent-encoding the whole label.
-    // The scheme starts at the first letter of the scheme-character run before "://". Matching
-    // starts only at such a run and never backtracks into it, so long output without "://"
-    // stays linear when PCRE2 runs without JIT.
-    // A single quote may belong to the URL or close the quoting around it, and guessing wrong
-    // leaves the rest of a credential or of a sensitive value as written. So it belongs to the
-    // URL unless punctuation leads from it to the next URL of a list, or to the next quoted
-    // string when a quote also opened this URL (group 1), or, after the authority, only
-    // punctuation follows it up to the end of the word. A host has no quote, so one there ends
-    // the URL.
-    static const QRegularExpression embeddedUrl(QStringLiteral(
-        R"re((')?+(?<![A-Za-z0-9+.-])[0-9+.-]*+([A-Za-z][A-Za-z0-9+.-]*+://(?=[^\s"<>]))re"
-        // user information
-        R"re((?:(?:[^\s"'<>/?#@]++|'(?![,;:|+(){}\[\]]++(?:(?(1)'|(?!))|)re"
-        R"re([A-Za-z][A-Za-z0-9+.-]*+://)))*+@)*+)re"
-        // host and port
-        R"re([^\s"'<>/?#]*+)re"
-        // path, query and fragment
-        R"re((?:[/?#](?:[^\s"'<>]++|'(?![,;:|+(){}\[\]]++(?:(?(1)'|(?!))|)re"
-        R"re([A-Za-z][A-Za-z0-9+.-]*+://))(?![,;:.!?|&(){}\[\]]*+(?:[\s"<>]|$)))*+)?+))re"));
+    // A URL glued to the one before it is read as part of that one's path or query, and rewriting
+    // that one can disguise it. So plain user information goes first, wherever its URL starts.
+    static const QRegularExpression plainUser(QStringLiteral(
+        R"re((?<![A-Za-z0-9+.-])([0-9+.-]*+[A-Za-z][A-Za-z0-9+.-]*+://)(?:[^\s"'<>/?#@]*+@)++)re"));
+    value.replace(plainUser, QStringLiteral("\\1redacted:redacted@"));
+    static const QRegularExpression embeddedUrl = embeddedUrlPattern(true);
+    static const QRegularExpression wholeUrl = embeddedUrlPattern(false);
+    static const QRegularExpression quotedNext(
+        QStringLiteral(R"('[,;:|+(){}\[\]]++'(?![A-Za-z][A-Za-z0-9+.-]*+://))"));
     // Matches share the input QString. Mutating it per URL detaches/copies the entire
     // remaining text each time; build one output while traversing the immutable input.
     auto matches = embeddedUrl.globalMatch(value);
@@ -132,10 +191,27 @@ inline QString TranscriptSanitizer::text(QString value) {
     result.reserve(value.size());
     qsizetype offset = 0;
     while (matches.hasNext()) {
+        // globalMatch has checked the subject; checking it again per URL is quadratic.
+        constexpr auto anchored = QRegularExpression::AnchorAtOffsetMatchOption |
+                                  QRegularExpression::DontCheckSubjectStringMatchOption;
         const auto match = matches.next();
-        result.append(QStringView(value).mid(offset, match.capturedStart(2) - offset));
-        result.append(url(match.captured(2)));
-        offset = match.capturedEnd(2);
+        const qsizetype start = match.capturedStart(2);
+        if (start < offset)
+            continue;
+        QString link = match.captured(2);
+        // A quoted URL ends where the next quoted string seems to start, unless reading on
+        // shows that the quote was inside a password or a query, not around them.
+        if (!match.capturedView(1).isEmpty() &&
+            quotedNext.match(value, match.capturedEnd(2), QRegularExpression::NormalMatch, anchored)
+                .hasMatch()) {
+            const QString whole =
+                wholeUrl.match(value, start, QRegularExpression::NormalMatch, anchored).captured(2);
+            if (whole.size() > link.size() && secretBeyondQuote(link, whole))
+                link = whole;
+        }
+        result.append(QStringView(value).mid(offset, start - offset));
+        result.append(url(link));
+        offset = start + link.size();
     }
     result.append(QStringView(value).mid(offset));
     return result;
