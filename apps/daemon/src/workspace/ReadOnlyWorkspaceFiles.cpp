@@ -132,8 +132,7 @@ OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, q
         return OpenResult::Symlink;
     if (!info.isFile())
         return OpenResult::NotRegular;
-    file->setFileName(current);
-    if (!file->open(QIODevice::ReadOnly))
+    if (!path_links::openForReading(*file, current))
         return OpenResult::Failed;
     *size = info.size();
     if (stamp) {
@@ -178,6 +177,14 @@ QJsonObject readTextFile(QFile& source, qint64 size, const QString& path) {
          QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())}};
 }
 
+#ifdef Q_OS_WIN
+bool namesSomethingElse(const QStringList& segments) {
+    return std::any_of(segments.cbegin(), segments.cend(), [](const QString& segment) {
+        return segment.contains(u':') || segment.endsWith(u'.') || segment.endsWith(u' ');
+    });
+}
+#endif
+
 QString relativeClean(const QString& value) {
     if (value.isEmpty() || value.size() > 1024 || QDir::isAbsolutePath(value) ||
         value.contains(u'\0') || value.contains(u'\\'))
@@ -189,6 +196,10 @@ QString relativeClean(const QString& value) {
     const QStringList segments = clean.split(u'/', Qt::SkipEmptyParts);
     if (std::any_of(segments.cbegin(), segments.cend(), isGitSegment))
         return {};
+#ifdef Q_OS_WIN
+    if (namesSomethingElse(segments))
+        return {};
+#endif
     return clean;
 }
 
@@ -208,6 +219,8 @@ using workspace_file_access::textContent;
 bool needsIgnoreCheck(const QString& listed, const QString& stored) {
 #ifdef Q_OS_MACOS
     return stored != listed || stored != stored.normalized(QString::NormalizationForm_C);
+#elif defined(Q_OS_WIN)
+    return stored != listed;
 #else
     Q_UNUSED(listed);
     Q_UNUSED(stored);

@@ -677,6 +677,12 @@ A diff is made against a private copy of the bytes read from that checked handle
 not open the worktree path again; files over 32 MiB are reported as oversized. Search asks the
 ignore rules before a file's matches count toward the limit.
 
+Windows applies the same two passes. A request segment that holds `:` or ends in a dot or a space
+is refused, because Win32 would open something else than it says. The stored name then comes
+from the handle that reads (`GetFinalPathNameByHandle`, on-disk names only, never the spelling
+used to open it), which expands 8.3 names and restores the on-disk case even when Git is set to
+compare case. Tree entries are judged the same way and a junction names itself.
+
 Paired devices see only what the repository shares. Git-ignored paths (build
 output, `node_modules`, local config) and paths that usually hold credentials
 (`.env` and `.env.*` except `.example`/`.sample`/`.template`, `*.pem`, `*.key`,
