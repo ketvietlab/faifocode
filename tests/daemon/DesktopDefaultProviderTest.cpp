@@ -1,3 +1,4 @@
+#include "TestSettings.h"
 #include "TranscriptWindowTestSupport.h"
 #include "agent/ProviderRuntimeStatus.h"
 
@@ -8,7 +9,10 @@
 class DesktopDefaultProviderTest final : public QObject {
     Q_OBJECT
   private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        isolateTestSettings(QStringLiteral("DesktopDefaultProviderTest"));
+    }
 
     void aNewConversationStartsOnAnInstalledProvider() {
         Environment env;

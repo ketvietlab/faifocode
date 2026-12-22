@@ -90,7 +90,11 @@ Every Pro/daemon ctest test runs with `QT_QPA_PLATFORM=offscreen`: `faifocode_te
 (`cmake/OffscreenTests.cmake`) sets it for each test in `tests/` and `tests/daemon/`, over the
 test's own environment and the shell's, so a test run never opens windows on the screen. A
 test binary run directly needs it exported. This override does not cover Lite tests in
-`core/`. The Pro desktop build and Release
+`core/`. On Windows the same function also sets `QT_QPA_FONTDIR` to the system font
+directory: Qt's offscreen platform has no fonts there, so text and layouts would measure
+nothing like the app. A test binary run directly on Windows needs both variables, and
+its own organization name before it uses `QSettings` (`tests/daemon/TestSettings.h`):
+without one, Windows drops every write. The Pro desktop build and Release
 characterization run on macOS. Linux Pro desktop packaging is restored on native
 Ubuntu 24.04 amd64/arm64 through the shared package recipe. The headless daemon,
 browser regression and design evidence checks still run on Ubuntu. Pro Windows
@@ -614,9 +618,10 @@ go out: a change of another team, another task or a member's activity builds
 nothing in the dialog, a burst of changes builds each section once, and a section
 is built again only for its own data. It also checks the scroll position, focus,
 current task and an open task dialog across changes, the theme and every zoom step,
-that building makes no top-level window, and that the directory form of a team
-already read changes nothing. Run it with `faifocode_team_page_tests` after changing
-`apps/desktop/src/teams`.
+that building makes no top-level window, that a task going through every state
+moves neither a column of the task table nor a choice of its filter, and that the
+directory form of a team already read changes nothing. Run it with
+`faifocode_team_page_tests` after changing `apps/desktop/src/teams`.
 
 ## Minimum verification
 
