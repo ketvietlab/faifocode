@@ -1205,8 +1205,9 @@ future directory without first defining and testing its contract.
   scenario groups when adding coverage, while preserving readable test intent.
 - Unsigned developer packages are implemented, but signing, notarization, and
   compliance automation remain release blockers; see `licensing.md`.
-- The daemon now owns active Codex processes, but terminal process ownership is
-  still in the public CM runtime and has not moved to a persistent SessionHost.
+- The daemon owns active Codex processes. Terminal processes stay in the public CM
+  runtime by [decision](decisions/2026-12-22-terminal-phone-watch.md); watching one from
+  a paired phone is designed there and not implemented.
 
 ## Supported verification
 

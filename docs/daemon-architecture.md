@@ -18,13 +18,17 @@ depending on Widgets or QML.
 
 The target daemon owns:
 
-- PTY processes and their lifecycle;
 - worktree/session association and resumable session metadata;
 - local capability enforcement for filesystem, terminal, and process actions;
 - device identity and secure credential storage integration;
 - authenticated local IPC with FaifoCode Desktop;
 - an outbound authenticated connection to the hosted service;
 - bounded buffering, reconnect, heartbeats, and session cleanup.
+
+Desktop terminals and their PTYs stay with the app. A paired phone will watch one through frames
+that the app encodes and the daemon only forwards
+([decision](decisions/2026-12-22-terminal-phone-watch.md); not implemented). A PTY on a remote host
+is left to a later decision ([ADR 0144](decisions/0144-machine-windows.md)).
 
 It does not own editor UI, AI presentation, organization membership, billing,
 model routing, or cloud authorization policy. KétRouter remains a cloud service;
@@ -827,7 +831,7 @@ mobile app
      -> the hosted service
         -> outbound daemon connection
            -> local capability check
-              -> PTY, process, or workspace operation
+              -> process or workspace operation
 ```
 
 - Expose no unauthenticated public listening port.
@@ -983,7 +987,7 @@ sessions according to explicit policy, and persist only resumable metadata.
 
 ## Migration from the desktop
 
-Codex ownership migration is complete; terminal and cloud work remain incremental:
+Codex ownership migration is complete and terminals stay in the app; cloud work remains incremental:
 
 1. Define versioned private protocol types and local IPC tests. (complete)
 2. Move Codex session/process ownership without changing UI. (complete)

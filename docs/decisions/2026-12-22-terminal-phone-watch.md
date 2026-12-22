@@ -1,11 +1,12 @@
 # Watch a terminal session from the phone
 
-Status: proposed
+Status: accepted (product owner, 2026-12-22); not implemented
 Date: 2026-12-22
 
 Design for [#617](https://github.com/ketvietlab/faifocode/issues/617), part of the terminal epic
-[#599](https://github.com/ketvietlab/faifocode/issues/599). No code is written before the owner
-accepts it. The limits below are design choices, not measurements.
+[#599](https://github.com/ketvietlab/faifocode/issues/599). The owner accepted all four points put
+to them: the app keeps the PTY and mirrors it, the phone is read-only, only FaifoCode Pro terminals
+can be shared, and the limits in section 6. Those limits are design choices, not measurements.
 
 ## Context
 
@@ -16,8 +17,8 @@ What the code does today:
 - **The app owns the shell.** `TerminalTab` owns a `TerminalSession`
   (`core/src/terminal/TerminalTab.h`), which owns the `PtyProcess` and the libvterm parser
   (`core/src/terminal/TerminalSession.h`). The daemon has no terminal operations.
-  `docs/daemon-architecture.md` lists PTYs under what the *target* daemon owns and says that
-  terminal ownership remains in the app.
+  Before this decision, `docs/daemon-architecture.md` listed PTYs under what the *target* daemon
+  owns, while terminal ownership remained in the app.
 - **Parsing is separate from drawing.** `TerminalSession::feedOutput` takes bytes from any source,
   and `contentChanged` tells the view that the parsed screen changed. A program's synchronized
   update raises it once, at its end.
@@ -33,7 +34,7 @@ What the code does today:
 
 ### 1. The app keeps the PTY and mirrors the screen while someone watches
 
-| | PTY owned by the daemon | Stream mirrored from the app (recommended) |
+| | PTY owned by the daemon | Stream mirrored from the app (chosen) |
 | --- | --- | --- |
 | Watch after the app quits or crashes | Yes | No |
 | Watch a machine with no desktop app | Yes | No |
@@ -44,7 +45,7 @@ What the code does today:
 | FaifoTerm and Lite | Keep an app-owned PTY, so two ownership models remain | One ownership model |
 | Size of the change | Move process lifetime, environment, resize and input on macOS, Linux and Windows | An encoder in Pro, a forwarder in the daemon, a viewer on the phone |
 
-**Recommendation: mirror from the app.** It meets the CPU rule by construction and never gives a
+**Decision: mirror from the app.** It meets the CPU rule by construction and never gives a
 remote client a way to a shell.
 
 **Its price:** watching works only while FaifoCode Pro runs and the Mac is awake. If the app quits
@@ -238,10 +239,10 @@ how large they are.
 - FaifoTerm, the main place of the epic's other features, cannot be watched. That would need a
   daemon link in an app that has none by design.
 - Fast output is sampled: the phone may skip lines and has to ask for them.
-- On acceptance, `docs/daemon-architecture.md` changes its target list: desktop terminals stay with
-  the app, and a PTY on a host remains with ADR 0144's later decision. `docs/remote-clients.md`
-  gains the protocol when it is built.
-- Code starts only after acceptance and after the baseline of #600 is recorded.
+- `docs/daemon-architecture.md` no longer lists PTYs under what the target daemon owns: desktop
+  terminals stay with the app, and a PTY on a host remains with ADR 0144's later decision.
+  `docs/remote-clients.md` gains the protocol when it is built.
+- Code starts only after the baseline of #600 is recorded.
 
 ## Alternatives considered
 
