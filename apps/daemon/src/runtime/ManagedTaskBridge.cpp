@@ -1,4 +1,5 @@
 #include "runtime/ManagedTaskBridge.h"
+#include "core/PathLinks.h"
 #include "providers/ProviderAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
 #include "runner/entry/RunsOnRequest.h"
@@ -274,7 +275,8 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
                                current->stored.effort,
                                [cwd](const QString& candidate) {
                                    return !cwd.isEmpty() &&
-                                          (candidate == cwd || candidate.startsWith(cwd + '/'));
+                                          (candidate == cwd || candidate.startsWith(cwd + '/')) &&
+                                          path_links::resolvesInside(candidate, cwd);
                                },
                                {}};
     context.executionPolicy = policy;

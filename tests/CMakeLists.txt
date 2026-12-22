@@ -325,6 +325,9 @@ target_link_libraries(faifocode_workspace_tests PRIVATE
     FaifoCodeCM::workspace
 )
 
+faifocode_add_gui_test(faifocode_path_links_tests "${PROJECT_SOURCE_DIR}/core/tests/PathLinksTest.cpp")
+target_link_libraries(faifocode_path_links_tests PRIVATE Qt6::Test FaifoCodeCM::workspace)
+
 faifocode_add_gui_test(faifocode_conversation_attention_tests ConversationAttentionTest.cpp)
 target_link_libraries(faifocode_conversation_attention_tests PRIVATE
     Qt6::Test faifocode_ai faifocode_desktop_support

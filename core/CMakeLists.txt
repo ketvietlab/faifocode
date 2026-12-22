@@ -132,6 +132,8 @@ add_library(FaifoCodeCM::jetbrains_import ALIAS faifocode_jetbrains_import)
 add_library(faifocode_core STATIC
     src/core/Document.cpp
     src/core/Document.h
+    src/core/PathLinks.cpp
+    src/core/PathLinks.h
     src/core/WorkspaceFileSystem.h
     src/core/ProductData.cpp
     src/core/ProductData.h
@@ -846,6 +848,15 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     faifocode_cm_add_test(faifocode_workspace_tests faifocode_workspace_tests)
     set_tests_properties(faifocode_workspace_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(faifocode_path_links_tests tests/PathLinksTest.cpp)
+    target_link_libraries(faifocode_path_links_tests PRIVATE Qt6::Test faifocode_workspace)
+    faifocode_enable_warnings(faifocode_path_links_tests)
+
+    faifocode_cm_add_test(faifocode_path_links_tests faifocode_path_links_tests)
+    set_tests_properties(faifocode_path_links_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
 
     add_executable(faifocode_machine_files_tests tests/MachineFilesTest.cpp)
     target_link_libraries(faifocode_machine_files_tests PRIVATE Qt6::Test faifocode_workspace)

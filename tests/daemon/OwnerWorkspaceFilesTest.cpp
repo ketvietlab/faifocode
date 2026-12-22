@@ -1,4 +1,6 @@
 #include "workspace/OwnerWorkspaceFiles.h"
+#include "TestSymlink.h"
+#include "core/PathLinks.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
@@ -264,6 +266,136 @@ class OwnerWorkspaceFilesTest final : public QObject {
         QVERIFY(writeFile(root + "/large.bin",
                           QByteArray(OwnerWorkspaceFiles::maximumFileBytes + 1, 'x')));
         QCOMPARE(code("fs.read", {{"path", root + "/large.bin"}}), QString("too_large"));
+    }
+
+    // A junction on Windows, a symlink elsewhere: whatever it leads to is judged, not its name.
+    void folderLinksThatLeadOutOfTheCheckoutAreRefused() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = base + "/repo";
+        const QString outside = base + "/outside";
+        QVERIFY(QDir().mkpath(root + "/sub"));
+        QVERIFY(QDir().mkpath(outside + "/inner"));
+        QVERIFY(QDir().mkpath(base + "/gone"));
+        QVERIFY(writeFile(root + "/sub/file.txt", "inside"));
+        QVERIFY(writeFile(outside + "/keep.txt", "private"));
+        using faifocode::test::createFolderLink;
+        QCOMPARE(createFolderLink(outside, root + "/out"), QString());
+        QCOMPARE(createFolderLink(root + "/sub", root + "/in"), QString());
+        QCOMPARE(createFolderLink(base + "/gone", root + "/broken"), QString());
+        QVERIFY(QDir().rmdir(base + "/gone"));
+
+        const OwnerWorkspaceFiles files({root});
+        const auto code = [&files](const QString& type, const QJsonObject& payload) {
+            const QJsonObject reply = files.handle(type, payload);
+            return reply.value("ok").toBool() ? QString("ok")
+                                              : reply.value("error_code").toString();
+        };
+        const QString refused("outside_workspace");
+        const QString bytes("eA==");
+        QCOMPARE(code("fs.list", {{"path", root + "/out"}}), refused);
+        QCOMPARE(code("fs.stat", {{"path", root + "/out/keep.txt"}}), refused);
+        QCOMPARE(code("fs.read", {{"path", root + "/out/keep.txt"}}), refused);
+#ifdef Q_OS_WIN
+        // Win32 drops the trailing dot, so this names the junction too.
+        QCOMPARE(code("fs.read", {{"path", root + "/out./keep.txt"}}), refused);
+#endif
+        QCOMPARE(code("fs.write", {{"path", root + "/out/keep.txt"}, {"content_base64", bytes}}),
+                 refused);
+        QCOMPARE(code("fs.write", {{"path", root + "/out/new.txt"},
+                                   {"content_base64", bytes},
+                                   {"create_only", true}}),
+                 refused);
+        QCOMPARE(code("fs.mkdir", {{"path", root + "/out/new"}}), refused);
+        QCOMPARE(code("fs.rename", {{"path", root + "/out/keep.txt"}, {"to", root + "/taken"}}),
+                 refused);
+        QCOMPARE(code("fs.rename", {{"path", root + "/sub/file.txt"}, {"to", root + "/out/moved"}}),
+                 refused);
+        QCOMPARE(code("fs.remove", {{"path", root + "/out/keep.txt"}}), refused);
+        QCOMPARE(code("fs.remove", {{"path", root + "/out"}}), refused);
+        QCOMPARE(code("fs.write", {{"path", root + "/broken/new.txt"}, {"content_base64", bytes}}),
+                 refused);
+        QCOMPARE(code("fs.mkdir", {{"path", root + "/broken/new"}}), refused);
+
+        // Git walks into a junction, so it is given neither one nor anything beyond it.
+        QCOMPARE(QProcess::execute("git", {"-C", root, "init", "-q"}), 0);
+        QList<QStringList> gitCommands{{"diff", "--no-ext-diff", "--no-color", "--submodule=short",
+                                        "--no-index", "--", "/dev/null", root + "/out/keep.txt"},
+                                       {"add", "--", ":(literal)out/keep.txt"}};
+#ifdef Q_OS_WIN
+        // A symlink is added as a link; a junction would be added as the files behind it.
+        gitCommands.append(QStringList{"add", "--", ":(literal)out"});
+#endif
+        const QStringList pin{"--git-dir", root + "/.git", "--work-tree", root};
+        for (const auto& command : std::as_const(gitCommands)) {
+            const QJsonObject reply = runOwnerWorkspaceGit(
+                {root}, {{"path", root}, {"arguments", QJsonArray::fromStringList(pin + command)}});
+            QCOMPARE(reply.value("error_code").toString(), QString("invalid_git_arguments"));
+        }
+
+        QCOMPARE(contents(outside + "/keep.txt"), QByteArray("private"));
+        QCOMPARE(QDir(outside).entryList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name),
+                 (QStringList{"inner", "keep.txt"}));
+        QCOMPARE(contents(root + "/sub/file.txt"), QByteArray("inside"));
+
+        // A link that stays inside the checkout is used as before.
+        QCOMPARE(code("fs.read", {{"path", root + "/in/file.txt"}}), QString("ok"));
+        QCOMPARE(code("fs.write", {{"path", root + "/in/more.txt"}, {"content_base64", bytes}}),
+                 QString("ok"));
+        QCOMPARE(contents(root + "/sub/more.txt"), QByteArray("x"));
+        const QString removed = code("fs.remove", {{"path", root + "/in"}});
+        if (removed == "ok")
+            QVERIFY(!faifocode::path_links::isLink(root + "/in"));
+        QCOMPARE(contents(root + "/sub/file.txt"), QByteArray("inside"));
+        QVERIFY(faifocode::path_links::removeRecursively(root));
+    }
+
+    void aCheckoutOpenedThroughAFolderLinkStillWorks() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString real = base + "/real/repo";
+        const QString alias = base + "/alias/repo";
+        QVERIFY(QDir().mkpath(real));
+        QVERIFY(QDir().mkpath(base + "/outside"));
+        QCOMPARE(faifocode::test::createFolderLink(base + "/real", base + "/alias"), QString());
+        const OwnerWorkspaceFiles files({alias});
+        const auto ok = [&files](const QString& type, const QJsonObject& payload) {
+            return files.handle(type, payload).value("ok").toBool();
+        };
+        QVERIFY(ok("fs.mkdir", {{"path", alias + "/notes"}}));
+        QVERIFY(ok("fs.write", {{"path", alias + "/notes/a.txt"}, {"content_base64", "eA=="}}));
+        QVERIFY(ok("fs.read", {{"path", alias + "/notes/a.txt"}}));
+        QVERIFY(ok("fs.read", {{"path", real + "/notes/a.txt"}}));
+        QVERIFY(
+            ok("fs.rename", {{"path", alias + "/notes/a.txt"}, {"to", alias + "/notes/b.txt"}}));
+        QVERIFY(ok("fs.list", {{"path", alias}}));
+        QCOMPARE(contents(real + "/notes/b.txt"), QByteArray("x"));
+        QCOMPARE(files.handle("fs.remove", {{"path", alias}}).value("error_code").toString(),
+                 QString("forbidden"));
+        QCOMPARE(
+            files.handle("fs.list", {{"path", base + "/outside"}}).value("error_code").toString(),
+            QString("outside_workspace"));
+        QVERIFY(faifocode::path_links::removeRecursively(base + "/alias"));
+    }
+
+    // Writing follows a symlink, so one whose target does not exist yet must not be a way out.
+    void aDanglingSymlinkIsNotWrittenThrough() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        QVERIFY(QDir().mkpath(base + "/repo"));
+        QVERIFY(QDir().mkpath(base + "/outside"));
+        const QString error =
+            faifocode::test::createSymlink(base + "/outside/new.txt", base + "/repo/dangling");
+        if (!error.isEmpty())
+            QSKIP(qPrintable("This account cannot create symbolic links: " + error));
+        const OwnerWorkspaceFiles files({base + "/repo"});
+        QCOMPARE(
+            files
+                .handle("fs.write", {{"path", base + "/repo/dangling"}, {"content_base64", "eA=="}})
+                .value("error_code")
+                .toString(),
+            QString("outside_workspace"));
+        QVERIFY(!QFileInfo::exists(base + "/outside/new.txt"));
     }
 
     void onlyTheLocalSocketReachesThem() {
